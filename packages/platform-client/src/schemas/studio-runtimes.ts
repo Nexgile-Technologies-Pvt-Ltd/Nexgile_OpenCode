@@ -1,0 +1,146 @@
+/**
+ * The Runtimes in the customers' networks that are connected with Studio (STU-12, docs/agents/connect-studio.md). A Runtime runs the
+ * agents beside the customer's systems. It only calls out, and tells Studio how it is and how much it did: ids and counts, never an
+ * input, an output or a name. Nothing here can approve, stop, activate or read anything in a Runtime.
+ *
+ * Under /api/v1/orgs/:orgId/studio/runtimes:
+ *
+ * GET    /                         studio.runtimes.list       studio.project.view
+ * POST   /                         studio.runtimes.create     studio.runtime.manage   a row and its one-time code
+ * GET    /:runtimeId               studio.runtimes.get        studio.project.view
+ * PATCH  /:runtimeId               studio.runtimes.rename     studio.runtime.manage
+ * DELETE /:runtimeId               studio.runtimes.delete     studio.runtime.manage   its numbers and orders go too
+ * POST   /:runtimeId/code          studio.runtimes.newCode    studio.runtime.manage   another code: the Runtime that uses it takes the place of the one before
+ * POST   /:runtimeId/take-back     studio.runtimes.takeBack   studio.runtime.manage   its key does not work any more, at once
+ * GET    /:runtimeId/numbers       studio.runtimes.numbers    studio.project.view
+ *
+ * What a Runtime itself calls is `schemas/studio-link.ts`.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { StudioPerson } from './studio-projects.ts'
+
+export const STUDIO_RUNTIME_LIMITS = {
+  /** Runtimes of an organisation. */
+  runtimes: 50,
+  name: 100,
+  /** A Runtime asks at least every half minute. After so long without a word the page says that nothing is heard of it. */
+  silentMinutes: 5,
+  /** Days of the numbers that one request answers with, and for which they are kept. */
+  numberDays: 400,
+  /** Packages in areas that one answer with numbers names. */
+  packages: 500,
+} as const
+const L = STUDIO_RUNTIME_LIMITS
+
+const Count = z.number().int().min(0)
+/** An id that the customer's settings or a package gave. */
+const Ref = z.string().max(100)
+const UsDollars = z.string().max(30).regex(/^\d+(?:\.\d+)?$/)
+
+export const StudioRuntimeName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(L.name)
+  .refine(noBidiControls, BIDI_CONTROLS_MESSAGE)
+  .refine((text) => !/\p{Cc}/u.test(text), 'must not contain control characters')
+
+/**
+ * - `waiting`: nobody used its code yet;
+ * - `connected`: it asked within the last minutes;
+ * - `silent`: it did not. It goes on working in its network, and tells the numbers when it is back;
+ * - `taken_back`: its key was taken back, and nothing that it says is heard.
+ */
+export const STUDIO_RUNTIME_STATES = ['waiting', 'connected', 'silent', 'taken_back'] as const
+export type StudioRuntimeState = (typeof STUDIO_RUNTIME_STATES)[number]
+
+export const StudioRuntimeArea = z.strictObject({
+  id: Ref,
+  /** The Runtime's settings mark it as an area for tests: drafts run there and nowhere else. */
+  isTest: z.boolean(),
+  /** Runs that did not end yet. */
+  open: Count,
+  active: z.array(z.strictObject({ package: Ref, version: z.string().max(300), digest: z.string().regex(/^[0-9a-f]{64}$/) })).max(1_000),
+})
+export type StudioRuntimeArea = z.infer<typeof StudioRuntimeArea>
+
+/** What a Runtime takes from Studio, as its own settings say: the list of releases, a try of a draft, the tests of a draft. */
+export const STUDIO_RUNTIME_TAKES = ['releases', 'try', 'tests'] as const
+
+export const StudioRuntime = z.strictObject({
+  id: Id,
+  name: z.string(),
+  state: z.enum(STUDIO_RUNTIME_STATES),
+  createdAt: Timestamp,
+  createdBy: StudioPerson.nullable(),
+  /** Until when a code that was made and not used works; null: there is none. */
+  codeExpiresAt: Timestamp.nullable(),
+  pairedAt: Timestamp.nullable(),
+  takenBackAt: Timestamp.nullable(),
+  /** The rest is what the Runtime said the last time, and null or empty before it said anything. */
+  lastSeenAt: Timestamp.nullable(),
+  version: z.string().max(60).nullable(),
+  /** Set when the clock of its server is wrong by more than a minute: by how much it is behind ours; below zero, ahead. */
+  clockBehindMs: z.number().int().nullable(),
+  takes: z.array(z.enum(STUDIO_RUNTIME_TAKES)).max(STUDIO_RUNTIME_TAKES.length),
+  health: z
+    .strictObject({
+      ready: z.boolean(),
+      /** The parts of the program that cannot work now. */
+      parts: z.array(Ref).max(50),
+      /** What operators have to repair there, by its kind. The Runtime's own page says more. */
+      troubles: z.array(z.strictObject({ code: Ref, count: Count })).max(100),
+    })
+    .nullable(),
+  areas: z.array(StudioRuntimeArea).max(200),
+})
+export type StudioRuntime = z.infer<typeof StudioRuntime>
+
+export const StudioRuntimeList = z.strictObject({ runtimes: z.array(StudioRuntime).max(L.runtimes), limit: Count })
+export type StudioRuntimeList = z.infer<typeof StudioRuntimeList>
+
+/** The code is told once and works once: with the command `studio pair` of the Runtime. */
+export const StudioPairingCode = z.strictObject({ code: z.string().max(19), expiresAt: Timestamp })
+export type StudioPairingCode = z.infer<typeof StudioPairingCode>
+export const StudioRuntimeMade = z.strictObject({ runtime: StudioRuntime, pairing: StudioPairingCode })
+export type StudioRuntimeMade = z.infer<typeof StudioRuntimeMade>
+
+const Counts = { started: Count, done: Count, failed: Count, canceled: Count, overdue: Count, costUsd: UsDollars }
+export const StudioRuntimeNumbers = z.strictObject({
+  /** The first and the last day that were asked for. A day has the hours of its area's time zone. */
+  from: z.iso.date(),
+  to: z.iso.date(),
+  /** Every day that has numbers, the newest first. */
+  days: z.array(z.strictObject({ day: z.iso.date(), ...Counts })).max(L.numberDays + 1),
+  /** The packages with the most runs in these days, by area. */
+  packages: z.array(z.strictObject({ area: Ref, package: Ref, ...Counts })).max(L.packages),
+  /** There are more packages than fit. */
+  more: z.boolean(),
+})
+export type StudioRuntimeNumbers = z.infer<typeof StudioRuntimeNumbers>
+
+const OrgParams = z.strictObject({ orgId: Id })
+const RuntimeParams = z.strictObject({ orgId: Id, runtimeId: Id })
+const PATH = '/api/v1/orgs/:orgId/studio/runtimes'
+const session = { auth: 'session', scope: 'org' } as const
+/** The answer has a code that is told once, and an answer that is kept to be given again would keep it. */
+const onlyOnce = { refuse: 'the answer holds a one-time code, which is stored as its hash only' } as const
+
+export const STUDIO_RUNTIME_ROUTES = {
+  'studio.runtimes.list': defineRoute({ id: 'studio.runtimes.list', method: 'GET', path: PATH, params: OrgParams, response: StudioRuntimeList, ...session }),
+  'studio.runtimes.create': defineRoute({
+    id: 'studio.runtimes.create', method: 'POST', path: PATH, params: OrgParams, body: z.strictObject({ name: StudioRuntimeName }), response: StudioRuntimeMade, status: 201, idempotency: onlyOnce, ...session,
+  }),
+  'studio.runtimes.get': defineRoute({ id: 'studio.runtimes.get', method: 'GET', path: `${PATH}/:runtimeId`, params: RuntimeParams, response: StudioRuntime, ...session }),
+  'studio.runtimes.rename': defineRoute({
+    id: 'studio.runtimes.rename', method: 'PATCH', path: `${PATH}/:runtimeId`, params: RuntimeParams, body: z.strictObject({ name: StudioRuntimeName }), response: StudioRuntime, ...session,
+  }),
+  'studio.runtimes.delete': defineRoute({ id: 'studio.runtimes.delete', method: 'DELETE', path: `${PATH}/:runtimeId`, params: RuntimeParams, response: z.undefined(), status: 204, ...session }),
+  'studio.runtimes.newCode': defineRoute({ id: 'studio.runtimes.newCode', method: 'POST', path: `${PATH}/:runtimeId/code`, params: RuntimeParams, response: StudioPairingCode, status: 201, idempotency: onlyOnce, ...session }),
+  'studio.runtimes.takeBack': defineRoute({ id: 'studio.runtimes.takeBack', method: 'POST', path: `${PATH}/:runtimeId/take-back`, params: RuntimeParams, response: StudioRuntime, ...session }),
+  'studio.runtimes.numbers': defineRoute({
+    id: 'studio.runtimes.numbers', method: 'GET', path: `${PATH}/:runtimeId/numbers`, params: RuntimeParams, query: z.strictObject({ days: z.coerce.number().int().min(1).max(L.numberDays).default(30) }), response: StudioRuntimeNumbers, ...session,
+  }),
+} as const

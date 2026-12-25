@@ -1,0 +1,97 @@
+/**
+ * The connected Runtimes, as the people of an organisation look after them (STU-12): a row with a name, a one-time code for the program in
+ * the network, another code, and the key taken back. What a Runtime itself says is link-service.ts.
+ *
+ * Every change writes its audit row in its own transaction. No row holds a code or a key.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { STUDIO_LINK_LIMITS } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_RUNTIME_LIMITS as L, type StudioPairingCode, type StudioRuntime, type StudioRuntimeMade } from '@nexgile/platform-client'
+import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
+import { ApiError } from '../../http/errors.ts'
+import { hashOfCode, newPairingCode } from '../../signed-link/pairing.ts'
+import type { StudioActor, StudioEnv } from '../projects/service.ts'
+import { failOpenOrders, tellRuntime } from './orders.ts'
+import { countRuntimes, findRuntime, lockRuntime, runtimeJson, type RuntimeRow } from './store.ts'
+
+const missing = () => new ApiError('not_found', 'There is no such Runtime.')
+
+function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, actor: StudioActor, action: A, runtimeId: string, details: AuditDetailsOf<A>): Promise<void> {
+  return env.audit.record({ orgId: tx.orgId, actor: actor.audit, action, target: { type: 'studio_runtime', id: runtimeId }, outcome: 'success', ...actor.meta, details }, tx)
+}
+
+export async function oneRuntime(tx: OrgTx, id: string): Promise<RuntimeRow> {
+  const row = await findRuntime(tx, id)
+  if (!row) throw missing()
+  return row
+}
+
+async function hold(tx: OrgTx, id: string): Promise<RuntimeRow> {
+  const row = await lockRuntime(tx, id)
+  if (!row) throw missing()
+  return row
+}
+
+const json = async (env: StudioEnv, tx: OrgTx, id: string): Promise<StudioRuntime> => runtimeJson(await oneRuntime(tx, id), env.now())
+
+async function giveCode(env: StudioEnv, tx: OrgTx, id: string): Promise<StudioPairingCode> {
+  const code = newPairingCode()
+  const expiresAt = new Date(env.now() + STUDIO_LINK_LIMITS.codeMinutes * 60_000)
+  await tx.named('studio.runtimes.set_code')`update studio_runtimes set code_hash = ${hashOfCode(code)}, code_expires_at = ${expiresAt} where org_id = ${tx.orgId} and id = ${id}`
+  return { code, expiresAt: expiresAt.toISOString() }
+}
+
+export async function createRuntime(env: StudioEnv, tx: OrgTx, actor: StudioActor, name: string): Promise<StudioRuntimeMade> {
+  if ((await countRuntimes(tx)) >= L.runtimes) {
+    throw new ApiError('limit_reached', `An organisation can connect at most ${L.runtimes} Runtimes. Remove one that is not used any more.`, { details: { limit: 'studio_runtimes_per_org', max: L.runtimes } })
+  }
+  const id = Bun.randomUUIDv7()
+  await tx.named('studio.runtimes.insert')`insert into studio_runtimes (id, org_id, name, created_by, created_at) values (${id}, ${tx.orgId}, ${name}, ${actor.userId}, ${new Date(env.now())})`
+  const pairing = await giveCode(env, tx, id)
+  await record(env, tx, actor, 'studio.runtime.created', id, {})
+  return { runtime: await json(env, tx, id), pairing }
+}
+
+export async function renameRuntime(env: StudioEnv, tx: OrgTx, actor: StudioActor, id: string, name: string): Promise<StudioRuntime> {
+  const row = await hold(tx, id)
+  if (row.name !== name) {
+    await tx.named('studio.runtimes.rename')`update studio_runtimes set name = ${name} where org_id = ${tx.orgId} and id = ${id}`
+    await record(env, tx, actor, 'studio.runtime.renamed', id, {})
+  }
+  return json(env, tx, id)
+}
+
+/** Another code. The Runtime that is connected goes on until somebody uses it. */
+export async function newCode(env: StudioEnv, tx: OrgTx, actor: StudioActor, id: string): Promise<StudioPairingCode> {
+  const row = await hold(tx, id)
+  const pairing = await giveCode(env, tx, id)
+  await record(env, tx, actor, 'studio.runtime.code_made', id, { again: row.publicKey !== null })
+  return pairing
+}
+
+/**
+ * From the end of this transaction on, nothing that the Runtime signs is heard: its open question ends, and it gets no order. An unused
+ * code does not work any more either. The numbers that it told stay.
+ */
+export async function takeKeyBack(env: StudioEnv, tx: OrgTx, actor: StudioActor, id: string): Promise<StudioRuntime> {
+  const row = await hold(tx, id)
+  // a second click
+  if (row.publicKey || row.codeExpiresAt) {
+    const at = new Date(env.now())
+    await tx.named('studio.runtimes.take_back')`
+      update studio_runtimes set public_key = null, paired_at = null, code_hash = null, code_expires_at = null, taken_back_at = ${at} where org_id = ${tx.orgId} and id = ${id}`
+    await failOpenOrders(tx, id, 'key_taken_back', at)
+    await record(env, tx, actor, 'studio.runtime.key_taken_back', id, { paired: row.publicKey !== null })
+    await tellRuntime(tx, id)
+  }
+  return json(env, tx, id)
+}
+
+/** The row goes, with its numbers and its orders. */
+export async function deleteRuntime(env: StudioEnv, tx: OrgTx, actor: StudioActor, id: string): Promise<void> {
+  const row = await hold(tx, id)
+  await failOpenOrders(tx, id, 'key_taken_back', new Date(env.now()))
+  await tx.named('studio.runtimes.delete')`delete from studio_runtimes where org_id = ${tx.orgId} and id = ${id}`
+  await record(env, tx, actor, 'studio.runtime.deleted', id, { paired: row.publicKey !== null })
+  await tellRuntime(tx, id)
+}

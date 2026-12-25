@@ -1,0 +1,106 @@
+/**
+ * A Runtime for tests (STU-12): it signs as `packages/agent-runtime/src/studio-link` does, written a second time from the words of the
+ * protocol, so that a mistake in one of the two is found. `send` can be told to do it wrongly.
+ */
+import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
+import type { StudioLinkDay, StudioLinkOrder, StudioLinkReleases } from '@nexgile/agent-spec/studio-link'
+import type { WorldApp } from '../../../../test/helpers/two-orgs.ts'
+
+export interface Sent {
+  status: number
+  body: any
+  bytes: Uint8Array
+  headers: Headers
+}
+/** What is wrong about a request. */
+export interface Wrong {
+  time?: number
+  nonce?: string
+  key?: KeyObject
+  id?: string
+  /** Signed for another path, method or body than the one that is sent. */
+  signed?: { path?: string; method?: string; body?: string }
+  headers?: Record<string, string | null>
+}
+export interface News {
+  orders: StudioLinkOrder[]
+  stopped: string[]
+  releases: StudioLinkReleases | null
+}
+
+const LINK = '/api/v1/studio-link'
+export const TEST_AREA = { id: 'try-out', isTest: true, open: 0, active: [] }
+export const REAL_AREA = { id: 'finance', isTest: false, open: 3, active: [{ package: 'refunds', version: '1.4.0', digest: 'a'.repeat(64) }] }
+
+export class MadeUpRuntime {
+  readonly keys = generateKeyPairSync('ed25519')
+  readonly publicKey = (this.keys.publicKey.export({ format: 'jwk' }) as { x: string }).x
+  id = ''
+  version = '1.2.0'
+  takes: string[] = ['releases', 'try', 'tests']
+  areas: object[] = [REAL_AREA, TEST_AREA]
+
+  constructor(
+    private app: Pick<WorldApp, 'fetch'>,
+    private readonly clock: { now: number },
+  ) {}
+
+  /** The same Runtime, but its requests go to another app. */
+  at(app: Pick<WorldApp, 'fetch'>): this {
+    this.app = app
+    return this
+  }
+
+  async pair(code: string, over: object = {}, from = '10.0.0.1'): Promise<Sent> {
+    const res = await this.app.fetch(`http://api.test${LINK}/pair`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-test-ip': from }, body: JSON.stringify({ code, publicKey: this.publicKey, version: this.version, ...over }) })
+    const sent = await answerOf(res)
+    if (res.status === 200) this.id = sent.body.runtimeId
+    return sent
+  }
+
+  async send(method: 'GET' | 'POST', path: string, body = '', wrong: Wrong = {}, signal?: AbortSignal): Promise<Sent> {
+    const time = String(wrong.time ?? this.clock.now)
+    const nonce = wrong.nonce ?? randomBytes(16).toString('base64url')
+    const digest = createHash('sha256').update(wrong.signed?.body ?? body).digest('hex')
+    const text = ['nexgile-studio-link-1', wrong.signed?.method ?? method, `${LINK}${wrong.signed?.path ?? path}`, time, nonce, digest].join('\n')
+    const headers = new Headers({
+      'x-nexgile-runtime': wrong.id ?? this.id, 'x-nexgile-time': time, 'x-nexgile-nonce': nonce, 'x-nexgile-digest': digest, 'x-nexgile-signature': sign(null, Buffer.from(text), wrong.key ?? this.keys.privateKey).toString('base64url'),
+      ...(method === 'POST' && { 'content-type': 'application/json' }),
+    })
+    for (const [name, value] of Object.entries(wrong.headers ?? {})) value === null ? headers.delete(name) : headers.set(name, value)
+    return answerOf(await this.app.fetch(`http://api.test${LINK}${path}`, { method, headers, ...(method === 'POST' && { body }), ...(signal && { signal }) }))
+  }
+
+  askBody(over: object = {}): string {
+    return JSON.stringify({ link: 1, version: this.version, takes: this.takes, health: { ready: true, parts: [], troubles: [] }, areas: this.areas, releases: null, clockBehindMs: 0, busy: [], free: 4, wait: false, ...over })
+  }
+  ask(over: object = {}, wrong: Wrong = {}, signal?: AbortSignal): Promise<Sent> {
+    return this.send('POST', '/ask', this.askBody(over), wrong, signal)
+  }
+  async news(over: object = {}, signal?: AbortSignal): Promise<News> {
+    const sent = await this.ask(over, {}, signal)
+    if (sent.status !== 200) throw new Error(`answered ${sent.status} ${JSON.stringify(sent.body)}`)
+    return sent.body as News
+  }
+  numbers(...days: Array<Partial<StudioLinkDay>>): Promise<Sent> {
+    const line = { day: new Date(this.clock.now).toISOString().slice(0, 10), area: 'finance', package: 'refunds', started: 0, done: 0, failed: 0, canceled: 0, overdue: 0, costUsd: '0' }
+    return this.send('POST', '/numbers', JSON.stringify({ days: days.map((day) => ({ ...line, ...day })) }))
+  }
+  answer(orderId: string, body: object): Promise<Sent> {
+    return this.send('POST', `/orders/${orderId}/answer`, JSON.stringify(body))
+  }
+  package(orderId: string): Promise<Sent> {
+    return this.send('GET', `/orders/${orderId}/package`)
+  }
+}
+
+async function answerOf(res: Response): Promise<Sent> {
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  let body: unknown = null
+  try {
+    body = JSON.parse(new TextDecoder().decode(bytes))
+  } catch {
+    // a file
+  }
+  return { status: res.status, body, bytes, headers: res.headers }
+}

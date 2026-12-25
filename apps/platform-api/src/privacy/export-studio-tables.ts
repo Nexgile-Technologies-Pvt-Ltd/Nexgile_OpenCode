@@ -1,6 +1,7 @@
 /**
- * Studio's tables in an organisation's export (STU-2): every project with all its versions and files, and its business map with every
- * decision about it (ONT-6), as `tables/studio_*.jsonl`. The types only of export-tables.ts are used here: it takes these in.
+ * Studio's tables in an organisation's export: every project with all its versions and files (STU-2), its business map with every
+ * decision about it (ONT-6), and the connected Runtimes with their numbers (STU-12), as `tables/studio_*.jsonl`. The types only of
+ * export-tables.ts are used here: it takes these in.
  */
 import type { TableFile } from './export-tables.ts'
 
@@ -59,5 +60,30 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select id, org_id, project_id, kind, entry_id, decision, digest, digest_after, revision, person_id, decided_at, note, version
       from studio_map_decisions where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
+  },
+  // STU-12: without the code and the key of a Runtime
+  studio_runtimes: {
+    columns: ['id', 'org_id', 'name', 'created_by', 'created_at', 'paired_at', 'taken_back_at', 'version', 'last_seen_at', 'said', 'clock_behind_ms'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtimes')<Row>`
+      select id, org_id, name, created_by, created_at, paired_at, taken_back_at, version, last_seen_at, said, clock_behind_ms::float8 as clock_behind_ms
+      from studio_runtimes where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  // what somebody typed in and what came back are gone after 30 days, and are not in it
+  studio_runtime_orders: {
+    columns: ['id', 'org_id', 'runtime_id', 'kind', 'area', 'project_id', 'project_version', 'state', 'failed', 'created_by', 'created_at', 'taken_at', 'ended_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_orders')<Row>`
+      select id, org_id, runtime_id, kind, area, project_id, project_version, state, failed, created_by, created_at, taken_at, ended_at
+      from studio_runtime_orders where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_runtime_numbers: {
+    columns: ['org_id', 'runtime_id', 'day', 'area', 'package', 'started', 'done', 'failed', 'canceled', 'overdue', 'cost_usd', 'told_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_numbers')<Row>`
+      select org_id, runtime_id, to_char(day, 'YYYY-MM-DD') as day, area, package, started, done, failed, canceled, overdue, trim_scale(cost_usd)::text as cost_usd, told_at
+      from studio_runtime_numbers where org_id = ${tx.orgId}
+        and (${id(after, 'runtime_id')}::uuid is null
+          or (runtime_id, day, area, package) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'day')}::date, ${id(after, 'area')}::text, ${id(after, 'package')}::text))
+      order by runtime_id, day, area, package limit ${limit}`,
   },
 }

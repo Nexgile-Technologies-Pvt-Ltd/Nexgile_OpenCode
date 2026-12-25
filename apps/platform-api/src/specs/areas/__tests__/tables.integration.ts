@@ -39,6 +39,7 @@ const WITHOUT: Record<string, string> = {
   spec_projects: 'its name and key, which the person sees; `specs/reads.ts` leaves out its description for them',
   spec_project_members: 'who works on the project, which every person with a role there sees',
   studio_files: 'a project of Studio, which is no project of Specs and has no parts: every member with the right sees all of it',
+  studio_runtime_orders: 'a try or the tests of a project of Studio (STU-12): the same',
   studio_versions: 'the same',
   studio_maps: 'the same',
   studio_map_entries: 'the same; the words of a document in it are left out for who cannot open the document (studio/ontology/view.ts)',

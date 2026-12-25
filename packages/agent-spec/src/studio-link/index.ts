@@ -1,0 +1,245 @@
+/**
+ * What a Runtime in a customer's network and Nexgile Studio say to each other (STU-12). The Runtime only calls out, over HTTPS, to the one
+ * address in its settings; nobody opens a door to it.
+ *
+ * POST /api/v1/studio-link/pair                      a one-time code for the Runtime's public key; nobody is signed in
+ * POST /api/v1/studio-link/ask                       how the Runtime is, and which list of releases it has; answers with orders and with
+ *                                                    the newest list, after 25 seconds when there is nothing new
+ * POST /api/v1/studio-link/numbers                   the numbers of the last days
+ * GET  /api/v1/studio-link/releases/:digest          the file of a release that stands in the list
+ * GET  /api/v1/studio-link/orders/:orderId/package   the draft that an order is about, as `packPackage` makes it, without a signature
+ * POST /api/v1/studio-link/orders/:orderId/answer    what came of an order
+ *
+ * **Every request but the first is signed** (`STUDIO_LINK_HEADERS`) with the Runtime's own key (Ed25519), over `studioLinkSignedText`: the
+ * method, the path, the time, a word that is used once and the SHA-256 of the body. So a recorded request cannot be sent again or changed.
+ *
+ * **There are two orders and one list, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`). Studio cannot approve, stop, activate
+ * or read anything in a Runtime: there is no message for it. The list says which releases exist; what is installed and activated, the
+ * operators of the Runtime decide. An order names a test area, and the Runtime's own settings decide whether it takes orders at all.
+ *
+ * **What a Runtime tells** is `StudioLinkAsk` and `StudioLinkNumbers`: its version, whether it is ready, the ids of its areas and packages,
+ * and counts. No input, no output and no name has a place in them. Only the result of an order holds more, because somebody in Studio asked
+ * for it with a made-up case.
+ *
+ * **Old and new.** A field that the other side does not know is left out of what it reads and is no error, so a field may be added at any
+ * time as long as it is optional. What changes the meaning of an order gets a new number, `STUDIO_LINK_VERSION`: each side says the number
+ * that it knows, and Studio never gives an order to a Runtime that is too old for it. `__tests__/messages-1.json` holds the messages of the
+ * number 1, and this file has to read them for ever.
+ */
+import { z } from 'zod'
+import { ID_PATTERN } from '../schema/text.ts'
+
+/** The messages of this file. */
+export const STUDIO_LINK_VERSION = 1
+
+export const STUDIO_LINK_LIMITS = {
+  /** How long a request stays open when there is nothing new. */
+  waitMs: 25_000,
+  /** A pairing code works for this long. */
+  codeMinutes: 15,
+  /** How far the Runtime's clock may be from Studio's. */
+  clockMs: 5 * 60_000,
+  /** Orders that a Runtime works on at the same time. */
+  atOnce: 4,
+  /** Areas of a Runtime, and packages that are active in one. */
+  areas: 200,
+  packages: 1_000,
+  /** Lines of one request with numbers. A Runtime that has more sends several. */
+  numbers: 1_000,
+  /** Releases in the list. */
+  releases: 2_000,
+  askBytes: 1024 * 1024,
+  /** An order with its input, and what comes back. */
+  orderBytes: 8 * 1024 * 1024,
+  resultBytes: 16 * 1024 * 1024,
+  /** Characters of a sentence that says why an order was not done. */
+  messageChars: 2_000,
+} as const
+const L = STUDIO_LINK_LIMITS
+
+export const STUDIO_LINK_HEADERS = {
+  id: 'x-nexgile-runtime', time: 'x-nexgile-time', nonce: 'x-nexgile-nonce', digest: 'x-nexgile-digest', signature: 'x-nexgile-signature',
+} as const
+
+/** What the signature is over. `time`: milliseconds since 1970, as sent; `digest`: the SHA-256 of the body, in hex. */
+export const studioLinkSignedText = (of: { method: string; path: string; time: string; nonce: string; digest: string }): string =>
+  ['nexgile-studio-link-1', of.method, of.path, of.time, of.nonce, of.digest].join('\n')
+
+/** Why a signed request is refused (401, `details.reason`). `clock`: `details.time` is Studio's time in milliseconds. */
+export const STUDIO_LINK_REFUSALS = ['runtime_unknown', 'signature_invalid', 'clock', 'replayed'] as const
+export type StudioLinkRefusal = (typeof STUDIO_LINK_REFUSALS)[number]
+
+/** `ABCD-EFGH-JKMN-PQRS`: 80 bits, without the letters that look like digits. */
+export const PAIRING_CODE = /^[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){3}$/
+
+const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+const Digest = z.string().regex(/^[0-9a-f]{64}$/)
+const ProgramVersion = z.string().max(60).regex(/^\d{1,9}\.\d{1,9}\.\d{1,9}(?:[-+][0-9A-Za-z.+-]{1,40})?$/)
+const LinkNumber = z.int().min(1).max(1_000)
+/** The id of a package, a workflow, an agent or a test. */
+const Id = z.string().max(100).regex(ID_PATTERN)
+const PackageVersion = z.string().min(1).max(300).regex(/^[0-9A-Za-z.+-]+$/)
+/** The id of an area in the settings of a Runtime. */
+const AreaId = z.string().regex(/^[a-z][a-z0-9-]{0,62}$/)
+/** A word that a program wrote: small letters, digits, `.`, `_` and `-`. A sentence or a name of a person is none. */
+const Word = z.string().max(100).regex(/^[a-z][a-z0-9._-]*$/)
+const Count = z.int().min(0).max(1_000_000_000)
+
+/** Reads a list and leaves out what this side does not understand, so that one entry of a newer program does not spoil the others. */
+const known = <T extends z.ZodType>(entry: T, max: number) =>
+  z.array(z.unknown()).max(max).transform((list): Array<z.output<T>> => list.flatMap((one) => {
+    const read = entry.safeParse(one)
+    return read.success ? [read.data] : []
+  }))
+
+// ── pairing ──────────────────────────────────────────────────────────────────
+
+export const StudioLinkPair = z.object({
+  code: z.string().max(19).regex(PAIRING_CODE),
+  /** The Ed25519 key, its 32 bytes in base64url. The private one stays where it was made. */
+  publicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  version: ProgramVersion,
+})
+export type StudioLinkPair = z.infer<typeof StudioLinkPair>
+
+/** `name` and `organization` are for the person who pairs: the Runtime shows them once, so that a wrong organisation is noticed. */
+export const StudioLinkPaired = z.object({ runtimeId: Uuid, name: z.string().max(200), organization: z.string().max(200) })
+export type StudioLinkPaired = z.infer<typeof StudioLinkPaired>
+
+// ── what a Runtime tells ─────────────────────────────────────────────────────
+
+/** What a Runtime takes, as its settings say. */
+export const STUDIO_LINK_TAKES = ['releases', 'try', 'tests'] as const
+export type StudioLinkTakes = (typeof STUDIO_LINK_TAKES)[number]
+
+export const StudioLinkArea = z.object({
+  id: AreaId,
+  /** The settings mark it as an area for tests. */
+  isTest: z.boolean(),
+  /** Runs that did not end yet. */
+  open: Count,
+  active: z.array(z.object({ package: Id, version: PackageVersion, digest: Digest })).max(L.packages),
+})
+export type StudioLinkArea = z.infer<typeof StudioLinkArea>
+
+export const StudioLinkAsk = z.object({
+  link: LinkNumber,
+  version: ProgramVersion,
+  takes: known(z.enum(STUDIO_LINK_TAKES), 20),
+  health: z.object({
+    ready: z.boolean(),
+    /** The parts of the program that cannot work now, such as `engine`. */
+    parts: z.array(Word).max(50),
+    /** What operators have to repair, by its kind and how often. */
+    troubles: z.array(z.object({ code: Word, count: Count })).max(100),
+  }),
+  areas: z.array(StudioLinkArea).max(L.areas),
+  /** The digest of the list of releases that the Runtime has; null: none yet, or its settings do not take releases. */
+  releases: Digest.nullable(),
+  /** How far the clock of the Runtime's server is behind Studio's, in milliseconds. The Runtime signs with Studio's time then. */
+  clockBehindMs: z.int().default(0),
+  /** The orders that this program works on. Nobody else gets them meanwhile. */
+  busy: z.array(Uuid).max(L.atOnce),
+  /** How many more it takes. */
+  free: z.int().min(0).max(L.atOnce),
+  /** Whether the request stays open until there is something new. */
+  wait: z.boolean(),
+})
+export type StudioLinkAsk = z.infer<typeof StudioLinkAsk>
+
+/**
+ * The numbers of one package in one area on one day, whose hours are those of the area's time zone. They replace what was sent for the
+ * day before, so that a request that comes twice changes nothing. Runs for tests are not in them.
+ */
+export const StudioLinkDay = z.object({
+  day: z.iso.date(),
+  area: AreaId,
+  package: Id,
+  started: Count,
+  /** Runs that ended on this day, by how they ended. */
+  done: Count,
+  failed: Count,
+  canceled: Count,
+  overdue: Count,
+  /** What the models of the steps cost that ended on this day, in US dollars. */
+  costUsd: z.string().regex(/^\d{1,12}(?:\.\d{1,6})?$/),
+})
+export type StudioLinkDay = z.infer<typeof StudioLinkDay>
+export const StudioLinkNumbers = z.object({ days: z.array(StudioLinkDay).min(1).max(L.numbers) })
+export type StudioLinkNumbers = z.infer<typeof StudioLinkNumbers>
+
+// ── what Studio answers ──────────────────────────────────────────────────────
+
+export const STUDIO_LINK_RELEASE_STATES = ['published', 'taken_back'] as const
+export const StudioLinkRelease = z.object({
+  package: Id,
+  version: PackageVersion,
+  /** The digest of the package's files, which its statement signs. */
+  digest: Digest,
+  /** The SHA-256 of the file with the release, and its size. */
+  file: z.object({ digest: Digest, bytes: z.int().min(1) }),
+  /** `taken_back`: nothing new starts with it. */
+  state: z.enum(STUDIO_LINK_RELEASE_STATES),
+})
+export type StudioLinkRelease = z.infer<typeof StudioLinkRelease>
+/** The whole list, as it is now. It says what exists, and no more: an operator installs and activates. */
+export const StudioLinkReleases = z.object({ digest: Digest, releases: known(StudioLinkRelease, L.releases) })
+export type StudioLinkReleases = z.infer<typeof StudioLinkReleases>
+
+const order = {
+  /** Also the id of the work in the Runtime: an order that is given a second time finds the run of the first. */
+  id: Uuid,
+  /** The first number of the messages that has all that this order needs. */
+  link: LinkNumber,
+  /** An area that the Runtime's settings mark as one for tests. It refuses every other. */
+  area: AreaId,
+}
+
+/** The whole of what Studio can order. */
+export const StudioLinkOrder = z.discriminatedUnion('do', [
+  /** One run of a draft (STU-10). */
+  z.object({ do: z.literal('try'), ...order, start: z.union([z.object({ workflow: Id }), z.object({ agent: Id })]), input: z.unknown() }),
+  /** The tests of a draft (EVL-1). `tests` null: all of them. `times`: how often each one runs. */
+  z.object({ do: z.literal('tests'), ...order, tests: z.array(Id).max(10_000).nullable(), times: z.int().min(1).max(20) }),
+])
+export type StudioLinkOrder = z.infer<typeof StudioLinkOrder>
+export type StudioLinkOrderKind = StudioLinkOrder['do']
+
+export const StudioLinkNews = z.object({
+  /** Each is read by itself (`readOrder`). */
+  orders: z.array(z.unknown()).max(L.atOnce),
+  /** Orders of `busy` that nobody waits for any more: the Runtime ends their runs and answers nothing. */
+  stopped: z.array(Uuid).max(L.atOnce),
+  /** The newest list, when the Runtime has another one; else null. */
+  releases: StudioLinkReleases.nullable(),
+})
+export type StudioLinkNews = z.infer<typeof StudioLinkNews>
+
+/** Reads one order. Null: it is of a newer Studio, and is answered with `not_understood`. `id` is null when it has not even that. */
+export function readOrder(value: unknown): { id: string | null; order: StudioLinkOrder | null } {
+  const read = StudioLinkOrder.safeParse(value)
+  if (read.success) return { id: read.data.id, order: read.data }
+  const id = z.object({ id: Uuid }).safeParse(value)
+  return { id: id.success ? id.data.id : null, order: null }
+}
+
+// ── the answer of an order ───────────────────────────────────────────────────
+
+/**
+ * Why an order was not done.
+ * - `not_allowed`: the Runtime's settings do not take orders of this kind;
+ * - `area_unknown`, `area_not_for_tests`: there is no such area, or it is one for real work;
+ * - `not_understood`, `not_supported`: the program is too old for it, or was built without this part;
+ * - `package_refused`: the draft cannot run; the message says why;
+ * - `stopped`: somebody ended it in the Runtime;
+ * - `could_not_run`: anything else.
+ */
+export const STUDIO_LINK_FAILURES = ['not_allowed', 'area_unknown', 'area_not_for_tests', 'not_understood', 'not_supported', 'package_refused', 'stopped', 'could_not_run'] as const
+export type StudioLinkFailure = (typeof STUDIO_LINK_FAILURES)[number]
+
+export const StudioLinkAnswer = z.union([
+  z.object({ failed: z.enum(STUDIO_LINK_FAILURES), message: z.string().max(L.messageChars) }),
+  /** What the run or the tests brought. Its form belongs to the kind of the order. */
+  z.object({ result: z.record(z.string(), z.unknown()) }),
+])
+export type StudioLinkAnswer = z.infer<typeof StudioLinkAnswer>

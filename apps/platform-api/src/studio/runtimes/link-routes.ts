@@ -1,0 +1,96 @@
+/**
+ * The routes that a Runtime in a customer's network calls (STU-12, `STUDIO_LINK_ROUTES`). Nobody is signed in: the first takes a one-time
+ * code, and each of the others is signed with the Runtime's own key, which `StudioLinkService.signedIn` checks before a body is read. What
+ * a Runtime may do ends at itself: it hears of its own orders and of the releases of its organisation, and of nothing else.
+ *
+ * How often one may call is counted for its address before the signature is looked at, and for the Runtime after it.
+ */
+import { StudioLinkAnswer, StudioLinkAsk, StudioLinkNumbers, StudioLinkPair } from '@nexgile/agent-spec/studio-link'
+import type { STUDIO_LINK_ROUTES } from '@nexgile/platform-client'
+import type { z } from 'zod'
+import type { Handlers } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import { readJson, signedBytes } from '../../signed-link/body.ts'
+import type { SignedIn } from './link-service.ts'
+
+/** Codes tried from one address, and from all together. A code has 80 bits and lives 15 minutes, so this is about noise. */
+export const PAIRS_PER_ADDRESS_MINUTE = 10
+export const PAIRS_PER_MINUTE = 300
+/** A program asks twice a minute when nothing happens, and at once again after an answer. Many Runtimes can stand behind one address. */
+export const LINK_REQUESTS_PER_ADDRESS_MINUTE = 6_000
+export const LINK_REQUESTS_PER_MINUTE = 600
+
+const OWN_ROWS = 'studio/runtimes writes studio.runtime.paired in the transaction of the change'
+const NOTHING = 'the Runtime tells how it is and gets its orders; who ordered something has an audit row of their own (studio.runtime.ordered)'
+const PATH = '/api/v1/studio-link'
+const FILE = 'application/octet-stream'
+
+const streamOf = (bytes: Uint8Array): ReadableStream<Uint8Array> => new Blob([bytes as Uint8Array<ArrayBuffer>]).stream()
+
+export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_ROUTES> {
+  const link = deps.studioLink
+  const signed = { authz: async () => 'allow' as const, rateLimit: { key: 'ip', limit: LINK_REQUESTS_PER_ADDRESS_MINUTE, windowSeconds: 60 }, audit: { none: NOTHING } } as const
+
+  async function signedIn(ctx: RequestContext, method: string, path: string): Promise<SignedIn> {
+    const me = await link.signedIn(ctx.headers, method, `${PATH}${path}`)
+    const hit = await deps.rateLimitStore.hit(`studio_link.requests:${me.runtimeId}`, LINK_REQUESTS_PER_MINUTE, 60)
+    if (hit.allowed) return me
+    const retryAfter = Math.max(1, Math.ceil((hit.resetAt - deps.now()) / 1000))
+    deps.metrics.rateLimitRefusals.inc({ route: 'studio_link' })
+    throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+  }
+  const bodyOf = async <T extends z.ZodType>(me: SignedIn, stream: ReadableStream<Uint8Array> | undefined, shape: T) => readJson(await signedBytes(stream, me.digest, () => link.wrongBody()), shape)
+
+  return {
+    'studioLink.pair': {
+      authz: { public: "the program in the customer's network has no account: the one-time code that an Owner or Admin made is its right" },
+      rateLimit: [
+        { key: 'ip', limit: PAIRS_PER_ADDRESS_MINUTE, windowSeconds: 60 },
+        { key: 'global', limit: PAIRS_PER_MINUTE, windowSeconds: 60 },
+      ],
+      audit: { none: OWN_ROWS },
+      handle: async (ctx, { bodyStream }) => link.pair(readJson(new Uint8Array(await new Response(bodyStream ?? null).arrayBuffer()), StudioLinkPair), ctx.clientIp),
+    },
+    'studioLink.ask': {
+      ...signed,
+      async handle(ctx, { bodyStream }) {
+        const me = await signedIn(ctx, 'POST', '/ask')
+        return { ...(await link.ask(me, await bodyOf(me, bodyStream, StudioLinkAsk), ctx.signal)) }
+      },
+    },
+    'studioLink.numbers': {
+      ...signed,
+      async handle(ctx, { bodyStream }) {
+        const me = await signedIn(ctx, 'POST', '/numbers')
+        await link.numbers(me, await bodyOf(me, bodyStream, StudioLinkNumbers))
+        return {}
+      },
+    },
+    'studioLink.release': {
+      ...signed,
+      async handle(ctx, { params }) {
+        const me = await signedIn(ctx, 'GET', `/releases/${params.digest}`)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { body: streamOf(await link.release(me, params.digest)), contentType: FILE }
+      },
+    },
+    'studioLink.package': {
+      ...signed,
+      async handle(ctx, { params }) {
+        const me = await signedIn(ctx, 'GET', `/orders/${params.orderId}/package`)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { body: streamOf(await link.package(me, params.orderId)), contentType: FILE }
+      },
+    },
+    'studioLink.answer': {
+      ...signed,
+      async handle(ctx, { params, bodyStream }) {
+        const me = await signedIn(ctx, 'POST', `/orders/${params.orderId}/answer`)
+        await link.answer(me, params.orderId, await bodyOf(me, bodyStream, StudioLinkAnswer))
+        return {}
+      },
+    },
+  }
+}

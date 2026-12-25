@@ -45,6 +45,8 @@ import type { ConnectionDeps } from '../knowledge/connections/service.ts'
 import { createRelayMetrics } from '../relay/metrics.ts'
 import { GIT_RELAY_FLAG } from '../relay/git.ts'
 import { RELAY_FLAG, RelayService } from '../relay/service.ts'
+import { STUDIO_FLAG, StudioLinkService } from '../studio/runtimes/link-service.ts'
+import { createStudioLinkMetrics } from '../studio/runtimes/metrics.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
 import { connectorsFor } from '../knowledge/connectors/registry.ts'
 import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
@@ -155,6 +157,8 @@ export interface AppDeps {
   objects: ObjectsService
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
+  /** STU-12: the Runtimes in the customers' networks that are connected with Studio. */
+  studioLink: StudioLinkService
   /** Instead of the configured converter, for what the routes read from a file themselves (DSI-6, DRD-8, DRD-13): tests. */
   knowledgeExtractor?: KnowledgeExtractor
   /** SRC-5: the connectors of document systems, which the sync jobs and JSY-5's lists of versions share. */
@@ -342,6 +346,18 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       },
       metrics: createRelayMetrics(metrics.registry),
     })
+  const studioLink =
+    overrides.studioLink ??
+    new StudioLinkService({
+      db: ownDb,
+      auditSink,
+      logger,
+      encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext),
+      decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+      now,
+      enabled: (orgId) => flags.isEnabled(STUDIO_FLAG, { orgId }),
+      metrics: createStudioLinkMetrics(metrics.registry),
+    })
   const knowledgeConnections: ConnectionDeps = overrides.knowledgeConnections ?? {
     relays,
     db,
@@ -491,6 +507,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     gitTokens,
     knowledgeConnections,
     relays,
+    studioLink,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
     // AUTO-2.2: in development, also the entries of infra/.data/dev-recommended-automations/ (browser tests, trying an entry)
     recommendedAutomations: overrides.recommendedAutomations ?? (config.env === 'development' ? devRecommendedCatalogue(DEV_RECOMMENDED_DIR, logger) : SHIPPED_CATALOGUE),

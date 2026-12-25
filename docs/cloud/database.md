@@ -1519,6 +1519,10 @@ The base tables:
   `studio_map_decisions`: the entries of a project's business map with what a file has no place for (drafts outside the package, the
   approved content beside a changed one, what a machine found since), and who decided what about which content. It lets
   `studio_versions.made_by` be `review` too. Expand only.
+- `0359_studio_runtimes.sql` (STU-12, [the connection with Studio](../agents/connect-studio.md)) adds four tables on the tenant convention.
+  `studio_runtimes`: the Runtimes in the networks of customers, with the hash of a one-time code, the public key, and what each said last.
+  `studio_runtime_orders`: tries and tests of drafts, encrypted with their answers, for 30 days. `studio_runtime_numbers`: runs and cost for
+  each day, area and package. `studio_runtime_nonces`: the requests of the last minutes. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -1837,6 +1841,8 @@ Channels in use:
 | `agent_chat` | `<chatId>:<messageId>:<seq>` | every change of an agent's answer | the chat's open pages |
 | `relay_orders` | the relay's id | a request that goes on to a customer's Git server | the instance the relay asks for work; it also looks every second or so |
 | `relay_answers` | the order's id | the relay's answer | the instance that waits for it; it also looks by itself |
+| `studio_link` (STU-12) | the id of a connected Runtime | an order for it, an order that was stopped, another list of releases, its key taken back | the instance where the Runtime's question is open; it also looks every 2 seconds |
+| `studio_orders` (STU-12) | the order's id | the end of an order | the instance that waits for it |
 
 ## Timeouts and outages
 

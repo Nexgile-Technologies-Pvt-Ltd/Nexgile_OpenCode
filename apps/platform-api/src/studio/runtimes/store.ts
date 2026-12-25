@@ -1,0 +1,125 @@
+/**
+ * The connected Runtimes in the database (STU-12; migration 0359_studio_runtimes.sql says what each column is). Rules are in
+ * link-service.ts and service.ts. Every function runs in the caller's organisation transaction.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { StudioLinkAsk, StudioLinkDay } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_RUNTIME_LIMITS as L, type StudioRuntime, type StudioRuntimeNumbers, type StudioRuntimeState } from '@nexgile/platform-client'
+
+/** A clock that is wrong by less than this is not worth a word: nothing of ours needs it. */
+const CLOCK_SHOWN_MS = 60_000
+
+/** What a Runtime said of itself, as it stands in `said`. */
+export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases'>
+
+export interface RuntimeRow {
+  id: string
+  name: string
+  createdAt: Date
+  createdBy: string | null
+  createdByName: string | null
+  codeExpiresAt: Date | null
+  publicKey: string | null
+  pairedAt: Date | null
+  takenBackAt: Date | null
+  version: string | null
+  link: number | null
+  lastSeenAt: Date | null
+  said: Said | Record<string, never>
+  clockBehindMs: number
+  clockWrongAt: Date | null
+}
+
+export function stateOf(r: Pick<RuntimeRow, 'publicKey' | 'takenBackAt' | 'lastSeenAt' | 'pairedAt'>, now: number): StudioRuntimeState {
+  if (!r.publicKey) return r.takenBackAt ? 'taken_back' : 'waiting'
+  return now - (r.lastSeenAt ?? r.pairedAt!).getTime() > L.silentMinutes * 60_000 ? 'silent' : 'connected'
+}
+
+export function runtimeJson(r: RuntimeRow, now: number): StudioRuntime {
+  const said = 'areas' in r.said ? r.said : null
+  return {
+    id: r.id,
+    name: r.name,
+    state: stateOf(r, now),
+    createdAt: r.createdAt.toISOString(),
+    createdBy: r.createdBy ? { id: r.createdBy, name: r.createdByName?.slice(0, 200) ?? null } : null,
+    codeExpiresAt: r.codeExpiresAt && r.codeExpiresAt.getTime() > now ? r.codeExpiresAt.toISOString() : null,
+    pairedAt: r.pairedAt?.toISOString() ?? null,
+    takenBackAt: r.takenBackAt?.toISOString() ?? null,
+    lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
+    version: r.version,
+    clockBehindMs: Math.abs(r.clockBehindMs) > CLOCK_SHOWN_MS ? r.clockBehindMs : null,
+    takes: said?.takes ?? [],
+    health: said?.health ?? null,
+    areas: said?.areas ?? [],
+  }
+}
+
+const runtimesWith = (tx: OrgTx) => tx.fragment`
+  r.id, r.name, r.created_at as "createdAt", r.created_by as "createdBy", u.display_name as "createdByName", r.code_expires_at as "codeExpiresAt", r.public_key as "publicKey",
+  r.paired_at as "pairedAt", r.taken_back_at as "takenBackAt", r.version, r.link, r.last_seen_at as "lastSeenAt", r.said, r.clock_behind_ms::float8 as "clockBehindMs", r.clock_wrong_at as "clockWrongAt"
+  from studio_runtimes r left join users u on u.id = r.created_by`
+
+export function listRuntimes(tx: OrgTx): Promise<RuntimeRow[]> {
+  return tx.named('studio.runtimes.list')<RuntimeRow>`select ${runtimesWith(tx)} where r.org_id = ${tx.orgId} order by lower(r.name), r.id limit ${L.runtimes}`
+}
+
+export async function findRuntime(tx: OrgTx, id: string): Promise<RuntimeRow | null> {
+  const [row] = await tx.named('studio.runtimes.get')<RuntimeRow>`select ${runtimesWith(tx)} where r.org_id = ${tx.orgId} and r.id = ${id}`
+  return row ?? null
+}
+
+/** Holds the row until the end of the transaction, then reads it. */
+export async function lockRuntime(tx: OrgTx, id: string): Promise<RuntimeRow | null> {
+  const [held] = await tx.named('studio.runtimes.lock')`select 1 from studio_runtimes where org_id = ${tx.orgId} and id = ${id} for no key update`
+  return held ? findRuntime(tx, id) : null
+}
+
+/** How many count for the limit. One new Runtime at a time in an organisation, so that two of them cannot both be the last. */
+export async function countRuntimes(tx: OrgTx): Promise<number> {
+  await tx.named('studio.runtimes.count_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-runtimes:${tx.orgId}`}, 0))`
+  const [row] = await tx.named('studio.runtimes.count')<{ n: number }>`select count(*)::int as n from studio_runtimes where org_id = ${tx.orgId}`
+  return row!.n
+}
+
+/** What the Runtime says of itself, at the moment it was heard. */
+export async function storeSaid(tx: OrgTx, id: string, ask: StudioLinkAsk, at: Date): Promise<void> {
+  const said: Said = { takes: ask.takes, health: ask.health, areas: ask.areas, releases: ask.releases }
+  await tx.named('studio.runtimes.said')`
+    update studio_runtimes set last_seen_at = ${at}, version = ${ask.version}, link = ${ask.link}, said = ${JSON.stringify(said)}::text::jsonb, clock_behind_ms = ${ask.clockBehindMs}, clock_wrong_at = null
+    where org_id = ${tx.orgId} and id = ${id}`
+}
+
+// ── numbers ──────────────────────────────────────────────────────────────────
+
+/** The lines take the place of those that were told before for the same day, area and package. */
+export async function storeNumbers(tx: OrgTx, runtimeId: string, days: readonly StudioLinkDay[], at: Date): Promise<void> {
+  // one statement cannot write a line twice: the last one that was sent holds
+  const lines = [...new Map(days.map((line) => [`${line.day} ${line.area} ${line.package}`, line])).values()]
+  await tx.named('studio.runtimes.numbers')`
+    insert into studio_runtime_numbers (org_id, runtime_id, day, area, package, started, done, failed, canceled, overdue, cost_usd, told_at)
+    select ${tx.orgId}, ${runtimeId}, n.day, n.area, n.package, n.started, n.done, n.failed, n.canceled, n.overdue, n."costUsd", ${at}
+    from jsonb_to_recordset(${JSON.stringify(lines)}::text::jsonb) as n(day date, area text, package text, started int, done int, failed int, canceled int, overdue int, "costUsd" numeric)
+    on conflict (org_id, runtime_id, day, area, package) do update set
+      started = excluded.started, done = excluded.done, failed = excluded.failed, canceled = excluded.canceled, overdue = excluded.overdue, cost_usd = excluded.cost_usd, told_at = excluded.told_at`
+}
+
+interface Counts {
+  started: number
+  done: number
+  failed: number
+  canceled: number
+  overdue: number
+  costUsd: string
+}
+
+const sums = (tx: OrgTx) => tx.fragment`
+  sum(started)::float8 as started, sum(done)::float8 as done, sum(failed)::float8 as failed, sum(canceled)::float8 as canceled, sum(overdue)::float8 as overdue, trim_scale(sum(cost_usd))::text as "costUsd"`
+
+export async function readNumbers(tx: OrgTx, runtimeId: string, from: string, to: string): Promise<StudioRuntimeNumbers> {
+  const within = tx.fragment`from studio_runtime_numbers where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and day between ${from}::date and ${to}::date`
+  const days = await tx.named('studio.runtimes.numbers_days')<Counts & { day: string }>`select to_char(day, 'YYYY-MM-DD') as day, ${sums(tx)} ${within} group by day order by day desc`
+  const packages = await tx.named('studio.runtimes.numbers_packages')<Counts & { area: string; package: string }>`
+    select area, package, ${sums(tx)} ${within} group by area, package order by sum(started) desc, area, package limit ${L.packages + 1}`
+  return { from, to, days, packages: packages.slice(0, L.packages), more: packages.length > L.packages }
+}

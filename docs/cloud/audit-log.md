@@ -1039,4 +1039,12 @@ audit rows until retention or OPS-07 removes them.
 | `studio.map.approved_fast` | `studio_project` | `count`, `seconds` |  | A person approved very many entries of the business map in a very short time. The map shows it to whoever may approve. |
 | `studio.map.drafts_put` | `studio_project` | `from`, `added`, `updated`, `proposed`, `unchanged`, `stayRemoved` |  | A person put drafts of a program into the business map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out. |
 | `studio.map.settings_changed` | `studio_project` | `peopleForFinal` |  | A person changed how many people have to approve an action that cannot be taken back. |
+| `studio.runtime.created` | `studio_runtime` | (none) |  | A person made a place for a Runtime in Studio, and got the one-time code that pairs the program in their network with it. |
+| `studio.runtime.renamed` | `studio_runtime` | (none) |  | A person gave a connected Runtime another name. |
+| `studio.runtime.code_made` | `studio_runtime` | `again` |  | A person made another one-time code for a Runtime (`again`: one is connected already, and the program that uses the code takes its place). |
+| `studio.runtime.paired` | `studio_runtime` | `version`, `again` |  | The Runtime in the customer's network used the code and gave its public key. From then on its signed requests are heard (`again`: it took the place of another one). |
+| `studio.runtime.key_taken_back` | `studio_runtime` | `paired` |  | A person took the key of a Runtime back: nothing that it signs is heard any more. It goes on working in its network (`paired`: a Runtime was connected; otherwise only its unused code went). |
+| `studio.runtime.deleted` | `studio_runtime` | `paired` |  | A person removed a Runtime from Studio, with the numbers that it had told and its orders. |
+| `studio.runtime.ordered` | `studio_runtime` | `kind`, `orderId`, `projectId`, `version` |  | A person let a Runtime run a version of a project in a test area: one try of it, or its tests. |
+| `studio.runtime.order_stopped` | `studio_runtime` | `kind`, `orderId` |  | A person stopped a try or a test run that a Runtime had not ended. |
 <!-- catalogue:end -->

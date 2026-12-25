@@ -231,6 +231,7 @@ import { registerSkillsLibraryJobs } from './skills-library/jobs.ts'
 import { registerStudioExportPart } from './studio/privacy.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closePackageReading } from './studio/reading/index.ts'
+import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
@@ -394,6 +395,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
   deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
+  deps.lifecycle.onShutdown('studio_link.waiting', () => deps.studioLink.close())
   // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
   if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
   // HND-06: the desktop app's OAuth client is seeded by migration 0039; it is put back if it went missing. A failed
@@ -993,6 +995,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSkillsLibraryJobs(registry, () => ({ runnerCalls: deps.runnerCalls, objects: deps.objects }))
     // STU-2: a project of Studio is gone 30 days after somebody deleted it
     registerStudioJobs(registry)
+    registerStudioRuntimeJobs(registry)
     registerStudioExportPart()
     // CAG-2: nexgile-work-item, approved and For everyone, in each new organisation's library
     registerSeedBuiltinJob(registry, () => ({

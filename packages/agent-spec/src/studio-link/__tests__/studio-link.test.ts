@@ -1,0 +1,72 @@
+/** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
+import { describe, expect, test } from 'bun:test'
+import {
+  readOrder, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAnswer, StudioLinkAsk, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, studioLinkSignedText,
+} from '@nexgile/agent-spec/studio-link'
+import first from './messages-1.json'
+
+describe('the messages of the first programs', () => {
+  test('are read as they were sent', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(1)
+    expect(StudioLinkPair.parse(first.pair)).toEqual(first.pair)
+    expect(StudioLinkPaired.parse(first.paired)).toEqual(first.paired)
+    expect(StudioLinkAsk.parse(first.ask)).toEqual(first.ask as never)
+    expect(StudioLinkNews.parse(first.news)).toEqual(first.news as never)
+    for (const order of first.news.orders) expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
+    expect(StudioLinkNumbers.parse(first.numbers)).toEqual(first.numbers)
+    for (const answer of first.answers) expect(StudioLinkAnswer.parse(answer)).toEqual(answer as never)
+  })
+
+  test('the signed text and the headers never change: every Runtime that is out there signs them', () => {
+    expect(studioLinkSignedText({ method: 'POST', path: '/api/v1/studio-link/ask', time: '1800000000000', nonce: 'abcdefghijklmnop', digest: 'ff' })).toBe('nexgile-studio-link-1\nPOST\n/api/v1/studio-link/ask\n1800000000000\nabcdefghijklmnop\nff')
+    expect(Object.values(STUDIO_LINK_HEADERS)).toEqual(['x-nexgile-runtime', 'x-nexgile-time', 'x-nexgile-nonce', 'x-nexgile-digest', 'x-nexgile-signature'])
+  })
+})
+
+describe('a newer program on the other side', () => {
+  test('says more than this one knows: it is left out, and the rest is read', () => {
+    const ask = StudioLinkAsk.parse({ ...first.ask, link: 7, takes: ['releases', 'dance', 'try'], mood: 'good', health: { ...first.ask.health, since: 3 }, areas: first.ask.areas.map((area) => ({ ...area, color: 'red' })) })
+    expect(ask).toEqual({ ...first.ask, link: 7, takes: ['releases', 'try'] } as never)
+    const [published] = first.news.releases.releases
+    expect(StudioLinkReleases.parse({ digest: first.news.releases.digest, releases: [{ ...published, channel: 'early' }, { ...published, state: 'on_hold' }, 'what is this'] }).releases).toEqual([published] as never)
+  })
+
+  test('an order that this program does not know is no error for the others, and keeps its id for the answer', () => {
+    const [known] = first.news.orders
+    const news = StudioLinkNews.parse({ ...first.news, orders: [known, { ...known, do: 'approve' }, { do: 'try', id: known!.id }, { do: 'read' }] })
+    expect(news.orders.map(readOrder)).toEqual([{ id: known!.id, order: known as never }, { id: known!.id, order: null }, { id: known!.id, order: null }, { id: null, order: null }])
+    expect(readOrder(null)).toEqual({ id: null, order: null })
+  })
+})
+
+test('there are two orders, and none that approves, stops, activates or reads anything', () => {
+  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests'])
+})
+
+describe('what has no place in what a Runtime tells', () => {
+  const ask = (over: object) => StudioLinkAsk.safeParse({ ...first.ask, ...over })
+  const area = first.ask.areas[1]!
+  test.each<[string, object]>([
+    ['the name of an area', { areas: [{ ...area, id: 'Finance Department' }] }],
+    ['a sentence as the code of a trouble', { health: { ready: true, parts: [], troubles: [{ code: 'The invoice of Mia Chen failed', count: 1 }] } }],
+    ['an error message as a part', { health: { ready: false, parts: ['connect ECONNREFUSED 10.0.0.7'], troubles: [] } }],
+    ['the address of a person as a package', { areas: [{ ...area, active: [{ package: 'mia@acme.test', version: '1.0.0', digest: 'a'.repeat(64) }] }] }],
+    ['a version with a text in it', { version: '1.0.0 of Mia' }],
+    ['more orders than a program may have', { busy: Array.from({ length: L.atOnce + 1 }, () => first.ask.busy[0]) }],
+  ])('%s', (_, over) => expect(ask(over).success).toBe(false))
+
+  test('a line with numbers holds numbers: no text beside the ids, no part of a run, nothing below zero', () => {
+    const [line] = first.numbers.days
+    for (const over of [{ started: -1 }, { done: 1.5 }, { failed: '3' }, { costUsd: '-1' }, { costUsd: '1,5' }, { costUsd: '1e9' }, { day: '24.12.2026' }, { day: '2026-02-30' }, { package: 'Refund of Mia' }]) {
+      expect([over, StudioLinkNumbers.safeParse({ days: [{ ...line, ...over }] }).success]).toEqual([over, false])
+    }
+    expect(Object.keys(StudioLinkNumbers.parse({ days: [{ ...line, output: 'booked for Mia' }] }).days[0]!).sort()).toEqual(Object.keys(line!).sort())
+  })
+})
+
+test('an answer is a result or a word for why there is none, and never both read as a failure with more in it', () => {
+  expect(StudioLinkAnswer.safeParse({}).success).toBe(false)
+  expect(StudioLinkAnswer.safeParse({ failed: 'because', message: '' }).success).toBe(false)
+  expect(StudioLinkAnswer.safeParse({ failed: 'stopped', message: 'x'.repeat(L.messageChars + 1) }).success).toBe(false)
+  expect(StudioLinkAnswer.parse({ failed: 'stopped', message: '', result: { secret: 1 } })).toEqual({ failed: 'stopped', message: '' })
+})

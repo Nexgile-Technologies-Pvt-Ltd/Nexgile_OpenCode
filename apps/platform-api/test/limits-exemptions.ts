@@ -243,4 +243,12 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'answers 429 with Retry-After: a dropped answer would lose a file or cut a clone, and the program tries again. A webhook ' +
       'of a Git server that it passes on (relay.event) also counts for its connection, as one that comes here itself does.',
   })),
+  ...(['studioLink.ask', 'studioLink.numbers', 'studioLink.release', 'studioLink.package', 'studioLink.answer'] as const).map((route): LimitExemption => ({
+    route,
+    bound: 'webhook',
+    reason:
+      "No webhook: a Runtime in the customer's network that an Owner or Admin paired with Studio (STU-12) says how it is, asks for its orders " +
+      'and brings the answers, each request signed with its own key. It is counted for itself (LINK_REQUESTS_PER_MINUTE), and over that it ' +
+      'answers 429 with Retry-After: the program tries again, and nothing that it tells is lost.',
+  })),
 ]

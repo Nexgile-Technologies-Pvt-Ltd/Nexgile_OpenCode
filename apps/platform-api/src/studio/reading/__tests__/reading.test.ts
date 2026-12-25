@@ -1,3 +1,4 @@
+import { unpackPackage } from '@nexgile/agent-spec/release'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { ApiError } from '../../../http/errors.ts'
 import { createPackageReading, READ_AT_ONCE, type PackageReading } from '../index.ts'
@@ -49,6 +50,15 @@ describe('reading the files of a package', () => {
     // on the thread of the requests each of these three takes longer than that
     expect(longest).toBeLessThan(100)
   }, 30_000)
+
+  test('the files of a version become the archive that a Runtime takes, at once or on a thread, and never one that a Runtime cannot open', async () => {
+    const files = (size: number) => [{ path: 'agent-package.yaml', content: 'id: refunds\ntitle: Refunds\nversion: 0.1.0\n' }, { path: 'workflows/pay.yaml', content: workflow(size) }]
+    for (const [size, one] of [[100, reading({ createWorker: never })], [250_000, reading()]] as const) {
+      const read = unpackPackage(await one.pack(files(size)))
+      expect(read.ok && [...read.files].map(([path, bytes]) => ({ path, content: new TextDecoder().decode(bytes) }))).toEqual(files(size))
+    }
+    await expect(reading({ createWorker: never }).pack([{ path: '../outside.yaml', content: 'id: a\n' }])).rejects.toMatchObject({ code: 'unavailable', details: { reason: 'packing_unavailable' } })
+  })
 
   test('what takes too long is stopped: the file is refused, and a join is left to the person', async () => {
     const one = reading({ timeoutMs: 50, createWorker: worker('self.onmessage = () => { for (;;); }') })

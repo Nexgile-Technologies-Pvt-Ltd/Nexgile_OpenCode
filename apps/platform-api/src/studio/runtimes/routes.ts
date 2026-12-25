@@ -1,0 +1,90 @@
+/**
+ * The routes of the connected Runtimes (STU-12, `STUDIO_RUNTIME_ROUTES`; docs/agents/connect-studio.md). Every member may see them; Owners
+ * and Admins connect, rename, take a key back and remove. A Runtime of another organisation is 404.
+ */
+import { STUDIO_RUNTIME_LIMITS as L, type STUDIO_RUNTIME_ROUTES } from '@nexgile/platform-client'
+import { orgScope } from '../../authz/authorize.ts'
+import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { actorOf } from '../projects/routes.ts'
+import type { StudioEnv } from '../projects/service.ts'
+import { createRuntime, deleteRuntime, newCode, oneRuntime, renameRuntime, takeKeyBack } from './service.ts'
+import { listRuntimes, readNumbers, runtimeJson } from './store.ts'
+
+const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
+const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
+const MANAGE = { action: 'studio.runtime.manage', orgFrom: 'params.orgId' } as const
+const OWN_ROWS = { none: 'writes its own studio.runtime.* audit row in the transaction of the change (none when nothing changed)' } as const
+const DAY_MS = 86_400_000
+
+const day = (at: number): string => new Date(at).toISOString().slice(0, 10)
+
+export function studioRuntimeHandlers(deps: AppDeps): Handlers<typeof STUDIO_RUNTIME_ROUTES> {
+  const env: StudioEnv = { audit: deps.auditSink, now: deps.now }
+  return {
+    'studio.runtimes.list': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      handle: async (ctx) => ({ runtimes: (await listRuntimes(orgScope(ctx).tx)).map((row) => runtimeJson(row, deps.now())), limit: L.runtimes }),
+    },
+    'studio.runtimes.create': {
+      authz: MANAGE,
+      rateLimit: CHANGES,
+      audit: OWN_ROWS,
+      handle(ctx, { body }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return createRuntime(env, orgScope(ctx).tx, actorOf(ctx), body.name)
+      },
+    },
+    'studio.runtimes.get': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      handle: async (ctx, { params }) => runtimeJson(await oneRuntime(orgScope(ctx).tx, params.runtimeId), deps.now()),
+    },
+    'studio.runtimes.rename': {
+      authz: MANAGE,
+      rateLimit: CHANGES,
+      audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => renameRuntime(env, orgScope(ctx).tx, actorOf(ctx), params.runtimeId, body.name),
+    },
+    'studio.runtimes.delete': {
+      authz: MANAGE,
+      rateLimit: CHANGES,
+      audit: OWN_ROWS,
+      async handle(ctx, { params }) {
+        await deleteRuntime(env, orgScope(ctx).tx, actorOf(ctx), params.runtimeId)
+        return undefined
+      },
+    },
+    'studio.runtimes.newCode': {
+      authz: MANAGE,
+      rateLimit: CHANGES,
+      audit: OWN_ROWS,
+      handle(ctx, { params }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return newCode(env, orgScope(ctx).tx, actorOf(ctx), params.runtimeId)
+      },
+    },
+    'studio.runtimes.takeBack': {
+      authz: MANAGE,
+      rateLimit: CHANGES,
+      audit: OWN_ROWS,
+      handle: (ctx, { params }) => takeKeyBack(env, orgScope(ctx).tx, actorOf(ctx), params.runtimeId),
+    },
+    'studio.runtimes.numbers': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        await oneRuntime(tx, params.runtimeId)
+        const now = deps.now()
+        // the day has begun already in the areas east of us
+        return readNumbers(tx, params.runtimeId, day(now - (query.days - 1) * DAY_MS), day(now + 14 * 3_600_000))
+      },
+    },
+  }
+}

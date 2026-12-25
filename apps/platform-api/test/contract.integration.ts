@@ -150,6 +150,14 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.map.decide': 'src/studio/ontology/__tests__/studio-map.integration.ts',
   'studio.map.approve': 'src/studio/ontology/__tests__/studio-map-drafts.integration.ts',
   'studio.map.drafts': 'src/studio/ontology/__tests__/studio-map-drafts.integration.ts',
+  'studio.runtimes.list': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.runtimes.create': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.runtimes.get': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.runtimes.rename': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.runtimes.delete': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.runtimes.newCode': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.runtimes.takeBack': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.runtimes.numbers': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   // OPS-10: an operator route on the internal listener, with the operator token
   'ops.launchStatus': 'internal listener and the operator token: test/launch-status.integration.ts (every answer parsed with its schema)',
 }

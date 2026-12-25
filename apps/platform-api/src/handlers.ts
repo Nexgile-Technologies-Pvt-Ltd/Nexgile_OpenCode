@@ -69,6 +69,8 @@ import { subprocessorListHandlers } from './legal/subprocessor-handlers.ts'
 import { mcpHandlers } from './mcp/route.ts'
 import { studioMapHandlers } from './studio/ontology/routes.ts'
 import { studioProjectHandlers } from './studio/projects/routes.ts'
+import { studioLinkHandlers } from './studio/runtimes/link-routes.ts'
+import { studioRuntimeHandlers } from './studio/runtimes/routes.ts'
 import { studioHandlers } from './studio/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 
@@ -139,6 +141,8 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...studioHandlers(deps),
     ...studioMapHandlers(deps),
     ...studioProjectHandlers(deps),
+    ...studioRuntimeHandlers(deps),
+    ...studioLinkHandlers(deps),
     ...opsHandlers(deps),
   }
 }

@@ -174,6 +174,7 @@ import {
   UNUSED_CODE_LIMITS,
   STUDIO_MAP_LIMITS,
   STUDIO_PROJECT_LIMITS,
+  STUDIO_RUNTIME_LIMITS,
   FIGMA_LIMITS,
   PUBLISHING_LIMITS,
   TRACKER_SENDING_LIMITS,
@@ -243,6 +244,9 @@ import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '.
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
 import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordings/job.ts'
 import { RELAY_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/relay/routes.ts'
+import { LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
+import { OPEN_ORDERS, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
+import { STUDIO_LINK_LIMITS } from '../../packages/agent-spec/src/studio-link/index.ts'
 import { GIT_RELAY_API_BODY_BYTES, GIT_RELAY_PER_ADDRESS_MINUTE, GIT_RELAY_PER_WORKSPACE_MINUTE } from '../../apps/platform-api/src/relay/workspace-git.ts'
 import { NOTION_CALLS_AT_ONCE } from '../../apps/platform-api/src/knowledge/connectors/notion.ts'
 import { CELL_MAX_CHARS, COLUMNS_MAX, LOOKUP_COLUMNS_MAX } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-list-text.ts'
@@ -481,6 +485,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.map.*', 'ONT-6'],
   ['studio.projects.*', 'STU-2'],
   ['studio.versions.*', 'STU-2'],
+  ['studio.runtimes.*', 'STU-12'],
+  ['studioLink.*', 'STU-12'],
   ['guest.changeRequests.*', 'SCP-3'],
   ['specs.skills.*', 'SSK-1'],
   ['specs.skills.builtinList', 'SSK-3.1'],
@@ -1727,6 +1733,23 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
   ]
 }
 
+/** STU-12: the Runtimes in the customers' networks that are connected with Studio. */
+function runtimeRows(): Limit[] {
+  const [r, l] = [STUDIO_RUNTIME_LIMITS, STUDIO_LINK_LIMITS]
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'STU-12' })
+  return [
+    row('Runtimes', 'organisation', num(r.runtimes), '422 `limit_reached` (`details.limit`: `studio_runtimes_per_org`)'),
+    row('A code that pairs a Runtime', 'Runtime', '1', 'a new one takes its place; it works once', duration(l.codeMinutes * 60)),
+    row('Requests of one Runtime', 'Runtime', num(LINK_REQUESTS_PER_MINUTE), '429 `rate_limited` with `Retry-After`; the Runtime goes on after it', '1 minute'),
+    row('How far the clock of a Runtime may be from ours', 'request', duration(l.clockMs / 1000), '401 `unauthenticated` (`details.reason`: `clock`) with our time, which the Runtime goes by from then on'),
+    row('Orders that a program of a Runtime works on at the same time', 'program', num(l.atOnce), 'the others wait'),
+    row('Orders of one Runtime that did not end', 'Runtime', num(OPEN_ORDERS), '409 `conflict` (`details.reason`: `too_many_orders`)'),
+    row('An order with its input, and what comes back', 'order', `${bytes(l.orderBytes)} and ${bytes(l.resultBytes)}`, '422 `limit_reached` (`details.limit`: `studio_order_bytes`); 413 for the Runtime, which says that the result is too large'),
+    row('What somebody typed into a try, and what came of it', 'order', duration(ORDER_DAYS * 86_400), 'it is deleted'),
+    row('Days for which the numbers of a Runtime are kept', 'Runtime', duration(r.numberDays * 86_400), 'older days are deleted'),
+  ]
+}
+
 function studioArea(): LimitArea {
   const s = STUDIO_PROJECT_LIMITS
   const m = STUDIO_MAP_LIMITS
@@ -1735,7 +1758,7 @@ function studioArea(): LimitArea {
   const files = '400 `validation_failed` naming each file'
   return {
     title: 'Studio',
-    intro: 'STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps.',
+    intro: 'STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps. STU-12: the Runtimes that are connected.',
     limits: [
       row('Projects not deleted', 'organisation', num(s.projects), reached('studio_projects_per_org')),
       row('Versions', 'project', num(s.versions), reached('studio_versions_per_project')),
@@ -1751,6 +1774,7 @@ function studioArea(): LimitArea {
       { what: 'Characters of the reason or the note of a decision', key: 'decision', limit: num(m.note), window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
       { what: 'Decisions, problems and changed fields in the answer about one entry', key: 'answer', limit: `${num(m.history)}, ${num(m.problems)} and ${num(m.changes)}`, window: '—', over: 'the others are left out', owner: 'ONT-6' },
       { what: 'Approvals that are marked as very fast in the list of who approved how many, and in the audit log', key: 'person and project', limit: num(m.fastApprovals), window: duration(m.fastSeconds), over: 'nothing is refused', owner: 'ONT-6' },
+      ...runtimeRows(),
     ],
   }
 }

@@ -33,6 +33,8 @@ export interface PackageReading {
   join(base: TextFiles, theirs: TextFiles, mine: TextFiles): Promise<JoinedPackage>
   /** What is different between two versions, or null when the packages are too large for it. */
   compare(task: ComparisonTask): Promise<Compared | null>
+  /** One archive with all files, without a signature. */
+  pack(files: ReadonlyArray<{ path: string; content: string }>): Promise<Uint8Array>
   close(): void
 }
 
@@ -94,6 +96,12 @@ export function createPackageReading(options: ReadingOptions = {}): PackageReadi
     compare(task) {
       const past = task.histories.reduce((sum, { start, steps }) => sum + (start?.length ?? 0) + steps.reduce((sum, { content }) => sum + (content?.length ?? 0), 0), 0)
       return run({ task: 'compare', ...task }, size(task.before ?? []) + size(task.after) + past, comparisons)
+    },
+    async pack(files) {
+      const texts = files.map(({ path, content }): [string, string] => [path, content])
+      const packed = await run({ task: 'pack', files: texts }, size(texts), comparisons)
+      if (!packed) throw new ApiError('unavailable', 'This package could not be packed. Try again in a moment.', { details: { reason: 'packing_unavailable' } })
+      return packed
     },
     close() {
       saves.close()

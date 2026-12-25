@@ -3467,6 +3467,20 @@ function studioMapFixture(request: { entry?: true; body?: (entry: { id: string; 
   }
 }
 
+/** STU-12: a fixture of a route that names a Runtime that A connected with Studio in its path. */
+function studioRuntimeFixture(body?: unknown): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const id = Bun.randomUUIDv7()
+      const name = `a-secret-studio-runtime-${++n}`
+      await ctx.world.t.admin`
+        insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, last_seen_at) values (${id}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', now())`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, runtimeId: id }, ...(body !== undefined && { body }) })
+      return { input: make(A(ctx)), ids: [id, name], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** A fixture of a route that names A's running workspace and A's library skill in its path. */
 function libraryWorkspaceFixture(): IsolationFixture {
   return {
@@ -3721,6 +3735,28 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'relay.event': {
     exempt: "signed with the key of one relay; only the connections of its own organisation hear of the event (src/relay/__tests__/git-relay.integration.ts)",
+  },
+  // STU-12: the requests of the Runtime in a customer's network. Each but the first is signed with the key of one Runtime
+  'studioLink.pair': {
+    exempt: "the Runtime's one-time code names its row and its organisation, and takes no organisation id; a wrong, used or old one answers 400 the same way (src/studio/runtimes/__tests__/runtimes.integration.ts)",
+    signedOut: { request: { body: { code: 'AAAA-BBBB-CCCC-DDDD', publicKey: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo', version: '1.0.0' } }, status: 400, code: 'validation_failed' },
+  },
+  'studioLink.ask': {
+    exempt: 'signed with the key of one Runtime, whose organisation it is; takes no organisation id, and a request without a signature answers 401 (src/studio/runtimes/__tests__/runtimes.integration.ts)',
+  },
+  'studioLink.numbers': {
+    exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/runtimes/__tests__/runtimes.integration.ts)',
+  },
+  'studioLink.release': {
+    exempt: "signed with the key of one Runtime; a release of another organisation is a 404 (src/studio/runtimes/__tests__/runtimes.integration.ts)",
+    // the last part of its address is a digest
+    signedOut: { request: { params: { digest: '0'.repeat(64) } }, status: 401, code: 'unauthenticated' },
+  },
+  'studioLink.package': {
+    exempt: "signed with the key of one Runtime; the draft of another Runtime's order is a 404 (src/studio/runtimes/__tests__/runtimes.integration.ts)",
+  },
+  'studioLink.answer': {
+    exempt: "signed with the key of one Runtime; another Runtime's order is a 404 and stays as it is (src/studio/runtimes/__tests__/runtimes.integration.ts)",
   },
   'webhooks.azure_devops': {
     exempt: "Azure DevOps' service hook: signed in with the connection's password and takes no organisation id; an unknown connection, a wrong password and none all answer 401 and store nothing (azure-webhooks.integration.ts)",
@@ -5623,4 +5659,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.map.decide': studioMapFixture({ entry: true, body: ({ digest, revision }) => ({ decision: 'approve', seen: digest, revision }) }),
   'studio.map.approve': studioMapFixture({ body: ({ id, digest, revision }) => ({ entries: [{ kind: 'object', id, seen: digest, revision }] }) }),
   'studio.map.drafts': studioMapFixture({ body: () => ({ from: 'from-sql', entries: [{ kind: 'object', content: { title: 'Found by B', source: { kind: 'database', ref: 'b' } } }] }) }),
+  'studio.runtimes.list': {
+    setup: async (ctx) => {
+      const { ids } = await studioRuntimeFixture().setup!(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'studio.runtimes.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'Made by B' } }, ids: [] }) },
+  'studio.runtimes.get': studioRuntimeFixture(),
+  'studio.runtimes.rename': studioRuntimeFixture({ name: 'Renamed by B' }),
+  'studio.runtimes.delete': studioRuntimeFixture(),
+  'studio.runtimes.newCode': studioRuntimeFixture(),
+  'studio.runtimes.takeBack': studioRuntimeFixture(),
+  'studio.runtimes.numbers': studioRuntimeFixture(),
 }

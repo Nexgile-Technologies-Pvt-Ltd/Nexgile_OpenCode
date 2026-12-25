@@ -1,0 +1,25 @@
+/**
+ * The list of an organisation's releases, as its connected Runtimes get it (STU-12). It is a state and no message: a Runtime says which
+ * list it has, by its digest, and gets the whole one when it is another. So nothing is lost while either side is away.
+ *
+ * The releases themselves are STU-8's (#1409): it writes them, and fills in the three functions of `ReleaseList`.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
+import { digestOf } from '../../signed-link/signatures.ts'
+import { tellAllRuntimes } from './orders.ts'
+
+export interface ReleaseList {
+  /** All releases of the organisation, also those that were taken back, always in the same order. */
+  list(tx: OrgTx): Promise<StudioLinkRelease[]>
+  /** The file of a release of the organisation, by the digest of its package; null when there is none. */
+  file(tx: OrgTx, digest: string): Promise<Uint8Array | null>
+}
+
+/** Until STU-8 is there, no organisation has a release. */
+export const NO_RELEASES: ReleaseList = { list: async () => [], file: async () => null }
+
+export const digestOfList = (releases: readonly StudioLinkRelease[]): string => digestOf(JSON.stringify(releases))
+
+/** Call it in the transaction that published a release or took one back: every connected Runtime gets the new list at once. */
+export const releasesChanged = (tx: OrgTx): Promise<void> => tellAllRuntimes(tx)

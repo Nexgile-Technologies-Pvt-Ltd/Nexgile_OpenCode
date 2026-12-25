@@ -1,0 +1,38 @@
+{
+  "comment": "The messages of the number 1, as the first programs sent them. Never change a line here: a Runtime at a customer still sends them.",
+  "pair": { "code": "8KZW-3M4T-Q0XR-7HJN", "publicKey": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo", "version": "0.0.0" },
+  "paired": { "runtimeId": "01934f5e-7a1b-7c3d-8e9f-000000000a01", "name": "Plant South", "organization": "Acme" },
+  "ask": {
+    "link": 1,
+    "version": "0.0.0",
+    "takes": ["releases", "try", "tests"],
+    "health": { "ready": false, "parts": ["engine"], "troubles": [{ "code": "model.gone", "count": 2 }] },
+    "areas": [
+      { "id": "finance", "isTest": false, "open": 3, "active": [{ "package": "refunds", "version": "1.4.0", "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }] },
+      { "id": "try-out", "isTest": true, "open": 0, "active": [] }
+    ],
+    "releases": null,
+    "clockBehindMs": 0,
+    "busy": ["01934f5e-7a1b-7c3d-8e9f-000000000b01"],
+    "free": 3,
+    "wait": true
+  },
+  "news": {
+    "orders": [
+      { "do": "try", "id": "01934f5e-7a1b-7c3d-8e9f-000000000b02", "link": 1, "area": "try-out", "start": { "workflow": "refund" }, "input": { "invoice": "R-17" } },
+      { "do": "try", "id": "01934f5e-7a1b-7c3d-8e9f-000000000b03", "link": 1, "area": "try-out", "start": { "agent": "reader" }, "input": null },
+      { "do": "tests", "id": "01934f5e-7a1b-7c3d-8e9f-000000000b04", "link": 1, "area": "try-out", "tests": null, "times": 3 },
+      { "do": "tests", "id": "01934f5e-7a1b-7c3d-8e9f-000000000b05", "link": 1, "area": "try-out", "tests": ["small-refund"], "times": 1 }
+    ],
+    "stopped": ["01934f5e-7a1b-7c3d-8e9f-000000000b01"],
+    "releases": {
+      "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "releases": [
+        { "package": "refunds", "version": "1.4.0", "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "file": { "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "bytes": 48211 }, "state": "published" },
+        { "package": "refunds", "version": "1.3.0", "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "file": { "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "bytes": 47100 }, "state": "taken_back" }
+      ]
+    }
+  },
+  "numbers": { "days": [{ "day": "2026-12-24", "area": "finance", "package": "refunds", "started": 12, "done": 9, "failed": 1, "canceled": 0, "overdue": 0, "costUsd": "1.75" }] },
+  "answers": [{ "failed": "area_not_for_tests", "message": "The area \"finance\" is for real work." }, { "result": { "output": { "booked": true } } }]
+}

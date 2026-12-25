@@ -5942,6 +5942,55 @@ export const AUDIT_ACTIONS = {
     description: 'A person changed how many people have to approve an action that cannot be taken back.',
     sample: { peopleForFinal: { from: 2, to: 1 } },
   },
+  // STU-12: the Runtimes in the customers' networks that are connected with Studio (never a name, a code or a key).
+  'studio.runtime.created': {
+    targetType: 'studio_runtime',
+    details: z.strictObject({}),
+    description: 'A person made a place for a Runtime in Studio, and got the one-time code that pairs the program in their network with it.',
+    sample: {},
+  },
+  'studio.runtime.renamed': {
+    targetType: 'studio_runtime',
+    details: z.strictObject({}),
+    description: 'A person gave a connected Runtime another name.',
+    sample: {},
+  },
+  'studio.runtime.code_made': {
+    targetType: 'studio_runtime',
+    details: z.strictObject({ again: z.boolean() }),
+    description: 'A person made another one-time code for a Runtime (`again`: one is connected already, and the program that uses the code takes its place).',
+    sample: { again: true },
+  },
+  'studio.runtime.paired': {
+    targetType: 'studio_runtime',
+    details: z.strictObject({ version: z.string().max(60), again: z.boolean() }),
+    description: 'The Runtime in the customer\'s network used the code and gave its public key. From then on its signed requests are heard (`again`: it took the place of another one).',
+    sample: { version: '1.0.0', again: false },
+  },
+  'studio.runtime.key_taken_back': {
+    targetType: 'studio_runtime',
+    details: z.strictObject({ paired: z.boolean() }),
+    description: 'A person took the key of a Runtime back: nothing that it signs is heard any more. It goes on working in its network (`paired`: a Runtime was connected; otherwise only its unused code went).',
+    sample: { paired: true },
+  },
+  'studio.runtime.deleted': {
+    targetType: 'studio_runtime',
+    details: z.strictObject({ paired: z.boolean() }),
+    description: 'A person removed a Runtime from Studio, with the numbers that it had told and its orders.',
+    sample: { paired: false },
+  },
+  'studio.runtime.ordered': {
+    targetType: 'studio_runtime',
+    details: z.strictObject({ kind: z.enum(['try', 'tests']), orderId: Uuid, projectId: Uuid, version: Count }),
+    description: 'A person let a Runtime run a version of a project in a test area: one try of it, or its tests.',
+    sample: { kind: 'try', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01', projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', version: 7 },
+  },
+  'studio.runtime.order_stopped': {
+    targetType: 'studio_runtime',
+    details: z.strictObject({ kind: z.enum(['try', 'tests']), orderId: Uuid }),
+    description: 'A person stopped a try or a test run that a Runtime had not ended.',
+    sample: { kind: 'tests', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01' },
+  },
 } as const satisfies Record<string, AuditActionSpec>
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS

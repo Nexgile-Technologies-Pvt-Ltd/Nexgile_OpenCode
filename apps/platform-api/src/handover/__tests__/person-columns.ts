@@ -292,6 +292,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_map_decisions.person_id',
     'studio_projects.created_by',
     'studio_projects.deleted_by',
+    'studio_runtime_orders.created_by',
+    'studio_runtimes.created_by',
     'studio_versions.created_by',
     'test_bug_cases.linked_by',
     'test_bug_events.actor_user_id',

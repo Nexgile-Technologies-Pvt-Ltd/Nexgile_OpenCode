@@ -22,7 +22,7 @@
  * Nothing here can name an address: an order has the relay's own word for a source. The kill switch `specs.knowledge_relay` is
  * asked before anything else; off, a relay hears `feature_disabled` and comes back later, and no order is written.
  */
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   RELAY_GIT_KINDS,
@@ -53,6 +53,7 @@ import { textArray } from '../modules/oauth/clients.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../notifications/email-data.ts'
 import type { Logger } from '../observability/logger.ts'
+import { hashOfCode, newPairingCode } from '../signed-link/pairing.ts'
 import { GIT_RELAY_FLAG, GitRelay } from './git.ts'
 import { GitStreams, type Part } from './git-stream.ts'
 import { ANSWER_LABEL, LEASE_MS, ORDER_LABEL, ORDER_LIVES_MS, TRIES } from './order-rules.ts'
@@ -70,8 +71,6 @@ const LOOK_MS = 1_000
 const REFUSED_AGAIN_MS = 60 * 60_000
 /** A signed word cannot come again once its time is too old: the clocks differ by this much at most, in both directions. */
 const NONCE_LIVES_MS = 2 * RELAY_LIMITS.clockMs
-
-const CODE_LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never
 /** An order for documents. Those for Git servers are git.ts's. */
@@ -123,15 +122,6 @@ export interface CodeMaker {
   orgId: string
   userId: string
   meta?: { requestId?: string | null; ip?: string | null; userAgent?: string | null }
-}
-
-const hashOf = (code: string): Uint8Array => createHash('sha256').update(code).digest()
-
-/** 80 bits, in four groups that a person can read out. */
-export function newPairingCode(): string {
-  const bytes = randomBytes(16)
-  const letters = Array.from(bytes, (b) => CODE_LETTERS[b % 32]!).join('')
-  return letters.match(/.{4}/g)!.join('-')
 }
 
 const isRefusal = (word: string): word is RelayRefusal => (RELAY_REFUSALS as readonly string[]).includes(word)
@@ -211,7 +201,7 @@ export class RelayService implements RelayPort {
     const code = newPairingCode()
     const expiresAt = new Date(this.deps.now() + RELAY_LIMITS.codeMinutes * 60_000)
     const [relay] = await tx.named('relay.set_code')<{ paired: boolean }>`
-      update relays set code_hash = ${hashOf(code)}, code_expires_at = ${expiresAt} where org_id = ${tx.orgId} and connection_id = ${connectionId} returning public_key is not null as paired`
+      update relays set code_hash = ${hashOfCode(code)}, code_expires_at = ${expiresAt} where org_id = ${tx.orgId} and connection_id = ${connectionId} returning public_key is not null as paired`
     if (!relay) throw new ApiError('not_found')
     await this.deps.auditSink.record(
       {
@@ -241,7 +231,7 @@ export class RelayService implements RelayPort {
       async (tx) => {
         const [found] = await tx.named('relay.by_code')<{ orgId: string; id: string }>`
           select r.org_id as "orgId", r.id from relays r join organizations o on o.id = r.org_id
-          where r.code_hash = ${hashOf(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null for update of r`
+          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null for update of r`
         if (!found) return null
         this.requireOn(found.orgId)
         const [row] = await tx.named('relay.pair')<{ connectionId: string; again: boolean }>`

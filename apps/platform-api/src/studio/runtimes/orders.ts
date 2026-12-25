@@ -1,0 +1,150 @@
+/**
+ * Orders for a Runtime (STU-12): a try of a draft (STU-10) or its tests (EVL-1), in an area that the Runtime's settings mark as one for
+ * tests. Whoever orders calls `makeOrder` in the transaction of the request, and reads what came of it with `readOrder`.
+ *
+ * A Runtime takes an order with its next question, which is open most of the time. It names what it works on in every question; after
+ * `LEASE_MS` without a word the order is given to the next one. The id of the order is the id of the work, so a Runtime that gets it a
+ * second time goes on with the run of the first. After three times, or when nobody took it in 15 minutes, it failed.
+ *
+ * What the person typed in and what came back are encrypted with the organisation's key, and go after 30 days (jobs.ts).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { STUDIO_LINK_LIMITS, StudioLinkOrder, type StudioLinkAnswer, type StudioLinkFailure, type StudioLinkOrderKind } from '@nexgile/agent-spec/studio-link'
+import type { AuditSink } from '../../audit/sink.ts'
+import { ApiError } from '../../http/errors.ts'
+import { textArray } from '../../modules/oauth/clients.ts'
+import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
+import type { StudioActor } from '../projects/service.ts'
+import { knownVersion, openProject } from '../projects/service.ts'
+import { findRuntime, stateOf } from './store.ts'
+
+/** Payload: the id of a Runtime. There is something new for it. */
+export const STUDIO_LINK_CHANNEL = 'studio_link'
+/** Payload: the id of an order. It ended. */
+export const STUDIO_ORDERS_CHANNEL = 'studio_orders'
+
+/** A program that says nothing of an order it took for this long does not work on it any more. */
+export const LEASE_MS = 90_000
+/** One that ended the program that took it, again and again, is not given to it for ever. */
+export const TRIES = 3
+/** The page waits for a Runtime that is connected, so a Runtime that is away for so long will not be waited for. */
+export const WAITS_MS = 15 * 60_000
+/** Orders of one Runtime that did not end. */
+export const OPEN_ORDERS = 50
+/** What a person typed into a try is gone after these days, and what came of it too. */
+export const ORDER_DAYS = 30
+
+export const ORDER_LABEL = 'studio-order'
+export const ANSWER_LABEL = 'studio-answer'
+
+/** Why an order failed: what the Runtime said, or `not_taken` and `lost`, when no Runtime asked for it or none came back with it. */
+export type OrderFailure = StudioLinkFailure | 'not_taken' | 'lost' | 'key_taken_back'
+
+export interface OrderEnv {
+  audit: AuditSink
+  now(): number
+  encryptForOrg: EncryptForOrg
+}
+
+type Work = StudioLinkOrder extends infer O ? (O extends unknown ? Omit<O, 'id' | 'link'> : never) : never
+export type NewOrder = Work & { runtimeId: string; projectId: string; version: number }
+
+/** The first number of the messages that has what an order of this kind needs. One that needs more says so here. */
+const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1 }
+
+const refuse = (reason: string, message: string): never => {
+  throw new ApiError('conflict', message, { details: { reason } })
+}
+
+/** Writes the order down. 409 when the Runtime would not take it, with a sentence that says what to do. */
+export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, order: NewOrder): Promise<{ orderId: string }> {
+  const { runtimeId, projectId, version, ...work } = order
+  await openProject(tx, projectId)
+  await knownVersion(tx, projectId, version)
+  const runtime = await findRuntime(tx, runtimeId)
+  if (!runtime) throw new ApiError('not_found', 'There is no such Runtime.')
+  const state = stateOf(runtime, env.now())
+  if (state === 'waiting' || state === 'taken_back') refuse('runtime_not_connected', 'This Runtime is not connected. Pair it first.')
+  if (state === 'silent' || !('areas' in runtime.said)) refuse('runtime_silent', 'Nothing is heard of this Runtime now. Look whether its program runs and reaches Studio.')
+  const said = runtime.said as Exclude<typeof runtime.said, Record<string, never>>
+  if (runtime.link! < LINK_OF[work.do]) refuse('runtime_too_old', 'This Runtime is too old for it. Install a newer version of it.')
+  if (!said.takes.includes(work.do)) refuse('order_not_taken', `The settings of this Runtime do not take this. Its administrator can add "${work.do}" to "studio.orders".`)
+  const area = said.areas.find(({ id }) => id === work.area)
+  if (!area) refuse('area_unknown', 'This Runtime has no such area.')
+  if (!area!.isTest) refuse('area_not_for_tests', 'A draft runs only in an area that is marked for tests, and this one is for real work.')
+  const [open] = await tx.named('studio.orders.open')<{ n: number }>`select count(*)::int as n from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and state in ('waiting', 'taken')`
+  if (open!.n >= OPEN_ORDERS) refuse('too_many_orders', `This Runtime has ${OPEN_ORDERS} orders that did not end. Wait for one of them, or stop one.`)
+
+  const orderId = Bun.randomUUIDv7()
+  const text = JSON.stringify(StudioLinkOrder.parse({ ...work, id: orderId, link: LINK_OF[work.do] }))
+  if (Buffer.byteLength(text) > STUDIO_LINK_LIMITS.orderBytes) {
+    throw new ApiError('limit_reached', `The input is too large: a try can have at most ${STUDIO_LINK_LIMITS.orderBytes / 1024 / 1024} MB.`, { details: { limit: 'studio_order_bytes', max: STUDIO_LINK_LIMITS.orderBytes } })
+  }
+  const encrypted = packEncrypted(await env.encryptForOrg(tx, { label: ORDER_LABEL, id: orderId }, text))
+  const at = new Date(env.now())
+  await tx.named('studio.orders.insert')`
+    insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, created_at, expires_at)
+    values (${orderId}, ${tx.orgId}, ${runtimeId}, ${work.do}, ${LINK_OF[work.do]}, ${work.area}, ${projectId}, ${version}, ${encrypted}, ${actor.userId}, ${at}, ${new Date(at.getTime() + WAITS_MS)})`
+  await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.runtime.ordered', target: { type: 'studio_runtime', id: runtimeId }, outcome: 'success', ...actor.meta, details: { kind: work.do, orderId, projectId, version } }, tx)
+  await tellRuntime(tx, runtimeId)
+  return { orderId }
+}
+
+export interface OrderState {
+  id: string
+  runtimeId: string
+  kind: StudioLinkOrderKind
+  area: string
+  projectId: string
+  version: number
+  createdBy: string | null
+  createdAt: Date
+  state: 'waiting' | 'taken' | 'done' | 'failed' | 'stopped'
+  /** When a Runtime took it for the first time. */
+  takenAt: Date | null
+  endedAt: Date | null
+  failed: OrderFailure | null
+}
+
+const COLUMNS = (tx: OrgTx) => tx.fragment`
+  id, runtime_id as "runtimeId", kind, area, project_id as "projectId", project_version as version, created_by as "createdBy", created_at as "createdAt", state, taken_at as "takenAt", ended_at as "endedAt", failed`
+
+/** How far an order is, and what came back: the result, or the sentence that says why there is none. */
+export async function readOrder(decryptForOrg: DecryptForOrg, tx: OrgTx, orderId: string): Promise<{ order: OrderState; answer: StudioLinkAnswer | null } | null> {
+  const [row] = await tx.named('studio.orders.get')<OrderState & { answer: Uint8Array | null }>`select ${COLUMNS(tx)}, answer_encrypted as answer from studio_runtime_orders where org_id = ${tx.orgId} and id = ${orderId}`
+  if (!row) return null
+  const { answer, ...order } = row
+  return { order, answer: answer ? (JSON.parse(new TextDecoder().decode(await decryptForOrg(tx, { label: ANSWER_LABEL, id: orderId }, unpackEncrypted(new Uint8Array(answer))))) as StudioLinkAnswer) : null }
+}
+
+/** Nobody waits for it any more: a Runtime that works on it hears so with its next question, and what it answers is not kept. */
+export async function stopOrder(env: Pick<OrderEnv, 'audit' | 'now'>, tx: OrgTx, actor: StudioActor, orderId: string): Promise<void> {
+  const [row] = await tx.named('studio.orders.stop')<{ runtimeId: string; kind: StudioLinkOrderKind }>`
+    update studio_runtime_orders set state = 'stopped', taken_until = null, ended_at = ${new Date(env.now())} where org_id = ${tx.orgId} and id = ${orderId} and state in ('waiting', 'taken') returning runtime_id as "runtimeId", kind`
+  // a second click, or it ended meanwhile
+  if (!row) return
+  await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.runtime.order_stopped', target: { type: 'studio_runtime', id: row.runtimeId }, outcome: 'success', ...actor.meta, details: { kind: row.kind, orderId } }, tx)
+  await tellRuntime(tx, row.runtimeId)
+  await tellWaiting(tx, [orderId])
+}
+
+/** Every order that this Runtime did not end: its key was taken back, or another program took its place. */
+export async function failOpenOrders(tx: OrgTx, runtimeId: string, why: OrderFailure, at: Date): Promise<void> {
+  const gone = await tx.named('studio.orders.fail_open')<{ id: string }>`
+    update studio_runtime_orders set state = 'failed', failed = ${why}, taken_until = null, ended_at = ${at} where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and state in ('waiting', 'taken') returning id`
+  await tellWaiting(tx, gone.map(({ id }) => id))
+}
+
+/** Wakes a Runtime whose question is open. */
+export async function tellRuntime(tx: OrgTx, runtimeId: string): Promise<void> {
+  await tx.named('studio.runtimes.tell')`select pg_notify(${STUDIO_LINK_CHANNEL}, ${runtimeId})`
+}
+
+export async function tellAllRuntimes(tx: OrgTx): Promise<void> {
+  await tx.named('studio.runtimes.tell_all')`select pg_notify(${STUDIO_LINK_CHANNEL}, id::text) from studio_runtimes where org_id = ${tx.orgId} and public_key is not null`
+}
+
+/** Wakes who waits for the end of these orders. */
+export async function tellWaiting(tx: OrgTx, orderIds: readonly string[]): Promise<void> {
+  if (orderIds.length > 0) await tx.named('studio.orders.tell')`select pg_notify(${STUDIO_ORDERS_CHANNEL}, id) from unnest(${textArray(orderIds)}::text[]) as id`
+}

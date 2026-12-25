@@ -1368,6 +1368,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.projects.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.list` (GET /api/v1/orgs/:orgId/studio/projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.update` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studio.runtimes.create` (POST /api/v1/orgs/:orgId/studio/runtimes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studio.runtimes.delete` (DELETE /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studio.runtimes.get` (GET /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studio.runtimes.list` (GET /api/v1/orgs/:orgId/studio/runtimes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studio.runtimes.newCode` (POST /api/v1/orgs/:orgId/studio/runtimes/:runtimeId/code) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studio.runtimes.numbers` (GET /api/v1/orgs/:orgId/studio/runtimes/:runtimeId/numbers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studio.runtimes.rename` (PATCH /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studio.runtimes.takeBack` (POST /api/v1/orgs/:orgId/studio/runtimes/:runtimeId/take-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.versions.compare` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.file` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.files` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/files) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
@@ -1376,6 +1384,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.versions.package` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/package) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.restore` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/restore) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.save` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studioLink.answer` (POST /api/v1/studio-link/orders/:orderId/answer) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.ask` (POST /api/v1/studio-link/ask) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.numbers` (POST /api/v1/studio-link/numbers) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.package` (GET /api/v1/studio-link/orders/:orderId/package) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.pair` (POST /api/v1/studio-link/pair) | IP address | 10 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.pair` (POST /api/v1/studio-link/pair) | all callers together | 300 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.release` (GET /api/v1/studio-link/releases/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `usage.daily` (GET /api/v1/orgs/:orgId/usage/daily) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.export` (GET /api/v1/orgs/:orgId/usage/export) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.summary` (GET /api/v1/orgs/:orgId/usage/summary) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
@@ -1584,6 +1599,10 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.map.drafts` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.projects.create` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
 | A request body of `studio.versions.save` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
+| A request body of `studioLink.answer` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `studioLink.ask` | request | 1 MiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `studioLink.numbers` | request | 1 MiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `studioLink.pair` | request | 4 KiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
 | A request body of `webhooks.azure_boards` | request | 5 MiB | — | 413 `payload_too_large` | JSY-4 |
 | A request body of `webhooks.azure_devops` | request | 5 MiB | — | 413 `payload_too_large` | PLT-05 |
@@ -2377,7 +2396,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 
 ## Studio
 
-STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps.
+STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps. STU-12: the Runtimes that are connected.
 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
@@ -2395,6 +2414,15 @@ STU-2: projects, and the packages of agents in them. ONT-6: the review of their 
 | Characters of the reason or the note of a decision | decision | 1,000 | — | 400 `validation_failed` | ONT-6 |
 | Decisions, problems and changed fields in the answer about one entry | answer | 50, 100 and 500 | — | the others are left out | ONT-6 |
 | Approvals that are marked as very fast in the list of who approved how many, and in the audit log | person and project | 50 | 2 min | nothing is refused | ONT-6 |
+| Runtimes | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `studio_runtimes_per_org`) | STU-12 |
+| A code that pairs a Runtime | Runtime | 1 | 15 min | a new one takes its place; it works once | STU-12 |
+| Requests of one Runtime | Runtime | 600 | 1 minute | 429 `rate_limited` with `Retry-After`; the Runtime goes on after it | STU-12 |
+| How far the clock of a Runtime may be from ours | request | 5 min | — | 401 `unauthenticated` (`details.reason`: `clock`) with our time, which the Runtime goes by from then on | STU-12 |
+| Orders that a program of a Runtime works on at the same time | program | 4 | — | the others wait | STU-12 |
+| Orders of one Runtime that did not end | Runtime | 50 | — | 409 `conflict` (`details.reason`: `too_many_orders`) | STU-12 |
+| An order with its input, and what comes back | order | 8 MiB and 16 MiB | — | 422 `limit_reached` (`details.limit`: `studio_order_bytes`); 413 for the Runtime, which says that the result is too large | STU-12 |
+| What somebody typed into a try, and what came of it | order | 30 days | — | it is deleted | STU-12 |
+| Days for which the numbers of a Runtime are kept | Runtime | 400 days | — | older days are deleted | STU-12 |
 
 ## Not on main yet
 

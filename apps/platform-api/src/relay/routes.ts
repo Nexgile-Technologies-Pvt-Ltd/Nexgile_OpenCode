@@ -11,8 +11,8 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { receiveRelayEvent } from '../modules/git/relay-events.ts'
+import { readJson, signedBytes } from '../signed-link/body.ts'
 import type { SignedIn } from './service.ts'
-import { isBody } from './signatures.ts'
 
 /** Codes tried from one address, and from all together. A code has 80 bits and lives 15 minutes, so this is about noise. */
 export const RELAY_PAIRS_PER_ADDRESS_MINUTE = 10
@@ -39,26 +39,9 @@ export function relayHandlers(deps: AppDeps): Handlers<typeof RELAY_ROUTES> {
   }
 
   /** The body, once it is the one that was signed. */
-  async function bytesOf(me: SignedIn, stream: ReadableStream<Uint8Array> | undefined): Promise<Uint8Array> {
-    const bytes = new Uint8Array(await new Response(stream ?? null).arrayBuffer())
-    if (!isBody(bytes, me.digest)) throw relays.wrongBody()
-    return bytes
-  }
-
+  const bytesOf = (me: SignedIn, stream: ReadableStream<Uint8Array> | undefined) => signedBytes(stream, me.digest, () => relays.wrongBody())
   /** The signed body, read whole and of this shape. */
-  async function bodyOf<T>(me: SignedIn, stream: ReadableStream<Uint8Array> | undefined, shape: z.ZodType<T>): Promise<T> {
-    const bytes = await bytesOf(me, stream)
-    let value: unknown
-    try {
-      value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-    } catch {
-      throw new ApiError('bad_request', 'The body is not JSON.')
-    }
-    const read = shape.safeParse(value)
-    // which field, and never what was in it: an answer holds names of documents
-    if (!read.success) throw new ApiError('validation_failed', undefined, { details: read.error.issues.slice(0, 5).map((i) => ({ path: i.path.join('.').slice(0, 200), message: i.code })) })
-    return read.data
-  }
+  const bodyOf = async <T extends z.ZodType>(me: SignedIn, stream: ReadableStream<Uint8Array> | undefined, shape: T) => readJson(await bytesOf(me, stream), shape)
 
   return {
     'relay.pair': {

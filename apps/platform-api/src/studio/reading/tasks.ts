@@ -1,6 +1,7 @@
-/** What a package is read for (STU-2, STU-7). Pure: it runs on a thread of its own (`worker.ts`), or at once for a small text (`index.ts`). */
+/** What a package is read for (STU-2, STU-7, STU-12). Pure: it runs on a thread of its own (`worker.ts`), or at once for a small text (`index.ts`). */
 import { unreadableBecause, valueOfFile, type FileProblem } from '@nexgile/agent-spec/files'
 import { joinPackages, type JoinedPackage } from '@nexgile/agent-spec/merge'
+import { packPackage } from '@nexgile/agent-spec/release'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
 
 export type Texts = Array<[path: string, content: string]>
@@ -14,13 +15,23 @@ export type ReadingTask =
   | { task: 'join'; base: Texts; theirs: Texts; mine: Texts }
   /** What is different between two versions (STU-7). */
   | ({ task: 'compare' } & ComparisonTask)
+  /** One archive with all files, without a signature (STU-12). Null when the package cannot be packed. */
+  | { task: 'pack'; files: Texts }
 
-export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' } ? FileProblem[] : T extends { task: 'values' } ? unknown[] : T extends { task: 'join' } ? JoinedPackage : Compared
+export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' }
+  ? FileProblem[]
+  : T extends { task: 'values' }
+    ? unknown[]
+    : T extends { task: 'join' }
+      ? JoinedPackage
+      : T extends { task: 'pack' }
+        ? Uint8Array | null
+        : Compared
 
 const encoder = new TextEncoder()
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | null {
   switch (task.task) {
     case 'problems':
       return task.files.flatMap(([path, content]) => unreadableBecause(path, encoder.encode(content)))
@@ -30,5 +41,9 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return joinPackages(new Map(task.base), new Map(task.theirs), new Map(task.mine))
     case 'compare':
       return compareVersions(task)
+    case 'pack': {
+      const packed = packPackage(new Map(task.files.map(([path, content]) => [path, encoder.encode(content)])))
+      return packed.ok ? packed.archive : null
+    }
   }
 }
