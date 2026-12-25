@@ -135,6 +135,7 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const what = input.quote === undefined ? 'an addition at the end' : ownLines && input.kind === 'insert' ? 'new lines after the quoted passage' : `a change (${input.kind})`
   const resolves = s.answersThreadId ? `; accepting it resolves the comment thread ${s.answersThreadId}` : ''
   const said = [
+    supersededNote(made.superseded.length),
     sources ? sourcesNote(made.sources, kept) : '',
     uncheckedNote(lines.unchecked),
     named.length > 0 && !sourcesKept ? SOURCES_OFF_NOTE : '',
@@ -143,6 +144,12 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
     markers,
   ].join('')
   return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}` }
+}
+
+/** #1345: a later change of this chat to the same text takes the place of its earlier one. */
+function supersededNote(count: number): string {
+  if (count === 0) return ''
+  return ` It takes the place of ${count === 1 ? 'the suggestion you made' : `${count} suggestions you made`} for this text before, which ${count === 1 ? 'is' : 'are'} withdrawn: nobody has to choose between them. If something in ${count === 1 ? 'it' : 'them'} should stay, suggest this text again with it.`
 }
 
 /** What a trial says that the agent can correct. The rest is said when the call is made: rights, limits and switches may change until then. */

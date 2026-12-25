@@ -210,9 +210,10 @@ export type DecideSuggestionsBody = z.input<typeof DecideSuggestionsBody>
 
 /**
  * Why a suggestion of a bulk decision was left as it was: `changed_after_proposal` (a program's suggestion someone typed
- * in since; it can only be accepted on its own), `outdated` (its text is gone), `already_decided`.
+ * in since; it can only be accepted on its own), `same_text` (another one of the decision writes other words for the same
+ * text: a person takes one of them, and the others go), `outdated` (its text is gone), `already_decided`.
  */
-export const BULK_SKIP_REASONS = ['changed_after_proposal', 'outdated', 'already_decided'] as const
+export const BULK_SKIP_REASONS = ['changed_after_proposal', 'same_text', 'outdated', 'already_decided'] as const
 export type BulkSkipReason = (typeof BULK_SKIP_REASONS)[number]
 
 export const DecideSuggestionsResult = z.strictObject({

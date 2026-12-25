@@ -123,8 +123,10 @@ function documentLines(d: AgentChatDocumentDecision, title: string, decision: Ch
   if (d.outcome === 'failed') return [{ ...at, key: 'specs.agent.chat.changes.outcome.failed', values: { title } }]
   const out: ChangesLine[] = []
   const changed = d.skipped.filter((s) => s.reason === 'changed_after_proposal').length
-  const other = d.skipped.length - changed
+  const rivals = d.skipped.filter((s) => s.reason === 'same_text').length
+  const other = d.skipped.length - changed - rivals
   if (changed > 0) out.push({ ...at, key: 'specs.agent.chat.changes.outcome.changed', values: { title, count: changed } })
+  if (rivals > 0) out.push({ ...at, key: 'specs.agent.chat.changes.outcome.sameText', values: { title, count: rivals } })
   if (other > 0) out.push({ ...at, key: 'specs.agent.chat.changes.outcome.skipped', values: { title, count: other } })
   return out
 }

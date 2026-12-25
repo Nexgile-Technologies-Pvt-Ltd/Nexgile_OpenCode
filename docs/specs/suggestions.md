@@ -66,6 +66,10 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 - A bulk accept leaves out a suggestion of the spec agent, an automation or another program that someone typed in after
   it was proposed: it shows "Changed after it was proposed". Read it and accept it on its own. What another suggestion
   proposes inside it does not count as typed, nor does what an accepted one left in it.
+- Suggestions that write different words for the same text wait for you as well: a bulk accept takes neither, and says that
+  one of them has to be chosen. Accept the one you want; its words take the place of the text, and the others for that text
+  become **Outdated**. When the same chat of the agent suggests a text again that it changed already, its new suggestion takes
+  the place of its first one, which is withdrawn.
 - A suggestion inside the text of another one that still waits belongs to that one: accepted, its words wait with it.
   They come into the document when the outer one is accepted, and go when it is rejected.
 - **Decided** lists the latest accepted, rejected, withdrawn and outdated suggestions with who decided and when.

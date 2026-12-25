@@ -271,6 +271,61 @@ export function decideSuggestion(tr: Transaction, id: string, decision: Suggesti
   return true
 }
 
+type Range = { from: number; to: number }
+
+/** `ranges` in document order, with those that touch as one. */
+function joined(ranges: readonly Range[]): Range[] {
+  const out: Range[] = []
+  for (const { from, to } of [...ranges].sort((x, y) => x.from - y.from)) {
+    const last = out.at(-1)
+    if (last && from <= last.to) last.to = Math.max(last.to, to)
+    else out.push({ from, to })
+  }
+  return out
+}
+
+const within = (p: Range, ranges: readonly Range[]): boolean => ranges.some((r) => r.from <= p.from && p.to <= r.to)
+
+/**
+ * The suggestions of `marks` that change nothing but text that those of `ids` take away: once these are accepted there
+ * is no text left that they are about, and a replacement would only write its words beside. One that also writes
+ * somewhere else is none of them.
+ */
+export function overtakenBy(marks: ReadonlyMap<string, SuggestionInDoc>, ids: ReadonlySet<string>): string[] {
+  const all = [...marks.values()]
+  const gone = joined(all.filter((s) => ids.has(s.id)).flatMap((s) => s.parts.filter((p) => p.kind === 'delete')))
+  if (gone.length === 0) return []
+  // the words of a replacement stand behind the text it replaces, or behind the words of another one of that text
+  const places = joined([...gone, ...all.flatMap((s) => s.parts.filter((p) => p.kind === 'insert'))]).filter((place) => gone.some((g) => within(g, [place])))
+  return all.filter((s) => !ids.has(s.id) && s.kind !== 'insert' && s.parts.every((p) => within(p, p.kind === 'delete' ? gone : places))).map((s) => s.id)
+}
+
+/**
+ * Those of `ids` that write other words for the same text as another one of them: accepted together, all of their words
+ * would stand there. Two that only delete the same text are none.
+ */
+export function rivalsAmong(marks: ReadonlyMap<string, SuggestionInDoc>, ids: Iterable<string>): Set<string> {
+  const taken = [...ids]
+    .flatMap((id) => {
+      const s = marks.get(id)
+      return s ? s.parts.filter((p) => p.kind === 'delete').map((p) => ({ id, from: p.from, to: p.to, writes: s.kind === 'replace' })) : []
+    })
+    .sort((x, y) => x.from - y.from)
+  const out = new Set<string>()
+  // those that may still reach into the next part
+  let open: typeof taken = []
+  for (const part of taken) {
+    open = open.filter((o) => o.to > part.from)
+    for (const o of open) {
+      if (o.id === part.id || !(o.writes || part.writes)) continue
+      out.add(o.id)
+      out.add(part.id)
+    }
+    open.push(part)
+  }
+  return out
+}
+
 /** The other suggestion whose inserted text stands right before and right after the inline part `p` of `id`, or null. */
 function insertionAround(doc: ProseMirrorNode, p: SuggestionPart, id: string): string | null {
   const line = doc.resolve(p.from).parent

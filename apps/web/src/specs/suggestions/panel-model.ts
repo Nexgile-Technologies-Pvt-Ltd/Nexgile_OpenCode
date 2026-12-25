@@ -171,8 +171,10 @@ export function bulkLabel(filter: PanelFilter, decision: 'accept' | 'reject', co
 export function bulkOutcome(result: DecideSuggestionsResult, decision: 'accept' | 'reject'): Array<{ key: string; values: Record<string, unknown> }> {
   const out: Array<{ key: string; values: Record<string, unknown> }> = [{ key: decision === 'accept' ? 'specs.suggestions.panel.acceptedCount' : 'specs.suggestions.panel.rejectedCount', values: { count: result.decided.length } }]
   const changed = result.skipped.filter((s) => s.reason === 'changed_after_proposal').length
-  const other = result.skipped.length - changed
+  const rivals = result.skipped.filter((s) => s.reason === 'same_text').length
+  const other = result.skipped.length - changed - rivals
   if (changed > 0) out.push({ key: 'specs.suggestions.panel.skippedChanged', values: { count: changed } })
+  if (rivals > 0) out.push({ key: 'specs.suggestions.panel.skippedSameText', values: { count: rivals } })
   if (other > 0) out.push({ key: 'specs.suggestions.panel.skippedOther', values: { count: other } })
   return out
 }

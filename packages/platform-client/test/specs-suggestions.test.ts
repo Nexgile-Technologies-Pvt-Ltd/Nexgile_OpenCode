@@ -150,7 +150,7 @@ describe('suggestion bodies', () => {
     ]) {
       expect({ bad, parsed: DecideSuggestionsBody.safeParse(bad).success }).toEqual({ bad, parsed: false })
     }
-    expect(BULK_SKIP_REASONS).toEqual(['changed_after_proposal', 'outdated', 'already_decided'])
+    expect(BULK_SKIP_REASONS).toEqual(['changed_after_proposal', 'same_text', 'outdated', 'already_decided'])
     expect(DecideSuggestionsResult.safeParse({ decided: [], skipped: [{ id: ID, reason: 'changed_after_proposal' }] }).success).toBe(true)
     expect(DecideSuggestionsResult.safeParse({ decided: [], skipped: [{ id: ID, reason: 'other' }] }).success).toBe(false)
     expect({ programPerMinute: SUGGESTION_LIMITS.programPerMinute, bulkMax: SUGGESTION_LIMITS.bulkMax }).toEqual({ programPerMinute: 30, bulkMax: 500 })

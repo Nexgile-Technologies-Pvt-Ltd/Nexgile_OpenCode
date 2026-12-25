@@ -12,7 +12,7 @@ import { yjsAdapter as A } from '../collab/adapter.ts'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { specSchema } from '../schema.ts'
-import { decideSuggestion, mayAddSuggestions, proposeSuggestion, replacesNothing, suggestionIdsAt, suggestionMark, suggestionsIn, SuggestionTargetError, type ProposedSuggestion } from '../suggestions.ts'
+import { decideSuggestion, mayAddSuggestions, overtakenBy, proposeSuggestion, replacesNothing, rivalsAmong, suggestionIdsAt, suggestionMark, suggestionsIn, SuggestionTargetError, type ProposedSuggestion } from '../suggestions.ts'
 
 const REQUIREMENTS = `# Requirements Document
 
@@ -427,5 +427,52 @@ describe('mayAddSuggestions: whether a transaction can bring a suggestion into a
       if (block === -1 && node.type.name === 'paragraph') block = offset
     })
     check(state.tr.setNodeAttribute(block, 'suggestion', 'insert:s5'), true)
+  })
+})
+
+describe('two suggestions for the same text (#1345)', () => {
+  const LINE = 'WHEN the link is older than 15 minutes THEN the system SHALL refuse it'
+  const marks = (doc: Y.Doc) => suggestionsIn(A.read(doc, KIND))
+
+  it('two replacements of one line are rivals, and accepting one overtakes the other', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 's1', kind: 'replace', exact: LINE, text: 'WHEN the link is old THEN the system SHALL refuse it' })
+    propose(doc, { id: 's2', kind: 'replace', exact: LINE, text: 'WHEN the link is too old THEN the system SHALL refuse it' })
+    propose(doc, { id: 's3', kind: 'replace', exact: 'expire', text: 'end' })
+    expect([...rivalsAmong(marks(doc), ['s1', 's2', 's3'])].sort()).toEqual(['s1', 's2'])
+    expect([...rivalsAmong(marks(doc), ['s1', 's3'])]).toEqual([])
+    expect(overtakenBy(marks(doc), new Set(['s1']))).toEqual(['s2'])
+    expect(overtakenBy(marks(doc), new Set(['s2']))).toEqual(['s1'])
+    expect(overtakenBy(marks(doc), new Set(['s3']))).toEqual([])
+  })
+
+  it('a change of one word is overtaken by the line it stands in, not the line by the word; both compete', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 'word', kind: 'replace', exact: '15 minutes', prefix: 'older than ', text: 'an hour' })
+    propose(doc, { id: 'line', kind: 'delete', exact: LINE })
+    expect([...rivalsAmong(marks(doc), ['word', 'line'])].sort()).toEqual(['line', 'word'])
+    expect(overtakenBy(marks(doc), new Set(['line']))).toEqual(['word'])
+    expect(overtakenBy(marks(doc), new Set(['word']))).toEqual([])
+  })
+
+  it('two deletions of the same text, two insertions at one place, and changes side by side do not compete', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 'd1', kind: 'delete', exact: 'older than ' })
+    propose(doc, { id: 'd2', kind: 'delete', exact: 'older than 15 minutes' })
+    propose(doc, { id: 'i1', kind: 'insert', exact: 'refuse it', text: ' at once' })
+    propose(doc, { id: 'i2', kind: 'insert', exact: 'refuse it', text: ' with a message' })
+    propose(doc, { id: 'r1', kind: 'replace', exact: 'sign ', prefix: 'so that I can ', text: 'log ' })
+    propose(doc, { id: 'r2', kind: 'replace', exact: 'in.', prefix: 'so that I can sign ', text: 'on.' })
+    expect([...rivalsAmong(marks(doc), marks(doc).keys())]).toEqual([])
+    expect(overtakenBy(marks(doc), new Set(['i1', 'r1']))).toEqual([])
+  })
+
+  it('a suggestion that also writes somewhere else is not overtaken', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 'both', kind: 'replace', exact: '15 minutes', prefix: 'older than ', text: 'an hour' })
+    propose(doc, { id: 'both', kind: 'insert', exact: 'SHALL keep it', text: ' as it is' })
+    propose(doc, { id: 'line', kind: 'replace', exact: LINE, text: 'WHEN the link is old THEN the system SHALL refuse it' })
+    expect(overtakenBy(marks(doc), new Set(['line']))).toEqual([])
+    expect([...rivalsAmong(marks(doc), ['both', 'line'])].sort()).toEqual(['both', 'line'])
   })
 })

@@ -314,6 +314,9 @@ describe('filters and bulk decisions', () => {
     expect(textOf(items(markup).get(id(3))!)).toContain('Changed after it was proposed. It can only be accepted on its own.')
     expect(items(markup).get(id(1))).not.toContain('data-suggestion-changed')
     expect(markup).toMatch(/role="status" data-suggestions-outcome="">Accepted 1 suggestion\./)
+    const rivals = { decided: [], skipped: [{ id: id(3), reason: 'same_text' as const }, { id: id(4), reason: 'same_text' as const }] }
+    expect(bulkOutcome(rivals, 'accept').map((o) => en(o.key, o.values)).slice(1)).toEqual(['2 write different words for the same text and are still pending. Accept the one you want; the others go.'])
+    expect(changedIds(rivals)).toEqual([])
     expect(bulkOutcome({ decided: [record(1), record(2)], skipped: [] }, 'reject').map((o) => en(o.key, o.values))).toEqual(['Rejected 2 suggestions.'])
   })
 })

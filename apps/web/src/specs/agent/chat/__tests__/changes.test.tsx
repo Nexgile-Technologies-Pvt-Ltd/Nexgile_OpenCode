@@ -22,6 +22,8 @@ const PRODUCT = '01a2273d-97a2-7000-9e62-0000000000d3'
 const S1 = '01a2273d-97a2-7000-9e62-0000000000e1'
 const S2 = '01a2273d-97a2-7000-9e62-0000000000e2'
 const S3 = '01a2273d-97a2-7000-9e62-0000000000e3'
+const S4 = '01a2273d-97a2-7000-9e62-0000000000e4'
+const S5 = '01a2273d-97a2-7000-9e62-0000000000e5'
 const AT = '2026-12-19T10:00:00.000Z'
 const place = { orgSlug: 'acme', projectKey: 'AGT' }
 
@@ -304,7 +306,7 @@ describe('the box as drawn', () => {
           decided({
             documents: [
               { documentId: REQ, outcome: 'decided', code: null, decided: [S1], skipped: [{ id: S2, reason: 'changed_after_proposal' }] },
-              { documentId: DES, outcome: 'decided', code: null, decided: [S1, S2, S3], skipped: [] },
+              { documentId: DES, outcome: 'decided', code: null, decided: [S1, S2, S3], skipped: [{ id: S4, reason: 'same_text' }, { id: S5, reason: 'same_text' }] },
             ],
           }),
           three().documents,
@@ -313,6 +315,7 @@ describe('the box as drawn', () => {
     })
     expect(textOf(done)).toContain('Accepted 4 suggestions in 2 documents.')
     expect(textOf(done)).toContain('1 suggestion in Sign-in › Requirements was changed after the agent proposed it and is still pending.')
+    expect(textOf(done)).toContain('2 suggestions in Sign-in › Design write different words for the same text and are still pending.')
     const single = view({ state: state({ outcome: outcomeOf(decided({ decision: 'reject', documents: [{ documentId: DES, outcome: 'decided', code: null, decided: [S1], skipped: [] }] }), three().documents) }) })
     expect(textOf(single)).toContain('Rejected 1 suggestion in 1 document.')
   })

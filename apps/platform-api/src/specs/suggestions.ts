@@ -25,8 +25,11 @@
  *   which the panel shows as `specs.suggestions.errors.notApplied` with Retry).
  * - `decideSuggestions` (`POST …/suggestions/decide`): up to 500 of a document's pending suggestions, by ids, author or
  *   source (or, for EDT-1's chat changes, an Ask the agent chat), in one server change, all or none. A bulk accept leaves out a program's suggestion whose marked text is no
- *   longer the text it proposed (`skipped`, `changed_after_proposal`; it can be accepted on its own), and ones whose
- *   text is gone (`outdated`).
+ *   longer the text it proposed (`skipped`, `changed_after_proposal`; it can be accepted on its own), those that write
+ *   different words for the same text (`same_text`: a person takes one of them), and ones whose text is gone (`outdated`).
+ * - #1345: accepting a suggestion takes the words of the others for the same text away with it, and these are `outdated`:
+ *   they would stand beside the accepted ones. A replacement an Ask the agent chat makes for a text that its own pending
+ *   one replaces takes the place of that one, which is `withdrawn` (`supersedeOwn`).
  * - `pendingDocuments` (`GET …/spec-projects/:projectId/pending-suggestions`, `specs.project.view`; EDT-2's review bar,
  *   **Next document**): the project's documents with pending suggestions under the bar's filter (a source, an author,
  *   an agent chat, a drift check), with their counts, in the project's order or the chat's, starting after the
@@ -68,12 +71,14 @@ import {
   decideSuggestion as decideMarks,
   hasNewLines,
   newLinesPlace,
+  overtakenBy,
   ownInsertedText,
   parseSpecMarkdown,
   kindNamesItems,
   proposeBlockSuggestion,
   proposeSuggestion,
   replacesNothing,
+  rivalsAmong,
   SPEC_QUOTE_LIMITS,
   SpecSerializeError,
   suggestionsIn,
@@ -651,6 +656,8 @@ async function checkAnsweredThread(tx: OrgTx, documentId: string, threadId: stri
 export interface MadeSuggestion {
   row: SuggestionRow
   sources: InsertedSource[]
+  /** The ids of the suggestions whose place it took (`supersedeOwn`). */
+  superseded: string[]
 }
 
 /** Stores the record of a suggestion whose marks were written, with its sources, its activity and the deciders' notification. */
@@ -695,7 +702,41 @@ async function storeCreated(
     { userId: actor.userId, name: 'specs.suggestions.create' },
   )
   env.metrics.created.inc({ source: actor.source })
-  return out
+  return { ...out, superseded: await supersedeOwn(env, actor, orgId, documentId, s, id) }
+}
+
+/**
+ * An Ask the agent chat that writes other words for a text that its own pending suggestion replaces means the new ones
+ * (it cannot take a suggestion back by itself): that one is withdrawn, so nobody has to choose between the two. The ids
+ * of those that went.
+ */
+async function supersedeOwn(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, made: SuggestionInDoc, id: string): Promise<string[]> {
+  const chatId = actor.source === 'agent' ? actor.sourceDetails?.agentChatId : undefined
+  if (!chatId || made.kind === 'insert') return []
+  const own = await env.db.withOrg(
+    orgId,
+    (tx) => tx.named('specs.suggestions.own_of_chat')<{ id: string }>`
+      select id from spec_suggestions
+      where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending' and id <> ${id} and author_user_id = ${actor.userId}
+        and source = 'agent' and source_ref->>'agentChatId' = ${chatId} and kind <> 'insert'`,
+    { userId: actor.userId, name: 'specs.suggestions.own_of_chat' },
+  )
+  if (own.length === 0) return []
+  let overtaken: string[] = []
+  await (env.readLiveDocument ?? readLiveDocument)(orgId, documentId, ({ doc, adapter, kind }) => {
+    overtaken = overtakenBy(suggestionsIn(adapter.read(doc, kind)), new Set([id]))
+  })
+  const gone: string[] = []
+  for (const old of own.filter((o) => overtaken.includes(o.id))) {
+    try {
+      await withdrawSuggestion(env, actor, orgId, old.id)
+      gone.push(old.id)
+    } catch (err) {
+      // somebody decided it in this moment
+      if (!(err instanceof ApiError && ['already_decided', 'suggestion_outdated', 'not_found'].includes(err.code))) throw err
+    }
+  }
+  return gone
 }
 
 /** An agent reads a document as Markdown and writes Markdown: `name` in its text is code, and not a word between two backticks. */
@@ -1110,6 +1151,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       if (row.status !== 'pending') throw alreadyDecided(row)
       let found = false
       let nested: Nested[] = []
+      let overtaken: string[] = []
       let fill: TextFill | null = null
       const sourced = decision === 'accept' && (await sourcesWaitWith(tx, [id]))
       const texts = { before: '', after: '', changed: false }
@@ -1123,7 +1165,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
             texts.before = adapter.toMarkdown(doc, kind)
             texts.changed = Boolean(inDoc && changedAfterProposal(row, inDoc, adapter.read(doc, kind)))
           }
-          ;({ found, nested } = decideInDocument(doc, adapter, kind, [id], decision))
+          ;({ found, nested, overtaken } = decideInDocument(doc, adapter, kind, [id], decision))
           if (sourced && found) texts.after = adapter.toMarkdown(doc, kind)
         }))
       } catch (err) {
@@ -1138,6 +1180,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       const now = new Date(env.now())
       if (fill) await writeFills(tx, [fill], now)
       await writeNested(tx, nested, now)
+      await markOutdated(env, tx, overtaken, () => row.specId)
       const status: SuggestionStatus = decision === 'accept' ? 'accepted' : 'rejected'
       await tx.named('specs.suggestions.decide')`
         update spec_suggestions set status = ${status}, decided_by = ${actor.userId}, decided_at = ${now}, decision_note = ${note ?? null}, updated_at = ${now}
@@ -1266,21 +1309,26 @@ function holdersOf(marks: ReadonlyMap<string, SuggestionInDoc>, decided: Readonl
 
 /**
  * Decides `ids` in the document and answers the pending suggestions whose text that changed. Somebody decided this
- * change, so it is no text typed into them behind the back of who proposed them.
+ * change, so it is no text typed into them behind the back of who proposed them. `overtaken` are the pending ones that
+ * wrote other words for the text an accepted one takes away: their words go with it, or they would stand beside its own.
  */
-function decideInDocument(live: Parameters<CollabDocAdapter['edit']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind, ids: readonly string[], decision: SuggestionDecisionName): { found: boolean; nested: Nested[] } {
+function decideInDocument(live: Parameters<CollabDocAdapter['edit']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind, ids: readonly string[], decision: SuggestionDecisionName): { found: boolean; nested: Nested[]; overtaken: string[] } {
   const doc = adapter.read(live, kind)
-  const holders = holdersOf(suggestionsIn(doc), new Set(ids)).map((s) => ({ id: s.id, before: ownInsertedText(doc, s) }))
+  const before = suggestionsIn(doc)
+  const overtaken = decision === 'accept' ? overtakenBy(before, new Set(ids)) : []
+  const holders = holdersOf(before, new Set([...ids, ...overtaken])).map((s) => ({ id: s.id, before: ownInsertedText(doc, s) }))
   let found = false
   adapter.edit(
     live,
     kind,
     (tr) => {
+      // first, so that a line whose whole text goes is empty and goes as well
+      for (const id of overtaken) decideMarks(tr, id, 'reject')
       for (const id of ids) found = decideMarks(tr, id, decision) || found
     },
     'suggestions',
   )
-  if (holders.length === 0) return { found, nested: [] }
+  if (holders.length === 0) return { found, nested: [], overtaken }
   const now = adapter.read(live, kind)
   const marks = suggestionsIn(now)
   const nested = holders.flatMap((h) => {
@@ -1288,7 +1336,7 @@ function decideInDocument(live: Parameters<CollabDocAdapter['edit']>[0], adapter
     const after = s && ownInsertedText(now, s)
     return after !== undefined && after !== h.before ? [{ ...h, after }] : []
   })
-  return { found, nested }
+  return { found, nested, overtaken }
 }
 
 /** Stores the text that a decision left in the pending suggestions of a program around it, unless somebody had typed in them before. */
@@ -1352,8 +1400,10 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       let chosen: SuggestionRow[] = []
       let gone: string[] = []
       let changed: string[] = []
+      let rivals: string[] = []
       let fills: TextFill[] = []
       let nested: Nested[] = []
+      let overtaken: string[] = []
       const sourced = input.decision === 'accept' && (await sourcesWaitWith(tx, pending.map((r) => r.id)))
       const texts = { before: '', after: '' }
       let copied = true
@@ -1365,11 +1415,16 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
             chosen = []
             gone = []
             changed = []
+            rivals = []
             fills = []
             nested = []
+            overtaken = []
+            // which of two texts for the same place is meant is for the person to say, never both
+            const competing = input.decision === 'accept' ? rivalsAmong(marks, pending.map((r) => r.id)) : new Set<string>()
             for (const r of pending) {
               const inDoc = marks.get(r.id)
               if (!inDoc) gone.push(r.id)
+              else if (competing.has(r.id)) rivals.push(r.id)
               else if (input.decision === 'accept' && changedAfterProposal(r, inDoc, read)) changed.push(r.id)
               else {
                 chosen.push(r)
@@ -1379,7 +1434,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
             }
             if (chosen.length === 0) return
             if (sourced) texts.before = adapter.toMarkdown(live, kind)
-            ;({ nested } = decideInDocument(live, adapter, kind, chosen.map((r) => r.id), input.decision))
+            ;({ nested, overtaken } = decideInDocument(live, adapter, kind, chosen.map((r) => r.id), input.decision))
             if (sourced) texts.after = adapter.toMarkdown(live, kind)
           }))
         } catch (err) {
@@ -1389,8 +1444,9 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
         }
       }
       for (const id of changed) skipped.push({ id, reason: 'changed_after_proposal' })
+      for (const id of rivals) skipped.push({ id, reason: 'same_text' })
       for (const id of gone) skipped.push({ id, reason: 'outdated' })
-      const outdated = await markOutdated(env, tx, gone, () => doc.specId)
+      const outdated = await markOutdated(env, tx, [...gone, ...overtaken], () => doc.specId)
       if (chosen.length === 0) return { decided: [], skipped, outdated }
       const now = new Date(env.now())
       await writeFills(tx, fills, now)

@@ -23,7 +23,7 @@ import { startServers, WebSocketRouteRegistry, type RunningServers } from '../..
 import { applyServerChange, ServerChangeStoredError, startCollab, type CollabService } from '../collab/index.ts'
 import { setActiveCollabService } from '../collab/service.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
-import { answeredNote, createSuggestion, decideSuggestion, PAUSE_WINDOW_MS, registerLockedDecisionCheck, startSuggestions, suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { answeredNote, createSuggestion, decideSuggestion, makeSuggestion, PAUSE_WINDOW_MS, registerLockedDecisionCheck, startSuggestions, suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { commentsEnv, createThread, deleteComment } from '../comments.ts'
 import { createProjectDoc } from '../project-docs.ts'
 
@@ -892,6 +892,42 @@ describe('bulk decisions', () => {
     const inside = await createSuggestion(agentEnv(), agent, A, doc.id, { kind: 'replace', anchor: { quote: { exact: 'mail' } }, text: kept('phone') })
     expect((await decide(P.owner, inside.id, 'accept')).status).toBe(200)
     expect((await bulk(P.owner, doc, { decision: 'accept', source: 'agent' })).body).toMatchObject({ decided: [], skipped: [{ id: second.id, reason: 'changed_after_proposal' }] })
+  })
+
+  // #1345: "Accept all" took both of two texts for one line, so the line stood there twice
+  test('two suggestions that write other words for the same text: a bulk accept takes neither (same_text); accepting one takes the other’s words away', async () => {
+    const doc = await newDoc('Send the mail at seven. Log every mail.')
+    const reader = await connect(P.viewer, doc)
+    const agent = await createSuggestion(agentEnv(), agentOf('run_rival'), A, doc.id, { kind: 'replace', anchor: { quote: { exact: 'Send the mail at seven.' } }, text: kept('Send the mail at eight.') })
+    const person = await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'seven' } }, text: kept('half past nine') })
+    const other = await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'every mail' } }, text: kept('each mail') })
+    const all = await bulk(P.owner, doc, { decision: 'accept' })
+    expect([all.status, all.body.decided.map((s: { id: string }) => s.id)]).toEqual([200, [other.body.id]])
+    expect([...all.body.skipped].sort((x, y) => (x.id < y.id ? -1 : 1))).toEqual([agent.id, person.body.id].sort().map((id) => ({ id, reason: 'same_text' })))
+    expect([await statusOf(agent.id), await statusOf(person.body.id)]).toEqual(['pending', 'pending'])
+    expect(await markdownOf(doc.id)).toContain('Send the mail at seven. Log each mail.')
+    expect((await decide(P.owner, agent.id, 'accept')).status).toBe(200)
+    expect(await markdownOf(doc.id)).toContain('Send the mail at eight. Log each mail.')
+    expect(await statusOf(person.body.id)).toBe('outdated')
+    expect((await activityOf(person.body.id)).map((r) => r.verb)).toEqual(['specs.suggestion.created', 'specs.suggestion.outdated'])
+    await until(() => marksIn(reader, doc.kind).size === 0, 'no words of the other one stay in the open document')
+    expect((await decide(P.owner, person.body.id, 'accept')).body).toMatchObject({ error: { code: 'suggestion_outdated' } })
+  })
+
+  test('a chat of the agent that writes other words for the text of its own pending suggestion takes that one’s place; another chat’s stays', async () => {
+    const doc = await newDoc('Name the totals. Add the date.')
+    const chat = (agentChatId: string): SuggestionActor => ({ userId: P.editor.userId, source: 'agent', sourceRef: `chat:${agentChatId}`, sourceDetails: { agentChatId, model: 'test-model' } })
+    const [mine, others] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const suggested = async (chatId: string, exact: string, text: string) => makeSuggestion(agentEnv(), chat(chatId), A, doc.id, { kind: 'replace', anchor: { quote: { exact } }, text: kept(text) })
+    const first = await suggested(mine, 'Name the totals.', 'Write the sums in each language, as six.')
+    const beside = await suggested(mine, 'date', 'calendar day')
+    const foreign = await suggested(others, 'totals', 'grand totals')
+    const second = await suggested(mine, 'Name the totals.', 'Write the sums in each language, as two.')
+    expect([first.superseded, beside.superseded, foreign.superseded, second.superseded]).toEqual([[], [], [], [first.row.id]])
+    expect([await statusOf(first.row.id), await statusOf(beside.row.id), await statusOf(foreign.row.id)]).toEqual(['withdrawn', 'pending', 'pending'])
+    expect((await bulk(P.owner, doc, { decision: 'reject', ids: [foreign.row.id] })).status).toBe(200)
+    expect((await bulk(P.owner, doc, { decision: 'accept', source: 'agent' })).body).toMatchObject({ skipped: [] })
+    expect(await markdownOf(doc.id)).toContain('Write the sums in each language, as two. Add the calendar day.')
   })
 
   test('ids of another document 404 and over 500 ids 400, deciding nothing; decided and outdated ids are skipped; Commenter and Viewer 403 (C26)', async () => {
