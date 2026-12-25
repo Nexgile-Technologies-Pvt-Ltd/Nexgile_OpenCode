@@ -30,8 +30,12 @@ export interface ApprovalRequest {
   observationIds: string[]
   /** The rule or the policy that asks for the approval. */
   askedBy: string
-  /** Who started it or in whose name it happens. They cannot approve it. */
+  /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */
   excluded: string[]
+  /** The package lets those of `excluded` approve it all the same, for this reason. The reason is kept with the decision. */
+  ownAllowed?: string | null
+  /** Who said no to an earlier request and wanted exactly this one instead. They never approve it: it is their own request now. */
+  wantedBy?: string[]
   /** Two different persons have to say yes. */
   twoPeople: boolean
   people: AskedPeople
@@ -44,7 +48,16 @@ export interface Approval {
   approvalId: string
   request: ApprovalRequest
   state: ApprovalState
-  decisions: Array<{ person: string; answer: 'yes' | 'no'; reason: string | null; at: Time }>
+  decisions: ApprovalDecision[]
+}
+
+export interface ApprovalDecision {
+  person: string
+  answer: 'yes' | 'no'
+  reason: string | null
+  /** With a no: the input that the person wants instead. The run may ask anew with it, which is another request with another digest. */
+  wanted: JsonObject | null
+  at: Time
 }
 
 /**
@@ -72,13 +85,14 @@ export interface Approvals {
   get(areaId: string, approvalId: string): Promise<Approval | null>
 
   /**
-   * A person decides. Whether they may is looked up now, not when they were asked.
+   * A person decides. Whether they may is looked up now, not when they were asked. A no needs a reason, and can say what the person wants
+   * instead (`wanted`). A yes never changes the request.
    *
    * - Repeat: the same person with the same answer changes nothing. When it is decided, over or withdrawn already, `late`.
    * - Restart: a decision that was answered is there, and the signal reaches the run also when the process stopped in between.
    * - Cancel: an approval of a canceled run is `late`.
    */
-  decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null }): Promise<
+  decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null }): Promise<
     { kind: 'taken'; approval: Approval } | { kind: 'late'; approval: Approval } | { kind: 'refused'; problem: Problem }
   >
 

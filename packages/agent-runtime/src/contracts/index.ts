@@ -13,7 +13,7 @@ export { approvalSignal, questionSignal, REFUSALS, type ActionGateway, type Acti
 export type { ToolCall, ToolConnector, ToolOutcome } from './tools.ts'
 export { ATTEMPT_STATES, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
-export type { Approval, ApprovalRequest, Approvals, ApprovalState, AskedPeople, Question, QuestionRequest, Questions } from './approvals.ts'
+export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedPeople, Question, QuestionRequest, Questions } from './approvals.ts'
 export type { Stop, StopQuestion, Stops } from './stops.ts'
 export type { Comparison, Observation, Observations } from './observations.ts'
 export type { ContentAnswer, ContentChecks, ContentFinding, ContentPlace } from './content.ts'

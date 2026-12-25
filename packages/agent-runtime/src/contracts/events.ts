@@ -1,3 +1,4 @@
+import type { ApprovalDecision } from './approvals.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
@@ -143,6 +144,12 @@ interface ApprovalDecided {
   result: 'given' | 'refused' | 'over' | 'withdrawn'
   people: string[]
   reason: string | null
+  /** The rule or the policy that asked for it. */
+  askedBy: string
+  /** Who said what and when, in the order of time. With two people there are two. */
+  decisions: ApprovalDecision[]
+  /** What stood on the page when they decided, word for word. */
+  saw: string
 }
 
 interface QuestionAsked {
