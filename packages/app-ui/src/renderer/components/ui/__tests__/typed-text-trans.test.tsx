@@ -1,15 +1,18 @@
 /** #1226: the question before a scheduled task named "Größe & <b>Head</b>" is deleted named it "Größe & &lt;b>Head&lt;/b>". */
-import { beforeAll, expect, test } from 'bun:test'
-import { initReactI18next } from 'react-i18next'
+import { expect, test } from 'bun:test'
+import { I18nextProvider } from 'react-i18next'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { setupI18n } from '@nexgile/shared/i18n'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { TypedTextTrans } from '../typed-text-trans'
 
-beforeAll(() => { setupI18n([initReactI18next]) })
+// a provider, and not `initReactI18next`: every file runs in one process, and others show the keys of their texts
+setupI18n()
 
 /** What a person reads in the bold part of the sentence; React writes each sign once more as HTML. */
 function shownName(name: string): string {
-  const html = renderToStaticMarkup(<TypedTextTrans i18nKey="dialog.deleteSchedule.description" values={{ name }} components={{ strong: <strong /> }} />)
+  const html = renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}><TypedTextTrans i18nKey="dialog.deleteSchedule.description" values={{ name }} components={{ strong: <strong /> }} /></I18nextProvider>,
+  )
   const bold = /^Delete <strong>(.*)<\/strong>\? It will not run again\./.exec(html)?.[1]
   if (bold === undefined) throw new Error(`not one bold name in: ${html}`)
   return bold.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&')

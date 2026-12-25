@@ -78,7 +78,8 @@ afterAll(async () => {
   await collab?.close()
   // neither the words of a rule or an agreement nor a file's name is in a log line, an audit event or an activity row
   const kept = ((await w.t.admin`select details::text as t from audit_events where action like 'specs.overlap.%' union all select data::text from spec_activity where verb like 'specs.overlap.%'`) as Array<{ t: string }>).map((r) => r.t).join('\n')
-  const logs = (w?.lines ?? []).join('\n')
+  // the line of each route that the service has comes before anybody writes, and may hold words like these in what it says of the route
+  const logs = (w?.lines ?? []).filter((line) => !line.includes('"event":"route_bound"')).join('\n')
   await w?.close()
   expect(kept.length).toBeGreaterThan(0)
   for (const secret of ['14 days', '30 days', 'Ben gives way', 'src/refunds.ts']) {

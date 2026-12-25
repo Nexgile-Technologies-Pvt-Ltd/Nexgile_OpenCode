@@ -328,6 +328,8 @@ const headOf = (number: number) => gh.state.headSha(gh.state.pull(REPO, number)!
 /** The newest check run of the pull request's head on the fake GitHub. */
 const checkOf = (number: number) => gh.state.checkRuns.filter((r) => r.repo === REPO && r.headSha === headOf(number) && r.name === CHECK_NAME).at(-1)
 const checkRows = async (number: number) => (await w.t.admin`select status, conclusion, reason, project_id as "projectId", job_id as "jobId" from drift_checks where repository_id = ${repoId.alpha} and pr_number = ${number} order by created_at, id`) as Array<{ status: string; conclusion: string | null; reason: string | null; projectId: string; jobId: string | null }>
+/** What the agent that wrote the newest draft was asked. A merge asks for the check of the pull request too, in either order. */
+const draftPrompt = () => requests.map((r) => r.prompt).filter((p) => p.startsWith('# Specs agent job: write down an urgent fix')).at(-1)
 const promptsOf = (number: number) => requests.map((r) => r.prompt).filter((p) => p.includes(`Pull request #${number} of ${REPO}`))
 
 interface Notice {
@@ -657,7 +659,7 @@ describe("GitLab's label does the same", () => {
     await settle()
     const after = await get(fix!.id)
     expect(after).toMatchObject({ pullRequest: { state: 'merged' }, draft: { state: 'ready', pending: 1 }, report: { tests: ['src/pay/limit.test.ts'], changes: [{ ref: 'REQ-PAY-001' }] } })
-    expect(requests.at(-1)!.prompt).toContain('+export const LIMIT_EUR = 500')
+    expect(draftPrompt()).toContain('+export const LIMIT_EUR = 500')
     expect(await suggestionsOf(featureId)).toHaveLength(1)
   })
 })
@@ -718,7 +720,7 @@ describe('a pull request on Azure DevOps', () => {
     await settle()
     const after = await get(made.body.id)
     expect(after).toMatchObject({ pullRequest: { state: 'merged' }, draft: { state: 'ready', pending: 1 }, report: { tests: ['src/pay/limit.test.ts'], changes: [{ ref: 'REQ-PAY-001' }] } })
-    expect(requests.at(-1)!.prompt).toContain('+export const LIMIT_EUR = 500')
+    expect(draftPrompt()).toContain('+export const LIMIT_EUR = 500')
     expect(await suggestionsOf(featureId)).toHaveLength(1)
   })
 })
@@ -755,7 +757,7 @@ describe('a pull request on Bitbucket', () => {
     expect(repo.repository.merge(pr.id)).toBe(true)
     await heard(cloud ? 'pullrequest:fulfilled' : 'pr:merged')
     expect(await get(made.body.id)).toMatchObject({ pullRequest: { state: 'merged' }, draft: { state: 'ready', pending: 1 }, report: { tests: ['src/pay/limit.test.ts'], changes: [{ ref: 'REQ-PAY-001' }] } })
-    expect(requests.at(-1)!.prompt).toContain('+export const LIMIT_EUR = 500')
+    expect(draftPrompt()).toContain('+export const LIMIT_EUR = 500')
     expect(await suggestionsOf(featureId)).toHaveLength(1)
   })
 

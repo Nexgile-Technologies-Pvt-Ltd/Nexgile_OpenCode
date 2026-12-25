@@ -1,10 +1,10 @@
 /** The tasks of a spec: what "Run all Tasks" would do in words, and a Sync Files check that waits for the person says so. */
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import * as React from 'react'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { setupI18n } from '@nexgile/shared/i18n'
-import { initReactI18next } from 'react-i18next'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { I18nextProvider } from 'react-i18next'
 import { SpecTasksPanel, type SpecTasksPanelProps } from '../SpecTasksPanel'
 
 // `bun test` runs every file in one process; see host-consumers.test.tsx for why the renderer is picked this way
@@ -17,11 +17,12 @@ const { renderToStaticMarkup } = requireHere(
     : join(dirname(requireHere.resolve('react-dom/server')), 'cjs/react-dom-server-legacy.node.production.min.js'),
 ) as typeof import('react-dom/server')
 
-beforeAll(() => { setupI18n([initReactI18next]) })
+// a provider, and not `initReactI18next`: every file runs in one process, and others show the keys of their texts
+setupI18n()
 
 const nothing = () => {}
 const panel = (markdown: string, more: Partial<SpecTasksPanelProps> = {}) => renderToStaticMarkup(
-  <SpecTasksPanel markdown={markdown} onRun={nothing} onStop={nothing} onSync={nothing} {...more} />,
+  <I18nextProvider i18n={i18n}><SpecTasksPanel markdown={markdown} onRun={nothing} onStop={nothing} onSync={nothing} {...more} /></I18nextProvider>,
 )
 const ONE = '# Plan\n\n- [ ] 1. First\n'
 /** Both wait only for a task that is done, so they run together. */
