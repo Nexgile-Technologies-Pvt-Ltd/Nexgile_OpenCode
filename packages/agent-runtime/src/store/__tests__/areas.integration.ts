@@ -92,6 +92,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listRunEvents: { call: (tx, ids) => store.listRunEvents(tx, ids.runId), answer: [] },
   // the record of an area begins with its own number 1
   appendAreaEvent: { call: (tx) => store.appendAreaEvent(tx, () => ({ at, type: 'stop.set', v: 1, actor: { kind: 'system' }, details: {}, digest: 'b'.repeat(64) })).then((e) => [e?.number, e?.previousDigest]), answer: [1, null] },
+  followAreaEvents: { call: (tx) => store.followAreaEvents(tx, { after: 0 }), answer: [] },
   listAreaEvents: { call: (tx) => store.listAreaEvents(tx), answer: [] },
   // connections.ts
   putConnection: { call: (tx) => store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: {}, by: 'p', at }), answer: undefined },
@@ -181,6 +182,17 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endNotices: { call: (tx) => store.endNotices(tx, ['notice'], 'sent', at), answer: undefined },
   delayNotices: { call: (tx) => store.delayNotices(tx, ['notice'], at), answer: undefined },
   deleteOldNotices: { call: (tx) => store.deleteOldNotices(tx, new Date('2030-01-01')), answer: 0 },
+  // record-lists.ts
+  listRunRecordEnds: { call: (tx, ids) => store.listRunRecordEnds(tx, { runId: ids.runId }), answer: [] },
+  getAreaRecordEnd: { call: (tx) => store.getAreaRecordEnd(tx), answer: { number: 0, digest: null, highest: 0 } },
+  // it may name the run, as text, and changes nothing in it
+  addRecordList: { call: (tx, ids) => store.addRecordList(tx, listWith(1), [{ runId: ids.runId, number: 9, digest: 'x' }]), answer: true },
+  listRecordLists: { call: (tx) => store.listRecordLists(tx), answer: [] },
+  lastRecordList: { call: (tx) => store.lastRecordList(tx), answer: null },
+  getRecordList: { call: (tx) => store.getRecordList(tx, 1), answer: null },
+  listRunsOfList: { call: (tx) => store.listRunsOfList(tx, 1), answer: [] },
+  lastListOfRun: { call: (tx, ids) => store.lastListOfRun(tx, ids.runId), answer: null },
+  listLostRuns: { call: (tx) => store.listLostRuns(tx), answer: [] },
   // releases.ts
   addRelease: {
     // the same version may be installed in both, with another digest too
@@ -228,6 +240,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   activateRelease: { call: (tx, ids) => store.activateRelease(tx, { releaseId: ids.otherReleaseId, instead: ids.releaseId, by: 'p', reason: 'r', at }), answer: { isActive: false, activeReleaseId: null } },
 }
 
+const listWith = (runCount: number): store.RecordListRow => ({ number: 1, at, runCount, areaEventNumber: 0, areaEventDigest: null, previousDigest: null, digest: 'd'.repeat(64), keyId: 'k', signature: new Uint8Array(64) })
 const attemptIn = (runId: string, id: string): store.NewAttempt => ({ id, runId, caseId: 'c', releaseDigest: 'x', requestKey: 'refund/1', action: 'book-refund', key: 'key of sales', keyFields: ['1'], input: { inline: {} }, inputDigest: 'x', keyIsSent: true, at })
 
 const WAITS: store.InboxTimes = { askedAt: at, remindAt: at, deadlineAt: at, remindStandInAt: null, endsAt: at, lastStep: null, standInAskedAt: null }
@@ -269,6 +282,7 @@ beforeAll(async () => {
     await store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd1', state: 'approved', at })
     await store.addStop(tx, { id: 'stop-of-sales', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'r', by: 'p', at })
     await store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { cron: '0 6 * * *' }, secret: null, nextAt: at, at })
+    await store.addRecordList(tx, listWith(2), [{ runId, number: 1, digest: 'a'.repeat(64) }, { runId: 'lost', number: 1, digest: 'b'.repeat(64) }])
     await store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, secret: null, nextAt: null, at })
     await store.keepTriggerEvent(tx, { id: 'event-of-sales', triggerId: 'form', key: 'k', body: { inline: { a: 1 } }, at })
     await store.giveRole(tx, { personId: PERSON, role: 'operator', by: 'p', at })
@@ -321,7 +335,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -336,6 +350,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
       const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.listEntryStates(tx, 'refunds'), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx), store.rolesOf(tx, PERSON)]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
+      expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
       expect((await store.getHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }])).map((x) => x.tag)).toEqual(['ccccc'])
       expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form'])
       const operator = { personId: PERSON, who: ['operator'] }

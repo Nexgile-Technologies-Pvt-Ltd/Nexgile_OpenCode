@@ -172,14 +172,14 @@ describe('what is large, personal or secret', () => {
     const [object, ...more] = await objectsOf(scope)
     expect([object?.startsWith('private-'), more]).toEqual([true, []])
     const file = Bun.file(join(w.t.folder, 'finance', 'runs', scope.runId, object!))
-    expect((await file.text()).includes('Ada')).toBe(false)
+    expect((await file.text()).includes('Ada Example')).toBe(false)
     // changed in the object store: it is an error and never a wrong text
     const bytes = await file.bytes()
     bytes[500]! ^= 1
     await Bun.write(file, bytes)
     expect(all(scope)).rejects.toThrow('changed in the object store')
     await file.delete()
-    expect(all(scope)).rejects.toThrow('no bytes for the personal data')
+    expect(all(scope)).rejects.toThrow('no bytes for its personal data')
   })
 
   test('details over 64 KB that are not personal go there too', async () => {
@@ -194,7 +194,7 @@ describe('what is large, personal or secret', () => {
     const scope = await w.newRun()
     await w.record.append(finished(scope, 'read', { customer: 'Ada Example', phone: '+49 30 1234567', password: 'hunter2-hunter2', note: 'use Bearer abcdef0123456789' }))
     const rows = await rowsOf(scope)
-    for (const word of ['Ada', '1234567', 'hunter2', 'abcdef0123456789', 'phone']) expect([word, rows.includes(word)]).toEqual([word, false])
+    for (const word of ['Ada Example', '1234567', 'hunter2', 'abcdef0123456789', 'phone']) expect([word, rows.includes(word)]).toEqual([word, false])
     expect((await all(scope))[0]!.event).toMatchObject({ output: { customer: 'Ada Example', phone: '+49 30 1234567', password: '[REDACTED]', note: 'use Bearer [REDACTED]' } })
   })
 

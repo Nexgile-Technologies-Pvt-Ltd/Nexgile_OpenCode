@@ -1,0 +1,128 @@
+/** The ends of the records and the signed lists of them (RTM-8). What a list says and how it is signed is in `../record/lists.ts`. */
+import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+
+export interface RunRecordEnd {
+  runId: string
+  caseId: string
+  /** The number and the digest of the last event, as the run says it. */
+  number: number
+  digest: string | null
+  /** The highest number that an event of the run really has, or 0. */
+  highest: number
+  /** How many of the events are on a signed list. */
+  listed: number
+}
+
+/** The ends of the records of all runs of the area, or of those with events that are on no list yet, by their ids. */
+export async function listRunRecordEnds(tx: AreaTx, page: { after?: string; limit?: number; runId?: string; onlyUnlisted?: boolean } = {}): Promise<RunRecordEnd[]> {
+  // one statement: the run and its events are seen at the same moment
+  return all(
+    await sqlOf(tx)<RunRecordEnd>`
+      select r.id as "runId", r.case_id as "caseId", r.event_count as number, r.event_digest as digest, r.listed_count as listed,
+        coalesce((select max(e.number) from run_events e where e.area_id = r.area_id and e.run_id = r.id), 0) as highest
+      from runs r where r.area_id = ${tx.area} and r.id > ${page.after ?? ''} and (${page.runId ?? null}::text is null or r.id = ${page.runId ?? null})
+        and (not ${page.onlyUnlisted ?? false}::boolean or r.event_count > r.listed_count)
+      order by r.id limit ${pageSize(page.limit, 5000, 500)}`,
+  )
+}
+
+/** The end of the record of the area itself. Null: there is no such area. */
+export async function getAreaRecordEnd(tx: AreaTx): Promise<{ number: number; digest: string | null; highest: number } | null> {
+  return one(
+    await sqlOf(tx)<{ number: number; digest: string | null; highest: number }>`
+      select event_count as number, event_digest as digest, coalesce((select max(e.number) from area_events e where e.area_id = areas.id), 0) as highest from areas where id = ${tx.area}`,
+  )
+}
+
+export interface RecordListRun {
+  runId: string
+  number: number
+  digest: string
+}
+
+export interface RecordListRow {
+  number: number
+  at: Date
+  runCount: number
+  areaEventNumber: number
+  areaEventDigest: string | null
+  previousDigest: string | null
+  digest: string
+  keyId: string
+  signature: Uint8Array
+}
+
+/** Adds a list with its runs, and notes in each run what is on it. False: another program made the list with this number. */
+export async function addRecordList(tx: AreaTx, list: RecordListRow, runs: readonly RecordListRun[]): Promise<boolean> {
+  const sql = sqlOf(tx)
+  // first this row: a second program waits here, and holds no run while it does
+  const rows = await sql`
+    insert into record_lists (area_id, number, at, run_count, area_event_number, area_event_digest, previous_digest, digest, key_id, signature)
+    values (${tx.area}, ${list.number}, ${list.at}, ${list.runCount}, ${list.areaEventNumber}, ${list.areaEventDigest}, ${list.previousDigest}, ${list.digest}, ${list.keyId}, ${list.signature})
+    on conflict (area_id, number) do nothing returning number`
+  if (rows.length === 0) return false
+  const named = JSON.stringify(runs)
+  await sql`
+    insert into record_list_runs (area_id, run_id, list_number, event_number, event_digest)
+    select ${tx.area}, x."runId", ${list.number}, x.number, x.digest from jsonb_to_recordset(${named}::text::jsonb) as x ("runId" text, number int, digest text)`
+  // a run that somebody writes to at this moment is left out: the next list names it once more, and nobody waits
+  await sql`
+    update runs r set listed_count = x.number from (
+      select h.id, y.number from jsonb_to_recordset(${named}::text::jsonb) as y ("runId" text, number int)
+      join runs h on h.area_id = ${tx.area} and h.id = y."runId" for no key update of h skip locked) x
+    where r.area_id = ${tx.area} and r.id = x.id and r.listed_count < x.number`
+  return true
+}
+
+/** The lists after the number `after`, in their order. */
+export async function listRecordLists(tx: AreaTx, page: { after?: number; limit?: number } = {}): Promise<RecordListRow[]> {
+  return all(
+    await sqlOf(tx)<RecordListRow>`
+      select number, at, run_count as "runCount", area_event_number as "areaEventNumber", area_event_digest as "areaEventDigest", previous_digest as "previousDigest", digest, key_id as "keyId", signature
+      from record_lists where area_id = ${tx.area} and number > ${page.after ?? 0} order by number limit ${pageSize(page.limit, 1000)}`,
+  )
+}
+
+/** The newest list, or null. */
+export async function lastRecordList(tx: AreaTx): Promise<RecordListRow | null> {
+  return one(
+    await sqlOf(tx)<RecordListRow>`
+      select number, at, run_count as "runCount", area_event_number as "areaEventNumber", area_event_digest as "areaEventDigest", previous_digest as "previousDigest", digest, key_id as "keyId", signature
+      from record_lists where area_id = ${tx.area} order by number desc limit 1`,
+  )
+}
+
+export async function getRecordList(tx: AreaTx, number: number): Promise<RecordListRow | null> {
+  return one(
+    await sqlOf(tx)<RecordListRow>`
+      select number, at, run_count as "runCount", area_event_number as "areaEventNumber", area_event_digest as "areaEventDigest", previous_digest as "previousDigest", digest, key_id as "keyId", signature
+      from record_lists where area_id = ${tx.area} and number = ${number}`,
+  )
+}
+
+/** The runs of a list, in the order of their ids. */
+export async function listRunsOfList(tx: AreaTx, number: number): Promise<RecordListRun[]> {
+  return all(
+    await sqlOf(tx)<RecordListRun>`
+      select run_id as "runId", event_number as number, event_digest as digest from record_list_runs where area_id = ${tx.area} and list_number = ${number} order by run_id collate "C"`,
+  )
+}
+
+/** The newest list that a run is on, and what it says about the run. */
+export async function lastListOfRun(tx: AreaTx, runId: string): Promise<(RecordListRun & { list: number }) | null> {
+  return one(
+    await sqlOf(tx)<RecordListRun & { list: number }>`
+      select run_id as "runId", event_number as number, event_digest as digest, list_number as list from record_list_runs
+      where area_id = ${tx.area} and run_id = ${runId} order by list_number desc limit 1`,
+  )
+}
+
+/** Runs that are on a list and not in the area any more. There are none, unless somebody took them away. */
+export async function listLostRuns(tx: AreaTx, limit?: number): Promise<RecordListRun[]> {
+  return all(
+    await sqlOf(tx)<RecordListRun>`
+      select distinct on (l.run_id) l.run_id as "runId", l.event_number as number, l.event_digest as digest from record_list_runs l
+      where l.area_id = ${tx.area} and not exists (select 1 from runs r where r.area_id = l.area_id and r.id = l.run_id)
+      order by l.run_id, l.list_number desc limit ${pageSize(limit)}`,
+  )
+}

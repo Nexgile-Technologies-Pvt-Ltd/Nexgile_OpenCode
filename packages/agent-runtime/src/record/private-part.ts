@@ -40,11 +40,11 @@ export class PrivatePartLost extends Error {
 export async function loadPrivate(objects: ObjectStore, place: Place, part: Uint8Array): Promise<Uint8Array> {
   const bytes = Buffer.from(part)
   if (bytes[0] === HERE) return bytes.subarray(1)
-  if (bytes[0] !== IN_OBJECT_STORE || bytes.length !== REFERENCE_BYTES) throw new PrivatePartLost('The personal data is not in a form that this version knows')
+  if (bytes[0] !== IN_OBJECT_STORE || bytes.length !== REFERENCE_BYTES) throw new PrivatePartLost('its personal data is not in a form that this version knows')
   const digest = bytes.subarray(1, 33).toString('hex')
   const found = await objects.get(objectOf(place, digest))
-  if (!found) throw new PrivatePartLost('The object store has no bytes for the personal data')
-  if (BigInt(found.length) !== bytes.readBigUInt64BE(33) || digestOf(found) !== digest) throw new PrivatePartLost('The bytes of the personal data were changed in the object store')
+  if (!found) throw new PrivatePartLost('the object store has no bytes for its personal data')
+  if (BigInt(found.length) !== bytes.readBigUInt64BE(33) || digestOf(found) !== digest) throw new PrivatePartLost('the bytes of its personal data were changed in the object store')
   return found
 }
 

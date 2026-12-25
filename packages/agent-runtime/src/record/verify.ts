@@ -1,0 +1,156 @@
+/**
+ * Checks the record (RTM-8): of one run, and of a whole area with its signed lists and their copies. It only reads.
+ */
+
+import {
+  getAreaRecordEnd,
+  getRecordList,
+  lastListOfRun,
+  listLostRuns,
+  listRecordLists,
+  listRunRecordEnds,
+  listRunsOfList,
+  type ObjectStore,
+  type RecordListRow,
+  type RunRecordEnd,
+  type Store,
+} from '../store/index.ts'
+import { BEFORE_THE_FIRST, followArea, followRun, problemOf, type RecordProblem, type RecordProblemCode } from './chain.ts'
+import { listDigest, listFile, listObject, signedText } from './lists.ts'
+import type { RecordVerifier } from './signing.ts'
+
+export interface CheckOptions {
+  store: Store
+  /** With the public keys. Without it, the signatures are not looked at. */
+  verifier?: RecordVerifier
+  /** The other place with the copies of the lists. */
+  copies?: ObjectStore
+}
+
+export interface RunCheck {
+  events: number
+  /** How many of them no signed list covers yet. */
+  notListed: number
+  /** The first wrong event, or null. */
+  problem: RecordProblem | null
+}
+
+/** Checks the record of one run: each event, its end, and the newest signed list that names it. */
+export async function verifyRecord(options: CheckOptions, run: { areaId: string; runId: string }): Promise<RunCheck> {
+  const { store } = options
+  const { areaId, runId } = run
+  const { end, listed } = await store.inArea(areaId, async (tx) => ({ end: (await listRunRecordEnds(tx, { runId, limit: 1 }))[0], listed: await lastListOfRun(tx, runId) }), 'record.check')
+  if (!end) {
+    const message = listed ? `Run ${runId}: it is on the signed list ${listed.list} with ${listed.number} events, and it is not in the area any more.` : `Run ${runId}: there is no such run in the area ${areaId}.`
+    return { events: 0, notListed: 0, problem: { code: 'run_missing', areaId, runId, number: null, message } }
+  }
+  const problem = await checkRun(store, areaId, end, listed)
+  if (problem || !listed) return { events: end.number, notListed: end.number - (listed?.number ?? 0), problem }
+  const list = await store.inArea(areaId, (tx) => getRecordList(tx, listed.list), 'record.check')
+  return { events: end.number, notListed: end.number - listed.number, problem: list ? await checkList(options, areaId, list) : listProblem(areaId, listed.list, 'list_missing', 'it is missing.') }
+}
+
+async function checkRun(store: Store, areaId: string, end: RunRecordEnd, listed: Awaited<ReturnType<typeof lastListOfRun>>): Promise<RecordProblem | null> {
+  const run = { areaId, runId: end.runId, caseId: end.caseId }
+  const problem = await followRun(store, run, BEFORE_THE_FIRST, end, listed ?? undefined)
+  if (problem) return problem
+  if (listed && listed.number > end.number) {
+    // events and a list can have come since the end was read
+    const [now] = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { runId: end.runId, limit: 1 }), 'record.check')
+    if (now && now.number > end.number) return checkRun(store, areaId, now, listed)
+    return problemOf(run, end.number + 1, 'missing', `it is missing. The signed list ${listed.list} names ${listed.number} events.`)
+  }
+  return end.highest > end.number ? problemOf(run, end.number + 1, 'added', 'it was added, and the run does not know it.') : null
+}
+
+const listProblem = (areaId: string, number: number, code: RecordProblemCode, text: string): RecordProblem => ({ code, areaId, runId: null, number, message: `Area ${areaId}, signed list ${number}: ${text}` })
+
+async function checkList({ store, verifier, copies }: CheckOptions, areaId: string, list: RecordListRow): Promise<RecordProblem | null> {
+  const runs = await store.inArea(areaId, (tx) => listRunsOfList(tx, list.number), 'record.check')
+  if (runs.length !== list.runCount || listDigest(areaId, list, runs) !== list.digest) return listProblem(areaId, list.number, 'list_changed', 'it was changed after it was signed.')
+  if (verifier) {
+    const answer = verifier.check({ keyId: list.keyId, text: signedText(list.digest), signature: list.signature })
+    if (answer === 'wrong') return listProblem(areaId, list.number, 'list_not_signed', 'its signature is wrong.')
+    if (answer === 'unknown_key') return listProblem(areaId, list.number, 'key_unknown', `the public key ${list.keyId} was not given, so its signature cannot be checked.`)
+  }
+  if (copies) {
+    const copy = await copies.get(listObject(areaId, list.number))
+    if (!copy) return listProblem(areaId, list.number, 'copy_missing', 'the other place has no copy of it.')
+    if (!Buffer.from(copy).equals(listFile(areaId, list, runs))) return listProblem(areaId, list.number, 'copy_differs', 'its copy in the other place says something else.')
+  }
+  return null
+}
+
+export interface AreaCheck {
+  runs: number
+  events: number
+  areaEvents: number
+  lists: number
+  /** Events of runs that no signed list covers yet. */
+  notListed: number
+  /** The first of each run and of each list, the lists first. At most `most`. */
+  problems: RecordProblem[]
+}
+
+/** How many runs are read at once. */
+const RUNS_AT_ONCE = 4
+
+/** Checks everything that an area has: its lists, its own record, and the record of every run. */
+export async function verifyArea(options: CheckOptions, areaId: string, { most = 100 }: { most?: number } = {}): Promise<AreaCheck> {
+  const { store } = options
+  const result: AreaCheck = { runs: 0, events: 0, areaEvents: 0, lists: 0, notListed: 0, problems: [] }
+  const note = (problem: RecordProblem | null): void => {
+    if (problem && result.problems.length < most) result.problems.push(problem)
+  }
+
+  // The lists come first: a list never names more than the area and its runs had when it was signed.
+  let last: RecordListRow | null = null
+  for (;;) {
+    const page = await store.inArea(areaId, (tx) => listRecordLists(tx, { after: last?.number ?? 0, limit: 100 }), 'record.check')
+    if (page.length === 0) break
+    for (const list of page) {
+      const number: number = (last?.number ?? 0) + 1
+      if (list.number !== number) note(listProblem(areaId, number, 'list_missing', 'it is missing.'))
+      else if (list.previousDigest !== (last?.digest ?? null)) note(listProblem(areaId, list.number - 1, 'list_changed', 'it was replaced: the list after it names another one.'))
+      note(await checkList(options, areaId, list))
+      last = list
+      result.lists++
+    }
+  }
+  const nextNumber = (last?.number ?? 0) + 1
+  if (options.copies && (await options.copies.get(listObject(areaId, nextNumber)))) {
+    // a list that was signed since the last page has its copy too
+    if (!(await store.inArea(areaId, (tx) => getRecordList(tx, nextNumber), 'record.check'))) note(listProblem(areaId, nextNumber, 'list_missing', 'it is missing, and the other place has a copy of it.'))
+  }
+
+  const areaEnd = await store.inArea(areaId, getAreaRecordEnd, 'record.check')
+  if (!areaEnd) throw new TypeError(`There is no area ${JSON.stringify(areaId)}`)
+  result.areaEvents = areaEnd.number
+  const listedEnd = last?.areaEventDigest ? { number: last.areaEventNumber, digest: last.areaEventDigest, list: last.number } : undefined
+  const areaProblem = await followArea(store, areaId, BEFORE_THE_FIRST, areaEnd, listedEnd)
+  if (areaProblem) note(areaProblem)
+  else if (listedEnd && listedEnd.number > areaEnd.number) note(problemOf({ areaId, runId: null }, areaEnd.number + 1, 'missing', `it is missing. The signed list ${listedEnd.list} names ${listedEnd.number} events.`))
+  else if (areaEnd.highest > areaEnd.number) note(problemOf({ areaId, runId: null }, areaEnd.number + 1, 'added', 'it was added, and the area does not know it.'))
+
+  for (const lost of await store.inArea(areaId, (tx) => listLostRuns(tx, Math.min(most, 200)), 'record.check')) {
+    note({ code: 'run_missing', areaId, runId: lost.runId, number: null, message: `Run ${lost.runId}: it is on a signed list with ${lost.number} events, and it is not in the area any more.` })
+  }
+
+  let after = ''
+  for (;;) {
+    const ends = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { after }), 'record.check')
+    const last = ends.at(-1)
+    if (!last) return result
+    after = last.runId
+    for (let i = 0; i < ends.length; i += RUNS_AT_ONCE) {
+      const checks = ends.slice(i, i + RUNS_AT_ONCE).map(async (end) => {
+        const listed = await store.inArea(areaId, (tx) => lastListOfRun(tx, end.runId), 'record.check')
+        result.runs++
+        result.events += end.number
+        result.notListed += Math.max(0, end.number - (listed?.number ?? 0))
+        return checkRun(store, areaId, end, listed)
+      })
+      for (const problem of await Promise.all(checks)) note(problem)
+    }
+  }
+}

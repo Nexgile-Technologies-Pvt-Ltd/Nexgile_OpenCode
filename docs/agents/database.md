@@ -66,6 +66,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `run_steps` | Each step of a run with its attempts, input, output, state and times | Program | With their run |
 | `run_events` | The record of a run: what happened, in order, each with the digest of the event before it | Program, **only added** | With their run |
 | `area_events` | The record of the area: activations, roles, keys, stops | Program, **only added** | Always |
+| `record_lists`, `record_list_runs` | Once an hour a signed list of the last event of each run that changed, and of the area's record. The key that signs is never in this database | Program, **only added** | Always |
 | `action_attempts` | The ledger: each action in a business system, its key, its state, its proof | Gateway | With their run |
 | `limit_counters`, `limit_reservations` | What each limit has reserved and spent in each window | Gateway | With the attempts |
 | `approvals`, `questions` | What waits for a person, and until when; how it ended; whether the run has heard it | Gateway, interpreter, inbox | With their run |

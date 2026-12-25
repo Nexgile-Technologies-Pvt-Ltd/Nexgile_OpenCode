@@ -143,32 +143,43 @@ export async function appendAreaEvent(tx: AreaTx, make: (place: EventPlace) => N
   return { ...event, ...place }
 }
 
+interface RawAreaEvent {
+  number: number
+  at: Date
+  type: string
+  v: number
+  actor_kind: AreaActor['kind']
+  actor_id: string | null
+  details: string
+  previous_digest: string | null
+  digest: string
+}
+
+const toAreaEvent = (row: RawAreaEvent): AreaEventRow => ({
+  number: row.number,
+  at: row.at,
+  type: row.type,
+  v: row.v,
+  actor: row.actor_kind === 'system' ? { kind: 'system' } : { kind: row.actor_kind, id: row.actor_id ?? '' },
+  details: JSON.parse(row.details) as { [name: string]: Json },
+  previousDigest: row.previous_digest,
+  digest: row.digest,
+})
+
 /** The newest first; `before` is the last number of the page before. */
 export async function listAreaEvents(tx: AreaTx, page: { before?: number; types?: readonly string[]; limit?: number } = {}): Promise<AreaEventRow[]> {
-  interface Raw {
-    number: number
-    at: Date
-    type: string
-    v: number
-    actor_kind: AreaActor['kind']
-    actor_id: string | null
-    details: string
-    previous_digest: string | null
-    digest: string
-  }
-  const rows = await sqlOf(tx)<Raw>`
+  const rows = await sqlOf(tx)<RawAreaEvent>`
     select number, at, type, v, actor_kind, actor_id, details::text as details, previous_digest, digest from area_events
     where area_id = ${tx.area} and (${page.before ?? null}::int is null or number < ${page.before ?? null})
       and (${page.types ? page.types.join(',') : null}::text is null or type = any(string_to_array(${page.types?.join(',') ?? ''}, ',')))
     order by number desc limit ${pageSize(page.limit, 1000)}`
-  return rows.map((row) => ({
-    number: row.number,
-    at: row.at,
-    type: row.type,
-    v: row.v,
-    actor: row.actor_kind === 'system' ? { kind: 'system' } : { kind: row.actor_kind, id: row.actor_id ?? '' },
-    details: JSON.parse(row.details) as { [name: string]: Json },
-    previousDigest: row.previous_digest,
-    digest: row.digest,
-  }))
+  return rows.map(toAreaEvent)
+}
+
+/** The oldest first, those after the number `after`: for a check and for an export. */
+export async function followAreaEvents(tx: AreaTx, page: { after: number; limit?: number }): Promise<AreaEventRow[]> {
+  const rows = await sqlOf(tx)<RawAreaEvent>`
+    select number, at, type, v, actor_kind, actor_id, details::text as details, previous_digest, digest from area_events
+    where area_id = ${tx.area} and number > ${page.after} order by number limit ${pageSize(page.limit, 1000)}`
+  return rows.map(toAreaEvent)
 }
