@@ -124,6 +124,9 @@ export function createPackagePlaces({ connections, waitMs = WAIT_MS }: { connect
   }
 }
 
+/** Whether the code that runs has a place: it may let its transaction wait for a thread. */
+export const hasPlace = (): boolean => HERE.getStore() === 'place'
+
 /**
  * Asked before each piece of work with whole packages. A route of Studio that comes here without a place is missing in `READS_PACKAGES`: a
  * test fails then, and the request of a customer goes on.

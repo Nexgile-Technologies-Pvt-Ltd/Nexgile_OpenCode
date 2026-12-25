@@ -57,13 +57,11 @@ export async function contractRun<T>(env: Pick<ContractsEnv, 'logger' | 'stopped
 /** Two texts compared, from the results kept or on a thread; null when one of them is gone. */
 export async function comparison(work: ContractWork, before: ContractWithFiles, after: ContractWithFiles): Promise<ContractComparison | null> {
   const key = `${before.key}>${after.key}`
-  const kept = work.comparisons.get(key)
-  if (kept) return kept
+  const going = work.comparisons.going(key)
+  if (going) return going
   const [a, b] = [await before.input(), await after.input()]
   if (!a || !b) return null
-  const result = await work.runner.run({ task: 'compare', before: a, after: b })
-  work.comparisons.set(key, result)
-  return result
+  return work.comparisons.once(key, () => work.runner.run({ task: 'compare', before: a, after: b }))
 }
 
 /** At most `max` UTF-16 units, never half a character. */
@@ -332,12 +330,10 @@ export async function compareContract(env: ContractsEnv, orgId: string, userId: 
 /** What to look for of an API in the code of others (`contracts/surface.ts`), kept as comparisons are; null for a text that cannot be read. */
 export async function surfaceOf(env: ContractsEnv, documentId: string, text: ContractWithFiles): Promise<ApiSurface | null> {
   const work = env.work ?? contractWork()
-  const kept = work.surfaces.get(text.key)
-  if (kept !== undefined) return kept
   return contractRun(env, documentId, async () => {
+    const going = work.surfaces.going(text.key)
+    if (going) return going
     const input = await text.input()
-    const surface = input && (await work.runner.run({ task: 'surface', contract: input }))
-    work.surfaces.set(text.key, surface)
-    return surface
+    return input && work.surfaces.once(text.key, () => work.runner.run({ task: 'surface', contract: input }))
   })
 }

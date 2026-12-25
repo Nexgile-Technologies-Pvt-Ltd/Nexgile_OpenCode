@@ -20,6 +20,7 @@ import { NOTIFY_CHANNEL, SYSTEM_TASKS, type Db, type DbObserver, type FileReader
 import { DbClosedError, DbUnavailableError, mapDbError } from './errors.ts'
 import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { createListener } from './listen.ts'
+import { inTransaction } from './open.ts'
 import { PoolGate } from './pool-gate.ts'
 import { ANSWER_GRACE_MS, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
 import { currentlyLeftOut, currentModel, currentReader } from './reader.ts'
@@ -219,7 +220,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
             await ask(watch, raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`)
             if (guest) await ask(watch, raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
             if (isServiceToken) await ask(watch, raw`select set_config('app.service_token', 'on', true)`)
-            return { value: await fn(raw, watch) }
+            return { value: await inTransaction(name, () => fn(raw, watch)) }
           } finally {
             watch.asked()
           }

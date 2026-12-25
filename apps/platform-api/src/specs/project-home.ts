@@ -76,7 +76,7 @@ import { approvedTextChanged, deputyMayApprovePhase, roleMayApprovePhase } from 
 import { allowedSpecsActions, effectiveRole, findLiveProject, type SpecsAction, type SpecsProjectRef, type SpecsRole } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
 import { deputiesNow, standsInFor, type DeputiesAt } from './deputies/store.ts'
-import { specTraceability } from './checks/handlers.ts'
+import { readSpecTraceability } from './checks/handlers.ts'
 import { deliveriesOf, NOT_STARTED } from './demands/delivery.ts'
 import { contractScopeOn } from './demands/handlers.ts'
 import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
@@ -417,8 +417,8 @@ async function hasRequirementsWithoutDesign(tx: OrgTx, projectId: string): Promi
   return rows.some((r) => !hasOwnText(r.markdown, designStarters(r.title)))
 }
 
-/** Of the newest specs whose tasks document lists tasks, one has acceptance criteria no task names. */
-async function hasUncoveredCriteria(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string): Promise<boolean> {
+/** Of the newest specs whose tasks document lists tasks, one has acceptance criteria no task names. The answer is worked out when the transaction is closed: it may wait for a thread. */
+async function readUncoveredCriteria(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string): Promise<() => Promise<boolean>> {
   const specs = await tx.named('specs.home.specs_with_tasks')<{ id: string; slug: string; type: 'feature' | 'bugfix' }>`
     select s.id, s.slug, s.type
     from specs s
@@ -428,15 +428,19 @@ async function hasUncoveredCriteria(ctx: RequestContext, deps: AppDeps, tx: OrgT
         where t.org_id = s.org_id and t.spec_id = s.id and t.kind = 'tasks' and t.deleted_at is null and strpos(t.markdown, '- [') > 0)
     order by s.updated_at desc, s.id
     limit ${PROJECT_HOME_LIMITS.traceSpecs}`
-  for (const spec of specs) {
-    const trace = await specTraceability(ctx, deps, tx, { ...spec, projectId })
-    if (trace && trace.tasks > 0 && trace.criteria.some((c) => c.tasks.length === 0 && !c.notNow)) return true
+  const traces: Array<Awaited<ReturnType<typeof readSpecTraceability>>> = []
+  for (const spec of specs) traces.push(await readSpecTraceability(ctx, deps, tx, { ...spec, projectId }))
+  return async () => {
+    for (const traceability of traces) {
+      const trace = await traceability()
+      if (trace && trace.tasks > 0 && trace.criteria.some((c) => c.tasks.length === 0 && !c.notNow)) return true
+    }
+    return false
   }
-  return false
 }
 
-/** The prompt chips that apply now and that `allowed` lets the person act on, in `PROJECT_HOME_PROMPTS` order. */
-export async function promptsFor(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, allowed: ReadonlySet<SpecsAction>, part = false): Promise<ProjectHomePrompt[]> {
+/** The prompt chips that apply now and that `allowed` lets the person act on, in `PROJECT_HOME_PROMPTS` order: read in `tx`, and answered when it is closed. */
+export async function promptsFor(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, allowed: ReadonlySet<SpecsAction>, part = false): Promise<() => Promise<ProjectHomePrompt[]>> {
   const out: ProjectHomePrompt[] = []
   // SGN-7: the product document and the phases are the whole project's, so somebody with a role on a part has neither to do
   if (!part && allowed.has('document.edit') && (await needsProductOverview(tx, projectId))) out.push('write_product_overview')
@@ -444,8 +448,11 @@ export async function promptsFor(ctx: RequestContext, deps: AppDeps, tx: OrgTx, 
   if (allowed.has('repositories.manage') && !(await hasRepository(tx, projectId))) out.push('connect_repository')
   if (!part && allowed.has('workItem.write') && (await hasItemsWithoutPhase(tx, projectId))) out.push('items_without_phase')
   if (allowed.has('document.edit') && (await hasRequirementsWithoutDesign(tx, projectId))) out.push('requirements_without_design')
-  if (allowed.has('document.edit') && (await hasUncoveredCriteria(ctx, deps, tx, projectId))) out.push('uncovered_criteria')
-  return out.slice(0, PROJECT_HOME_LIMITS.prompts)
+  const hasUncovered = allowed.has('document.edit') ? await readUncoveredCriteria(ctx, deps, tx, projectId) : null
+  return async () => {
+    if (await hasUncovered?.()) out.push('uncovered_criteria')
+    return out.slice(0, PROJECT_HOME_LIMITS.prompts)
+  }
 }
 
 // ---- the getting-started checklist (ACC-4) ----
@@ -544,38 +551,41 @@ const EMPTY = { count: 0, items: [] }
 export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_ROUTES> {
   return {
     'specs.projects.home': {
-      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
-        const project = await findLiveProject(tx, params.projectId)
-        if (!project) throw new ApiError('not_found')
-        const { role, allowed: actions, areas } = await allowedSpecsActions(tx, actor, project)
-        if (!role) throw new ApiError('not_found')
-        const allowed = new Set(actions)
-        return {
-          needsAttention: {
-            approvals: await approvalsFor(tx, project, actor.userId, role, deputiesNow(deps, tx.orgId)),
-            suggestions: allowed.has('suggestion.decide') ? await suggestionsFor(tx, project.id, actor.userId) : EMPTY,
-            comments: await commentsFor(tx, project.id, actor.userId),
-            statusProposals: allowed.has('workItem.write') ? await statusProposalsFor(tx, project.id) : EMPTY,
-            blockedItems: await blockedItemsFor(tx, project.id, actor.userId),
-            automationCalls: await automationCallsFor(tx, project.id, actor.userId, role, new Date(deps.now())),
-            urgentFixes: allowed.has('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId: tx.orgId }) ? await urgentFixesFor(tx, project.id, dayOf(deps.now())) : EMPTY,
-            ruleChecks: allowed.has('document.suggest') && ruleChecksOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await ruleChecksFor(tx, project.id, actor.userId) : EMPTY,
-            expertQuestions: allowed.has('document.suggest') && expertInterviewsOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await expertQuestionsFor(tx, project.id, actor.userId) : EMPTY,
-            contractClauses: contractScopeOn(deps.flags, tx.orgId, actor.userId) ? await contractClausesFor(tx, project.id, actor.userId, dayOf(deps.now())) : EMPTY,
-            questionSets: questionSetsOn(deps.flags, tx.orgId, actor.userId) ? await questionSetsFor(tx, project.id, actor.userId) : EMPTY,
-            restrictedTexts: await restrictedTextsFor(tx, project.id, actor.userId, new Date(deps.now())),
-          },
-          prompts: await promptsFor(ctx, deps, tx, project.id, allowed, areas === true),
-          checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
-          areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await areaStepsFor(tx, project.id) : null,
-          rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
-          sources: coverageOn(deps.flags, tx.orgId, actor.userId) ? await sourceCounts(tx, project.id) : null,
+        const read = async (tx: OrgTx) => {
+          const project = await findLiveProject(tx, params.projectId)
+          if (!project) throw new ApiError('not_found')
+          const { role, allowed: actions, areas } = await allowedSpecsActions(tx, actor, project)
+          if (!role) throw new ApiError('not_found')
+          const allowed = new Set(actions)
+          return {
+            needsAttention: {
+              approvals: await approvalsFor(tx, project, actor.userId, role, deputiesNow(deps, tx.orgId)),
+              suggestions: allowed.has('suggestion.decide') ? await suggestionsFor(tx, project.id, actor.userId) : EMPTY,
+              comments: await commentsFor(tx, project.id, actor.userId),
+              statusProposals: allowed.has('workItem.write') ? await statusProposalsFor(tx, project.id) : EMPTY,
+              blockedItems: await blockedItemsFor(tx, project.id, actor.userId),
+              automationCalls: await automationCallsFor(tx, project.id, actor.userId, role, new Date(deps.now())),
+              urgentFixes: allowed.has('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId: tx.orgId }) ? await urgentFixesFor(tx, project.id, dayOf(deps.now())) : EMPTY,
+              ruleChecks: allowed.has('document.suggest') && ruleChecksOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await ruleChecksFor(tx, project.id, actor.userId) : EMPTY,
+              expertQuestions: allowed.has('document.suggest') && expertInterviewsOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await expertQuestionsFor(tx, project.id, actor.userId) : EMPTY,
+              contractClauses: contractScopeOn(deps.flags, tx.orgId, actor.userId) ? await contractClausesFor(tx, project.id, actor.userId, dayOf(deps.now())) : EMPTY,
+              questionSets: questionSetsOn(deps.flags, tx.orgId, actor.userId) ? await questionSetsFor(tx, project.id, actor.userId) : EMPTY,
+              restrictedTexts: await restrictedTextsFor(tx, project.id, actor.userId, new Date(deps.now())),
+            },
+            prompts: await promptsFor(ctx, deps, tx, project.id, allowed, areas === true),
+            checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
+            areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await areaStepsFor(tx, project.id) : null,
+            rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
+            sources: coverageOn(deps.flags, tx.orgId, actor.userId) ? await sourceCounts(tx, project.id) : null,
+          }
         }
+        const home = await deps.db.withOrg(params.orgId, read, { userId: actor.userId, name: 'specs.projects.home.read' })
+        return { ...home, prompts: await home.prompts() }
       },
     },
     ...areaStepHandlers(deps),

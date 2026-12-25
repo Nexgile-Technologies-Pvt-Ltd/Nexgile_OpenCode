@@ -12,13 +12,13 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
-import { addWrites, indexDocument, indexOpenPoint, indexTestCase, indexThread, indexWorkItem, NO_WRITE, type IndexWrite } from './indexer.ts'
+import { addWrites, indexDocument, indexEach, indexing, indexOpenPoint, indexTestCase, indexThread, indexWorkItem, NO_WRITE, type ContractsRead, type IndexWrite } from './indexer.ts'
 
 export const REINDEX_BATCH = 500
 export const REINDEX_TYPES = ['document', 'thread', 'work_item', 'test_case', 'open_point'] as const
 export type ReindexType = (typeof REINDEX_TYPES)[number]
 
-const INDEX: Readonly<Record<ReindexType, (tx: OrgTx, id: string) => Promise<IndexWrite>>> = { document: indexDocument, thread: indexThread, work_item: indexWorkItem, test_case: indexTestCase, open_point: indexOpenPoint }
+const INDEX: Readonly<Record<ReindexType, (tx: OrgTx, id: string, contracts: ContractsRead) => Promise<IndexWrite>>> = { document: indexDocument, thread: indexThread, work_item: indexWorkItem, test_case: indexTestCase, open_point: indexOpenPoint }
 const COUNTED = { document: 'documents', thread: 'threads', work_item: 'workItems', test_case: 'testCases', open_point: 'openPoints' } as const satisfies Record<ReindexType, keyof ReindexCounts>
 
 /** Where a run is: the next object is after `afterId` of `type` in `orgId`. */
@@ -121,16 +121,14 @@ export async function reindexSearch(deps: { db: Db; auditSink?: AuditSink }, opt
         if (opts.maxBatches !== undefined && batches >= opts.maxBatches) {
           return { organisations: ran, ...total, chunks, finished: false }
         }
-        const done = await deps.db.withOrg(
+        const done = await indexing((contracts) => deps.db.withOrg(
           orgId,
           async (tx) => {
             const ids = await nextIds(tx, type, projectId, afterId, batch)
-            let write = NO_WRITE
-            for (const id of ids) write = addWrites(write, await INDEX[type](tx, id))
-            return { ids, write }
+            return { ids, write: await indexEach(ids, (id) => INDEX[type](tx, id, contracts)) }
           },
           { name: 'specs.search.reindex.batch' },
-        )
+        ))
         if (done.ids.length === 0) break
         batches += 1
         afterId = done.ids[done.ids.length - 1]!

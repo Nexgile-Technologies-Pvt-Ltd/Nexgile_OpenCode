@@ -8,7 +8,7 @@ import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type ThreadRunner } from '../../specs/checks/runner.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
-import { needPlace } from './places.ts'
+import { hasPlace, needPlace } from './places.ts'
 import { runReading, type ReadingResult, type ReadingTask, type Texts } from './tasks.ts'
 
 /** So many characters are read at once, in under 30 ms. */
@@ -63,6 +63,7 @@ export function createPackageReading(options: ReadingOptions = {}): PackageReadi
       maxQueued: MAX_QUEUED,
       workers: WORKERS,
       createWorker: options.createWorker ?? (() => new Worker(new URL('./worker.ts', import.meta.url).href)),
+      mayHoldConnection: hasPlace,
     })
   const saves = runner(TIMEOUT_MS)
   const comparisons = runner(COMPARISON_TIMEOUT_MS)

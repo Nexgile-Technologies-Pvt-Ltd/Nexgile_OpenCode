@@ -491,6 +491,12 @@ or an organisation that is deleted, answers 404 `not_found`; a member whose role
 (`action` from the input, `resource`, `transaction: 'authz-only'`) and resource grant resolvers are in
 [organisations-and-roles.md](organisations-and-roles.md).
 
+A handler that waits for something else than the database, such as a thread, does not keep a transaction open meanwhile: each open one holds
+a connection of the pool that all organisations share, and a few dozen people at once would leave none for anybody else. Such a route has
+`transaction: 'authz-only'`, reads what it needs in a short `withOrg`, and waits when that is closed (`specs/checks/handlers.ts`). Under
+`NODE_ENV=test`, a thread runner refuses to work for an open transaction, so a test finds a route that forgets it. Where what is written has to
+fit to what was read, a limited number of places does the same (`studio/reading/places.ts`).
+
 ### Tenant isolation (required for every route)
 
 `test/tenant-isolation.integration.ts` runs every route of `ROUTES` as members of another organisation (every role),

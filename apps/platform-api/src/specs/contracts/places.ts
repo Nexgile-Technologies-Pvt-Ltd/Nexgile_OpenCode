@@ -53,9 +53,7 @@ export function contractPlacesText(places: ContractPlaces, page: { markdown: str
 export async function readContractPlaces(text: string, page: { markdown: string; offset: number }, work: ContractWork = contractWork()): Promise<string | null> {
   const key = new Bun.CryptoHasher('sha256').update(text).digest('hex')
   try {
-    const places = work.places.get(key) ?? (await work.runner.run({ task: 'places', text }))
-    work.places.set(key, places)
-    return contractPlacesText(places, page)
+    return contractPlacesText(await work.places.once(key, () => work.runner.run({ task: 'places', text })), page)
   } catch {
     return null
   }

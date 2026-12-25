@@ -1,7 +1,7 @@
 /** The threads on which the tests of projects are read and run (EVL-4). They have their own, so that a save never waits for a file of 10,000 rows. */
 import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type ThreadRunner } from '../../specs/checks/runner.ts'
-import { needPlace } from '../reading/places.ts'
+import { hasPlace, needPlace } from '../reading/places.ts'
 import type { TestsResult, TestsTask } from './tasks.ts'
 
 /** 10,000 rows with letters take about five seconds. */
@@ -19,6 +19,7 @@ export function createTestsThreads(options: { timeoutMs?: number; createWorker?:
     maxQueued: 32,
     workers: 2,
     createWorker: options.createWorker ?? (() => new Worker(new URL('./worker.ts', import.meta.url).href)),
+    mayHoldConnection: hasPlace,
   })
   return {
     async run<T extends TestsTask>(task: T) {

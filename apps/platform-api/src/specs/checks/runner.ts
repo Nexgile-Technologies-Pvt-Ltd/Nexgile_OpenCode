@@ -8,6 +8,7 @@
  * The threads themselves know nothing of the checks ({@link createThreadRunner}): the readings and comparisons of API
  * contracts (DSI-1, `../contracts/runner.ts`) run on threads of their own the same way.
  */
+import { openTransaction } from '@nexgile/db'
 import type { SpecCheckFile, SpecChecksOptions, SpecChecksResult } from '@nexgile/spec-model/checks'
 import type { ChecksWorkerRequest } from './worker.ts'
 
@@ -68,6 +69,14 @@ export interface ChecksRunnerOptions {
   createWorker?: () => Worker
 }
 
+interface ThreadRunnerOptions extends Required<ChecksRunnerOptions> {
+  /**
+   * Whether the caller may wait for a thread although its transaction is open. By default nobody may: the wait holds one of the connections
+   * that all organisations share, and a few dozen people at once leave none for anybody else (#1554). Read, close, then wait.
+   */
+  mayHoldConnection?: () => boolean
+}
+
 export function createChecksRunner(options: ChecksRunnerOptions = {}): ChecksRunner {
   const threads = createThreadRunner<ChecksWorkerRequest, SpecChecksResult>({
     timeoutMs: options.timeoutMs ?? CHECKS_RUN_TIMEOUT_MS,
@@ -81,7 +90,7 @@ export function createChecksRunner(options: ChecksRunnerOptions = {}): ChecksRun
   }
 }
 
-export function createThreadRunner<Request extends { id: number }, Result>(options: Required<ChecksRunnerOptions>): ThreadRunner<Request, Result> {
+export function createThreadRunner<Request extends { id: number }, Result>(options: ThreadRunnerOptions): ThreadRunner<Request, Result> {
   const { timeoutMs, maxQueued, createWorker } = options
   const slots: Array<Slot<Request, Result>> = Array.from({ length: options.workers }, () => ({ worker: null, job: null, timer: null, startedAt: 0 }))
   const queue: Array<Job<Request, Result>> = []
@@ -148,6 +157,9 @@ export function createThreadRunner<Request extends { id: number }, Result>(optio
 
   return {
     run(request) {
+      const open = openTransaction()
+      // a mistake of the program: a test finds it, and a customer's request goes on
+      if (open !== null && process.env.NODE_ENV === 'test' && !options.mayHoldConnection?.()) return Promise.reject(new Error(`The transaction ${open} waits for a thread. Read first, and wait when it is closed.`))
       if (closed) return Promise.reject(new ChecksUnavailable('closed'))
       if (queue.length >= maxQueued) return Promise.reject(new ChecksUnavailable('busy'))
       return new Promise<Result>((resolve, reject) => {
@@ -171,6 +183,7 @@ export function createThreadRunner<Request extends { id: number }, Result>(optio
 /** The last results by key (least recently used goes first). */
 export class ResultCache<Result> {
   private readonly entries = new Map<string, Result>()
+  private readonly running = new Map<string, Promise<Result>>()
 
   constructor(private readonly max: number) {}
 
@@ -186,6 +199,27 @@ export class ResultCache<Result> {
     this.entries.delete(key)
     this.entries.set(key, result)
     while (this.entries.size > this.max) this.entries.delete(this.entries.keys().next().value!)
+  }
+
+  /** The result kept, or the one that somebody waits for already; undefined when nobody asked yet. */
+  going(key: string): Promise<Result> | undefined {
+    const kept = this.get(key)
+    return kept === undefined ? this.running.get(key) : Promise.resolve(kept)
+  }
+
+  /** The result of one run for everybody who asks for it at the same time. A run that failed is not kept. */
+  once(key: string, run: () => Promise<Result>): Promise<Result> {
+    const going = this.going(key)
+    if (going) return going
+    const started = Promise.resolve()
+      .then(run)
+      .then((result) => {
+        this.set(key, result)
+        return result
+      })
+      .finally(() => this.running.delete(key))
+    this.running.set(key, started)
+    return started
   }
 
   get size(): number {

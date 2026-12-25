@@ -17,6 +17,8 @@
  * - SCP-11: the requirements that are "not now" are read for each call, so nobody is told that no task covers them.
  * - The result is kept per set of document revisions, terms, covered criteria, sourced places and requirements left out (`ChecksCache`): a revision is never
  *   checked twice with the same ones, and a changed document is simply a new key. Findings only, never text beyond what a finding quotes.
+ * - The runs wait for a thread with no transaction open, so that many people at once leave the connections to everybody else (#1554), and
+ *   whoever asks for the same documents meanwhile waits for the same run.
  * - DSI-1: a spec's API contracts are checked too, on threads of their own (`../contracts/check.ts`): their findings
  *   follow the documents'. One that takes too long gives a finding that says so instead of the 503.
  * - A run longer than 2 s is stopped (`runner.ts`): 503 `unavailable` with `Retry-After: 5`, nothing kept,
@@ -26,14 +28,15 @@
 import type { OrgTx } from '@nexgile/db'
 import { MAX_TRACE_CRITERIA, MAX_TRACE_TASKS_PER_CRITERION, TRACE_TASK_TITLE_MAX, type SPECS_CHECKS_ROUTES } from '@nexgile/platform-client'
 import { MAX_SPEC_CHECK_FINDINGS, type SpecCheckDocumentKind, type SpecChecksOptions, type SpecChecksResult } from '@nexgile/spec-model/checks'
-import { memberIdOf, orgScope } from '../../authz/authorize.ts'
+import { memberIdOf } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { contractFindingsOf, type ContractFindings } from '../contracts/check.ts'
-import { documentResource, specResource, traceProject } from '../http.ts'
+import type { Query } from '../contracts/texts.ts'
+import { actorOf, documentResource, specResource, traceProject } from '../http.ts'
 import { scopeOn } from '../scope/flag.ts'
 import { notNowOfSpec } from '../scope/not-now.ts'
 import { getSpecRow } from '../store.ts'
@@ -134,20 +137,38 @@ async function projectOptions(ctx: RequestContext, deps: AppDeps, tx: OrgTx, pro
   return { ...options, language, ...(aiTestSets ? { aiTestSets } : {}), ...(variants.length > 0 ? { variants } : {}), ...(terms.length > 0 ? { terms } : {}), ...(tested ? { tested } : {}), ...(sourced ? { sourced } : {}), ...(notNow.length > 0 ? { notNow } : {}) }
 }
 
-async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: CheckedDocument[], given: GivenOptions): Promise<{ documents: CheckedDocument[]; result: SpecChecksResult }> {
+interface Checked {
+  documents: CheckedDocument[]
+  result: SpecChecksResult
+}
+
+/** Documents to check, read already: `checked` runs their check, and nobody holds a connection meanwhile (#1554). */
+export interface ChecksRead {
+  checked(): Promise<Checked>
+}
+
+/** Reads in `tx` what the check of these documents needs: their texts only when no result is kept and nobody else waits for one. */
+async function readForChecks(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: CheckedDocument[], given: GivenOptions): Promise<ChecksRead> {
   const { runner, cache } = checksOf()
   const options = await projectOptions(ctx, deps, tx, projectId, documents, given)
-  const key = checksKey(documents, options)
-  let result = cache.get(key)
-  deps.metrics.specsChecksCache.inc({ result: result ? 'hit' : 'miss' })
-  if (!result) {
-    const texts = documents.length ? await markdownOf(tx, documents.map((d) => d.id)) : new Map()
-    // a document saved between the two reads: check the text read, under its own revision
-    const checked = documents.filter((d) => texts.has(d.id)).map((d) => ({ ...d, revision: texts.get(d.id)!.revision }))
-    const files = checked.map((d) => ({ kind: d.kind, markdown: texts.get(d.id)!.markdown as string }))
+  const fault = testFault(ctx)
+  const going = cache.going(checksKey(documents, options))
+  deps.metrics.specsChecksCache.inc({ result: going ? 'hit' : 'miss' })
+  if (going) return { checked: async () => ({ documents, result: await going }) }
+
+  const texts = documents.length ? await markdownOf(tx, documents.map((d) => d.id)) : new Map()
+  // a document saved between the two reads: check the text read, under its own revision
+  const checked = documents.filter((d) => texts.has(d.id)).map((d) => ({ ...d, revision: texts.get(d.id)!.revision }))
+  const files = checked.map((d) => ({ kind: d.kind, markdown: texts.get(d.id)!.markdown as string }))
+  const run = async (): Promise<SpecChecksResult> => {
     const bytes = files.reduce((sum, f) => sum + Buffer.byteLength(f.markdown, 'utf8'), 0)
     try {
-      result = await runner.run(files, options, testFault(ctx))
+      const result = await runner.run(files, options, fault)
+      const counted = new Map<string, number>()
+      for (const f of result.findings) counted.set(f.code, (counted.get(f.code) ?? 0) + 1)
+      // once per revision: a result kept or shared is not counted again
+      for (const [code, count] of counted) deps.metrics.specsChecksFindings.inc({ code }, count)
+      return result
     } catch (error) {
       if (error instanceof ChecksStopped) {
         deps.metrics.specsChecksStopped.inc()
@@ -160,31 +181,30 @@ async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: s
         details: { reason: error instanceof ChecksStopped ? 'checks_stopped' : 'checks_unavailable', retryAfterSeconds: CHECKS_RETRY_AFTER_SECONDS },
       })
     }
-    const counted = new Map<string, number>()
-    for (const f of result.findings) counted.set(f.code, (counted.get(f.code) ?? 0) + 1)
-    // once per revision: a cache hit is not counted again
-    for (const [code, count] of counted) deps.metrics.specsChecksFindings.inc({ code }, count)
-    cache.set(checksKey(checked, options), result)
-    documents = checked
   }
-  return { documents, result }
+  return { checked: async () => ({ documents: checked, result: await (fault ? run() : cache.once(checksKey(checked, options), run)) }) }
 }
 
 /**
  * ACC-3: a spec's traceability from the same cached run as its Checks tab, for the project home's `uncovered_criteria`
- * prompt; null when the run cannot be had now (stopped or unavailable: the home leaves the prompt out).
+ * prompt. Read in `tx`; the answer is made when the transaction is closed. It is null when the run cannot be had now
+ * (stopped or unavailable: the home leaves the prompt out).
  */
-export async function specTraceability(ctx: RequestContext, deps: AppDeps, tx: OrgTx, spec: { id: string; projectId: string; slug: string; type: SpecChecksOptions['type'] }): Promise<SpecChecksResult['traceability'] | null> {
-  try {
-    const { result } = await check(ctx, deps, tx, spec.projectId, await specDocuments(tx, spec.id), { specId: spec.id, name: spec.slug, type: spec.type })
-    return result.traceability
-  } catch (error) {
-    if (error instanceof ApiError && error.code === 'unavailable') return null
-    throw error
+export async function readSpecTraceability(ctx: RequestContext, deps: AppDeps, tx: OrgTx, spec: SpecToCheck): Promise<() => Promise<SpecChecksResult['traceability'] | null>> {
+  const read = await readForChecks(ctx, deps, tx, spec.projectId, await specDocuments(tx, spec.id), { specId: spec.id, name: spec.slug, type: spec.type })
+  return async () => {
+    try {
+      return (await read.checked()).result.traceability
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'unavailable') return null
+      throw error
+    }
   }
 }
 
 const NO_CONTRACTS: ContractFindings = { documents: [], findings: [], omitted: 0 }
+/** The answer for a document of a kind that no check reads. */
+const NOTHING_CHECKED: SpecChecksResult = { diagnostics: [], earsIssues: [], analysis: null, bugfix: null, placeholders: [], frontMatter: [], traceability: null, languages: [], findings: [], omitted: 0 }
 
 function answer(documents: CheckedDocument[], result: SpecChecksResult, contracts: ContractFindings = NO_CONTRACTS) {
   const findings = contracts.findings.length > 0 ? [...result.findings, ...contracts.findings] : result.findings
@@ -231,60 +251,73 @@ function testFault(ctx: RequestContext): { fault?: 'throw' | 'hang' } | undefine
 
 type R = typeof SPECS_CHECKS_ROUTES
 
+interface SpecToCheck {
+  id: string
+  projectId: string
+  slug: string
+  type: SpecChecksOptions['type']
+}
+
 export function checksHandlers(deps: AppDeps): Handlers<R> {
-  const contractsOf = (ctx: RequestContext, tx: OrgTx, spec: { id: string; projectId: string; slug: string }) =>
-    contractFindingsOf({ now: deps.now, logger: ctx.log, stopped: deps.metrics.specsChecksStopped, counted: deps.metrics.specsChecksFindings }, tx, spec)
+  const queryOf = (ctx: RequestContext, orgId: string): Query => (run) => deps.db.withOrg(orgId, run, { userId: actorOf(ctx).userId, name: 'specs.checks.read' })
+  const contractsOf = (ctx: RequestContext, query: Query, spec: SpecToCheck) =>
+    contractFindingsOf({ now: deps.now, logger: ctx.log, stopped: deps.metrics.specsChecksStopped, counted: deps.metrics.specsChecksFindings }, query, spec)
+
+  const readSpec = async (ctx: RequestContext, tx: OrgTx, specId: string): Promise<{ spec: SpecToCheck; read: ChecksRead }> => {
+    const spec = await getSpecRow(tx, specId)
+    if (!spec) throw new ApiError('not_found')
+    traceProject(ctx, spec.projectId)
+    return { spec, read: await readForChecks(ctx, deps, tx, spec.projectId, await specDocuments(tx, spec.id), { specId: spec.id, name: spec.slug, type: spec.type }) }
+  }
+  const checkSpec = async (ctx: RequestContext, query: Query, { spec, read }: { spec: SpecToCheck; read: ChecksRead }) => {
+    const { documents, result } = await read.checked()
+    return answer(documents, result, await contractsOf(ctx, query, spec))
+  }
+
   return {
     'specs.checks.get': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource, transaction: 'authz-only' },
       rateLimit: CHECKS_RATE,
       audit: null,
       async handle(ctx, { params }) {
-        const { tx } = orgScope(ctx)
-        const spec = await getSpecRow(tx, params.specId)
-        if (!spec) throw new ApiError('not_found')
-        traceProject(ctx, spec.projectId)
-        const { documents, result } = await check(ctx, deps, tx, spec.projectId, await specDocuments(tx, spec.id), { specId: spec.id, name: spec.slug, type: spec.type })
-        return answer(documents, result, await contractsOf(ctx, tx, spec))
+        const query = queryOf(ctx, params.orgId)
+        return checkSpec(ctx, query, await query((tx) => readSpec(ctx, tx, params.specId)))
       },
     },
 
     'specs.traceability.get': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource, transaction: 'authz-only' },
       rateLimit: CHECKS_RATE,
       audit: null,
       async handle(ctx, { params }) {
-        const { tx } = orgScope(ctx)
-        const spec = await getSpecRow(tx, params.specId)
-        if (!spec) throw new ApiError('not_found')
-        traceProject(ctx, spec.projectId)
         // the same run as the spec's checks, so a cached result answers both
-        const { documents, result } = await check(ctx, deps, tx, spec.projectId, await specDocuments(tx, spec.id), { specId: spec.id, name: spec.slug, type: spec.type })
+        const { read } = await queryOf(ctx, params.orgId)((tx) => readSpec(ctx, tx, params.specId))
+        const { documents, result } = await read.checked()
         return traceAnswer(documents, result)
       },
     },
 
     'specs.document.checks': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
       rateLimit: CHECKS_RATE,
       audit: null,
       async handle(ctx, { params }) {
-        const { tx } = orgScope(ctx)
-        const [doc] = await tx.named('specs.checks.document')<{ id: string; kind: string; revision: number; specId: string | null; projectId: string }>`
-          select d.id, d.kind, d.revision::float8 as revision, d.spec_id as "specId", d.project_id as "projectId" from spec_documents d
-          where d.org_id = ${tx.orgId} and d.id = ${params.documentId} and d.deleted_at is null
-            and (d.spec_id is null or exists (select 1 from specs s where s.id = d.spec_id and s.deleted_at is null))`
-        if (!doc) throw new ApiError('not_found')
-        traceProject(ctx, doc.projectId)
-        // a spec's document is checked with its spec's other documents, as the Checks tab checks it
-        if (doc.specId) {
-          const spec = await getSpecRow(tx, doc.specId)
-          if (!spec) throw new ApiError('not_found')
-          const { documents, result } = await check(ctx, deps, tx, spec.projectId, await specDocuments(tx, spec.id), { specId: spec.id, name: spec.slug, type: spec.type })
-          return answer(documents, result, await contractsOf(ctx, tx, spec))
-        }
-        if (!CHECKED.includes(doc.kind)) return answer([], { diagnostics: [], earsIssues: [], analysis: null, bugfix: null, placeholders: [], frontMatter: [], traceability: null, languages: [], findings: [], omitted: 0 })
-        const { documents, result } = await check(ctx, deps, tx, doc.projectId, [{ id: doc.id, kind: doc.kind as SpecCheckDocumentKind, revision: doc.revision }], {})
+        const query = queryOf(ctx, params.orgId)
+        const found = await query(async (tx) => {
+          const [doc] = await tx.named('specs.checks.document')<{ id: string; kind: string; revision: number; specId: string | null; projectId: string }>`
+            select d.id, d.kind, d.revision::float8 as revision, d.spec_id as "specId", d.project_id as "projectId" from spec_documents d
+            where d.org_id = ${tx.orgId} and d.id = ${params.documentId} and d.deleted_at is null
+              and (d.spec_id is null or exists (select 1 from specs s where s.id = d.spec_id and s.deleted_at is null))`
+          if (!doc) throw new ApiError('not_found')
+          traceProject(ctx, doc.projectId)
+          // a spec's document is checked with its spec's other documents, as the Checks tab checks it
+          if (doc.specId) return { ofSpec: await readSpec(ctx, tx, doc.specId) }
+          if (!CHECKED.includes(doc.kind)) return null
+          return { alone: await readForChecks(ctx, deps, tx, doc.projectId, [{ id: doc.id, kind: doc.kind as SpecCheckDocumentKind, revision: doc.revision }], {}) }
+        })
+        if (found === null) return answer([], NOTHING_CHECKED)
+        if (found.ofSpec) return checkSpec(ctx, query, found.ofSpec)
+        const { documents, result } = await found.alone.checked()
         return answer(documents, result)
       },
     },

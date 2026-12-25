@@ -10,6 +10,7 @@ export { DbClosedError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailab
 export { OUTAGE_MS, throughOutage } from './outage.ts'
 export { checkMigrations, MIGRATIONS_DIR, readMigrationFiles, runMigrations, verifyMigrations, type MigrationCheck } from './migrate.ts'
 export { backoffMs, createJobQueue, errorText, JOB_KIND, MAX_PAYLOAD_BYTES, scheduleKey, type ClaimedJob, type EnqueueInput, type JobQueue, type Schedule } from './jobs.ts'
+export { openTransaction } from './open.ts'
 export { asPlatform, asReader, currentlyLeftOut, currentModel, currentReader, forModel, forNobody, wholeProject, withoutFiles, type Reader } from './reader.ts'
 export { fixedWindow, PostgresRateLimitStore, type RateLimitResult } from './rate-limit-store.ts'
 export { createAuditWriter, type AuditActorType, type AuditEventInput, type AuditOutcome, type AuditWriter } from './audit-writer.ts'

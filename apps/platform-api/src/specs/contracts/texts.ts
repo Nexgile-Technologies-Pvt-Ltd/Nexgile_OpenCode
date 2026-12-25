@@ -64,12 +64,11 @@ export async function withReferences(work: ContractWork, start: ContractFile, fi
     const next: string[] = []
     for (const file of level) {
       const key = `${file.path}@${file.sha}`
-      let refs = work.files.get(key)
+      let refs = await work.files.going(key)
       if (!refs) {
         const text = await textOf(file)
         if (text === null) continue
-        refs = await work.runner.run({ task: 'files', path: file.path, text })
-        work.files.set(key, refs)
+        refs = await work.files.once(key, () => work.runner.run({ task: 'files', path: file.path, text }))
       }
       for (const path of refs) {
         if (asked.has(path)) continue
@@ -101,7 +100,7 @@ export async function withReferences(work: ContractWork, start: ContractFile, fi
   }
 }
 
-/** Runs a query as the caller: in the request's transaction, or one of its own. */
+/** Runs a query as the caller, in a transaction of its own: nobody holds a connection while a thread reads what it found. */
 export type Query = <T>(run: (tx: OrgTx) => Promise<T>) => Promise<T>
 
 /** The project's contracts as they are now, by their paths. */

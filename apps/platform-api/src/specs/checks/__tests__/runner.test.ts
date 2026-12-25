@@ -4,7 +4,7 @@
  * `failed`; the runner keeps working after both; too many waiting runs are `busy`; the cache keeps the last results.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { ChecksCache, ChecksStopped, ChecksUnavailable, createChecksRunner } from '../runner.ts'
+import { ChecksCache, ChecksStopped, ChecksUnavailable, createChecksRunner, ResultCache } from '../runner.ts'
 
 const REQUIREMENTS = [
   '# Requirements Document',
@@ -97,5 +97,28 @@ describe('the checks cache', () => {
     expect(cache.get('a')?.omitted).toBe(1)
     expect(cache.get('c')?.omitted).toBe(3)
     expect(cache.size).toBe(2)
+  })
+
+  test('whoever asks while a run goes on gets its result, and a run that failed is made again', async () => {
+    const cache = new ResultCache<string>(2)
+    let runs = 0
+    const slow = async () => {
+      runs++
+      await Bun.sleep(5)
+      return `run ${runs}`
+    }
+    expect(cache.going('a')).toBeUndefined()
+    const [first, second] = [cache.once('a', slow), cache.once('a', slow)]
+    expect(await cache.going('a')).toBe('run 1')
+    expect(await Promise.all([first, second, cache.once('a', slow), cache.going('a')])).toEqual(['run 1', 'run 1', 'run 1', 'run 1'])
+    expect(cache.get('a')).toBe('run 1')
+
+    const failing = () => {
+      runs++
+      throw new Error(`no ${runs}`)
+    }
+    expect((await Promise.allSettled([cache.once('b', failing), cache.once('b', failing)])).map((r) => (r as PromiseRejectedResult).reason.message)).toEqual(['no 2', 'no 2'])
+    expect(cache.going('b')).toBeUndefined()
+    expect(await cache.once('b', slow)).toBe('run 3')
   })
 })

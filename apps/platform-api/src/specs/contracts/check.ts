@@ -40,16 +40,18 @@ export interface ContractChecksEnv {
 }
 
 /** The findings of every live contract of a spec, contract by contract in the order of their names. */
-export async function contractFindingsOf(env: ContractChecksEnv, tx: OrgTx, spec: { id: string; projectId: string; slug: string }): Promise<ContractFindings> {
-  const contracts = await tx.named('specs.contracts.checked')<{ id: string; name: string; sha: string; revision: number; bytes: number }>`
-    select id, name, markdown_sha256 as sha, revision::float8 as revision, size_bytes as bytes from spec_documents
-    where org_id = ${tx.orgId} and spec_id = ${spec.id} and kind = 'contract' and deleted_at is null order by lower(name)`
+export async function contractFindingsOf(env: ContractChecksEnv, query: Query, spec: { id: string; projectId: string; slug: string }): Promise<ContractFindings> {
+  const { contracts, criteria } = await query(async (tx) => {
+    const contracts = await tx.named('specs.contracts.checked')<{ id: string; name: string; sha: string; revision: number; bytes: number }>`
+      select id, name, markdown_sha256 as sha, revision::float8 as revision, size_bytes as bytes from spec_documents
+      where org_id = ${tx.orgId} and spec_id = ${spec.id} and kind = 'contract' and deleted_at is null order by lower(name)`
+    return { contracts: [...contracts], criteria: contracts.length > 0 ? (await criteriaTextOf(tx, [spec.id])).get(spec.id) : undefined }
+  })
   if (contracts.length === 0) return { documents: [], findings: [], omitted: 0 }
   const work = env.work ?? contractWork()
   // what the routes may name in `x-requirements`: a result is kept for these ids too, since they change without the file
-  const requirements = [...knownRequirements((await criteriaTextOf(tx, [spec.id])).get(spec.id)?.keys() ?? [])]
+  const requirements = [...knownRequirements(criteria?.keys() ?? [])]
   const heldAgainst = `#${createHash('sha256').update(JSON.stringify(requirements)).digest('hex')}`
-  const query: Query = (run) => run(tx)
   const files = projectFiles(query, spec.projectId)
   const runs: Array<Promise<{ findings: SpecCheckFinding[]; omitted: number }>> = []
   for (const contract of contracts) {
@@ -65,24 +67,25 @@ export async function contractFindingsOf(env: ContractChecksEnv, tx: OrgTx, spec
       runs.push(Promise.resolve({ findings: [contractNotChecked(contract.name)], omitted: 0 }))
       continue
     }
-    // the texts are read one after the other (one connection); the threads then work at once
+    // the texts are read one after the other, each in a transaction of its own; the threads work at the same time
     try {
       const target = await withReferences(work, { path, sha: contract.sha, bytes: contract.bytes, text: () => currentText(query, contract.id) }, files)
-      const kept = work.findings.get(target.key + heldAgainst)
-      if (kept) {
-        runs.push(Promise.resolve(kept))
+      const key = target.key + heldAgainst
+      const going = work.findings.going(key)
+      if (going) {
+        runs.push(going.catch(failed))
         continue
       }
       const input = await target.input()
       if (!input) continue
-      const run = work.runner.run({ task: 'check', name: contract.name, contract: input, requirements }).then((result) => {
-        work.findings.set(target.key + heldAgainst, result)
+      const run = work.findings.once(key, async () => {
+        const result = await work.runner.run({ task: 'check', name: contract.name, contract: input, requirements })
         const codes = new Map<string, number>()
         for (const f of result.findings) codes.set(f.code, (codes.get(f.code) ?? 0) + 1)
         for (const [code, count] of codes) env.counted?.inc({ code }, count)
         return result
-      }, failed)
-      runs.push(run)
+      })
+      runs.push(run.catch(failed))
     } catch (err) {
       // a query that failed ends the request; a run that failed is this contract's own
       if (!(err instanceof TooManyReferences) && !(err instanceof ChecksStopped) && !(err instanceof ChecksUnavailable)) throw err

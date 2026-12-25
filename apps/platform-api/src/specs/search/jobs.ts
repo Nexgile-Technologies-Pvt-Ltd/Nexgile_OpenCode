@@ -19,7 +19,7 @@ import type { Lifecycle } from '../../lifecycle.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Gauge } from '../../observability/metrics.ts'
 import { orgSearchConfigs } from '../../text-search/store.ts'
-import { addWrites, indexDocument, indexThread, indexWorkItem, NO_WRITE, wrote, type IndexWrite } from './indexer.ts'
+import { addWrites, indexDocument, indexing, indexThread, indexWorkItem, NO_WRITE, wrote, type IndexWrite } from './indexer.ts'
 
 export const SEARCH_VERIFY_JOB = 'specs.search.verify'
 export const SEARCH_VERIFY_EVERY_SECONDS = 600
@@ -91,11 +91,11 @@ export async function verifySearchIndex(db: Db, nowMs: number): Promise<SearchVe
     const pass = async () => {
       // one transaction per object keeps locks short; the indexer locks the object itself
       for (const object of changed) {
-        const write = await db.withOrg(
+        const write = await indexing((contracts) => db.withOrg(
           orgId,
-          (tx) => (object.type === 'document' ? indexDocument(tx, object.id) : object.type === 'thread' ? indexThread(tx, object.id) : indexWorkItem(tx, object.id)),
+          (tx) => (object.type === 'document' ? indexDocument(tx, object.id, contracts) : object.type === 'thread' ? indexThread(tx, object.id) : indexWorkItem(tx, object.id)),
           { name: 'specs.search.verify.index' },
-        )
+        ))
         if (wrote(write) > 0) fixed.add(object.id)
         out.write = addWrites(out.write, write)
       }

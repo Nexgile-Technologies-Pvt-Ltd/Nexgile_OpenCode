@@ -12,6 +12,7 @@ import { createLogger } from '../../../observability/logger.ts'
 import { registerSpecsActivityJobs, specsActivityJobKind } from '../../activity.ts'
 import { contractsWorld, type ContractsWorld } from '../../contracts/__tests__/world.ts'
 import { SEARCH_HANDLER, startSearchIndex } from '../index.ts'
+import { indexDocument, indexEach, indexing } from '../indexer.ts'
 import { verifySearchIndex } from '../jobs.ts'
 import { reindexSearch } from '../reindex.ts'
 
@@ -93,6 +94,10 @@ const add = async (specId: string, name: string, text: string) => {
   return SpecContract.parse(res.body)
 }
 
+/** Where a word stands in the index: without a request, of which a person has 60 a minute. */
+const placesOf = async (documentId: string, word: string) =>
+  ((await x.w.t.admin`select heading_path from spec_search_chunks where document_id = ${documentId} and text like ${`%${word}%`} order by chunk_index`) as { heading_path: string | null }[]).map((row) => row.heading_path)
+
 describe('API contracts in the search', () => {
   test('its name, its routes, their parameters and its fields are found, and each result opens at its part', async () => {
     const spec = await x.aSpec('Passes')
@@ -167,5 +172,41 @@ describe('API contracts in the search', () => {
     expect(found.map((r) => [r.objectType, r.documentKind, r.title])).toEqual([['comment', 'contract', 'rental.yaml']])
     expect(found[0]!.url).toEndWith(`/s/${spec.slug}/contract/${contract.id}?thread=${found[0]!.anchor.threadId}`)
     expect((await find('kind:contract snowboard')).length).toBe(1)
+  })
+
+  test('a contract that changes while a thread reads it is indexed as it is then, and one that never rests as it is written', async () => {
+    const spec = await x.aSpec('Lessons')
+    const contract = await add(spec.specId, 'lessons.yaml', PAYMENTS.replaceAll('voucherNumber', 'lessonDigits'))
+    let runs = 0
+    const index = (edits: number) => indexing(async (contracts) => {
+      // an edit for each run: the text that a thread has read is an old one
+      if (++runs <= edits) await x.w.t.admin`update spec_documents set markdown = ${PAYMENTS.replaceAll('voucherNumber', `lessonDigits${runs}`)} where id = ${contract.id}`
+      return x.w.t.db.withOrg(x.A, (tx) => indexDocument(tx, contract.id, contracts))
+    })
+    await index(3)
+    expect(runs).toBe(4)
+    expect(await placesOf(contract.id, 'lessonDigits3')).toEqual(['RefundReceipt'])
+    expect(await placesOf(contract.id, 'lessonDigits2')).toEqual([])
+
+    runs = 10
+    await index(1_000)
+    expect(runs).toBe(17)
+    expect((await placesOf(contract.id, 'lessonDigits17')).length).toBeGreaterThan(0)
+  })
+
+  test('several contracts of one transaction are read together, and nothing is written twice', async () => {
+    const spec = await x.aSpec('Boots')
+    const ids: string[] = []
+    for (const name of ['a', 'b', 'c']) ids.push((await add(spec.specId, `boots-${name}.yaml`, PAYMENTS.replaceAll('voucherNumber', `bootDigits${name}`))).id)
+    await x.w.t.admin`delete from spec_search_chunks where spec_id = ${spec.specId}`
+    let runs = 0
+    const write = await indexing((contracts) => x.w.t.db.withOrg(x.A, (tx) => {
+      runs++
+      return indexEach(ids, (id) => indexDocument(tx, id, contracts))
+    }))
+    expect(runs).toBe(2)
+    const [{ count }] = (await x.w.t.admin`select count(*)::int as count from spec_search_chunks where spec_id = ${spec.specId}`) as { count: number }[]
+    expect(write).toEqual({ inserted: count, updated: 0, deleted: 0 })
+    expect(await placesOf(ids[1]!, 'bootDigitsb')).toEqual(['RefundReceipt'])
   })
 })

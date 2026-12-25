@@ -1,7 +1,7 @@
 /** The threads on which packages are checked, reports are read and releases are packed (STU-8). They have their own, so that a save never waits for one. */
 import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type ThreadRunner } from '../../specs/checks/runner.ts'
-import { needPlace } from '../reading/places.ts'
+import { hasPlace, needPlace } from '../reading/places.ts'
 import type { ReleaseResult, ReleaseTask } from './tasks.ts'
 
 /** The check of a package of 20 MB takes about as long as reading it. */
@@ -19,6 +19,7 @@ export function createReleaseThreads(options: { timeoutMs?: number; createWorker
     maxQueued: 32,
     workers: 2,
     createWorker: options.createWorker ?? (() => new Worker(new URL('./worker.ts', import.meta.url).href)),
+    mayHoldConnection: hasPlace,
   })
   return {
     async run<T extends ReleaseTask>(task: T) {

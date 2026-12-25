@@ -28,6 +28,7 @@ import { orgSearchConfigs, rememberConfigs } from '../../text-search/store.ts'
 import { runVector } from '../../text-search/words.ts'
 import { ChecksStopped, ChecksUnavailable } from '../checks/runner.ts'
 import { contractWork } from '../contracts/runner.ts'
+import { shaOf } from '../contracts/texts.ts'
 import { commentChunk, contractChunks, documentChunks, openPointChunk, testCaseChunk, workItemChunk, type SearchChunk } from './chunking.ts'
 
 export type SearchObjectType = 'document' | 'comment' | 'work_item' | 'test_case' | 'open_point'
@@ -186,8 +187,66 @@ async function passagesOf(path: string, name: string, text: string): Promise<Con
   }
 }
 
+/** What was read of API contracts, by their place and their text. The place alone: whatever its text is, it is searched as it is written. */
+export type ContractsRead = Map<string, ContractPassage[] | null>
+
+interface ContractToRead {
+  path: string
+  key: string
+  read(): Promise<ContractPassage[] | null>
+}
+
+/** Ends a transaction that met API contracts nobody read yet: `indexing` lets a thread read them, and then runs the transaction again. */
+class ContractsToRead extends Error {
+  override readonly name = 'ContractsToRead'
+  constructor(readonly contracts: readonly ContractToRead[]) {
+    super('API contracts are read first. Index them through `indexing`.')
+  }
+}
+
+/** Each edit makes a new text. After so many of one contract it is searched as it is written, until its next change. */
+const MOST_TEXTS_READ = 5
+/** Contracts whose texts wait for a thread at the same time (each at most 2 MB). */
+const READ_TOGETHER = 10
+
+/** Runs a transaction that indexes documents. No connection is held while a thread reads the API contracts of it (#1554). */
+export async function indexing<T>(run: (contracts: ContractsRead) => Promise<T>): Promise<T> {
+  const contracts: ContractsRead = new Map()
+  const texts = new Map<string, number>()
+  for (;;) {
+    try {
+      return await run(contracts)
+    } catch (error) {
+      if (!(error instanceof ContractsToRead)) throw error
+      await Promise.all(error.contracts.map(async ({ path, key, read }) => {
+        const count = (texts.get(path) ?? 0) + 1
+        texts.set(path, count)
+        if (count <= MOST_TEXTS_READ) contracts.set(key, await read())
+        else contracts.set(path, null)
+      }))
+    }
+  }
+}
+
+/** Indexes one after the other. The API contracts that have to be read first are all named together. */
+export async function indexEach(ids: readonly string[], index: (id: string) => Promise<IndexWrite>): Promise<IndexWrite> {
+  let write = NO_WRITE
+  const toRead: ContractToRead[] = []
+  for (const id of ids) {
+    try {
+      write = addWrites(write, await index(id))
+    } catch (error) {
+      if (!(error instanceof ContractsToRead)) throw error
+      toRead.push(...error.contracts)
+      if (toRead.length >= READ_TOGETHER) break
+    }
+  }
+  if (toRead.length > 0) throw new ContractsToRead(toRead)
+  return write
+}
+
 /** A document's chunks, from its current text (none when it or its spec is deleted; none for a knowledge note, which the knowledge search finds (KB-3)). */
-export async function indexDocument(tx: OrgTx, documentId: string): Promise<IndexWrite> {
+export async function indexDocument(tx: OrgTx, documentId: string, contracts: ContractsRead = new Map()): Promise<IndexWrite> {
   await lockObject(tx, documentId)
   const [doc] = await tx.named('specs.search.document')<{ projectId: string; specId: string | null; specSlug: string | null; kind: SpecDocumentKind; name: string | null; markdown: string }>`
     select d.project_id as "projectId", d.spec_id as "specId", s.slug as "specSlug", d.kind, d.name, d.markdown
@@ -197,7 +256,15 @@ export async function indexDocument(tx: OrgTx, documentId: string): Promise<Inde
   const stored = await tx.named('specs.search.stored_document')<Stored>`
     select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash", search_configs as configs
     from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'document' and object_id = ${documentId}`
-  const contract = doc.kind === 'contract' && doc.name !== null && doc.specSlug !== null ? { name: doc.name, passages: await passagesOf(contractPath(doc.specSlug, doc.name), doc.name, doc.markdown) } : null
+  let contract: { name: string; passages: ContractPassage[] | null } | null = null
+  if (doc.kind === 'contract' && doc.name !== null && doc.specSlug !== null) {
+    const { name, markdown } = doc
+    const path = contractPath(doc.specSlug, name)
+    const key = `${path}@${shaOf(markdown)}`
+    const passages = contracts.has(path) ? null : contracts.get(key)
+    if (passages === undefined) throw new ContractsToRead([{ path, key, read: () => passagesOf(path, name, markdown) }])
+    contract = { name, passages }
+  }
   const chunks = contract ? contractChunks(contract.name, doc.markdown, contract.passages) : documentChunks(doc.markdown, doc.kind)
   const desired = chunks.map((chunk) => ({ objectType: 'document' as const, objectId: documentId, documentId, specId: doc.specId, chunk }))
   // the language of a contract is that of what people wrote in it, and not of its keys
@@ -299,14 +366,13 @@ export async function indexOpenPoint(tx: OrgTx, pointId: string): Promise<IndexW
 }
 
 /** Everything of a spec (its documents, their threads and its work items): after a restore. */
-export async function indexSpec(tx: OrgTx, specId: string): Promise<IndexWrite> {
+export async function indexSpec(tx: OrgTx, specId: string, contracts?: ContractsRead): Promise<IndexWrite> {
   const docs = await tx.named('specs.search.spec_documents')<{ id: string }>`select id from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} order by id`
   const threads = await tx.named('specs.search.spec_threads')<{ id: string }>`
     select t.id from spec_comment_threads t join spec_documents d on d.org_id = t.org_id and d.id = t.document_id
     where t.org_id = ${tx.orgId} and d.spec_id = ${specId} order by t.id`
   const items = await tx.named('specs.search.spec_items')<{ id: string }>`select id from work_items where org_id = ${tx.orgId} and spec_id = ${specId} order by id`
-  let out = NO_WRITE
-  for (const d of docs) out = addWrites(out, await indexDocument(tx, d.id))
+  let out = await indexEach(docs.map((d) => d.id), (id) => indexDocument(tx, id, contracts))
   for (const t of threads) out = addWrites(out, await indexThread(tx, t.id))
   for (const i of items) out = addWrites(out, await indexWorkItem(tx, i.id))
   return out

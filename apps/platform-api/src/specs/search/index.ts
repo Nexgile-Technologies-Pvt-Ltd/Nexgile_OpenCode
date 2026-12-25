@@ -16,7 +16,7 @@ import type { Histogram } from '../../observability/metrics.ts'
 import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from '../collab/materialize.ts'
 import { casesOfImport } from '../../testing/imports/store.ts'
-import { addWrites, indexDocument, indexOpenPoint, indexSpec, indexTestCase, indexThread, indexWorkItem, NO_WRITE, wrote, type IndexWrite } from './indexer.ts'
+import { addWrites, indexDocument, indexing, indexOpenPoint, indexSpec, indexTestCase, indexThread, indexWorkItem, NO_WRITE, wrote, type IndexWrite } from './indexer.ts'
 
 export const SEARCH_HANDLER = 'search.index'
 /** Imported test cases that one transaction indexes. */
@@ -135,7 +135,7 @@ export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivity
   env.beforeActivityWrite?.(entry)
   const data = (entry.data ?? {}) as Record<string, unknown>
   if (entry.verb === 'specs.test_cases.imported') return indexImport(env, entry, String(data.importId))
-  return env.db.withOrg(
+  return indexing((contracts) => env.db.withOrg(
     entry.orgId,
     async (tx) => {
       let write: IndexWrite
@@ -160,31 +160,31 @@ export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivity
       } else if ((DOCUMENT_VERBS as readonly string[]).includes(entry.verb)) {
         objectType = 'document'
         objectId = entry.objectId
-        write = await indexDocument(tx, objectId)
+        write = await indexDocument(tx, objectId, contracts)
       } else {
         objectType = 'spec'
         objectId = entry.objectId
-        write = await indexSpec(tx, objectId)
+        write = await indexSpec(tx, objectId, contracts)
       }
       report(env, objectType, objectId, write, entry.at)
       return write
     },
     { name: 'specs.search.index_activity' },
-  )
+  ))
 }
 
 /** Registers both hooks. Returns a function that removes them. */
 export function startSearchIndex(env: SearchIndexEnv): () => void {
   onDocumentMaterialized(SEARCH_HANDLER, async (e) => {
     try {
-      await env.db.withOrg(
+      await indexing((contracts) => env.db.withOrg(
         e.orgId,
         async (tx) => {
-          const write = await indexDocument(tx, e.documentId)
+          const write = await indexDocument(tx, e.documentId, contracts)
           report(env, 'document', e.documentId, write, await documentChangedAt(tx, e.documentId))
         },
         { name: 'specs.search.index_document' },
-      )
+      ))
     } catch (err) {
       env.logger.warn('A document could not be indexed for search', { event: 'specs.search.index_failed', document_id: e.documentId, revision: e.revision, error_name: err instanceof Error ? err.name : typeof err })
     }

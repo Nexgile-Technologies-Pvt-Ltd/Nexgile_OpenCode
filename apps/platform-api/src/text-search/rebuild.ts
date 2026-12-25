@@ -14,7 +14,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../jobs/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import { rereadFile } from '../knowledge/languages.ts'
-import { indexDocument, indexTestCase, indexThread, indexWorkItem } from '../specs/search/indexer.ts'
+import { indexDocument, indexing, indexTestCase, indexThread, indexWorkItem, type ContractsRead } from '../specs/search/indexer.ts'
 
 export const SEARCH_LANGUAGES_JOB = 'search.languages'
 export const SEARCH_LANGUAGES_EVERY_SECONDS = 60
@@ -48,8 +48,8 @@ async function unread(db: Pick<Db, 'system'>): Promise<Unread[]> {
   )
 }
 
-const READ: Readonly<Record<Kind, (tx: OrgTx, id: string) => Promise<unknown>>> = {
-  file: rereadFile,
+const READ: Readonly<Record<Kind, (tx: OrgTx, id: string, contracts: ContractsRead) => Promise<unknown>>> = {
+  file: (tx, id) => rereadFile(tx, id),
   document: indexDocument,
   comment: indexThread,
   work_item: indexWorkItem,
@@ -88,15 +88,15 @@ export async function readUnread(db: Db, options: { runMs?: number; signal?: Abo
     for (const u of batch) {
       if (options.signal?.aborted || performance.now() >= until) return out
       try {
-        await db.withOrg(
+        await indexing((contracts) => db.withOrg(
           u.orgId,
           async (tx) => {
-            await READ[u.kind](tx, u.id)
+            await READ[u.kind](tx, u.id, contracts)
             // a passage the indexer did not touch (its file is being deleted) must not come back for ever
             await giveUp(tx, u)
           },
           { name: 'search.languages.read', files: 'platform' },
-        )
+        ))
         out.objects += 1
       } catch (err) {
         out.failed += 1
