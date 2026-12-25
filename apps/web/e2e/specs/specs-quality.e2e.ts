@@ -18,6 +18,7 @@ import { QUALITY_CATALOGUE } from '@nexgile/spec-model/quality-catalogue'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -45,7 +46,8 @@ const REQUIREMENTS = [
 
 const questionsPath = (team: SpecsTeam) => `${specsPaths.home(team.orgSlug)}/quality-questions`
 const dialog = (page: Page, name = 'quality-targets') => page.locator(`[data-settings-dialog="${name}"]`)
-const toolbarButton = (page: Page) => page.getByRole('button', { name: en('specs.quality.title') })
+const ACTION = 'choose-quality-targets'
+const openTargets = (page: Page) => runDocumentAction(page, ACTION)
 const topic = (page: Page, name: string) => dialog(page).locator(`[data-quality-topic="${name}"]`)
 const question = (page: Page, id: string) => dialog(page).locator(`[data-quality-entry="${id}"]`)
 const finding = (page: Page) => page.locator('[data-checks-panel] [data-check-code="SPEC_QUALITY_NO_PROOF"]')
@@ -88,7 +90,7 @@ test('three targets and one “not relevant” in the requirements: said again, 
 
   await test.step('the kind of system first; its questions by topic, with a source or the words that there is none', async () => {
     await openDocument(eddie, team, target, 'requirements')
-    await toolbarButton(eddie).click()
+    await openTargets(eddie)
     await expect(dialog(eddie).locator('[data-quality-system]')).toHaveValue('')
     await expect(dialog(eddie).locator('[data-quality-topic]')).toHaveCount(0)
     await expect(dialog(eddie).locator('[data-quality-submit]')).toBeDisabled()
@@ -118,7 +120,7 @@ test('three targets and one “not relevant” in the requirements: said again, 
     await expect(card.locator('[data-quality-preview]')).toHaveText('WHEN 500 people search at the same time THEN THE shop SHALL answer 95 of 100 searches within 800 ms')
     await eddie.keyboard.press('Escape')
     await expect(dialog(eddie)).toHaveCount(0)
-    await toolbarButton(eddie).click()
+    await openTargets(eddie)
     await expect(dialog(eddie).locator('[data-quality-counts]')).toHaveAttribute('data-quality-counts', '1/0')
     await openTopic(eddie, 'answer_time')
     await expect(card.locator('[data-quality-blank="people"]')).toHaveValue('500')
@@ -153,7 +155,7 @@ test('three targets and one “not relevant” in the requirements: said again, 
   })
 
   await test.step('a second visit names the criteria that answer a question', async () => {
-    await toolbarButton(eddie).click()
+    await openTargets(eddie)
     await expect(dialog(eddie).locator('[data-quality-system]')).toHaveValue('web_shop')
     await expect(dialog(eddie).locator('[data-quality-counts]')).toHaveAttribute('data-quality-counts', '0/0')
     await openTopic(eddie, 'answer_time')
@@ -180,9 +182,7 @@ test('three targets and one “not relevant” in the requirements: said again, 
 
   await test.step('at 320 px the dialog fits', async () => {
     await eddie.setViewportSize({ width: 320, height: 720 })
-    const button = toolbarButton(eddie)
-    if (!(await button.isVisible())) await eddie.getByRole('button', { name: en('specs.editor.toolbar.more') }).click()
-    await button.click()
+    await openTargets(eddie)
     await openTopic(eddie, 'answer_time')
     await question(eddie, 'answer-time').locator('[data-quality-set]').click()
     await expect(question(eddie, 'answer-time').locator('[data-quality-blank]').first()).toBeVisible()
@@ -217,7 +217,7 @@ test('three targets and one “not relevant” in the requirements: said again, 
       const { page } = team.people[email]!
       await openDocument(page, team, target, 'requirements')
       await expect(editorContent(page)).toContainText('Every mechanic reads English.')
-      await expect(toolbarButton(page)).toHaveCount(0)
+      await expectNoDocumentAction(page, ACTION)
     }
   })
 })
@@ -234,7 +234,7 @@ test('in Suggesting the targets are one suggestion, and the constraints document
     await openDocument(eddie, team, target, 'requirements')
     await eddie.locator('[data-mode="suggesting"]').click()
     await expect(eddie.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
-    await toolbarButton(eddie).click()
+    await openTargets(eddie)
     await dialog(eddie).locator('[data-quality-system]').selectOption('web_shop')
     await openTopic(eddie, 'recovery')
     await question(eddie, 'data-loss').locator('[data-quality-set]').click()
@@ -247,7 +247,7 @@ test('in Suggesting the targets are one suggestion, and the constraints document
   })
 
   await test.step('more targets would take the same numbers: the dialog says to decide first', async () => {
-    await toolbarButton(eddie).click()
+    await openTargets(eddie)
     await expect(dialog(eddie).getByText(en('specs.quality.errors.pending'))).toBeVisible()
     await eddie.keyboard.press('Escape')
   })
@@ -261,7 +261,7 @@ test('in Suggesting the targets are one suggestion, and the constraints document
   await test.step('the constraints document has the button; a target there needs a named measurement', async () => {
     await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { kind: 'product', name: 'constraints', title: 'Constraints' } })
     await openShown(eddie, team, `${specsPaths.project(team.orgSlug, target.project.key)}/product/constraints`, eddie.locator('[data-editor-ready="true"]'))
-    await toolbarButton(eddie).click()
+    await openTargets(eddie)
     await dialog(eddie).locator('[data-quality-system]').selectOption('api')
     await openTopic(eddie, 'availability')
     await question(eddie, 'availability').locator('[data-quality-set]').click()
@@ -369,7 +369,7 @@ test('the organisation’s questions: add, hide, change, delete; an Editor reads
     await openShown(eddie, team, questionsPath(team), row(eddie, 'answer-time'))
     await expect(eddie.locator('[data-entries-add], [data-entry-change], [data-entry-hide], [data-entry-reset]')).toHaveCount(0)
     await openDocument(eddie, team, target, 'requirements')
-    await toolbarButton(eddie).click()
+    await openTargets(eddie)
     await dialog(eddie).locator('[data-quality-system]').selectOption('web_shop')
     await openTopic(eddie, 'answer_time')
     await expect(question(eddie, 'answer-time')).toContainText('How long may a mechanic wait for the answer?')
@@ -410,7 +410,7 @@ test('the organisation’s questions: add, hide, change, delete; an Editor reads
     await expect(adam.locator('[data-entries-add]')).toHaveCount(0)
     await expect(async () => {
       await openDocument(eddie, team, target, 'requirements')
-      await expect(toolbarButton(eddie)).toHaveCount(0, { timeout: 2_000 })
+      await expectNoDocumentAction(eddie, ACTION)
     }).toPass({ timeout: 60_000 })
   })
 })

@@ -18,6 +18,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { downloadMenu, specDownload } from './support/spec-download.ts'
 import { askedChat, callTool, turnClient, turnToken } from './support/turn-tools.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -161,13 +162,15 @@ test('what an agent wrote from a file that only its person may read waits for th
     await test.step('a download asks: Cancel gets no file, a yes gets it', async () => {
       const files: string[] = []
       viewer.on('download', (file) => files.push(file.suggestedFilename()))
-      const link = viewer.locator('[data-download-spec]')
-      await reloadShown(viewer, team, link)
+      await reloadShown(viewer, team, downloadMenu(viewer))
+      const link = await specDownload(viewer)
       await link.click()
       await expect(question(viewer)).toContainText(r('then.download'))
       await expect(question(viewer).locator('[data-restricted-leave-out]')).toHaveCount(0)
       await question(viewer).locator('[data-restricted-cancel]').click()
       await expect(question(viewer)).toHaveCount(0)
+      // back where the person was, with the menu still open
+      await expect(link).toBeFocused()
       await link.click()
       const download = viewer.waitForEvent('download')
       await question(viewer).locator('[data-restricted-send]').click()

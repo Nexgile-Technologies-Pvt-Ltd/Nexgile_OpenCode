@@ -29,13 +29,17 @@ export function specArchivePath(orgId: string, specId: string): string {
   return `/api/v1/orgs/${encodeURIComponent(orgId)}/specs/${encodeURIComponent(specId)}/archive.zip`
 }
 
-/** Keep the archive link mounted while a download or a restricted source check is pending. */
+/**
+ * Keep the archive link mounted while a download or a restricted source check is pending. The menu stays open under the dialog that asks
+ * about restricted sources: the focus comes back to the link afterwards, and a refusal is said below it.
+ */
 export function SpecDownload({ orgId, projectId, specId }: { orgId: string; projectId: string; specId: string }) {
   const { t } = useTranslation()
   const box = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     const close = (event: Event) => {
-      if (box.current?.open && event.target instanceof Node && !box.current.contains(event.target)) box.current.open = false
+      if (!box.current?.open || !(event.target instanceof Element) || box.current.contains(event.target) || event.target.closest('dialog, [role="dialog"]')) return
+      box.current.open = false
     }
     document.addEventListener('pointerdown', close)
     document.addEventListener('focusin', close)

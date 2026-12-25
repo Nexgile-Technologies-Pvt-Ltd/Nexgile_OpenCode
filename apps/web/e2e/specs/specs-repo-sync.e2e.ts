@@ -21,6 +21,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { specDownload } from './support/spec-download.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 
 const FIXTURE = join(import.meta.dirname, '..', '..', '..', '..', 'infra', 'dev', 'fixtures', 'specs-demo', '.nexgile', 'specs', 'demo')
@@ -133,7 +134,7 @@ test('export names the changed files, import first resolves them, the pull reque
 
   // Download spec
   const download = page.waitForEvent('download')
-  await page.locator('[data-download-spec]').click()
+  await (await specDownload(page)).click()
   expect((await download).suggestedFilename()).toBe('demo.zip')
 
   // A tick on main imports as task states only
@@ -202,5 +203,5 @@ test('an Editor may export but not import; a Viewer may only download', async ({
   await openSpec(viewer, team, 'RR', 'demo', 'requirements')
   await expect(viewer.locator(`[data-repo-row="${repo.fullName}"]`)).toBeVisible()
   await expect(viewer.locator('[data-repo-export], [data-repo-import]')).toHaveCount(0)
-  await expect(viewer.locator('[data-download-spec]')).toHaveText(en('specs.repo.download.spec'))
+  await expect(await specDownload(viewer)).toHaveText(en('specs.repo.download.specZip'))
 })
