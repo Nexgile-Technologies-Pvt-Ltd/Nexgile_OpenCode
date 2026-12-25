@@ -536,6 +536,14 @@ describe("the picker's targets", () => {
     expect(fileIds).toContain(F.files.org)
     expect(fileIds).not.toContain(F.files.q)
     expect(fileIds).not.toContain(F.files.deleted)
+    // a name typed as the page shows it, and its words in any order
+    const design = async (q: string) => (await targets(`kind=document&q=${encodeURIComponent(q)}`)).body.items.map((d) => d.id)
+    for (const q of ['Checkout: Design', 'design checkout', 'Checkout:']) expect(await design(q)).toContain(F.checkout.design)
+    expect(await design('Checkout: Design')).toEqual([F.checkout.design])
+    expect(await design('checkout nothing')).toEqual([])
+    expect((await targets('kind=theme&q=THM-1%20Payments')).body.items.map((t) => t.title)).toEqual(['Payments'])
+    // a feedback item's key names no theme
+    expect((await targets('kind=theme&q=FB-1')).body.items).toEqual([])
     // `%` and `_` are taken as written
     expect((await targets('kind=document&q=%25')).body.items).toEqual([])
 
