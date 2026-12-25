@@ -55,6 +55,13 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'skills.publish': WRITERS,
   'skills.review': ADMINS,
   'skills.install': ALL,
+  // STU-1: a release also needs somebody who did not edit the version (src/studio/rights.ts).
+  'studio.project.view': ALL,
+  'studio.project.create': WRITERS,
+  'studio.package.edit': WRITERS,
+  'studio.entry.approve': ADMINS,
+  'studio.release.approve': ADMINS,
+  'studio.runtime.manage': ADMINS,
   ...SPECS_RESOURCE_POLICY,
   // SAG-02: a project's files follow the project role, the organisation's files the organisation role (src/knowledge/authz.ts).
   'knowledge.read': 'resource',

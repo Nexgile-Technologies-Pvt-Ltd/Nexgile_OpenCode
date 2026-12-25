@@ -10,7 +10,7 @@
  *   - a file of a new product (`apps/web/src`, `apps/platform-api/src`,
  *     `packages/spec-<name>/src`) references a key of a desktop-owned `specs`
  *     group that is not listed in SHARED_SPECS_KEYS;
- *   - a `web.*`, `cloud.*` or Specs-product key is not named as a literal in
+ *   - a `web.*`, `cloud.*`, `studio.*` or Specs-product key is not named as a literal in
  *     any scanned folder (the coverage lint's folders) and is not covered by
  *     DYNAMIC_KEYS, or a DYNAMIC_KEYS entry names a file that does not exist;
  *     a context variant (`<key>_personalSpace`, KEY_CONTEXTS) counts as used
@@ -203,7 +203,7 @@ function specsGroupOf(key: string): string | undefined {
   return parts[0] === 'specs' ? (parts[1] ?? '') : undefined
 }
 
-/** Whether `key` is owned by a new product (web, cloud or a Specs-product group). */
+/** Whether `key` is owned by a new product (web, cloud, studio or a Specs-product group). */
 function isProductKey(key: string, registry: PrefixRegistry): boolean {
   const top = key.split('.')[0] ?? ''
   const owner = registry.topLevelPrefixes[top]
@@ -212,7 +212,7 @@ function isProductKey(key: string, registry: PrefixRegistry): boolean {
     const group = specsGroupOf(key) ?? ''
     return Object.hasOwn(registry.specsGroups, group) && registry.specsGroups[group] === 'specs'
   }
-  return Object.hasOwn(registry.topLevelPrefixes, top) && (owner === 'web' || owner === 'cloud')
+  return Object.hasOwn(registry.topLevelPrefixes, top) && (owner === 'web' || owner === 'cloud' || owner === 'studio')
 }
 
 function coveredByDynamic(key: string, dynamicKeys: Readonly<Record<string, string>>): boolean {

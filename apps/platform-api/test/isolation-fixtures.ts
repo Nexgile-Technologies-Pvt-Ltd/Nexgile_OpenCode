@@ -5548,4 +5548,6 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx) } }, ids: s.ids }
     },
   },
+  // STU-1: who may approve and how many people that are is said to members only
+  'studio.home.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
 }

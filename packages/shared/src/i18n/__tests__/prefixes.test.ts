@@ -60,7 +60,7 @@ describe("prefix registry", () => {
       expect(TOP_LEVEL_PREFIXES[shared]).toBe("shared");
     }
     const owners = new Set(Object.values(TOP_LEVEL_PREFIXES));
-    expect([...owners].sort()).toEqual(["cloud", "desktop", "shared", "web"]);
+    expect([...owners].sort()).toEqual(["cloud", "desktop", "shared", "studio", "web"]);
   });
 
   it("lists the 43 existing specs names: 42 desktop, review for the Specs product", () => {
@@ -96,6 +96,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("web.signIn.title")).toBe("web");
     expect(ownerOfKey("cloud.tasks.empty")).toBe("cloud");
     expect(ownerOfKey("specs.workItems.title")).toBe("specs");
+    expect(ownerOfKey("studio.home.title")).toBe("studio");
     expect(ownerOfKey("specs.tasks.title")).toBe("desktop");
     expect(ownerOfKey("specs.create")).toBe("desktop");
     expect(ownerOfKey("tray.noRunningSessions")).toBe("desktop");

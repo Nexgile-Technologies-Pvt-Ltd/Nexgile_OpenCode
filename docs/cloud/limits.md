@@ -1354,6 +1354,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sso.providers.update` (PATCH /api/v1/orgs/:orgId/sso/providers/:providerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.settings.update` (PATCH /api/v1/orgs/:orgId/sso/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `storage.usage` (GET /api/v1/orgs/:orgId/storage/usage) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
+| `studio.home.get` (GET /api/v1/orgs/:orgId/studio) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-1 |
 | `usage.daily` (GET /api/v1/orgs/:orgId/usage/daily) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.export` (GET /api/v1/orgs/:orgId/usage/export) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.summary` (GET /api/v1/orgs/:orgId/usage/summary) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |

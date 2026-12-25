@@ -15,13 +15,14 @@
  * - `web`:     the web shell (`apps/web`).
  * - `cloud`:   the Cloud product screens.
  * - `specs`:   the collaborative Specs product.
+ * - `studio`:  Studio, where business agents are built, tested and released.
  *
  * A new top-level prefix or `specs` group is added here by the issue that
  * needs it. If decision D6 renames the products, rename the prefixes here and
  * in the keys in one commit.
  */
 
-export type KeyOwner = 'desktop' | 'shared' | 'web' | 'cloud' | 'specs'
+export type KeyOwner = 'desktop' | 'shared' | 'web' | 'cloud' | 'specs' | 'studio'
 
 /**
  * Every top-level prefix in en.json, with its owner. The first list was
@@ -147,6 +148,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   status: 'shared',
   statusBar: 'shared',
   steering: 'shared',
+  // Studio's screens (apps/web/src/studio): projects of business agents, their tests and releases.
+  studio: 'studio',
   supervised: 'shared',
   table: 'shared',
   tableOfContents: 'shared',

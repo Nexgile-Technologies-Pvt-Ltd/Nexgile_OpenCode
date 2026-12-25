@@ -2579,6 +2579,24 @@ platform's key (`PLATFORM_HOSTED_MODEL_API_KEY`); without the key the flag chang
 - **Back on**: `set specs.hosted_model --enabled true` (with the earlier `--percent` or allow-list). Runbook:
   [../cloud/organisation-ai.md](../cloud/organisation-ai.md#nexgiles-model).
 
+### studio.enabled
+
+Not a kill switch: the rollout of Studio, the area in which business agents are built, tested and released (STU-1,
+[ADR 0033](../adr/0033-studio-runtime-and-adk.md)). Off by default everywhere. It gates every route whose id begins with
+`studio.` and the area `/o/<slug>/studio` of the web app. Agents that are placed in a Runtime do not pass through these
+routes.
+
+- **To offer it**: to one organisation, `set studio.enabled --enabled true --allow-org <slug>`; to everyone,
+  `set studio.enabled --enabled true --percent 100`.
+- **When to take it away**: something in Studio harms data or people. `kill studio.enabled` for everyone, or
+  `set studio.enabled --remove-allow-org <slug>` for one organisation.
+- **What people see**: the area Studio is gone from the menu within a minute, an open page of it shows "This feature is
+  turned off for now.", its routes answer 403 `feature_disabled`. **Keeps working**: Agents and Specs, and everything
+  that was made in Studio stays stored.
+- **Back on**: `set studio.enabled --enabled true` (with the earlier `--percent` or allow-list).
+
+The flag expires on 2027-06-20: the issue that opens Studio for everyone removes it and this section.
+
 ### cloud.uploads, cloud.email
 
 - **When**: uploads (PLT-17, and large files into cloud workspaces, WEB-14) are abused or the object store is in

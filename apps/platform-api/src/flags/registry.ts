@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, ROUTES, type FlagKey } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, type FlagKey } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -51,6 +51,9 @@ const CREATED = '2026-11-30'
 
 /** Every route id starting `specs.` (PLT-13's `ROUTES`), so later Specs routes are covered without editing this file. */
 export const SPECS_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id) => id.startsWith('specs.'))
+
+/** Every route id starting `studio.` (STU-1), so later Studio routes are covered without editing this file. */
+export const STUDIO_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id) => id.startsWith('studio.'))
 
 const C = RPC_CHANNELS
 
@@ -2458,6 +2461,16 @@ export const FLAGS = [
     created: '2026-12-09',
     enforcedIn: 'modules/gateway/index.ts (the token upgrade, and a 10 s check of open token connections)',
   },
+  {
+    key: 'studio.enabled',
+    description: 'Studio (STU-1): every Studio route and the Studio area of the web app, where teams of business agents are built. Off by default until the owner opens it; it is turned on for one organisation at a time.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-25',
+    expires: '2027-06-20',
+    gates: { routes: STUDIO_ROUTE_IDS },
+  },
 ] as const satisfies readonly FlagDefinition[]
 
 export type { FlagKey }
@@ -2497,7 +2510,7 @@ function parseDay(value: string | undefined): number | null {
 /** What is wrong with one definition (the hygiene rules of step 7), as sentences; empty when it is fine. */
 export function definitionProblems(f: FlagDefinition, known: { routes: ReadonlySet<string>; channels: ReadonlySet<string> }): string[] {
   const out: string[] = []
-  if (!/^(cloud|specs)(\.[a-z][a-z0-9_]*)+$/.test(f.key)) out.push(`${f.key}: the key must start with "cloud." or "specs." (decision D6)`)
+  if (!FLAG_KEY_PATTERN.test(f.key)) out.push(`${f.key}: the key must start with "cloud.", "specs." or "studio." (decisions D6 and D33)`)
   if (!f.owner || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(f.owner)) out.push(`${f.key}: has no owner (a GitHub handle)`)
   if (!f.description.trim()) out.push(`${f.key}: has no description`)
   const created = parseDay(f.created)

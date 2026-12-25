@@ -30,6 +30,11 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `skills.review` (approve, reject and deprecate library skills, For everyone, the library settings; weakening review also needs an owner and a recent sign-in; SAG-03) | ✓ | ✓ | | |
 | `billing.manage` | ✓ | | | |
 | `org.sso.manage` (verified domains, identity providers, enforcement and the settings page `/o/<slug>/settings/sso`, [single-sign-on.md](single-sign-on.md)) | ✓ | | | |
+| `studio.project.view` (see Studio, its projects, results, runs and releases; STU-1, [ADR 0033](../adr/0033-studio-runtime-and-adk.md)) | ✓ | ✓ | ✓ | ✓ |
+| `studio.project.create`, `studio.package.edit` (make a Studio project, write business agents and their tests, run the tests and a trial; STU-1) | ✓ | ✓ | ✓ | |
+| `studio.entry.approve` (approve an entry of the ontology for use in agents; STU-1) | ✓ | ✓ | | |
+| `studio.release.approve` (approve a release, never one of a version the person edited; STU-1) | ✓ | ✓ | | |
+| `studio.runtime.manage` (work in the area Runtime, enter service accounts, place an agent; STU-1) | ✓ | ✓ | | |
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
@@ -48,6 +53,10 @@ Rules that depend on the person acted on are checked by the handlers after `auth
   'owner_protected'`); only an owner makes someone an owner, by a change of role or by an ownership transfer (after which
   they are an admin themselves), and an invitation's role is `admin`, `editor` or
   `viewer` (`owner` is 400 `validation_failed`);
+- a release in Studio needs a second person: whoever edited the version cannot approve its release, whatever their role
+  (403 `forbidden`, `details.reason: 'edited_by_you'`; `requireSecondPerson` in `apps/platform-api/src/studio/rights.ts`).
+  `GET /api/v1/orgs/:orgId/studio` says in `releaseApproval` whether anybody could: `possible`, `one_approver` (only
+  one owner or admin in the organisation) or `personal_space`;
 - the last owner stays: demoting or removing them, or the last owner leaving, is 409 `conflict` with `details.reason:
   'last_owner'`. Every role change and removal first locks the organisation's owner rows
   (`select … where role = 'owner' for update`), so two owners demoting each other at the same moment end with one
@@ -213,7 +222,8 @@ is the same.
   and `GET /api/v1/orgs/:orgId`; a team's organisation has no such field.
 - **What it refuses.** `decide()` refuses the actions of `PERSONAL_SPACE_BLOCKED_ACTIONS`
   (`packages/platform-client/src/schemas/roles.ts`) to everyone, its owner included: `guest.manage`, `member.invite`,
-  `member.remove`, `member.role.update`, `org.transfer`, `org.sso.manage` and `org.delete`. The answer is 403
+  `member.remove`, `member.role.update`, `org.transfer`, `org.sso.manage`, `org.delete` and `studio.release.approve`
+  (nobody in it could be the second person of a release). The answer is 403
   `forbidden` with `details.reason: 'personal_space'`, and the audit row is `authz.denied` with that reason. Its one
   member cannot leave either (409 `last_owner`).
 - **How it ends.** With its owner's account: deleting an account deletes every organisation whose only member is that

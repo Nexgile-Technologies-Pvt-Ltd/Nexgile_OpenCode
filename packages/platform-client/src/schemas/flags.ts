@@ -15,7 +15,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Email, Id } from './common.ts'
 
-/** Every flag key the platform knows (decision D6: the `cloud.` and `specs.` prefixes). */
+/** Every flag key the platform knows (decision D6: the `cloud.` and `specs.` prefixes; ADR 0033: `studio.`). */
 export const FLAG_KEYS = [
   'cloud.signup',
   'cloud.beta_allowlist',
@@ -218,18 +218,24 @@ export const FLAG_KEYS = [
   'cloud.uploads',
   'cloud.email',
   'cloud.desktop_workspaces',
+  // STU-1: the Studio area and every route of it, off until the owner opens it
+  'studio.enabled',
 ] as const
 
 export type FlagKey = (typeof FLAG_KEYS)[number]
 
-/** A flag key: `cloud.` or `specs.`, then lower-case segments joined by dots (D6). */
-export const FLAG_KEY_PATTERN = /^(cloud|specs)(\.[a-z][a-z0-9_]*)+$/
+/** A flag key: `cloud.`, `specs.` (D6) or `studio.` (ADR 0033), then lower-case segments joined by dots. */
+export const FLAG_KEY_PATTERN = /^(cloud|specs|studio)(\.[a-z][a-z0-9_]*)+$/
 
 export function isFlagKey(value: unknown): value is FlagKey {
   return typeof value === 'string' && (FLAG_KEYS as readonly string[]).includes(value)
 }
 
-const FlagKeyString = z.string().max(100).regex(FLAG_KEY_PATTERN)
+/**
+ * A key as an answer carries it, of any product: a tab that is open while a new product's first flag ships knows neither
+ * the key nor its prefix, and one key it cannot read would cost it the whole answer.
+ */
+const AnsweredFlagKey = z.string().max(100).regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/)
 
 /**
  * The flags evaluated for the caller. A record rather than a fixed object, so a web build older than the server
@@ -237,7 +243,7 @@ const FlagKeyString = z.string().max(100).regex(FLAG_KEY_PATTERN)
  * what is off anyway).
  */
 export const FlagsResponse = z.strictObject({
-  flags: z.record(FlagKeyString, z.boolean()),
+  flags: z.record(AnsweredFlagKey, z.boolean()),
 })
 
 export const OrgFlagsParams = z.strictObject({ orgId: Id })

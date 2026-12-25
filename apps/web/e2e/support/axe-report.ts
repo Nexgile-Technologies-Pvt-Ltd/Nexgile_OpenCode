@@ -12,7 +12,7 @@ import { expect, type Page, type TestInfo } from '@playwright/test'
 import { failingViolations, formatViolations, scanAccessibility, type AxeViolation, type ScanOptions } from './axe.ts'
 
 /** A translation key of the web app's namespaces, as it would show if its text were missing. */
-export const RAW_KEY = /\b(?:web|cloud|specs)\.[A-Za-z]+\.[A-Za-z.]+\b/g
+export const RAW_KEY = /\b(?:web|cloud|specs|studio)\.[A-Za-z]+\.[A-Za-z.]+\b/g
 
 /** The raw keys in a text, once each, in order of appearance. */
 export function rawKeysIn(text: string): string[] {

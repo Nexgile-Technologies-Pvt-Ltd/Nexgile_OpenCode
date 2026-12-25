@@ -16,6 +16,9 @@ import { testConfig, type PlatformConfig } from '../../src/config.ts'
 import { auditSinkHook } from '../../src/audit/route-hook.ts'
 import { createAuditSink } from '../../src/audit/sink.ts'
 import { dbAuthorizer } from '../../src/authz/authorize.ts'
+import { FlagService } from '../../src/flags/flags.ts'
+import { FLAGS } from '../../src/flags/registry.ts'
+import { dbFlagSource } from '../../src/flags/store.ts'
 import type { AppDeps } from '../../src/http/deps.ts'
 import { MemoryRateLimitStore } from '../../src/http/middleware/rate-limit.ts'
 import { createCapturingLogger } from '../../src/observability/logger.ts'
@@ -49,6 +52,7 @@ import { TestWorkspaces } from './test-workspace-grants.ts'
 
 export const BASE = 'http://localhost:8080'
 const CLIENT_SECRET = 'orgs-integration-secret'
+const STUDIO_OPEN = FLAGS.map((flag) => (flag.key === 'studio.enabled' ? { ...flag, defaultOn: true } : flag))
 
 export interface Answer {
   status: number
@@ -183,6 +187,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
         db: t.db,
         now: () => clock.now,
         rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => clock.now }),
+        // Every switch as it is without a rule, but Studio open: its flag is off by default (STU-1)
+        flags: new FlagService({ env: 'test', source: dbFlagSource(t.db), logger: auditLog.logger, now: () => clock.now, definitions: STUDIO_OPEN }),
         // audit_events rows, as main.ts writes them
         audit: auditSinkHook(createAuditSink({ db: t.db, env: 'test' }), auditLog.logger),
         // SGN-2: guests as the service lets them in, by the switch and with the audit row of what they read

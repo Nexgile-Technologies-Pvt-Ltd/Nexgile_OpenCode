@@ -315,8 +315,8 @@ describe('the wording of a personal space in en.json', () => {
     const read = (path: string) => readFileSync(path, 'utf-8')
     /** The keys a file names: whole ones, and the fixed start of one built at run time (`web.a.${b}`). */
     const namedIn = (text: string) => ({
-      whole: [...text.matchAll(/['"`]((?:web|cloud|specs|skillInfo)\.[\w.-]+)['"`]/g)].map(m => m[1]!),
-      starts: [...text.matchAll(/`((?:web|cloud|specs|skillInfo)\.[\w.-]*)\$\{/g)].map(m => m[1]!),
+      whole: [...text.matchAll(/['"`]((?:web|cloud|specs|studio|skillInfo)\.[\w.-]+)['"`]/g)].map(m => m[1]!),
+      starts: [...text.matchAll(/`((?:web|cloud|specs|studio|skillInfo)\.[\w.-]*)\$\{/g)].map(m => m[1]!),
     })
     /** The modules of this app a file imports, as files. */
     const importsOf = (file: string, text: string) =>

@@ -21,8 +21,9 @@ export const InvitableRoleSchema = z.enum(INVITABLE_ROLES)
  * `specs.search` (SPC-14): every member may search; the search keeps to the projects their project roles let them view.
  * `skills.read` and `skills.install` (SAG-03): every member reads the Skills Library and installs a skill for their own
  * desktop apps (installing in a cloud workspace also needs access to it).
+ * `studio.project.view` (STU-1): every member sees Studio's projects.
  */
-const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list', 'specs.search', 'skills.read', 'skills.install'] as const
+const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list', 'specs.search', 'skills.read', 'skills.install', 'studio.project.view'] as const
 const ADMINS = [
   'org.update',
   'member.invite',
@@ -43,10 +44,14 @@ const ADMINS = [
   'automations.pause',
   // SAG-03: approve, reject and deprecate library skills, For everyone (the settings that weaken review also need an owner)
   'skills.review',
+  // STU-1: approve an entry of the business map and a release (never of a version they edited), connect Runtimes
+  'studio.entry.approve',
+  'studio.release.approve',
+  'studio.runtime.manage',
 ] as const
 
-/** Creating a workspace (PLT-07) and a spec project (SPC-01), publishing a skill (SAG-03): every role but the view-only one. */
-const WRITERS = ['workspace.create', 'specs.project.create', 'skills.publish'] as const
+/** Creating a workspace (PLT-07) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1): every role but the view-only one. */
+const WRITERS = ['workspace.create', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit'] as const
 
 /** The actions each role has on its organisation without a resource grant, sorted. */
 export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {
@@ -63,11 +68,11 @@ export function roleAllows(role: OrgRole, action: string): boolean {
 
 /**
  * What nobody may do in a personal space (ADR 0014), whatever their role: it has one member, its owner, so there is
- * nobody to invite, remove or hand it to, no domain to sign in through, and it is deleted with its owner's account,
- * not by itself. The server refuses these with 403 `forbidden`, `details.reason: 'personal_space'` (`decide()` reads
+ * nobody to invite, remove or hand it to, no domain to sign in through, no second person who could approve a release of
+ * Studio (STU-1), and it is deleted with its owner's account, not by itself. The server refuses these with 403 `forbidden`, `details.reason: 'personal_space'` (`decide()` reads
  * this list; `role-actions.test.ts` checks every name is an action); the web app hides their pages and buttons.
  */
-export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer']
+export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'studio.release.approve']
 
 /** True when `action` is possible in a personal space at all (the role still has to allow it). */
 export function personalSpaceAllows(action: string): boolean {

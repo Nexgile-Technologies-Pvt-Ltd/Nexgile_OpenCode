@@ -13,6 +13,7 @@ Every user-visible string of every product lives in `locales/en.json`: the deskt
 | `web` | `web.*` | the web shell: sign-in, organisation switcher, host messages (`apps/web`) |
 | `cloud` | `cloud.*` | the Cloud product screens: workspaces, repositories, tasks |
 | `specs` | `specs.<group>.*` for the Specs-product groups below | the collaborative Specs product (`apps/web`, `apps/platform-api`, `packages/spec-*`) |
+| `studio` | `studio.*` | Studio, where business agents are built, tested and released (`apps/web/src/studio`, [ADR 0033](../../../../docs/adr/0033-studio-runtime-and-adk.md)) |
 
 ### `specs.*`: desktop groups and Specs-product groups
 
@@ -51,18 +52,18 @@ The Specs product uses these groups:
 - The web app, platform-api and `packages/spec-*` must not reference keys of a desktop group. To reuse one because the words are the same, list it in `SHARED_SPECS_KEYS`; otherwise add a key under a Specs-product group.
 - A new group, or a new top-level prefix, is added to `prefixes.ts` by the issue that needs it. Names such as `specs.comment.mentioned` or `specs.phase.approved` in the plan are audit or notification event types, not locale keys.
 
-If decision D6 renames the products, the prefix words `web`, `cloud` and `specs` are renamed in `prefixes.ts` and in the keys in one commit.
+If decision D6 renames the products, the prefix words `web`, `cloud`, `specs` and `studio` are renamed in `prefixes.ts` and in the keys in one commit.
 
 ## Layout rules
 
-- `web.*` for the web shell, `cloud.*` for cloud workspaces, repositories and tasks, `specs.<group>.*` for the Specs product.
+- `web.*` for the web shell, `cloud.*` for cloud workspaces, repositories and tasks, `specs.<group>.*` for the Specs product, `studio.*` for Studio.
 - Reuse an existing desktop or shared key as it is when the words are the same (`common.cancel`, `common.save`, …). Do not copy a string under a new key.
 - Keys are flat and dotted, with camelCase segments, as in the rest of the file: `cloud.workspaces.createTitle`, not nested objects.
 - Plurals use `_one` and `_other` (`cloud.tasks.count_one`, `cloud.tasks.count_other`); call `t('cloud.tasks.count', { count })`. The lints understand both.
 - Keys used as `aria-label`, `title` or placeholder text follow the same rules: they are user-visible.
 - A sentence that names the open space is written twice (ADR 0014): as it reads in an organisation, under its key, and as it reads in a personal space, under the same key ending in `_personalSpace` (`web.settings.usage.description_personalSpace`; with a plural, `…_personalSpace_one`). This is i18next's `context`, and `contexts.ts` lists the contexts. Call `t('web.settings.usage.description')` as usual: the web app asks for the personal wording on every page of a personal space (`apps/web/src/shell/space-wording.tsx`), and i18next falls back to the key itself when there is no variant. Code outside one space's route, or that translates with `i18n.t`, passes `spaceWording(space)` from that file. A React root of its own (the shared app on a workspace page) is mounted with `wordingOf(usePageWording())`, since no provider reaches it. Read the instance with `usePageWording()`, not from `useTranslation()`: react-i18next returns a copy of the instance there, and the copy has lost the wording. A variant needs its base key, and counts as used when its base key is.
 - A sentence of the shared app that is only true on a person's computer ("available in all workspaces") has a second wording for a cloud workspace, under the same key ending in `_cloudWorkspace`. The web app mounts the shared app with `cloudWorkspaceI18n()` (`apps/web/src/shell/space-wording.tsx`), which reads it; code calls `t(key)` as usual, and `space-wording.test.tsx` fails for a new sentence that speaks of all workspaces and has none.
-- Every `web.*`, `cloud.*` and Specs-product key must be named as a literal somewhere in the scanned folders (`t('cloud.tasks.empty')`, or `labelKey: 'cloud.tasks.empty'` in a table). A key built at run time (`` t(`cloud.status.${state}`) ``) is listed in `DYNAMIC_KEYS` with the file that builds it; an entry ending in `.*` covers every key below it.
+- Every `web.*`, `cloud.*`, `studio.*` and Specs-product key must be named as a literal somewhere in the scanned folders (`t('cloud.tasks.empty')`, or `labelKey: 'cloud.tasks.empty'` in a table). A key built at run time (`` t(`cloud.status.${state}`) ``) is listed in `DYNAMIC_KEYS` with the file that builds it; an entry ending in `.*` covers every key below it.
 
 ## Text from services
 

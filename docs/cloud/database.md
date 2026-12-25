@@ -1510,6 +1510,8 @@ The base tables:
 - `0355_past_versions_corrected.sql` ([history from before Nexgile](../specs/past-versions.md)) adds `spec_past_versions.corrected`:
   the fields a person changed before they took an entry over. For the entries there are it names the
   approvals beside a version of a connected source, which a person must have written. Expand only.
+- `0356_studio_flags.sql` (STU-1, [ADR 0033](../adr/0033-studio-runtime-and-adk.md)) lets the keys of `feature_flags` and
+  `feature_flag_changes` begin with `studio.` too. No row changes. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

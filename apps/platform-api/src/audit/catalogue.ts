@@ -18,6 +18,7 @@
  *
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
+import { FLAG_KEY_PATTERN } from '@nexgile/platform-client/schemas/flags'
 import { KNOWLEDGE_RECORDING_CONTENT_TYPES, KNOWLEDGE_RECORDING_REASONS } from '@nexgile/platform-client/schemas/knowledge-recordings'
 import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
@@ -1140,7 +1141,7 @@ export const AUDIT_ACTIONS = {
   'admin.flag_changed': {
     targetType: 'feature_flag',
     details: z.strictObject({
-      flag: z.string().max(100).regex(/^(cloud|specs)(\.[a-z][a-z0-9_]*)+$/),
+      flag: z.string().max(100).regex(FLAG_KEY_PATTERN),
       change_id: Uuid,
       kill_switch: z.boolean(),
       enabled: z.boolean(),

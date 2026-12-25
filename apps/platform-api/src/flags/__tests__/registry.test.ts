@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES } from '@nexgile/platform-client'
 import { getAllChannelValues } from '@nexgile/shared/protocol'
-import { channelGates, definitionProblems, expiredFlags, FLAGS, MAX_FLAG_DAYS, REGISTERED_KEYS, routeGates, SPECS_ROUTE_IDS, type FlagDefinition } from '../registry.ts'
+import { channelGates, definitionProblems, expiredFlags, FLAGS, MAX_FLAG_DAYS, REGISTERED_KEYS, routeGates, SPECS_ROUTE_IDS, STUDIO_ROUTE_IDS, type FlagDefinition } from '../registry.ts'
 
 const known = { routes: new Set(Object.keys(ROUTES)), channels: new Set(getAllChannelValues()) }
 const ALL = FLAGS as readonly FlagDefinition[]
@@ -18,14 +18,14 @@ describe('the registry', () => {
     expect(ALL.flatMap((f) => definitionProblems(f, known))).toEqual([])
   })
 
-  test('the keys are FLAG_KEYS, once each, all with the cloud. or specs. prefix (D6)', () => {
+  test('the keys are FLAG_KEYS, once each, all with the cloud., specs. or studio. prefix (D6, D33)', () => {
     expect(ALL.map((f) => f.key).sort()).toEqual([...FLAG_KEYS].sort())
     expect(new Set(ALL.map((f) => f.key)).size).toBe(ALL.length)
     expect(REGISTERED_KEYS).toEqual(FLAG_KEYS)
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and studio.enabled (STU-1, off until the owner opens Studio)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       ['cloud.git_relay', false, '2027-06-20'],
@@ -35,6 +35,7 @@ describe('the registry', () => {
       ['specs.knowledge_relay', false, '2027-06-20'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
       ['specs.knowledge_recordings', false, '2027-06-20'],
+      ['studio.enabled', false, '2027-06-20'],
     ])
     for (const f of ALL.filter((x) => x.killSwitch)) expect([f.key, f.defaultOn]).toEqual([f.key, true])
   })
@@ -674,7 +675,9 @@ describe('the registry', () => {
     for (const id of ['skills.library.publish', 'skills.library.publishFromWorkspace', 'skills.library.workspaceInstall', 'skills.library.meInstall']) {
       expect(routes.get(id)).toEqual(['specs.skills_library'])
     }
-    expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual([
+    // STU-1: every route of Studio
+    for (const id of STUDIO_ROUTE_IDS) expect(routes.get(id)?.[0]).toBe('studio.enabled')
+    expect([...routes.keys()].filter((id) => !id.startsWith('specs.') && !id.startsWith('studio.')).sort()).toEqual([
       'fileTransfers.create',
       // SGN-2: what a guest calls (inviting one is `specs.guests.*`); ending an access and the lists are not gated
       'guest.changeRequests.decide',
@@ -730,6 +733,11 @@ describe('the registry', () => {
     expect([...SPECS_ROUTE_IDS].sort()).toEqual(Object.keys(ROUTES).filter((id) => id.startsWith('specs.')).sort())
   })
 
+  test('and so is every Studio route', () => {
+    expect(STUDIO_ROUTE_IDS).toContain('studio.home.get')
+    expect([...STUDIO_ROUTE_IDS].sort()).toEqual(Object.keys(ROUTES).filter((id) => id.startsWith('studio.')).sort())
+  })
+
   test('the runner reads the same key strings (every *_FEATURE constant in its sources; platform-api does not import the runner)', async () => {
     const dir = fileURLToPath(new URL('../../../../cloud-runner/src/', import.meta.url))
     const keys: string[] = []
@@ -773,7 +781,7 @@ describe('the hygiene rules fail on fixtures', () => {
   })
 
   test('a key without the prefix, a kill switch that defaults off, no description, no created date', () => {
-    expect(problems({ key: 'beta.thing' as never })).toEqual(['beta.thing: the key must start with "cloud." or "specs." (decision D6)'])
+    expect(problems({ key: 'beta.thing' as never })).toEqual(['beta.thing: the key must start with "cloud.", "specs." or "studio." (decisions D6 and D33)'])
     expect(problems({ killSwitch: true, defaultOn: false })).toEqual(['cloud.fixture: a kill switch defaults on'])
     expect(problems({ description: ' ' })).toEqual(['cloud.fixture: has no description'])
     expect(problems({ created: 'yesterday' })).toEqual(['cloud.fixture: created must be a date (YYYY-MM-DD)'])

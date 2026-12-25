@@ -98,6 +98,8 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     routes: [
       'mcp', 'skills', 'specs.skills', 'specs.agentChats', 'specs.agentJobs', 'specs.automations', 'specs.aiTestSets', 'specs.questionSets',
       'specs.questionAnswers', 'specs.expertInterviews', 'specs.expertQuestions', 'specs.shares',
+      // Studio (ADR 0033) has no group of its own: there are as many groups as people, one deep part for each
+      'studio',
     ],
     channels: [
       'skills', 'plugins', 'mcpConfig', 'catalog', 'marketplaces', 'automations', 'hooks', 'steering', 'steeringDocs', 'customAgents', 'modes', 'memory',

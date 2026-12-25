@@ -150,9 +150,9 @@ describe('web, cloud and Specs-product keys must be used', () => {
     expect(check(used, keys)).toEqual([])
   })
 
-  it('reports unused cloud.* and Specs-product keys, but not unused desktop or shared keys', () => {
-    const keys = ['cloud.tasks.empty', 'specs.collab.title', 'specs.review.requested', 'specs.review', 'specs.tasks.title', 'common.ok']
-    expect(check(fixture(), keys).map((p) => p.key)).toEqual(['cloud.tasks.empty', 'specs.collab.title', 'specs.review.requested'])
+  it('reports unused cloud.*, studio.* and Specs-product keys, but not unused desktop or shared keys', () => {
+    const keys = ['cloud.tasks.empty', 'specs.collab.title', 'specs.review.requested', 'specs.review', 'specs.tasks.title', 'studio.home.title', 'common.ok']
+    expect(check(fixture(), keys).map((p) => p.key)).toEqual(['cloud.tasks.empty', 'specs.collab.title', 'specs.review.requested', 'studio.home.title'])
   })
 
   it('counts any quoted literal in any scanned folder, including keys kept in tables and Unicode segments', () => {

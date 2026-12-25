@@ -15,7 +15,7 @@ A flag is declared once, in `apps/platform-api/src/flags/registry.ts`, and its k
 
 | Field | Meaning |
 |---|---|
-| `key` | `cloud.<…>` or `specs.<…>` (decision D6), lower case, dots between segments |
+| `key` | `cloud.<…>`, `specs.<…>` or `studio.<…>` (decisions D6 and D33), lower case, dots between segments |
 | `description` | what it gates, in a sentence an operator understands |
 | `owner` | the GitHub handle who removes the flag later and gets its expiry issue |
 | `killSwitch` | `true`: meant to stay, defaults on, turned off in an emergency. `false`: a rollout flag that is removed |
@@ -64,7 +64,7 @@ The two flag routes never return rules, organisation lists or another organisati
    `expires` within 180 days, and the issue that removes it.
 2. Gate it:
    - routes: add their ids to `gates.routes` (Specs routes are already gated by `specs.enabled`, which takes every
-     route id starting `specs.`);
+     route id starting `specs.`, and Studio's by `studio.enabled` with `studio.`);
    - RPC channels: add the `RPC_CHANNELS` constants to `gates.rpcChannels`;
    - anything else: call `deps.flags.isEnabled('<key>', { orgId, userId })` where the work starts, and name the place in
      `enforcedIn`;

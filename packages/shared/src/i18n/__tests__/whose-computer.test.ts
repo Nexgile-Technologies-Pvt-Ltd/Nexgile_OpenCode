@@ -10,7 +10,7 @@ import enMessages from "../locales/en.json";
 const en = enMessages as Record<string, string>;
 
 /** Prefixes of texts that only the web app and the services show: there "your computer" is the reader's. */
-const NOT_SHARED = /^(?:web|cloud|specs|notifications)\./;
+const NOT_SHARED = /^(?:web|cloud|specs|studio|notifications)\./;
 
 const OWN_COMPUTER = /\b(?:this|your) (?:computer|machine|mac|pc)\b(?!'s|-wide)|the app (?:is|was) closed|when the app closed|while Nexgile Code is open/i;
 

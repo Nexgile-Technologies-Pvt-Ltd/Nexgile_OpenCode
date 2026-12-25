@@ -67,6 +67,7 @@ import { oauthHandlers } from './modules/oauth/handlers.ts'
 import { legalHandlers } from './legal/handlers.ts'
 import { subprocessorListHandlers } from './legal/subprocessor-handlers.ts'
 import { mcpHandlers } from './mcp/route.ts'
+import { studioHandlers } from './studio/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
@@ -133,6 +134,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...legalHandlers(deps),
     ...subprocessorListHandlers(deps),
     ...aiSettingsHandlers(deps),
+    ...studioHandlers(deps),
     ...opsHandlers(deps),
   }
 }

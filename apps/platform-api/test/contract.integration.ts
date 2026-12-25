@@ -127,6 +127,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'specs.events.stream': 'Server-Sent Events, which the typed client does not read: src/specs/collab/__tests__/collab.integration.ts (events, resume, limit)',
   'specs.agentChats.events': 'Server-Sent Events, which the typed client does not read: src/specs/agent-chat/__tests__/turns.integration.ts (deltas, done, resume, owner only, limit)',
   'mcp.post': 'MCP over streamable HTTP, which the typed client does not speak: src/mcp/__tests__/route.test.ts (the SDK Client)',
+  // STU-1: off by default, and this process reads the switches of its own database
+  'studio.home.get': 'the switch studio.enabled is off here: src/studio/__tests__/rights.integration.ts (every answer parsed with its schema)',
   // OPS-10: an operator route on the internal listener, with the operator token
   'ops.launchStatus': 'internal listener and the operator token: test/launch-status.integration.ts (every answer parsed with its schema)',
 }
