@@ -3,7 +3,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { digestPackage } from '@nexgile/agent-spec/release'
 import { makeReport, writeReport, type TestedRun } from '@nexgile/agent-spec/test-report'
-import type { StudioProject } from '@nexgile/platform-client'
+import type { StudioMapKey, StudioProject } from '@nexgile/platform-client'
 import { platformClient } from '../../support/platform.ts'
 import { projectPath, type TextFile } from './projects.ts'
 import type { StudioOrg } from './studio.ts'
@@ -58,9 +58,11 @@ export async function save(request: APIRequestContext, org: StudioOrg, project: 
   return after
 }
 
-/** Each entry of the map, by everybody who has to: an action that cannot be taken back needs two people. */
-export async function approveMap(org: StudioOrg, project: Project, people: readonly APIRequestContext[]): Promise<void> {
-  for (const [kind, entryId] of ENTRIES) {
+/** Each entry of the example's map, by everybody who has to: an action that cannot be taken back needs two people. */
+export const approveMap = (org: StudioOrg, project: Project, people: readonly APIRequestContext[]): Promise<void> => approveEntries(org, project, people, ENTRIES)
+
+async function approveEntries(org: StudioOrg, project: Project, people: readonly APIRequestContext[], entries: ReadonlyArray<readonly [StudioMapKey['kind'], string]>): Promise<void> {
+  for (const [kind, entryId] of entries) {
     const params = { orgId: org.id, projectId: project.id, kind, entryId }
     for (const request of people) {
       const client = platformClient(request)
@@ -68,6 +70,13 @@ export async function approveMap(org: StudioOrg, project: Project, people: reado
       if (now.approvals.given.length < now.approvals.needed && now.state !== 'approved') await client.call('studio.map.decide', { params, body: { decision: 'approve', seen: now.digest!, revision: now.revision } })
     }
   }
+}
+
+/** Every entry of the map, whatever is in it, by everybody who has to. */
+export async function approveAll(org: StudioOrg, project: Project, people: readonly APIRequestContext[]): Promise<void> {
+  const { entries, next } = await platformClient(people[0]!).call('studio.map.list', { params: { orgId: org.id, projectId: project.id }, query: {} })
+  if (next) throw new Error('This map has more than one page.')
+  await approveEntries(org, project, people, entries.map(({ kind, id }) => [kind, id] as const))
 }
 
 /** The file of `testRelease`: each test ran three times. `failed`: tests that failed once. `aloneFails`: those of a team that one agent alone fails once. */
