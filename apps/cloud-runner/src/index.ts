@@ -63,7 +63,7 @@ import { installCrashHandlers } from './telemetry/crash.ts'
 import { channelGroups, MetricsRegistry, metricsRegistry, registerProcessMetrics, setMetricsRegistry, THREAD_STATE_LABELS } from './telemetry/metrics.ts'
 import { usedChannelsInstrument } from './telemetry/used-channels.ts'
 import { endpointHost, readOperatorOtelConfig, rpcInstrument, spanFromLogEvent, startOperatorTelemetry, type OperatorTelemetry } from './telemetry/operator-otel.ts'
-import { UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
+import { sideSessionId, UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
 import { TurnLedger } from './telemetry/turn-ledger.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
 import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
@@ -1398,6 +1398,12 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   initializeSessionManager: async (sessionManager) => {
     // RUN-12: each turn's usage, as the engine counted it, becomes one usage.ai_tokens event
     sessionManager.onTurnUsage(turn => usage.meter.onTurnUsage(turn))
+    // ... and so does each request beside the turns (a title, call_llm, a prompt hook)
+    const { setSideUsageListener } = await import('@nexgile/shared/agent')
+    setSideUsageListener(({ sessionId, connectionSlug, model, tokens, costUsd }) => {
+      const of = sideSessionId(sessionId, sessionManager.sessions.keys())
+      usage.meter.onSideUsage({ ...(of ? { sessionId: of } : {}), ...(model ? { model } : {}), connectionKind: connectionSlug === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok', tokens, costUsd })
+    })
     usage.backendOf = (sessionId) => {
       const slug = sessionManager.sessions.get(sessionId)?.llmConnection
       const connection = slug ? getLlmConnection(slug) : null

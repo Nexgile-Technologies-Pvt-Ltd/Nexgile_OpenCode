@@ -10,6 +10,9 @@ meters; nothing here charges anyone.
 Every quantity is a whole number in the meter's unit. A **counter** adds up, and a period's use is the sum of its days.
 A **gauge** is measured once a day, and a period's use is its latest day, never a sum.
 
+The AI meters hold every request an agent makes to a model: the turns of a chat, and the requests beside them, such as a
+chat's title, `call_llm` or a prompt hook. Those often go to the connection's small model and are counted under it.
+
 | Meter | Unit | Kind | Rolled up by | Recorded by | Most per event |
 | --- | --- | --- | --- | --- | --- |
 | `runner.seconds` | seconds | counter | `resourceClass`, `workspaceId` | `usage.runner_seconds`, hourly | 3600 |

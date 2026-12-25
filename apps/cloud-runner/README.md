@@ -2271,6 +2271,10 @@ by), `model` (the session's), `connectionKind` `byok` and, when a person's `sess
 the events' input is the turns' billed input; their output and cost add up to the session's exactly. A
 `session.turn_finished` (model, top-level tool calls, duration) follows each turn. Neither holds any content.
 
+A request that is no turn (a chat's title, `call_llm`, a prompt hook, a summary) sends a `usage.ai_tokens` of its own, with
+the model it went to: both engines report it (`packages/shared/src/agent/side-usage.ts`). It is not in the session's
+`tokenUsage`.
+
 Exactly once across crashes: `config/cloud-usage-marks.json` keeps each session's running sums of what was sent; an
 event's id is a UUID v5 of `<file epoch>:<sessionId>:<input>:<output>:<cacheRead>:<cacheCreation>` (the sums after the
 turn). The engine saves the session, then the meter writes the new sums and the event as `pending` (temporary file,

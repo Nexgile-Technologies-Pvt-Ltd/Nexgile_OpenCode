@@ -11,6 +11,7 @@ import { askLargeResultFilter } from '../../utils/large-response.ts'
 import { createAgentError, parseError } from '../errors.ts'
 import type { LLMQueryResult } from '../llm-tool.ts'
 import { PiAgent } from '../pi-agent.ts'
+import { reportSideUsage, type SideTokens } from '../side-usage.ts'
 
 /** Answer the subprocess with the large-result filter installed in this process (`null` without one). */
 export async function handleLargeResultGateRequest(this: PiAgent, msg: PiLargeResultGateRequest): Promise<void> {
@@ -128,6 +129,11 @@ export function handleLine(this: PiAgent, line: string): void {
       if (pending?.onTextDelta && typeof msg.delta === 'string') pending.onTextDelta(msg.delta);
       break;
     }
+
+    case 'side_usage':
+      // What a side request used, whoever waits for its answer
+      reportSideUsage(this.config, typeof msg.model === 'string' ? msg.model : undefined, msg.tokens as SideTokens, Number(msg.costUsd) || 0);
+      break;
 
     case 'llm_query_result': {
       // Response to an llm_query request. A result arriving after host timeout

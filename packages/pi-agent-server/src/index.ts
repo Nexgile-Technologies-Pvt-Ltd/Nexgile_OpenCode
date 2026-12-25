@@ -293,6 +293,8 @@ interface OutboundPostToolUseReq {
 interface OutboundToolExecReq { type: 'tool_execute_request'; requestId: string; toolName: string; toolCallId?: string; args: Record<string, unknown> }
 interface OutboundSessionToolCompleted { type: 'session_tool_completed'; toolName: string; args: Record<string, unknown>; isError: boolean }
 interface OutboundMiniResult { type: 'mini_completion_result'; id: string; text: string | null }
+/** What one side request used (a title, call_llm, a summary), also when it failed or was stopped: no turn's usage holds it. */
+interface OutboundSideUsage { type: 'side_usage'; model: string; tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }; costUsd: number }
 /** A piece of a streamed queryLlm answer (sent when the llm_query asked for `stream`) */
 interface OutboundLlmQueryDelta { type: 'llm_query_delta'; id: string; delta: string }
 interface OutboundLlmQueryResult {
@@ -341,6 +343,7 @@ type OutboundMessage =
   | OutboundMiniResult
   | OutboundLlmQueryResult
   | OutboundLlmQueryDelta
+  | OutboundSideUsage
   | OutboundEnsureSessionReadyResult
   | OutboundCompactResult
   | OutboundSetAutoCompactionResult
@@ -1383,6 +1386,7 @@ async function queryLlm(
     lifecycle.setResource(resource);
 
     let unsub: (() => void) | undefined;
+    const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     try {
       // Pi SDK ignores options.model for ephemeral sessions (same issue as options.tools).
       // Explicitly set the model after creation to ensure the mini model is used.
@@ -1423,8 +1427,12 @@ async function queryLlm(
           errorMessage?: string;
         };
         if (msg.role !== 'assistant') return;
-        const msgUsage = (event.message as { usage?: { input?: number; output?: number; cost?: { total?: number } } }).usage;
+        const msgUsage = (event.message as { usage?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number; cost?: { total?: number } } }).usage;
         if (msgUsage) {
+          tokens.input += msgUsage.input ?? 0;
+          tokens.output += msgUsage.output ?? 0;
+          tokens.cacheRead += msgUsage.cacheRead ?? 0;
+          tokens.cacheWrite += msgUsage.cacheWrite ?? 0;
           usage = {
             inputTokens: (usage.inputTokens ?? 0) + (msgUsage.input ?? 0),
             outputTokens: (usage.outputTokens ?? 0) + (msgUsage.output ?? 0),
@@ -1466,6 +1474,7 @@ async function queryLlm(
       unsub?.();
       lifecycle.clearResource(resource);
       ephemeralSession.dispose();
+      if (tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite > 0) send({ type: 'side_usage', model: modelId, tokens, costUsd: usage.costUsd ?? 0 });
     }
   };
 

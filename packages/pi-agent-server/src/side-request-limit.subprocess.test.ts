@@ -15,6 +15,8 @@ const serverPath = join(import.meta.dir, 'index.ts');
 const WAIT_MS = 20_000;
 
 let scratchDir: string;
+/** What the last `ask` was told its requests used. */
+let used: Array<Record<string, any>> = [];
 let child: ChildProcessWithoutNullStreams | null = null;
 let endpoint: ReturnType<typeof Bun.serve> | null = null;
 
@@ -87,13 +89,17 @@ async function ask(
   });
   await waitFor('ready');
   send({ type: 'llm_query', id: 'q1', request: { prompt: 'What went wrong?' }, ...query });
-  return waitFor('llm_query_result');
+  const answer = await waitFor('llm_query_result');
+  used = output.split('\n').filter(l => l.includes('"type":"side_usage"')).map(l => JSON.parse(l));
+  return answer;
 }
 
 it('says so when the model thought until its output limit and wrote nothing', async () => {
   const answer = await ask([chunk({ role: 'assistant', reasoning_content: 'Let me look at each step…' }, null), chunk({}, 'length')]);
   expect(answer.result).toBeNull();
   expect(answer.errorMessage).toContain('reached its output limit before it answered');
+  // the model bills an answer that never came too, and no turn holds it
+  expect(used).toMatchObject([{ model: 'endpoint-model', tokens: { input: 3, output: 4, cacheRead: 0, cacheWrite: 0 } }]);
 }, WAIT_MS * 2);
 
 /** The output limit of a Chat Completions body, whichever field names it. */

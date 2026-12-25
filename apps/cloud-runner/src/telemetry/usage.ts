@@ -8,6 +8,11 @@
  *   request's context, so differences of them would undercount every turn after the first;
  * - output tokens and `costUsd` are what the session's `tokenUsage` grew by, so the events add up to the session's
  *   `tokenUsage.outputTokens` and `costUsd` exactly.
+ *
+ * What is no turn. A chat's title, `call_llm`, a prompt hook, a summary or a second opinion is a request of its own, often
+ * to the connection's small model, and no turn's usage holds it. `onSideUsage` sends each as a `usage.ai_tokens` of its
+ * model; it is not in the session's `tokenUsage`.
+ *
  * Token counts are whole numbers (a fraction is rounded) and never negative (clamped, and logged).
  *
  * Exactly once across crashes. Each session's mark is its running sums of what was sent. An event's id is a UUID v5
@@ -81,6 +86,26 @@ interface MarksFile {
   epoch: string
   sessions: Record<string, UsageMark>
   pending: RunnerEventEntry[]
+}
+
+/** The running sums of all side requests (a session's id has no colon). */
+const SIDE_MARK = 'side:'
+
+/** One side request (`setSideUsageListener`). */
+export interface SideUsageInput {
+  /** The session it was made for, when it still is one. */
+  sessionId?: string
+  model?: string
+  connectionKind: 'byok' | 'platform'
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }
+  costUsd: number
+}
+
+/** The session a side request belongs to: a temporary agent's id has the session's in it (`title-<session id>`). */
+export function sideSessionId(agentSessionId: string | undefined, sessionIds: Iterable<string>): string | undefined {
+  if (!agentSessionId) return undefined
+  for (const id of sessionIds) if (agentSessionId.includes(id)) return id
+  return undefined
 }
 
 /** What the engine reports for one turn (`SessionManager.onTurnUsage`). */
@@ -305,6 +330,38 @@ export class UsageMeter {
     }
     this.commit(turn.sessionId, mark, [event])
     this.options.log?.('usage.event', { result: 'queued', type: 'usage.ai_tokens', id: event.id, sessionId: turn.sessionId, inputTokens: delta.inputTokens, outputTokens: delta.outputTokens })
+  }
+
+  /** A side request ended: its tokens as an event of its own (nothing of a turn changes). */
+  onSideUsage(side: SideUsageInput): void {
+    const delta = {
+      inputTokens: whole(side.tokens.input),
+      outputTokens: whole(side.tokens.output),
+      cacheReadTokens: whole(side.tokens.cacheRead),
+      cacheCreationTokens: whole(side.tokens.cacheWrite),
+      costUsd: Number.isFinite(side.costUsd) ? Math.max(0, side.costUsd) : 0,
+    }
+    if (delta.inputTokens + delta.outputTokens + delta.cacheReadTokens + delta.cacheCreationTokens === 0) return
+    const before = this.marks.sessions[SIDE_MARK] ?? ZERO_MARK
+    const mark: UsageMark = {
+      input: before.input + delta.inputTokens,
+      output: before.output + delta.outputTokens,
+      cacheRead: before.cacheRead + delta.cacheReadTokens,
+      cacheCreation: before.cacheCreation + delta.cacheCreationTokens,
+      costUsd: before.costUsd + delta.costUsd,
+      turns: before.turns + 1,
+    }
+    const userId = side.sessionId ? this.active.get(side.sessionId)?.starter ?? this.senders.get(side.sessionId) ?? undefined : undefined
+    const event: RunnerEventEntry = {
+      id: usageEventId(this.marks.epoch, SIDE_MARK, mark),
+      type: 'usage.ai_tokens',
+      at: new Date(this.now()).toISOString(),
+      ...(side.sessionId ? { sessionId: side.sessionId } : {}),
+      ...(userId ? { userId } : {}),
+      data: { model: (side.model?.trim() || 'unknown').slice(0, 200), connectionKind: side.connectionKind, ...delta },
+    }
+    this.commit(SIDE_MARK, mark, [event])
+    this.options.log?.('usage.event', { result: 'queued', type: 'usage.ai_tokens', side: true, id: event.id, ...(side.sessionId ? { sessionId: side.sessionId } : {}), inputTokens: delta.inputTokens, outputTokens: delta.outputTokens })
   }
 
   /** The session events (the wrapped sink): turn starts, tool calls, errors and ends. */

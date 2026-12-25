@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { RUNNER_EVENT_TYPES, RunnerEvent, runnerEventRejection } from '@nexgile/platform-client/internal'
 import type { RunnerEventEntry } from '../../events-outbox.ts'
 import { MetricsRegistry } from '../metrics.ts'
-import { MARKS_FILE, USAGE_EVENT_NAMESPACE, UsageMeter, uuidV5, type TurnUsageInput, type UsageMeterOptions } from '../usage.ts'
+import { MARKS_FILE, sideSessionId, USAGE_EVENT_NAMESPACE, UsageMeter, uuidV5, type TurnUsageInput, type UsageMeterOptions } from '../usage.ts'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -64,6 +64,33 @@ describe('usage.ai_tokens', () => {
     expect(RunnerEvent.parse(event)).toBeTruthy()
     expect(RUNNER_EVENT_TYPES['usage.ai_tokens'].parse(event!.data)).toBeTruthy()
     expect(runnerEventRejection(event)).toBeNull()
+  })
+
+  it('a request beside the turns (a title, call_llm) is an event of its own model, and no turn changes', () => {
+    const { meter, queued, make } = setup()
+    meter.noteSender('s1', '6f0c2b8e-4c1d-4e8e-9a51-1f0a2b3c4d5e')
+    meter.onSessionEvent({ type: 'user_message', sessionId: 's1', status: 'processing' })
+    const title = { sessionId: 's1', model: 'small-model', connectionKind: 'platform' as const, tokens: { input: 210, output: 900, cacheRead: 64, cacheWrite: 0 }, costUsd: 0.004 }
+    meter.onSideUsage(title)
+    // the same amounts again are another request: another id
+    meter.onSideUsage(title)
+    meter.onSideUsage({ ...title, sessionId: undefined, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })
+    expect(queued).toHaveLength(2)
+    expect(queued[0]).toMatchObject({ type: 'usage.ai_tokens', sessionId: 's1', userId: '6f0c2b8e-4c1d-4e8e-9a51-1f0a2b3c4d5e', data: { model: 'small-model', connectionKind: 'platform', inputTokens: 210, outputTokens: 900, cacheReadTokens: 64, cacheCreationTokens: 0, costUsd: 0.004 } })
+    expect(runnerEventRejection(queued[0]!)).toBeNull()
+    expect(queued[1]!.id).not.toBe(queued[0]!.id)
+    // after a restart the sums go on, so no id comes twice
+    const again = make()
+    again.start()
+    again.onSideUsage(title)
+    expect(new Set(queued.map(e => e.id)).size).toBe(3)
+    meter.onTurnUsage(turn('s1', { input: 1000 }, 50, 0.001))
+    expect(queued[3]!.data).toMatchObject({ model: 'deepseek-chat', inputTokens: 1000, outputTokens: 50, costUsd: 0.001 })
+  })
+
+  it('the session of a temporary agent is found by its id', () => {
+    const sessions = ['261225-early-pond', '261224-calm-lake']
+    expect(['title-261224-calm-lake', '261225-early-pond', 'auto-mode-261225-early-pond-m3x', 'hook-profile-m3x', undefined].map(id => sideSessionId(id, sessions))).toEqual(['261224-calm-lake', '261225-early-pond', '261225-early-pond', undefined, undefined])
   })
 
   it('without billedTokens uses the agent\'s own counts; rounds fractions; clamps negatives and logs them', () => {

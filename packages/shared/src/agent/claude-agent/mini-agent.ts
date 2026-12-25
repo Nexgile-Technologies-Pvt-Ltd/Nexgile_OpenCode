@@ -12,6 +12,7 @@ import { isAdaptiveThinkingAlwaysOnModel, getDefaultSummarizationModel } from '.
 import type { FileAttachment } from '../../utils/files.ts'
 import { llmQueryAbortError, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from '../llm-tool.ts'
 import { consumeLlmQueryMessages } from '../claude-llm-query.ts'
+import { withSideUsage } from '../side-usage.ts'
 import { debug } from '../../utils/debug.ts'
 import { generateConversationSummary } from '../conversation-summary.ts'
 import type { AgentEvent } from '@nexgile/core/types'
@@ -67,7 +68,7 @@ export async function runMiniCompletion(this: ClaudeAgent, prompt: string): Prom
   };
 
   let result = '';
-  for await (const msg of query({ prompt, options })) {
+  for await (const msg of withSideUsage(query({ prompt, options }), this.config, model)) {
     if (msg.type === 'assistant') {
       for (const block of msg.message.content) {
         if (block.type === 'text') {
@@ -183,7 +184,7 @@ export async function queryLlm(this: ClaudeAgent, request: LLMQueryRequest, quer
 
   try {
     const result = await consumeLlmQueryMessages(
-      query({ prompt: request.prompt, options }),
+      withSideUsage(query({ prompt: request.prompt, options }), this.config, model),
       (msg) => this.debug(msg),
       { onTextDelta: queryOptions?.onTextDelta },
     );
