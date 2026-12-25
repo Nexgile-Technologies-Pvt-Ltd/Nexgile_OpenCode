@@ -592,16 +592,35 @@ A finding becomes an issue of its own, with a test that fails before the repair.
 
 | Finding | Threat | Issue |
 | --- | --- | --- |
+| After a case was forgotten, words about the person still stood in the record, and values could be guessed | S4, Z4 | [#1446](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1446) |
+| The login of the program could delete events, and the check of one run did not see that a line was taken from a signed list | Z1, Z4 | [#1448](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1448) |
 | A text could begin a line in what an approver reads that looks like ours, or turn its signs around | L5 | [#1450](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1450) |
 | The same invoice with a space more was paid a second time | L8 | [#1451](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1451) |
+| A step decided with a rule that had ended, or that nobody had approved | P4 | [#1453](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1453) |
 | An answer of a model without an end was read into the memory whole | D1 | [#1454](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1454) |
 | Six signals that say nothing ended a step whose approval was still open | E1, D3 | [#1455](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1455) |
 | The check of the record does not find an action whose approval nobody gave | Z1 | [#1456](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1456) |
+| A Runtime whose clock was six minutes ahead called an action failed that another one had just sent, so it could be sent again | L8 | [#1459](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1459) |
+| A secret that a system repeats in base64 with line breaks, or as a number, was not taken out | S1 | [#1461](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1461) |
+| A release could carry 16 KB behind its packed data that nobody had signed | P1 | [#1462](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1462) |
+| An action was done on data that had changed, when a run of its own had read them | L7 | [#1463](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1463) |
+| A secret that was changed while a function of the customer ran stayed in its result, and a worker followed a redirect with its key | S1, S2 | [#1464](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1464) |
+| Through the open door, a repeated call without the id of a case could be done twice | L8 | [#1465](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1465) |
 | Of two people who have to say yes, a forged first one was not found when a real person gave the second | Z1 | [#1469](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1469) |
+| Who made a second key for an outside agent could approve what the agent asks for with it | L4 | [#1473](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1473) |
 | One key of a worker could fill the memory of the Runtime with names and shapes | P5, D2 | [#1477](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1477) |
+| An action was done on data that had changed, when a question, a choice or another read stood between the read and the action | L7 | [#1478](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1478) |
+| One person alone could bring a new rule out: written into the business map outside the package, and approved by the one who wrote it | P4 | [#1481](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1481) |
 | An order of Studio with the number of a run of a release showed that run to Studio, and stopped it | P7 | [#1484](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1484) |
+| An outside agent acted on data that had changed, after 200 reads, or after the days for which answers are kept | L7 | [#1488](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1488) |
+| Behind a decision by approved documents, another model could say something else, and nobody was asked | O1, L2 | [#1489](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1489) |
+| What a person answers and what an event brings was kept before it was looked at, so a card number stood readable in the database | S4 | [#1492](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1492) |
+| A number of an invoice with one more space began a second case, and the refund was booked twice | L8 | [#1496](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1496) |
+| An outside agent could still end an action that the active release had taken away from it | C3 | [#1497](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1497) |
+| A plain digest beside the sign of a hidden value told the value to whoever has a copy of the database | S4 | [#1498](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1498) |
 | Whoever could write into the database led a connection to a server of their own, or named another place of its secret, and got every access of the Runtime | S2 | [#1503](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1503) |
-| A version that only gave an action another name was called harmless, and paid every old invoice a second time | P4 | [#1504](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1504) |
+| A version that only gave an action another name was called harmless, and paid every old invoice a second time | P4, L8 | [#1504](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1504) |
+| While the database changed over, a refund that was paid ended as not paid, so somebody could pay it again by hand | L8 | [#1508](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1508) |
 
 ## Questions of readers
 
