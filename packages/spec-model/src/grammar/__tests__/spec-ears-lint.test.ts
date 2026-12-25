@@ -210,15 +210,26 @@ describe("SPEC checks", () => {
 		expect(codesOf({ requirements: many(7) })).toEqual([])
 	})
 
-	it("SPEC106: a leaf without _Requirements:_, _Files:_ or _Verify:_; a parent needs none", () => {
+	it("SPEC106: a leaf without _Requirements:_, or without the _Files:_ or _Verify:_ other leaves have; a parent needs none", () => {
 		const diagnostics = lint({
 			requirements: REQ,
 			tasks: `${TASKS_HEADER}- [ ] 1. Parent\n${nested(complete("1.1", "1.1, 1.2"))}${leaf("2", ["_Requirements: 1.1_", "_Files: a_"])}`,
 		})
 		expect(diagnostics.map((d) => [d.code, d.line])).toEqual([["SPEC106", 8]])
-		expect(diagnostics[0]!.message).toBe("Task 2 has no _Verify:_, so Run all skips it. Start task still works.")
+		expect(diagnostics[0]!.message).toBe("Task 2 has no _Verify:_, which other tasks of the list have.")
 		const bare = lint({ requirements: REQ, tasks: TASKS_HEADER + leaf("1", []) }).find((d) => d.code === "SPEC106")
-		expect(bare!.message).toContain("_Requirements:_ or _Files:_ or _Verify:_")
+		expect(bare!.message).toBe("Task 1 has no _Requirements:_. No criterion counts as covered by it.")
+	})
+
+	// OSS test (#1120): the 23 tasks the Specs agent had written, as its guide asks, were 23 warnings, and each said that
+	// "Run all" skips the task. Nothing skips it.
+	it("SPEC106: a list whose tasks name no files and no commands is complete", () => {
+		expect(
+			codesOf({
+				requirements: REQ,
+				tasks: TASKS_HEADER + leaf("1", ["_Requirements: 1.1_"]) + leaf("2", ["_Requirements: 1.2_", "_Depends: 1_"]),
+			}),
+		).toEqual([])
 	})
 
 	// #366 QA: "_Files: src/**" with no closing underscore made every leaf
@@ -230,7 +241,7 @@ describe("SPEC checks", () => {
 		})
 		expect(diagnostics.map((d) => d.code)).toEqual(["SPEC106"])
 		expect(diagnostics[0]!.message).toBe(
-			'Task 1 has no _Files:_, so Run all skips it (the line "_Files: src/**" has no closing _). Start task still works.',
+			'Task 1 has no _Files:_ (the line "_Files: src/**" has no closing _).',
 		)
 	})
 	it("SPEC106 names every meta line that has no closing underscore", () => {
@@ -242,7 +253,7 @@ describe("SPEC checks", () => {
 		})
 		expect(diagnostics.map((d) => d.code)).toEqual(["SPEC106"])
 		expect(diagnostics[0]!.message).toBe(
-			'Task 1 has no _Files:_ or _Verify:_, so Run all skips it (these lines have no closing _: "_Files: src/**", "_Verify: npm install", "_Verify: npm test"). Start task still works.',
+			'Task 1 has no _Files:_ or _Verify:_ (these lines have no closing _: "_Files: src/**", "_Verify: npm install", "_Verify: npm test").',
 		)
 	})
 

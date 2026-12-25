@@ -35,7 +35,7 @@ export { specCriteria, specOwnCriterionId } from "./criteria.ts"
  * | SPEC103 | (error) an unknown task or a cycle in `_Depends:_` |
  * | SPEC104 | a criterion no task references |
  * | SPEC105 | more than a proportional size: bugfix > 8 criteria, quick > 6 requirements |
- * | SPEC106 | a leaf without `_Requirements:_`, `_Files:_` or `_Verify:_` (Run all skips it) |
+ * | SPEC106 | a leaf without `_Requirements:_`, or without the `_Files:_` or `_Verify:_` other leaves have |
  * | SPEC107 | (error) a malformed task line |
  * | SPEC108 | a `_Verify:_`, `_Files:_` or `_Mode:_` value the batch plan validator would refuse |
  * | SPEC109 | a bugfix item without a written C/E/U ID, or under the wrong heading |
@@ -347,12 +347,17 @@ function lintTasks(
 		}
 	}
 
+	// `_Files:_` and `_Verify:_` are a list's own choice: every task runs without them, and neither the lists the Specs
+	// agent writes nor the starter lists have them. A task that lacks what the others of its list have was forgotten.
+	const usesFiles = tasks.some((task) => task.leaf && task.files.length)
+	const usesVerify = tasks.some((task) => task.leaf && task.verify.length)
 	for (const task of tasks) {
 		if (!task.leaf) continue
+		const open = (key: string) => task.details.some((detail) => new RegExp(`^_${key}[ \\t]*:`, "i").test(detail) && !detail.endsWith("_"))
 		const missing = [
 			task.requirements.length ? undefined : "_Requirements:_",
-			task.files.length ? undefined : "_Files:_",
-			task.verify.length ? undefined : "_Verify:_",
+			task.files.length || !(usesFiles || open("files")) ? undefined : "_Files:_",
+			task.verify.length || !(usesVerify || open("verify")) ? undefined : "_Verify:_",
 		].filter((part): part is string => !!part)
 		if (missing.length) {
 			// A meta line without its closing underscore reads as a detail line: the
@@ -371,7 +376,7 @@ function lintTasks(
 				code: "SPEC106",
 				severity: "warning",
 				line: task.line,
-				message: `Task ${task.id} has no ${missing.join(" or ")}, so Run all skips it${why}. Start task still works.`,
+				message: `Task ${task.id} has no ${missing.join(" or ")}${why || (task.requirements.length ? ", which other tasks of the list have" : "")}.${task.requirements.length ? "" : " No criterion counts as covered by it."}`,
 			})
 		}
 		const verifyLines = task.metaLines.filter((meta) => meta.key.toLowerCase() === "verify")

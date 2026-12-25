@@ -331,8 +331,8 @@ describe('the Data migration template', () => {
       const got = runSpecChecks(files);
       const ids = (standard ? ['AC-MC-001.1', 'AC-MC-001.2', 'AC-MC-001.3'] : ['1.1', '1.2', '1.3']);
       expect(got.findings.filter((f) => f.severity === 'error').map((f) => [f.code, f.criterionId])).toEqual([['ANALYZE_AMBIGUITY', ids[0]]]);
-      // the tasks name no files, as the tasks a bug spec starts with
-      expect([...new Set(got.findings.filter((f) => f.severity === 'warning').map((f) => f.code))]).toEqual(['SPEC106']);
+      // the first task and the last three name no criterion yet
+      expect(got.findings.filter((f) => f.severity === 'warning').map((f) => f.message.split('.')[0])).toEqual([1, 3, 4, 5].map((n) => `Task ${n} has no _Requirements:_`));
       expect(got.traceability!.criteria.map((c) => c.id)).toEqual(ids);
       expect(got.traceability!.criteria.every((c) => c.tasks.length > 0)).toBe(true);
     }
