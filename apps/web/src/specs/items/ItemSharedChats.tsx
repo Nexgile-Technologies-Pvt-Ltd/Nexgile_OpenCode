@@ -14,6 +14,7 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlatformClient, SharedAgentChat, SharedAgentChatMessage, SharedAgentChatSummary } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -242,7 +243,7 @@ export function ItemSharedChats(props: ItemSharedChatsProps) {
             setSaid(t('specs.workItems.sharedChats.unshared'))
             setAsking(null)
             // its row (and the button that opened the dialog) is gone: the keyboard goes to the section's heading
-            setTimeout(() => heading.current?.focus(), 0)
+            focusSoon(() => heading.current)
           }}
         />
       )}

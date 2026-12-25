@@ -10,6 +10,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PastVersion, PastVersionFacts, PastVersionList } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { AgentSetupCard } from '../agent/AgentSetupCard'
@@ -177,8 +178,9 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
   const params = { orgId, documentId }
   /** The button that was pressed is gone with its entry: taken over, discarded, or decided by somebody else meanwhile. */
   const focusNext = (next: PastVersion | undefined, pressed: PastVersion | undefined) =>
-    requestAnimationFrame(() => {
-      if (!pressed || !area.current?.querySelector(`[data-past-proposal="${pressed.id}"]`)) focus(next ? `[data-past-proposal="${next.id}"] button` : '[data-past-way]')
+    focusSoon(() => {
+      if (pressed && area.current?.querySelector(`[data-past-proposal="${pressed.id}"]`)) return null
+      return area.current?.querySelector<HTMLElement>(next ? `[data-past-proposal="${next.id}"] button` : '[data-past-way]')
     })
   async function take(entries: readonly PastVersion[], at: string) {
     const [one] = entries

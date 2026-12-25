@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODE_RULE_LIMITS, type CodeCoverageError, type CodeRuleChoice, type CodeRuleFolder, type CodeRules, type SpecProjectRepository } from '@nexgile/platform-client'
+import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { codeOf, reasonOf } from '../../shell/errors'
@@ -245,9 +246,7 @@ function RepositoryFolders({ orgId, projectId, repository, client, openFirst }: 
     } catch (error) {
       if (mine === round.current) setRefused({ folder: path, typed, problem: folderProblem(error) })
       // the buttons were off while the choice was saved, which takes the focus from the pressed one
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body && pressed instanceof HTMLElement && pressed.isConnected) pressed.focus()
-      })
+      focusSoon(() => (isFocusLost() && pressed instanceof HTMLElement && pressed.isConnected ? pressed : null))
       return false
     } finally {
       saving.current = false

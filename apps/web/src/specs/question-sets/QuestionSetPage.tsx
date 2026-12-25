@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { QuestionSet, QuestionSetList, SpecProjectDetail } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { platform } from '../../shell/platform'
@@ -120,7 +121,7 @@ function Screen({ org, project, setId, client }: { org: CurrentOrg; project: Spe
             }}
             onSaid={setSaid}
             onSent={() => {
-              void load(false).then(() => document.querySelector<HTMLElement>('[data-set-heading]')?.focus())
+              void load(false).then(() => focusSoon(() => document.querySelector<HTMLElement>('[data-sent-set] [data-set-heading]')))
             }}
             onAgain={() => void load(false)}
             onDeleted={() => navigateShell(questionSetsPath(org.slug, project.key), { replace: true })}

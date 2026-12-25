@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WORK_ITEM_TICKET_FIELDS, type TrackerChanges, type TrackerChangeToSend, type TrackerSendingBody, type TrackerSync, type WorkItemPriority } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -197,13 +198,13 @@ export function StartSendingDialog({ view, locale, onStart, onClose }: { view: T
   const problems: FormProblems = { ...Object.fromEntries(Object.entries(mine).filter(([field]) => left.has(field as ConnectionField))), ...refused }
   const sends = WORK_ITEM_TICKET_FIELDS.filter((field) => view.owners[field] === 'nexgile')
 
-  const focus = (found: FormProblems) => document.getElementById(`${id}-${CREDENTIAL_ORDER.find((field) => found[field])}`)?.focus()
+  const fieldOf = (found: FormProblems) => document.getElementById(`${id}-${CREDENTIAL_ORDER.find((field) => found[field])}`)
   async function start() {
     if (running.current) return
     setProblem(null)
     if (asks && hasProblems(mine)) {
       setLeft(new Set(CREDENTIAL_ORDER))
-      focus(mine)
+      fieldOf(mine)?.focus()
       return
     }
     running.current = true
@@ -217,7 +218,7 @@ export function StartSendingDialog({ view, locale, onStart, onClose }: { view: T
         // a stored one that does not do any more is replaced here
         setAsks(true)
         setRefused(fieldProblems)
-        setTimeout(() => focus(fieldProblems))
+        focusSoon(() => fieldOf(fieldProblems))
       } else setProblem(syncProblem(error))
     } finally {
       running.current = false

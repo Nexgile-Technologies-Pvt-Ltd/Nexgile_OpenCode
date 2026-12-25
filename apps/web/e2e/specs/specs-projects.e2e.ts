@@ -238,6 +238,7 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   await add.getByRole('button', { name: en('specs.members.add'), exact: true }).click()
   await expect(memberRow(page, editor.userId)).toBeVisible()
   await expect(memberRow(page, editor.userId).locator('select[data-member-role]')).toHaveValue('editor')
+  await expect(person, 'the next one can be typed at once').toBeFocused()
   await expectNoSeriousViolations(page)
 
   // Their page reads the list again when the window gets the focus

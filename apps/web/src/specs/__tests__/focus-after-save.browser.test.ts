@@ -10,14 +10,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
+import { drawLate } from '../../../e2e/support/late-drawing'
 
 const FIXTURE = join(import.meta.dir, 'fixtures/focus-after-save-entry.tsx')
 const BUILD_FIXTURE = join(import.meta.dir, '../../shell/__tests__/fixtures/build-fixture.ts')
 const PAGE_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Focus</title></head><body><div id="root"></div><script type="module" src="/focus-after-save-entry.js"></script></body></html>'
-/** The tasks in which React draws come late, as on a busy machine; frames and answers do not. */
-const BUSY = `const post = MessagePort.prototype.postMessage
-MessagePort.prototype.postMessage = function (...args) { setTimeout(() => post.apply(this, args), 120) }`
-
 async function launch(): Promise<Browser | string> {
   if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"
   try {
@@ -60,7 +57,7 @@ describe.skipIf(typeof browser === 'string')('the focus after a form was saved',
   const onPage = async (work: (page: Page) => Promise<void>): Promise<void> => {
     const page = await (browser as Browser).newPage()
     try {
-      await page.addInitScript(BUSY)
+      await page.addInitScript(drawLate, 120)
       await page.goto(`http://127.0.0.1:${server!.port}/`)
       await work(page)
     } finally {

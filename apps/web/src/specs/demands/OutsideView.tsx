@@ -7,6 +7,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CONTRACT_SCOPE_MARKS, CONTRACT_SCOPE_TYPES, DEMAND_LIMITS, type ChangeRequestSummary, type ContractScope, type ContractScopeItem, type ContractScopeMark, type ContractScopeType, type MarkContractScopeBody, type SpecProjectDetail } from '@nexgile/platform-client'
+import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { FileCheck2 } from 'lucide-react'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -212,9 +213,7 @@ export function OutsideView({ org, project, client, view, type }: OutsideProps) 
       const words = [t(undo === null ? 'specs.demands.outside.undone' : bodies[0]!.mark === null ? 'specs.demands.outside.cleared' : 'specs.demands.outside.marked', { count: marked }), skipped > 0 ? t('specs.demands.outside.skipped', { count: skipped }) : null]
       setSaid({ words: words.filter(Boolean).join(' '), undo: marked > 0 ? undo : null })
       await rowsList.refresh()
-      requestAnimationFrame(() => {
-        if (document.activeElement === null || document.activeElement === document.body) status.current?.focus()
-      })
+      focusSoon(() => (isFocusLost() ? status.current : null))
     })
   const mark = (next: Marking) => send(batches(refsOf(chosen)).map((items) => ({ items, ...next })), undoOf(chosen))
   const listProblem = rows.error === null || rows.error === undefined ? null : demandsProblem(rows.error)

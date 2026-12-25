@@ -42,6 +42,7 @@
     "./context": "./src/context/index.ts",
     "./motion": "./src/motion/index.ts",
     "./utils": "./src/lib/utils.ts",
+    "./focus-soon": "./src/lib/focus-soon.ts",
     "./sanitize-inline-svg": "./src/lib/sanitize-inline-svg.ts",
     "./pdf-options": "./src/lib/pdf-options.ts",
     "./artifacts/thumbnail-source": "./src/components/artifacts/gallery/thumbnail-source.ts",

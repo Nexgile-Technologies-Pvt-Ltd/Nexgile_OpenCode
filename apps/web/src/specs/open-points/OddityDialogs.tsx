@@ -12,6 +12,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, OPEN_POINT_LIMITS, type CreateOpenPointBody, type OpenPoint, type OpenPointCodeBody } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -97,7 +98,7 @@ export function AddOddityDialog({ client, at, projectId, members, specs, me, rig
     setTexts((now) => ({ ...now, ...next }))
   }
   /** The first field that is not right, in the order of the form. */
-  const focusFault = () => requestAnimationFrame(() => area.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+  const focusFault = () => focusSoon(() => area.current?.querySelector<HTMLElement>('[aria-invalid="true"]'))
 
   const submit = async (evenIfThere = false) => {
     setTried(true)

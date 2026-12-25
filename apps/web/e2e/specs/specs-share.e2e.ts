@@ -98,7 +98,8 @@ test('AC1, AC2: the Owner shares one document as Commenter; the member opens it 
   await dialog.locator('[data-share-button]').click()
   await expect(dialog.locator(`[data-share-row="${member.userId}"] select`)).toHaveValue('commenter')
   await expect(dialog.locator('[data-share-said]')).toHaveText(en('specs.shares.dialog.shared', { name: memberName, role: 'Commenter' }))
-  // the person now shared with is not offered again
+  // the next person can be typed at once; the person now shared with is not offered again
+  await expect(person).toBeFocused()
   await person.pressSequentially(memberName.slice(0, 4))
   await expect(dialog.locator(`[data-share-option="${member.userId}"]`)).toHaveCount(0)
   await person.fill('')

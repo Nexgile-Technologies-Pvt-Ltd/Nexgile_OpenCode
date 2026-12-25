@@ -406,6 +406,7 @@ test('somebody outside the organisation reads their questions and the introducti
     await owner.locator('[data-set-send-open]').click()
     await dialog(owner, 'send-question-sets').locator('[data-set-send-confirm]').click()
     await expect(owner.locator('[data-sent-set="open"]')).toBeVisible()
+    await expect(owner.locator('[data-sent-set] [data-set-heading]')).toBeFocused()
     await expect(owner.locator(`[data-asked="${email}"]`)).toHaveAttribute('data-asked-state', 'invited')
   })
   const setId = /[0-9a-f-]{36}$/.exec(owner.url())![0]

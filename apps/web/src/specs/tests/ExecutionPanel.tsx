@@ -26,6 +26,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ATTACHMENT_LIMITS, TEST_RUN_LIMITS, type TestBugAnswer, type TestExecution, type TestExecutionAnswer, type TestResult } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -502,7 +503,7 @@ export function ExecutionPanel({
   useEffect(() => {
     void load().then((first) => {
       // the panel takes the focus when it opens, so a keyboard or a screen reader is where the case is
-      if (first) requestAnimationFrame(() => heading.current?.focus({ preventScroll: false }))
+      if (first) focusSoon(() => heading.current)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

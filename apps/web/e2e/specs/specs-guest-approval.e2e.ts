@@ -105,6 +105,12 @@ test('a customer approves one document: invited from the Share dialog, four step
   await invite.locator('[data-invite-guest-send]').click()
   await expect(invite.locator('[data-guest-email]')).toBeFocused()
   await expect(invite.locator('[data-guest-email]')).toHaveAttribute('aria-invalid', 'true')
+  // the address of a member, which only the server knows: said at the field as well
+  team.owner.consoleGuard.allow(/status of 409/)
+  await invite.locator('[data-guest-email]').fill(team.owner.email)
+  await invite.locator('[data-invite-guest-send]').click()
+  await expect(invite.getByText(en('specs.guests.errors.alreadyMember')).first()).toBeVisible()
+  await expect(invite.locator('[data-guest-email]')).toBeFocused()
   await invite.locator('[data-guest-email]').fill(email)
   await invite.locator('[data-guest-message]').fill('Please look at the invoice rule.')
   await expectNoSeriousViolations(owner)

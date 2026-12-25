@@ -35,6 +35,18 @@ PowerShell (docs/cloud/local-stack.md).
 On failure each test keeps its trace, video and screenshot in `test-results/` and the HTML report
 in `playwright-report/`; the stack's logs are in `infra/.data/logs/`.
 
+### On a slow computer
+
+```bash
+NEXGILE_E2E_LATE_DRAWING=120 bun run test:e2e:web -- specs/specs-feature-rules.e2e.ts --project=chromium
+```
+
+Every page then draws 120 ms late what did not come from a press or a key, such as an answer of the server
+(`support/late-drawing.ts`). This is what a busy computer does, and it shows what a fast one hides: the page moves the
+focus to a button that is still locked or not there yet, the focus is lost, and whoever works with the keyboard starts at
+the top of the page again. Run a changed page once with it when its code moves the focus after an answer. A test that
+measures time fails with it, and that says nothing.
+
 ## Fixtures
 
 Import `test` and `expect` from `support/fixtures.ts`, never from `@playwright/test`:

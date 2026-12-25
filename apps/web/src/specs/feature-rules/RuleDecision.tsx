@@ -9,6 +9,7 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, openPointKey, type FeatureRuleDecision, type FeatureRuleView } from '@nexgile/platform-client'
+import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
@@ -145,9 +146,7 @@ export function useRuleDecisions(client: Pick<SpecsClient, 'call'>, ctx: Ctx, on
   /** The button that was pressed may be gone with what it did: then the rule has the focus. */
   const after = async (ruleId: string) => {
     await onChanged().catch(() => {})
-    requestAnimationFrame(() => {
-      if (document.activeElement === null || document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-rule="${CSS.escape(ruleId)}"]`)?.focus()
-    })
+    focusSoon(() => (isFocusLost() ? document.querySelector<HTMLElement>(`[data-rule="${CSS.escape(ruleId)}"]`) : null))
   }
   const suggest = async (rule: FeatureRuleView) => {
     if (running.current || !rule.decision) return

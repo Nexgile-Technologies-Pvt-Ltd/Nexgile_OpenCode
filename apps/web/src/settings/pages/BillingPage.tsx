@@ -16,6 +16,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowUpRight, CreditCard, Layers } from 'lucide-react'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { SettingsCard } from '../components/SettingsCard'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
@@ -140,7 +141,7 @@ export default function BillingPage() {
       setProblem(worded)
       if (worded.hidePlan && planId) setHidden(prev => new Set([...prev, planId]))
       setBusy(null)
-      if (worded.focusManage) requestAnimationFrame(() => manage.current?.focus())
+      if (worded.focusManage) focusSoon(() => manage.current)
     }
   }
 

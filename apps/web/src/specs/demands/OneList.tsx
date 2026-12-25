@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_LIMITS, type ChangeDemandsBody, type ChangeDemandsResult, type Control, type ControlPage, type Demand, type DemandDecision, type DemandList, type DemandSection } from '@nexgile/platform-client'
+import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -221,9 +222,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
     void reload()
     refresh()
     // the buttons that were pressed may be gone with what they were about
-    requestAnimationFrame(() => {
-      if (document.activeElement === null || document.activeElement === document.body) status.current?.focus()
-    })
+    focusSoon(() => (isFocusLost() ? status.current : null))
   }
 
   /** Sends the changes one after another; what was changed can be taken back, also when a later one failed. */

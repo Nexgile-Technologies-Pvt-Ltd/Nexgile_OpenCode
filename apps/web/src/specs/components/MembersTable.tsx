@@ -15,6 +15,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Member, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
@@ -326,7 +327,7 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
         if (added) {
           setChosen(null)
           setQuery('')
-          input.current?.focus()
+          focusSoon(() => input.current)
         }
       }}
     >

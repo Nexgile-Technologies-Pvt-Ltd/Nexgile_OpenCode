@@ -10,6 +10,7 @@ import { dateTimeFormat } from '../format'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SessionListItem } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { Check, LogOut, Monitor, MonitorSmartphone, UserRound } from 'lucide-react'
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
@@ -102,7 +103,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
       setConfirming(false)
       setNotice({ tone: 'info', text: t('web.account.sessions.revokedOthers', { count: revoked }) })
       setRound(n => n + 1)
-      othersRef.current?.focus()
+      focusSoon(() => othersRef.current)
     } catch (error) {
       if (isHandledBySession(error)) return
       const requestId = requestIdOf(error)
@@ -198,7 +199,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
             <p id="account-confirm-others" className="text-label-sm text-foreground">{t('web.account.sessions.confirmOthers')}</p>
             <div className="flex flex-wrap gap-2">
               <DangerButton ref={confirmRef} onClick={() => void revokeOthers()} disabled={busy !== null}>{t('web.account.sessions.confirmOthersAction')}</DangerButton>
-              <SecondaryButton onClick={() => { setConfirming(false); othersRef.current?.focus() }}>{t('web.account.sessions.cancel')}</SecondaryButton>
+              <SecondaryButton onClick={() => { setConfirming(false); focusSoon(() => othersRef.current) }}>{t('web.account.sessions.cancel')}</SecondaryButton>
             </div>
           </div>
         ) : (

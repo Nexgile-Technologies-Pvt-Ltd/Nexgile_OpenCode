@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SPECS_SHARE_ROLES, type Member, type SpecDocumentShare, type SpecsShareRole } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
@@ -227,7 +228,7 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
     if (await onShare(chosen, role)) {
       setChosen(null)
       setQuery('')
-      input.current?.focus()
+      focusSoon(() => input.current)
     }
   }
 

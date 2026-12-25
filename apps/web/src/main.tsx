@@ -8,6 +8,7 @@
 import './no-eval'
 import ReactDOM from 'react-dom/client'
 import { setupI18n } from '@nexgile/shared/i18n'
+import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { crashBeforeSend } from '@/host/crash-filter'
@@ -45,9 +46,11 @@ installCspReporter({ crash: webCrashReporter })
 const root = document.getElementById('root')!
 const cleanupViewport = installViewportRoot(root)
 const cleanupDialogs = installDialogDismissal()
+const cleanupFocus = installFocusAfterLock()
 const cleanupCutPaste = installCutPasteNotice((cut, max) => i18n.t('web.pasteCut', { count: cut, cut: formatNumber(cut), max: formatNumber(max) }))
 if (import.meta.hot) import.meta.hot.dispose(cleanupViewport)
 if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
+if (import.meta.hot) import.meta.hot.dispose(cleanupFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupCutPaste)
 
 if (showsUnsupportedPage(missing, continuedAnyway())) webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))

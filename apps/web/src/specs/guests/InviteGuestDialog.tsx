@@ -10,6 +10,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GUEST_LIMITS, type GuestGrantRole, type InviteGuestResult, type Spec } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { useErrorSummary } from '../../pages/error-summary'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -121,7 +122,7 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
       const found = guestsProblem(error)
       setProblem(found)
       if (found.at) errors.show()
-      if (found.at === 'email') emailRef.current?.focus()
+      if (found.at === 'email') focusSoon(() => emailRef.current)
     } finally {
       running.current = false
       setBusy(false)

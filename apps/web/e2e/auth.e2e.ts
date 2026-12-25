@@ -239,12 +239,17 @@ test('/account lists the sessions of two browsers; signing out one and then all 
   await third.goto('/account')
   await expect(third).toHaveURL(`${stack.web}/sign-in?returnTo=%2Faccount`)
 
-  // All others, after the confirmation
-  await page.getByRole('button', { name: en('web.account.sessions.revokeOthers') }).click()
+  // All others, after the confirmation; without it the button that asked has the focus again
+  const others = page.getByRole('button', { name: en('web.account.sessions.revokeOthers') })
+  await others.click()
   await expect(page.getByRole('group').getByText(en('web.account.sessions.confirmOthers'))).toBeVisible()
   await expect(page.getByRole('button', { name: en('web.account.sessions.confirmOthersAction') })).toBeFocused()
+  await page.getByRole('group').getByRole('button', { name: en('web.account.sessions.cancel') }).click()
+  await expect(others).toBeFocused()
+  await others.click()
   await page.getByRole('button', { name: en('web.account.sessions.confirmOthersAction') }).click()
   await expect(page.getByRole('status').filter({ hasText: en('web.account.sessions.revokedOthers_one', { count: 1 }) })).toBeVisible()
+  await expect(others).toBeFocused()
   await expect(rows).toHaveCount(1)
   await second.goto('/account')
   await expect(second).toHaveURL(`${stack.web}/sign-in?returnTo=%2Faccount`)
