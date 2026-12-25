@@ -90,7 +90,7 @@ function suggest(columns: DemandWorkbookSheet['columns']): DemandWorkbookSheet['
   const free = columns.filter((c) => c.filled === 0 && c.formulas === 0 && !c.isHidden && c.heading !== '')
   const suggested: DemandWorkbookSheet['suggested'] = { state: null, answer: null, requirement: null, reason: null }
   const taken = new Set<number>()
-  const withChoices = free.find((c) => c.choices.some((choice) => stateOf(choice) !== null))
+  const withChoices = free.find((c) => c.choices.some((choice) => stateOf(choice, c.choices) !== null))
   if (withChoices) taken.add((suggested.state = withChoices.column))
   for (const [field, heading] of HEADINGS) {
     const found = suggested[field] === null ? free.find((c) => !taken.has(c.column) && heading.test(c.heading)) : undefined
@@ -99,10 +99,21 @@ function suggest(columns: DemandWorkbookSheet['columns']): DemandWorkbookSheet['
   return suggested
 }
 
+const PARTLY = /part|parci|teil|limited|eingeschr/i
+/** "Full, Partial, None" and "C, PC, NC": words that stand for a state only beside the others of their scale. */
+const SCALES: ReadonlyArray<{ of: RegExp; met: RegExp; partly_met: RegExp; refused: RegExp }> = [
+  { of: PARTLY, met: /^(full(y)?|complete(ly)?|total(ly|ment|mente)?|voll(st[aä]ndig)?|ganz|enti[eè]rement|complet[oa]?)$/, partly_met: PARTLY, refused: /^(none|not( at all)?|nicht|gar nicht|kein(e|er|es)?|aucun(e)?|ninguno?|nada|nenhum)$/ },
+  { of: /^\s*n\/?c\s*$/i, met: /^f?\/?c$/, partly_met: /^p\/?c$/, refused: /^n\/?c$/ },
+]
+
 /** Which state a word of the customer's list stands for; null when it could be anything. */
-function stateOf(word: string): 'met' | 'partly_met' | 'refused' | null {
+function stateOf(word: string, list: readonly string[]): 'met' | 'partly_met' | 'refused' | null {
   const w = word.trim().toLowerCase()
-  if (/part|teil|limited|eingeschr/.test(w)) return 'partly_met'
+  for (const scale of SCALES) {
+    if (!list.some((other) => scale.of.test(other))) continue
+    for (const state of ['met', 'partly_met', 'refused'] as const) if (scale[state].test(w)) return state
+  }
+  if (PARTLY.test(w)) return 'partly_met'
   if (/^(no|n|nein|non|n[aã]o)$|^(not|non|nicht|no|n[aã]o)\b.*(compl|met|conform|konform|erf|fulfil|cumpl|atend|possible|m[oö]glich)|^non-?compl|^refus|^reject|^abgelehnt/.test(w)) return 'refused'
   if (/^(yes|y|ja|j|oui|s[ií]|sim|ok)$|compl(y|ies|iant)|^(fully|is )?\s*met$|^fulfil|konform|^conforme|^erf[uü]llt|^cumple|^atende/.test(w)) return 'met'
   return null
@@ -142,8 +153,9 @@ export function describeWorkbook(bytes: Uint8Array, demands: readonly PlacedDema
       }
     })
     const suggested = suggest(columns)
-    for (const choice of columns.find((c) => c.column === suggested.state)?.choices ?? []) {
-      const state = stateOf(choice)
+    const choices = columns.find((c) => c.column === suggested.state)?.choices ?? []
+    for (const choice of choices) {
+      const state = stateOf(choice, choices)
       if (state && words[state] === defaultWords[state]) words[state] = choice
     }
     return [{ name: sheet.name, isHidden: sheet.hidden, demands: [...own.values()].reduce((n, d) => n + d.length, 0), columns, suggested }]

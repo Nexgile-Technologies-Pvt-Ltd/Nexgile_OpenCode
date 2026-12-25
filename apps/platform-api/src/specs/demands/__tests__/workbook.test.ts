@@ -144,6 +144,20 @@ describe('which columns an answer can go in', () => {
     expect(seen.withoutRow).toBe(2)
   })
 
+  test.each([
+    ['Full,Partial,None', { met: 'Full', partly_met: 'Partial', refused: 'None' }],
+    ['C,PC,NC,N/A', { met: 'C', partly_met: 'PC', refused: 'NC' }],
+    ['Voll,Teilweise,Nicht', { met: 'Voll', partly_met: 'Teilweise', refused: 'Nicht' }],
+    // letters that stand for anything are not taken for a state
+    ['A,B,C', null],
+  ])('a short scale to choose from, "%s", gives the states its words', (list, words) => {
+    const rule = `<dataValidation type="list" sqref="C2:C9"><formula1>"${list}"</formula1></dataValidation>`
+    const file = excelFile({ sheets: [{ name: 'Demands', rows: [['No.', 'Requirement', 'Lot'], ['1', 'Show orders', null], ['2', 'Print orders', null]], entryRules: [rule] }] })
+    const seen = describeWorkbook(file, [filled(2), filled(3)], WORDS)
+    expect(seen.sheets[0]!.suggested.state).toBe(words ? 3 : null)
+    expect(seen.words).toEqual({ ...WORDS, ...words })
+  })
+
   test('the tender of the tests: its columns Answer and Comment are free', () => {
     const seen = describeWorkbook(tenderExcel(), [filled(FIRST_ROW + 1)], WORDS)
     expect(seen.sheets[0]!.suggested).toEqual({ state: null, answer: 5, requirement: null, reason: null })
