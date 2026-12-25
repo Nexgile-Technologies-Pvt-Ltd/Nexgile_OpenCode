@@ -44,6 +44,13 @@ describe('an answer', () => {
     const { client } = clientWith(() => new Response(null, { status: 204 }))
     expect(await client('sign_in.end')).toBeNull()
   })
+  test('a file goes out as it is, with the type of its route, and a refusal of it says its reason', async () => {
+    const { client, sent } = clientWith(() => Response.json({ error: { code: 'bad_request', message: 'No.', reason: 'unknown_key', requestId: 'r-1' } }, { status: 400 }))
+    const body = new Blob(['some bytes'], { type: 'text/plain' })
+    expect(await errorOf(client('releases.install', { params: { area: 'finance' }, body }))).toMatchObject({ code: 'bad_request', reason: 'unknown_key', fields: [] })
+    expect(sent[0]!.init).toMatchObject({ method: 'POST', headers: { 'content-type': 'application/gzip' } })
+    expect(sent[0]!.init.body).toBe(body)
+  })
   test('a refusal has its code, its fields and its number; only 401 says that nobody is signed in', async () => {
     for (const [status, code] of [[404, 'not_found'], [401, 'not_signed_in'], [409, 'conflict'], [500, 'internal']] as const) {
       const { client, heard } = clientWith(() => refused(status, code))

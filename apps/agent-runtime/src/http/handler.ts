@@ -3,7 +3,7 @@ import type { z } from 'zod'
 import type { ConsoleFiles } from '../console.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
-import { MAX_BODY, readJson } from './body.ts'
+import { MAX_BODY, readFile, readJson } from './body.ts'
 import { authorize, type Caller } from './caller.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
 import type { Route, RouteTable } from './routes.ts'
@@ -40,8 +40,8 @@ function check(schema: z.ZodType | undefined, value: unknown, what: string): unk
 }
 
 export function errorResponse(error: HttpError, requestId: string): Response {
-  const { fields, headers } = error.more
-  return Response.json({ error: { code: error.code, message: error.message, ...(fields ? { fields } : {}), requestId } }, { status: HTTP_ERRORS[error.code], headers })
+  const { fields, headers, reason } = error.more
+  return Response.json({ error: { code: error.code, message: error.message, ...(reason === undefined ? {} : { reason }), ...(fields ? { fields } : {}), requestId } }, { status: HTTP_ERRORS[error.code], headers })
 }
 
 /** The path below the address of this Runtime. A proxy in front may have cut its own part of the path off, or not. */
@@ -81,6 +81,7 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
     params: route.params ? check(route.params, decoded, 'path') : decoded,
     query: check(route.query, Object.fromEntries(url.searchParams), 'query'),
     body: route.body ? check(route.body, await readJson(request, route.maxBody ?? MAX_BODY), 'body') : undefined,
+    file: route.file ? await readFile(request, route.file) : new Uint8Array(),
   }
   const result = await route.handle(ctx as Parameters<Route['handle']>[0])
   if (route.answer === null) return new Response(null, { status: 204 })

@@ -1,11 +1,23 @@
 /** Installed releases and what people do with them (RTM-6). docs/agents/releases.md is the page. */
-import type { FileProblem } from '@nexgile/agent-spec/files'
 import type { ReleaseRefusal, TrustedKey } from '@nexgile/agent-spec/release'
 import type { Clock } from '../contracts/index.ts'
 import type { AreaActor, ReleaseRow, Store } from '../store/index.ts'
 
+/** The bytes of the largest release: a package of 20 MB and a test report of 10 MB, not smaller by the packing, with their names. */
+export const LARGEST_RELEASE = 34 * 1024 * 1024
+
 /** Why a file is not installed: a reason of `verifyRelease`, or `version_taken`. The words are stored, so they never change. */
 export type InstallRefusal = ReleaseRefusal | 'version_taken'
+
+/** What is wrong in a file of a release that somebody signed all the same. `fix` says how it is repaired, when the check of packages found it. */
+export interface ReleaseProblem {
+  file: string
+  line?: number
+  column?: number
+  code: string
+  message: string
+  fix?: string
+}
 
 /** What a release asks for and the area does not have. */
 export interface Missing {
@@ -20,7 +32,7 @@ export interface Missing {
 export type InstallResult =
   /** `isNew: false`: exactly this release was there already. */
   | { kind: 'installed'; isNew: boolean; release: ReleaseRow; missing: Missing }
-  | { kind: 'refused'; reason: InstallRefusal; message: string; file?: string; problems?: FileProblem[] }
+  | { kind: 'refused'; reason: InstallRefusal; message: string; file?: string; problems?: ReleaseProblem[] }
 
 export type ChangeRefusal =
   | 'not_found'

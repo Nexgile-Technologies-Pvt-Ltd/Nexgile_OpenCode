@@ -13,6 +13,7 @@ import { networkSettings, type NetworkSettings } from '@nexgile/agent-runtime/ht
 import { modelSettings, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { assertAreaId } from '@nexgile/agent-runtime/store'
+import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
 import { connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
@@ -36,6 +37,10 @@ export interface AreaSettings {
   content: ContentPolicy
   /** The business systems that its agents and workflows may call, by the names that packages use. */
   connections: ConnectionSettings[]
+  /** A folder whose releases are installed by themselves. Null: they come through the API alone. */
+  releasesFolder: string | null
+  /** An area for trying things out: it also takes a release without a test report. */
+  forTests: boolean
   /** By role: one of the five of the Runtime, or a role that a package names. */
   roles: Record<string, RoleHolders>
 }
@@ -91,6 +96,8 @@ export interface Settings {
   mail: MailSettings | null
   /** Nexgile Studio, where releases come from. Null: packages are installed as files. */
   studio: { address: string } | null
+  /** The keys whose signature makes a release one that may run here, also those that are revoked. */
+  releases: { keys: TrustedKey[] }
   telemetry: TelemetrySettings
   /** How every call to the outside goes: the company's proxy, and its own certificate authorities. */
   network: NetworkSettings
@@ -249,12 +256,37 @@ function schemas({ folder, env }: SettingsSource) {
     .nullish()
     .transform(parseContentPolicy)
 
+  const publicKey = z
+    .union([z.string(), z.strictObject({ file: z.string().min(1) })], { error: (issue) => (issue.input === undefined ? 'is missing' : 'is the text of a public key, or { file: /path }') })
+    .transform((value, ctx): string => {
+      const refuse = (message: string) => {
+        ctx.addIssue({ code: 'custom', message, input: undefined })
+        return z.NEVER
+      }
+      let key = typeof value === 'string' ? value : ''
+      if (typeof value !== 'string') {
+        try {
+          key = readFileSync(at(value.file), 'utf8')
+        } catch (err) {
+          return refuse(`the file ${JSON.stringify(value.file)} cannot be read (${(err as NodeJS.ErrnoException).code ?? 'unknown error'})`)
+        }
+      }
+      if (/PRIVATE KEY/.test(key)) return refuse('is a private key. Who has it can sign, so it stays with whoever signs. Write the public one, which begins with "-----BEGIN PUBLIC KEY-----"')
+      return isPublicKey(key) ? key : refuse('is no public Ed25519 key, which begins with "-----BEGIN PUBLIC KEY-----"')
+    })
+  const moment = z.iso.datetime({ offset: true, error: 'is not a day and a time with its zone, such as "2027-01-31T00:00:00Z"' }).optional()
+  const trustedKey = z
+    .strictObject({ name: text(200), publicKey, state: z.enum(['active', 'revoked'], { error: 'is "active" or "revoked"' }).default('active'), validFrom: moment, validUntil: moment })
+    .transform(({ name, publicKey: key, state, validFrom, validUntil }): TrustedKey => ({ name, public_key: key, state, ...(validFrom === undefined ? {} : { valid_from: validFrom }), ...(validUntil === undefined ? {} : { valid_until: validUntil }) }))
+
   const area = z.strictObject({
     name: text(200),
     timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
     recordDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
     content,
     connections: connectionsSchema,
+    releasesFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
+    forTests: z.boolean().default(false),
     roles: z.record(z.string(), holders),
   })
 
@@ -301,6 +333,10 @@ function schemas({ folder, env }: SettingsSource) {
       .nullish()
       .transform((v): MailSettings | null => (!v ? null : v.smtp ? { kind: 'smtp', ...v.smtp } : { kind: 'folder', folder: v.folder! })),
     studio: z.strictObject({ address: Web.transform((v) => v.replace(/\/+$/, '')) }).nullish().transform((v) => v ?? null),
+    releases: z
+      .strictObject({ keys: z.array(trustedKey).max(100).default([]).refine((keys) => new Set(keys.map(({ name }) => name)).size === keys.length, 'has two keys with the same name') })
+      .nullish()
+      .transform((v) => v ?? { keys: [] }),
     telemetry: z.strictObject({ record: recordStream.nullish(), openTelemetry: openTelemetry.nullish() }).nullish().transform((v): TelemetrySettings => ({ record: v?.record ?? null, openTelemetry: v?.openTelemetry ?? null })),
     network: networkSettings.nullish().transform((v) => v ?? networkSettings.parse({})),
     models: modelSettings.nullish().transform((v): ModelSettings => v ?? modelSettings.parse({ connections: {}, areas: {} })),

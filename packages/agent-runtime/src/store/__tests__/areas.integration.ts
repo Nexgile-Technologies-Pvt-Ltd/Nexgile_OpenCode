@@ -195,6 +195,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listStopsOfEndedRuns: { call: (tx) => store.listStopsOfEndedRuns(tx), answer: [] },
   // troubles.ts: the same trouble is another one in another area
   addTrouble: { call: (tx) => store.addTrouble(tx, TROUBLE).then((x) => x.times), answer: 1 },
+  hasTrouble: { call: (tx) => store.hasTrouble(tx, { ...TROUBLE, code: 'model.not_allowed' }), answer: false },
   listTroubles: { call: (tx) => store.listTroubles(tx, { withNoted: true }), answer: [] },
   noteTrouble: { call: (tx, ids) => store.noteTrouble(tx, ids.troubleId, { by: 'p', at, times: 1 }), answer: false },
   deleteOldTroubles: { call: (tx) => store.deleteOldTroubles(tx, new Date('2030-01-01')), answer: 0 },

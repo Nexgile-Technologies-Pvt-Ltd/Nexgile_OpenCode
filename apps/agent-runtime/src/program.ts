@@ -24,6 +24,7 @@ import { alsoTo, errorWords, jsonLog, type Log } from './log.ts'
 import { createModels, openOutside, type Environment } from './models-part.ts'
 import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { recordPart } from './record-part.ts'
+import { createReleases, releasesPart } from './releases-part.ts'
 import { ROUTES } from './routes/index.ts'
 import type { Runtime } from './runtime.ts'
 import { SessionChecks } from './sign-in/checks.ts'
@@ -54,7 +55,7 @@ export interface ProgramOptions {
   consoleFolder?: string
 }
 
-export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'stops' | 'network' | 'models' | 'workflows' | 'log' | 'clock'> & {
+export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'stops' | 'releases' | 'network' | 'models' | 'workflows' | 'log' | 'clock'> & {
   inbox: Part
   recordKeeper: Part
   actions: Part
@@ -63,8 +64,11 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
   programId: string
 }
 
-/** What works by itself, in the order in which it starts. The systems that hear of events come before anything that makes one. */
-const partsOf = (base: PartsBase): Part[] => [telemetryPart(base), base.actions, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.recordKeeper, cleaning(base)]
+/**
+ * What works by itself, in the order in which it starts. The systems that hear of events come before anything that makes one. The releases
+ * come before the engine, which lets open runs go on: by then it is known whose key is trusted no more.
+ */
+const partsOf = (base: PartsBase): Part[] => [telemetryPart(base), releasesPart(base), base.actions, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.recordKeeper, cleaning(base)]
 
 export interface Program {
   readonly runtime: Runtime
@@ -132,6 +136,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   })
   const store = await openDatabase(settings, objects, waitForDatabaseMs, log, clock, options.signal)
   logSender?.start(network.fetch)
+  const closing = new AbortController()
   try {
     await putAreas(settings, store, log, clock.now())
     await putConnections(settings, store, log, clock.now())
@@ -142,9 +147,10 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys }), policyOf: (area) => policies.get(area) ?? DEFAULT_CONTENT_POLICY })
     const stops = new StoredStops({ store, record, clock })
     const models = await createModels({ settings, env, network, store, stops, clock, log })
+    const releases = createReleases({ settings, store, clock }, closing.signal)
     const connectors = await createConnectors({ settings, store, network, env, log })
-    const { part: actions, gateway, ledger } = createGateway({ store, record, approvals, content, stops, connectors, log, clock })
-    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, clock })
+    const { part: actions, gateway, ledger } = createGateway({ store, releases, record, approvals, content, stops, connectors, log, clock })
+    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, clock })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const { origin, path } = settings.address
     const service = new SignInService(settings.signIn, { clock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })
@@ -152,8 +158,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const copies = settings.record.copies && objectsOf(settings.record.copies)
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, network, models, workflows, inbox, recordKeeper, actions, stopKeeper, programId, log, clock }), checks]
-    const runtime: Runtime = { settings, store, record, recordCheck, engine, connectors, gateway, ledger, approvals, questions, content, stops, switches, network, models, workflows, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, inbox, recordKeeper, actions, stopKeeper, programId, log, clock }), checks]
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, connectors, gateway, ledger, approvals, questions, content, stops, switches, releases, network, models, workflows, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })
@@ -189,6 +195,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       const deadline = new Date(clock.now().getTime() + stopMs)
       runtime.stopping = true
       log.info('stopping', { deadline: deadline.toISOString() })
+      closing.abort()
       // the port goes on to answer in the meantime: /health/ready says no, and people see the end of what they do
       const late = await stopParts(runtime.parts, deadline, log, clock)
       void server.stop(false)

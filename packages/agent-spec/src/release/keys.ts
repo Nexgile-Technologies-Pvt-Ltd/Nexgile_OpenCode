@@ -22,10 +22,18 @@ function unpem(kind: string, text: string): Uint8Array | null {
   return fromBase64(inner.replace(/\s/g, ''))
 }
 
+function publicFile(text: string): Uint8Array | null {
+  const file = unpem('PUBLIC KEY', text)
+  return file && file.length === PUBLIC_START.length + KEY_BYTES && sameBytes(file.subarray(0, PUBLIC_START.length), PUBLIC_START) ? file : null
+}
+
+/** Whether `readPublicKey` can read this text, for a check that cannot wait. */
+export const isPublicKey = (text: string): boolean => publicFile(text) !== null
+
 /** A public key, or null when the text is none. */
 export async function readPublicKey(text: string): Promise<PublicKey | null> {
-  const file = unpem('PUBLIC KEY', text)
-  if (!file || file.length !== PUBLIC_START.length + KEY_BYTES || !sameBytes(file.subarray(0, PUBLIC_START.length), PUBLIC_START)) return null
+  const file = publicFile(text)
+  if (!file) return null
   return { id: await sha256(file), bytes: file.slice(PUBLIC_START.length) }
 }
 

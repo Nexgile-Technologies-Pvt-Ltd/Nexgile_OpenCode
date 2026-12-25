@@ -9,6 +9,8 @@ const ErrorBody = z.object({
   error: z.object({
     code: z.enum(Object.keys(HTTP_ERRORS) as [HttpErrorCode, ...HttpErrorCode[]]),
     message: z.string(),
+    /** Says more than the code, for some routes: `unknown_key`. */
+    reason: z.string().optional(),
     fields: z.array(z.object({ field: z.string(), message: z.string() })).optional(),
     requestId: z.string(),
   }),
@@ -33,19 +35,19 @@ const whoWords = (who: Who): string => {
 }
 
 function errorsOf(route: Route): HttpErrorCode[] {
-  const { who, params, query, body } = route
+  const { who, params, query, body, file } = route
   const codes: HttpErrorCode[] = []
   if (params || query || body) codes.push('bad_request')
   if (who.kind !== 'anyone') codes.push('not_signed_in')
   if (who.kind === 'roles' || who.kind === 'any_role') codes.push('forbidden', 'not_found')
-  if (body) codes.push('too_large', 'wrong_type')
-  return [...codes, 'internal', 'unavailable']
+  if (body || file) codes.push('too_large', 'wrong_type')
+  return [...codes, ...(route.errors ?? []), 'internal', 'unavailable']
 }
 
 export function openApi(routes: readonly Route[]): JsonSchema {
   const paths: Record<string, Record<string, JsonSchema>> = {}
   for (const route of routes) {
-    const { id, method, path, who, summary, answer, body } = route
+    const { id, method, path, who, summary, answer, body, file } = route
     const names = path.split('/').filter((part) => part.startsWith(':')).map((part) => part.slice(1))
     const responses: Record<string, JsonSchema> = {}
     if (answer === null) responses['204'] = { description: 'Done' }
@@ -62,6 +64,7 @@ export function openApi(routes: readonly Route[]): JsonSchema {
       description: whoWords(who),
       ...(both.length > 0 ? { parameters: both } : {}),
       ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(body, 'input') } } } } : {}),
+      ...(file ? { requestBody: { required: true, description: `At most ${file.max} bytes.`, content: { [file.type]: {} } } } : {}),
       responses,
       security: who.kind === 'anyone' ? [] : who.people ? [{ session: [] }] : [{ session: [] }, { accessKey: [] }],
       ...(who.kind === 'roles' ? { 'x-roles': who.roles } : who.kind === 'any_role' ? { 'x-roles': ['*'] } : {}),

@@ -7,6 +7,7 @@ import type { PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { Workflows } from './interpreter-part.ts'
@@ -39,6 +40,8 @@ export interface Runtime {
   readonly stops: StoredStops
   /** Sets a stop and takes it away. */
   readonly switches: StopSwitches
+  /** What is installed: for people who install and activate, and for everything that needs the package of a run. */
+  readonly releases: StoredReleases
   /** The way to the outside, with the company's proxy and certificates: for every call that leaves the program. */
   readonly network: Network
   /** The models that the settings give each area. */

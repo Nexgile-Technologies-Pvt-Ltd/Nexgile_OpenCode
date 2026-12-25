@@ -36,6 +36,11 @@ export async function addTrouble(tx: AreaTx, trouble: NewTrouble): Promise<{ id:
   return row!
 }
 
+/** Whether this trouble is written down, also when somebody took note of it: for what is found again after each start of the program. */
+export async function hasTrouble(tx: AreaTx, { code, about }: Pick<NewTrouble, 'code' | 'about'>): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from troubles where area_id = ${tx.area} and id = ${idOf(code, about)}`).length > 0
+}
+
 /** Those that nobody took note of, or also the others; the newest first. */
 export async function listTroubles(tx: AreaTx, page: { withNoted?: boolean; limit?: number } = {}): Promise<TroubleRow[]> {
   const rows = await sqlOf(tx)<Omit<TroubleRow, 'about'> & { about: string }>`

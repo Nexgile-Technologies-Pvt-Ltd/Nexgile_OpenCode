@@ -1,0 +1,106 @@
+# Releases in a Runtime
+
+A package reaches an area as a [signed release](release.md). It is installed, somebody activates it, and from then on new runs of the package take it. A run keeps the release that it began with until its end: a refund that waited under the old limit ends under the old limit.
+
+## What happens to a release
+
+| Step | Who | What it does |
+| --- | --- | --- |
+| Install | `operator`, an access key with this role, or the watched folder | Checks the signature, every file and the package, and keeps the release. **It does not become active** |
+| Activate | `operator` or an access key, with a reason | New runs of the package take this release. Open runs stay with theirs. One release of a package is active in an area |
+| Step back | the same | Is to activate an older release. There is no other way, so the record is the same |
+| Retire | the same | No new run takes it. Its open runs go on to their end. Activate it to have it back |
+| Delete | the same | Only a release that is not active and of which the record has no run. Its record needs the names of its steps and rules |
+
+Each step is an event of the area, with who did it, when, and why: `release.installed`, `release.refused`, `release.activated`, `release.retired`, `release.deleted`.
+
+Two people can press the button at the same moment. One wins, and the other reads which release is active now. A page sends the id of the release that it showed as active (`instead`), so nobody replaces a release that they have not seen.
+
+## The settings
+
+```yaml
+releases:
+  keys:
+    - { name: Finance, publicKey: { file: /etc/nexgile-agents/finance.pub } }
+    - { name: Build server 2025, publicKey: { file: /etc/nexgile-agents/build-2025.pub }, state: revoked }
+
+areas:
+  finance:
+    releasesFolder: /srv/releases/finance
+  trying-out:
+    forTests: true
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `releases.keys` | Whose signature counts. Without a key, nothing can be installed. `publicKey` is the text of a public key or a `file`. It is no secret |
+| `state` | `active` or `revoked` |
+| `validFrom`, `validUntil` | Optional, with a zone: `"2027-01-31T00:00:00Z"`. Outside of this time nothing new is installed with the key. What is installed stays |
+| `areas.<id>.releasesFolder` | A folder whose releases are installed by themselves |
+| `areas.<id>.forTests` | `true`: the area takes a release without a test report too |
+
+The settings are read when the program starts.
+
+## Three ways to install
+
+**With a program**, such as a build server, with an access key that has the role `operator`:
+
+```sh
+curl --fail-with-body -H "Authorization: Bearer $KEY" -H 'content-type: application/gzip' \
+  --data-binary @refund-1.2.0.release.tar.gz https://tools.example.com/agents/api/v1/areas/finance/releases
+```
+
+It answers 201 for a new release, and 200 when exactly this release was there, so it can be sent again after a failure.
+
+**With the folder.** Copy the file into the folder of the area. The program looks every five seconds and takes a file whose name ends in `.tar.gz` once it has not changed between two looks. A file that is still being copied waits, also when the copy hangs: only a file that cannot be unpacked and did not change for two minutes is refused. The files stay where they are, and the program only needs to read them. A name that begins with a dot is left alone, so a copy can use one until it is whole. What is refused stands in the list of problems of the area (`release.refused`), once for each file.
+
+**With a person**, in the console.
+
+## When a release is refused
+
+`error.reason` has a word for programs, beside the sentence for people. The nine reasons of the signature are in [release.md](release.md#why-a-release-is-refused). These come on top:
+
+| `reason` | Status | What it means |
+| --- | --- | --- |
+| `package_invalid` | 400 | Signed, and it cannot run here all the same. The Runtime checks every package [again](checks.md), because the check on the machine of its builder could be missing or old. `fields` names the files with their lines |
+| `version_taken` | 409 | This version is installed with other files. A version never changes: give the new one a new number |
+| `missing_connections` | 409, when it is activated | The area has no connection of a name in `connections.yaml`. The message says which |
+| `missing_models` | 409, when it is activated | The settings of the area name no model for a role that an agent uses |
+| `another_is_active` | 409, when it is activated | Somebody else was faster. The message says which release is active |
+| `release_revoked` | 409 | Nobody trusts its key any more |
+| `release_unusable` | 409 | Its file in the object store is gone or damaged |
+| `in_use` | 409, when it is deleted | It is active, has open runs, or the record has runs of it |
+| `reason_unusable` | 400 | The reason is empty or has more than 1,000 characters |
+
+Of a release that is refused, nothing is kept except the refusal: its digest, its size and the reason, and its name and version when a trusted key has signed it.
+
+Connections and models are asked when a release is **activated**, so it can be installed first and its connections set up after. A role of a model that only stands in for another one (`reserve`) may be missing: the answer names it in `missingReserves`. This also holds for a step back to an old release whose reserve model is gone: it works, and nothing answers when its first model is away.
+
+## When a key is revoked
+
+Write `state: revoked` to the key, or take it out of the settings, and start the program again. Before any run goes on, it compares every installed release with the keys:
+
+- A release with no trusted key left takes no new runs from this moment, also when it is the active one. The list of problems says so (`release.revoked`) with the number of its open runs, and the record has the event.
+- With several signatures, one trusted key is enough.
+- **The same files, signed with another key,** are installed like a new release, and the old one goes on with its id, its place as the active one and its runs (`release.signed_again`). So a stolen key costs one more signature, and not a new version.
+- A key that is trusted again brings its releases back (`release.trusted_again`).
+- A key whose `validUntil` is over takes nothing back.
+
+Pages and records of old runs stay readable: the names of their steps come from the release that was installed, whose files are held to its digest.
+
+## Routes
+
+Below `/api/v1/areas/<area>`, described in [runtime-openapi.json](runtime-openapi.json):
+
+| Route | Who | Answers |
+| --- | --- | --- |
+| `GET /releases` | every role | The releases, the newest first, each with `isActive` and `openRuns`, and `space`: how many there are and how many bytes they take. `package` narrows it, `before` takes `next` of the page before |
+| `GET /releases/<release>` | every role | One release, with the connections and models that the area does not have for it now |
+| `POST /releases` | `operator` | `{ release, missingConnections, missingModels, missingReserves }` |
+| `POST /releases/<release>/activate` | `operator` | Takes `{ reason, instead? }`, answers `{ release, before, missingReserves }` |
+| `POST /releases/<release>/retire` | `operator` | Takes `{ reason }`, answers `{ release, openRuns }` |
+| `POST /releases/<release>/delete` | `operator` | Takes `{ reason }`, answers 204 |
+
+## For developers
+
+`StoredReleases` in `packages/agent-runtime/src/releases` does all of this. A run opens its package with `open(areaId, digest)`, which checks the archive against its digests each time that a process reads it, keeps it, and waits while the database or the object store is away. The gateway and the pages take `load`, which answers null in place of an error for people. `releaseForNewRun` of the store says which release a new run takes, and holds it until the transaction ends.

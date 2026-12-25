@@ -3,7 +3,6 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { readPackage } from '@nexgile/agent-spec/files'
 import type { RunScope, ToolCall } from '@nexgile/agent-runtime/contracts'
 import { getSecret, listConnections, listSecrets, putConnection, putSecret, type AreaTx } from '@nexgile/agent-runtime/store'
 import { addTestRun } from '@nexgile/agent-runtime/store/testing'
@@ -12,6 +11,7 @@ import { createConnectors } from '../connectors-part.ts'
 import { createGateway } from '../gateway-part.ts'
 import type { Program } from '../program.ts'
 import type { Runtime } from '../runtime.ts'
+import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
 const EXAMPLE = join(import.meta.dir, '../../../../packages/agent-runtime/examples/refund')
@@ -126,16 +126,14 @@ test('calls leave through the network of the program, with its proxy and its cer
 
 test('the gateway books a refund of the example package in Ledgerly once, however often it is asked', async () => {
   const runtime = await start(LEDGERLY())
-  const read = readPackage(new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(EXAMPLE, file)))])))
-  if (!read.ok) throw new Error(JSON.stringify(read.problems))
-  const model = read.package.model
-  // the releases, the policies and the observations are still to come; everything else is the program's own
+  const files = new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(EXAMPLE, file)))]))
+  const releaseId = await installedRelease(running!, { files })
+  // the policies and the observations are still to come; everything else is the program's own
   const { gateway } = createGateway(runtime, {
-    packages: { load: async () => model },
     policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }) },
     observations: { keep: async ({ output: _, ...rest }) => ({ ...rest, observationId: 'obs-1', digest: 'a'.repeat(64) }), compare: async () => ({ kind: 'same', version: null }) },
   })
-  const runId = await addTestRun(runtime.store, 'finance')
+  const runId = await addTestRun(runtime.store, 'finance', { releaseId })
   const [run] = (await t.owner`select r.case_id as "caseId", l.digest as "releaseDigest" from runs r join releases l on l.id = r.release_id and l.area_id = r.area_id where r.id = ${runId}`) as Array<Pick<RunScope, 'caseId' | 'releaseDigest'>>
   const book = (requestKey: string) => gateway.act({ scope: { areaId: 'finance', runId, ...run! }, requestKey, tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId: 'inv-1001', amount: '120.00', reason: 'broken' }, agentId: null, forPerson: null, observationIds: [] })
   const first = await book('book')

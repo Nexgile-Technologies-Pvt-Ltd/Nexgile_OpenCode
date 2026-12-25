@@ -63,6 +63,11 @@ record:
 studio:
   address: https://app.example.com
 
+# Whose signature makes a package one that may run here
+releases:
+  keys:
+    - { name: Finance, publicKey: { file: /etc/nexgile-agents/finance.pub } }
+
 # What your own systems hear of
 telemetry:
   record:
@@ -117,6 +122,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `network` | no | The company's proxy and its own certificate authorities, for every call that leaves the program ([models.md](models.md#proxy-and-certificates)) |
 | `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
 | `studio.address` | no | Where releases come from. Without it, packages are installed as files |
+| `releases.keys` | no | The public keys whose [releases](releases.md) may be installed. Without one, none can |
 | `telemetry.record` | no | Every new event of the record as a line of JSON to your own system: to `url`, or into `file` ([telemetry.md](telemetry.md#the-record-as-a-stream)) |
 | `telemetry.openTelemetry` | no | Traces, numbers and the log to a collector ([telemetry.md](telemetry.md#traces)) |
 | `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
@@ -127,6 +133,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)) or `sql` ([databases.md](databases.md)) |
 | `….settings` | yes | Where the system is and how the Runtime signs in, as the page of the kind says |
 | `….secret` | when it signs in, secret | The key, the token or the password. It is read again for each call, so a changed file works at once. A variable of the environment changes with a restart |
+| `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#three-ways-to-install) |
+| `areas.<id>.forTests` | no | `true`: an area for trying things out, which also takes a release without a test report |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
 An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. A connection that is taken out is gone at the next start, with where its secret is. A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings.
@@ -177,7 +185,7 @@ The program speaks http, so put a proxy with a certificate in front of it. `addr
 
 A program calls the API with `Authorization: Bearer nxr_…`. An administrator makes the key, and it is shown once: the database keeps its hash. A key has one role in one area and ends after a year at the latest. It cannot have the role `approver`, because a person decides, and it cannot make keys or give roles. Whoever made a key counts as the one who started what the key starts.
 
-The routes are described in [runtime-openapi.json](runtime-openapi.json), which each Runtime also answers at `/api/v1/openapi.json`. An error is always `{ "error": { "code", "message", "requestId" } }`.
+The routes are described in [runtime-openapi.json](runtime-openapi.json), which each Runtime also answers at `/api/v1/openapi.json`. An error is always `{ "error": { "code", "message", "requestId" } }`, for some routes with a `reason` that says more than the code.
 
 ## Reading runs
 

@@ -137,8 +137,9 @@ export async function listReleases(tx: AreaTx, filter: { package?: string; befor
   return rows.map((row) => ({ ...toRelease(row), openRuns: row.open_runs }))
 }
 
+/** False: there is no such release, or this is its state already. */
 export async function setReleaseState(tx: AreaTx, releaseId: string, state: ReleaseState, reason: string): Promise<boolean> {
-  return (await sqlOf(tx)`update releases set state = ${state}, state_reason = ${reason} where area_id = ${tx.area} and id = ${releaseId} returning id`).length > 0
+  return (await sqlOf(tx)`update releases set state = ${state}, state_reason = ${reason} where area_id = ${tx.area} and id = ${releaseId} and state <> ${state} returning id`).length > 0
 }
 
 /** The same files with the signature of another key, after the first one was revoked. */

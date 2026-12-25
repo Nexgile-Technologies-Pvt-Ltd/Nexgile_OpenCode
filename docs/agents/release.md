@@ -94,7 +94,7 @@ openssl genpkey -algorithm ed25519 -out private.pem
 openssl pkey -in private.pem -pubout -out public.pem
 ```
 
-The settings of the Runtime hold the public keys that it trusts:
+The settings of the Runtime hold the public keys that it trusts, with the names in [releases.md](releases.md#the-settings). For `verifyRelease` they are:
 
 | Field | What it says |
 | --- | --- |

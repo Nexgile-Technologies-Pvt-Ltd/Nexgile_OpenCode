@@ -26,6 +26,12 @@ export interface KeyCaller {
 
 export type Caller = PersonCaller | KeyCaller | { kind: 'nobody' }
 
+/** Who did it, for the record of an area. */
+export function actorOf(caller: Caller): { kind: 'person' | 'access_key'; id: string } {
+  if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
+  return { kind: caller.kind, id: caller.id }
+}
+
 /** What every access key begins with, so that a person and a scanner for secrets know it. */
 export const KEY_START = 'nxr_'
 const KEY = /^nxr_[A-Za-z0-9_-]{43}$/

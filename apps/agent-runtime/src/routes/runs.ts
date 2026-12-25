@@ -7,13 +7,15 @@
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { exportRecords, personalFieldsOf, verifyRecord, withoutPersonal } from '@nexgile/agent-runtime/record'
 import { getRunFacts, listRuns, listWaitsFor, namesOfIds, ROLES, searchRuns, type AreaTx, type Role, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { Id, Search, Time } from '../http/fields.ts'
+import { Cursor, cursorOf, Id, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
-import { NO_NAMES, PackageNames } from '../runs/package-names.ts'
+import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 
 /** Who sees the values of the cases of an area. An approver sees those of what they decide, in the inbox. */
 export const VALUES_FOR: readonly Role[] = ['operator', 'auditor']
@@ -45,6 +47,16 @@ const Run = z.object({
   waitsFor: z.array(z.object({ about: z.enum(['approval', 'question']), id: Id, role: z.string().nullable(), people: z.array(z.string()), since: Time, until: Time })),
 })
 
+/** For its names alone: a run is shown without them when the store of the files is away. */
+async function packageOf({ releases, log }: Runtime, area: string, digest: string): Promise<AgentPackage | null> {
+  try {
+    return await releases.load(area, digest)
+  } catch (err) {
+    log.warn('run_shown_without_names', { area, ...errorWords(err) })
+    return null
+  }
+}
+
 /** Runs with the names of those who started them and of those they wait for. */
 async function described(tx: AreaTx, runs: readonly RunSummary[]): Promise<Array<z.input<typeof Run>>> {
   const waits = await listWaitsFor(tx, runs.map(({ id }) => id))
@@ -61,17 +73,6 @@ async function described(tx: AreaTx, runs: readonly RunSummary[]): Promise<Array
 /** The stand-in is asked beside the role, not in its place. */
 const whom = ({ about, id, role, standIn, people, since, until }: RunWaitsFor, names: Record<string, string>) =>
   [role, standIn].filter((one, index) => one !== null || (index === 0 && people.length > 0)).map((one) => ({ about, id, role: one, people: people.map((person) => names[person] ?? person), since, until }))
-
-/** `2026-12-25T08:00:00.000Z~<id>`: the last run of a page. It says nothing that the page does not. */
-const Cursor = z.string().max(300).transform((text, ctx) => {
-  const [at = '', id = ''] = text.split('~')
-  const createdAt = new Date(at)
-  if (!Id.safeParse(id).success || Number.isNaN(createdAt.getTime())) {
-    ctx.addIssue({ code: 'custom', message: 'is not one that a list has given' })
-    return z.NEVER
-  }
-  return { createdAt, id }
-})
 
 /** The people and the access keys that an event names. */
 function idsIn(event: RunEvent): { people: string[]; keys: string[] } {
@@ -130,7 +131,7 @@ export const runRoutes = [
       package: Id.optional(),
       workflow: Id.optional(),
       /** `next` of the page before. */
-      before: Cursor.optional(),
+      before: Cursor.transform(({ at, id }) => ({ createdAt: at, id })).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
     }),
     answer: z.object({ runs: z.array(Run), next: z.string().nullable() }),
@@ -140,7 +141,7 @@ export const runRoutes = [
         const filter = { package: pack, workflow, states, before, limit }
         const runs = search === undefined ? await listRuns(tx, filter) : await listRuns(tx, { ids: await searchRuns(tx, { ...filter, text: search }), limit })
         const last = runs.length === limit ? runs.at(-1) : undefined
-        return { runs: await described(tx, runs), next: last ? `${last.createdAt.toISOString()}~${last.id}` : null }
+        return { runs: await described(tx, runs), next: last ? cursorOf(last.createdAt, last.id) : null }
       }, 'runs.list'),
   }),
   route({
@@ -172,6 +173,7 @@ export const runRoutes = [
       }, 'runs.get')
       if (!found) throw noSuchRun()
       const { run, facts } = found
+      const pack = await packageOf(runtime, area, facts.release.digest)
       return {
         ...found.described,
         release: facts.release,
@@ -182,7 +184,7 @@ export const runRoutes = [
         lastEventAt: facts.lastEventAt,
         values: facts.valuesDeleted ? ('deleted' as const) : maySeeValues(caller, area) ? ('shown' as const) : ('hidden' as const),
         recordDeleted: facts.recordDeleted,
-        names: NO_NAMES,
+        names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
       }
     },
   }),

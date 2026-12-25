@@ -46,6 +46,14 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
 - **Two logins**, as [database.md](database.md) asks: `nexgile` owns the database and brings its tables up to date at each start, and `agent_runtime_program` is the Runtime's own login, which may not change a table. The cluster asks nobody for a password, and takes connections from this machine only.
 - **The key** that encrypts what the Runtime keeps hidden is made on your machine at the first start, in `infra/.data/agents-runtime.key`. It is in no repository. `reset --yes` deletes it together with the database that it belongs to.
 - **Emails** of the inbox become files in `infra/.data/agents-mail`. Large values lie in `infra/.data/agents-objects`.
+- **Releases.** The key that signs them for this Runtime is made at the first start too: `infra/.data/agents-releases.pem`. Sign a package with it, and put the file into the folder of an area:
+
+  ```sh
+  nexgile-agents sign my-agent --released-by person:mia@acme.test --key-file infra/.data/agents-releases.pem \
+    --out infra/.data/agents-releases/finance/my-agent.tar.gz
+  ```
+
+  It is installed within ten seconds. An operator [activates it](releases.md). The area `finance` takes a release without a test report too.
 - **Two areas**, with the test people of `infra/dev/seed/users.json`, so that the wall between areas can be tried:
 
 | Area | administrator | operator | builder | approver | auditor | Other roles |
@@ -319,4 +327,4 @@ bun test ./packages/agent-runtime/src/evals   # the package has no finding, and 
 
 ## What is not there yet
 
-The stack does not install the example package into the Runtime: after a start the Runtime has no release. The cases of the example run in the tests of the package, against the made-up systems.
+After a start the Runtime has no release: put a signed one into the folder of an area, as [above](#the-runtime). The cases of the example run in the tests of the package, against the made-up systems.

@@ -81,7 +81,7 @@ test('traces go to a collector, with what goes in and out only while an administ
     expect((await content('GET')).body).toEqual({ tracesGoOut: true, from: null, until: null })
     expect(await sent()).not.toContain('Ada')
     const events = await program.runtime.store.inArea('finance', (tx) => listAreaEvents(tx))
-    expect(events.map(({ type, actor, details }) => [type, actor, details])).toEqual([
+    expect(events.filter(({ type }) => type.startsWith('telemetry.')).map(({ type, actor, details }) => [type, actor, details])).toEqual([
       ['telemetry.content_off', { kind: 'person', id: administrator.id }, {}],
       ['telemetry.content_on', { kind: 'person', id: administrator.id }, { from: expect.any(String), until: end, reason: 'The booking is slow' }],
     ])

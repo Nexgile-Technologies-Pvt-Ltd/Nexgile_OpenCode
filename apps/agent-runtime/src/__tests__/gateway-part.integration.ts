@@ -1,10 +1,11 @@
 /** The gateway in the program: calls whose process stopped are looked after, and what is not built yet allows nothing. */
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
-import type { RunScope } from '@nexgile/agent-runtime/contracts'
+import type { ActionRequest, RunScope } from '@nexgile/agent-runtime/contracts'
 import { PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { addTestRun } from '@nexgile/agent-runtime/store/testing'
 import type { Program } from '../program.ts'
+import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
 let t: TestInstallation
@@ -25,8 +26,8 @@ const until = async (what: string, look: () => boolean): Promise<void> => {
     await Bun.sleep(20)
   }
 }
-async function newRun(store: Store): Promise<RunScope> {
-  const runId = await addTestRun(store, 'finance')
+async function newRun(store: Store, releaseId?: string): Promise<RunScope> {
+  const runId = await addTestRun(store, 'finance', { ...(releaseId === undefined ? {} : { releaseId }) })
   const [run] = (await t.owner`select r.case_id as "caseId", l.digest as "releaseDigest" from runs r join releases l on l.id = r.release_id and l.area_id = r.area_id where r.id = ${runId}`) as Array<Pick<RunScope, 'caseId' | 'releaseDigest'>>
   return { areaId: 'finance', runId, ...run! }
 }
@@ -53,10 +54,21 @@ test('at its start the program ends the claim of a process that stopped, with it
   expect(events.map(({ event }) => event.type)).toEqual(['action.failed'])
 })
 
-test('without policies, stops and releases nothing is allowed, and the log does not quote anything', async () => {
+const book = (scope: RunScope): ActionRequest => ({ scope, requestKey: 'book', tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId: 'inv-secret', amount: '10.00' }, agentId: null, forPerson: null, observationIds: [] })
+
+/** The example holds from 2027 on. */
+const HOLDS = { change: Object.fromEntries(['actions/book-refund', 'objects/invoice', 'reads/get-refund', 'rules/refund-allowed'].map((entry) => [`ontology/${entry}.yaml`, ['from: 2027-01-01', 'from: 2026-01-01'] as [string, string]])) }
+
+test('without policies nothing is allowed, and the log does not quote anything', async () => {
   const { runtime } = await start()
-  const result = await runtime.gateway.act({ scope: await newRun(runtime.store), requestKey: 'book', tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId: 'inv-secret' }, agentId: null, forPerson: null, observationIds: [] })
+  const result = await runtime.gateway.act(book(await newRun(runtime.store, await installedRelease(running!, HOLDS))))
   expect(result).toMatchObject({ kind: 'refused', code: 'unavailable' })
   expect(t.lines.filter(({ event }) => event === 'gateway_check_failed')).toHaveLength(1)
   expect(JSON.stringify(t.lines)).not.toContain('inv-secret')
+})
+
+test('an action of a release whose files are gone is refused', async () => {
+  const { runtime } = await start()
+  // the row alone, without its archive
+  expect(await runtime.gateway.act(book(await newRun(runtime.store)))).toMatchObject({ kind: 'refused', code: 'not_valid' })
 })

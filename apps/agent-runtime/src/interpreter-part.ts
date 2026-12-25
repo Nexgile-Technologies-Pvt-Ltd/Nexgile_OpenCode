@@ -7,7 +7,7 @@
 import { agentRequests } from '@nexgile/agent-runtime/agent-step'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
-import { cancelRun, CannotRun, registerInterpreter, type CancelRequest, type Functions, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
+import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
@@ -24,14 +24,11 @@ export interface InterpreterBase {
   content: ContentChecks
   models: ModelClient
   stops: Stops
+  releases: Releases
   clock: Clock
 }
 
-const missing = (what: string): CannotRun => new CannotRun(`This version of the Runtime cannot ${what} yet.`)
-
 const NOT_YET = {
-  /** RTM-6 (#1372) */
-  releases: { open: () => Promise.reject(missing('open an installed release')) } satisfies Releases,
   /** ADK-4 (#1418) */
   functions: { call: () => Promise.resolve({ kind: 'failed', code: 'not_connected', message: 'This version of the Runtime cannot call a function of the customer yet.', again: false }) } satisfies Functions,
 }
@@ -45,10 +42,10 @@ export interface Workflows {
 }
 
 export function connectInterpreter(base: InterpreterBase): Workflows {
-  const { store, record, engine, approvals, clock } = base
+  const { store, record, engine, approvals, releases, clock } = base
   const journal = new StoredJournal({ store, record, clock })
   const events = new StoredEventWaits({ store, engine, clock })
-  const runs = new StoredInnerRuns({ store, clock, journal, releases: NOT_YET.releases, engine, approvals })
+  const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
   const services: InterpreterServices = { ...NOT_YET, ...base, agents: agentRequests({ dollarsFor: dollarsFor(base.settings.models) }), journal, events, runs }
   registerInterpreter(engine, services)
   return { events, cancel: (request) => cancelRun({ engine, journal, approvals, runs }, request) }

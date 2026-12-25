@@ -45,7 +45,7 @@ test('a run that cannot go on says why, in its row and in its record, and the re
   expect(await shown(runId)).toMatchObject({ state: 'failed', endedAt: expect.any(String), error: { code: 'cannot_run' } })
   const { body } = await call(program, auditor, 'GET', `/api/v1/areas/finance/runs/${runId}/events`)
   expect((body.events as Array<{ event: { type: string } }>).map(({ event }) => event.type)).toEqual(['run.started', 'run.finished'])
-  expect(body.events.at(-1).event.problem).toEqual({ code: 'cannot_run', message: 'This version of the Runtime cannot open an installed release yet.' })
+  expect(body.events.at(-1).event.problem).toEqual({ code: 'cannot_run', message: 'The files of refunds 1.0.0 are missing in the object store.' })
   expect((await call(program, auditor, 'GET', `/api/v1/areas/finance/runs/${runId}/check`)).body).toMatchObject({ problem: null })
   expect(await program.runtime.workflows.cancel({ areaId: 'finance', runId, parentRunId: null, reason: 'Late.' })).toBe(false)
 })

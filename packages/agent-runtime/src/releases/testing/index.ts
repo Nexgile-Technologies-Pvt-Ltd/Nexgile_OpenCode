@@ -23,6 +23,8 @@ export async function testKey(name = 'Finance', more: Partial<TrustedKey> = {}):
 }
 
 export interface TestReleaseOptions {
+  /** Another package than the example of the format. */
+  files?: ReadonlyMap<string, Uint8Array>
   version?: string
   /** Replaces a text that is there exactly once, by the path of its file. */
   change?: Record<string, [from: string, to: string] | null>
@@ -32,8 +34,8 @@ export interface TestReleaseOptions {
 }
 
 /** One file, as `nexgile-agents sign` makes it. */
-export async function testRelease(keys: TestKey | TestKey[], { version = '1.0.0', change = {}, add = {}, report = '{"passed":true}' }: TestReleaseOptions = {}): Promise<Uint8Array> {
-  const files = refundFiles()
+export async function testRelease(keys: TestKey | TestKey[], { files: of = refundFiles(), version = '1.0.0', change = {}, add = {}, report = '{"passed":true}' }: TestReleaseOptions = {}): Promise<Uint8Array> {
+  const files = new Map(of)
   const replace = (path: string, from: string | RegExp, to: string) => {
     const text = decoder.decode(files.get(path))
     if (text.split(from).length !== 2) throw new Error(`${path} does not hold ${String(from)} once`)

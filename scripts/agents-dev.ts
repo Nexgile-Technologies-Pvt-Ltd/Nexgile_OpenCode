@@ -19,7 +19,7 @@
  * of platform-api in the shell reaches a part that it starts. Of infra/.env.local it reads the ports below, when
  * the file is there, and nothing else.
  */
-import { randomBytes } from 'node:crypto'
+import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
@@ -169,6 +169,14 @@ export function runtimeDatabase(env: Env, postgresPort: number): RuntimeDatabase
 /** The file with the key that encrypts what the Runtime keeps hidden in its database. Made at the first start, never in the repository. */
 export const RUNTIME_KEY_FILE = 'agents-runtime.key'
 export const RUNTIME_SETTINGS_FILE = 'agents-runtime.yaml'
+/**
+ * The key that signs releases for this Runtime, made at the first start: `nexgile-agents sign <package> --key-file` takes it. The public one
+ * beside it (`.pub`) stands in the settings.
+ */
+export const RELEASE_KEY_FILE = 'agents-releases.pem'
+/** A release that is copied into the folder of an area here, `agents-releases/finance`, is installed by itself. */
+export const RELEASES_FOLDER = 'agents-releases'
+export const DEV_AREAS = ['finance', 'support'] as const
 
 /** The variable with which the Runtime proves itself to the sign-in service. The name is the one of docs/agents/runtime.md. */
 export const SIGN_IN_SECRET_VARIABLE = 'AGENTS_CLIENT_SECRET'
@@ -231,10 +239,16 @@ models:
     support:
       main: { connection: scripted, model: ${SCRIPTED_MODEL}, prices: { input: "0", output: "0" } }
       reserve: { connection: scripted, model: ${SCRIPTED_MODEL}-reserve, prices: { input: "0", output: "0" } }
+releases:
+  keys:
+    - { name: This machine, publicKey: { file: ./${RELEASE_KEY_FILE}.pub } }
 areas:
   finance:
     name: Finance
     timeZone: Europe/Berlin
+    releasesFolder: ./${RELEASES_FOLDER}/finance
+    # so that a package can be tried without a test report
+    forTests: true
     # The made-up systems that agents:dev starts. Only this area reaches them
     connections:
       ledgerly:
@@ -255,6 +269,7 @@ areas:
   support:
     name: Support
     timeZone: America/New_York
+    releasesFolder: ./${RELEASES_FOLDER}/support
     roles:
       administrator: { people: [owner@globex.test] }
       operator: { people: [owner@globex.test] }
@@ -507,7 +522,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
 
   if (args.command === 'reset') {
     // What the Runtime keeps beside its database: large values, emails as files, its settings, and the key that only opens this database
-    const beside = ['agents-objects', 'agents-mail', RUNTIME_SETTINGS_FILE, RUNTIME_KEY_FILE].map(name => join(dataDir, name))
+    const beside = ['agents-objects', 'agents-mail', RELEASES_FOLDER, RELEASE_KEY_FILE, `${RELEASE_KEY_FILE}.pub`, RUNTIME_SETTINGS_FILE, RUNTIME_KEY_FILE].map(name => join(dataDir, name))
     if (!args.yes) {
       io.err(`agents:dev: reset stops the agent stack and deletes its database and its logs:\n${[clusterDir, ...beside, logOf('*')].map(d => `  ${d}`).join('\n')}\nThey hold made-up data only. To do it, run: bun run agents:dev reset --yes`)
       return 1
@@ -653,6 +668,13 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   // The key of the Runtime is made once: what the database keeps encrypted opens only with it
   const keyFile = join(dataDir, RUNTIME_KEY_FILE)
   if (!existsSync(keyFile)) writeFileSync(keyFile, `${randomBytes(32).toString('base64')}\n`, { mode: 0o600 })
+  const releaseKey = join(dataDir, RELEASE_KEY_FILE)
+  if (!existsSync(releaseKey) || !existsSync(`${releaseKey}.pub`)) {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519', { privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
+    writeFileSync(releaseKey, privateKey, { mode: 0o600 })
+    writeFileSync(`${releaseKey}.pub`, publicKey)
+  }
+  for (const area of DEV_AREAS) mkdirSync(join(dataDir, RELEASES_FOLDER, area), { recursive: true })
 
   // The parts, one after the other
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }

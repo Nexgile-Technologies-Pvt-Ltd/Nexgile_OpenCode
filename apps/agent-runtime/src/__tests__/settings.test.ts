@@ -132,6 +132,36 @@ describe('the record', () => {
   })
 })
 
+describe('the releases', () => {
+  const PUBLIC = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n-----END PUBLIC KEY-----\n'
+  const releases = (yaml: string) => but('areas:\n', `releases:\n${yaml}\nareas:\n`)
+
+  test('nobody is trusted and no folder is watched, unless the settings say so', () => {
+    const plain = read(SOUND)
+    expect([plain.releases, plain.areas.map(({ releasesFolder, forTests }) => [releasesFolder, forTests])]).toEqual([{ keys: [] }, [[null, false], [null, false]]])
+    writeFileSync(join(folder, 'finance.pub'), PUBLIC)
+    const keys = "  keys:\n    - { name: Finance, publicKey: { file: finance.pub }, validUntil: '2027-06-30T00:00:00+02:00' }\n    - { name: Old, publicKey: MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=, state: revoked }"
+    const set = read(releases(keys).replace('  finance:\n', '  finance:\n    releasesFolder: ./drop\n    forTests: true\n'))
+    expect(set.releases.keys).toEqual([
+      { name: 'Finance', public_key: PUBLIC, state: 'active', valid_until: '2027-06-30T00:00:00+02:00' },
+      { name: 'Old', public_key: expect.stringMatching(/^MCow/), state: 'revoked' },
+    ])
+    expect(set.areas.map(({ releasesFolder, forTests }) => [releasesFolder, forTests])).toEqual([[join(folder, 'drop'), true], [null, false]])
+  })
+
+  test.each([
+    ['a key that is none', '  keys: [{ name: A, publicKey: hidden-word }]', 'keys.0.publicKey', 'is no public Ed25519 key'],
+    ['a private key', '  keys: [{ name: A, publicKey: "-----BEGIN PRIVATE KEY-----\\nhidden-word\\n-----END PRIVATE KEY-----" }]', 'keys.0.publicKey', 'is a private key'],
+    ['no key', '  keys: [{ name: A }]', 'keys.0.publicKey', 'is missing'],
+    ['a file that is not there', '  keys: [{ name: A, publicKey: { file: nowhere.pub } }]', 'keys.0.publicKey', 'the file "nowhere.pub" cannot be read (ENOENT)'],
+    ['a state that does not exist', '  keys: [{ name: A, publicKey: MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=, state: off }]', 'keys.0.state', 'is "active" or "revoked"'],
+    ['a day without a time', '  keys: [{ name: A, publicKey: MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=, validFrom: "2027-01-31" }]', 'keys.0.validFrom', 'is not a day and a time'],
+    ['the same name twice', '  keys: [{ name: A, publicKey: MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE= }, { name: A, publicKey: MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE= }]', 'keys', 'has two keys with the same name'],
+  ])('refuses %s', (_, yaml, field, message) => {
+    expect(problems(releases(yaml))).toMatchObject([{ field: `releases.${field}`, message: expect.stringContaining(message) }])
+  })
+})
+
 describe('what happens with personal data in texts', () => {
   const content = (yaml: string) => but('areas:\n  finance:\n', `areas:\n  finance:\n    content: ${yaml}\n`)
 

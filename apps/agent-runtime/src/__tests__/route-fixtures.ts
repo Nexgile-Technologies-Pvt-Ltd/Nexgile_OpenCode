@@ -10,6 +10,7 @@ import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { recordedRun } from './recorded-run.ts'
+import { installedRelease, newRelease } from './installed-release.ts'
 import { failedTestRun } from './test-runs.ts'
 
 export interface RouteFixture {
@@ -64,6 +65,13 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 204,
     request: async (program) => ({ path: `/api/v1/areas/finance/access-keys/${(await addKey(program, 'finance', 'operator')).id}` }),
   },
+  'releases.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/releases?package=refund&limit=2') },
+  'releases.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}` }) },
+  'releases.install': { who: ['operator'], status: 201, request: async () => ({ path: '/api/v1/areas/finance/releases', body: await newRelease() }) },
+  // the area has no connection and no model for it
+  'releases.activate': { who: ['operator'], status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/activate`, body: { reason: 'The limit is new' } }) },
+  'releases.retire': { who: ['operator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/retire`, body: { reason: 'It books twice' } }) },
+  'releases.delete': { who: ['operator'], status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/delete`, body: { reason: 'Nobody needs it' } }) },
   'runs.in_trouble': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/in-trouble') },
   'runs.retry_step': {
     who: ['operator'],

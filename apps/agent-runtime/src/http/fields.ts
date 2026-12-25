@@ -10,6 +10,17 @@ export const Id = z.string().min(1).max(200).regex(NO_CONTROL_SIGNS, 'has signs 
 export const Search = z.string().trim().min(1).max(500).regex(NO_CONTROL_SIGNS, 'has signs in it that nobody can see')
 /** A time in UTC, `2026-12-25T08:00:00.000Z`. */
 export const Time = z.date().transform((at) => at.toISOString()).pipe(z.iso.datetime())
+/** `2026-12-25T08:00:00.000Z~<id>`: the last entry of a page, from which the next one goes on. It says nothing that the page does not. */
+export const Cursor = z.string().max(300).transform((text, ctx) => {
+  const [time = '', id = ''] = text.split('~')
+  const at = new Date(time)
+  if (!Id.safeParse(id).success || Number.isNaN(at.getTime())) {
+    ctx.addIssue({ code: 'custom', message: 'is not one that a list has given' })
+    return z.NEVER
+  }
+  return { at, id }
+})
+export const cursorOf = (at: Date, id: string): string => `${at.toISOString()}~${id}`
 /** A text of one line that a person gives something as its name. */
 export const Name = z.string().trim().min(1).max(200).regex(/^[^\p{Cc}\p{Cf}]*$/u, 'has signs in it that nobody can see')
 /** One of the five roles of the Runtime, or one that packages name, such as finance-lead. */

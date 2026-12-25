@@ -11,7 +11,7 @@ import type { JsonObject } from '../contracts/index.ts'
 import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findRelease, findReleaseByDigest, getActiveRelease, getRelease, listConnections, listReleases,
+  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, listConnections, listReleases,
   type NewRelease, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, StoreError,
 } from '../store/index.ts'
 import { connectionsOf, modelsOf, problemsOf } from './check.ts'
@@ -44,8 +44,16 @@ export class StoredReleases implements Releases {
     const { areaId, archive, actor, from } = input
     const refuse = async (reason: InstallRefusal, message: string, more: { file?: string; problems?: Extract<InstallResult, { kind: 'refused' }>['problems']; name?: string; version?: string } = {}): Promise<InstallResult> => {
       const { name, version, ...said } = more
-      const details: JsonObject = { reason, from, archive: sha256(archive), size: archive.length, ...(name === undefined ? {} : { package: name }), ...(version === undefined ? {} : { version }), ...(said.file === undefined ? {} : { file: said.file }) }
-      await store.inArea(areaId, (tx) => addAreaEvent(tx, clock, { type: 'release.refused', v: 1, actor, details }), 'releases.refuse')
+      const digest = sha256(archive)
+      const details: JsonObject = { reason, from, archive: digest, size: archive.length, ...(name === undefined ? {} : { package: name }), ...(version === undefined ? {} : { version }), ...(said.file === undefined ? {} : { file: said.file }) }
+      await store.inArea(areaId, async (tx) => {
+        if (actor.kind === 'system') {
+          // Nobody reads the answer, and the file is there again after each start: it is said once, to the operators of the area
+          const trouble = { code: 'release.refused', about: { file: from, archive: digest }, message: `The file "${from}" in the folder for releases is not installed. ${message}`, at: clock.now() }
+          if ((await hasTrouble(tx, trouble)) || (await addTrouble(tx, trouble)).times > 1) return
+        }
+        await addAreaEvent(tx, clock, { type: 'release.refused', v: 1, actor, details })
+      }, 'releases.refuse')
       return { kind: 'refused', reason, message, ...said }
     }
 
@@ -209,7 +217,8 @@ export class StoredReleases implements Releases {
         const isTrusted = release.keyIds.some((id) => trusted.has(id))
         if (isTrusted === (release.state !== 'revoked')) continue
         const why = isTrusted ? `The key "${release.signer}" is trusted again.` : release.keyIds.some((id) => revoked.has(id)) ? `The key "${release.signer}" was revoked.` : `The key "${release.signer}" is no longer in the settings.`
-        await setReleaseState(tx, release.id, isTrusted ? 'installed' : 'revoked', why)
+        // Another program that starts at the same time was faster
+        if (!(await setReleaseState(tx, release.id, isTrusted ? 'installed' : 'revoked', why))) continue
         const openRuns = await countOpenRuns(tx, release.id)
         await addAreaEvent(tx, clock, { type: isTrusted ? 'release.trusted_again' : 'release.revoked', v: 1, actor: { kind: 'system' }, details: { releaseId: release.id, package: release.package, version: release.version, reason: why, openRuns } })
         if (!isTrusted) {
@@ -287,6 +296,12 @@ export class StoredReleases implements Releases {
     const found = 'statement' in opened ? opened.statement.digest : opened.digest
     if (found !== digest) throw new CannotRun(`The files of ${called} are not the ones that this run was started with.`)
     return opened.package.model
+  }
+
+  /** What the area does not have now for this release. Null: it cannot be read any more. */
+  async missing(areaId: string, digest: string): Promise<Missing | null> {
+    const pkg = await this.load(areaId, digest)
+    return pkg && this.missingIn(areaId, pkg)
   }
 
   private missingIn(areaId: string, pkg: AgentPackage): Promise<Missing> {

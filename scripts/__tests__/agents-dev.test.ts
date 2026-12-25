@@ -26,6 +26,8 @@ import {
   portTaken,
   postgresProblem,
   runAgentsDev,
+  RELEASE_KEY_FILE,
+  RELEASES_FOLDER,
   RUNTIME_DATABASE,
   RUNTIME_DATABASE_OWNER_VARIABLE,
   RUNTIME_DATABASE_VARIABLE,
@@ -601,6 +603,9 @@ describe('reset', () => {
     mkdirSync(join(dataDir, 'agents-mail'), { recursive: true })
     writeFileSync(join(dataDir, 'agents-mail', 'a.eml'), 'x')
     writeFileSync(join(dataDir, RUNTIME_KEY_FILE), 'x')
+    writeFileSync(join(dataDir, RELEASE_KEY_FILE), 'x')
+    writeFileSync(join(dataDir, `${RELEASE_KEY_FILE}.pub`), 'x')
+    mkdirSync(join(dataDir, RELEASES_FOLDER, 'finance'), { recursive: true })
     writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), 'x')
     // The key and the record of local:dev are not ours
     writeFileSync(join(dataDir, 'local-dev.json'), 'x')
@@ -613,7 +618,7 @@ describe('reset', () => {
     expect(seen.code).toBe(0)
     expect(seen.out.at(-1)).toBe(`deleted the cluster ${join(dataDir, 'agents-pg')} and the logs of agents:dev`)
     expect(existsSync(join(dataDir, 'agents-pg'))).toBe(false)
-    for (const gone of ['agents-objects', 'agents-mail', RUNTIME_KEY_FILE, RUNTIME_SETTINGS_FILE]) expect(existsSync(join(dataDir, gone))).toBe(false)
+    for (const gone of ['agents-objects', 'agents-mail', RELEASES_FOLDER, RELEASE_KEY_FILE, `${RELEASE_KEY_FILE}.pub`, RUNTIME_KEY_FILE, RUNTIME_SETTINGS_FILE]) expect(existsSync(join(dataDir, gone))).toBe(false)
     expect(existsSync(join(dataDir, 'local-dev.json'))).toBe(true)
     expect(existsSync(join(dataDir, 'logs', 'agents-business.log'))).toBe(false)
     expect(existsSync(join(dataDir, 'logs', 'agents-postgres.log'))).toBe(false)
@@ -705,6 +710,7 @@ describe('the settings that the Runtime gets', () => {
   const key = Buffer.alloc(32, 7).toString('base64')
   const folder = temp()
   writeFileSync(join(folder, RUNTIME_KEY_FILE), `${key}\n`)
+  writeFileSync(join(folder, `${RELEASE_KEY_FILE}.pub`), 'MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n')
   const env = { [RUNTIME_DATABASE_VARIABLE]: 'postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime', [RUNTIME_DATABASE_OWNER_VARIABLE]: 'postgres://nexgile@127.0.0.1:5443/agent_runtime', [SIGN_IN_SECRET_VARIABLE]: 'a-made-up-word' }
   const read = (text: string) => parseSettings(text, { folder, env })
 
@@ -723,6 +729,9 @@ describe('the settings that the Runtime gets', () => {
     expect(settings.signIn.clientSecret).toBe('a-made-up-word')
     expect(settings.studio).toBeNull()
     expect(settings.areas.map(area => area.id)).toEqual(['finance', 'support'])
+    // Releases of the key of this machine, and a folder for each area
+    expect(settings.releases.keys.map(({ name, state }) => [name, state])).toEqual([['This machine', 'active']])
+    expect(settings.areas.map(area => area.releasesFolder)).toEqual([join(folder, RELEASES_FOLDER, 'finance'), join(folder, RELEASES_FOLDER, 'support')])
   })
 
   test('it listens on this machine only, on the port of the command', () => {
@@ -1009,11 +1018,13 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         // Its key was made on this machine, for the owner of the files alone, and its settings hold no secret
         expect(readFileSync(join(dataDir, RUNTIME_KEY_FILE), 'utf8')).toMatch(/^[A-Za-z0-9+/]{43}=\n$/)
         if (process.platform !== 'win32') expect(statSync(join(dataDir, RUNTIME_KEY_FILE)).mode & 0o077).toBe(0)
+        if (process.platform !== 'win32') expect(statSync(join(dataDir, RELEASE_KEY_FILE)).mode & 0o077).toBe(0)
         const client = signInClient(readFileSync(join(dataDir, 'logs', 'agents-signin.log'), 'utf8'))
         expect(client).not.toBeNull()
         expect(readFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), 'utf8')).toBe(runtimeSettings(ports, client?.id ?? ''))
         expect(readFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), 'utf8')).not.toContain(client?.secret ?? '')
         const firstKey = readFileSync(join(dataDir, RUNTIME_KEY_FILE), 'utf8')
+        const firstReleaseKey = readFileSync(join(dataDir, RELEASE_KEY_FILE), 'utf8')
 
         // A test person signs in through the real sign-in page and is the person of the settings, with the roles of their area
         expect((await fetch(`http://127.0.0.1:${ports.runtime}/api/v1/me`)).status).toBe(401)
@@ -1117,6 +1128,7 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         expect(again.said).not.toContain('created the')
         expect(again.code).toBe(0)
         expect(readFileSync(join(dataDir, RUNTIME_KEY_FILE), 'utf8')).toBe(firstKey)
+        expect(readFileSync(join(dataDir, RELEASE_KEY_FILE), 'utf8')).toBe(firstReleaseKey)
         expect((await fetch(`http://127.0.0.1:${ports.runtime}/health/ready`)).status).toBe(200)
         // Stockly is what it starts with again: the return that the writer deleted is back
         expect(again.out.find(line => line.startsWith('Stockly'))).toContain('set back at each start')

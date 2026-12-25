@@ -7,6 +7,7 @@ import { ROLES, type Role } from '@nexgile/agent-runtime/store'
 import type { z } from 'zod'
 import type { Runtime } from '../runtime.ts'
 import type { Caller } from './caller.ts'
+import type { HttpErrorCode } from './errors.ts'
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
@@ -32,12 +33,14 @@ export interface RouteContext<Params = Record<string, string>, Query = unknown, 
   params: Params
   query: Query
   body: Body
+  /** What was sent to a route with `file`. For every other route it is empty. */
+  file: Uint8Array
 }
 
 export interface OwnAnswer {
   own: string
   /** What is in it, when it is JSON, by status. */
-  json?: Partial<Record<200 | 503, z.ZodType>>
+  json?: Partial<Record<200 | 201 | 503, z.ZodType>>
 }
 
 export interface Route {
@@ -54,8 +57,12 @@ export interface Route {
   body?: z.ZodType
   /** The largest body in bytes (1 MB). */
   maxBody?: number
+  /** In place of `body`: the route takes the bytes of a file, of this type and no more than `max`. */
+  file?: { type: string; max: number }
   /** What it answers as JSON; what the schema does not name is never sent. Null: nothing (204). `own`: the route makes the whole answer, which the text describes. */
   answer: z.ZodType | OwnAnswer | null
+  /** Errors of its own, beside those that its parts bring. */
+  errors?: readonly HttpErrorCode[]
   /** The status of an answer in JSON (200). */
   status?: 200 | 201
   handle(ctx: RouteContext<any, any, any>): Promise<unknown>
@@ -84,7 +91,8 @@ export function routeProblems(routes: readonly Route[]): string[] {
   const problems: string[] = []
   const ids = new Set<string>()
   const shapes = new Map<string, string>()
-  for (const { id, method, path, who } of routes) {
+  for (const route of routes) {
+    const { id, method, path, who } = route
     const say = (what: string) => problems.push(`${id || '(no id)'}: ${what}`)
     if (!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/.test(id)) say('its id is not like access_keys.create')
     if (ids.has(id)) say('there are two with this id')
@@ -95,6 +103,7 @@ export function routeProblems(routes: readonly Route[]): string[] {
     shapes.set(shape, id)
     const inArea = /^\/api\/v1\/areas\/:area(?:\/|$)/.test(path)
     if (path.includes(':area') !== inArea) say('names its area in another place than /api/v1/areas/:area')
+    if (route.body && route.file) say('takes JSON and a file')
     if (!who) say('does not say who may call it')
     else if (who.kind === 'roles') {
       if (!inArea) say('has roles, but no area in its path')

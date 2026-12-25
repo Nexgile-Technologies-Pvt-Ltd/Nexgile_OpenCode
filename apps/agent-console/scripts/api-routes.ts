@@ -29,7 +29,8 @@ interface Operation {
   operationId: string
   summary: string
   parameters?: Array<{ name: string; in: 'path' | 'query'; required: boolean; schema: Schema }>
-  requestBody?: { content: { 'application/json': { schema: Schema } } }
+  /** JSON, or a file of another type. */
+  requestBody?: { content: Record<string, { schema?: Schema }> }
   responses: Record<string, { content?: { 'application/json': { schema: Schema } } }>
   'x-roles'?: string[]
 }
@@ -88,19 +89,21 @@ export function routesText(api: OpenApi): string {
         return some.length === 0 ? null : typeOf({ type: 'object', properties: Object.fromEntries(some.map((one) => [one.name, one.schema])), required: some.filter((one) => one.required).map((one) => one.name) }, 2)
       }
       const answers = Object.entries(responses).filter(([status]) => /^2/.test(status)).map(([status, answer]) => (answer.content ? typeOf(answer.content['application/json'].schema, 2) : status === '204' ? 'null' : 'unknown'))
+      const json = requestBody?.content['application/json']?.schema
+      const file = requestBody && !json ? Object.keys(requestBody.content)[0]! : null
       types.push(
         [
           `  /** ${summary.replaceAll('*/', '')} */`,
           `  '${id}': {`,
           `    params: ${fields('path') ?? 'undefined'}`,
           `    query: ${fields('query') ?? 'undefined'}`,
-          `    body: ${requestBody ? typeOf(requestBody.content['application/json'].schema, 2) : 'undefined'}`,
+          `    body: ${json ? typeOf(json, 2) : file ? 'Blob' : 'undefined'}`,
           `    answer: ${union(answers)}`,
           '  }',
         ].join('\n'),
       )
       const roles = operation['x-roles']
-      table.push(`  '${id}': { method: '${method.toUpperCase()}', path: '${path}', roles: ${roles ? `[${roles.map((role) => `'${role}'`).join(', ')}]` : 'null'} },`)
+      table.push(`  '${id}': { method: '${method.toUpperCase()}', path: '${path}', roles: ${roles ? `[${roles.map((role) => `'${role}'`).join(', ')}]` : 'null'}${file ? `, file: '${file}'` : ''} },`)
     }
   }
   return `/**
@@ -113,8 +116,8 @@ ${types.join('\n')}
 
 export type RouteId = keyof ApiRoutes
 
-/** \`roles\`: who may call the route in an area, '*' for every role; null for a route of no area. The Runtime decides, and this is only what the Console shows. */
-export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; roles: readonly string[] | null } } = {
+/** \`roles\`: who may call the route in an area, '*' for every role; null for a route of no area. The Runtime decides, and this is only what the Console shows. \`file\`: the body is a file of this type. */
+export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; roles: readonly string[] | null; file?: string } } = {
 ${table.join('\n')}
 }
 `

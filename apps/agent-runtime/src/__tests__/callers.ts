@@ -46,8 +46,10 @@ export async function addKey(program: Program, area: string, role: Role, more: {
 
 export const NOBODY: TestCaller = { id: '', headers: {} }
 
+/** `body`: sent as JSON, or as a file when it is bytes. */
 export async function call(program: Program, caller: TestCaller, method: string, path: string, body?: unknown): Promise<{ status: number; body: any; headers: Headers }> {
-  const response = await fetch(`${program.url}${path}`, { method, headers: { ...caller.headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' })
+  const sent = body === undefined ? {} : body instanceof Uint8Array ? { type: 'application/gzip', body: Uint8Array.from(body) } : { type: 'application/json', body: JSON.stringify(body) }
+  const response = await fetch(`${program.url}${path}`, { method, headers: { ...caller.headers, ...(sent.type ? { 'content-type': sent.type } : {}) }, body: sent.body, redirect: 'manual' })
   const text = await response.text()
   return { status: response.status, body: text.startsWith('{') ? JSON.parse(text) : text, headers: response.headers }
 }

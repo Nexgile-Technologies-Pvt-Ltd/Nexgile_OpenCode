@@ -17,6 +17,12 @@ export async function readBody(request: Request, max: number): Promise<Uint8Arra
   return new Uint8Array(Buffer.concat(chunks, size))
 }
 
+/** The bytes of a file that a route takes as they are. */
+export async function readFile(request: Request, { type, max }: { type: string; max: number }): Promise<Uint8Array> {
+  if ((request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase() !== type) throw new HttpError('wrong_type', `Send the file itself as ${type}.`)
+  return readBody(request, max)
+}
+
 export async function readJson(request: Request, max: number): Promise<unknown> {
   // a form of another site cannot send this type, so the check is also a wall against it
   if (!/^application\/json\s*(?:;|$)/i.test(request.headers.get('content-type') ?? '')) throw new HttpError('wrong_type', 'Send the body as application/json.')

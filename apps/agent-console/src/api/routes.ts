@@ -247,6 +247,245 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** The installed releases, the newest first, with the number of their open runs, and the space that all of them take. */
+  'releases.list': {
+    params: {
+      area: string
+    }
+    query: {
+      package?: string
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      releases: Array<{
+        id: string
+        package: string
+        version: string
+        digest: string
+        signer: string
+        signedAt: string
+        state: "installed" | "retired" | "revoked"
+        stateReason: string | null
+        installedAt: string
+        installedBy: {
+          id: string
+          name: string | null
+        }
+        bytes: number
+        isActive: boolean
+        activated: {
+          at: string
+          by: {
+            id: string
+            name: string | null
+          }
+          reason: string
+        } | null
+        openRuns: number
+      }>
+      next: string | null
+      space: {
+        releases: number
+        bytes: number
+      }
+    }
+  }
+  /** Installs a release from the bytes of its file, as `nexgile-agents sign` made it. New runs do not take it before it is activated. `error.reason` says why one is refused, such as `unknown_key`. */
+  'releases.install': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: Blob
+    answer: {
+      release: {
+        id: string
+        package: string
+        version: string
+        digest: string
+        signer: string
+        signedAt: string
+        state: "installed" | "retired" | "revoked"
+        stateReason: string | null
+        installedAt: string
+        installedBy: {
+          id: string
+          name: string | null
+        }
+        bytes: number
+        isActive: boolean
+        activated: {
+          at: string
+          by: {
+            id: string
+            name: string | null
+          }
+          reason: string
+        } | null
+      }
+      missingConnections: Array<string>
+      missingModels: Array<string>
+      missingReserves: Array<string>
+    }
+  }
+  /** One release, with what the area does not have for it now. */
+  'releases.get': {
+    params: {
+      area: string
+      release: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      package: string
+      version: string
+      digest: string
+      signer: string
+      signedAt: string
+      state: "installed" | "retired" | "revoked"
+      stateReason: string | null
+      installedAt: string
+      installedBy: {
+        id: string
+        name: string | null
+      }
+      bytes: number
+      isActive: boolean
+      activated: {
+        at: string
+        by: {
+          id: string
+          name: string | null
+        }
+        reason: string
+      } | null
+      openRuns: number
+      needsConnections: Array<string>
+      missingConnections: Array<string>
+      missingModels: Array<string>
+      missingReserves: Array<string>
+      canBeOpened: boolean
+    }
+  }
+  /** New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes. */
+  'releases.activate': {
+    params: {
+      area: string
+      release: string
+    }
+    query: undefined
+    body: {
+      reason: string
+      instead?: string | null
+    }
+    answer: {
+      release: {
+        id: string
+        package: string
+        version: string
+        digest: string
+        signer: string
+        signedAt: string
+        state: "installed" | "retired" | "revoked"
+        stateReason: string | null
+        installedAt: string
+        installedBy: {
+          id: string
+          name: string | null
+        }
+        bytes: number
+        isActive: boolean
+        activated: {
+          at: string
+          by: {
+            id: string
+            name: string | null
+          }
+          reason: string
+        } | null
+      }
+      before: {
+        id: string
+        package: string
+        version: string
+        digest: string
+        signer: string
+        signedAt: string
+        state: "installed" | "retired" | "revoked"
+        stateReason: string | null
+        installedAt: string
+        installedBy: {
+          id: string
+          name: string | null
+        }
+        bytes: number
+        isActive: boolean
+        activated: {
+          at: string
+          by: {
+            id: string
+            name: string | null
+          }
+          reason: string
+        } | null
+      } | null
+      missingReserves: Array<string>
+    }
+  }
+  /** No new run takes this release. Its open runs go on to their end. */
+  'releases.retire': {
+    params: {
+      area: string
+      release: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      release: {
+        id: string
+        package: string
+        version: string
+        digest: string
+        signer: string
+        signedAt: string
+        state: "installed" | "retired" | "revoked"
+        stateReason: string | null
+        installedAt: string
+        installedBy: {
+          id: string
+          name: string | null
+        }
+        bytes: number
+        isActive: boolean
+        activated: {
+          at: string
+          by: {
+            id: string
+            name: string | null
+          }
+          reason: string
+        } | null
+      }
+      openRuns: number
+    }
+  }
+  /** Deletes a release and its file. One that is active, or of which the record still has a run, is refused. */
+  'releases.delete': {
+    params: {
+      area: string
+      release: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: null
+  }
   /** Open runs that hang or have a step that fails, the oldest first, 100 at most. */
   'runs.in_trouble': {
     params: {
@@ -672,8 +911,8 @@ export interface ApiRoutes {
 
 export type RouteId = keyof ApiRoutes
 
-/** `roles`: who may call the route in an area, '*' for every role; null for a route of no area. The Runtime decides, and this is only what the Console shows. */
-export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; roles: readonly string[] | null } } = {
+/** `roles`: who may call the route in an area, '*' for every role; null for a route of no area. The Runtime decides, and this is only what the Console shows. `file`: the body is a file of this type. */
+export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; roles: readonly string[] | null; file?: string } } = {
   'health.live': { method: 'GET', path: '/health/live', roles: null },
   'health.ready': { method: 'GET', path: '/health/ready', roles: null },
   'api.describe': { method: 'GET', path: '/api/v1/openapi.json', roles: null },
@@ -689,6 +928,12 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'access_keys.list': { method: 'GET', path: '/api/v1/areas/{area}/access-keys', roles: ['administrator', 'auditor'] },
   'access_keys.create': { method: 'POST', path: '/api/v1/areas/{area}/access-keys', roles: ['administrator'] },
   'access_keys.revoke': { method: 'DELETE', path: '/api/v1/areas/{area}/access-keys/{key}', roles: ['administrator'] },
+  'releases.list': { method: 'GET', path: '/api/v1/areas/{area}/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'releases.install': { method: 'POST', path: '/api/v1/areas/{area}/releases', roles: ['operator'], file: 'application/gzip' },
+  'releases.get': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'releases.activate': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/activate', roles: ['operator'] },
+  'releases.retire': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/retire', roles: ['operator'] },
+  'releases.delete': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/delete', roles: ['operator'] },
   'runs.in_trouble': { method: 'GET', path: '/api/v1/areas/{area}/runs/in-trouble', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'runs.retry_step': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/retry-step', roles: ['operator'] },
   'troubles.list': { method: 'GET', path: '/api/v1/areas/{area}/troubles', roles: ['builder', 'operator', 'auditor', 'administrator'] },

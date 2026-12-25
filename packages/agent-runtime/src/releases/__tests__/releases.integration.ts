@@ -6,7 +6,7 @@ import { sha256, getActiveRelease, getRelease, listAreaEvents, listReleases, lis
 import { addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { CannotRun } from '../../interpreter/index.ts'
 import { type InstallResult, StoredReleases, type ReleasesOptions } from '../index.ts'
-import { releaseOfFormat, type TestKey, testKey, testRelease } from './signed.ts'
+import { releaseOfFormat, type TestKey, testKey, testRelease } from '../testing/index.ts'
 
 const MIA = { kind: 'person', id: 'mia' } as const
 const NOW = new Date('2027-01-04T09:00:00Z')

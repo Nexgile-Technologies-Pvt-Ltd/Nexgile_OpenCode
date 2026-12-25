@@ -1,8 +1,9 @@
 /** A database, settings and a running program for one `*.integration.ts`. */
 import { SQL } from 'bun'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { testKey } from '@nexgile/agent-runtime/releases/testing'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
 import { jsonLog, type Log } from '../log.ts'
 import { startProgram, type Program, type ProgramOptions } from '../program.ts'
@@ -37,6 +38,10 @@ function withLogin(url: string, user: string, password: string): string {
   return changed.toString()
 }
 
+/** Signs releases, made anew for each process. The settings of every installation trust it, unless a test writes other `releases` there. */
+export const RELEASE_KEY = await testKey('Test')
+const RELEASES = 'releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem } }\n'
+
 /** The sign-in service of the settings, as far as a program asks it before somebody signs in. Nothing goes to the network. */
 export const quietSignInService: Fetch = (address) => {
   const issuer = 'https://sign-in.example.com'
@@ -48,6 +53,7 @@ export const quietSignInService: Fetch = (address) => {
 export async function createInstallation(change: (text: string) => string = (text) => text): Promise<TestInstallation> {
   const database = await createTestDatabase({ migrate: false, report: false })
   const folder = await mkdtemp(join(tmpdir(), 'agent-runtime-'))
+  await writeFile(join(folder, 'release-key.pem'), RELEASE_KEY.trust.public_key)
   const owner = new SQL(database.url, { max: 2 })
   const login = `nexgile_test_agents_${crypto.randomUUID().slice(0, 8)}`
   await owner.unsafe(`create role ${login} login password 'made-up-password'`)
@@ -55,7 +61,10 @@ export async function createInstallation(change: (text: string) => string = (tex
   const lines: LogLine[] = []
   const log: Log = jsonLog((line) => lines.push(JSON.parse(line) as LogLine))
   const programs: Program[] = []
-  const settings: TestInstallation['settings'] = (more = (text) => text) => parseSettings(more(change(SOUND)), { folder, env })
+  const settings: TestInstallation['settings'] = (more = (text) => text) => {
+    const text = more(change(SOUND))
+    return parseSettings(/^releases:/m.test(text) ? text : text + RELEASES, { folder, env })
+  }
   return {
     env,
     folder,

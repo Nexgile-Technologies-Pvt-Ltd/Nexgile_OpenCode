@@ -21,8 +21,8 @@ export class HttpError extends Error {
   constructor(
     readonly code: HttpErrorCode,
     message: string,
-    /** `fields`: what is wrong with a request, by the name of its field. */
-    readonly more: { fields?: Array<{ field: string; message: string }>; headers?: Record<string, string> } = {},
+    /** `fields`: what is wrong with a request, by the name of its field. `reason`: a word for programs that says more than the code, such as `unknown_key`. */
+    readonly more: { fields?: Array<{ field: string; message: string }>; headers?: Record<string, string>; reason?: string } = {},
   ) {
     super(message)
   }

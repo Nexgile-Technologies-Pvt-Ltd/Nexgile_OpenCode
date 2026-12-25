@@ -25,6 +25,8 @@ export class ApiError extends Error {
     readonly fields: ReadonlyArray<{ field: string; message: string }>,
     /** The number under which the log of the Runtime has it. */
     readonly requestId: string | null,
+    /** A word that says more than the code, for some routes: `unknown_key`. */
+    readonly reason: string | null = null,
   ) {
     super(message)
   }
@@ -73,13 +75,13 @@ function errorIn(status: number, body: unknown): ApiError | null {
   const error = isObject(body) ? body.error : null
   if (!isObject(error) || typeof error.code !== 'string' || typeof error.message !== 'string') return null
   const fields = Array.isArray(error.fields) ? error.fields.filter(isObject).map((one) => ({ field: String(one.field), message: String(one.message) })) : []
-  return new ApiError(status, error.code, error.message, fields, typeof error.requestId === 'string' ? error.requestId : null)
+  return new ApiError(status, error.code, error.message, fields, typeof error.requestId === 'string' ? error.requestId : null, typeof error.reason === 'string' ? error.reason : null)
 }
 
 export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
   return async (id, ...[input, { signal } = {}]) => {
-    const { method } = API_ROUTES[id]
+    const { method, file } = API_ROUTES[id]
     const { params, query, body } = (input ?? {}) as { params?: Record<string, unknown>; query?: Record<string, unknown>; body?: unknown }
     const url = new URL(addressOf(id, params, query), base).href
     const lost = () => {
@@ -93,8 +95,8 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
       const time = AbortSignal.timeout(timeoutMs)
       response = await send(url, {
         method,
-        headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': file ?? 'application/json' }) },
+        body: body === undefined ? undefined : file ? (body as Blob) : JSON.stringify(body),
         credentials: 'same-origin',
         // A sign-in page of a proxy in front would answer 200 with a document
         redirect: 'error',
