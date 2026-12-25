@@ -30,6 +30,11 @@ import type { RecordSigner } from './signing.ts'
 
 /** The most runs on one list. After a long stop several lists are made at once. */
 const RUNS_ON_A_LIST = 2000
+/**
+ * An hour can have a hundred thousand runs, and people wait for what goes on beside the signing, while nobody waits for a list. So after each
+ * run it rests for so many times as long as it looked at the run.
+ */
+const RESTS_TIMES = 3
 
 const byRunId = (a: RecordListRun, b: RecordListRun): number => (a.runId < b.runId ? -1 : a.runId > b.runId ? 1 : 0)
 
@@ -75,8 +80,11 @@ export interface SignResult {
 export class RecordLists {
   constructor(private readonly options: RecordListsOptions) {}
 
-  /** Signs what changed in an area since the last list. Several programs may do it at once: each run is on a list, and no number is there twice. */
-  async sign(areaId: string): Promise<SignResult> {
+  /**
+   * Signs what changed in an area since the last list. Several programs may do it at once: each run is on a list, and no number is there
+   * twice. When `ending` is aborted, it signs what it has looked at and ends. The next call goes on with the rest.
+   */
+  async sign(areaId: string, ending?: AbortSignal): Promise<SignResult> {
     const { store } = this.options
     const lists: number[] = []
     const problems: RecordProblem[] = []
@@ -88,8 +96,11 @@ export class RecordLists {
       }, 'record.sign')
       const runs: RecordListRun[] = []
       for (const end of ends) {
+        if (ending?.aborted) break
+        const from = performance.now()
         // Only what was right until now is signed: a signature must not make a wrong event look true.
         const { problem, undecided } = await this.checkNew(areaId, end, listed.get(end.runId))
+        await new Promise((resolve) => setTimeout(resolve, RESTS_TIMES * (performance.now() - from)))
         // the record tells what happened, so it is signed
         if (undecided) problems.push(undecided)
         if (problem) {
@@ -100,7 +111,7 @@ export class RecordLists {
       }
       const number = await this.signRuns(areaId, runs, problems)
       if (number !== null) lists.push(number)
-      if (ends.length < RUNS_ON_A_LIST) return { lists, problems }
+      if (ends.length < RUNS_ON_A_LIST || ending?.aborted) return { lists, problems }
       after = ends.at(-1)!.runId
     }
   }

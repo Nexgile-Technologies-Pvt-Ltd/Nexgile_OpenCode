@@ -32,7 +32,7 @@ export function recordPart(base: { settings: Settings; store: Store; engine: For
   }
 
   async function keep(areaId: string): Promise<void> {
-    const { lists, copied, deletedRuns, problems } = await keepRecords(options, areaId)
+    const { lists, copied, deletedRuns, problems } = await keepRecords(options, areaId, over.signal)
     if (lists.length > 0 || deletedRuns > 0) log.info('record_kept', { area: areaId, lists: lists.length, copied, deletedRuns })
     for (const problem of problems) await tell(problem)
   }

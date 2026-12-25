@@ -12,12 +12,13 @@ export interface KeptRecords {
   problems: RecordProblem[]
 }
 
-/** Does it for one area. Several programs may do it at the same moment. */
-export async function keepRecords(options: RecordListsOptions & DeletionOptions & { engine: ForgettingEngine }, areaId: string): Promise<KeptRecords> {
+/** Does it for one area. Several programs may do it at the same moment. `ending`: the program ends, and the rest waits for the next one. */
+export async function keepRecords(options: RecordListsOptions & DeletionOptions & { engine: ForgettingEngine }, areaId: string, ending?: AbortSignal): Promise<KeptRecords> {
   const recordLists = new RecordLists(options)
-  const { lists, problems } = await recordLists.sign(areaId)
+  const { lists, problems } = await recordLists.sign(areaId, ending)
   // the copies come first: they are made also when the deletion fails
   let copied = await recordLists.copy(areaId)
+  if (ending?.aborted) return { lists, copied, deletedRuns: 0, problems }
   // a record that is wrong is not on the list, so it is not deleted either: somebody has to look at it
   const deletedRuns = await deleteOldRecords(options, areaId)
   if (deletedRuns > 0) {
