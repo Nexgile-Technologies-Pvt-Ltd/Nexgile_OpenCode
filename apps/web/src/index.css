@@ -21,6 +21,28 @@
 /* SPC-03's spec editor */
 @import "./specs/editor/editor.css";
 
+/* Text actions use the same affordance in the shell and portalled dialogs.
+ * Keep prose links, document marks and high-contrast rendering intact. */
+@media (forced-colors: none) {
+  :where([data-shell-frame], dialog, [role="dialog"], [role="alertdialog"], [popover])
+    :is(a[href], button, summary, [role="button"], [role="link"]):is(.underline, .hover\:underline, .focus-visible\:underline):not(
+      .spec-editor-content *, [data-legal-text] *, [data-knowledge-preview-markdown] *, .prose *, p a
+    ) {
+    text-decoration-line: none;
+
+    &.underline:not(.text-destructive, .text-on-accent, :disabled, [aria-disabled="true"]) {
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+
+    &:hover:not(:disabled, [aria-disabled="true"], .text-destructive, .text-on-accent) {
+      color: var(--accent-text);
+      background-color: var(--accent-tint);
+      border-radius: var(--radius-sm);
+    }
+  }
+}
+
 /* Shared components own responsive layout. The web host alone follows the
  * visible viewport (keyboard resize/pan), via viewport.ts. Dynamic viewport units
  * are the pre-bootstrap/no-VisualViewport fallback, not the keyboard solution. */

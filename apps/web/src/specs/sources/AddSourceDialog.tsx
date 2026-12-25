@@ -6,6 +6,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RequirementSource, SpecCommentThread } from '@nexgile/platform-client'
+import { plainHeading } from '@nexgile/spec-model/plain-heading'
 import { exactAnchorId, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -46,15 +47,15 @@ function PlaceField({ values, places, faults, change }: Pick<AddSourceFieldsProp
         onChange={(event) => change({ place: event.target.value })}
         aria-invalid={faults.place ? true : undefined}
         aria-describedby={faults.place ? `${id}-place-error` : undefined}
-        className={FIELD}
+        className={`${FIELD} select-long-label`}
         data-add-field="place"
       >
         {values.place === '' && <option value="">{t('specs.sources.add.choosePlace')}</option>}
-        {places.map((place) => (
-          <option key={place.id} value={exactAnchorId(place)}>
-            {place.kind === 'heading' ? placeName({ ...place, text: shortened(place.text, 80) }, t) : `${placeName(place, t)}: ${shortened(place.text, 80)}`}
-          </option>
-        ))}
+        {places.map((place) => {
+          const text = shortened(plainHeading(place.text), 240)
+          const label = place.kind === 'heading' ? placeName({ ...place, text }, t) : `${placeName(place, t)}: ${text}`
+          return <option key={place.id} value={exactAnchorId(place)}>{label}</option>
+        })}
       </select>
       {faults.place && (
         <p id={`${id}-place-error`} role="alert" className="text-label-sm text-destructive">

@@ -1,8 +1,8 @@
-/* Style the shell's single-choice fields without replacing form controls, grid editors,
- * multi-select lists or the hidden controls used by custom comboboxes. */
+/* Include dialogs and popovers mounted beside the shell. Leave grid editors,
+ * multi-selects and hidden controls alone. */
 @supports (appearance: base-select) and selector(select::picker(select)) {
   @media (forced-colors: none) {
-    [data-shell-frame] select:not([multiple], [size], [data-cell-edit], [aria-hidden="true"], [tabindex="-1"]) {
+    :is([data-shell-frame], dialog, [role="dialog"], [role="alertdialog"], [popover]) select:not([multiple], [size], [data-cell-edit], [aria-hidden="true"], [tabindex="-1"]) {
       &, &::picker(select) {
         appearance: base-select;
       }
@@ -43,13 +43,35 @@
         display: none;
       }
 
+      /* A document location may be an entire sentence. Clamp only the closed
+       * value and reserve room for the chevron, leaving picker rows to wrap. */
+      &.select-long-label {
+        display: -webkit-box;
+        position: relative;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 1;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+        white-space: normal;
+        padding-inline-end: 2rem;
+        padding-block: 0;
+        line-height: 2.125rem;
+
+        &::picker-icon {
+          position: absolute;
+          inset-inline-end: .75rem;
+          top: 50%;
+          translate: 0 -65%;
+        }
+      }
+
       &::picker(select) {
         min-inline-size: min(100% - 1rem, max(anchor-size(width), 12rem));
-        max-inline-size: min(100% - 1rem, max(anchor-size(width), 24rem));
+        max-inline-size: min(100% - 1rem, max(anchor-size(width), min(24rem, 100vw - 5rem)));
         max-block-size: min(18rem, 42dvh);
         margin-block: 0.375rem;
         padding: 0.25rem;
-        border: 0;
+        border: 1px solid var(--border);
         border-radius: var(--radius-lg);
         background: var(--surface-floating);
         color: var(--text);
@@ -84,6 +106,8 @@
       option {
         align-items: center;
         gap: 0.75rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
         min-block-size: 2.25rem;
         padding: 0.5rem 0.625rem;
         border-radius: var(--radius-md);
@@ -94,6 +118,7 @@
       }
 
       option::checkmark {
+        flex: none;
         order: 1;
         margin-inline-start: auto;
         color: var(--accent-text);

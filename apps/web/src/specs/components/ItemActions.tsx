@@ -8,6 +8,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Pencil, Trash2 } from 'lucide-react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -44,11 +45,13 @@ export function ItemActions({ client, orgId, project, item, onRenamed, onDeleted
     <>
       {mayRename && (
         <SecondaryButton className="h-7 px-2" onClick={() => setOpen('rename')} data-item-rename={item.of}>
+          {item.of === 'spec' && <Pencil aria-hidden className="size-3.5 shrink-0" />}
           {t('specs.itemActions.rename.open')}
         </SecondaryButton>
       )}
       {mayDelete && (
         <SecondaryButton className="h-7 px-2" onClick={() => setOpen('delete')} data-item-delete={item.of}>
+          {item.of === 'spec' && <Trash2 aria-hidden className="size-3.5 shrink-0" />}
           {t('specs.itemActions.delete.open')}
         </SecondaryButton>
       )}

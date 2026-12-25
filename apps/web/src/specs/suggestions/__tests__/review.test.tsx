@@ -280,7 +280,10 @@ describe('the bar', () => {
 
   test('Approve shows once nothing is left to review, to who may approve, and not under a filter', () => {
     const done = { index: -1, total: 0, next: { status: 'none' as const, name: null, total: 0 } }
-    expect(render(<ReviewBarView {...props({ ...done, approveFile: 'requirements.md' })} />)).toMatch(/data-review-approve="">Approve requirements\.md</)
+    const complete = render(<ReviewBarView {...props({ ...done, approveFile: 'requirements.md' })} />)
+    expect(complete).toContain('data-review-complete="true"')
+    expect(complete.match(/data-review-no-next/g)).toHaveLength(1)
+    expect(complete).toMatch(/data-review-approve="">Approve requirements\.md</)
     expect(render(<ReviewBarView {...props(done)} />)).not.toContain('data-review-approve')
     // suggestions left, here or behind a filter
     expect(render(<ReviewBarView {...props({ approveFile: 'requirements.md' })} />)).not.toContain('data-review-approve')
@@ -311,6 +314,7 @@ describe('the bar', () => {
     expect(none).not.toContain('data-review-next-document')
     const filtered = render(<ReviewBarView {...props({ index: -1, total: 0, hidden: 3, filters: filters({ source: 'mcp' }) })} />)
     expect(textOf(filtered)).toContain('None here matches the filter.')
+    expect(filtered).not.toContain('data-review-complete')
     expect(render(<ReviewBarView {...props({ next: null })} />)).not.toContain('data-review-next-document')
   })
 

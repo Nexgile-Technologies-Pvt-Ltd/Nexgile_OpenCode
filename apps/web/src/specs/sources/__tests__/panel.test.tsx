@@ -273,10 +273,15 @@ describe('the tab', () => {
 })
 
 describe('the form', () => {
-  const fields = (values: Partial<AddValues>, tried = false) => {
+  const fields = (values: Partial<AddValues>, tried = false, options = anchors) => {
     const all = { ...emptyValues('1.1', 'knowledge'), ...values }
-    return render(createElement(AddSourceFields, { values: all, kinds: ADD_KINDS, places: anchors, faults: tried ? checkAdd(all) : {}, lists: 'the lists', change: noop }))
+    return render(createElement(AddSourceFields, { values: all, kinds: ADD_KINDS, places: options, faults: tried ? checkAdd(all) : {}, lists: 'the lists', change: noop }))
   }
+  test('place labels show readable words and retain the end of a long criterion', () => {
+    const words = 'WHEN a manager approves the request THEN THE SYSTEM SHALL deduct **0.25 days** from the remaining balance.'
+    const markup = fields({}, false, places(text([1, words])))
+    expect(textOf(markup)).toContain('Criterion 1.1: ' + words.replaceAll('**', ''))
+  })
   test('every place with its words; each of two with one number can be chosen', () => {
     const markup = fields({})
     const options = [...markup.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)</g)].map((m) => [m[1], textOf(m[2]!)])

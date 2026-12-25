@@ -57,7 +57,9 @@ export function useScrollableMenu() {
   }
 }
 
-const SELECT = '[data-shell-frame] select'
+// The computed appearance check below limits dismissal to fields styled by select.css,
+// including those portalled into dialogs outside the shell.
+const SELECT = 'select'
 
 export function dismissSelectOnScroll() {
   if (!CSS.supports('selector(select:open)') || !CSS.supports('appearance: base-select')) return

@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleCheck } from 'lucide-react'
 import type { PendingSuggestionsDocument, PlatformClient, Suggestion, SuggestionSource } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { suggestionsIn } from '@nexgile/spec-editor'
@@ -148,6 +148,12 @@ export function ReviewBarView(props: ReviewBarViewProps) {
   const empty = props.index < 0
   const position = empty ? 0 : props.index + 1
   const filtered = props.filters.author !== null || props.filters.source !== null || props.filters.chat !== null || props.filters.drift !== null
+  const complete = empty && props.total === 0 && props.hidden === 0 && !filtered
+  const noNext = props.next?.status === 'none' && (
+    <span className="block text-label-sm text-foreground/70" data-review-no-next="">
+      {t('specs.suggestions.review.noNextDocument')}
+    </span>
+  )
   const shortcut = (key: ReviewKey) => reviewKeyLabel(key, props.mac)
   return (
     <section
@@ -156,8 +162,9 @@ export function ReviewBarView(props: ReviewBarViewProps) {
       tabIndex={-1}
       className="sticky top-0 z-20 flex flex-col gap-1.5 rounded-md border border-border bg-background px-2 py-1.5 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-accent"
       data-review-bar=""
+      data-review-complete={complete || undefined}
     >
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5" data-review-row="">
         <IconButton label={t('specs.suggestions.review.previous')} shortcut={shortcut('previous')} ariaKeys={REVIEW_ARIA_KEYS.previous} off={empty || (props.index === 0 && props.started)} onClick={() => props.onStep(-1)} data={{ 'data-review-previous': '' }}>
           <ChevronLeft aria-hidden="true" className="h-4 w-4" />
         </IconButton>
@@ -197,22 +204,17 @@ export function ReviewBarView(props: ReviewBarViewProps) {
           </>
         )}
         {empty && (
-          <span className="text-label-sm text-foreground/70" data-review-empty="">
-            {props.hidden > 0 && filtered ? t('specs.suggestions.review.noneMatch') : t('specs.suggestions.review.noneHere')}
+          <span className="inline-flex min-w-0 items-center gap-2 text-label-sm text-foreground/70" data-review-empty="">
+            {complete && <CircleCheck aria-hidden className="size-4 shrink-0 text-accent" />}
+            <span>
+              {props.hidden > 0 && filtered ? t('specs.suggestions.review.noneMatch') : t('specs.suggestions.review.noneHere')}
+              {noNext}
+            </span>
           </span>
         )}
-        {empty && props.hidden === 0 && !filtered && props.approveFile !== null && (
-          <PrimaryButton className="h-7 px-2 text-label-sm" onClick={props.onApprove} data-review-approve="">
-            {t('specs.approvals.actions.approveFile', { file: props.approveFile })}
-          </PrimaryButton>
-        )}
-        {props.next !== null && (
-          <span className="ml-auto flex items-center gap-1.5">
-            {props.next.status === 'none' ? (
-              <span className="text-label-sm text-foreground/70" data-review-no-next="">
-                {t('specs.suggestions.review.noNextDocument')}
-              </span>
-            ) : (
+        {props.next !== null && !(empty && noNext) && (
+          <span className="ms-auto flex min-w-0 items-center gap-1.5">
+            {noNext || (
               <SecondaryButton
                 className={`h-7 max-w-[14rem] gap-1 px-2 text-label-sm ${props.nextBusy ? OFF : ''}`}
                 aria-disabled={props.nextBusy || undefined}
@@ -226,6 +228,11 @@ export function ReviewBarView(props: ReviewBarViewProps) {
               </SecondaryButton>
             )}
           </span>
+        )}
+        {complete && props.approveFile !== null && (
+          <PrimaryButton className="h-7 px-2 text-label-sm" onClick={props.onApprove} data-review-approve="">
+            {t('specs.approvals.actions.approveFile', { file: props.approveFile })}
+          </PrimaryButton>
         )}
       </div>
       {(props.total > 0 || props.hidden > 0 || filtered) && (

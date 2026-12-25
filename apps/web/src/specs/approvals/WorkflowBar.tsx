@@ -123,6 +123,7 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
           {steps.map((step) => {
             const words = stepWords(step, formatDate)
             const highlighted = step.state === 'current' || step.state === 'inReview'
+            const showOpen = shown !== undefined && step.phase !== shown && step.state === 'current' && unwritten(step)
             return (
               <li
                 key={step.phase}
@@ -154,9 +155,6 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                     ) : t('specs.approvals.step.changedSources', { count: step.changedSources })}
                   </p>
                 )}
-                {shown !== undefined && step.phase !== shown && step.state === 'current' && unwritten(step) && (
-                  <div><ShellLink href={hrefOf(step.phase)} className={`${PRIMARY_BUTTON_CLASS} h-7 px-2 text-label-sm`} data-step-open="">{t('specs.approvals.actions.openFile', { file: step.file })}</ShellLink></div>
-                )}
                 {step.steps.length > 0 && <GroupList steps={step.steps} />}
                 {step.waitsFor.length > 0 && <p className="text-foreground/70" data-step-waits="">{t('specs.approvals.step.yourTurnLater', { steps: step.waitsFor.join(', ') })}</p>}
                 {step.outdatedNames.length > 0 && (
@@ -171,8 +169,11 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                   </p>
                 )}
                 {step.approvedForMe !== null && <p className="break-words text-foreground/70" data-step-for-me="">{t('specs.deputies.approve.forMe', { name: step.approvedForMe })}</p>}
-                {step.actions.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
+                {(showOpen || step.actions.length > 0) && (
+                  <div className="mt-auto flex flex-wrap items-center gap-2" data-step-actions="">
+                    {showOpen && (
+                      <ShellLink href={hrefOf(step.phase)} className={`${PRIMARY_BUTTON_CLASS} h-7 px-2 text-label-sm`} data-step-open="">{t('specs.approvals.actions.openFile', { file: step.file })}</ShellLink>
+                    )}
                     {step.actions.map((action) => {
                       // approving what nobody wrote is going on without it: the button says so
                       const skip = action === 'approve' && unwritten(step)

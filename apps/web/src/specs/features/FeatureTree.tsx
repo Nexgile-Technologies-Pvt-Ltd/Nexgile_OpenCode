@@ -323,7 +323,7 @@ export function FeatureTree(props: FeatureTreeProps) {
               >
                 {isFeature && row.hasChildren ? (row.expanded ? '▾' : '▸') : row.kind === 'spec' ? '·' : ''}
               </span>
-              <ShellLink href={rowHref(row, orgSlug, projectKey)} tabIndex={-1} draggable={false} className={`min-w-0 flex-1 truncate underline-offset-2 hover:underline ${row.kind === 'more' ? 'text-foreground/70' : ''}`}>
+              <ShellLink href={rowHref(row, orgSlug, projectKey)} tabIndex={-1} draggable={false} title={title} className={`min-w-0 flex-1 hover:text-accent ${compact ? 'line-clamp-2 wrap-anywhere' : 'truncate'} ${row.kind === 'more' ? 'text-foreground/70' : ''}`}>
                 {row.kind === 'more' ? t('specs.features.tree.more', { count: row.count }) : <span {...nameProps(title, compact ? 60 : 120)} />}
               </ShellLink>
               {said.length > 0 && <span className="sr-only">{t('specs.features.tree.marks', { marks: said.join(', ') })}</span>}
