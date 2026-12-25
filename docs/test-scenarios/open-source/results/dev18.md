@@ -5,7 +5,7 @@
 The product tested with [cortexproject/cortex](https://github.com/cortexproject/cortex) at `75d4776aaea2` (Go), which replaces
 [ganglia/monitor-core](https://github.com/ganglia/monitor-core) (C, Python). How it is done: [README](../README.md).
 
-77 pages pass, 38 were repaired, 0 are blocked, 59 are not checked yet.
+89 pages pass, 41 were repaired, 0 are blocked, 44 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -14,10 +14,10 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 293 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 13 of 13 | 59 of 60 | 6 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 137 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 119 of 124 | 58 of 152 |
-| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 69 of 96 | 0 of 0 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 120 of 124 | 58 of 152 |
+| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 73 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 173 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 36 of 110 | 6 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 108 of 110 | 6 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 2 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
@@ -165,6 +165,26 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | [specs/connect-sharepoint](../../../../docs/specs/connect-sharepoint.md) | pass | Connected with a wrong secret, tenant and site first; a library with a folder left out, for everyone and with its own readers, sign-in replaced, gone files, deletion of the copies kept |
 | [specs/connect-slack](../../../../docs/specs/connect-slack.md) | pass | Channel threads saved for a project, only people of the channel read the copy, changed and deleted messages change it, a wrong signing secret gives 401 and an audit entry and Replace sign-in repairs it |
 | [specs/connect-teams](../../../../docs/specs/connect-teams.md) | pass | Team threads saved from a message, only people of the channel read the copy, wrong secrets and tenants refused in words |
+
+## From spec to merged code: work items, trackers, cloud runs, pull requests, releases
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/work-items](../../../../docs/specs/work-items.md) | pass | items from tasks.md, from an answer of the agent, from tickets; all fields, blocked with a reason, own statuses (same name twice refused, a used one removed moves its items, back to built-in), waits for (itself, a circle, another project refused with words), links (script and http addresses refused), context, comments with HTML, cancel, restore, delete; a viewer changes nothing |
+| [specs/work-item-views](../../../../docs/specs/work-item-views.md) | fixed (`79d0c1d10`) | Table, board, roadmap, views by filter; a member without a name was called Former member. |
+| [specs/jira](../../../../docs/specs/jira.md) | pass | project SHOP of a made-up Jira: copy, own fields, comments, mapping, import with the agent (an instruction hidden in a comment named and not followed), items and tickets in step both ways, a refused status with Jira's words and Try again, a ticket made from an item, a new ticket as an item within seconds, stop and delete the sign-in, webhook by hand and removed, turned off; editor, viewer and a stranger |
+| [specs/azure-boards](../../../../docs/specs/azure-boards.md) | pass | project with an umlaut and an ampersand copied, mapping suggested from the Scrum process, comments, pause, resume, read now, removed keeping the copy, copy deleted |
+| [specs/connect-jira](../../../../docs/specs/connect-jira.md) | pass | wrong token refused with words, right token, writer token, projects offered, who may do it (owner, admin; an editor reads only) |
+| [specs/connect-azure-boards](../../../../docs/specs/connect-azure-boards.md) | pass | connected with a token by an admin, its projects offered beside those of Jira, disconnected |
+| [specs/run-in-cloud](../../../../docs/specs/run-in-cloud.md) | fixed (`5f6ca0193`) | 14 items of a Go service and one bug built in the cloud, from spec to merged code, tests of each run by hand and the finished service run against a real Cortex; budget, Stop and a second run, paused repository, a run cut off by a restart (repaired), read-only roles |
+| [specs/pull-requests](../../../../docs/specs/pull-requests.md) | pass | LW #1-#14 and MB #6, #7, #15, #16: linked by title, description (Fixes), branch; lower case in a title and keys in code left out as written; draft, open, merged, closed move the items within 5 seconds; comment on the pull request; Re-scan twice; another repository and an unlink by hand; viewer reads only |
+| [specs/drift-checks](../../../../docs/specs/drift-checks.md) | fixed (`665f5a7e8`) | 15 pull requests checked (LW #1-#14, MB #6/#7): matches, partly, differs, a suggestion that holds a code block (it was lost, repaired), forks off, failure instead of neutral, no AI connection said, GitHub not updated and Retry, a check behind the commit, the comment on the pull request; agent's verdicts compared with the code: right |
+| [specs/releases](../../../../docs/specs/releases.md) | pass | Planned, changed, stopped by a rule and frozen with 78 documents; read as it was, compared with now and with a baseline, downloaded (all sums right), deleted with a reason; a Commenter reads only. |
+| [specs/release-fixes](../../../../docs/specs/release-fixes.md) | pass | A fix only on release/1 listed with its file and line, Not needed with a reason, opened again, made a work item, closed by itself when main got it; the item done by its merge; a Commenter only reads. |
+| [specs/urgent-fixes](../../../../docs/specs/urgent-fixes.md) | pass | A merged pull request with the label, the agent's rule right and accepted, finished with its test; one by hand withdrawn; export; wrong repository, past day, second record refused. |
+| [specs/scope](../../../../docs/specs/scope.md) | pass | Budget cut worked out by hand is right; marks in the document; by keyboard; a Commenter reads. |
+| [specs/impact](../../../../docs/specs/impact.md) | pass | Files, rules, marks with reasons, 50 at once and back, a name by hand; a Commenter reads. |
+| [specs/overlaps](../../../../docs/specs/overlaps.md) | pass | Two specs on one feature and on one rule: shared area, they differ after a wording changed, agreement kept and taken back; a Commenter reads only. |
 
 ## Reading existing code: reverse engineering, features, rules and their evidence
 
