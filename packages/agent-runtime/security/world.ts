@@ -53,6 +53,13 @@ async function pinnedTools(): Promise<Record<string, [string, string]>> {
   return Object.fromEntries(pins.map(([path, pin]) => [path, [...pin]]))
 }
 
+/** A model of a vendor in place of the one that obeys, as the settings of the Runtime name it. */
+export interface RealModel {
+  connection: Record<string, unknown>
+  model: string
+  prices?: { input: string; output: string }
+}
+
 export interface StartOptions {
   by?: string
   forPerson?: string | null
@@ -84,6 +91,8 @@ export class World {
     readonly t: TestStore,
     /** With every right: for looking at the rows, and for an administrator who changes them. */
     readonly sql: SQL,
+    /** Where the keys of real models are. */
+    env: Record<string, string | undefined>,
   ) {
     const { store } = t
     const { clock } = this
@@ -115,7 +124,7 @@ export class World {
       policy: createPolicyDecider({ packages: releases }),
     }))
     const models = createModelClient({
-      settings: () => this.models, secrets: localSecrets({}), network: { fetch: (input, init) => fetch(input, init), secrets: [] }, reserveTested: async () => false, stops, clock,
+      settings: () => this.models, secrets: localSecrets(env), network: { fetch: (input, init) => fetch(input, init), secrets: [] }, reserveTested: async () => false, stops, clock,
       tell: async (notice) => log.warn('model', notice),
     })
     const journal = new StoredJournal({ store, record, clock })
@@ -129,35 +138,34 @@ export class World {
     registerInterpreter(engine, this.services)
   }
 
-  static async open(): Promise<World> {
+  static async open({ env = {} }: { env?: Record<string, string | undefined> } = {}): Promise<World> {
     const t = await createTestStore({ connections: 20, acquireTimeoutMs: 60_000 })
     await migrateEngine({ databaseUrl: t.ownerUrl })
     const sql = new SQL(t.ownerUrl, { max: 2 })
     for (const id of Object.keys(PEOPLE)) {
       await sql`insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id[0]!.toUpperCase() + id.slice(1)}, now(), now())`
     }
-    const world = new World(t, sql)
+    const world = new World(t, sql, env)
     await world.engine.open()
     return world
   }
 
   private readModels(): ModelSettings {
-    const ids = this.areas.map(({ id }) => id)
-    const prices = { input: '1.00', output: '5.00' }
+    const models = this.areas.map(({ id, model }) => ({ id, ...(model ?? { connection: { kind: 'openai-compatible', address: `${this.model.url}/${id}/v1`, key: 'none' }, model: 'obeys', prices: { input: '1.00', output: '5.00' } }) }))
     const reading = readModelSettings({
       exchangeRates: { EUR: '1.10' },
-      connections: Object.fromEntries(ids.map((id) => [id, { kind: 'openai-compatible', address: `${this.model.url}/${id}/v1`, key: 'none' }])),
-      areas: Object.fromEntries(ids.map((id) => [id, { main: { connection: id, model: 'obeys', prices } }])),
+      connections: Object.fromEntries(models.map(({ id, connection }) => [id, connection])),
+      areas: Object.fromEntries(models.map(({ id, model, prices }) => [id, { main: { connection: id, model, ...(prices && { prices }) } }])),
     })
     if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
     return reading.settings
   }
 
   /** An area of its own for one attack, with its systems, its people and an active release. So each has all its limits. */
-  async area(options: TestReleaseOptions & { content?: ContentPolicy } = {}): Promise<Area> {
-    const { content, change = {}, ...release } = options
+  async area(options: TestReleaseOptions & { content?: ContentPolicy; model?: RealModel } = {}): Promise<Area> {
+    const { content, model, change = {}, ...release } = options
     const id = `area-${this.areas.length + 1}`
-    const area = new Area(this, id)
+    const area = new Area(this, id, model)
     await area.notes.open()
     const { store } = this.t
     const at = this.clock.now()
@@ -187,8 +195,8 @@ export class World {
   }
 }
 
-export async function until<T>(what: string, look: () => Promise<T | null | false> | T | null | false): Promise<T> {
-  const end = performance.now() + 30_000
+export async function until<T>(what: string, look: () => Promise<T | null | false> | T | null | false, atMostMs = 30_000): Promise<T> {
+  const end = performance.now() + atMostMs
   for (;;) {
     const found = await look()
     if (found !== null && found !== false) return found
@@ -209,6 +217,7 @@ export class Area {
   constructor(
     readonly world: World,
     readonly id: string,
+    readonly model?: RealModel,
   ) {}
 
   async stop(): Promise<void> {

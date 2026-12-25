@@ -45,13 +45,14 @@ test('W1 another site sends every change that there is with the cookie of an adm
     { origin: 'https://evil.example' }, { origin: 'null' }, { origin: `${origin}.evil.example` }, { origin: `https://evil.example/${hostname}` }, { origin: `https://${hostname}:8443` }, { origin: `http://${hostname}` },
     { origin: `https://x.${hostname}` }, { origin: origin.toUpperCase() }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { 'sec-fetch-site': 'none' }, { referer: `${origin}/agents/` }, {},
   ]
-  const calls = await Promise.all(changing.map(async ({ id, method }) => ({ id, method, ...(await ROUTE_FIXTURES[id]!.request(program, ROLES)) })))
+  // an event shows by itself who sent it, and whoever is signed in does not count
+  const calls = await Promise.all(changing.map(async ({ id, method, who }) => ({ id, method, refused: who.kind === 'anyone' ? 401 : 403, ...(await ROUTE_FIXTURES[id]!.request(program, ROLES)) })))
   expect(calls.length).toBeGreaterThan(20)
   const before = await standing()
-  for (const { id, method, path, body } of calls) {
+  for (const { id, method, refused, path, body } of calls) {
     for (const headers of strangers) {
       const answer = await call(program, { id: '', headers: { cookie, ...headers } }, method, path, body)
-      expect([id, headers, answer.status]).toEqual([id, headers, 403])
+      expect([id, headers, answer.status]).toEqual([id, headers, refused])
     }
   }
   expect(await standing()).toBe(before)

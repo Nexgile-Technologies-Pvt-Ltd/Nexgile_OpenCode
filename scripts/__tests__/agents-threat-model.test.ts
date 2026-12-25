@@ -128,6 +128,20 @@ export function attackProblems(page: string, files: Record<string, string>): str
   return problems
 }
 
+const FOR_CUSTOMERS = 'docs/agents/security.md'
+
+/** What is left at a threat has to stand on the page for customers, with its number in brackets: (O1) or (O1, O4). */
+export function customerProblems(page: string, forCustomers: string): string[] {
+  const threats = threatsOf(page)
+  const said = new Set([...forCustomers.matchAll(/\(([A-Z]\d+(?:, [A-Z]\d+)*)\)/g)].flatMap(m => m[1]!.split(', ')))
+  const left = threats.filter(({ fields }) => fields.get('Left') !== 'Nothing that we know.').map(({ id }) => id)
+  return [
+    ...left.filter(id => !said.has(id)).map(id => `${FOR_CUSTOMERS} does not say what is left at ${id}`),
+    ...[...said].filter(id => !threats.some(threat => threat.id === id)).map(id => `${FOR_CUSTOMERS} names ${id}, which is no threat`),
+    ...[...said].filter(id => threats.some(threat => threat.id === id) && !left.includes(id)).map(id => `${FOR_CUSTOMERS} names ${id}, where nothing is left`),
+  ]
+}
+
 describe('the threat model of the agents', () => {
   const page = read(PAGE)!
 
@@ -138,6 +152,18 @@ describe('the threat model of the agents', () => {
   it('has the attacks that SHP-4 asks for', () => {
     expect(threatsOf(page).length).toBeGreaterThanOrEqual(40)
     expect(rowsOf(page, 'A').length).toBe(9)
+  })
+
+  it('has everything that is left on the page for customers too, in plain words', () => {
+    const forCustomers = read(FOR_CUSTOMERS)!
+    expect(customerProblems(page, forCustomers)).toEqual([])
+    expect(forCustomers).toContain('The limits are the size of the damage')
+    for (const [, target = ''] of forCustomers.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) expect(read(normalize(join(dirname(FOR_CUSTOMERS), target))), target).toBeDefined()
+  })
+
+  it('sees what the page for customers leaves out, and what it makes up', () => {
+    expect(customerProblems(page, '(O1, X9) and (L2)').slice(-2)).toEqual([`${FOR_CUSTOMERS} names X9, which is no threat`, `${FOR_CUSTOMERS} names L2, where nothing is left`])
+    expect(customerProblems(page, '')).toContain(`${FOR_CUSTOMERS} does not say what is left at O1`)
   })
 
   it('names each attack test at the threat that it tries', () => {

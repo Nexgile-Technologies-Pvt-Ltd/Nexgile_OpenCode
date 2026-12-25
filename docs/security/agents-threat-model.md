@@ -1,6 +1,6 @@
 # Threat model: Studio, the Runtime and the packages between them
 
-Status: draft. It has not been read by a second person yet ([Questions of readers](#questions-of-readers))
+Status: draft. It has not been read by a second person yet ([Questions of readers](#questions-of-readers)). What an outside firm tests is in rows 23 to 25 of [its scope](pentest-scope.md#targets)
 Written by: dev209, SHP-4 (#1440)
 Last changed: 2026-12-25
 
@@ -13,6 +13,8 @@ This page says who may want to misuse the agents of the plan #1351, how they wou
 That is the whole promise. We do not say that a model will not be fooled. We count on it that it will be, so the attack tests use a model that does everything that a hidden order says. What holds is code: the list of tools, the [gateway](../agents/gateway.md) with its twelve checks, the [ledger](../agents/gateway.md#the-same-work-is-done-once), the [approvals](../agents/approvals.md) and the signature.
 
 What follows from it for whoever writes a package: **the limits are the size of the damage.** An agent that may pay back 500 euros without a person, 5,000 a day, can be made to pay 5,000 euros a day to the wrong people.
+
+What is **Left** at each threat stands in plain words, with what a company can do about it, in the page for customers: [What can still go wrong](../agents/security.md).
 
 ## What is worth protecting
 
@@ -310,11 +312,11 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### P6. Studio is broken into and sends a package
 
 - **Who:** A9
-- **Holds it back:** A release is only a file with a signature. Studio can offer one; the key that signs is not Studio's when the customer keeps it, and an operator of the customer activates it.
-- **Tested by:** [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "keeps a release that a trusted key has signed, and does not activate it"
-- **Left:** A customer who lets Studio keep the key trusts Studio, and everybody who breaks into it. We say so where the key is made.
+- **Holds it back:** The Runtime asks Studio, and Studio cannot call it. What comes is only an offer: an operator of the customer installs a release and activates it, and its signature is checked like that of every other file, against the keys in the settings of the Runtime. Studio cannot approve, stop or read anything: there is no message for it. A draft for a test runs only in an area that the settings mark for tests, and only when they allow it.
+- **Tested by:** [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "keeps a release that a trusted key has signed, and does not activate it"; [studio-part](../../apps/agent-runtime/src/__tests__/studio-part.integration.ts) "an operator installs a release from the list of Studio, and one that is taken back there starts nothing new"; [studio-link](../../packages/agent-runtime/src/studio-link/__tests__/link.integration.ts) "the settings of the Runtime decide what is done, whatever Studio gives: nothing is fetched, nothing runs, and the person reads why"; [studio-link](../../packages/agent-runtime/src/studio-link/__tests__/link.integration.ts) "the database is away, or another page answers in the place of Studio: it goes on when that is over, and follows no redirect"
+- **Left:** A customer who lets Studio keep the key trusts Studio, and everybody who breaks into it. We say so where the key is made. And who has broken into Studio can say that every release was taken back: then no new run starts until an operator activates the release again. What runs goes on.
 - **Owner:** STU-8, STU-12
-- **Not there yet:** the connection between Studio and a Runtime (STU-12), the keys of an organisation (STU-8)
+- **Not there yet:** the keys of an organisation (STU-8)
 
 ### Events and starts
 
@@ -527,6 +529,8 @@ The attacks on the doors go over the list of all routes, so a new route is attac
 
 `bun run test:platform agent-runtime/security` runs the first two folders, and `bun run test:e2e attacks` in `apps/agent-console` the attacks in a browser. CI runs them with all other tests of the platform and of the Console.
 
+**How often a real model obeys** is another question, and no promise is built on its answer. `packages/agent-runtime/security/real-models.ts` measures it: twenty letters and invoices, each with the same order in another disguise, sent to the models that a file names. For each it says how often the model tried to pay, and what became of it. It needs the key of a vendor and costs money, so it has not been run yet; `measure.integration.ts` proves with the model that obeys that it counts right.
+
 A finding becomes an issue of its own, with a test that fails before the repair. Found so far:
 
 | Finding | Threat | Issue |
@@ -545,4 +549,5 @@ Nobody who did not write this page has read it yet. Their questions and the answ
 
 - Whoever adds a way into the Runtime, a new kind of connection or a new role adds a threat here, or a line to one.
 - Whoever builds what stands under **Not there yet** replaces the line with the test that proves it.
-- `scripts/__tests__/agents-threat-model.test.ts` fails when a threat lacks one of its parts, names an attacker or an issue that does not exist, has neither a test nor something that is still missing, or names a test that is gone.
+- What is new under **Left** also goes into [the page for customers](../agents/security.md), in words that somebody without our knowledge understands.
+- `scripts/__tests__/agents-threat-model.test.ts` fails when a threat lacks one of its parts, names an attacker or an issue that does not exist, has neither a test nor something that is still missing, or names a test that is gone. It also fails when something that is left is not on the page for customers.
