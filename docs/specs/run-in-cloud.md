@@ -121,7 +121,9 @@ The thread's title is `<KEY>: <title>`. Its task says who asked and from which i
   refer to; git ignores the folder there, so they are never part of the pull request. The thread is told to follow them
   and to say in its report where one cannot be followed. They hold at most 8 MB together; what does not fit is named in
   the task. Off with `specs.contracts`;
-- the acceptance criteria: the first 10 as the thread's "Done when" lines, the rest listed in the task so none is lost;
+- the acceptance criteria: the first 10 as the thread's "Done when" lines, the rest listed in the task so none is lost.
+  A criterion that other unfinished items of the spec are linked to as well says so, as in "6.1 (only this item's part: NEX-7
+  does the rest)", because one item cannot meet it alone. The last of these items gets it without the note;
 - when you started it anyway, the items it waits for that were not done;
 - the rules: work only on this item; the pull request's title starts with `<KEY>: ` and its body links the item; never
   merge the pull request (a person reviews and merges it); ask the person through the report's question when a decision

@@ -112,6 +112,15 @@ describe('briefCore', () => {
     expect(md.indexOf('design.md')).toBeLessThan(md.indexOf('tasks.md'))
   })
 
+  test('a criterion that other items have a part in says that this item does its part only, until it is the last one', () => {
+    const shared = (alsoOn: Array<{ key: string; done: boolean }>) => briefCore(input({ criteria: [{ id: '6.1', text: 'THE system SHALL keep it for 10 years.', alsoOn }] }))
+    expect(shared([{ key: 'NEX-7', done: false }, { key: 'NEX-8', done: true }])).toContain("- **6.1 (only this item's part: NEX-7 does the rest)** THE system")
+    expect(shared([{ key: 'NEX-7', done: false }, { key: 'NEX-8', done: false }])).toContain("**6.1 (only this item's part: NEX-7 and NEX-8 do the rest)**")
+    expect(shared(['7', '8', '9', '10', '11', '12'].map((n) => ({ key: `NEX-${n}`, done: false })))).toContain('NEX-7, NEX-8, NEX-9 and 3 more do the rest')
+    // with the others done, this item is the one with which it has to hold
+    expect(shared([{ key: 'NEX-7', done: true }])).toContain('- **6.1** THE system')
+  })
+
   test('a backlog item without a spec: no spec lines, empty sections say so', () => {
     const md = briefCore(input({ item: anItem({ specId: null, taskRef: null, description: { purpose: '', acceptance: [], outOfScope: '' }, assigneeId: null, assigneeName: null }), spec: null, criteria: [], waitsFor: [] }))
     expect(md).not.toContain('Spec')

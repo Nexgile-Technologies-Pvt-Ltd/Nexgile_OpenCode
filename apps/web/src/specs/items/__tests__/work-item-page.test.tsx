@@ -109,6 +109,13 @@ describe('the item page', () => {
     expect(html).toContain('data-item-assign-me=""')
   })
 
+  test('a criterion names the other items with a part in it', () => {
+    const c = { id: '1.2', text: 'THE system SHALL store the user.' }
+    const also = (item: ReturnType<typeof workItem>) => textOf(page({ item }))
+    expect(also(workItem({ criteria: [{ ...c, alsoOn: [{ key: 'NEX-7', done: false }, { key: 'NEX-9', done: true }] }] }))).toContain('Other items with a part in it: NEX-7, NEX-9')
+    expect(also(workItem({ criteria: [c] }))).not.toContain('Other items with a part in it')
+  })
+
   test('IMP-10: an item made from a security finding links to it only when the read names the finding', () => {
     const id = '0199aaaa-0000-7000-8000-00000000f1f1'
     const made = page({ item: { ...workItem(), securityFinding: { id } } })

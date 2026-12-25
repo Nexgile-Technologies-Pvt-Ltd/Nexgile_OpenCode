@@ -41,7 +41,7 @@ import { runContracts } from './contracts.ts'
 import { runProjectDocuments } from './project-documents.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { buildBrief } from '../specs/work-items/brief.ts'
-import { criteriaText, dependenciesOf, itemJson, keyOf, readItem, specInfo } from '../specs/work-items/records.ts'
+import { criteriaOfItem, criterionName, dependenciesOf, itemJson, keyOf, readItem, specInfo } from '../specs/work-items/records.ts'
 import { addLink } from '../specs/work-items/service.ts'
 import {
   actingForOf,
@@ -130,9 +130,9 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
   const spec = item.specId ? await specInfo(tx, item.specId) : null
   const requestedBy = await requesterName()
   const org = await tx.named('handoff.org_slug')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
-  const criteria = criteriaText(spec, item.requirementIds)
+  const criteria = await criteriaOfItem(tx, spec, item)
   const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor: deps.waitsFor }, run.requestedBy, { logger: env.logger })
-  const acceptance = [...criteria.filter((c) => c.text).map((c) => `${c.id} ${c.text}`), ...item.acceptance]
+  const acceptance = [...criteria.filter((c) => c.text).map((c) => `${criterionName(c)} ${c.text}`), ...item.acceptance]
   const baseBranch = run.baseBranch ?? repository.defaultBranch
   const withDocuments = spec && !(await specExported(tx, run, spec.id, baseBranch))
   const projectDocuments = await runProjectDocuments(tx, run, { specId: spec?.id ?? null, baseBranch, texts: [brief, ...(spec?.documents.map((d) => d.markdown) ?? [])] })

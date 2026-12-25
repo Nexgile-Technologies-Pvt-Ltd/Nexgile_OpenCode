@@ -4,12 +4,12 @@
  * what the person may read of it), its spec with the spec's documents, and the project's connected repositories.
  */
 import type { OrgTx } from '@nexgile/db'
-import { WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { WORK_ITEM_LIMITS, type WorkItemCriterion } from '@nexgile/platform-client'
 import type { SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { getRepository, listRepositories, specView } from '../../specs/reads.ts'
 import { getProject, getSpecRow } from '../../specs/store.ts'
 import { contextReader, readContext } from '../../specs/work-items/context.ts'
-import { readItem } from '../../specs/work-items/records.ts'
+import { criterionName, readItem } from '../../specs/work-items/records.ts'
 import { listContracts } from '../../specs/contracts/store.ts'
 import { detailJson } from '../../specs/work-items/routes.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -19,8 +19,8 @@ import { statusWord } from './list-work-items.ts'
 import { authorizeAction, findOne, findVisibleItem, inOrg, itemUrl, organisationsOf, requireScope } from './lookup.ts'
 
 /** The item's own acceptance lines, then each linked criterion as `<id>: <text>` (the id alone when its text is gone). */
-export function acceptanceOf(own: readonly string[], criteria: ReadonlyArray<{ id: string; text: string | null }>): string[] {
-  const linked = criteria.map((c) => (c.text ? `${c.id}: ${c.text}` : c.id))
+export function acceptanceOf(own: readonly string[], criteria: readonly WorkItemCriterion[]): string[] {
+  const linked = criteria.map((c) => (c.text ? `${criterionName(c)}: ${c.text}` : c.id))
   return [...own, ...linked].map((t) => t.slice(0, 4000)).slice(0, WORK_ITEM_LIMITS.acceptanceLines + WORK_ITEM_LIMITS.requirementIds)
 }
 

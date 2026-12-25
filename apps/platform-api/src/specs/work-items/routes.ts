@@ -44,7 +44,7 @@ import { workItemViewHandlers } from './view-routes.ts'
 import {
   childrenOf,
   commentJson,
-  criteriaText,
+  criteriaOfItem,
   dependenciesOf,
   eventJson,
   itemJson,
@@ -106,7 +106,7 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
   const links = await linksOf(tx, row.id)
   const children = await childrenOf(tx, row.id)
   const spec = row.specId ? await specInfo(tx, row.specId) : null
-  const criteria = criteriaText(spec, row.requirementIds)
+  const criteria = await criteriaOfItem(tx, spec, row)
   const requests = await requestsOfItem(tx, row.id, opts.now ?? Date.now())
   // REG-4: what its requirements rest on that nobody confirmed (while the organisation has open points)
   const assumptions = opts.assumptions ? await assumptionsOfItem(tx, row) : []

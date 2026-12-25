@@ -11,6 +11,7 @@ import {
   WORK_ITEM_REF_PATTERN,
   workItemKey,
   type WorkItem,
+  type WorkItemCriterion,
   type WorkItemDependencyOrigin,
   type WorkItemLink,
   type WorkItemLinkKind,
@@ -27,7 +28,7 @@ import { ticketAddress } from '../../trackers/client.ts'
 import { ownersOf, sendsOf, setsOf } from '../../trackers/sync/rules.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { specsResolver } from '../authz.ts'
-import { isUuid, uuidArray } from './rules.ts'
+import { isUuid, textArray, uuidArray } from './rules.ts'
 import type { StoredTaskRef } from './tasks-doc.ts'
 
 // ---- the resolver ----
@@ -389,6 +390,45 @@ export function criteriaText(spec: SpecInfo | null, ids: readonly string[]): Arr
     const own = prefix && id.startsWith(prefix) ? id.slice(prefix.length) : id
     return { id, text: texts.get(own) ?? null }
   })
+}
+
+/**
+ * The item's criteria with their texts, and for each the other items of its spec that it is linked on: a criterion
+ * such as "keeps its last state for 10 years" is often the work of several tasks, and none of them meets it alone. Its
+ * own parent and sub-items are the same work, and a canceled item does nothing for it.
+ */
+export async function criteriaOfItem(tx: OrgTx, spec: SpecInfo | null, item: Pick<WorkItemRow, 'id' | 'specId' | 'parentId' | 'requirementIds'>): Promise<WorkItemCriterion[]> {
+  const criteria = criteriaText(spec, item.requirementIds)
+  if (!spec || !item.specId || criteria.length === 0) return criteria
+  const rows = await tx.named('specs.work_items.shared_criteria')<{ projectKey: string; number: number; status: WorkItemStatus; requirementIds: string[] }>`
+    select p.key as "projectKey", o.number, o.status, o.requirement_ids as "requirementIds"
+    from work_items o join spec_projects p on p.id = o.project_id and p.org_id = o.org_id
+    where o.org_id = ${tx.orgId} and o.spec_id = ${item.specId} and o.id <> ${item.id} and o.status <> 'canceled'
+      and o.id is distinct from ${item.parentId}::uuid and o.parent_id is distinct from ${item.id}::uuid
+      and o.requirement_ids && ${textArray(item.requirementIds)}::text[]
+    order by o.number limit 1000`
+  return criteria.map((c) => {
+    const alsoOn = rows.filter((r) => r.requirementIds.includes(c.id)).slice(0, 20).map((r) => ({ key: workItemKey(r.projectKey, r.number), done: r.status === 'done' }))
+    return alsoOn.length > 0 ? { ...c, alsoOn } : c
+  })
+}
+
+/**
+ * What a brief says beside a criterion that other items do their part of, for an agent that takes "done when" at its
+ * word: null when no other item is left to do any of it, for then it has to hold with this one.
+ */
+function sharedNote(c: Pick<WorkItemCriterion, 'alsoOn'>): string | null {
+  const open = (c.alsoOn ?? []).filter((o) => !o.done).map((o) => o.key)
+  if (open.length === 0) return null
+  const named = open.length > 4 ? [...open.slice(0, 3), `${open.length - 3} more`] : open
+  const rest = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0]
+  return `only this item's part: ${rest} ${open.length === 1 ? 'does' : 'do'} the rest`
+}
+
+/** A criterion's id for an agent, with that note where there is one: "6.1", or "6.1 (only this item's part: NEX-7 does the rest)". */
+export function criterionName(c: Pick<WorkItemCriterion, 'id' | 'alsoOn'>): string {
+  const note = sharedNote(c)
+  return note ? `${c.id} (${note})` : c.id
 }
 
 // ---- lists ----

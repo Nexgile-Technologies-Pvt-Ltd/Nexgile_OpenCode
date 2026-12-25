@@ -560,6 +560,26 @@ describe('the brief', () => {
     ])
     expect((await api(P.viewer, 'GET', item(made.body.key))).body.brief).toBeUndefined()
   })
+
+  test('a criterion linked on several items of the spec names the others; sub-items, canceled items and other specs do not count', async () => {
+    const p = await aProject()
+    const other = await aProject()
+    const make = async (body: Record<string, unknown>, pid = p) => (await create(P.editor, pid.id, { specId: pid.specId, requirementIds: ['1.1'], title: 'Work', ...body })).body
+    const main = await make({ requirementIds: ['1.1', '1.2'] })
+    const second = await make({})
+    const canceled = await make({})
+    await make({ parentId: main.id })
+    await make({ requirementIds: ['1.2'], specId: undefined })
+    await make({}, other)
+    expect((await api(P.editor, 'POST', `${item(canceled.key)}/cancel`, {})).status).toBe(200)
+    const res = await api(P.viewer, 'GET', `${item(main.key)}?include=brief`)
+    expect(res.body.criteria.map((c: { id: string; alsoOn?: unknown }) => [c.id, c.alsoOn])).toEqual([
+      ['1.1', [{ key: second.key, done: false }]],
+      ['1.2', undefined],
+    ])
+    expect(res.body.brief).toContain(`**1.1 (only this item's part: ${second.key} does the rest)** WHEN a person asks`)
+    expect(res.body.brief).toContain('**1.2** THE SYSTEM')
+  })
 })
 
 describe('the list', () => {

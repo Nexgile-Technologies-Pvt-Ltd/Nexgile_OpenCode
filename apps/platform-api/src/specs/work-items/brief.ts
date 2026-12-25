@@ -11,10 +11,10 @@
  * The brief is at most 64 KB: past that, the text is cut and says so.
  */
 import type { OrgTx } from '@nexgile/db'
-import { WORK_ITEM_LIMITS, type WorkItem } from '@nexgile/platform-client'
+import { WORK_ITEM_LIMITS, type WorkItem, type WorkItemCriterion } from '@nexgile/platform-client'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import type { Logger } from '../../observability/logger.ts'
-import type { DependencyView, SpecInfo } from './records.ts'
+import { criterionName, type DependencyView, type SpecInfo } from './records.ts'
 
 /** A registered section: Markdown (with its own `##` heading) or null to leave it out. */
 export type BriefSectionBuild = (tx: OrgTx, item: WorkItem, viewerId: string) => Promise<string | null>
@@ -58,7 +58,7 @@ const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ').trim()
 export interface BriefInput {
   item: WorkItem
   spec: SpecInfo | null
-  criteria: ReadonlyArray<{ id: string; text: string | null }>
+  criteria: readonly WorkItemCriterion[]
   waitsFor: readonly DependencyView[]
 }
 
@@ -82,7 +82,7 @@ export function briefCore({ item, spec, criteria, waitsFor }: BriefInput): strin
 
   out.push('', '## Acceptance criteria', '')
   const lines: string[] = []
-  for (const c of criteria) lines.push(c.text ? `- **${c.id}** ${oneLine(c.text)}` : `- **${c.id}** (not in the requirements document any more)`)
+  for (const c of criteria) lines.push(c.text ? `- **${criterionName(c)}** ${oneLine(c.text)}` : `- **${c.id}** (not in the requirements document any more)`)
   for (const line of item.description.acceptance) lines.push(`- ${oneLine(line)}`)
   out.push(lines.length > 0 ? lines.join('\n') : '_None listed._')
 

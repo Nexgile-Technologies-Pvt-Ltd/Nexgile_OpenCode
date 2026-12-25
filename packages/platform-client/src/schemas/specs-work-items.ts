@@ -439,7 +439,10 @@ export type WorkItemLink = z.infer<typeof WorkItemLink>
 export const WorkItemCriterion = z.strictObject({
   id: z.string().max(32),
   text: z.string().max(4000).nullable(),
+  /** The other items of the spec it is linked on, which do their part of it; absent without any. */
+  alsoOn: z.array(z.strictObject({ key: z.string().max(32), done: z.boolean() })).max(20).optional(),
 })
+export type WorkItemCriterion = z.infer<typeof WorkItemCriterion>
 
 /** SGN-5: a request between projects on the page of the item it was sent for, or of the one that answers it: the other project by its name, its item by its key. */
 export const WorkItemRequest = z.strictObject({

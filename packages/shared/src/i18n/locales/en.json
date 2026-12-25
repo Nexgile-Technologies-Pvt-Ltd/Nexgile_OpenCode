@@ -29155,6 +29155,7 @@
   "specs.workItems.page.canceledPlainNotice": "This item is canceled. Restore it to go on with it.",
   "specs.workItems.page.children": "Sub-tasks",
   "specs.workItems.page.criteria": "Linked criteria",
+  "specs.workItems.page.criterionAlsoOn": "Other items with a part in it: {{items}}",
   "specs.workItems.page.criterionGone": "No longer in the requirements",
   "specs.workItems.page.deleteItem": "Delete item",
   "specs.workItems.page.dependencies": "Dependencies",

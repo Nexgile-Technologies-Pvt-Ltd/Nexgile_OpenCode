@@ -518,7 +518,11 @@ export function WorkItemView(props: WorkItemViewProps) {
             {item.criteria.map(c => (
               <li key={c.id} className="flex gap-2" data-item-criterion={c.id}>
                 <span className="font-mono">{c.id}</span>
-                <span className="min-w-0 break-words">{c.text ?? t('specs.workItems.page.criterionGone')}</span>
+                <span className="min-w-0 break-words">
+                  {c.text ?? t('specs.workItems.page.criterionGone')}
+                  {/* The other items with a part in it: this one alone does not meet it */}
+                  {c.alsoOn && <span className="block text-foreground/70" data-item-criterion-also="">{t('specs.workItems.page.criterionAlsoOn', { items: c.alsoOn.map(o => o.key).join(', ') })}</span>}
+                </span>
               </li>
             ))}
           </ul>
