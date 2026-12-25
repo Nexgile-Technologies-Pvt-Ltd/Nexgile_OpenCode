@@ -34,7 +34,10 @@ export function recordPart(base: { settings: Settings; store: Store; engine: For
   async function keep(areaId: string): Promise<void> {
     const { lists, copied, deletedRuns, problems } = await keepRecords(options, areaId, over.signal)
     if (lists.length > 0 || deletedRuns > 0) log.info('record_kept', { area: areaId, lists: lists.length, copied, deletedRuns })
-    for (const problem of problems) await tell(problem)
+    // nobody has to do anything about these: they are checked and signed when the newer version runs again
+    const newer = problems.filter(({ code }) => code === 'newer')
+    if (newer.length > 0) log.warn('record_is_newer', { area: areaId, records: newer.length, run: newer[0]!.runId, number: newer[0]!.number })
+    for (const problem of problems) if (problem.code !== 'newer') await tell(problem)
   }
 
   /** False: it did not work in every area. */

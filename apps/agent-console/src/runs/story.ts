@@ -67,7 +67,7 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
 /** Whether somebody still has to answer what this event asked. Undefined: it asks nothing. */
 function isWaiting(event: RunEvent, index: RunIndex): boolean | undefined {
   const id = event.type === 'approval.asked' ? event.approvalId : event.type === 'question.asked' ? event.questionId : event.type === 'action.asked' ? event.requestKey : null
-  return id === null ? undefined : !index.finished && !index.isAnswered(id)
+  return id === null ? undefined : index.isKnown && !index.finished && !index.isAnswered(id)
 }
 
 /** The actions of the run that a person could still take back, as far as the package and the record say. */
@@ -143,6 +143,10 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
   const receiptOf = receiptsOf(events, index, words)
   for (const view of events) {
     const { event } = view
+    if (event.type === 'newer') {
+      top.push({ kind: 'line', number: view.number, at: view.at, ...sentenceOf(view, index, words), values: view.values })
+      continue
+    }
     const stepKey = index.stepOf(event)
     const step = stepKey === null ? undefined : index.steps.get(stepKey)
     if (step) arrive(step, view)
@@ -155,7 +159,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
   }
 
   // what is going on now stands at the end of its place, unless it is told already what it waits for
-  if (!index.finished && !index.isPaused) {
+  if (index.isKnown && !index.finished && !index.isPaused) {
     for (const step of index.steps.values()) {
       if (step.result !== null || isHolder(step) || step.kind === 'choose' || waitingSteps.has(step.key)) continue
       listFor(step).push({ kind: 'line', number: step.first, at: step.startedAt, text: words.sentence('runs.story.stepOpen', { step: words.step(step.key) }), tone: 'waiting', facts: [], values: 'shown' })

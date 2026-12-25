@@ -32,7 +32,7 @@ function Event({ view, text, at, accessKey }: { view: RunEventView; text: string
           {at}
         </time>
         <span className="min-w-0 flex-1 basis-64 break-words">{text}</span>
-        <code className="font-mono text-mono-ui text-secondary">{event.type}</code>
+        <code className="font-mono text-mono-ui text-secondary">{event.type === 'newer' ? event.wrote.type : event.type}</code>
       </summary>
       {isOpen && (
         <div className="px-4 pb-3 text-label">

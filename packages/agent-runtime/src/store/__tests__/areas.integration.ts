@@ -17,7 +17,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isDown', 'isOfPeople', 'isSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL']
+const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isDown', 'isOfPeople', 'isSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -191,6 +191,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   placesOfReceipts: { call: (tx, ids) => store.placesOfReceipts(tx, ids.runId, ['RECEIPT']), answer: [] },
   rulesWithout: { call: (tx, ids) => store.rulesWithout(tx, ids.runId, []), answer: new Set() },
   listAttemptsOfOtherRuns: { call: (tx) => store.listAttemptsOfOtherRuns(tx, 'another', ['attempt']), answer: [] },
+  hasNewerColumns: { call: (tx, ids) => store.hasNewerColumns(tx, ids.runId, 1), answer: null },
   placesOfLooks: { call: (tx, ids) => store.placesOfLooks(tx, ids.runId, 'attempt'), answer: [] },
   listApprovalWords: { call: (tx, ids) => store.listApprovalWords(tx, ids.runId, ['approval']), answer: [] },
   isRunMarked: { call: (tx, ids) => store.isRunMarked(tx, ids.runId), answer: false },
@@ -863,7 +864,9 @@ describe('no function reaches a row of another area', () => {
     try {
       const before = await answers()
       await change((table) => `alter table "${table}" add column added_later text not null default 'x'`)
-      expect(await answers()).toEqual(before)
+      // the one that is there to see it
+      expect(before['sales: hasNewerColumns']).toBe(false)
+      expect(await answers()).toEqual({ ...before, 'sales: hasNewerColumns': true })
     } finally {
       await change((table) => `alter table "${table}" drop column if exists added_later`)
       await older.close()

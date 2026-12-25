@@ -10,6 +10,7 @@ import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { activateRelease, addApproval, addTrouble, deleteConnection, getRun, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
@@ -342,6 +343,12 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async changeEvent({ run, number, at, details }) {
     if (at) await installation.owner`update run_events set at = ${new Date(at)} where run_id = ${run} and number = ${number}`
     if (details) await installation.owner`update run_events set details = details || ${JSON.stringify(details)}::text::jsonb where run_id = ${run} and number = ${number}`
+  },
+  /** What a newer version of the Runtime writes into a run: `NewerRunEvent`. */
+  async newer({ run, ...event }) {
+    const { store, settings, clock } = program!.runtime
+    const version = await newerVersion({ store, sql: installation.owner, keys: settings.encryptionKeys, clock })
+    return { number: await version.write(await scopeOf(program!, run), event as NewerRunEvent) }
   },
   async deletePersonalData({ run }) {
     const { caseId } = await scopeOf(program!, run)

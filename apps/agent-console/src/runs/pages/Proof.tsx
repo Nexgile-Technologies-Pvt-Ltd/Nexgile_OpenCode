@@ -66,6 +66,8 @@ export function Proof({ area, run, isPrint }: { area: string; run: string; isPri
 function Result({ check, at }: { check: Check; at: string }) {
   const { t } = useTexts()
   const { problem, events, notListed, isDeleted } = check
+  // nobody changed anything: this version cannot tell
+  if (problem?.code === 'newer') return <Notice title={t('runs.proof.newerAt', { number: problem.number ?? 0, at })}>{t('runs.proof.newerWhy')}</Notice>
   if (problem) {
     const title =
       problem.code === 'not_decided' ? 'runs.proof.notDecided' : problem.number !== null ? 'runs.proof.badAt' : problem.code === 'run_missing' ? 'runs.proof.bad' : 'runs.proof.badList'

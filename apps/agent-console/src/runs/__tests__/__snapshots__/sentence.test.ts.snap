@@ -551,6 +551,10 @@ exports[`every event has a sentence in every language en 1`] = `
     (bad)
     Result: to Ada Example"
 ,
+  
+"newer: A newer version of the Runtime wrote this event (weather.asked). This version does not know what it says.
+    (plain)"
+,
 ]
 `;
 
@@ -1104,6 +1108,10 @@ exports[`every event has a sentence in every language de 1`] = `
 "run.finished: Der Lauf war bis zu seiner Frist nicht fertig.
     (bad)
     Ergebnis: to Ada Example"
+,
+  
+"newer: Dieses Ereignis hat eine neuere Version der Runtime geschrieben (weather.asked). Diese Version weiß nicht, was darin steht.
+    (plain)"
 ,
 ]
 `;

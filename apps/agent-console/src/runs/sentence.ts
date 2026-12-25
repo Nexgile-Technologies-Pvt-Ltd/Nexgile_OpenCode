@@ -184,6 +184,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: A
       }
       return missing(event)
     }
+    // the program went back to an older version, or both run side by side: only that it happened can be said
+    case 'newer': return say('plain', sentence('runs.story.newer', { type: event.wrote.type }))
     default:
       return missing(event)
   }

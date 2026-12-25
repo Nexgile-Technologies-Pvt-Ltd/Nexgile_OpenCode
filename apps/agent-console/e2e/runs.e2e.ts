@@ -370,6 +370,28 @@ test('the record is checked, saved as a file, and printed with everything open',
   await expect(page.getByText(/is not as it was written/)).toBeHidden()
 })
 
+test('a run in which a newer version of the Runtime wrote: the pages show what is known, and the check raises no alarm', async ({ page, context, bench }) => {
+  await reader(bench, context)
+  const { id } = await bench.tell('run', { caseKey: 'INV-newer', events: [started(), begin('pay', 'action')] })
+  await bench.tell('newer', { run: id, type: 'action.done', v: 9, fields: { requestKey: 'pay' }, personal: { output: 'Ada Example' } })
+  await bench.tell('newer', { run: id, type: 'weather.asked', v: 1, fields: { town: 'Exampletown' }, more: 'on a train' })
+  await open(page, bench, id)
+  await expect(story(page).filter({ hasText: 'A newer version of the Runtime wrote this event (action.done). This version does not know what it says.' })).toBeVisible()
+  await expect(story(page).filter({ hasText: '(weather.asked)' })).toBeVisible()
+  await page.getByRole('button', { name: 'Check the record' }).click()
+  await expect(page.getByText(/^Only a newer version of the Runtime can check this record, from event 4 on\./)).toBeVisible()
+  await expect(page.getByText('Nothing says that somebody changed the record.')).toBeVisible()
+  await expect(page.getByText(/is not as it was written/)).toBeHidden()
+  await expectAccessible(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await noSideways(page)
+  await page.goto(`${bench.address}/areas/finance/runs/${id}/events`)
+  const row = page.locator('details').filter({ hasText: 'weather.asked' })
+  await row.click()
+  await expect(row.locator('pre')).toContainText('Exampletown')
+  expect(await page.locator('main').innerText()).not.toContain('Ada Example')
+})
+
 test('each person reads the times of their own zone, also over the change to winter time', async ({ browser, bench }) => {
   const { id } = await bench.tell('run', { caseKey: 'INV-times', at: '2026-10-25T00:30:00.000Z', events: [started(), begin('a', 'agent'), end('a'), finished] })
   // in Berlin, 02:30 comes twice in this night

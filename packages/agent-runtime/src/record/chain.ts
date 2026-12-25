@@ -4,7 +4,7 @@
  */
 
 import type { Json } from '../contracts/index.ts'
-import { type AreaEventRow, followAreaEvents, getCaseKey, listRunEvents, type RunEventRow, type Store, StoreError } from '../store/index.ts'
+import { type AreaEventRow, followAreaEvents, getCaseKey, hasNewerColumns, listRunEvents, type RunEventRow, type Store, StoreError } from '../store/index.ts'
 import { areaEventDigest, digestOf, jsonDigest, runEventDigest } from './digest.ts'
 import { loadPrivate, PrivatePartLost } from './private-part.ts'
 
@@ -15,6 +15,8 @@ export type RecordProblemCode =
   | 'missing'
   /** An event says something else than when it was written. */
   | 'changed'
+  /** A newer version of the Runtime wrote it, and only that one can check it. The rest is right. This is no proof, and no sign that somebody changed something. */
+  | 'newer'
   /** An event is there that the run does not know. */
   | 'added'
   /** The bytes of a large value are gone from the object store, or are others. */
@@ -63,6 +65,8 @@ interface Chain<Row extends ChainRow> {
   page(after: number): Promise<Row[]>
   /** The digest that the row should have, or what is lost of it. */
   digestOf(row: Row): Promise<string | { lost: string }>
+  /** Whether a newer version wrote more into the row than this one knows. Asked only when the digest is not the one that the row should have. */
+  isNewer(row: Row): Promise<boolean | null>
 }
 
 export function problemOf(place: { areaId: string; runId: string | null }, number: number, code: RecordProblemCode, text: string): RecordProblem {
@@ -70,13 +74,22 @@ export function problemOf(place: { areaId: string; runId: string | null }, numbe
   return { code, areaId: place.areaId, runId: place.runId, number, message: `${where}: ${text}` }
 }
 
+export const newerProblem = (place: { areaId: string; runId: string | null }, number: number): RecordProblem =>
+  problemOf(place, number, 'newer', 'a newer version of the Runtime wrote it, and only that version can check it.')
+
+/** The first of these, but `newer` only when it is the only one: it must not hide a real one. */
+export const worstOf = (...problems: Array<RecordProblem | null>): RecordProblem | null =>
+  problems.find((problem) => problem !== null && problem.code !== 'newer') ?? problems.find((problem) => problem !== null) ?? null
+
 /**
  * Checks the events after `from` up to `to`, which the run or the area names as its end. `listed` is a place that a signed
- * list names. The answer is the first problem, or null.
+ * list names. The answer is the first problem, or null. An event that only a newer version can check holds nothing up: that it stands in its
+ * place is proven by the event after it.
  */
 async function follow<Row extends ChainRow>(chain: Chain<Row>, from: ChainPlace, to: ChainPlace, listed?: ChainPlace & { list: number }): Promise<RecordProblem | null> {
   const problem = (number: number, code: RecordProblemCode, text: string): RecordProblem => problemOf(chain, number, code, text)
   let last = from
+  let newer: RecordProblem | null = null
   while (last.number < to.number) {
     const rows = await chain.page(last.number)
     if (rows.length === 0) return problem(last.number + 1, 'missing', 'it is missing.')
@@ -84,7 +97,10 @@ async function follow<Row extends ChainRow>(chain: Chain<Row>, from: ChainPlace,
       if (row.number !== last.number + 1) return problem(last.number + 1, 'missing', 'it is missing.')
       const right = await chain.digestOf(row)
       if (typeof right !== 'string') return problem(row.number, 'bytes_lost', right.lost)
-      if (right !== row.digest) return problem(row.number, 'changed', 'it was changed after it was written.')
+      if (right !== row.digest) {
+        if (!(await chain.isNewer(row))) return problem(row.number, 'changed', 'it was changed after it was written.')
+        newer ??= newerProblem(chain, row.number)
+      }
       if (row.previousDigest !== last.digest) {
         return last.number === 0 ? problem(row.number, 'changed', 'it is not the first event that was written.') : problem(last.number, 'changed', `it was replaced: the event after it holds the digest of another one.`)
       }
@@ -97,7 +113,7 @@ async function follow<Row extends ChainRow>(chain: Chain<Row>, from: ChainPlace,
     }
   }
   if (last.digest !== to.digest) return problem(to.number, 'changed', 'it is not the event that is named as the last one.')
-  return null
+  return newer
 }
 
 const lostBytes = (err: unknown): { lost: string } => {
@@ -134,6 +150,7 @@ export function followRun(store: Store, run: { areaId: string; runId: string; ca
           return lostBytes(err)
         }
       },
+      isNewer: ({ number }) => store.inArea(areaId, (tx) => hasNewerColumns(tx, runId, number), 'record.check'),
     },
     from,
     to,
@@ -148,6 +165,7 @@ export function followArea(store: Store, areaId: string, from: ChainPlace, to: C
       runId: null,
       page: (after) => store.inArea(areaId, (tx) => followAreaEvents(tx, { after, limit: PAGE }), 'record.check'),
       digestOf: async (row) => areaEventDigest({ areaId, ...row }),
+      isNewer: ({ number }) => store.inArea(areaId, (tx) => hasNewerColumns(tx, null, number), 'record.check'),
     },
     from,
     to,

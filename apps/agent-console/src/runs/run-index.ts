@@ -35,13 +35,15 @@ export interface RunIndex {
   /** Whether at first nobody knew if it had happened. */
   wasUnknown(requestKey: string): boolean
   /** The step that an event belongs to, or null for one of the run itself. */
-  stepOf(event: RunEvent): string | null
+  stepOf(event: RunEventView['event']): string | null
   /** Whether a request has its answer. */
   isAnswered(id: string): boolean
   /** Null also after a person let a failed run go on. */
   finished: EventOf<'run.finished'> | null
   /** A person paused it and nobody has let it go on. */
   isPaused: boolean
+  /** False: a newer version of the Runtime wrote some of the events. So nobody can say here what the run waits for. */
+  isKnown: boolean
 }
 
 /** Steps that hold others. Which steps they hold says the package; without it, only the loops can be found again. */
@@ -178,7 +180,9 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     isAnswered: (id) => answered.has(id),
     finished,
     isPaused,
+    isKnown: events.every(({ event }) => event.type !== 'newer'),
     stepOf(event) {
+      if (event.type === 'newer') return null
       const key = 'step' in event && event.step !== null ? event.step : 'questionId' in event ? questions.get(event.questionId) : 'requestKey' in event && event.requestKey !== null ? actions.get(event.requestKey)?.step : undefined
       return key === undefined ? null : stepOfKey(key)
     },

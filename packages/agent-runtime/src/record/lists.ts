@@ -73,7 +73,10 @@ export interface RecordListsOptions {
 export interface SignResult {
   /** The numbers of the new lists. None, when nothing changed since the last one. */
   lists: number[]
-  /** Records that are wrong, and actions without a decision. The operator has to look at them. A record that is wrong is on no new list. */
+  /**
+   * Records that are wrong, and actions without a decision. The operator has to look at them. A record that is wrong is on no new list, and
+   * neither is one that only a newer version can check (`newer`): that version signs it when it runs again.
+   */
   problems: RecordProblem[]
 }
 
@@ -120,7 +123,10 @@ export class RecordLists {
     const { store } = this.options
     const sent = new SentActions(store, { areaId, runId: end.runId })
     const problem = await followRun(store, { areaId, runId: end.runId, caseId: end.caseId }, listed ?? BEFORE_THE_FIRST, end, { onEvent: sent.see })
-    return { problem, undecided: problem ? null : await sent.firstUndecided() }
+    // a record that is wrong says nothing about who gave their yes, and one that only a newer version can check may still lack it
+    if (problem && problem.code !== 'newer') return { problem, undecided: null }
+    const undecided = await sent.firstUndecided()
+    return { problem, undecided: problem && undecided?.code === 'newer' ? null : undecided }
   }
 
   /** Makes one list. Null: there was nothing to sign. */

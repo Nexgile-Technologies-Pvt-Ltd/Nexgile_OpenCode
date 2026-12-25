@@ -18,7 +18,7 @@ import {
   type RunRecordEnd,
   type Store,
 } from '../store/index.ts'
-import { BEFORE_THE_FIRST, followArea, followRun, problemOf, type RecordProblem, type RecordProblemCode } from './chain.ts'
+import { BEFORE_THE_FIRST, followArea, followRun, problemOf, type RecordProblem, type RecordProblemCode, worstOf } from './chain.ts'
 import { SentActions } from './decided.ts'
 import { checkDeletion } from './deletion.ts'
 import { listDigest, listFile, listObject, signedText } from './lists.ts'
@@ -38,7 +38,10 @@ export interface RunCheck {
   notListed: number
   /** The record was deleted after its time. Only the event of the area that says so is left to check. */
   isDeleted: boolean
-  /** The first wrong event, or a signed list that was changed: then nobody can say whether the run was on it. Or null. */
+  /**
+   * The first wrong event, or a signed list that was changed: then nobody can say whether the run was on it. Or null. `newer`: nothing is wrong,
+   * and only a newer version of the Runtime can say that all is right.
+   */
   problem: RecordProblem | null
 }
 
@@ -57,11 +60,11 @@ export async function verifyRecord(options: CheckOptions, run: { areaId: string;
   const { problem, deletedBy } = await checkRun(store, areaId, end, listed)
   const isDeleted = deletedBy !== null
   const count = { events: isDeleted ? 0 : end.number, notListed: Math.max(0, end.number - (listed?.number ?? 0)), isDeleted }
-  if (problem) return { ...count, problem }
+  if (problem && problem.code !== 'newer') return { ...count, problem }
   const deletion = isDeleted ? await checkDeletion(store, areaId, deletedBy) : null
   if (deletion) return { ...count, problem: deletion }
   const list = listed && (await store.inArea(areaId, (tx) => getRecordList(tx, listed.list), 'record.check'))
-  return { ...count, problem: (list && (await checkList(options, areaId, list))) ?? (await checkOtherLists(options, areaId)) }
+  return { ...count, problem: (list && (await checkList(options, areaId, list))) ?? (await checkOtherLists(options, areaId)) ?? problem }
 }
 
 /** Whoever takes a run from a list can write its events again. So all lists have to be there, with as many runs as they were signed with. */
@@ -104,10 +107,10 @@ async function checkRun(store: Store, areaId: string, end: RunRecordEnd, listed:
 async function checkEvents(store: Store, run: { areaId: string; runId: string; caseId: string }, end: RunRecordEnd, listed: Awaited<ReturnType<typeof lastListOfRun>>): Promise<RecordProblem | null> {
   const sent = new SentActions(store, run)
   const problem = await followRun(store, run, BEFORE_THE_FIRST, end, { ...(listed && { listed }), onEvent: sent.see })
-  if (problem) return problem
+  if (problem && problem.code !== 'newer') return problem
   if (listed && listed.number > end.number) return problemOf(run, end.number + 1, 'missing', `it is missing. The signed list ${listed.list} names ${listed.number} events.`)
   if (end.highest > end.number) return problemOf(run, end.number + 1, 'added', 'it was added, and the run does not know it.')
-  return sent.firstUndecided()
+  return worstOf(problem, await sent.firstUndecided())
 }
 
 /** What a run still says of its deleted record: the last event, which has to be the one on the newest list. */
@@ -183,8 +186,9 @@ export async function verifyArea(options: CheckOptions, areaId: string, { most =
   const listedEnd = last?.areaEventDigest ? { number: last.areaEventNumber, digest: last.areaEventDigest, list: last.number } : undefined
   const areaProblem = await followArea(store, areaId, BEFORE_THE_FIRST, areaEnd, listedEnd)
   if (areaProblem) note(areaProblem)
-  else if (listedEnd && listedEnd.number > areaEnd.number) note(problemOf({ areaId, runId: null }, areaEnd.number + 1, 'missing', `it is missing. The signed list ${listedEnd.list} names ${listedEnd.number} events.`))
-  else if (areaEnd.highest > areaEnd.number) note(problemOf({ areaId, runId: null }, areaEnd.number + 1, 'added', 'it was added, and the area does not know it.'))
+  const isInOrder = areaProblem === null || areaProblem.code === 'newer'
+  if (isInOrder && listedEnd && listedEnd.number > areaEnd.number) note(problemOf({ areaId, runId: null }, areaEnd.number + 1, 'missing', `it is missing. The signed list ${listedEnd.list} names ${listedEnd.number} events.`))
+  else if (isInOrder && areaEnd.highest > areaEnd.number) note(problemOf({ areaId, runId: null }, areaEnd.number + 1, 'added', 'it was added, and the area does not know it.'))
 
   for (const lost of await store.inArea(areaId, (tx) => listLostRuns(tx, Math.min(most, 200)), 'record.check')) {
     note({ code: 'run_missing', areaId, runId: lost.runId, number: null, message: `Run ${lost.runId}: it is on a signed list with ${lost.number} events, and it is not in the area any more.` })

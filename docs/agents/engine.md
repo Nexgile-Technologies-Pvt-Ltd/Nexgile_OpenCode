@@ -47,7 +47,7 @@ A run keeps the name of its program, such as `workflow@2`. The part after `@` is
 
 - A change that gives an open run other steps, another order of waits or another meaning of a result gets a new name. The old program stays registered as long as open runs use it. `openRuns()` names them.
 - A step more, or a step with another name, in a new program does not disturb runs of the old one, because steps are found by their name (`key`) and not by their number.
-- What a step has saved is read again by every later version. A field that a new version saves is missing in the runs that an older one began, so the code that reads it needs a default. [`upgrade.test.ts`](../../infra/agent-runtime/__tests__/upgrade.test.ts) finds it when one is forgotten: it takes 100 open cases from an older image to the new one.
+- What a step has saved is read again by every later version. A field that a new version saves is missing in the runs that an older one began, so the code that reads it needs a default. [`upgrade.test.ts`](../../infra/agent-runtime/__tests__/upgrade.test.ts) finds it when one is forgotten: it takes 100 open cases from an older image to the new one, and one case at each place at which a run can wait. A new kind of step, or a new way to wait, gets its place in [`every-kind/package.ts`](../../infra/agent-runtime/every-kind/package.ts).
 - A run whose program no worker knows stays open and waits. The notice `program_missing` names it.
 
 ## For the operator

@@ -129,6 +129,8 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'step.finished', v: 1, step: 'book', result: 'canceled', output: null, problem: { code: 'data_changed', message: 'This has changed since it was read: INV-1 status.', details: { readAgain: ['invoice'] } }, observationIds: [] },
   { type: 'step.finished', v: 1, step: 'read-letter/back-1', result: 'skipped', output: null, problem: null, observationIds: [] },
   ...(['done', 'failed', 'canceled', 'overdue'] as const).map((result): RunEvent => ({ type: 'run.finished', v: 1, result, output: { to: 'Ada Example' }, problem: result === 'failed' ? { code: 'max_turns', message: 'The agent needed more than 20 rounds.' } : null, costUsd: '0.01' })),
+  // of a type that this version does not have
+  { type: 'newer', v: 0, wrote: { type: 'weather.asked', v: 1 }, fields: { town: 'Exampletown' } } as unknown as RunEvent,
 ]
 const events = views(WAYS)
 
@@ -146,7 +148,7 @@ function emptied(event: RunEvent): RunEvent {
 
 describe('every event has a sentence in every language', () => {
   test('the examples have every type and every version', () => {
-    expect([...new Set(events.map(({ event }) => `${event.type} v${event.v}` as const))].sort()).toEqual(EVENT_NAMES.sort())
+    expect([...new Set(events.map(({ event }): string => `${event.type} v${event.v}`))].sort()).toEqual([...(EVENT_NAMES as string[]), 'newer v0'].sort())
   })
 
   for (const language of LANGUAGES) {
@@ -208,7 +210,7 @@ describe('the values of the case', () => {
     for (const language of LANGUAGES) {
       const words = wordsFor(language, events)
       for (const view of events) {
-        const without = sentenceOf({ ...view, event: emptied(view.event) }, none, words)
+        const without = sentenceOf({ ...view, event: emptied(view.event as RunEvent) }, none, words)
         expect(without.text).toBe(sentenceOf(view, other, words).text)
         expect(JSON.stringify(without)).not.toContain('Ada')
         expect(JSON.stringify(without)).not.toContain('300.00')

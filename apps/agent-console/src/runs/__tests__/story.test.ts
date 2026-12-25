@@ -395,3 +395,33 @@ test('a run of 2,000 steps and one of 10,000 items are told in a moment', () => 
     expect(ms).toBeLessThan(1500)
   }
 })
+
+describe('a run in which a newer version of the Runtime wrote', () => {
+  const newer = (type: string, v = 9): RunEventView['event'] => ({ type: 'newer', v: 0, wrote: { type, v }, fields: { step: 'book' } })
+  const withNewer = (events: ReadonlyArray<RunEvent | RunEventView['event']>) => views(events as RunEvent[])
+
+  test('is told with a line for each such event in its place, in both languages', () => {
+    const events = withNewer([started, begin('invoice', 'read'), newer('action.done'), end('invoice'), newer('weather.asked', 1), finished])
+    expect(tell(events)).toEqual([
+      '  Mia Member started “Refund a customer”.',
+      '  A newer version of the Runtime wrote this event (action.done). This version does not know what it says.',
+      '  A newer version of the Runtime wrote this event (weather.asked). This version does not know what it says.',
+      '+ The run is done.',
+    ])
+    expect(lines(storyOf(events, wordsFor('de', events)))[1]).toBe('  Dieses Ereignis hat eine neuere Version der Runtime geschrieben (action.done). Diese Version weiß nicht, was darin steht.')
+  })
+
+  test('says of nothing that it is still waited for: the answer may be in what this version cannot read', () => {
+    const open = [started, begin('book', 'action'), asked('book', 'book'), approvalAsked]
+    const waits = tell(views(open))
+    expect(waits.filter((line) => line.startsWith('…')).length).toBeGreaterThan(0)
+    const told = tell(withNewer([...open, newer('approval.decided')]))
+    expect(told.filter((line) => line.startsWith('…'))).toEqual([])
+    expect(told.at(-1)).toContain('A newer version of the Runtime wrote this event (approval.decided).')
+  })
+
+  test('has its steps as far as this version knows them', () => {
+    const events = withNewer([started, begin('invoice', 'read'), newer('step.finished'), begin('decide', 'rule'), end('decide'), finished])
+    expect(stepLines(events, wordsFor('en', events)).map(({ title }) => title)).toEqual(['Look at the invoice', 'Is the refund allowed?'])
+  })
+})

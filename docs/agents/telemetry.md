@@ -31,6 +31,7 @@ Each line is an object as in the [export](record.md#export-it), with `kind` `run
 - **To check it.** `previousDigest` of each line is the `digest` of the one before it in the same run. A gap shows a line that is missing.
 - **From when on.** The stream begins when the setting is there for the first time. For what was before, take the [export](record.md#export-it). When the setting is taken out, what waited is deleted.
 - A receiver that answers 413 gets less at once. Of an event that is too large even alone, it gets a line with `"problem": "too_large"` that has its number and its digest and not its content. `"problem": "value_lost"` stands in the line of an event whose content is no longer in the object store.
+- `"formNotKnown": true` stands in the line of an event that a newer version of the Runtime wrote, after somebody went back to an older one. It has everything that the event has.
 - With `personalData: true`, personal data leaves the Runtime. What was deleted later in the Runtime is then still in your system.
 
 ## Traces

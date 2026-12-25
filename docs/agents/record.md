@@ -32,7 +32,7 @@ bun run apps/agent-runtime/src/main.ts record check --area finance
 bun run apps/agent-runtime/src/main.ts record check --area finance --run 0193…
 ```
 
-It reads every event, computes the digests again, and compares the ends with the lists, their signatures and their copies. It ends with 0 when all is right, and with 1 when something is not. Then it names the first wrong event of each run:
+It reads every event, computes the digests again, and compares the ends with the lists, their signatures and their copies. It ends with 0 when all is right, and with 1 when something is not, or when it cannot tell. Then it names the first wrong event of each run:
 
 ```
 Run 0193…, event 17: it was changed after it was written.
@@ -55,6 +55,8 @@ After the database [came back from a backup](restore.md), the lists that were si
 
 **Approvals from before** `approval.said` have no event for each yes. For them, the check looks only at whether a person decided. One case can be named wrongly: while an update is put in place and the older Runtime still runs beside the new one, the new one asks two people, the older one takes the first yes, and the new one the second. The check then says that the first person did not say yes. The decision of that person is on the page of the approval.
 
+**After a step back to an older version** ([updates](install.md#updates)), or while both run side by side, a run can have events that the newer version wrote and the older one does not know in full. The older version says so, and does not call them changed: `Run 0193…, event 17: a newer version of the Runtime wrote it, and only that version can check it.` That is no proof that the record is right. All that it knows it checks as always: that no event is missing, and that every other event is as it was written. It signs no list with such a run; the newer version signs it when it runs again. The log has one line an hour with their number (`record_is_newer`), and no trouble stands in the area. So check the area with the newer version when it is back.
+
 An auditor who may not see the settings takes the public key once from an administrator (`record key`) and gives it to the check: `--public-key <key>`. The copies can be checked without the Runtime: each is a file of JSON with `list`, `digest` (SHA-256 of `list` as JSON with sorted names and without spaces), `key` and `signature` (Ed25519, over the text `nexgile.record-list/1 <digest>`).
 
 ## Export it
@@ -64,6 +66,8 @@ bun run apps/agent-runtime/src/main.ts record export --area finance --out financ
 ```
 
 It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file. The file is written as it is read, so its size does not matter to the memory. When the record of a run is deleted after its time while its events are being written, the line `record-deleted` comes after them and says how many are in the file, and which event of the area says that it was deleted. A file that is there is never replaced.
+
+A line with `"formNotKnown": true` is an event that a newer version of the Runtime wrote. It has everything that the event has, as that version wrote it. In the file that the console gives, its personal data is always left out, because this version cannot say whose it is.
 
 ## How long it stays
 
@@ -107,4 +111,5 @@ The names of employees who approved or started something stay in the record, bec
 - An event is named by its `eventKey`. The same name is written once, so a step that is done again after a restart does not tell its story twice.
 - For the area, call `addAreaEvent(tx, clock, …)` and not the function of the store, which wants a digest.
 - A new type of event, or a new version of one, needs its form in `event-schemas.ts`, which also says which of its fields are personal, and an example: `bun src/record/__tests__/store-examples.ts` adds it. The examples that are there never change: they are what customers have in their databases.
+- A version from before does not know the new form, and somebody can go back to it. There the event is a `NewerEvent`, which has nothing of its own type, so that no code takes it for one that it knows. What a new version adds to the digest of an event, it writes into **a new column** of `run_events` or `area_events` that is empty without it. By that column the version before knows that it cannot check the event; without it, it would say that somebody changed the record.
 - A new table or column with a value of a case has to be emptied when the case is forgotten. `deletion.integration.ts` finds one that is not.

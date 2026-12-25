@@ -227,6 +227,27 @@ export async function listRunEventsOf(tx: AreaTx, runId: string, numbers: readon
   return rows.map((row) => toEvent(runId, row))
 }
 
+/** Every column that the tables have in this version. `stored_at` is not in the digest: it is the clock of the database. */
+export const EVENT_COLUMNS = {
+  run_events: 'area_id,run_id,number,key,at,type,v,actor_kind,actor_id,actor_called_by,actor_key,release_digest,details,details_digest,details_size,private,previous_digest,digest,stored_at',
+  area_events: 'area_id,number,at,type,v,actor_kind,actor_id,details,previous_digest,digest,stored_at',
+} as const
+
+/**
+ * Whether an event has something in a column that this version does not know. A newer version wrote it, and what is in there is in the digest too:
+ * whoever adds something to the digest of an event gives it a column of its own, which is null in every event that has none. `runId` null: an event
+ * of the area. The answer null: there is no such event.
+ */
+export async function hasNewerColumns(tx: AreaTx, runId: string | null, number: number): Promise<boolean | null> {
+  const sql = sqlOf(tx)
+  const event = one(
+    runId === null
+      ? await sql<{ has: boolean }>`select jsonb_strip_nulls(to_jsonb(e)) - string_to_array(${EVENT_COLUMNS.area_events}, ',') <> '{}' as has from area_events e where area_id = ${tx.area} and number = ${number}`
+      : await sql<{ has: boolean }>`select jsonb_strip_nulls(to_jsonb(e)) - string_to_array(${EVENT_COLUMNS.run_events}, ',') <> '{}' as has from run_events e where area_id = ${tx.area} and run_id = ${runId} and number = ${number}`,
+  )
+  return event?.has ?? null
+}
+
 export type AreaActor = { kind: 'person'; id: string } | { kind: 'access_key'; id: string } | { kind: 'system' }
 
 export interface NewAreaEvent {

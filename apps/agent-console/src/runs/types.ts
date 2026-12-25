@@ -1,5 +1,5 @@
 /** What the pages about runs know of a run. The Runtime's API gives it (`apps/agent-runtime/src/routes/runs.ts`). */
-import type { Actor, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { Actor, NewerEvent, RunEvent } from '@nexgile/agent-runtime/contracts'
 
 /**
  * Whether the values of a case are in an event. `hidden`: this person has no right to them. `deleted`: the personal data of the case was
@@ -11,7 +11,7 @@ export interface RunEventView {
   number: number
   at: string
   actor: Actor
-  event: RunEvent
+  event: RunEvent | Omit<NewerEvent, 'personal'>
   values: ValueState
 }
 

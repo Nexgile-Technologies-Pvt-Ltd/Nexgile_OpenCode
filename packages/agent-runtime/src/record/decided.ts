@@ -9,7 +9,8 @@
  */
 import type { Json } from '../contracts/index.ts'
 import { type ApprovalWord, listApprovalWords, listAttemptsOfOtherRuns, type RunEventRow, type Store } from '../store/index.ts'
-import { problemOf, type RecordProblem } from './chain.ts'
+import { newerProblem, problemOf, type RecordProblem } from './chain.ts'
+import { isKnownForm } from './event-schemas.ts'
 
 /** The form of the number of an approval. A policy has a name. */
 const APPROVAL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -19,19 +20,26 @@ type Sent = { number: number; approvalId: string; attemptId: string; mayHaveHapp
 /** Shown each event of a run, or the newest ones in their order. */
 export class SentActions {
   private readonly sent: Sent[] = []
+  /** The first event about an action or an approval whose form this version does not know. */
+  private newer: number | null = null
   constructor(
     private readonly store: Store,
     private readonly run: { areaId: string; runId: string },
   ) {}
 
-  readonly see = ({ number, type, key }: Pick<RunEventRow, 'number' | 'type' | 'key'>, details: Json): void => {
+  readonly see = ({ number, type, v, key }: Pick<RunEventRow, 'number' | 'type' | 'v' | 'key'>, details: Json): void => {
+    if (/^(action|approval)\./.test(type) && !isKnownForm({ type, v })) {
+      this.newer ??= number
+      return
+    }
     if (!type.startsWith('action.') || typeof details !== 'object' || details === null || Array.isArray(details) || !Array.isArray(details.allowedBy)) return
     for (const id of details.allowedBy) if (typeof id === 'string' && APPROVAL.test(id)) this.sent.push({ number, approvalId: id, attemptId: attemptOf(key), mayHaveHappened: type === 'action.done' || type === 'action.unknown' })
   }
 
-  /** The first action for which not everybody had said yes before who had to. */
+  /** The first action for which not everybody had said yes before who had to. `newer`: this version cannot say it of all of them. */
   async firstUndecided(): Promise<RecordProblem | null> {
-    if (this.sent.length === 0) return null
+    let notKnown = this.newer === null ? null : newerProblem(this.run, this.newer)
+    if (this.sent.length === 0) return notKnown
     const each = (of: 'approvalId' | 'attemptId'): string[] => [...new Set(this.sent.map((sent) => sent[of]))]
     const { runId, areaId } = this.run
     const [words, ofOthers] = await this.store.inArea(areaId, async (tx) => [await listApprovalWords(tx, runId, each('approvalId')), await listAttemptsOfOtherRuns(tx, runId, each('attemptId'))] as const, 'record.check')
@@ -39,10 +47,16 @@ export class SentActions {
       const ofAnother = ofOthers.find(({ id }) => id === sent.attemptId)
       // that a row of the database gives it to another run is not enough
       if (ofAnother && (ofAnother.isNamed || !sent.mayHaveHappened)) continue
-      const missing = missingYes(words.filter(({ approvalId, number }) => approvalId === sent.approvalId && number < sent.number))
+      const said = words.filter(({ approvalId, number }) => approvalId === sent.approvalId && number < sent.number)
+      const unknown = said.find((word) => !isKnownForm(word))
+      if (unknown) {
+        notKnown ??= newerProblem(this.run, unknown.number)
+        continue
+      }
+      const missing = missingYes(said)
       if (missing) return problemOf(this.run, sent.number, 'not_decided', `the action was sent with the approval ${sent.approvalId}, and no event before it says that ${missing}.`)
     }
-    return null
+    return notKnown
   }
 }
 
