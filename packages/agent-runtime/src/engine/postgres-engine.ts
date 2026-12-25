@@ -104,6 +104,7 @@ export class PostgresEngine implements DurableEngine {
   private readonly starting = new Map<string, Promise<unknown>>()
   private readonly closing = new AbortController()
   private readonly pool: Pool
+  private readonly beatPool: Pool
   private readonly patiently: Patiently
   private readonly tables: EngineTables
   private readonly waits: Waits
@@ -119,19 +120,26 @@ export class PostgresEngine implements DurableEngine {
   constructor(settings: EngineSettings) {
     this.settings = completeSettings(settings)
     const { databaseUrl, role, poolSize, clock, lookEveryMs, workerId } = this.settings
-    this.pool = new Pool({ connectionString: databaseUrl, max: poolSize, application_name: 'agent-engine', connectionTimeoutMillis: 10_000 })
-    this.pool.on('error', () => {})
-    this.pool.on('connect', (client) => {
-      // Whoever holds a connection that breaks hears of it from their query. Without a listener the event itself would end the process
-      client.on('error', () => {})
-      // Before the first statement of each connection: also a login that owns the tables works with the rights of the program
-      // And with its own settings, whatever those of the customer's server are: who waited for a row goes on with what is in it now instead
-      // of failing, and times come in the one form that the driver reads. Of every other form it makes null. And what is confirmed is on the
-      // disk, so that a crash of the server takes back nothing that a run has done
-      void client
-        .query(`set role ${role}; set default_transaction_isolation to 'read committed'; set datestyle to 'ISO, YMD'; select set_config('synchronous_commit', 'on', false) where current_setting('synchronous_commit') = 'off'`)
-        .catch(() => {})
-    })
+    const connect = (max: number): Pool => {
+      const pool = new Pool({ connectionString: databaseUrl, max, application_name: 'agent-engine', connectionTimeoutMillis: 10_000 })
+      pool.on('error', () => {})
+      pool.on('connect', (client) => {
+        // Whoever holds a connection that breaks hears of it from their query. Without a listener the event itself would end the process
+        client.on('error', () => {})
+        // Before the first statement of each connection: also a login that owns the tables works with the rights of the program
+        // And with its own settings, whatever those of the customer's server are: who waited for a row goes on with what is in it now instead
+        // of failing, and times come in the one form that the driver reads. Of every other form it makes null. And what is confirmed is on the
+        // disk, so that a crash of the server takes back nothing that a run has done
+        void client
+          .query(`set role ${role}; set default_transaction_isolation to 'read committed'; set datestyle to 'ISO, YMD'; select set_config('synchronous_commit', 'on', false) where current_setting('synchronous_commit') = 'off'`)
+          .catch(() => {})
+      })
+      return pool
+    }
+    // One of the connections belongs to the beat. In a line behind thousands of runs that were just taken over, it would come so late that the
+    // others take this worker for gone, and they would take the same runs from each other for ever
+    this.pool = connect(Math.max(3, poolSize - 1))
+    this.beatPool = connect(1)
     const toldAt = { database_away: -Infinity, object_store_away: -Infinity }
     const onAway = (err: unknown, code: string) => {
       const why = err instanceof StoreError ? err.objectStore : undefined
@@ -162,7 +170,7 @@ export class PostgresEngine implements DurableEngine {
       onError('aside'),
     )
     this.workers = new Workers(
-      this.tables,
+      new EngineTables(this.beatPool, this.patiently),
       { id: workerId, codeVersion: this.settings.codeVersion, programs: () => [...this.programs.keys()] },
       { beatMs: this.settings.beatEveryMs, deadMs: this.settings.deadAfterMs },
       (workerId) => this.takeOver(workerId),
@@ -255,7 +263,7 @@ export class PostgresEngine implements DurableEngine {
   async close(options: { graceMs: number } = { graceMs: 0 }): Promise<void> {
     if (this.state !== 'open') {
       this.state = 'closed'
-      await this.pool.end().catch(() => {})
+      await this.endPools()
       return
     }
     this.state = 'closed'
@@ -271,7 +279,11 @@ export class PostgresEngine implements DurableEngine {
     }
     await this.waits.stop()
     await DBOS.shutdown({ deregister: true })
-    await this.pool.end().catch(() => {})
+    await this.endPools()
+  }
+
+  private async endPools(): Promise<void> {
+    await Promise.all([this.pool, this.beatPool].map((pool) => pool.end().catch(() => {})))
   }
 
   async start(input: { runId: string; program: string; input: Json }): Promise<'started' | 'exists'> {

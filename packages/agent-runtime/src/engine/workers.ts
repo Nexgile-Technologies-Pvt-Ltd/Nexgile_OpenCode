@@ -13,6 +13,8 @@ export class Workers {
   private lookedAfter = performance.now()
   private beatAt = -Infinity
   private round: Promise<void> = Promise.resolve()
+  /** The look at the others that is not over yet. The next beat does not wait for it: with thousands of runs it can take longer than others wait. */
+  private looking: Promise<void> | undefined
 
   constructor(
     private readonly tables: EngineTables,
@@ -51,16 +53,29 @@ export class Workers {
   private async turn(): Promise<void> {
     try {
       await this.beat()
-      await this.look()
-      if (performance.now() - this.lookedAfter > this.every.deadMs) {
-        this.lookedAfter = performance.now()
-        await this.lookAfter()
-      }
     } catch (err) {
-      // Nobody can be seen while the database is away, so nobody is dead: count from the beginning once it is back
-      this.seen.clear()
-      this.onError(err)
+      this.isAway(err)
+      return
     }
+    this.looking ??= this.lookAround()
+      .catch((err: unknown) => this.isAway(err))
+      .finally(() => {
+        this.looking = undefined
+      })
+  }
+
+  private async lookAround(): Promise<void> {
+    await this.look()
+    if (performance.now() - this.lookedAfter > this.every.deadMs) {
+      this.lookedAfter = performance.now()
+      await this.lookAfter()
+    }
+  }
+
+  /** Nobody can be seen while the database is away, so nobody is dead: count from the beginning once it is back. */
+  private isAway(err: unknown): void {
+    this.seen.clear()
+    this.onError(err)
   }
 
   private async look(): Promise<void> {
@@ -85,5 +100,6 @@ export class Workers {
     this.stopped = true
     clearTimeout(this.timer)
     await this.round
+    await this.looking
   }
 }

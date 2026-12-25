@@ -116,6 +116,24 @@ test('two workers: when one is stopped hard, the other ends its runs', async () 
   expect(taken.steps).toBeGreaterThan(0)
 }, 40_000)
 
+test('a worker whose connections are all at work, with a long line behind them, still says that it lives: nobody takes its runs', async () => {
+  const runIds = ids('busy', 60)
+  const other = world.worker({ workerId: 'other', deadAfterMs: 1000 })
+  await other.open
+  const steps = async () => Number((await world.sql`select count(*)::int as n from trial_steps`)[0].n)
+  const busy = world.worker({ workerId: 'busy', deadAfterMs: 1000, start: { runIds, rounds: 2, stepMs: 50 } })
+  await until(async () => (await steps()) > 60)
+  // Each step asks for a row of this table before it begins, so each run waits, and all but ten of them wait for a connection
+  await world.sql.begin(async (tx) => {
+    await tx`lock table agent_engine.steps in access exclusive mode`
+    await Bun.sleep(3500)
+  })
+  await until(() => ended(runIds), { withinMs: 60_000, what: () => world.counts() })
+  await Promise.all([busy.end(), other.end()])
+  expect(other.lines.filter((line) => line.includes('worker_gone'))).toEqual([])
+  expect(await look(runIds)).toMatchObject({ results: [trialResult(2)], interrupted: 0, ranAgain: [] })
+}, 90_000)
+
 test('a worker that stands still until another one has its runs, and then goes on, asks for no step that is finished', async () => {
   const runs = ids('still', 30)
   const settings = { rounds: 8, stepMs: 150 }
