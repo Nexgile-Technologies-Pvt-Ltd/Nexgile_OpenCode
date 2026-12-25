@@ -34,7 +34,8 @@ describe('the files of the languages', () => {
     const beginnings = [...code.matchAll(/`([a-z][\w.]+\.)\$\{/g)].map((match) => match[1]!)
     const unused = Object.keys(LOCALES.en).filter((key) => {
       const base = key.replace(/_(?:one|other)$/, '')
-      return !code.includes(`'${base}'`) && !beginnings.some((beginning) => key.startsWith(beginning))
+      // an attribute has it in double quotes: `<NoAnswer text="traces.unsure" />`
+      return !code.includes(`'${base}'`) && !code.includes(`"${base}"`) && !beginnings.some((beginning) => key.startsWith(beginning))
     })
     expect(unused).toEqual([])
   })

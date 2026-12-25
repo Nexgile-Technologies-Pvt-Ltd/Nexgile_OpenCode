@@ -3,9 +3,11 @@ import { useEffect, useId, useState } from 'react'
 import { ApiError, type Answer } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
+import { failureOf, Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { Link } from '../ui/Link.tsx'
+import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { ownerName, visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
@@ -87,7 +89,7 @@ function OneEntry({ area, name, kind, entry }: { area: string; name: string; kin
           <p className="break-words text-secondary">{t(`sources.entry.${kind}`, { id: entry, package: name })}</p>
           <UsedBy {...data.usedBy} />
           {data.sources.map((one) => (
-            <OneSource key={keyOf(one)} latest={one} owner={data.owner} params={params} refresh={known.refresh} />
+            <OneSource key={keyOf(one)} latest={one} owner={data.owner} params={params} at={known.at} refresh={known.refresh} />
           ))}
         </>
       )}
@@ -118,7 +120,7 @@ function UsedBy({ workflows, agents }: Entry['usedBy']) {
 }
 
 /** What a person reads never changes by itself: they would confirm something that they have not read. */
-function OneSource({ latest, owner, params, refresh }: { latest: Source; owner: string; params: { area: string; package: string; kind: Kind; entry: string }; refresh(): Promise<void> }) {
+function OneSource({ latest, ...rest }: { latest: Source } & Omit<ConfirmProps, 'source'>) {
   const { t } = useTexts()
   const stateText = useStateText()
   const [read, setRead] = useState(latest)
@@ -151,15 +153,25 @@ function OneSource({ latest, owner, params, refresh }: { latest: Source; owner: 
           </li>
         ))}
       </ul>
-      {source.kind === 'dates' ? <p className="mt-3 max-w-prose">{t('sources.needsVersion')}</p> : latest.state !== 'waiting' && !isNewer && <Confirm key={read.seen} source={read} owner={owner} params={params} refresh={refresh} />}
+      {source.kind === 'dates' ? <p className="mt-3 max-w-prose">{t('sources.needsVersion')}</p> : latest.state !== 'waiting' && !isNewer && <Confirm key={read.seen} source={read} {...rest} />}
     </section>
   )
 }
 
-function Confirm({ source: { source, seen, mayConfirm }, owner, params, refresh }: { source: Source; owner: string; params: { area: string; package: string; kind: Kind; entry: string }; refresh(): Promise<void> }) {
+interface ConfirmProps {
+  source: Source
+  owner: string
+  params: { area: string; package: string; kind: Kind; entry: string }
+  /** When `source` came. */
+  at: number | null
+  refresh(): Promise<void>
+}
+
+/** An entry that is confirmed waits, so this goes away with the click. */
+function Confirm({ source: { source, seen, mayConfirm }, owner, params, at, refresh }: ConfirmProps) {
   const { t } = useTexts()
   const { client, answers } = useConsole()
-  const [state, setState] = useState<'asked' | 'sends' | 'unsure' | ApiError>('asked')
+  const [state, setState] = useState<'asked' | 'sends' | Lost | ApiError>('asked')
   if (!mayConfirm) return <p className="mt-3">{t('sources.onlyOwner', { owner: ownerName(owner) })}</p>
   const confirm = async (): Promise<void> => {
     setState('sends')
@@ -167,7 +179,7 @@ function Confirm({ source: { source, seen, mayConfirm }, owner, params, refresh 
       await client('sources.confirm', { params, body: { source, seen } })
       setState('asked')
     } catch (error) {
-      setState(error instanceof ApiError ? error : 'unsure')
+      setState(failureOf(error))
     }
     // the answer says what holds: the entry is right now, or something else has changed
     await Promise.all([refresh(), answers.ask('sources.list_changes', { params: { area: params.area } })])
@@ -179,7 +191,7 @@ function Confirm({ source: { source, seen, mayConfirm }, owner, params, refresh 
         {t('sources.confirm')}
       </Button>
       <div role="status" className="mt-3">
-        {state === 'unsure' && <Notice kind="bad">{t('sources.unsure')}</Notice>}
+        {state instanceof Lost && <NoAnswer text="sources.unsure" at={at} lost={state} />}
         {state instanceof ApiError && <ErrorNotice error={state} />}
       </div>
     </div>

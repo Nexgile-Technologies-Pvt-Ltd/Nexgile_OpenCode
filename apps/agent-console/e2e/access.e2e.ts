@@ -43,10 +43,18 @@ test('an auditor sees how it is and changes nothing; without an answer the page 
   await expect(part(page).getByRole('button')).toHaveCount(0)
   await bench.signInAs(context, 'Dora of access', { legal: ['administrator'] })
   await page.reload()
-  await page.route('**/telemetry/content', (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()))
+  let isAway = false
+  await page.route('**/telemetry/content', (route) => {
+    if (route.request().method() === 'PUT') isAway = true
+    return isAway ? route.abort() : route.continue()
+  })
   await part(page).getByLabel('Why the values are needed').fill('A step is slow')
   await part(page).getByRole('button', { name: 'Let the traces hold the values' }).click()
   await expect(part(page)).toContainText('No answer came, so it is not known whether this was changed.')
+  await expect(part(page)).toContainText('hold no values of the cases')
+  // as soon as the page hears what holds, it says that nothing was changed
+  isAway = false
+  await expect(part(page)).toContainText('No answer came, and it was not done.')
   await expect(part(page)).toContainText('hold no values of the cases')
 })
 

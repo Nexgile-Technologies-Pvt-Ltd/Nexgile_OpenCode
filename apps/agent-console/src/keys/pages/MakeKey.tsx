@@ -1,7 +1,9 @@
 /** An administrator makes an access key for a program: what it is called, what it may do, until when. The page shows the key once. */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useSend } from '../../inbox/use-send.ts'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import type { Answer } from '../../api/client.ts'
+import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
+import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -19,8 +21,10 @@ interface Made {
   endsAt: string
 }
 
+type KeyList = Shown<Answer<'access_keys.list'>>
+
 /** `onOpen`: somebody begins to make one. */
-export function MakeKey({ area, refresh, onOpen }: { area: string; refresh(): Promise<void>; onOpen(): void }) {
+export function MakeKey({ area, list, onOpen }: { area: string; list: KeyList; onOpen(): void }) {
   const { t } = useTexts()
   const [shows, setShows] = useState<'button' | 'form' | Made>('button')
   // whoever closes the form or the key goes on where they began
@@ -42,11 +46,11 @@ export function MakeKey({ area, refresh, onOpen }: { area: string; refresh(): Pr
       </Button>
     )
   }
-  if (shows === 'form') return <KeyForm area={area} refresh={refresh} close={() => setShows('button')} made={setShows} />
+  if (shows === 'form') return <KeyForm area={area} list={list} close={() => setShows('button')} made={setShows} />
   return <MadeKey made={shows} close={() => setShows('button')} />
 }
 
-function KeyForm({ area, refresh, close, made }: { area: string; refresh(): Promise<void>; close(): void; made(key: Made): void }) {
+function KeyForm({ area, list, close, made }: { area: string; list: KeyList; close(): void; made(key: Made): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -54,7 +58,9 @@ function KeyForm({ area, refresh, close, made }: { area: string; refresh(): Prom
   const known = useAnswer('access_keys.choices', { params: { area } })
   const [draft, setDraft] = useState<KeyDraft>(() => emptyDraft(new Date()))
   const [missing, setMissing] = useState<readonly KeyField[]>([])
-  const { state, send } = useSend(refresh)
+  const { state, send } = useSend(list.refresh)
+  /** What was sent last, and the keys that were there. By this the page finds it again when the answer gets lost. */
+  const [sent, setSent] = useState<{ name: string; before: readonly string[] } | null>(null)
   const focusOn = useFocusAfterDrawing()
   const days = daysFor(new Date())
   const change = (more: Partial<KeyDraft>): void => setDraft((all) => ({ ...all, ...more }))
@@ -73,15 +79,17 @@ function KeyForm({ area, refresh, close, made }: { area: string; refresh(): Prom
     const wanted = newKeyOf(draft, known.data ?? { workers: [], agents: [] }, new Date())
     if ('missing' in wanted) return lacks(wanted.missing)
     setMissing([])
+    if (state.kind !== 'sends') setSent({ name: wanted.body.name, before: list.data?.keys.map((key) => key.id) ?? [] })
     void send(
       () => client('access_keys.create', { params: { area }, body: wanted.body }),
       async ({ key, endsAt }) => {
         made({ key, name: wanted.body.name, endsAt })
-        await refresh()
+        await list.refresh()
       },
     )
   }
   const errorOf = (field: KeyField): string | null => (missing.includes(field) ? t(`keys.missing.${field}`) : null)
+  const wasMade = list.data?.keys.some((key) => key.name === sent?.name && !sent.before.includes(key.id)) === true
   return (
     <form ref={form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`} className="mb-4 space-y-5 rounded-lg border bg-paper px-4 py-4">
       <h3 id={`${id}-title`} className="text-label-lg font-semibold">
@@ -117,7 +125,7 @@ function KeyForm({ area, refresh, close, made }: { area: string; refresh(): Prom
         <Button onClick={close}>{t('reason.back')}</Button>
       </div>
       <div role="alert" className="empty:hidden">
-        {state.kind === 'unsure' && <Notice kind="bad">{t('keys.make.unsure')}</Notice>}
+        {state.kind === 'unsure' && <Notice kind="bad">{t(!isHeard(list.at, state.since) ? 'keys.make.unsure' : wasMade ? 'keys.make.lost' : 'shell.notDone')}</Notice>}
       </div>
       {state.kind === 'error' && fieldsNamed(state.error.fields).length === 0 && <ErrorNotice error={state.error} />}
     </form>

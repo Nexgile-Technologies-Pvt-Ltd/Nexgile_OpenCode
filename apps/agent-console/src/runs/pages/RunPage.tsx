@@ -96,7 +96,7 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
         <>
           {holding.length > 0 && (
             <section aria-label={t('agents.stops.ofAgent')} className="mb-6">
-              <StopsThatHold area={area} stops={holding} names={names} onLifted={changed} />
+              <StopsThatHold area={area} stops={holding} names={names} at={stops.at} refresh={changed} />
             </section>
           )}
           <div role="status">{byOthers && <Notice>{t('runs.again.byOthers')}</Notice>}</div>

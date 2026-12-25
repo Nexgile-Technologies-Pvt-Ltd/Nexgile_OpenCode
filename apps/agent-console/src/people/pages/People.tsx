@@ -4,11 +4,13 @@ import { ApiError, type Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
+import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
@@ -37,11 +39,12 @@ export function People({ area, me, asked, go }: PeopleProps) {
   const [gone, setGone] = useState<string | null>(null)
   const roleName = (role: string): string => (ROLE_NAMES[role] ? t(ROLE_NAMES[role]) : role)
   const isAdministrator = area.roles.includes('administrator')
-  const onGone = (name: string): void => {
+  const onGone = ({ name }: Person): void => {
     setGone(name)
     // its button is not there any more
     heading.current?.focus()
   }
+  const onLost = useLostRemoval<Person>(JSON.stringify(asked), known.at, ({ id }) => data?.people.some((one) => one.id === id) !== false, onGone)
   return (
     <section aria-labelledby="people" className="mb-8 max-w-3xl">
       <h2 ref={heading} tabIndex={-1} id="people" className="mb-2 text-label-lg font-semibold">
@@ -76,7 +79,7 @@ export function People({ area, me, asked, go }: PeopleProps) {
               {person.email && <p className="text-label break-all text-secondary">{person.email}</p>}
               <p className="text-label break-words">{person.roles.map(({ role, source }) => (source === 'group' ? t('access.roleFromGroup', { role: roleName(role) }) : roleName(role))).join(', ')}</p>
               {person.lastSeenAt && <p className="text-label text-secondary">{t('access.lastSeen', { at: momentIn(language, Date.parse(person.lastSeenAt)) })}</p>}
-              {isAdministrator && person.id !== me && <HasLeft area={area.id} person={person} refresh={refresh} onGone={onGone} />}
+              {isAdministrator && person.id !== me && <HasLeft area={area.id} person={person} at={known.at} refresh={refresh} onGone={onGone} onLost={onLost} />}
             </li>
           ))}
         </ul>
@@ -90,11 +93,22 @@ export function People({ area, me, asked, go }: PeopleProps) {
   )
 }
 
-function HasLeft({ area, person, refresh, onGone }: { area: string; person: Person; refresh(): Promise<void>; onGone(name: string): void }) {
+interface HasLeftProps {
+  area: string
+  person: Person
+  /** When the list came. */
+  at: number | null
+  refresh(): Promise<void>
+  onGone(person: Person): void
+  /** No answer came: the list says whether the person is gone. */
+  onLost(person: Person): void
+}
+
+function HasLeft({ area, person, at, refresh, onGone, onLost }: HasLeftProps) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
-  const [state, setState] = useState<'idle' | 'asks' | 'sends' | 'unsure' | ApiError>('idle')
+  const [state, setState] = useState<'idle' | 'asks' | 'sends' | Lost | ApiError>('idle')
   const wasAsked = useRef(false)
   const name = visible(person.name)
   const takeAway = async (): Promise<void> => {
@@ -104,11 +118,13 @@ function HasLeft({ area, person, refresh, onGone }: { area: string; person: Pers
     } catch (error) {
       // somebody else was faster: the roles are gone, and that is what was wanted
       if (!(error instanceof ApiError && error.code === 'not_found')) {
-        setState(error instanceof ApiError ? error : 'unsure')
+        const failure = failureOf(error)
+        setState(failure)
+        if (failure instanceof Lost) onLost(person)
         return void refresh()
       }
     }
-    onGone(person.name)
+    onGone(person)
     await refresh()
   }
   return (
@@ -140,7 +156,7 @@ function HasLeft({ area, person, refresh, onGone }: { area: string; person: Pers
         </div>
       )}
       <div role="alert" className="mt-3 empty:hidden">
-        {state === 'unsure' && <Notice kind="bad">{t('access.hasLeft.unsure')}</Notice>}
+        {state instanceof Lost && <NoAnswer text="access.hasLeft.unsure" at={at} lost={state} />}
       </div>
       {state instanceof ApiError && <ErrorNotice error={state} />}
     </div>

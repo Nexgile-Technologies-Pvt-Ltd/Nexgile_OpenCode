@@ -9,6 +9,7 @@
 import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
+import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { activateRelease, addApproval, addTrouble, deleteConnection, getRun, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
@@ -26,7 +27,7 @@ import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './
 import { installedRelease, newRelease } from './installed-release.ts'
 import { activate } from './orders.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
-import { createInstallation } from './test-program.ts'
+import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
@@ -56,6 +57,8 @@ BOOKING_AREAS.push('stable')
 BOOKING_AREAS.push('stadium', 'theatre', 'library', 'museum')
 // and that of the runs that wait for an action worker (#1589)
 BOOKING_AREAS.push('wharf')
+// and those in which each button is pressed while the answer gets lost (#1596)
+BOOKING_AREAS.push('echo', 'abbey')
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
@@ -509,6 +512,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async stop() {
     await program!.stop()
     program = null
+    // Nobody has signed the release of `recordedRun`. A Runtime that starts would take it back and stop its runs, for every test after this one
+    const { id } = (await readPublicKey(RELEASE_KEY.trust.public_key))!
+    await installation.owner`update releases set key_ids = array[${id}] where key_ids = '{}' and not is_draft`
   },
   async start({ next }) {
     await start(next ? nextConsole() : undefined)

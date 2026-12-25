@@ -16,9 +16,11 @@ import { StateMark } from '../runs/pages/StateMark.tsx'
 import { useTimes } from '../runs/pages/useTimes.ts'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts, type Shown } from '../state/console.tsx'
+import { failureOf, Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { Link } from '../ui/Link.tsx'
+import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
@@ -111,7 +113,7 @@ export function Problems({ area, me }: ConsolePageProps) {
         <Part title={t('problems.noticed')} known={troubles} count={troubles.data?.troubles.length} more={troubles.data?.more}>
           <List>
             {troubles.data?.troubles.map((trouble) => (
-              <OneTrouble key={trouble.id} area={area} trouble={trouble} onNoted={troubles.refresh} />
+              <OneTrouble key={trouble.id} area={area} trouble={trouble} at={troubles.at} refresh={troubles.refresh} />
             ))}
           </List>
         </Part>
@@ -216,28 +218,25 @@ function OneAgent({ area, agent: { package: name, id, title, packageTitle, probl
   )
 }
 
-function OneTrouble({ area, trouble, onNoted }: { area: ConsolePageProps['area']; trouble: Trouble; onNoted(): Promise<void> }) {
+/** `at`: when the list came. */
+function OneTrouble({ area, trouble, at, refresh }: { area: ConsolePageProps['area']; trouble: Trouble; at: number | null; refresh(): Promise<void> }) {
   const { t } = useTexts()
   const { client } = useConsole()
-  const [isSending, setSending] = useState(false)
-  /** Null: no answer came. */
-  const [failure, setFailure] = useState<ApiError | null | undefined>(undefined)
+  const [state, setState] = useState<'idle' | 'sends' | Lost | ApiError>('idle')
   const { id, code, message, firstAt, lastAt, times: count, notedAt } = trouble
   const times = useTimes(firstAt, lastAt)
   const page = pageOf(trouble)
   const note = async (): Promise<void> => {
-    setSending(true)
-    setFailure(undefined)
+    setState('sends')
     try {
       await client('troubles.note', { params: { area: area.id, trouble: id }, body: { times: count } })
       // its button goes away with it
       document.querySelector<HTMLElement>('main h1')?.focus()
+      setState('idle')
     } catch (error) {
-      setFailure(error instanceof ApiError ? error : null)
-    } finally {
-      setSending(false)
-      await onNoted()
+      setState(failureOf(error))
     }
+    await refresh()
   }
   return (
     <li className="px-4 py-3">
@@ -252,16 +251,16 @@ function OneTrouble({ area, trouble, onNoted }: { area: ConsolePageProps['area']
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-label">
         {page && <Go to={areaPath(area.id, ...page.parts)}>{t(page.text)}</Go>}
         {notedAt === null && mayNote(area.roles) && (
-          <Button disabled={isSending} onClick={() => void note()}>
+          <Button disabled={state === 'sends'} onClick={() => void note()}>
             {t('problems.note')}
           </Button>
         )}
       </div>
-      {failure !== undefined && (
-        <div role="alert" className="mt-2">
-          <Notice kind="bad">{t(failure === null ? 'problems.note.noAnswer' : failure.code === 'conflict' ? 'problems.note.again' : 'shell.error.other')}</Notice>
-        </div>
-      )}
+      <div role="alert" className="mt-2 empty:hidden">
+        {state instanceof Lost && notedAt === null && <NoAnswer text="problems.note.unsure" at={at} lost={state} />}
+        {state instanceof ApiError && state.code === 'conflict' && <Notice kind="bad">{t('problems.note.again')}</Notice>}
+      </div>
+      {state instanceof ApiError && state.code !== 'conflict' && <ErrorNotice error={state} />}
     </li>
   )
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { accessFieldsNamed, bodyOf, draftOf, entriesOf, isNearTheEnd, mayGiveAccess, nameOf, type AccessDraft, type Identities } from '../draft.ts'
+import { accessFieldsNamed, bodyOf, draftOf, entriesOf, isAsSent, isNearTheEnd, mayGiveAccess, nameOf, type AccessDraft, type Identities } from '../draft.ts'
 
 const NOW = new Date(2026, 11, 25, 15, 30)
 type Identity = Identities['identities'][number]
@@ -69,6 +69,21 @@ describe('the form', () => {
     const draft: AccessDraft = { sponsor: 'p-adam', until: '2027-06-30', accounts: { ledgerly: 'ledgerly-of-clerk', crm: '' } }
     expect(bodyOf(draft, null, NOW)).toEqual({ body: { sponsor: 'p-adam', until: '2027-06-30', connections: { ledgerly: 'ledgerly-of-clerk' }, seen: null } })
     expect(bodyOf(draft, '2026-12-01T09:00:00.000Z', NOW)).toMatchObject({ body: { seen: '2026-12-01T09:00:00.000Z' } })
+  })
+
+  test('knows an entry of the list that it has sent itself, when the answer to that got lost', () => {
+    const connections = { crm: 'crm', ledgerly: 'ledgerly-of-clerk' }
+    const sent = { sponsor: 'p-adam', until: '2027-06-30', connections, seen: '2026-12-01T09:00:00.000Z' }
+    const now = identity('clerk', { connections: { ledgerly: 'ledgerly-of-clerk', crm: 'crm' }, changedAt: '2026-12-25T15:30:00.000Z' })
+    expect(isAsSent(now, sent)).toBe(true)
+    // the first one of all
+    expect(isAsSent(now, { ...sent, seen: null })).toBe(true)
+    // it stood there before
+    expect(isAsSent({ ...now, changedAt: sent.seen }, sent)).toBe(false)
+    expect(isAsSent({ ...now, until: '2027-07-01' }, sent)).toBe(false)
+    expect(isAsSent({ ...now, sponsor: { id: 'p-olivia', name: 'Olivia', isHere: true } }, sent)).toBe(false)
+    expect(isAsSent({ ...now, connections: { ...connections, crm: 'other' } }, sent)).toBe(false)
+    expect(isAsSent({ ...now, connections: { crm: 'crm' } }, sent)).toBe(false)
   })
 
   test('names every field that is missing, in the order of the form', () => {

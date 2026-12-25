@@ -5,6 +5,8 @@
 import { useId, useState } from 'react'
 import { useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import type { Answer } from '../../api/client.ts'
+import type { TextKey } from '../../i18n/index.ts'
+import { useWasSignedOut } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
 import { canEnd, effectOf, stopCommand, type OpenStop, type StopTarget } from '../words.ts'
@@ -35,16 +37,8 @@ export function StopButton({ area, me, targets, note, stops, onStopped }: StopBu
   const form = canEnd(target) ? wanted : 'pause'
   const allowsReserve = target.covers === 'model' && mayAnswer
 
-  const send = async (reason: string): Promise<void> => {
-    try {
-      await client('stops.set', { params: { area }, body: { covers: target.covers, id: target.id, form, allowsReserve, reason } }, { timeoutMs: LONGEST_MS })
-    } catch (error) {
-      void stops.refresh()
-      throw error
-    }
-  }
-  const hasArrived = ({ since }: Failure): boolean =>
-    (stops.at ?? 0) > since && (stops.data?.stops.some((stop) => stop.by === me.id && stop.covers === target.covers && stop.id === target.id && stop.form === form && stop.allowsReserve === allowsReserve) ?? false)
+  const send = (reason: string): Promise<unknown> => client('stops.set', { params: { area }, body: { covers: target.covers, id: target.id, form, allowsReserve, reason } }, { timeoutMs: LONGEST_MS })
+  const hasArrived = (): boolean => stops.data?.stops.some((stop) => stop.by === me.id && stop.covers === target.covers && stop.id === target.id && stop.form === form && stop.allowsReserve === allowsReserve) ?? false
 
   return (
     <ReasonDialog
@@ -55,6 +49,8 @@ export function StopButton({ area, me, targets, note, stops, onStopped }: StopBu
       reasonLabel={t('agents.stop.reason')}
       send={send}
       failed={(failure) => <NotStopped failure={failure} command={stopCommand(area, target, { form, allowsReserve, reason: failure.reason })} />}
+      refresh={() => void stops.refresh()}
+      at={stops.at}
       hasArrived={hasArrived}
       onDone={onStopped}
     >
@@ -97,13 +93,21 @@ export function StopButton({ area, me, targets, note, stops, onStopped }: StopBu
 }
 
 /** Said loudly, because whoever pressed the button turns to something else. */
-function NotStopped({ failure: { error }, command }: { failure: Failure; command: string }) {
+function NotStopped({ failure: { error, isHeard }, command }: { failure: Failure; command: string }) {
   const { t } = useTexts()
+  const wasSignedOut = useWasSignedOut(error)
+  // whether it was stopped, nobody knows until the Runtime answers. Then the dialog goes away, or this says that it was not
+  const isUnsure = error === null && !isHeard
+  const why = (): TextKey => {
+    if (error === null) return isUnsure ? 'agents.stop.unsure.more' : 'agents.stop.failed.lost'
+    if (error.code === 'not_signed_in') return wasSignedOut ? 'shell.error.wasSignedOut' : 'shell.error.notSignedIn'
+    return error.code === 'forbidden' ? 'shell.error.forbidden' : 'agents.stop.failed.refused'
+  }
   return (
     <div className="space-y-2 rounded-lg border-2 border-destructive bg-destructive-tint px-4 py-3">
-      <p className="text-label-lg font-semibold">{t('agents.stop.failed')}</p>
-      <p className="text-label">{t(error === null ? 'agents.stop.failed.noAnswer' : error.code === 'forbidden' ? 'shell.error.forbidden' : 'agents.stop.failed.refused')}</p>
-      {error?.requestId && <p className="text-label break-all text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
+      <p className="text-label-lg font-semibold">{t(isUnsure ? 'agents.stop.unsure' : 'agents.stop.failed')}</p>
+      <p className="text-label">{t(why())}</p>
+      {!wasSignedOut && error?.requestId && <p className="text-label break-all text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
       <p className="text-label">{t('agents.stop.failed.server')}</p>
       <code className="block font-mono text-mono-ui break-all whitespace-pre-wrap select-all">{command}</code>
     </div>

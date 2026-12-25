@@ -2,10 +2,11 @@
  * The decision: yes, no with a reason, a question first, or the stand-in. It stands at the end of the page and says once more what happens and
  * that it cannot be taken back, so that whoever listens to the page has heard both before a button.
  */
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { Times } from '../../runs/times.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Notice } from '../../ui/Notice.tsx'
@@ -19,6 +20,11 @@ import { Together } from './Together.tsx'
 
 type Outcome = Answer<'approvals.decide'>
 type Panel = 'no' | 'ask' | 'hand'
+/** What was sent last. `before`: the questions that were there. By this the page finds it again when the answer gets lost. */
+interface Sent {
+  what: 'answer' | 'question' | 'hand'
+  before: readonly string[]
+}
 
 export interface DecideProps {
   place: InboxPlace
@@ -38,15 +44,30 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
   /** What the Runtime said to the last answer, when nothing was taken. */
   const [said, setSaid] = useState<string | null>(null)
   const [isAsked, setAsked] = useState(false)
+  const [sent, setSent] = useState<Sent>({ what: 'answer', before: [] })
   const ids = { about: useId(), panel: useId() }
   const params = { area: place.area.id, approval: view.id }
   const deed = deedOf(texts, view)
   const isOff = isBlocked(state, at)
-  const mine = view.decisions.some(({ isMine }) => isMine)
+  const isThere = {
+    answer: view.decisions.some(({ isMine }) => isMine),
+    question: view.questions.some((one) => one.askedBy === place.me.name && !sent.before.includes(one.id)),
+    hand: view.handedOverBy === place.me.name,
+  }[sent.what]
+  const hasArrived = state.kind === 'unsure' && isHeard(at, state.since) && isThere
+  useEffect(() => {
+    if (hasArrived) setPanel(null)
+  }, [hasArrived])
 
   /** Sends it, and shows what holds now. Then `taken` goes on. */
-  const tell = (ask: () => Promise<Outcome>, taken: (answer: Outcome) => Promise<void> | void): Promise<void> =>
-    send(ask, async (answer) => {
+  const tell = (what: Sent['what'], ask: () => Promise<Outcome>, taken: (answer: Outcome) => Promise<void> | void): Promise<void> => {
+    // the first request counts: another click sends nothing, and nothing else may stand here then
+    if (!isOff) {
+      setSent({ what, before: view.questions.map(({ id }) => id) })
+      setSaid(null)
+      setAsked(false)
+    }
+    return send(ask, async (answer) => {
       setSaid(answer.outcome === 'late' ? t('inbox.late') : answer.problem ? problemOf(answer.problem) : null)
       if (answer.outcome === 'taken') {
         setPanel(null)
@@ -54,22 +75,31 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
       }
       await refresh()
     })
+  }
   const problemOf = ({ code, message }: NonNullable<Outcome['problem']>): string => (code === 'stopped' ? `${problemText(texts, code)} ${visible(message)}` : problemText(texts, code))
 
   const yes = (): void =>
     void tell(
+      'answer',
       () => client('approvals.decide', { params, body: { answer: 'yes' } }),
       ({ approval }) => place.goOn(t(approval.state === 'open' ? 'inbox.done.firstYes' : 'inbox.done.yes', { deed }), [view.id]),
     )
-  const no = (reason: string, wanted: Record<string, unknown> | null): void => void tell(() => client('approvals.decide', { params, body: { answer: 'no', reason, wanted } }), () => place.goOn(t('inbox.done.no', { deed }), [view.id]))
-  const askBack = (question: string): void => void tell(() => client('approvals.ask_back', { params, body: { question } }), () => setAsked(true))
-  const handOver = (): void => void tell(() => client('approvals.hand_over', { params }), () => place.goOn(t('inbox.done.hand', { deed, role: roleName(texts, view.standIn ?? '') }), [view.id]))
+  const no = (reason: string, wanted: Record<string, unknown> | null): void => void tell('answer', () => client('approvals.decide', { params, body: { answer: 'no', reason, wanted } }), () => place.goOn(t('inbox.done.no', { deed }), [view.id]))
+  const askBack = (question: string): void => void tell('question', () => client('approvals.ask_back', { params, body: { question } }), () => setAsked(true))
+  const handedOver = t('inbox.done.hand', { deed, role: roleName(texts, view.standIn ?? '') })
+  const handOver = (): void => void tell('hand', () => client('approvals.hand_over', { params }), () => place.goOn(handedOver, [view.id]))
 
   const notices = (
     <div role="alert" className="space-y-2 empty:hidden">
       {said && <Notice kind="bad">{said}</Notice>}
       {isAsked && <Notice kind="good">{t('inbox.done.asked')}</Notice>}
-      <SendingNotice state={state} at={at} hasArrived={mine} />
+      <SendingNotice
+        state={state}
+        at={at}
+        sent={sent.what === 'answer' ? 'answer' : 'other'}
+        became={isThere ? 'arrived' : view.state === 'open' ? 'nothing' : { late: t('inbox.late') }}
+        arrived={{ answer: undefined, question: t('inbox.done.asked'), hand: handedOver }[sent.what]}
+      />
     </div>
   )
   const opener = (of: Panel): ReactNode => (
@@ -77,50 +107,60 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
       {t(`inbox.open.${of}`)}
     </Button>
   )
-  if (view.state !== 'open') return notices
   const { you } = view
+  // it stays when this one is decided with the others, because it says what became of each
+  const together = view.together !== null && <Together place={place} view={view} reason={view.together} isOpen={view.state === 'open' && you.may} times={times} />
+  if (view.state !== 'open')
+    return (
+      <>
+        {notices}
+        {together}
+      </>
+    )
   const canHand = you.mayHandOver && view.standIn !== null
   const yeses = view.decisions.filter(({ answer }) => answer === 'yes').length
   return (
-    <Section title={t('inbox.decide')}>
-      <div className="space-y-3 rounded-lg border bg-paper px-4 py-4">
-        <div id={ids.about} className="space-y-1">
-          <p className="font-medium break-words">{deed}</p>
-          <Undo effect={view.effect} />
-          {you.may && <p className="text-label">{t('inbox.decide.forGood')}</p>}
-        </div>
-        {you.why !== null && you.why !== 'closed' && <Notice>{t(`inbox.problem.${you.why}`)}</Notice>}
-        {you.asStandIn && you.may && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
-        {view.peopleNeeded > 1 && <p className="text-label">{t('inbox.decide.people', { needed: view.peopleNeeded, have: yeses })}</p>}
-        {you.may && view.ownAllowed && view.run.startedBy.id === place.me.id && <p className="text-label break-words">{t('inbox.decide.own', { reason: visible(view.ownAllowed) })}</p>}
-        <div className="flex flex-wrap gap-3">
-          {you.may && (
-            <Button look={view.effect === 'final' ? 'danger' : 'main'} disabled={isOff} aria-describedby={ids.about} onClick={yes} className="max-w-full text-left break-words">
-              {deed}
-            </Button>
-          )}
-          {you.may && opener('no')}
-          {you.mayAskBack && opener('ask')}
-          {canHand && opener('hand')}
-        </div>
-        {panel && (
-          <div id={ids.panel} className="border-t border-subtle pt-3">
-            {panel === 'no' && <SayNo view={view} isOff={isOff} onSend={no} />}
-            {panel === 'ask' && <AskBack isOff={isOff} onSend={askBack} endsAt={times.moment(view.endsAt)} />}
-            {panel === 'hand' && (
-              <div className="space-y-3">
-                <p className="text-label break-words">{t('inbox.hand.more', { role: roleName(texts, view.standIn!), at: times.moment(view.endsAt) })}</p>
-                <Button disabled={isOff} onClick={handOver}>
-                  {t('inbox.hand.send', { role: roleName(texts, view.standIn!) })}
-                </Button>
-              </div>
-            )}
+    <>
+      <Section title={t('inbox.decide')}>
+        <div className="space-y-3 rounded-lg border bg-paper px-4 py-4">
+          <div id={ids.about} className="space-y-1">
+            <p className="font-medium break-words">{deed}</p>
+            <Undo effect={view.effect} />
+            {you.may && <p className="text-label">{t('inbox.decide.forGood')}</p>}
           </div>
-        )}
-        {notices}
-      </div>
-      {view.together && you.may && <Together place={place} view={view} reason={view.together} times={times} />}
-    </Section>
+          {you.why !== null && you.why !== 'closed' && <Notice>{t(`inbox.problem.${you.why}`)}</Notice>}
+          {you.asStandIn && you.may && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
+          {view.peopleNeeded > 1 && <p className="text-label">{t('inbox.decide.people', { needed: view.peopleNeeded, have: yeses })}</p>}
+          {you.may && view.ownAllowed && view.run.startedBy.id === place.me.id && <p className="text-label break-words">{t('inbox.decide.own', { reason: visible(view.ownAllowed) })}</p>}
+          <div className="flex flex-wrap gap-3">
+            {you.may && (
+              <Button look={view.effect === 'final' ? 'danger' : 'main'} disabled={isOff} aria-describedby={ids.about} onClick={yes} className="max-w-full text-left break-words">
+                {deed}
+              </Button>
+            )}
+            {you.may && opener('no')}
+            {you.mayAskBack && opener('ask')}
+            {canHand && opener('hand')}
+          </div>
+          {panel && (
+            <div id={ids.panel} className="border-t border-subtle pt-3">
+              {panel === 'no' && <SayNo view={view} isOff={isOff} onSend={no} />}
+              {panel === 'ask' && <AskBack isOff={isOff} onSend={askBack} endsAt={times.moment(view.endsAt)} />}
+              {panel === 'hand' && (
+                <div className="space-y-3">
+                  <p className="text-label break-words">{t('inbox.hand.more', { role: roleName(texts, view.standIn!), at: times.moment(view.endsAt) })}</p>
+                  <Button disabled={isOff} onClick={handOver}>
+                    {t('inbox.hand.send', { role: roleName(texts, view.standIn!) })}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+          {notices}
+        </div>
+      </Section>
+      {together}
+    </>
   )
 }
 

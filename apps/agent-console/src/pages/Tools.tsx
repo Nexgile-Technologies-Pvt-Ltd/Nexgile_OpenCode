@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react'
 import { ApiError, type Answer } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
+import { failureOf, Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { Link } from '../ui/Link.tsx'
+import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { ownerName, visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
@@ -77,7 +79,7 @@ function OneTool({ area, name, kind, entry }: { area: string; name: string; kind
           )}
           <p className="max-w-prose break-words">{t(`tools.what.${change.what}.more`, { connection: change.connection, tool: change.tool })}</p>
           {change.after && <Texts change={change} after={change.after} />}
-          {change.after && change.digest !== null && !isNewer && <Confirm key={change.digest} change={change} digest={change.digest} params={params} refresh={known.refresh} />}
+          {change.after && change.digest !== null && !isNewer && <Confirm key={change.digest} change={change} digest={change.digest} params={params} at={known.at} refresh={known.refresh} />}
         </>
       )}
       <p className="mt-6">
@@ -136,10 +138,11 @@ function SideBySide({ before, after }: { before: string | null | undefined; afte
   )
 }
 
-function Confirm({ change, digest, params, refresh }: { change: Change; digest: string; params: { area: string; package: string; kind: 'read' | 'action'; entry: string }; refresh(): Promise<void> }) {
+/** `at`: when `change` came. A tool that is right again has none, so this goes away with it. */
+function Confirm({ change, digest, params, at, refresh }: { change: Change; digest: string; params: { area: string; package: string; kind: 'read' | 'action'; entry: string }; at: number | null; refresh(): Promise<void> }) {
   const { t } = useTexts()
   const { client, answers } = useConsole()
-  const [state, setState] = useState<'asked' | 'sends' | 'unsure' | ApiError>('asked')
+  const [state, setState] = useState<'asked' | 'sends' | Lost | ApiError>('asked')
   if (!change.mayConfirm) return <p className="mt-4">{t('tools.onlyOwner', { owner: ownerName(change.owner) })}</p>
   const confirm = async (): Promise<void> => {
     setState('sends')
@@ -147,7 +150,7 @@ function Confirm({ change, digest, params, refresh }: { change: Change; digest: 
       await client('tools.confirm_change', { params, body: { digest } })
       setState('asked')
     } catch (error) {
-      setState(error instanceof ApiError ? error : 'unsure')
+      setState(failureOf(error))
     }
     // the answer says what holds: the tool is right now, or there is a newer text
     await Promise.all([refresh(), answers.ask('tools.list_changes', { params: { area: params.area } })])
@@ -159,7 +162,7 @@ function Confirm({ change, digest, params, refresh }: { change: Change; digest: 
         {t('tools.confirm')}
       </Button>
       <div role="status" className="mt-3">
-        {state === 'unsure' && <Notice kind="bad">{t('tools.unsure')}</Notice>}
+        {state instanceof Lost && <NoAnswer text="tools.unsure" at={at} lost={state} />}
         {state instanceof ApiError && <ErrorNotice error={state} />}
       </div>
     </div>

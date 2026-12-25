@@ -178,16 +178,21 @@ test('without an answer nobody knows whether it was done, and the list says what
   await form(page).getByLabel('What is the program called?').fill('Lost one')
   await form(page).getByRole('radio', { name: 'Builder' }).check()
   await settled(page)
-  // the Runtime makes the key, and its answer gets lost
-  await page.route('**/access-keys', async (route) => {
-    if (route.request().method() !== 'POST') return route.continue()
-    await route.fetch()
-    await route.abort()
+  // the Runtime makes the key, its answer gets lost, and nothing else comes through at first
+  let isAway = false
+  await page.route('**/access-keys{,\\?*}', async (route) => {
+    if (route.request().method() === 'POST') {
+      await route.fetch()
+      isAway = true
+    }
+    return isAway ? route.abort() : route.continue()
   })
   await form(page).getByRole('button', { name: 'Make the key' }).click()
   await expect(form(page).getByRole('alert')).toContainText('No answer came, so it is not known whether the key was made. If it stands in the list now, nobody has seen it')
+  isAway = false
+  await expect(form(page).getByRole('alert')).toContainText('The key was made, but the answer with it got lost, and nobody can see it any more.')
   await expect(row(page, 'Lost one')).toHaveCount(1)
-  await page.unroute('**/access-keys')
+  await page.unroute('**/access-keys{,\\?*}')
 
   await row(page, 'Lost one').getByRole('button').click()
   // a refusal is said, and the key goes on

@@ -2,8 +2,10 @@
 import { useId, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { dayIn, momentIn } from '../../ui/time.ts'
@@ -17,25 +19,33 @@ export interface OneEntryProps {
   mayChange: boolean
   /** The address names this one. */
   isAsked: boolean
+  /** The person who looks at the page. */
+  me: string
+  /** When the list came. */
+  at: number | null
   refresh(): Promise<void>
   /** It may use nothing any more. */
-  onTaken(name: string): void
+  onTaken(entry: Entry): void
+  /** No answer came: the list says whether it may use something. */
+  onLost(): void
 }
 
 type Shows = 'words' | 'form' | 'takeAway'
 
-export function OneEntry({ area, entry, now, mayChange, isAsked, refresh, onTaken }: OneEntryProps) {
+export function OneEntry({ area, entry, now, mayChange, isAsked, me, at, refresh, onTaken, onLost }: OneEntryProps) {
   const { t, language } = useTexts()
-  const [shows, setShows] = useState<Shows>(isAsked && mayChange ? 'form' : 'words')
+  const [opened, setOpened] = useState<Shows>(isAsked && mayChange ? 'form' : 'words')
   const [isKept, setIsKept] = useState(false)
   // whoever closes a form goes on where they began
-  const last = useRef<Shows>(shows)
+  const last = useRef<Shows>(opened)
   const { identity, lacks, shares, package: name, title } = entry
+  // there is nothing left to take away
+  const shows = opened === 'takeAway' && identity === null ? 'words' : opened
   const shown = visible(title ?? entry.id)
   const open = (what: Shows): void => {
     last.current = what
     setIsKept(false)
-    setShows(what)
+    setOpened(what)
   }
   const list = (names: readonly string[]): string => new Intl.ListFormat(language).format(names)
   const uses = Object.entries(identity?.connections ?? {}).map(([connection, account]) => (connection === account ? connection : t('identities.uses.account', { connection, account })))
@@ -72,14 +82,16 @@ export function OneEntry({ area, entry, now, mayChange, isAsked, refresh, onTake
         <GiveAccess
           area={area}
           entry={entry}
+          me={me}
+          at={at}
           refresh={refresh}
           close={(isNew) => {
             setIsKept(isNew)
-            setShows('words')
+            setOpened('words')
           }}
         />
       )}
-      {mayChange && shows === 'takeAway' && <TakeAway area={area} entry={entry} refresh={refresh} close={() => setShows('words')} onTaken={() => onTaken(title ?? entry.id)} />}
+      {mayChange && shows === 'takeAway' && <TakeAway area={area} entry={entry} at={at} refresh={refresh} close={() => setOpened('words')} onTaken={onTaken} onLost={onLost} />}
     </li>
   )
 }
@@ -101,11 +113,12 @@ function StateLine({ entry: { identity }, now }: { entry: Entry; now: number }) 
   )
 }
 
-function TakeAway({ area, entry: { kind, package: name, id }, refresh, close, onTaken }: Pick<OneEntryProps, 'area' | 'entry' | 'refresh'> & { close(): void; onTaken(): void }) {
+function TakeAway({ area, entry, at, refresh, close, onTaken, onLost }: Pick<OneEntryProps, 'area' | 'entry' | 'at' | 'refresh' | 'onTaken' | 'onLost'> & { close(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const own = useId()
-  const [state, setState] = useState<'asks' | 'sends' | 'unsure' | ApiError>('asks')
+  const { kind, package: name, id } = entry
+  const [state, setState] = useState<'asks' | 'sends' | Lost | ApiError>('asks')
   const takeAway = async (): Promise<void> => {
     setState('sends')
     try {
@@ -113,14 +126,16 @@ function TakeAway({ area, entry: { kind, package: name, id }, refresh, close, on
     } catch (error) {
       // somebody else was faster, and that is what was wanted
       if (!(error instanceof ApiError && error.code === 'not_found')) {
-        setState(error instanceof ApiError ? error : 'unsure')
+        const failure = failureOf(error)
+        setState(failure)
+        if (failure instanceof Lost) onLost()
         return void refresh()
       }
     }
     // the list knows it first, so that nothing that goes away gets the focus
     await refresh()
     close()
-    onTaken()
+    onTaken(entry)
   }
   return (
     <div role="group" aria-labelledby={`${own}-more`} className="mt-2 space-y-3">
@@ -136,7 +151,7 @@ function TakeAway({ area, entry: { kind, package: name, id }, refresh, close, on
         </Button>
       </div>
       <div role="alert" className="empty:hidden">
-        {state === 'unsure' && <Notice kind="bad">{t('identities.unsure')}</Notice>}
+        {state instanceof Lost && <NoAnswer text="identities.unsure" at={at} lost={state} />}
       </div>
       {state instanceof ApiError && <ErrorNotice error={state} />}
     </div>

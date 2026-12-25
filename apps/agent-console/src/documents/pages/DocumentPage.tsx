@@ -7,9 +7,11 @@ import { ApiError } from '../../api/client.ts'
 import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { failureOf, isHeard, Lost, useLostRemoval } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
+import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
@@ -58,12 +60,13 @@ export function DocumentPage(name: Name) {
     // the button that was pressed is gone, or it says something else now
     if (what !== null) window.document.querySelector<HTMLElement>('main h1')?.focus()
   }
+  const onLost = useLostRemoval<{ id: string }>(`${area} ${connection} ${page}`, known.at, () => !known.data || approved !== undefined, () => void done('withdrawn'))
   return (
     <Page title={visible(document?.title ?? approved?.title ?? t('documents.one'))} known={known}>
       <div role="status" className="mb-4 max-w-3xl empty:hidden">
         {said && <Notice kind="good">{t(said === 'approved' ? 'documents.done.approved' : 'documents.done.withdrawn')}</Notice>}
       </div>
-      {approved && <Approval approved={approved} name={name} done={done} />}
+      {approved && <Approval approved={approved} name={name} at={known.at} done={done} onLost={() => onLost({ id: page })} />}
       {!mayRead && !approved && <Notice>{t('documents.notForYou')}</Notice>}
       {mayRead && (
         <>
@@ -75,7 +78,7 @@ export function DocumentPage(name: Name) {
             </div>
           )}
           {document && <Text document={document} />}
-          {document && <Decide key={`${round} ${document.version}`} name={name} document={document} owners={owners} before={approved} readAgain={readAgain} done={done} />}
+          {document && <Decide key={`${round} ${document.version}`} name={name} document={document} owners={owners} before={approved} at={known.at} readAgain={readAgain} done={done} />}
         </>
       )}
       <p className="mt-6">
@@ -87,19 +90,21 @@ export function DocumentPage(name: Name) {
   )
 }
 
-/** What holds now, and the way to end it. */
-function Approval({ approved, name: { area, connection, page }, done }: { approved: ApprovedDocument; name: Name; done(what: Said): Promise<void> }) {
+/** What holds now, and the way to end it. `at`: when that came. `onLost`: no answer came, so what holds next says whether it was ended. */
+function Approval({ approved, name: { area, connection, page }, at, done, onLost }: { approved: ApprovedDocument; name: Name; at: number | null; done(what: Said): Promise<void>; onLost(): void }) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const id = useId()
-  const [state, setState] = useState<'idle' | 'asks' | 'sends' | { error: ApiError | null }>('idle')
+  const [state, setState] = useState<'idle' | 'asks' | 'sends' | Lost | ApiError>('idle')
   const withdraw = async (): Promise<void> => {
     setState('sends')
     try {
       await client('pages.withdraw', { params: { area }, query: { connection, page } })
       await done('withdrawn')
     } catch (error) {
-      setState({ error: error instanceof ApiError ? error : null })
+      const failure = failureOf(error)
+      setState(failure)
+      if (failure instanceof Lost) onLost()
       await done(null)
     }
   }
@@ -115,7 +120,7 @@ function Approval({ approved, name: { area, connection, page }, done }: { approv
       <About page={approved} />
       {approved.mayWithdraw && (
         <div className="mt-3">
-          {state === 'idle' || typeof state === 'object' ? (
+          {state === 'idle' ? (
             <Button onClick={() => setState('asks')}>{t('documents.withdraw')}</Button>
           ) : (
             <div className="space-y-3">
@@ -131,7 +136,8 @@ function Approval({ approved, name: { area, connection, page }, done }: { approv
             </div>
           )}
           <div role="alert" className="mt-3 empty:hidden">
-            {typeof state === 'object' && <Refused error={state.error} area={area} connection={connection} isChange />}
+            {state instanceof Lost && <NoAnswer text="documents.unsure" at={at} lost={state} />}
+            {state instanceof ApiError && <Refused error={state} area={area} connection={connection} />}
           </div>
         </div>
       )}
@@ -186,13 +192,21 @@ const today = (): string => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 
-function Decide({ name: { area, connection, page }, document, owners, before, readAgain, done }: { name: Name; document: ReadDocument; owners: string[]; before: ApprovedDocument | undefined; readAgain(): void; done(what: Said): Promise<void> }) {
+function Decide({ name: { area, connection, page }, document, owners, before, at, readAgain, done }: { name: Name; document: ReadDocument; owners: string[]; before: ApprovedDocument | undefined; at: number | null; readAgain(): void; done(what: Said): Promise<void> }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
   const [written, setWritten] = useState<Written>(() => firstWritten(today(), owners, before))
   const [missing, setMissing] = useState<Missing | null>(null)
-  const [state, setState] = useState<'idle' | 'sends' | { error: ApiError | null }>('idle')
+  const [state, setState] = useState<'idle' | 'sends' | Lost | ApiError>('idle')
+  /** The approval that was there when this one was sent. */
+  const [replaced, setReplaced] = useState<string | null>(null)
+  const isThere = state instanceof Lost && isHeard(at, state.since) && before?.version === document.version && before.approvedAt !== replaced
+  useEffect(() => {
+    if (!isThere) return
+    setState('idle')
+    void done('approved')
+  }, [isThere])
   const change = (more: Partial<Written>): void => setWritten({ ...written, ...more })
   const changeCase = (at: number, more: Partial<Written['cases'][number]>): void => change({ cases: written.cases.map((one, index) => (index === at ? { ...one, ...more } : one)) })
   if (document.isDraft || document.version === 'unknown') return <p className="max-w-prose">{t('documents.refused.notUsable')}</p>
@@ -205,17 +219,17 @@ function Decide({ name: { area, connection, page }, document, owners, before, re
     const approval = approvalOf(written, today())
     if ('missing' in approval) return setMissing(approval.missing)
     setMissing(null)
+    setReplaced(before?.approvedAt ?? null)
     setState('sends')
     try {
       await client('pages.approve', { params: { area }, body: { connection, page, version: document.version, ...approval } }, { timeoutMs: SLOW_MS })
       setState('idle')
       await done('approved')
     } catch (error) {
-      setState({ error: error instanceof ApiError ? error : null })
+      setState(failureOf(error))
       await done(null)
     }
   }
-  const error = typeof state === 'object' ? state : null
   return (
     <section aria-labelledby={id} className="max-w-3xl">
       <h2 id={id} className="mb-1 text-label-lg font-semibold">
@@ -265,8 +279,9 @@ function Decide({ name: { area, connection, page }, document, owners, before, re
         </label>
         <div role="alert" className="space-y-3 empty:hidden">
           {missing !== null && <p className="text-label font-medium text-destructive">{t(MISSING[missing])}</p>}
-          {error && <Refused error={error.error} area={area} connection={connection} isChange />}
-          {error?.error?.reason === 'changed' && <Button onClick={readAgain}>{t('documents.readNew')}</Button>}
+          {state instanceof Lost && !isThere && <NoAnswer text="documents.unsure" at={at} lost={state} />}
+          {state instanceof ApiError && <Refused error={state} area={area} connection={connection} />}
+          {state instanceof ApiError && state.reason === 'changed' && <Button onClick={readAgain}>{t('documents.readNew')}</Button>}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" look="main" disabled={state === 'sends'}>

@@ -18,7 +18,7 @@ export function Access({ area, me }: ConsolePageProps) {
   return (
     <Page title={t('access.title')}>
       <People key={`people-${area.id}`} area={area} me={me.id} asked={people} go={(asked) => go({ people: asked })} />
-      <WhoAnswers key={`answers-${area.id}`} area={area} />
+      <WhoAnswers key={`answers-${area.id}`} area={area} me={me.id} />
       <Keys key={area.id} area={area} asked={keys} go={(asked) => go({ keys: asked })} />
       <TraceContent area={area} />
     </Page>

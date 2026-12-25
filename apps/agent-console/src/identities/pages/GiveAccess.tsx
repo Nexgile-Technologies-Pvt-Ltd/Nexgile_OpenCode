@@ -1,21 +1,26 @@
 /** An administrator says who answers for an agent or a workflow, until when, and which systems it may use. It holds from its next call on. */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { useSend } from '../../inbox/use-send.ts'
+import { isBlocked, useSend } from '../../inbox/use-send.ts'
 import { daysFor } from '../../keys/draft.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import type { Answer } from '../../api/client.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Choices, Field } from '../../ui/PageField.tsx'
+import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { accessFieldsNamed, bodyOf, draftOf, type AccessDraft, type AccessField, type Entry } from '../draft.ts'
+import { accessFieldsNamed, bodyOf, draftOf, isAsSent, type AccessDraft, type AccessField, type Entry, type NewIdentity } from '../draft.ts'
 
 interface GiveAccessProps {
   area: string
   entry: Entry
+  /** The person who looks at the page. */
+  me: string
+  /** When `entry` came. */
+  at: number | null
   refresh(): Promise<void>
   /** `isNew`: what stands in the list now came from this form. */
   close(isNew: boolean): void
@@ -27,7 +32,7 @@ export function GiveAccess(props: GiveAccessProps) {
   return <KnownPart known={connections}>{connections.data && <AccessForm {...props} known={connections.data.connections.map(({ name }) => name).sort()} />}</KnownPart>
 }
 
-function AccessForm({ area, entry, refresh, close, known }: GiveAccessProps & { known: readonly string[] }) {
+function AccessForm({ area, entry, me, at, refresh, close, known }: GiveAccessProps & { known: readonly string[] }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const { kind, package: name, id, identity } = entry
@@ -37,6 +42,8 @@ function AccessForm({ area, entry, refresh, close, known }: GiveAccessProps & { 
   const [seen, setSeen] = useState(identity?.changedAt ?? null)
   const [missing, setMissing] = useState<readonly AccessField[]>([])
   const { state, send } = useSend(refresh)
+  /** What was sent last. */
+  const [sent, setSent] = useState<NewIdentity | null>(null)
   const focusOn = useFocusAfterDrawing()
   const days = daysFor(new Date())
   const change = (more: Partial<AccessDraft>): void => setDraft((all) => ({ ...all, ...more }))
@@ -55,11 +62,18 @@ function AccessForm({ area, entry, refresh, close, known }: GiveAccessProps & { 
     if (isChanged) setSeen(identity?.changedAt ?? null)
   }, [isChanged, identity?.changedAt])
 
+  // the answer to it was lost, and perhaps the person sent it once more: it holds, and nobody else was faster
+  const isMine = (state.kind === 'unsure' || isChanged) && sent !== null && identity?.changedBy.id === me && isAsSent(identity, sent)
+  useEffect(() => {
+    if (isMine) close(true)
+  }, [isMine])
+
   const submit = (event: FormEvent): void => {
     event.preventDefault()
     const wanted = bodyOf(draft, seen, new Date())
     if ('missing' in wanted) return lacks(wanted.missing)
     setMissing([])
+    if (state.kind !== 'sends') setSent(wanted.body)
     void send(
       () => client('identities.put', { params: { area, kind, package: name, id }, body: wanted.body }),
       async () => {
@@ -100,14 +114,14 @@ function AccessForm({ area, entry, refresh, close, known }: GiveAccessProps & { 
         </Choices>
       )}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" look="main" disabled={state.kind === 'sends'}>
+        <Button type="submit" look="main" disabled={isBlocked(state, at)}>
           {t('identities.save')}
         </Button>
         <Button onClick={() => close(false)}>{t('reason.back')}</Button>
       </div>
       <div role="alert" className="empty:hidden">
-        {state.kind === 'unsure' && <Notice kind="bad">{t('identities.unsure')}</Notice>}
-        {isChanged && <Notice kind="bad">{t('identities.changedMeanwhile')}</Notice>}
+        {state.kind === 'unsure' && <NoAnswer text="identities.unsure" at={at} lost={state} />}
+        {isChanged && !isMine && <Notice kind="bad">{t('identities.changedMeanwhile')}</Notice>}
       </div>
       {state.kind === 'error' && !isChanged && accessFieldsNamed(state.error.fields).length === 0 && <ErrorNotice error={state.error} />}
     </form>

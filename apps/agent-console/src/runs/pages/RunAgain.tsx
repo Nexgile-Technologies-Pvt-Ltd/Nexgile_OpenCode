@@ -8,10 +8,10 @@ import type { TextKey } from '../../i18n/index.ts'
 import { maySee, type AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts, type Shown } from '../../state/console.tsx'
-import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
-import { ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
+import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { OVER } from '../follow.ts'
 import type { Times } from '../times.ts'
 import { nameIn } from '../types.ts'
@@ -53,15 +53,12 @@ export function RunAgain({ area, known, times, onDone }: RunAgainProps) {
       await client('runs.retry_step', { params: { area: area.id, run: run.id }, body: { step, reason } })
       byOthers.current = false
     } catch (error) {
-      if (!(error instanceof ApiError && error.code === 'conflict')) {
-        void known.refresh()
-        throw error
-      }
+      if (!(error instanceof ApiError && error.code === 'conflict')) throw error
       // It goes on already, or something has to be done before: the page says so when the dialog is gone
       byOthers.current = error.reason === 'not_failed'
     }
   }
-  const hasArrived = ({ since }: Failure): boolean => (known.at ?? 0) > since && run.lastEventAt !== lastBefore.current
+  const hasArrived = (): boolean => run.lastEventAt !== lastBefore.current
   const effect = nameIn(EFFECTS, run.error?.code ?? '')
   return (
     <ReasonDialog
@@ -71,7 +68,9 @@ export function RunAgain({ area, known, times, onDone }: RunAgainProps) {
       confirmLook="main"
       reasonLabel={t('runs.again.reason')}
       send={send}
-      failed={({ error }) => (error ? <ErrorNotice error={error} /> : <Notice kind="bad">{t('runs.again.unsure')}</Notice>)}
+      failed={({ error, isHeard }) => (error ? <ErrorWords error={error} /> : <Notice kind="bad">{t(isHeard ? 'shell.notDone' : 'runs.again.unsure')}</Notice>)}
+      refresh={() => void known.refresh()}
+      at={known.at}
       hasArrived={hasArrived}
       goesAway
       onDone={() => onDone(byOthers.current)}

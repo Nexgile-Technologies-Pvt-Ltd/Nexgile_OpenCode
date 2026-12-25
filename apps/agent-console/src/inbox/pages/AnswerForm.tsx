@@ -1,7 +1,8 @@
 /** The form of a question. The Runtime checks the answer; what it says stands beside the field, in the words of the page. */
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { answerOf, fieldsOf, type Written } from '@nexgile/agent-spec/answers'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Field, fieldProblem, sizeOf } from '../../ui/FormField.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -16,6 +17,11 @@ const UPLOAD_MS = 15 * 60_000
 /** What the Runtime takes when the form names no size. */
 const MOST_BYTES = '50 MB'
 type Given = Question['files'][number]
+/** A file that is on its way to its field. `before`: the files that were there. By this the page finds it again when the answer gets lost. */
+interface SentFile {
+  field: string
+  before: readonly string[]
+}
 
 export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; view: Question; at: number | null; refresh(): Promise<void> }) {
   const texts = useTexts()
@@ -29,9 +35,15 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
   const [written, setWritten] = useState<Written>({})
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [said, setSaid] = useState<string | null>(null)
+  /** Null: the answer itself was sent last. */
+  const [sentFile, setSentFile] = useState<SentFile | null>(null)
   const params = { area: place.area.id, question: view.id }
   const fields = fieldsOf(view.form, view.details)
   const isOff = isBlocked(state, at)
+  const arrivedFile = sentFile && state.kind === 'unsure' && isHeard(at, state.since) ? (view.files.findLast(({ id, field }) => field === sentFile.field && !sentFile.before.includes(id)) ?? null) : null
+  useEffect(() => {
+    if (arrivedFile) setFiles((all) => ({ ...all, [arrivedFile.field]: arrivedFile }))
+  }, [arrivedFile?.id])
 
   const show = (found: Record<string, string>): void => {
     setProblems(found)
@@ -42,6 +54,7 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
     event.preventDefault()
     const { answer: body, unclear } = answerOf(fields, { ...written, ...Object.fromEntries(Object.entries(files).map(([name, { id }]) => [name, id])) })
     setSaid(null)
+    setSentFile(null)
     if (unclear.length > 0) return show(Object.fromEntries(unclear.map((name) => [name, t('inbox.field.unclear')])))
     await send(
       () => client('questions.answer', { params, body: { answer: body } }),
@@ -58,6 +71,7 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
   const give = async (field: string, file: File): Promise<void> => {
     const { [field]: _, ...others } = problems
     setProblems(others)
+    setSentFile({ field, before: view.files.map(({ id }) => id) })
     await send(
       () => client('questions.add_file', { params, query: { field, name: file.name, type: file.type }, body: file }, { timeoutMs: UPLOAD_MS }),
       (result) => {
@@ -72,7 +86,13 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
   const notices = (
     <div role="alert" className="space-y-2 empty:hidden">
       {said && <Notice kind="bad">{said}</Notice>}
-      <SendingNotice state={state} at={at} hasArrived={view.state === 'answered'} />
+      <SendingNotice
+        state={state}
+        at={at}
+        sent={sentFile ? 'other' : 'answer'}
+        became={(sentFile ? arrivedFile : view.answeredBy === place.me.name) ? 'arrived' : view.state === 'open' ? 'nothing' : { late: t('inbox.late') }}
+        arrived={sentFile ? t('inbox.file.arrived') : undefined}
+      />
     </div>
   )
   if (!view.you.may) return notices

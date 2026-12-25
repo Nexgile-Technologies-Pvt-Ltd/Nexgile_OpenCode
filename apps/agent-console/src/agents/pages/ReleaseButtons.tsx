@@ -2,7 +2,7 @@
 import { ApiError, type Answer } from '../../api/client.ts'
 import { API_ROUTES } from '../../api/routes.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
-import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
@@ -19,27 +19,20 @@ interface ButtonProps {
   area: string
   package: string
   release: Named
-  onDone(): void
+  /** When the page heard last what the release is. */
+  at: number | null
+  refresh(): void
 }
 
 /**
  * Shows what will be different, and activates the release. `active`: the one that this page shows as active, so nobody replaces one that they
  * have not seen. When the answer is lost, the page finds the release active, and the button goes away with its dialog. `isBack`: it was active before, and the button says that it is a step back.
  */
-export function ActivateButton({ area, package: name, release, active, isBack, isMain, onDone }: ButtonProps & { active: (Named & { openRuns: number }) | null; isBack: boolean; isMain?: boolean }) {
+export function ActivateButton({ area, package: name, release, active, isBack, isMain, at, refresh }: ButtonProps & { active: (Named & { openRuns: number }) | null; isBack: boolean; isMain?: boolean }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const called = `${visible(name)} ${release.version}`
   const label = t(isBack ? 'agents.release.back' : 'agents.release.activate', { release: release.version })
-  const send = async (reason: string): Promise<void> => {
-    try {
-      await client('releases.activate', { params: { area, release: release.id }, body: { reason, instead: active?.id ?? null } })
-    } catch (error) {
-      // somebody else may have been faster, or the answer was lost
-      onDone()
-      throw error
-    }
-  }
   return (
     <ReasonDialog
       label={label}
@@ -47,10 +40,12 @@ export function ActivateButton({ area, package: name, release, active, isBack, i
       title={t(isBack ? 'agents.release.back.title' : 'agents.release.activate.title', { release: called })}
       confirm={t(isBack ? 'agents.release.back.now' : 'agents.release.activate.now')}
       reasonLabel={t('agents.release.reason')}
-      send={send}
+      send={(reason) => client('releases.activate', { params: { area, release: release.id }, body: { reason, instead: active?.id ?? null } })}
       failed={(failure) => <NotDone failure={failure} />}
+      refresh={refresh}
+      at={at}
       goesAway
-      onDone={onDone}
+      onDone={refresh}
     >
       <div role="region" aria-label={t('agents.changes')} tabIndex={0} className="max-h-[45vh] overflow-auto rounded-lg border bg-paper px-4 py-3">
         <Comparison area={area} release={release.id} from={active?.id} />
@@ -61,7 +56,7 @@ export function ActivateButton({ area, package: name, release, active, isBack, i
   )
 }
 
-export function RetireButton({ area, package: name, release, onDone, isActive, openRuns }: ButtonProps & { isActive: boolean; openRuns: number }) {
+export function RetireButton({ area, package: name, release, at, refresh, isActive, openRuns }: ButtonProps & { isActive: boolean; openRuns: number }) {
   const { t } = useTexts()
   const { client } = useConsole()
   return (
@@ -73,7 +68,9 @@ export function RetireButton({ area, package: name, release, onDone, isActive, o
       goesAway
       send={(reason) => client('releases.retire', { params: { area, release: release.id }, body: { reason } })}
       failed={(failure) => <NotDone failure={failure} />}
-      onDone={onDone}
+      refresh={refresh}
+      at={at}
+      onDone={refresh}
     >
       <div className="space-y-1 text-label">
         <p>{t('agents.release.retire.more')}</p>
@@ -84,9 +81,18 @@ export function RetireButton({ area, package: name, release, onDone, isActive, o
   )
 }
 
-export function DeleteButton({ area, package: name, release, onDone }: ButtonProps) {
+/** `onLost`: no answer came. The release is gone then, or it is still there. */
+export function DeleteButton({ area, package: name, release, at, refresh, onLost, onDone }: ButtonProps & { onLost(): void; onDone(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
+  const send = async (reason: string): Promise<void> => {
+    try {
+      await client('releases.delete', { params: { area, release: release.id }, body: { reason } })
+    } catch (error) {
+      if (!(error instanceof ApiError)) onLost()
+      throw error
+    }
+  }
   return (
     <ReasonDialog
       label={t('agents.release.delete')}
@@ -94,8 +100,10 @@ export function DeleteButton({ area, package: name, release, onDone }: ButtonPro
       title={t('agents.release.delete.title', { release: `${visible(name)} ${release.version}` })}
       confirm={t('agents.release.delete.now')}
       reasonLabel={t('agents.release.reason')}
-      send={(reason) => client('releases.delete', { params: { area, release: release.id }, body: { reason } })}
+      send={send}
       failed={(failure) => <NotDone failure={failure} />}
+      refresh={refresh}
+      at={at}
       onDone={onDone}
     >
       <p className="text-label">{t('agents.release.delete.more')}</p>
@@ -104,11 +112,11 @@ export function DeleteButton({ area, package: name, release, onDone }: ButtonPro
 }
 
 /** Why the Runtime said no: in the words of the Console, and with what is missing. */
-export function NotDone({ failure: { error } }: { failure: Pick<Failure, 'error'> }) {
+export function NotDone({ failure: { error, isHeard } }: { failure: Pick<Failure, 'error' | 'isHeard'> }) {
   const texts = useTexts()
-  if (!(error instanceof ApiError)) return <Notice kind="bad" title={texts.t('agents.release.unsure')} />
+  if (!(error instanceof ApiError)) return <Notice kind="bad" title={texts.t(isHeard ? 'shell.notDone' : 'agents.release.unsure')} />
   const text = refusalText(texts, error.reason)
-  if (text === null) return <ErrorNotice error={error} />
+  if (text === null) return <ErrorWords error={error} />
   return (
     <Notice kind="bad" title={text}>
       {error.fields.length > 0 && (

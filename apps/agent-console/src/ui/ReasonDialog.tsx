@@ -5,14 +5,16 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
 import { useTexts } from '../state/console.tsx'
+import { isHeard } from '../state/lost.ts'
 import { Button, type Look } from './Button.tsx'
 import { FIELD } from './field.ts'
 
-/** `error` is null when no answer came: nobody knows whether it was done. `since`: when that was. */
+/** `error` is null when no answer came: nobody knows whether it was done, until the page has heard what holds (`isHeard`). `since`: when that was. */
 export interface Failure {
   error: ApiError | null
   reason: string
   since: number
+  isHeard: boolean
 }
 
 export interface ReasonDialogProps {
@@ -31,7 +33,11 @@ export interface ReasonDialogProps {
   send(reason: string): Promise<unknown>
   /** What to say after it failed. */
   failed(failure: Failure): ReactNode
-  /** After no answer came: whether what the page knows now says that it was done after all. */
+  /** Asks for what holds. It runs after each failure: somebody else may have been faster, or only the answer got lost. */
+  refresh(): void
+  /** When the page heard last what holds. */
+  at: number | null
+  /** After no answer came: whether what the page knows now says that it was done after all. A button that goes away then needs none. */
   hasArrived?(failure: Failure): boolean
   onDone(): void
   /** The button is not there any more when it is done. Then the heading of the page gets the focus. */
@@ -50,7 +56,7 @@ export function ReasonDialog({ label, look, confirmLook = look, ...rest }: Reaso
   )
 }
 
-function Asking({ look, title, confirm, reasonLabel, children, send, failed, hasArrived, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'confirmLook'> & { close(): void }) {
+function Asking({ look, title, confirm, reasonLabel, children, send, failed, refresh, at, hasArrived, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'confirmLook'> & { close(): void }) {
   const { t } = useTexts()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -58,7 +64,8 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, has
   const [reason, setReason] = useState('')
   const [isMissing, setMissing] = useState(false)
   const [isSending, setSending] = useState(false)
-  const [failure, setFailure] = useState<Failure | null>(null)
+  const [last, setLast] = useState<Omit<Failure, 'isHeard'> | null>(null)
+  const failure: Failure | null = last && { ...last, isHeard: isHeard(at, last.since) }
   const isBusy = useRef(false)
   const isClosed = useRef(false)
 
@@ -76,7 +83,7 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, has
     if (goesAway) toHeading()
     onDone()
   }
-  const isThere = failure !== null && failure.error === null && (hasArrived?.(failure) ?? false)
+  const isThere = failure !== null && failure.error === null && failure.isHeard && (hasArrived?.(failure) ?? false)
   useEffect(() => {
     if (isThere) done()
   }, [isThere])
@@ -93,7 +100,8 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, has
       await send(why)
       done()
     } catch (error) {
-      setFailure({ error: error instanceof ApiError ? error : null, reason: why, since: Date.now() })
+      setLast({ error: error instanceof ApiError ? error : null, reason: why, since: Date.now() })
+      refresh()
     } finally {
       isBusy.current = false
       setSending(false)

@@ -3,9 +3,10 @@ import { useId, useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
-import { Notice } from '../../ui/Notice.tsx'
+import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { visible } from '../../ui/outside.ts'
 import { momentIn } from '../../ui/time.ts'
 
@@ -23,12 +24,16 @@ export interface OneKeyProps {
   access: AccessKey
   now: number
   mayTakeBack: boolean
+  /** When the list came. */
+  at: number | null
   refresh(): Promise<void>
   /** It does not work any more. */
-  onTaken(name: string): void
+  onTaken(key: AccessKey): void
+  /** No answer came: the list says whether it works. */
+  onLost(key: AccessKey): void
 }
 
-export function OneKey({ area, access, now, mayTakeBack, refresh, onTaken }: OneKeyProps) {
+export function OneKey({ area, access, now, mayTakeBack, ...change }: OneKeyProps) {
   const { t, language } = useTexts()
   const { text, at, isOver } = endOfKey(access, now)
   const moment = (time: string): string => momentIn(language, Date.parse(time))
@@ -46,16 +51,17 @@ export function OneKey({ area, access, now, mayTakeBack, refresh, onTaken }: One
         {t('keys.madeBy', { who: access.createdByName === null ? t('undo.somebody') : visible(access.createdByName), at: moment(access.createdAt) })}{' '}
         {access.lastUsedAt === null ? t('keys.neverUsed') : t('keys.usedAt', { at: moment(access.lastUsedAt) })}
       </p>
-      {mayTakeBack && !isOver && <TakeBack area={area} access={access} refresh={refresh} onTaken={onTaken} />}
+      {mayTakeBack && !isOver && <TakeBack area={area} access={access} {...change} />}
     </li>
   )
 }
 
-function TakeBack({ area, access: { id: key, name, role }, refresh, onTaken }: Pick<OneKeyProps, 'area' | 'access' | 'refresh' | 'onTaken'>) {
+function TakeBack({ area, access, at, refresh, onTaken, onLost }: Omit<OneKeyProps, 'now' | 'mayTakeBack'>) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
-  const [state, setState] = useState<'idle' | 'asks' | 'sends' | 'unsure' | ApiError>('idle')
+  const { id: key, name, role } = access
+  const [state, setState] = useState<'idle' | 'asks' | 'sends' | Lost | ApiError>('idle')
   const wasAsked = useRef(false)
   const takeBack = async (): Promise<void> => {
     setState('sends')
@@ -64,11 +70,13 @@ function TakeBack({ area, access: { id: key, name, role }, refresh, onTaken }: P
     } catch (error) {
       // somebody else was faster: it is over, and that is what was wanted
       if (!(error instanceof ApiError && error.code === 'not_found')) {
-        setState(error instanceof ApiError ? error : 'unsure')
+        const failure = failureOf(error)
+        setState(failure)
+        if (failure instanceof Lost) onLost(access)
         return void refresh()
       }
     }
-    onTaken(name)
+    onTaken(access)
     await refresh()
   }
   return (
@@ -100,7 +108,7 @@ function TakeBack({ area, access: { id: key, name, role }, refresh, onTaken }: P
         </div>
       )}
       <div role="alert" className="mt-3 empty:hidden">
-        {state === 'unsure' && <Notice kind="bad">{t('keys.takeBack.unsure')}</Notice>}
+        {state instanceof Lost && <NoAnswer text="keys.takeBack.unsure" at={at} lost={state} />}
       </div>
       {state instanceof ApiError && <ErrorNotice error={state} />}
     </div>

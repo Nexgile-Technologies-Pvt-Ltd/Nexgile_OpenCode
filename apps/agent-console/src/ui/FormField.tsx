@@ -6,6 +6,7 @@ import { useTexts } from '../state/console.tsx'
 import { FIELD } from './field.ts'
 import { visible } from './outside.ts'
 import { dayIn } from './time.ts'
+import { useKeptFocus } from './use-kept-focus.ts'
 
 interface FieldProps {
   field: FormField
@@ -26,6 +27,7 @@ const INPUTS = { date: 'date', 'date-time': 'datetime-local', time: 'time', emai
 export function Field({ field, place = field.name, value, file, error, isOff, onWrite, onFile }: FieldProps) {
   const { t, language } = useTexts()
   const id = useId()
+  const fileInput = useKeptFocus<HTMLInputElement>(isOff)
   const { name, kind, title, description, isRequired, options, currency, least, most, types, maxBytes } = field
   const days = kind === 'date' && (least !== null || most !== null)
   const hint = [
@@ -91,7 +93,10 @@ export function Field({ field, place = field.name, value, file, error, isOff, on
             {...shared}
             type="file"
             accept={types?.join(',')}
+            ref={fileInput}
             disabled={isOff}
+            // the same file once more, after it did not arrive, is a choice too
+            onClick={(event) => (event.currentTarget.value = '')}
             className="block w-full text-label file:me-3 file:min-h-8 file:rounded-md file:border file:border-control file:bg-paper file:px-3 pointer-coarse:file:min-h-11"
             onChange={(event) => {
               const chosen = event.target.files?.[0]

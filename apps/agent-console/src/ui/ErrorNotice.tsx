@@ -1,6 +1,6 @@
 import type { ApiError } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
-import { useTexts } from '../state/console.tsx'
+import { useConnection, useTexts } from '../state/console.tsx'
 import { Notice } from './Notice.tsx'
 
 const WORDS: Record<string, TextKey> = {
@@ -12,14 +12,27 @@ const WORDS: Record<string, TextKey> = {
   too_large_on_the_way: 'shell.error.tooLargeOnTheWay',
 }
 
-/** Why the Runtime said no, and the number under which its log has more. */
-export function ErrorNotice({ error }: { error: Pick<ApiError, 'code' | 'requestId'> }) {
-  const { t } = useTexts()
+type Said = Pick<ApiError, 'code' | 'requestId'>
+
+/** Why the Runtime said no, read out as soon as it stands there. */
+export function ErrorNotice({ error }: { error: Said }) {
   return (
     <div role="alert">
-      <Notice kind="bad" title={t(WORDS[error.code] ?? 'shell.error.other')}>
-        {error.requestId && <p className="break-all text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
-      </Notice>
+      <ErrorWords error={error} />
     </div>
   )
 }
+
+/** The same for a place that is read out itself, because it has other sentences too. The number is the one under which the log of the Runtime has more. */
+export function ErrorWords({ error }: { error: Said }) {
+  const { t } = useTexts()
+  const wasSignedOut = useWasSignedOut(error)
+  return (
+    <Notice kind="bad" title={t(wasSignedOut ? 'shell.error.wasSignedOut' : (WORDS[error.code] ?? 'shell.error.other'))}>
+      {!wasSignedOut && error.requestId && <p className="break-all text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
+    </Notice>
+  )
+}
+
+/** The session was over when it was sent, and the person has signed in again since: the page goes on, and what it says about them would be wrong. */
+export const useWasSignedOut = (error: Pick<Said, 'code'> | null): boolean => !useConnection().signedOut && error?.code === 'not_signed_in'

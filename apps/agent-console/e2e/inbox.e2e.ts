@@ -296,6 +296,31 @@ test('the connection breaks right after the click: the page asks what holds befo
   expect((await stateOf(page, bench, lost.id)).decisions).toMatchObject([{ answer: 'no', reason: 'It was paid before.' }])
 })
 
+test('the answer never arrives, and somebody else decides meanwhile: the page says that it is too late, for each thing that a person sends', async ({ context, bench }) => {
+  const role = newRole()
+  const { id: ben } = await bench.tell('person', { name: 'Ben Weber', roles: { finance: ['approver', role] } })
+  const { id: olga } = await bench.tell('person', { name: 'Olga', roles: { finance: ['operator'] } })
+  for (const [first, field, send] of [[null, null, /^Book the refund: EUR/], ['Ask first', 'What do you want to know before you decide?', 'Send the question'], ['Give it to the stand-in', null, /^Give it to “/]] as const) {
+    const { id } = await bench.tell('ask', { role, standIn: 'finance-head', startedBy: { kind: 'person', id: olga } })
+    const { page } = await open(bench, context, role, id)
+    if (first) await main(page).getByRole('button', { name: first }).click()
+    if (field) await page.getByLabel(field).fill('Was it paid before?')
+    let isCut = false
+    await page.route('**/api/v1/**', (route) => {
+      isCut ||= route.request().method() === 'POST'
+      return isCut ? route.abort() : route.fallback()
+    })
+    await settled(page)
+    await main(page).getByRole('button', { name: send }).click()
+    await expect(main(page).getByRole('alert')).toContainText('nobody knows yet whether')
+    await bench.tell('decide', { approval: id, person: ben, answer: 'yes' })
+    await page.unroute('**/api/v1/**')
+    await expect(main(page).getByRole('alert')).toHaveText('Somebody was faster, or it is over. Nothing of yours was taken. This is how it stands now.')
+    await expect(main(page).getByRole('status').filter({ hasText: 'Approved by Ben Weber' })).toBeVisible()
+    await page.close()
+  }
+})
+
 test('what was read with the access of a person: an operator reads in the run that it is hidden, and an auditor reads it', async ({ browser, bench }) => {
   const { id: ada } = await bench.tell('person', { name: 'Ada Adler', roles: { finance: ['builder'] } })
   const { run } = await bench.tell('ask', { role: newRole(), reads: [{ tool: 'get-salary', forPerson: ada, output: { salary: '99999' } }] })
@@ -601,6 +626,44 @@ test('equal small ones are ticked one by one, and one that somebody was faster w
   await settled(page)
   await others.getByRole('button', { name: 'Say yes to 3' }).click()
   await expect(others.getByRole('alert')).toHaveText(/SMALL-1: approved.*SMALL-2: somebody was faster.*SMALL-3: approved/s)
+  expect(await Promise.all(small.map(async ({ id }) => (await stateOf(page, bench, id)).state))).toEqual(['given', 'refused', 'given', 'open'])
+  await page.unroute('**/alike')
+  // the page asks every five seconds, and hears that this one is decided. What became of the others stays until the person goes on
+  await expect(main(page).getByRole('status').filter({ hasText: 'Approved by Mia' })).toBeVisible()
+  await expect(others.getByRole('alert')).toHaveText(/SMALL-1: approved.*SMALL-2: somebody was faster.*SMALL-3: approved/s)
+  await expect(others.getByRole('checkbox')).toHaveCount(0)
+  await expect(others.getByRole('button')).toHaveCount(0)
+})
+
+test('the answer to several gets lost: the page says of each what became of it, and only what still waits can be sent again', async ({ context, bench }) => {
+  const role = newRole()
+  const { id: ben } = await bench.tell('person', { name: 'Ben', roles: { finance: ['approver', role] } })
+  const small: Array<{ id: string }> = []
+  for (const n of [1, 2, 3, 4]) small.push(await bench.tell('ask', { role, caseKey: `SMALL-${n}`, hours: 20 + n, input: { invoice_id: `INV-${n}`, amount: `${n}.10`, currency: 'EUR' }, amount: euro(`${n}.10`), together: 'Refunds below 25 EUR are alike.' }))
+  const { page } = await open(bench, context, role, small[3]!.id)
+  const others = page.getByRole('region', { name: 'Others like this one' })
+  for (const n of [1, 2, 3]) await others.getByRole('checkbox', { name: `SMALL-${n}` }).check()
+  let isCut = false
+  await page.route('**/api/v1/**', (route) => (isCut ? route.abort() : route.fallback()))
+  // the Runtime goes away after the first of them, and somebody else has decided the second one when it is back
+  await page.route('**/decide-together', async (route) => {
+    isCut = true
+    await bench.tell('decide', { approval: small[1]!.id, person: ben, answer: 'no', reason: 'Not this one.' })
+    await route.fetch({ postData: JSON.stringify({ approvals: [small[0]!.id], answer: 'yes' }) })
+    await route.abort()
+  })
+  await settled(page)
+  await others.getByRole('button', { name: 'Say yes to 3' }).click()
+  await expect(others.getByRole('alert')).toContainText('nobody knows yet whether your answer arrived')
+  await expect(others.getByRole('button')).toBeDisabled()
+  await expect(others.getByRole('checkbox', { name: 'SMALL-1' })).toBeDisabled()
+  isCut = false
+  await page.unroute('**/decide-together')
+  await expect(others.getByRole('alert')).toHaveText(/SMALL-1: approved.*SMALL-2: somebody was faster.*SMALL-3: did not arrive, and still waits for you/s)
+  await expect(others.getByRole('checkbox', { checked: true })).toHaveCount(1)
+  await expect(others.getByRole('checkbox')).toHaveCount(2)
+  await others.getByRole('button', { name: 'Say yes to 1' }).click()
+  await expect(page.getByText('You said yes to 1 request.')).toBeVisible()
   expect(await Promise.all(small.map(async ({ id }) => (await stateOf(page, bench, id)).state))).toEqual(['given', 'refused', 'given', 'open'])
 })
 

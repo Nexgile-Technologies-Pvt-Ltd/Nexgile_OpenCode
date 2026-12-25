@@ -2,12 +2,13 @@
 import { useId, type ReactNode } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { isHeard } from '../../state/lost.ts'
 import { nameOfRun } from '../../runs/name.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
 import type { Times } from '../../runs/times.ts'
 import { API_ROUTES } from '../../api/routes.ts'
 import { Button } from '../../ui/Button.tsx'
-import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { aheadIn } from '../../ui/time.ts'
@@ -66,17 +67,29 @@ export function Until({ until, times, now }: { until: string; times: Times; now:
   return <time dateTime={until}>{t('inbox.until', { at: times.moment(until), ahead: aheadIn(language, at - now) })}</time>
 }
 
-/** What became of something that the person sent, when it is no answer: an error, or a connection that broke. */
-export function SendingNotice({ state, at, hasArrived }: { state: Sending; at: number | null; hasArrived: boolean }) {
+export interface SendingNoticeProps {
+  state: Sending
+  /** When the page heard last what holds. */
+  at: number | null
+  /** What was sent: an answer with what the person wrote, or something else, such as a question. */
+  sent?: 'answer' | 'other'
+  /** What the page knows now of something whose answer got lost: it is there, it is too late for it (with the sentence that says so), or neither. */
+  became: 'arrived' | { late: string } | 'nothing'
+  /** What to say when it is there, instead of "Your answer arrived." Null: the page says it already. */
+  arrived?: string | null
+}
+
+/**
+ * What became of something that the person sent, when the Runtime did not say it: an error, or a connection that broke. The place around it reads out
+ * what comes into it (`role="alert"` or `role="status"`), because it has other sentences too.
+ */
+export function SendingNotice({ state, at, sent = 'answer', became, arrived }: SendingNoticeProps) {
   const { t } = useTexts()
-  if (state.kind === 'error') return <ErrorNotice error={state.error} />
+  if (state.kind === 'error') return <ErrorWords error={state.error} />
   if (state.kind !== 'unsure') return null
-  const isKnown = (at ?? 0) > state.since
-  return (
-    <div role="alert">
-      <Notice kind={isKnown && hasArrived ? 'good' : 'bad'}>{t(!isKnown ? 'inbox.unsure' : hasArrived ? 'inbox.arrived' : 'inbox.notArrived')}</Notice>
-    </div>
-  )
+  if (!isHeard(at, state.since)) return <Notice kind="bad">{t(sent === 'answer' ? 'inbox.unsure' : 'inbox.unsure.other')}</Notice>
+  if (became === 'arrived') return arrived === null ? null : <Notice kind="good">{arrived ?? t('inbox.arrived')}</Notice>
+  return <Notice kind="bad">{became === 'nothing' ? t(sent === 'answer' ? 'inbox.notArrived' : 'inbox.notArrived.other') : became.late}</Notice>
 }
 
 /** At the end of a page: the next one, and the list. */

@@ -150,7 +150,8 @@ test('a stop that does not reach the server is said loudly, with the command for
   const reason = `It's "odd" $(touch /tmp/never) \`x\` \\ -- ü`
   await stop(page, reason)
   const notice = dialog(page).getByRole('alert').filter({ hasText: 'Nothing was stopped' })
-  await expect(notice).toContainText('The Runtime does not answer. Everything goes on as before.')
+  // the rest of the Runtime answers, and has no such stop
+  await expect(notice).toContainText('No answer came, and there is no such stop. Everything goes on as before.')
   await expect(dialog(page).getByLabel('Why?')).toHaveValue(reason)
   await expect(holds(page)).toHaveCount(0)
   await expectAccessible(page)
@@ -174,8 +175,8 @@ test('while the Runtime is down: the notice comes, the command for the server st
   await bench.tell('stop')
   try {
     await stop(page, 'The Runtime is down')
-    const notice = dialog(page).getByRole('alert').filter({ hasText: 'Nothing was stopped' })
-    await expect(notice).toContainText('The Runtime does not answer.')
+    const notice = dialog(page).getByRole('alert').filter({ hasText: 'Nobody knows whether it was stopped' })
+    await expect(notice).toContainText('The Runtime does not answer. Take it that everything goes on as before.')
     expect((await bench.tell('onServer', { command: await notice.locator('code').textContent() })).exit).toBe(0)
   } finally {
     await bench.tell('start')

@@ -1,11 +1,12 @@
 /** What is said over every page: the Runtime does not answer, there is a new version, or the session is over. */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Button, ButtonLink } from '../ui/Button.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { clockIn } from '../ui/time.ts'
 
-export function Notices() {
+/** `children`: what the frame itself has to say. */
+export function Notices({ children }: { children?: ReactNode }) {
   const { t, language } = useTexts()
   const { awaySince, isOldPage } = useConnection()
   // The box for it is always there: a screen reader reads out what comes into a box, and nothing of a box that is new itself
@@ -22,6 +23,7 @@ export function Notices() {
           <Button onClick={() => location.reload()}>{t('shell.reload')}</Button>
         </Notice>
       )}
+      {children}
     </div>
   )
 }

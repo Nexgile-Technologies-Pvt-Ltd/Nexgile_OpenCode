@@ -85,6 +85,10 @@ export function bodyOf({ sponsor, until, accounts }: AccessDraft, seen: string |
   return missing.length > 0 ? { missing } : { body: { sponsor, until, connections: Object.fromEntries(given), seen } }
 }
 
+/** Whether an entry of the list is what a form sent, and was written after what the person had before them. */
+export const isAsSent = ({ sponsor, until, connections, changedAt }: NonNullable<Entry['identity']>, sent: NewIdentity): boolean =>
+  changedAt !== sent.seen && sponsor.id === sent.sponsor && until === sent.until && JSON.stringify(Object.entries(connections).sort()) === JSON.stringify(Object.entries(sent.connections).sort())
+
 /** The fields of the form that the Runtime did not take. */
 export const accessFieldsNamed = (fields: ReadonlyArray<{ field: string }>): AccessField[] => ACCESS_FIELDS.filter((name) => fields.some(({ field }) => field === name || field.startsWith(`${name}.`)))
 

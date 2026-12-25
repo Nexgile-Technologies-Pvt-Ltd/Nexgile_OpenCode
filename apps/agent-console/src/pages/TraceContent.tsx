@@ -3,9 +3,11 @@ import { useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
+import { failureOf, isHeard, Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
+import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { momentIn } from '../ui/time.ts'
 import type { AreaOfMe } from './index.ts'
@@ -17,17 +19,20 @@ export function TraceContent({ area }: { area: AreaOfMe }) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const params = { area: area.id }
-  const { data, refresh } = useAnswer('telemetry.content', { params })
-  const [state, setState] = useState<'asked' | 'sends' | 'unsure' | ApiError>('asked')
+  const { data, at, refresh } = useAnswer('telemetry.content', { params })
+  const [state, setState] = useState<'asked' | 'sends' | Lost | ApiError>('asked')
+  /** What was sent last: that they hold the values, or that they do not. */
+  const [wants, setWants] = useState(false)
   // Without a collector there are no traces to say something about
   if (!data?.tracesGoOut) return null
-  const change = async (send: () => Promise<unknown>): Promise<void> => {
+  const change = async (wanted: boolean, send: () => Promise<unknown>): Promise<void> => {
+    setWants(wanted)
     setState('sends')
     try {
       await send()
       setState('asked')
     } catch (error) {
-      setState(error instanceof ApiError ? error : 'unsure')
+      setState(failureOf(error))
     }
     await refresh()
   }
@@ -35,9 +40,10 @@ export function TraceContent({ area }: { area: AreaOfMe }) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const until = new Date(Date.now() + Number(form.get('hours')) * HOUR_MS).toISOString()
-    void change(() => client('telemetry.show_content', { params, body: { until, reason: String(form.get('reason')) } }))
+    void change(true, () => client('telemetry.show_content', { params, body: { until, reason: String(form.get('reason')) } }))
   }
   const mayChange = area.roles.includes('administrator')
+  const wasDone = state instanceof Lost && isHeard(at, state.since) && (data.until !== null) === wants
   return (
     <section aria-labelledby="traces" className="mt-8 max-w-3xl">
       <h2 id="traces" className="mb-2 text-label-lg font-semibold">
@@ -45,7 +51,7 @@ export function TraceContent({ area }: { area: AreaOfMe }) {
       </h2>
       {data.until === null ? <p className="max-w-prose">{t('traces.off')}</p> : <Notice title={t('traces.on', { until: momentIn(language, Date.parse(data.until)) })}>{t('traces.on.more')}</Notice>}
       {mayChange && data.until !== null && (
-        <Button className="mt-3" disabled={state === 'sends'} onClick={() => void change(() => client('telemetry.hide_content', { params }))}>
+        <Button className="mt-3" disabled={state === 'sends'} onClick={() => void change(false, () => client('telemetry.hide_content', { params }))}>
           {t('traces.hide')}
         </Button>
       )}
@@ -72,7 +78,7 @@ export function TraceContent({ area }: { area: AreaOfMe }) {
         </form>
       )}
       <div role="status" className="mt-3">
-        {state === 'unsure' && <Notice kind="bad">{t('traces.unsure')}</Notice>}
+        {state instanceof Lost && !wasDone && <NoAnswer text="traces.unsure" at={at} lost={state} />}
         {state instanceof ApiError && <ErrorNotice error={state} />}
       </div>
     </section>

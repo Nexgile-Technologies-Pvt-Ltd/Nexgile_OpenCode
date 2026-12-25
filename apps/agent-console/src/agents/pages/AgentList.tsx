@@ -52,7 +52,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
           <h2 id="stops" className="mb-2 text-label-lg font-semibold">
             {t('agents.stops')}
           </h2>
-          <StopsThatHold area={area} stops={holding} names={new Map([['area:null', area.name]])} onLifted={refresh} />
+          <StopsThatHold area={area} stops={holding} names={new Map([['area:null', area.name]])} at={stops.at} refresh={refresh} />
         </section>
       )}
       <ListForm values={{ search, only }} send={t('runs.list.find')} onSend={go} className="max-w-5xl">

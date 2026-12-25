@@ -1,4 +1,5 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from 'react'
+import { useKeptFocus } from './use-kept-focus.ts'
 
 export type Look = 'main' | 'usual' | 'danger'
 
@@ -12,8 +13,9 @@ const SHAPE = 'inline-flex min-h-8 pointer-coarse:min-h-11 items-center justify-
 
 export const classOf = (look: Look, more = ''): string => `${SHAPE} ${LOOKS[look]} ${more}`
 
-export function Button({ look = 'usual', className, type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: Look }) {
-  return <button type={type} className={classOf(look, className)} {...rest} />
+export function Button({ look = 'usual', className, type = 'button', disabled = false, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: Look }) {
+  const button = useKeptFocus<HTMLButtonElement>(disabled)
+  return <button ref={button} type={type} disabled={disabled} className={classOf(look, className)} {...rest} />
 }
 
 /** A link that looks like a button: it goes to another document, such as the sign-in. */

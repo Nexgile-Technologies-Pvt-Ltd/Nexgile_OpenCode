@@ -1,10 +1,11 @@
 /** Results that nobody knows: something was sent to a business system, and no answer came. A person looks there and says what they saw. */
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { nameOfRun } from '../../runs/name.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -167,33 +168,54 @@ function SayWhat({ place, view, at, refresh }: { place: InboxPlace; view: Unknow
   const words = useNeeded('words')
   const params = { area: place.area.id, attempt: view.id }
   const isOff = isBlocked(state, at)
+  /** What was sent last. `before`: when people had looked before. By this the page finds it again when the answer gets lost. */
+  const [sent, setSent] = useState<{ what: 'answer' | 'look' | 'note'; before: readonly string[] }>({ what: 'answer', before: [] })
+  const form = useRef<HTMLFormElement>(null)
+  const isThere = {
+    answer: view.answered?.person === place.me.name,
+    look: view.looks.some((one) => one.person === place.me.name && !sent.before.includes(one.at)),
+    note: view.contradiction?.isNoted === true,
+  }[sent.what]
+  const hasArrived = state.kind === 'unsure' && isHeard(at, state.since) && isThere
+  useEffect(() => {
+    if (!hasArrived) return
+    form.current?.reset()
+    setSaw(null)
+  }, [hasArrived])
 
   const answer = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    const form = event.currentTarget
+    const written = event.currentTarget
     const text = words.read(event)
-    const field = form.elements.namedItem('where') as HTMLInputElement
+    const field = written.elements.namedItem('where') as HTMLInputElement
     const where = field.value.trim()
     const missing = saw === null ? 'saw' : where === '' ? 'where' : null
     setLacks(missing)
     if (missing === 'where') field.focus()
-    if (missing === 'saw') form.querySelector<HTMLInputElement>('input[type=radio]')?.focus()
+    if (missing === 'saw') written.querySelector<HTMLInputElement>('input[type=radio]')?.focus()
     if (saw === null || missing !== null || text === null) return
+    if (!isOff) {
+      setSent({ what: saw === 'cannot_tell' ? 'look' : 'answer', before: view.looks.map((one) => one.at) })
+      setSaid(null)
+    }
     await send(
       () => client('unknown_results.answer', { params, body: { saw, where, words: text } }),
       async (result) => {
         setSaid(result.outcome === 'late' ? { kind: 'bad', text: t('inbox.unknown.late') } : { kind: 'good', text: t(saw === 'cannot_tell' ? 'inbox.unknown.thanksLook' : 'inbox.unknown.thanks') })
-        if (result.outcome === 'taken') form.reset()
+        if (result.outcome === 'taken') written.reset()
         setSaw(null)
         await refresh()
       },
     )
   }
-  const note = (): Promise<void> => send(() => client('unknown_results.note', { params }), refresh)
+  const note = (): Promise<void> => {
+    setSent({ what: 'note', before: [] })
+    return send(() => client('unknown_results.note', { params }), refresh)
+  }
   return (
     <>
       {view.you.mayAnswer && (
         <Section title={t('inbox.unknown.answer')}>
-          <form onSubmit={(event) => void answer(event)} noValidate className="space-y-4 rounded-lg border bg-paper px-4 py-4">
+          <form ref={form} onSubmit={(event) => void answer(event)} noValidate className="space-y-4 rounded-lg border bg-paper px-4 py-4">
             <p className="text-label">{t('inbox.unknown.answer.more')}</p>
             <fieldset aria-invalid={lacks === 'saw'} aria-describedby={lacks === 'saw' ? 'saw-error' : undefined}>
               <legend className="mb-1 text-label font-medium">{t('inbox.unknown.saw')}</legend>
@@ -240,7 +262,13 @@ function SayWhat({ place, view, at, refresh }: { place: InboxPlace; view: Unknow
       )}
       <div role="status" className="space-y-2 empty:hidden">
         {said && <Notice kind={said.kind}>{said.text}</Notice>}
-        <SendingNotice state={state} at={at} hasArrived={view.state !== 'unknown'} />
+        <SendingNotice
+          state={state}
+          at={at}
+          sent={sent.what === 'note' ? 'other' : 'answer'}
+          became={isThere ? 'arrived' : sent.what === 'note' || view.state === 'unknown' ? 'nothing' : { late: t('inbox.unknown.late') }}
+          arrived={{ answer: t('inbox.unknown.thanks'), look: t('inbox.unknown.thanksLook'), note: null }[sent.what]}
+        />
       </div>
     </>
   )

@@ -19,6 +19,8 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | Nobody is signed in | A page with **Sign in**. After it, the person is at the address that they opened, such as that of a link in an email |
 | The session ends while a page is open | A dialog. The person signs in in another tab, and the page goes on with what was written into it. When it is another person, it starts anew |
 | The Runtime does not answer | A notice since when. What is shown stays, with its age. The page asks again after 1 second, then more and more seldom up to 15 seconds, and at once when the person comes back to the tab |
+| No answer comes to a click that changes something | The page says that nobody knows whether it was done, asks the Runtime, and says it as soon as it knows. What was written stays until it was done ([how a new button does it](#a-new-button-that-changes-something)) |
+| **Sign out** gets no answer | A notice that it is not known whether the person is signed out, and not to leave the computer to others yet |
 | Another version of the Runtime answers | A notice with **Load again**. Nothing is loaded anew without a click. The answers of the Runtime to a signed-in caller have their build in the header `x-runtime-build` |
 | The database came back from a backup | Over every page of an area whose actions wait: since when, what waits, and for the role `operator` the way to [open the area](restore.md#what-an-operator-does) (`src/shell/AfterRestore.tsx`) |
 | The browser forbids storage | The language and the last area last as long as the tab |
@@ -91,7 +93,7 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 - The dialog begins with what the page is about. Another part, such as one tool, one workflow or the whole area, is chosen from a list; nobody has to type a name.
 - It says before what becomes of the open runs, and that an action which is at a business system now is not called back.
 - After it the stop stands on the page with the person, the reason and how many runs wait. It also has the actions that were at work in that moment: how many are still running, and how the others ended.
-- When the stop does not reach the Runtime, the dialog says "Nothing was stopped" and gives the [command for the server](stops.md) that does the same. When only the answer was lost, the page finds the stop in the list and says nothing of a failure.
+- When no answer comes, the dialog says that nobody knows whether it was stopped, and gives the [command for the server](stops.md) that does the same. As soon as the Runtime answers, the page looks for the stop in the list: either the dialog goes away as after an answer, or it says "Nothing was stopped".
 
 **Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. A stop of the whole Runtime can only be taken away on the server.
 
@@ -159,7 +161,7 @@ An email links to `inbox/<id>`, an approval or a question.
 - **Several at once** only when the package has `approval.together`: at most 50, each in a list with its amount and what is different. A person ticks each of them. There is no "select all".
 - **After a decision the next one opens**, with a sentence about the last one. A page takes no decision in its first 0.7 seconds, so the second click of a double click never decides the next request. The buttons stay off until the next page is there.
 - **The page asks every 5 seconds what holds.** When somebody else was faster, or the time is over, or the run does not need it any more, it says so and has no buttons. When people said yes and a rule or a limit refused the action all the same, it says that nothing was done, and why.
-- **No answer to the click**: the page says that nobody knows whether it arrived, asks the Runtime, and takes no second click until it knows.
+- **No answer to the click**: the page says that nobody knows whether it arrived, asks the Runtime, and takes no second click until it knows. Then it says of an answer, a question, a file or the way to the stand-in that it arrived, that it did not arrive, or that somebody was faster. For **several at once** it says what became of each, and what still waits stays ticked. That list stays until the person goes on.
 
 **Who sees what.** Before the stand-in is asked, they see that something is coming, and no values. Data that was read with a person's own access is shown to that person and to auditors; for everybody else, also for operators, the page says whose access it was ([the rule](database.md#who-reads-what-was-read)). The Runtime leaves out what is hidden, and does not send it.
 
@@ -222,7 +224,7 @@ Both lists have 50 at a time. An area with more has a search above each: for peo
 | **Action worker** ([workers.md](workers.md#let-it-in)) | The connection, and the functions that the worker may offer. The page lists those that the active packages call and those that the settings name, with the secrets that each one gets. Others are written, one in each line |
 | **Agent of another kit** ([open-door.md](open-door.md#set-it-up)) | The agent of an active package, and the workflow whose cases it works on |
 
-**The key is shown once**, until the administrator says that they have kept it. It is not in the list, not in the address and not in the storage of the browser. When no answer came, nobody has seen the key: the list shows whether it was made, and then it is taken back.
+**The key is shown once**, until the administrator says that they have kept it. It is not in the list, not in the address and not in the storage of the browser. When no answer came, nobody has seen the key: the page says whether it was made, and then it is taken back.
 
 **Take a key back.** The next request of the program is refused. The key stays in the list with the day on which it ended. An [action worker](workers.md) ends, and what it had begun counts as lost.
 
@@ -240,6 +242,7 @@ When two administrators change the same agent, the second is told and sees what 
 2. Add a line to `PAGES` in `src/pages/index.ts`: its `path`, its title, and in `needs` the route whose callers see it. Its code is loaded when somebody opens it.
 3. Put its texts into `src/i18n/locales/en.json` and `de.json`.
 4. Add a test in `e2e/`, with `expectAccessible(page)` on each state of the page. `bench.signInAs(context, 'Ada', { finance: ['auditor'] })` signs a person in.
+5. Put each button that changes something into `e2e/support/buttons.ts`. `e2e/buttons.e2e.ts` presses all of them while the answer goes wrong, and fails when a request of the Console that changes something is not in this table.
 
 | Name | From | Use |
 | --- | --- | --- |
@@ -248,7 +251,25 @@ When two administrators change the same agent, the second is told and sees what 
 | `useTexts()` | `src/state/console.tsx` | `t(key, values)` and the `language` |
 | `useConsole().address.go(areaPath(area, 'inbox', id))`, `<Link to={…}>` | `src/state/address.ts`, `src/ui/Link.tsx` | To another page |
 | `ListForm`, `ListField`, `ListPages`, `useIsLong` | `src/ui` | A search above a list and the ways to its other pages. What is asked stands in the address. The focus stays in the form after a search, and goes to the heading of the list with another page |
-| `Page`, `Button`, `ButtonLink`, `ReasonDialog`, `Notice`, `ErrorNotice` | `src/ui` | The parts of a page. `Page` shows the heading, the age of old data, and what stands there without an answer |
+| `Page`, `Button`, `ButtonLink`, `ReasonDialog`, `Notice`, `ErrorNotice`, `NoAnswer` | `src/ui` | The parts of a page. `Page` shows the heading, the age of old data, and what stands there without an answer |
+
+### A new button that changes something
+
+An answer can get lost, a request may never arrive, and a session can be over at the moment of the click. The page finds out by itself what holds, and says it. It never says "it did not arrive" without knowing it, because the person would do it a second time.
+
+| When | The page |
+| --- | --- |
+| The answer came | Goes on: the next page, or a sentence. When the button is gone, the heading of its part has the keyboard |
+| No answer came | Keeps `new Lost()` in its state (`failureOf(error)` makes it, `src/state/lost.ts`), calls `refresh()`, and shows `<NoAnswer text="….unsure" at={known.at} lost={state} />`: nobody knows it |
+| Then the Runtime answers, and it was done | Sees it in what it has read, and goes on as after an answer. For a row that is gone then, `useLostRemoval` in the list says it |
+| Then the Runtime answers, and it was not done | `NoAnswer` says so. Everything that was written is still there |
+| The session was over | Shows `ErrorNotice`. After the person has signed in again, it says that nothing was done and that it can be sent now |
+
+- `Button` keeps the keyboard at its place: a button that is `disabled` while its request is on its way gets the focus back afterwards. Nobody has to write this again (`src/ui/use-kept-focus.ts`).
+- `ReasonDialog` does all of it for a button with a reason: give it `at`, `refresh` and `hasArrived`, or `goesAway` when the button is not there any more after it was done.
+- `useSend` and `SendingNotice` (`src/inbox`) are for what must not be sent before the page knows what holds.
+- When the page cannot find out, a second press has to be harmless, and the page says so. To start a run by hand is the only one of this kind: the same values start no second run.
+- The name of the sentence for "nobody knows" ends in `.unsure`, by which the test finds it.
 
 The routes and their types are in `src/api/routes.ts`, which `bun run openapi` in `apps/agent-runtime` writes together with the [description of the API](runtime-openapi.json).
 

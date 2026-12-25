@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client.ts'
+import { isHeard } from '../state/lost.ts'
 
 /**
  * A click so soon after the page came is the second one of a double click on the page before, where the button stood in the same place. Nobody
@@ -58,4 +59,4 @@ export function useSend(refresh: () => Promise<void>): Send {
 }
 
 /** Whether nobody may send now: it is on its way, or nobody knows whether it arrived. `at`: when the page heard the last answer. */
-export const isBlocked = (state: Sending, at: number | null): boolean => state.kind === 'sends' || (state.kind === 'unsure' && (at ?? 0) <= state.since)
+export const isBlocked = (state: Sending, at: number | null): boolean => state.kind === 'sends' || (state.kind === 'unsure' && !isHeard(at, state.since))

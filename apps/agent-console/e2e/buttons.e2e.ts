@@ -1,0 +1,139 @@
+/**
+ * Each button of the Console that changes something, pressed with the keyboard while the answer goes wrong: it gets lost, the request never arrives, it takes
+ * long and the person presses again, or the session is over. Whatever happens, the page finds out what holds and says it, nothing is done twice, what
+ * was written is there as long as it was not done, and the keyboard stays where the person is (docs/agents/console.md, "A new page").
+ */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import type { BrowserContext, Locator, Page, Route } from '@playwright/test'
+import { API_ROUTES, type RouteId } from '../src/api/routes.ts'
+import { type Bench, expect, test } from './support/bench.ts'
+import { BUTTONS, isOf, type Opened, type PressedButton } from './support/buttons.ts'
+
+const SOURCES = resolve(import.meta.dirname, '../src')
+const TEXTS = JSON.parse(readFileSync(join(SOURCES, 'i18n/locales/en.json'), 'utf8')) as Record<string, string>
+
+/** What a page says while nobody knows whether it was done, and when it knows that it was not. */
+const NOT_KNOWN = Object.keys(TEXTS).filter((key) => /\.unsure(\.other|\.more)?$/.test(key))
+const NOT_DONE = ['shell.notDone', 'inbox.notArrived', 'inbox.notArrived.other', 'undo.notHeard', 'agents.stop.failed.lost']
+const SIGNED_OUT = { status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }
+
+/** `lost`: it is done, and the answer never comes. `gone`: the request never comes to the Runtime. */
+type Fault = 'lost' | 'gone' | 'slow' | 'signed out'
+
+interface Wrong extends Opened, Pick<PressedButton, 'endsSession'> {
+  /** How often the button has sent it. */
+  sent(): number
+  /** Everything goes well from now on. */
+  repair(): void
+  press(): Promise<void>
+  /** Where the button stood. */
+  place: Awaited<ReturnType<Locator['boundingBox']>>
+}
+
+/** Opens the page and presses the button once, for which everything goes wrong. */
+async function pressed(button: PressedButton, fault: Fault, bench: Bench, context: BrowserContext): Promise<Wrong & { before: number }> {
+  const opened = await button.open(bench, context)
+  const { page, made } = opened
+  let sent = 0
+  let isWrong = false
+  const passOn = (route: Route) => (made ? route.fulfill({ json: made() }) : route.fallback())
+  await page.route(/\/(api\/.*|sign-out)$/, async (route) => {
+    const isIt = isOf(button.route, route.request().method(), route.request().url())
+    if (isIt) sent += 1
+    const isFirst = isIt && sent === 1
+    if (isFirst) isWrong = fault !== 'slow'
+    if (isFirst && fault === 'slow') await new Promise((done) => setTimeout(done, 1500))
+    if (isFirst && fault === 'lost') await (made ? made() : route.fetch())
+    // nothing else comes through either, so the page cannot know more than a person whose network is gone
+    if (isWrong) return fault === 'signed out' ? route.fulfill(SIGNED_OUT) : route.abort()
+    return isIt ? passOn(route) : route.fallback()
+  })
+  const press = (): Promise<void> => (opened.file ? opened.button().setInputFiles(opened.file) : opened.button().press('Enter'))
+  const before = await opened.count()
+  if (opened.file) await opened.button().focus()
+  const place = opened.file ? null : await opened.button().boundingBox()
+  await press()
+  return { ...opened, endsSession: button.endsSession, before, press, place, sent: () => sent, repair: () => (isWrong = false) }
+}
+
+/** One of these sentences of the page, or none. */
+const saysOneOf = (page: Page, keys: readonly string[]): Promise<string[]> => page.locator('body').innerText().then((text) => keys.filter((key) => text.includes(TEXTS[key]!)))
+
+const hasKeyboard = (page: Page): Promise<boolean> => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body)
+
+/** It was done, once, and the page shows it and nothing that says otherwise. */
+async function expectDone({ page, shows, count, before, endsSession }: Wrong & { before: number }): Promise<void> {
+  await shows()
+  expect(await count()).toBe(before + 1)
+  await expect.poll(() => saysOneOf(page, [...NOT_KNOWN, ...NOT_DONE, 'shell.error.wasSignedOut'])).toEqual([])
+  // whoever has signed out is on another page, which begins from its top
+  if (!endsSession) await expect.poll(() => hasKeyboard(page)).toBe(true)
+}
+
+/** It was not done: the page says so, everything is there, and one more press does it. */
+async function expectSecondPress(wrong: Wrong & { before: number }, says: readonly string[]): Promise<void> {
+  const { page, written, words, count, before, press, sent } = wrong
+  await expect.poll(() => saysOneOf(page, says)).toHaveLength(1)
+  expect(await saysOneOf(page, NOT_KNOWN)).toEqual([])
+  expect(await count()).toBe(before)
+  if (written) await expect(written()).toHaveValue(words!)
+  await expect.poll(() => hasKeyboard(page)).toBe(true)
+  await press()
+  await expectDone(wrong)
+  expect(sent()).toBe(2)
+}
+
+for (const [name, button] of Object.entries(BUTTONS)) {
+  test.describe(name, () => {
+    test('the answer gets lost', async ({ bench, context }) => {
+      const wrong = await pressed(button, 'lost', bench, context)
+      await expect.poll(() => saysOneOf(wrong.page, NOT_KNOWN)).not.toEqual([])
+      wrong.repair()
+      if (button.isToldBySecond) await wrong.press()
+      await expectDone(wrong)
+      expect(wrong.sent()).toBe(button.isToldBySecond ? 2 : 1)
+    })
+
+    test('the request never arrives', async ({ bench, context }) => {
+      const wrong = await pressed(button, 'gone', bench, context)
+      await expect.poll(() => saysOneOf(wrong.page, NOT_KNOWN)).not.toEqual([])
+      wrong.repair()
+      if (!button.isToldBySecond) return expectSecondPress(wrong, NOT_DONE)
+      await wrong.press()
+      await expectDone(wrong)
+    })
+
+    test('the answer takes long, and the person presses again and again', async ({ bench, context }) => {
+      const wrong = await pressed(button, 'slow', bench, context)
+      for (const _ of [1, 2, 3]) {
+        await wrong.page.waitForTimeout(250)
+        await wrong.page.keyboard.press('Enter')
+        if (wrong.place) await wrong.page.mouse.click(wrong.place.x + wrong.place.width / 2, wrong.place.y + wrong.place.height / 2)
+      }
+      await expectDone(wrong)
+      expect(wrong.sent()).toBe(1)
+    })
+
+    if (!button.endsSession) {
+      test('the session is over', async ({ bench, context }) => {
+        const wrong = await pressed(button, 'signed out', bench, context)
+        const dialog = wrong.page.getByRole('dialog', { name: 'You are signed out' })
+        await expect(dialog).toBeVisible()
+        wrong.repair()
+        await expect(dialog).toBeHidden()
+        await expectSecondPress(wrong, ['shell.error.wasSignedOut'])
+      })
+    }
+  })
+}
+
+test('each request of the Console that changes something has its button here', () => {
+  // a search whose text is too long for an address
+  const CHANGES_NOTHING: readonly string[] = ['pages.find']
+  const files = readdirSync(SOURCES, { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !/__tests__|api[\\/]routes\.ts$/.test(file))
+  const named = files.flatMap((file) => [...readFileSync(join(SOURCES, file), 'utf8').matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map(([, id]) => id!))
+  const changing = named.filter((id) => Object.hasOwn(API_ROUTES, id) && API_ROUTES[id as RouteId].method !== 'GET' && !CHANGES_NOTHING.includes(id))
+  expect(changing.length).toBeGreaterThan(0)
+  expect([...new Set(changing)].sort()).toEqual([...new Set(Object.values(BUTTONS).map(({ route }) => route))].sort())
+})

@@ -9,11 +9,12 @@ import { dayIn } from '../../ui/time.ts'
 import { type ApprovedDocument, casesIn, refusalOf } from '../form.ts'
 
 /** Why it was not done, and what the person can do now. `error` is null when no answer came. */
-export function Refused({ error, area, connection, isChange = false }: { error: ApiError | null; area: string; connection: string; isChange?: boolean }) {
+/** `error` is null when no answer came to a question that changes nothing. */
+export function Refused({ error, area, connection }: { error: ApiError | null; area: string; connection: string }) {
   const { t } = useTexts()
   const { address } = useConsole()
   const words = refusalOf(error?.reason ?? null)
-  if (error === null) return <Notice kind="bad">{t(isChange ? 'documents.unsure' : 'documents.refused.noAnswer')}</Notice>
+  if (error === null) return <Notice kind="bad">{t('documents.refused.noAnswer')}</Notice>
   if (words === null) return <ErrorNotice error={error} />
   return (
     <Notice kind="bad" title={t(words)}>

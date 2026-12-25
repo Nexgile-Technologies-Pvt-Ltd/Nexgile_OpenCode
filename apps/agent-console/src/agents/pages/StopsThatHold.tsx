@@ -5,7 +5,7 @@ import { useTimes } from '../../runs/pages/useTimes.ts'
 import { areaPath } from '../../state/address.ts'
 import { Answers } from '../../state/answers.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
-import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -27,34 +27,35 @@ export function useStops(area: string): Shown<Answer<'stops.list'>> {
   return useAnswer('stops.list', input, { every: isRunning ? QUICK_MS : EVERY_MS })
 }
 
-export function StopsThatHold({ area, stops, names, onLifted }: { area: { id: string; roles: readonly string[] }; stops: readonly OpenStop[]; names?: ReadonlyMap<string, string>; onLifted(): void }) {
+interface StopsProps {
+  area: { id: string; roles: readonly string[] }
+  names?: ReadonlyMap<string, string>
+  /** When the stops came. */
+  at: number | null
+  /** Asks for them anew. One that was taken away is gone then. */
+  refresh(): void
+}
+
+export function StopsThatHold({ stops, ...rest }: StopsProps & { stops: readonly OpenStop[] }) {
   return (
     <ul className="max-w-3xl space-y-3">
       {stops.map((stop) => (
         <li key={stop.stopId}>
-          <OneStop area={area} stop={stop} names={names} onLifted={onLifted} />
+          <OneStop stop={stop} {...rest} />
         </li>
       ))}
     </ul>
   )
 }
 
-function OneStop({ area, stop, names, onLifted }: { area: { id: string; roles: readonly string[] }; stop: OpenStop; names?: ReadonlyMap<string, string>; onLifted(): void }) {
+function OneStop({ area, stop, names, at, refresh }: StopsProps & { stop: OpenStop }) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
   const times = useTimes(stop.at, stop.at)
   const what = coveredBy(texts, stop, names)
   const actions = actionsText(texts, stop.actions)
-  const lift = async (reason: string): Promise<void> => {
-    try {
-      await client('stops.lift', { params: { area: area.id, stop: stop.stopId }, body: { reason } })
-    } catch (error) {
-      // perhaps somebody else was faster: then the stop goes away here too
-      onLifted()
-      throw error
-    }
-  }
+  const lift = (reason: string): Promise<unknown> => client('stops.lift', { params: { area: area.id, stop: stop.stopId }, body: { reason } })
   const who = stop.byName === null ? t('undo.somebody') : visible(stop.byName)
   return (
     <Notice kind="bad" title={t(`agents.stop.held.${stop.form}`, { what })}>
@@ -94,9 +95,11 @@ function OneStop({ area, stop, names, onLifted }: { area: { id: string; roles: r
               confirm={t('agents.lift.now')}
               reasonLabel={t('agents.lift.reason')}
               send={lift}
-              failed={({ error }) => (error ? <ErrorNotice error={error} /> : <Notice kind="bad">{t('agents.lift.unsure')}</Notice>)}
+              failed={({ error, isHeard }) => (error ? <ErrorWords error={error} /> : <Notice kind="bad">{t(isHeard ? 'shell.notDone' : 'agents.lift.unsure')}</Notice>)}
+              refresh={refresh}
+              at={at}
               goesAway
-              onDone={onLifted}
+              onDone={refresh}
             >
               <p className="text-label">{t('agents.lift.more')}</p>
             </ReasonDialog>

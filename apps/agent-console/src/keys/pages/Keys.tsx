@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
+import { useLostRemoval } from '../../state/lost.ts'
 import { EVERY_KEY, keysQuery, type AskedKeys } from '../../people/asked.ts'
 import { FIELD } from '../../ui/field.ts'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
@@ -11,7 +12,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { mayMakeKeys } from '../draft.ts'
 import { MakeKey } from './MakeKey.tsx'
-import { OneKey } from './OneKey.tsx'
+import { OneKey, type AccessKey } from './OneKey.tsx'
 
 export function Keys({ area, asked, go }: { area: AreaOfMe; asked: AskedKeys; go(to: AskedKeys): void }) {
   const { t } = useTexts()
@@ -23,11 +24,17 @@ export function Keys({ area, asked, go }: { area: AreaOfMe; asked: AskedKeys; go
   const heading = useRef<HTMLHeadingElement>(null)
   const [taken, setTaken] = useState<string | null>(null)
   const isAdministrator = mayMakeKeys(area.roles)
-  const onTaken = (name: string): void => {
+  const onTaken = ({ name }: AccessKey): void => {
     setTaken(name)
     // its button is not there any more
     heading.current?.focus()
   }
+  const isWorking = ({ id }: AccessKey): boolean => {
+    const key = data?.keys.find((one) => one.id === id)
+    // a list of all keys has those that were taken back too, and one that is not there stands on another page
+    return key ? key.revokedAt === null : asked.only !== 'working'
+  }
+  const onLost = useLostRemoval(JSON.stringify(asked), known.at, isWorking, onTaken)
   return (
     <section aria-labelledby="keys" className="max-w-3xl">
       <h2 ref={heading} tabIndex={-1} id="keys" className="mb-2 text-label-lg font-semibold">
@@ -37,7 +44,7 @@ export function Keys({ area, asked, go }: { area: AreaOfMe; asked: AskedKeys; go
         {taken !== null && <Notice kind="good">{t('keys.takenBack', { name: visible(taken) })}</Notice>}
       </div>
       {/* a new key is the first of all, and nobody shall look for it among others */}
-      {isAdministrator && <MakeKey area={area.id} refresh={refresh} onOpen={() => isAsked && go(EVERY_KEY)} />}
+      {isAdministrator && <MakeKey area={area.id} list={known} onOpen={() => isAsked && go(EVERY_KEY)} />}
       {isLong && (
         <ListForm values={{ key: asked.key, only: asked.only }} send={t('runs.list.find')} onSend={({ key = '', only = '' }) => go({ ...EVERY_KEY, key, only })}>
           <ListField label={t('access.keys.search')} className="min-w-0 flex-1 basis-64">
@@ -57,7 +64,7 @@ export function Keys({ area, asked, go }: { area: AreaOfMe; asked: AskedKeys; go
         ) : (
           <ul className="divide-y divide-subtle rounded-lg border bg-paper">
             {data?.keys.map((key) => (
-              <OneKey key={key.id} area={area.id} access={key} now={now} mayTakeBack={isAdministrator} refresh={refresh} onTaken={onTaken} />
+              <OneKey key={key.id} area={area.id} access={key} now={now} mayTakeBack={isAdministrator} at={known.at} refresh={refresh} onTaken={onTaken} onLost={onLost} />
             ))}
           </ul>
         )}

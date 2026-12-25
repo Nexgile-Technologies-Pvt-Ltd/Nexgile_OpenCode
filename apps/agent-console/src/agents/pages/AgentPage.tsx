@@ -48,7 +48,7 @@ export function AgentPage({ area, me, package: name, id }: { area: AreaOfMe; me:
         <div className="max-w-3xl space-y-6">
           {holding.length > 0 && (
             <Section title={t('agents.stops.ofAgent')}>
-              <StopsThatHold area={area} stops={holding} names={names} onLifted={refresh} />
+              <StopsThatHold area={area} stops={holding} names={names} at={stops.at} refresh={refresh} />
             </Section>
           )}
           <Head agent={agent} />

@@ -7,7 +7,8 @@ import { Dot } from '../../runs/pages/StateMark.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, usePlace, useTexts, type Shown } from '../../state/console.tsx'
+import { failureOf, isHeard, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -62,7 +63,7 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
             ) : (
               <ul className="divide-y divide-subtle rounded-lg border bg-paper">
                 {actives.map((release) => (
-                  <Active key={release.id} area={area.id} release={release} times={times} mayChange={mayChange} onDone={refresh} />
+                  <Active key={release.id} area={area.id} release={release} times={times} mayChange={mayChange} at={active.at} refresh={refresh} />
                 ))}
               </ul>
             )}
@@ -109,8 +110,8 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
             />
           </KnownPart>
         </Section>
-        {mayChange && <Install area={area.id} onDone={refresh} />}
-        <FromStudio area={area.id} mayInstall={mayChange} onDone={refresh} />
+        {mayChange && <Install area={area.id} me={me} refresh={refresh} />}
+        <FromStudio area={area.id} mayInstall={mayChange} refresh={refresh} />
       </div>
     </Page>
   )
@@ -119,7 +120,7 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
 /** A person, an access key, or the watched folder. */
 export const whoIn = ({ id, name }: Release['installedBy']): string => visible(name ?? id)
 
-function Active({ area, release, times, mayChange, onDone }: { area: string; release: Release; times: Times; mayChange: boolean; onDone(): void }) {
+function Active({ area, release, times, mayChange, at, refresh }: { area: string; release: Release; times: Times; mayChange: boolean; at: number | null; refresh(): void }) {
   const { t } = useTexts()
   const { before, activated } = release
   return (
@@ -145,7 +146,7 @@ function Active({ area, release, times, mayChange, onDone }: { area: string; rel
           )}
         </p>
       </div>
-      {mayChange && before && before.state !== 'revoked' && <ActivateButton area={area} package={release.package} release={before} active={release} isBack onDone={onDone} />}
+      {mayChange && before && before.state !== 'revoked' && <ActivateButton area={area} package={release.package} release={before} active={release} isBack at={at} refresh={refresh} />}
     </li>
   )
 }
@@ -162,62 +163,91 @@ export function ReleaseState({ release }: { release: Pick<Release, 'state' | 'is
   )
 }
 
-type Installed = Answer<'releases.install'>
+type Installed = Pick<Release, 'id' | 'package' | 'version' | 'isActive'>
 
-/** What came of it, for a file and for a release of Studio. */
-function useInstalling(onDone: () => void) {
-  const [state, setState] = useState<{ isBusy: boolean; done?: Installed; error?: ApiError | null }>({ isBusy: false })
-  const isBusy = useRef(false)
-  const install = async (send: () => Promise<Installed>): Promise<void> => {
-    if (isBusy.current) return
-    isBusy.current = true
-    setState({ isBusy: true })
-    try {
-      setState({ isBusy: false, done: await send() })
-    } catch (error) {
-      setState({ isBusy: false, error: error instanceof ApiError ? error : null })
-    } finally {
-      isBusy.current = false
-      onDone()
-    }
-  }
-  return { ...state, install }
+interface Installing {
+  isBusy: boolean
+  done: Installed | null
+  failure: ApiError | Lost | null
+  /** The page knows now that it was not done. */
+  isHeard: boolean
 }
 
-function Outcome({ area, state }: { area: string; state: Omit<ReturnType<typeof useInstalling>, 'install'> }) {
+/**
+ * What came of it, for a file and for a release of Studio. `list` is what the page asks for all the time, and `find` finds in it what was `sent`, for an answer that
+ * got lost.
+ */
+function useInstalling<Sent, Listed>(list: Pick<Shown<Listed>, 'data' | 'at'>, find: (sent: Sent, data: Listed) => Installed | null, refresh: () => void) {
+  const [state, setState] = useState<Omit<Installing, 'isHeard'> & { sent: Sent | null }>({ isBusy: false, done: null, failure: null, sent: null })
+  const isBusy = useRef(false)
+  const install = async (sent: Sent | null, send: () => Promise<Answer<'releases.install'>>): Promise<void> => {
+    if (isBusy.current) return
+    isBusy.current = true
+    const before = { isBusy: false, done: null, failure: null, sent }
+    setState({ ...before, isBusy: true })
+    try {
+      const { release } = await send()
+      setState({ ...before, done: release })
+    } catch (error) {
+      setState({ ...before, failure: failureOf(error) })
+    } finally {
+      isBusy.current = false
+      refresh()
+    }
+  }
+  const { sent, failure } = state
+  const knows = failure instanceof Lost && isHeard(list.at, failure.since)
+  const found = knows && sent !== null && list.data !== undefined ? find(sent, list.data) : null
+  const outcome: Installing = found ? { isBusy: state.isBusy, done: found, failure: null, isHeard: true } : { ...state, isHeard: knows }
+  return { outcome, install }
+}
+
+function Outcome({ area, outcome: { isBusy, done, failure, isHeard: isKnown } }: { area: string; outcome: Installing }) {
   const { t } = useTexts()
-  const { isBusy, done, error } = state
   return (
-    <div aria-live="polite" className="empty:hidden">
-      {isBusy && <p className="text-label">{t('agents.install.busy')}</p>}
-      {done && (
-        <Notice kind="good" title={t('agents.install.done', { release: `${visible(done.release.package)} ${done.release.version}` })}>
-          {/* The same files once more, such as with a new signature: a release that works stays the active one */}
-          <p>{t(done.release.isActive ? 'agents.install.done.active' : 'agents.install.done.more')}</p>
-          <Link to={areaPath(area, 'releases', done.release.id)} className="font-medium underline underline-offset-2">
-            {t(done.release.isActive ? 'agents.install.done.look' : 'agents.install.done.go')}
-          </Link>
-        </Notice>
-      )}
-      {error !== undefined && <NotDone failure={{ error }} />}
-    </div>
+    <>
+      <div aria-live="polite" className="empty:hidden">
+        {isBusy && <p className="text-label">{t('agents.install.busy')}</p>}
+        {done && (
+          <Notice kind="good" title={t('agents.install.done', { release: `${visible(done.package)} ${done.version}` })}>
+            {/* The same files once more, such as with a new signature: a release that works stays the active one */}
+            <p>{t(done.isActive ? 'agents.install.done.active' : 'agents.install.done.more')}</p>
+            <Link to={areaPath(area, 'releases', done.id)} className="font-medium underline underline-offset-2">
+              {t(done.isActive ? 'agents.install.done.look' : 'agents.install.done.go')}
+            </Link>
+          </Notice>
+        )}
+      </div>
+      <div role="alert" className="empty:hidden">
+        {failure && <NotDone failure={{ error: failure instanceof ApiError ? failure : null, isHeard: isKnown }} />}
+      </div>
+    </>
   )
 }
 
 /** A file can be large, and its signature is checked before the answer comes. */
 const LONGEST_MS = 5 * 60_000
 
-function Install({ area, onDone }: { area: string; onDone(): void }) {
+function Install({ area, me, refresh }: { area: string; me: { id: string }; refresh(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
-  const { install, ...state } = useInstalling(onDone)
+  // the newest of all, whatever the page looks for
+  const newest = useAnswer('releases.list', { params: { area }, query: { limit: PAGE } }, { every: EVERY_MS })
+  const { install, outcome } = useInstalling(
+    newest,
+    (before: readonly string[], { releases }) => releases.find(({ id, installedBy }) => installedBy.id === me.id && !before.includes(id)) ?? null,
+    () => {
+      void newest.refresh()
+      refresh()
+    },
+  )
   const [isMissing, setMissing] = useState(false)
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
     const file = new FormData(event.currentTarget).get('file')
     const isThere = file instanceof File && file.size > 0
     setMissing(!isThere)
-    if (isThere) void install(() => client('releases.install', { params: { area }, body: file }, { timeoutMs: LONGEST_MS }))
+    if (isThere) void install(newest.data?.releases.map(({ id }) => id) ?? null, () => client('releases.install', { params: { area }, body: file }, { timeoutMs: LONGEST_MS }))
   }
   return (
     <Section title={t('agents.install')}>
@@ -226,7 +256,7 @@ function Install({ area, onDone }: { area: string; onDone(): void }) {
           <span className="mb-1 block text-secondary">{t('agents.install.file')}</span>
           <input name="file" type="file" accept=".gz,application/gzip" aria-invalid={isMissing} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1" />
         </label>
-        <Button type="submit" disabled={state.isBusy}>
+        <Button type="submit" disabled={outcome.isBusy}>
           {t('agents.install.now')}
         </Button>
         {isMissing && (
@@ -235,20 +265,27 @@ function Install({ area, onDone }: { area: string; onDone(): void }) {
           </p>
         )}
       </form>
-      <Outcome area={area} state={state} />
+      <Outcome area={area} outcome={outcome} />
     </Section>
   )
 }
 
 /** Nothing stands here while this Runtime is not connected with Studio. */
-function FromStudio({ area, mayInstall, onDone }: { area: string; mayInstall: boolean; onDone(): void }) {
+function FromStudio({ area, mayInstall, refresh }: { area: string; mayInstall: boolean; refresh(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const known = useAnswer('studio.releases', { params: { area } })
-  const { install, ...state } = useInstalling(() => {
-    void known.refresh()
-    onDone()
-  })
+  const { install, outcome } = useInstalling(
+    known,
+    (digest: string, { releases }) => {
+      const one = releases.find((release) => release.digest === digest)
+      return one?.installed ? { ...one, id: one.installed.id, isActive: one.installed.isActive } : null
+    },
+    () => {
+      void known.refresh()
+      refresh()
+    },
+  )
   const { connection, releases } = known.data ?? { connection: null, releases: [] }
   if (!connection) return null
   const more = releases.filter(({ installed, state: of }) => installed === null && of === 'published')
@@ -264,7 +301,7 @@ function FromStudio({ area, mayInstall, onDone }: { area: string; mayInstall: bo
                 {visible(name)} {version}
               </span>
               {mayInstall && (
-                <Button aria-label={t('agents.studio.install', { release: `${visible(name)} ${version}` })} disabled={state.isBusy} onClick={() => void install(() => client('studio.install', { params: { area, digest } }, { timeoutMs: LONGEST_MS }))}>
+                <Button aria-label={t('agents.studio.install', { release: `${visible(name)} ${version}` })} disabled={outcome.isBusy} onClick={() => void install(digest, () => client('studio.install', { params: { area, digest } }, { timeoutMs: LONGEST_MS }))}>
                   {t('agents.install.now')}
                 </Button>
               )}
@@ -272,7 +309,7 @@ function FromStudio({ area, mayInstall, onDone }: { area: string; mayInstall: bo
           ))}
         </ul>
       )}
-      <Outcome area={area} state={state} />
+      <Outcome area={area} outcome={outcome} />
     </Section>
   )
 }

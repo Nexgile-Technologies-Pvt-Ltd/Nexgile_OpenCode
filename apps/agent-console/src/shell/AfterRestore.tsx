@@ -6,10 +6,12 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
+import { failureOf, Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
 import { Link } from '../ui/Link.tsx'
+import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { momentIn } from '../ui/time.ts'
 
@@ -18,14 +20,15 @@ const OPEN = 'operator'
 
 export function AfterRestore({ area }: { area: { id: string; roles: readonly string[] } }) {
   const { t, language } = useTexts()
-  const { data, refresh } = useAnswer('recovery.get', { params: { area: area.id } })
-  const [hasOpened, setOpened] = useState(false)
+  const { data, at, refresh } = useAnswer('recovery.get', { params: { area: area.id } })
+  /** This person has sent it. Whether it was done, the Runtime says, also when its answer to that got lost. */
+  const [isSent, setSent] = useState(false)
   const { recovery, waiting, otherRuns } = data ?? { recovery: null, waiting: null, otherRuns: 'no' }
   const isWaiting = recovery !== null && recovery.openedAt === null
   // The box is always there, so that a screen reader reads out what comes into it
   return (
     <div className="px-4 not-empty:pt-3 print:hidden">
-      <div role="status">{hasOpened && !isWaiting && <Notice kind="good">{t('restore.opened')}</Notice>}</div>
+      <div role="status">{isSent && recovery !== null && !isWaiting && <Notice kind="good">{t('restore.opened')}</Notice>}</div>
       {isWaiting && (
         <section aria-labelledby="after-restore">
           <Notice kind="bad">
@@ -49,7 +52,7 @@ export function AfterRestore({ area }: { area: { id: string; roles: readonly str
             </div>
             {area.roles.includes(OPEN) &&
               (otherRuns === 'no' ? (
-                <OpenForm areaId={area.id} refresh={refresh} onOpened={() => setOpened(true)} />
+                <OpenForm areaId={area.id} at={at} refresh={refresh} onSend={() => setSent(true)} />
               ) : (
                 <p className="mt-2 max-w-prose font-medium">{t(`restore.other.${otherRuns}`)}</p>
               ))}
@@ -60,14 +63,15 @@ export function AfterRestore({ area }: { area: { id: string; roles: readonly str
   )
 }
 
-function OpenForm({ areaId, refresh, onOpened }: { areaId: string; refresh(): Promise<void>; onOpened(): void }) {
+/** `at`: when the page heard last whether the area is open. */
+function OpenForm({ areaId, at, refresh, onSend }: { areaId: string; at: number | null; refresh(): Promise<void>; onSend(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
   const [isShown, setShown] = useState(false)
   const [reason, setReason] = useState('')
   const [isMissing, setMissing] = useState(false)
-  const [state, setState] = useState<'asked' | 'sends' | 'unsure' | ApiError>('asked')
+  const [state, setState] = useState<'asked' | 'sends' | Lost | ApiError>('asked')
   const field = useRef<HTMLTextAreaElement>(null)
   if (!isShown) {
     return (
@@ -81,11 +85,11 @@ function OpenForm({ areaId, refresh, onOpened }: { areaId: string; refresh(): Pr
     setMissing(reason.trim() === '')
     if (reason.trim() === '') return field.current?.focus()
     setState('sends')
+    onSend()
     try {
       await client('recovery.open', { params: { area: areaId }, body: { reason: reason.trim() } })
-      onOpened()
     } catch (error) {
-      setState(error instanceof ApiError ? error : 'unsure')
+      setState(failureOf(error))
     }
     await refresh()
   }
@@ -121,7 +125,7 @@ function OpenForm({ areaId, refresh, onOpened }: { areaId: string; refresh(): Pr
         <Button onClick={() => setShown(false)}>{t('restore.cancel')}</Button>
       </div>
       <div role="status" className="mt-2">
-        {state === 'unsure' && <Notice kind="bad">{t('restore.unsure')}</Notice>}
+        {state instanceof Lost && <NoAnswer text="restore.unsure" at={at} lost={state} />}
         {state instanceof ApiError && <ErrorNotice error={state} />}
       </div>
     </form>

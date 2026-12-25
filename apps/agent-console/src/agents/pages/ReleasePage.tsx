@@ -1,5 +1,5 @@
 /** `releases/<release>`: who signed it, whether it can work here, what its tests say, and what it does that the active one does not. */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Section } from '../../inbox/pages/parts.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
@@ -37,6 +37,13 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
     void stops.refresh()
   }
   const mayChange = mayChangeReleases(area.roles)
+  const toList = (): void => address.go(areaPath(area.id, 'releases'))
+  // this person has deleted it, and only the answer got lost
+  const [isDeleting, setDeleting] = useState(false)
+  const wasDeleted = isDeleting && known.error?.code === 'not_found'
+  useEffect(() => {
+    if (wasDeleted) toList()
+  }, [wasDeleted])
   return (
     <Page
       title={release ? called : t('agents.release.one')}
@@ -49,7 +56,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
         <div className="max-w-3xl space-y-6">
           {holding.length > 0 && (
             <Section title={t('agents.stops.ofAgent')}>
-              <StopsThatHold area={area} stops={holding} names={new Map([[`release:${id}`, called]])} onLifted={refresh} />
+              <StopsThatHold area={area} stops={holding} names={new Map([[`release:${id}`, called]])} at={stops.at} refresh={refresh} />
             </Section>
           )}
           <Head release={release} />
@@ -57,10 +64,10 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
           {mayChange && others.data && (
             <div className="flex flex-wrap gap-3">
               {!release.isActive && release.state !== 'revoked' && (
-                <ActivateButton area={area.id} package={release.package} release={release} active={active} isBack={active?.before?.id === id} isMain onDone={refresh} />
+                <ActivateButton area={area.id} package={release.package} release={release} active={active} isBack={active?.before?.id === id} isMain at={known.at} refresh={refresh} />
               )}
-              {release.state === 'installed' && <RetireButton area={area.id} package={release.package} release={release} isActive={release.isActive} openRuns={release.openRuns} onDone={refresh} />}
-              {!release.isActive && release.openRuns === 0 && <DeleteButton area={area.id} package={release.package} release={release} onDone={() => address.go(areaPath(area.id, 'releases'))} />}
+              {release.state === 'installed' && <RetireButton area={area.id} package={release.package} release={release} isActive={release.isActive} openRuns={release.openRuns} at={known.at} refresh={refresh} />}
+              {!release.isActive && release.openRuns === 0 && <DeleteButton area={area.id} package={release.package} release={release} at={known.at} refresh={refresh} onLost={() => setDeleting(true)} onDone={toList} />}
             </div>
           )}
           <Section title={t(release.isActive ? 'agents.changes.ofActive' : 'agents.changes')}>

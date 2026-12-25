@@ -1,0 +1,37 @@
+/**
+ * After a request whose answer got lost, nobody knows whether it was done. The next answer of the Runtime says what holds, so the page finds out
+ * by itself and leaves nobody alone with "not known". Either it was done, and the page goes on as after an answer, or it was not, and the page says so (`NoAnswer`).
+ * Whoever sends something asks for what holds at once afterwards (`refresh`), so an answer that comes later than `since` belongs to a question that was asked later.
+ */
+import { useCallback, useEffect, useRef } from 'react'
+import { ApiError } from '../api/client.ts'
+
+/** No answer came. `since`: when that was. */
+export class Lost {
+  readonly since = Date.now()
+}
+
+/** Why something failed: the Runtime said no, or nobody knows. */
+export const failureOf = (error: unknown): ApiError | Lost => (error instanceof ApiError ? error : new Lost())
+
+/** Whether the page has heard what holds. `at`: when the last answer came, as `useAnswer` gives it. */
+export const isHeard = (at: number | null | undefined, since: number): boolean => (at ?? 0) > since
+
+/**
+ * For what a person takes away: its row, with the button, is gone when it was done, so the page has to say it. Call the function that comes back
+ * when the answer got lost. As soon as an answer has it no more, `onGone` runs, as it does after an answer. `question`: what the page asks for now. Another
+ * search does not show it either, which says nothing.
+ */
+export function useLostRemoval<T extends { id: string }>(question: string, at: number | null, isThere: (one: T) => boolean, onGone: (one: T) => void): (one: T) => void {
+  const lost = useRef<{ one: T; since: number; question: string } | null>(null)
+  useEffect(() => {
+    if (lost.current === null) return
+    const { one, since, question: before } = lost.current
+    if (question === before && (!isHeard(at, since) || isThere(one))) return
+    lost.current = null
+    if (question === before) onGone(one)
+  }, [at, question])
+  return useCallback((one) => {
+    lost.current = { one, since: Date.now(), question }
+  }, [question])
+}

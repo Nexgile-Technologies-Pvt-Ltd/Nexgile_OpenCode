@@ -142,11 +142,16 @@ test('two administrators at the same agent: the second is told, sees what the fi
   await expect(form(second).getByLabel('Last day')).toHaveValue(dayAfter(50))
   expect(await untilNow()).toBe(dayAfter(200))
 
-  // no answer: nobody claims that it was done
-  await second.route('**/identities/**', (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()))
+  // no answer: nobody claims that it was done, and as soon as the page hears what holds, it says that it was not
+  let isAway = true
+  await second.route('**/identities{,/**}', (route) => (isAway || route.request().method() === 'PUT' ? route.abort() : route.continue()))
   await form(second).getByLabel('Who answers for it?').selectOption({ index: 1 })
   await form(second).getByRole('button', { name: 'Save' }).click()
   await expect(form(second).getByRole('alert')).toContainText('No answer came, so it is not known whether this was changed.')
+  isAway = false
+  await expect(form(second).getByRole('alert')).toContainText('No answer came, and it was not done.')
+  await expect(form(second).getByLabel('Last day')).toHaveValue(dayAfter(50))
+  expect(await untilNow()).toBe(dayAfter(200))
   await other.close()
 })
 

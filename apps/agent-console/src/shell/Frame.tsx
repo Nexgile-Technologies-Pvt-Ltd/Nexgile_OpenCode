@@ -1,11 +1,14 @@
 /** The frame around every page: the areas, the pages that the roles allow, the language and the way out. */
-import { useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { ApiError } from '../api/client.ts'
 import { LANGUAGE_NAMES, LANGUAGES, type Language } from '../i18n/index.ts'
 import { maySee, PAGES, type AreaOfMe } from '../pages/index.ts'
 import { areaPath } from '../state/address.ts'
-import { useConsole, useTexts } from '../state/console.tsx'
+import { useAnswer, useConnection, useConsole, useTexts } from '../state/console.tsx'
+import { Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
 import { Link } from '../ui/Link.tsx'
+import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { PRODUCT } from '../ui/product.ts'
 import { AfterRestore } from './AfterRestore.tsx'
 import { Notices } from './Notices.tsx'
@@ -59,14 +62,24 @@ export function Frame({ me, area, page, children }: FrameProps) {
   const { client, address } = useConsole()
   const { t } = useTexts()
   const main = useRef<HTMLElement>(null)
+  const known = useAnswer('me.get')
+  const { signedOut } = useConnection()
+  const [leaving, setLeaving] = useState<'no' | 'sends' | Lost>('no')
+  const toFirstPage = (): void => location.assign(address.base)
   const signOut = async () => {
+    setLeaving('sends')
     try {
       await client('sign_in.end')
-    } catch {
-      // Signed out already, or no answer: the first page says which
+    } catch (error) {
+      // whoever leaves a computer to others has to know that they are still signed in. A no says that they were not
+      if (!(error instanceof ApiError)) return setLeaving(new Lost())
     }
-    location.assign(address.base)
+    toFirstPage()
   }
+  const isOut = leaving instanceof Lost && signedOut
+  useEffect(() => {
+    if (isOut) toFirstPage()
+  }, [isOut])
   return (
     <div className="flex min-h-dvh flex-col">
       <button type="button" onClick={() => main.current?.focus()} className="sr-only focus:not-sr-only focus:absolute focus:z-floating-menu focus:m-2 focus:rounded-md focus:bg-floating focus:px-3 focus:py-2">
@@ -80,11 +93,11 @@ export function Frame({ me, area, page, children }: FrameProps) {
         <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">
           <span className="min-w-0 truncate text-label text-secondary">{me.name}</span>
           <LanguageChoice />
-          <Button onClick={() => void signOut()}>{t('shell.signOut')}</Button>
+          <Button disabled={leaving === 'sends'} onClick={() => void signOut()}>{t('shell.signOut')}</Button>
         </div>
       </header>
       <div className="print:hidden">
-        <Notices />
+        <Notices>{leaving instanceof Lost && <NoAnswer text="shell.signOut.unsure" at={known.at} lost={leaving} />}</Notices>
       </div>
       {area && <AfterRestore key={area.id} area={area} />}
       <div className="flex flex-1 flex-col md:flex-row">

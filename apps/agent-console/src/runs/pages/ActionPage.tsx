@@ -14,7 +14,7 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
-import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
@@ -188,7 +188,7 @@ function Refused({ refusal: { code, message } }: { refusal: Refusal }) {
 /** Nobody knows whether the Runtime heard it. To ask again is safe: it happens once. */
 function Unsure({ state, at }: { state: Sending; at: number | null }) {
   const { t } = useTexts()
-  if (state.kind === 'error') return <ErrorNotice error={state.error} />
+  if (state.kind === 'error') return <ErrorWords error={state.error} />
   if (state.kind !== 'unsure') return null
   return <Notice kind="bad">{t((at ?? 0) > state.since ? 'undo.notHeard' : 'undo.unsure')}</Notice>
 }

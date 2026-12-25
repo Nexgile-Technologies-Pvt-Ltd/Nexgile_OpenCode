@@ -5,28 +5,31 @@
 import { useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
+import { useLostRemoval } from '../../state/lost.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { entriesOf, mayGiveAccess, nameOf } from '../draft.ts'
+import { entriesOf, mayGiveAccess, nameOf, type Entry } from '../draft.ts'
 import { OneEntry } from './OneEntry.tsx'
 
-export function WhoAnswers({ area }: { area: AreaOfMe }) {
+/** `me`: the person who looks at the page. */
+export function WhoAnswers({ area, me }: { area: AreaOfMe; me: string }) {
   const { t } = useTexts()
   const { address } = useConsole()
   const now = useNow()
-  const { data, refresh } = useAnswer('identities.list', { params: { area: area.id } })
+  const { data, at, refresh } = useAnswer('identities.list', { params: { area: area.id } })
   const heading = useRef<HTMLHeadingElement>(null)
   // the page of an agent leads here with its name, and then its form is open already
   const [asked] = useState(() => address.query().get('for'))
   const [taken, setTaken] = useState<string | null>(null)
   const mayChange = mayGiveAccess(area.roles)
-  if (!data) return null
-  const entries = entriesOf(data)
-  const onTaken = (name: string): void => {
-    setTaken(name)
+  const entries = data ? entriesOf(data) : []
+  const onTaken = ({ title, id }: Entry): void => {
+    setTaken(title ?? id)
     // its button is not there any more
     heading.current?.focus()
   }
+  const onLost = useLostRemoval<{ id: string; entry: Entry }>(area.id, at, ({ id }) => !data || entries.some((one) => nameOf(one) === id && one.identity !== null), ({ entry }) => onTaken(entry))
+  if (!data) return null
   return (
     <section aria-labelledby="who-answers" className="mb-8 max-w-3xl">
       <h2 ref={heading} tabIndex={-1} id="who-answers" className="mb-2 text-label-lg font-semibold">
@@ -41,7 +44,7 @@ export function WhoAnswers({ area }: { area: AreaOfMe }) {
       ) : (
         <ul className="divide-y divide-subtle rounded-lg border bg-paper">
           {entries.map((entry) => (
-            <OneEntry key={nameOf(entry)} area={area.id} entry={entry} now={now} mayChange={mayChange} isAsked={asked === nameOf(entry)} refresh={refresh} onTaken={onTaken} />
+            <OneEntry key={nameOf(entry)} area={area.id} entry={entry} now={now} mayChange={mayChange} isAsked={asked === nameOf(entry)} me={me} at={at} refresh={refresh} onTaken={onTaken} onLost={() => onLost({ id: nameOf(entry), entry })} />
           ))}
         </ul>
       )}
