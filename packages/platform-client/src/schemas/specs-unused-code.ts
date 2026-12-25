@@ -38,6 +38,8 @@ export const UNUSED_CODE_LIMITS = {
   sheets: 200,
   /** Names that a check shows. */
   sample: 5,
+  /** Services that a list names. */
+  listServices: 3,
   /** Pieces of code of one page. */
   page: 50,
   searchChars: 200,
@@ -151,6 +153,11 @@ export const UsageList = z.strictObject({
    * is of another system, and says nothing about this one.
    */
   matched: count.nullable(),
+  /**
+   * Of addresses, where the repository has routes of more than one service (a folder with a build file of its own): the first of the
+   * services that the list knows (`''`: the root), how many they are, and of how many others it says nothing. Null otherwise.
+   */
+  services: z.strictObject({ known: z.array(z.string().max(1_000)).max(L.listServices), knownTotal: count, others: count }).nullable(),
   importedAt: Timestamp,
   importedBy: Who,
 })

@@ -137,6 +137,13 @@ describe('the lists', () => {
     expect(wordsOf(lists({ lists: [list({ matched: null })] }))).not.toContain('in this repository')
   })
 
+  test('say which services of the repository they are about', () => {
+    const text = (services: { known: string[]; knownTotal: number; others: number }) => wordsOf(lists({ lists: [list({ kind: 'routes', services })] }))
+    expect(text({ known: ['gate/gate-web'], knownTotal: 1, others: 6 })).toContain('They are addresses of gate/gate-web. The list says nothing of the routes of the 6 other services in this repository.')
+    expect(text({ known: ['', 'admin', 'gate'], knownTotal: 5, others: 1 })).toContain('They are addresses of the root folder, admin, gate, and 2 more. The list says nothing of the routes of 1 other service in this repository.')
+    expect(text({ known: [], knownTotal: 0, others: 4 })).toContain('More than one service has them, so nobody can say which one the list is from.')
+  })
+
   test('can be imported and removed only by who may', () => {
     expect(lists()).toContain('aria-label="Remove Scheduler, production"')
     const reader = lists({ mayImport: false })

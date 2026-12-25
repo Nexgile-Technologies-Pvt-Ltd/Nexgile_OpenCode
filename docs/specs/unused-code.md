@@ -88,7 +88,10 @@ in. The file itself is not kept.
 
 **A list that also has the names without a call is best.** It says of each that it was not called. A list of what was called says so of the
 rest too, but only for the same kind of thing, and only when at least one of its names is in this repository: a list of another system
-says nothing about this one. And a list says nothing about what it cannot see: a list of jobs says nothing of the programs that the jobs
+says nothing about this one. **A repository with several services** is no different: addresses speak of the service that has them,
+and say nothing of the routes of another one. A service is a folder with a build file or a Dockerfile of its own. An address
+that several of them have, such as `/health`, counts for the one with the most addresses of the list. The page names beside each list
+the services that it is about; import a list for each of the others. And a list says nothing about what it cannot see: a list of jobs says nothing of the programs that the jobs
 run, and coverage says nothing of files that it does not have. Tell your coverage tool to list files that were never loaded.
 
 A coverage file confirms single functions when it names them (LCOV, JaCoCo). Some tools write none into Cobertura's format, such as

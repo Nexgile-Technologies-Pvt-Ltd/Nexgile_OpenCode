@@ -10,7 +10,7 @@ const thing = { name: 'old', what: 'function', sort: null, file: 'src/a.ts', lin
 const FOUND = {
   found: [{ ...thing, lines: 3, why: 'nothing_uses', by: null, whole: false }], foundTotal: 1,
   named: [{ ...thing, name: 'byName', at: { file: 'jobs.sql', line: 1 } }], namedTotal: 1,
-  startable: [{ ...thing, name: 'GET /orders', what: 'route', sort: 'route', used: false, runs: { name: 'orders', file: 'src/a.ts', line: 9 } }], startableTotal: 1, files: 2, cut: false,
+  startable: [{ ...thing, name: 'GET /orders', what: 'route', sort: 'route', used: false, runs: { name: 'orders', file: 'src/a.ts', line: 9 }, service: '' }], startableTotal: 1, files: 2, cut: false,
 } satisfies UnusedCode
 
 it('asks with the hidden files left out, and answers the code with the graph it comes from', async () => {

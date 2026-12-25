@@ -277,9 +277,10 @@ export interface UnusedCode {
   namedTotal: number
   /**
    * Routes, jobs, programs and routines that are not claimed, which a list of calls can name; at most 3,000. `used`: something in the
-   * code uses it, or its name stands somewhere; `runs`: the handler of a route.
+   * code uses it, or its name stands somewhere; `runs`: the handler of a route; `service`: the folder of the service that a route is
+   * of, the nearest above it with a build file (`''`: the root), null where there is none.
    */
-  startable: Array<UnusedThing & { used: boolean; runs: { name: string; file: string; line: number } | null }>
+  startable: Array<UnusedThing & { used: boolean; runs: { name: string; file: string; line: number } | null; service: string | null }>
   startableTotal: number
   files: number
   /** Not everything was looked at, or the lists have more. */

@@ -99,6 +99,12 @@ app.get('/orders/:id', listOrders)
 app.post('/reports/old', oldReport)
 app.listen(3000)
 `,
+  'office/Dockerfile': 'FROM node:22\nCOPY src /app\nCMD ["node", "/app/server.ts"]\n',
+  'office/src/server.ts': `import express from 'express'
+const office = express()
+office.get('/office/keys', (req: any, res: any) => res.json([]))
+office.listen(8081)
+`,
   'api/orders.ts': `export function listOrders(req: any, res: any) { res.json([]) }
 export function oldReport(req: any, res: any) { db.run('BEGIN from_the_web; END;') }
 export function neverWired(req: any, res: any) { res.json([]) }

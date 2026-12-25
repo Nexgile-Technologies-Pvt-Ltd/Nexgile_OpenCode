@@ -8,7 +8,7 @@
  *   routine `YEARLY` of `OLD_API`, and an address with or without what a gateway puts before it is one of the route.
  * - **Not seen** needs more. The list has the name with no call, or it does not have the name although it has others of the same
  *   sort of this repository. A list of jobs says nothing of the programs that they run, and a coverage file nothing of a file that
- *   it does not have.
+ *   it does not have. Addresses are of a service: the log of one says nothing of the routes of another in the same repository.
  */
 import type { UsageListKind } from '@nexgile/platform-client'
 import type { UsageEntry } from './list-file.ts'
@@ -22,6 +22,8 @@ export interface Thing {
   in: string | null
   file: string
   runs: { name: string; file: string } | null
+  /** The folder of the service that a route is of (`''`: the root); null or missing: not known. */
+  service?: string | null
 }
 
 /** The calls of a piece of code; 0: not seen; -1: the list says nothing of it. */
@@ -31,6 +33,8 @@ export interface Said {
   calls: number[]
   /** How many names of the list are in the repository. */
   matched: number
+  /** Of addresses, where the repository has several services: the folders of those that the list knows, and how many it does not. */
+  services?: { known: string[]; others: number }
 }
 
 /** Whether `parts` stand in `all` one after the other; `at` the end of it: only there. */
@@ -120,6 +124,22 @@ function wordsShared(route: readonly string[], call: readonly string[]): number 
 const isBelow = ({ parts: route, open }: Address, call: readonly string[]): boolean =>
   literals(route) > 0 && call.some((_, from) => from + route.length <= call.length && route.every((part, i) => part === VALUE || part === call[from + i] || (open && i === route.length - 1 && call[from + i]!.startsWith(part))))
 
+/**
+ * The services that a list of addresses is about, by the names of it that are in each. A common address (`/health`, `/credentials`)
+ * is in many of them: it counts for the one that has the most names of the list, so that the log of one service, or of the gateway in
+ * front, does not seem to be about every other that has such an address as well.
+ */
+function servicesOf(names: readonly ReadonlySet<string>[]): Set<string> {
+  const count = new Map<string, number>()
+  for (const services of names) for (const service of services) count.set(service, (count.get(service) ?? 0) + 1)
+  const known = new Set<string>()
+  for (const services of names) {
+    const [most, next] = [...services].sort((a, b) => count.get(b)! - count.get(a)!)
+    if (most !== undefined && (next === undefined || count.get(most)! > count.get(next)!)) known.add(most)
+  }
+  return known
+}
+
 function ofRoutes(things: readonly Thing[], entries: readonly UsageEntry[]): Said {
   const routes = things.map((thing) => (thing.sort === 'route' ? readAddress(thing.name) : null))
   const byLast = new Map<string, number[]>()
@@ -131,6 +151,10 @@ function ofRoutes(things: readonly Thing[], entries: readonly UsageEntry[]): Sai
   const calls = things.map(() => NOTHING_SAID)
   let matched = 0
   let matchedWide = false
+  const serviceAt = (at: number) => things[at]!.service ?? null
+  /** `ANY /shop/**` passes on what is another service's; `GET /files/{path:.+}` is a service's own. */
+  const isGateway = (at: number) => routes[at]!.below && routes[at]!.method === null
+  const servicesOfNames: Array<Set<string>> = []
   for (const entry of entries) {
     const call = readAddress(entry.name)
     const last = call.parts.at(-1) ?? ''
@@ -153,12 +177,22 @@ function ofRoutes(things: readonly Thing[], entries: readonly UsageEntry[]): Sai
       meant.push(at)
       matchedWide = true
     }
+    const services = new Set(meant.filter((at) => !isGateway(at)).map(serviceAt).filter((service) => service !== null))
+    if (services.size > 0) servicesOfNames.push(services)
     for (const at of meant) calls[at] = add(Math.max(calls[at]!, 0), entry.calls)
     if (meant.length > 0) matched++
   }
   // Of a route without a word of its own (`/`, `/:id`), nobody knows where it hangs. And a list that has no call of any `/shop/**`
   // was written behind the gateway, where the `/shop` is gone: it says nothing of the others
-  return { calls: calls.map((said, i) => (said === NOTHING_SAID && matched > 0 && routes[i] && literals(routes[i].parts) > 0 && (!routes[i].below || matchedWide) ? 0 : said)), matched }
+  const known = servicesOf(servicesOfNames)
+  const isKnown = (at: number) => serviceAt(at) === null || isGateway(at) || known.has(serviceAt(at)!)
+  const isMissing = (at: number) => matched > 0 && literals(routes[at]!.parts) > 0 && (matchedWide || !routes[at]!.below)
+  const all = new Set(routes.flatMap((route, at) => (route && !isGateway(at) && serviceAt(at) !== null ? [serviceAt(at)!] : [])))
+  return {
+    calls: calls.map((said, i) => (said > 0 || !routes[i] ? said : isKnown(i) && (said === 0 || isMissing(i)) ? 0 : NOTHING_SAID)),
+    matched,
+    ...(matched > 0 && all.size > 1 && { services: { known: [...known].sort(), others: all.size - known.size } }),
+  }
 }
 
 // ── coverage ─────────────────────────────────────────────────────────────────

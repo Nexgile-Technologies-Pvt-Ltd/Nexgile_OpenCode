@@ -78,6 +78,40 @@ describe('what a list of addresses says', () => {
   test('of a route without a word of its own nothing is said', () => {
     expect(said(things, 'routes', [entry('GET /reports/old', 1)]).calls).toEqual([0, 0, 1, N, N])
   })
+
+  describe('of a repository with several services', () => {
+    const of = (service: string | null, ...names: string[]) => names.map((name) => route(name, { service, file: `${service ?? 'src'}/server.ts` }))
+    const shop = [...of('gate', 'GET /orders/:id', 'GET /orders/late', 'GET /credentials'), ...of('orders', 'GET /credentials', 'GET /stock/late'), ...of('admin', 'POST /cache/clear')]
+
+    test('the log of one of them says nothing of the routes of the others', () => {
+      expect(said(shop, 'routes', [entry('GET /orders/{…}', 1_235), entry('GET /credentials', 9)])).toEqual({ calls: [1_235, 0, 9, 9, N, N], matched: 2, services: { known: ['gate'], others: 2 } })
+      // nor does an address without a call, which another service has as well
+      expect(said(shop, 'routes', [entry('GET /orders/{…}', 1_235), entry('GET /credentials', 0)]).calls).toEqual([1_235, 0, 0, N, N, N])
+    })
+
+    test('it is about each that has an address of its own in the list', () => {
+      expect(said(shop, 'routes', [entry('GET /orders/{…}', 7), entry('GET /credentials', 9), entry('POST /cache/clear', 1)])).toEqual({ calls: [7, 0, 9, 9, N, 1], matched: 3, services: { known: ['admin', 'gate'], others: 1 } })
+    })
+
+    test('an address that several of them have does not say which one is meant', () => {
+      expect(said(shop, 'routes', [entry('GET /credentials', 9)])).toEqual({ calls: [N, N, 9, 9, N, N], matched: 1, services: { known: [], others: 3 } })
+    })
+
+    test('the routes of a gateway in front do not hide the service behind it', () => {
+      const behind = [...of('edge', 'ANY /shop/**', 'ANY /office/**'), ...of('orders', 'GET /orders/list', 'GET /orders/late'), ...of('admin', 'POST /cache/clear')]
+      expect(said(behind, 'routes', [entry('GET /shop/orders/list', 12)])).toEqual({ calls: [12, 0, 12, 0, N], matched: 1, services: { known: ['orders'], others: 1 } })
+    })
+
+    test('a route that takes all that is below it is of its service as well', () => {
+      const files = [...of('gate', 'GET /files/{path:.+}', 'GET /charts/{name:.+}', 'GET /orders/:id'), ...of('store', 'GET /files/{path:.+}', 'GET /blobs/{name:.+}')]
+      expect(said(files, 'routes', [entry('GET /files/2026/logo.png', 2), entry('GET /orders/{…}', 1)])).toEqual({ calls: [2, 0, 1, 2, N], matched: 2, services: { known: ['gate'], others: 1 } })
+    })
+
+    test('where the services are not known, or there is one, all of it is meant as before', () => {
+      expect(said([...of(null, 'GET /orders/:id', 'GET /orders/late'), ...of('gate', 'GET /health')], 'routes', [entry('GET /orders/{…}', 3)]).calls).toEqual([3, 0, N])
+      expect(said(of('', 'GET /orders/:id', 'GET /orders/late'), 'routes', [entry('GET /orders/{…}', 3)])).toEqual({ calls: [3, 0], matched: 1 })
+    })
+  })
 })
 
 describe('what coverage says', () => {

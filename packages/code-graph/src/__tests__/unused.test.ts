@@ -101,9 +101,11 @@ describe.if(hasNode)('code that nothing uses', () => {
     expect(answer.startable.map(one => `${one.what} ${one.name}`)).toEqual(expect.arrayContaining(['route GET /orders/:id', 'route POST /reports/old', 'job PAYJOB', 'program PAYROLL', 'program TAXCALC', 'procedure RUN_JOBS', 'procedure CALLED_BY_NAME']))
     const startable = (name: string) => answer.startable.find(one => one.name === name)
     // nothing here asks for the route, or starts the job
-    expect(startable('POST /reports/old')).toEqual({ name: 'POST /reports/old', what: 'route', sort: 'route', in: null, file: 'api/server.ts', line: 5, used: false, runs: { name: 'oldReport', file: 'api/orders.ts', line: 2 } })
+    expect(startable('POST /reports/old')).toEqual({ name: 'POST /reports/old', what: 'route', sort: 'route', in: null, file: 'api/server.ts', line: 5, used: false, runs: { name: 'oldReport', file: 'api/orders.ts', line: 2 }, service: '' })
     expect(startable('PAYJOB')).toMatchObject({ sort: 'program', used: false, runs: null })
-    expect(startable('PAYROLL')).toMatchObject({ sort: 'program', used: true })
+    expect(startable('PAYROLL')).toMatchObject({ sort: 'program', used: true, service: null })
+    // the office is built by itself, so its routes are of another service
+    expect(startable('GET /office/keys')).toMatchObject({ file: 'office/src/server.ts', service: 'office' })
     expect(startable('ALONE_BY_NAME')).toMatchObject({ sort: 'routine', used: true })
     expect(answer.startable.some(one => ['OLDPROG', 'NEVER_CALLED'].includes(one.name))).toBe(false)
     expect(answer.startableTotal).toBe(answer.startable.length)

@@ -13,7 +13,7 @@ export const item = (over: Partial<UnusedCodeItem> = {}): UnusedCodeItem =>
 
 export const list = (over: Partial<UsageList> = {}): UsageList =>
   UsageList.parse({
-    id: '00000000-0000-4000-8000-00000000d0a1', name: 'Scheduler, production', kind: 'programs', format: 'table', from: '2025-01-01', to: '2026-06-30', short: false, entries: 40, seen: 31, matched: 12,
+    id: '00000000-0000-4000-8000-00000000d0a1', name: 'Scheduler, production', kind: 'programs', format: 'table', from: '2025-01-01', to: '2026-06-30', short: false, entries: 40, seen: 31, matched: 12, services: null,
     importedAt: '2026-07-01T09:00:00.000Z', importedBy: OLIVIA, ...over,
   })
 

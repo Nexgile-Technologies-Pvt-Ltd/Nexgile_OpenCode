@@ -104,6 +104,8 @@ const KOTLIN_OPERATOR = /\boperator\b[^{=(]*\bfun\b/
 const C_HEADER = /\.(?:h|hh|hpp|hxx|ipp|inl)$/
 /** Words after which a name is used, though they look like the type of what is declared. */
 const C_STATEMENT = /^\s*(?:return|else|case|goto|new|delete|throw|co_return|co_await|co_yield)\b/
+/** Files that say how what is in their folder is built, or put into an image: it is a service or a module of its own. */
+const BUILT_BY = /^(?:pom\.xml|.+\.gradle(?:\.kts)?|build\.(?:sbt|mill|xml)|package\.json|deno\.jsonc?|go\.mod|Cargo\.toml|pyproject\.toml|setup\.(?:py|cfg)|requirements\.txt|Pipfile|composer\.json|Gemfile|mix\.exs|rebar\.config|Package\.swift|Dockerfile|.+\.(?:cs|fs|vb)proj)$/i
 /** Words that start what comes after them. */
 const RUNS = /\b(?:call|exec|execute|begin|perform|run|submit|start)\s+(?:["\w$#]+\.)*"?$/i
 
@@ -502,8 +504,28 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   const inOrder = (a, b) => compare(folder(a.file), folder(b.file)) || compare(a.file, b.file) || a.line - b.line || compare(a.name, b.name)
   const rows = found.sort(inOrder).map(({ nodes: _, ...one }, index) => ({ ...one, whole: isWhole(found[index]) }))
 
+  const isBuilt = new Map()
+  /**
+   * The folder of the service that a file is of: the nearest one above it that is built by itself. A list of the calls of one
+   * service says nothing of the routes of another in the same repository. Null: not known.
+   */
+  const serviceOf = file => {
+    if (root === null) return null
+    const parts = file.split('/')
+    for (let length = parts.length - 1; length >= 0; length--) {
+      const at = parts.slice(0, length).join('/')
+      if (!isBuilt.has(at)) {
+        let names = []
+        try { names = fs.readdirSync(path.join(root, at)) } catch { /* a folder that nobody can read is no service */ }
+        isBuilt.set(at, names.some(name => BUILT_BY.test(name)))
+      }
+      if (isBuilt.get(at)) return at
+    }
+    return null
+  }
+
   const startable = []
-  for (const thing of all) if (!unused.has(thing) && !thing.test && thing.kind !== 'view') startable.push(row(thing.first, { in: thing.in, used: thing.kind !== 'job' && thing.users.length > 0, runs: null }))
+  for (const thing of all) if (!unused.has(thing) && !thing.test && thing.kind !== 'view') startable.push(row(thing.first, { in: thing.in, used: thing.kind !== 'job' && thing.users.length > 0, runs: null, service: null }))
   const links = routes.size === 0 ? [] : graph.getOutgoingEdgesFrom([...routes.keys()]).filter(link => !NO_USE.has(link.kind))
   const handlers = graph.getNodesByIds(links.map(link => link.target))
   const addresses = [...routes.values()].map(node => node.name.replace(/^[A-Z]+\s+/, ''))
@@ -512,7 +534,7 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   for (const node of routes.values()) {
     if (!seen(node) || isTest(node.filePath) || isMount(node)) continue
     const handler = links.filter(link => link.source === node.id).map(link => handlers.get(link.target)).find(one => seen(one) && ['function', 'method', 'class'].includes(one.kind))
-    startable.push(row(node, { used: asked.has(node.id), runs: handler ? { name: short(handler.name), file: handler.filePath, line: handler.startLine } : null }))
+    startable.push(row(node, { used: asked.has(node.id), runs: handler ? { name: short(handler.name), file: handler.filePath, line: handler.startLine } : null, service: serviceOf(node.filePath) }))
   }
   startable.sort(inOrder)
 

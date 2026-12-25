@@ -21,7 +21,7 @@ export type LookDeps = Pick<AppDeps, 'db' | 'flags' | 'logger'> & Parameters<typ
 const REASONS = UNUSED_CODE_REASONS.filter((why): why is Exclude<UnusedCodeReason, 'started_outside'> => why !== 'started_outside')
 const own = { name: name.refine((s) => s.trim() !== ''), what: textOfAnswer(40), sort: z.enum(['route', 'program', 'routine']).nullable().catch(null), in: name.nullable(), file, line: count }
 const Found = z.object({ ...own, lines: count, why: z.enum(REASONS as [(typeof REASONS)[number], ...typeof REASONS]), by: name.nullable(), whole: z.boolean() })
-const Startable = z.object({ ...own, used: z.boolean(), runs: z.object({ name, file, line: count }).nullable().catch(null) })
+const Startable = z.object({ ...own, used: z.boolean(), runs: z.object({ name, file, line: count }).nullable().catch(null), service: z.string().max(1_000).nullable().optional().catch(null) })
 /** `at.name`: the name that stands at the place, when it is not the thing's own (#1293). A runner of before has none. */
 const Named = z.object({ name: own.name, what: own.what, in: own.in, file, line: count, at: z.object({ file: file.nullable(), line: count.nullable(), name: own.name.optional().catch(undefined) }) })
 

@@ -1,7 +1,7 @@
 /** What production called, as lists that a person imported (DBR-8): each with its period, and how many of its names are in the repository that is shown. */
 import { useTranslation } from 'react-i18next'
 import { UNUSED_CODE_LIMITS, type UsageList } from '@nexgile/platform-client'
-import { formatDateTime, formatNumber } from '../../format'
+import { formatDateTime, formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { dayWords } from '../config-tables/model'
@@ -23,6 +23,15 @@ export interface UsageListsProps {
 function matchedWords(t: ReturnType<typeof useTranslation>['t'], kind: UsageList['kind'], matched: number): string {
   if (kind === 'coverage') return matched === 0 ? t('specs.unusedCode.lists.noUnused') : t('specs.unusedCode.lists.unused', { count: matched, names: formatNumber(matched) })
   return matched === 0 ? t('specs.unusedCode.lists.noMatch') : t('specs.unusedCode.lists.matched', { count: matched, names: formatNumber(matched) })
+}
+
+/** Which services of the repository a list is about, and that it says nothing of the others. */
+function serviceWords(t: ReturnType<typeof useTranslation>['t'], { known, knownTotal, others }: NonNullable<UsageList['services']>): string {
+  if (knownTotal === 0) return t('specs.unusedCode.lists.servicesUnclear')
+  const names = known.map((folder) => folder || t('specs.unusedCode.lists.rootService'))
+  const more = knownTotal - known.length
+  if (more > 0) names.push(t('specs.unusedCode.lists.moreServices', { count: more, more: formatNumber(more) }))
+  return t('specs.unusedCode.lists.services', { count: others, others: formatNumber(others), names: formatList(names) })
 }
 
 export function UsageLists({ lists, mayImport, said, onImport, onRemove }: UsageListsProps) {
@@ -53,6 +62,7 @@ export function UsageLists({ lists, mayImport, said, onImport, onRemove }: Usage
                   {t('specs.unusedCode.lists.names', { count: list.entries, names: formatNumber(list.entries), called: formatNumber(list.seen) })}
                   {list.matched !== null && <span data-usage-matched={list.matched}> {matchedWords(t, list.kind, list.matched)}</span>}
                 </p>
+                {list.services && <p className="wrap-anywhere" data-usage-services={list.services.knownTotal}>{serviceWords(t, list.services)}</p>}
                 <p className="text-foreground/70">{list.importedBy?.name ? t('specs.unusedCode.lists.importedBy', { when: formatDateTime(list.importedAt), name: list.importedBy.name }) : t('specs.unusedCode.lists.importedAt', { when: formatDateTime(list.importedAt) })}</p>
               </div>
               {mayImport && <SecondaryButton className="shrink-0 self-start" onClick={() => onRemove(list)} aria-label={t('specs.unusedCode.lists.removeOf', { list: list.name })} data-usage-remove={list.name}>{t('specs.unusedCode.lists.remove')}</SecondaryButton>}

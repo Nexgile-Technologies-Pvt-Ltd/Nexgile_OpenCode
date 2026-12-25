@@ -10,7 +10,7 @@ import { UNUSED_CODE_LIMITS, type UsageList, type UsageListFormat, type UsageLis
 import type { LookAnswer, LookFound, LookNamed, LookStartable } from './ask.ts'
 import { isShort, type FoundThing } from './classify.ts'
 import type { UsageEntry } from './list-file.ts'
-import { saidOf } from './said.ts'
+import { saidOf, type Said } from './said.ts'
 
 /** One writer of lists and looks at a time in a project. */
 export async function lockProject(tx: OrgTx, projectId: string): Promise<void> {
@@ -42,7 +42,8 @@ export function listsOf(tx: OrgTx, projectId: string): Promise<ListRow[]> {
     from usage_lists l left join users u on u.id = l.imported_by where l.org_id = ${tx.orgId} and l.project_id = ${projectId} order by l.imported_at desc, l.id limit ${UNUSED_CODE_LIMITS.lists}`
 }
 
-export const listJson = (l: ListRow, matched: number | null): UsageList => ({
+/** `said`: of the repository that is shown; null without a look at one. */
+export const listJson = (l: ListRow, said: Pick<SaidOfList, 'matched' | 'services'> | null): UsageList => ({
   id: l.id,
   name: l.name,
   kind: l.kind,
@@ -52,7 +53,8 @@ export const listJson = (l: ListRow, matched: number | null): UsageList => ({
   short: isShort(l),
   entries: l.entries,
   seen: l.seen,
-  matched,
+  matched: said?.matched ?? null,
+  services: said?.services && said.services.others > 0 ? { known: said.services.known.slice(0, UNUSED_CODE_LIMITS.listServices), knownTotal: said.services.known.length, others: said.services.others } : null,
   importedAt: l.importedAt.toISOString(),
   importedBy: personOf(l.importedBy, l.importedByName),
 })
@@ -81,11 +83,8 @@ export async function deleteList(tx: OrgTx, projectId: string, id: string): Prom
 
 // ── looks ────────────────────────────────────────────────────────────────────
 
-export interface SaidOfList {
-  matched: number
-  /** By the position of a piece of code: what was found, then what can be started. */
-  calls: number[]
-}
+/** `calls`: by the position of a piece of code: what was found, then what can be started. */
+export type SaidOfList = Said
 export interface LookRow {
   connectionId: string
   commit: string | null
