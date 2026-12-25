@@ -183,6 +183,17 @@ test('what cannot be suggested is said; Enter in a paragraph is a suggested line
   await editor.keyboard.press('ControlOrMeta+KeyB')
   await expect(editor.locator('[data-paste-refused]')).toHaveText(en('specs.suggestions.refused.formatting'))
   await expect(editorContent(editor).locator('strong')).toHaveCount(1)
+  // further down in the text the review bar holds the top of the page: the words must not end up behind it
+  await editor.setViewportSize({ width: 1280, height: 420 })
+  await caretAtEndOf(editor, 'without a password.')
+  await editorContent(editor).evaluate(text => text.scrollIntoView({ block: 'end' }))
+  await selectText(editor, 'password')
+  await editor.keyboard.press('ControlOrMeta+KeyB')
+  await expect.poll(() => editor.locator('[data-paste-refused]').evaluate((notice) => {
+    const box = notice.getBoundingClientRect()
+    return notice.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+  })).toBe(true)
+  await editor.setViewportSize({ width: 1280, height: 800 })
 
   await caretAtEndOf(editor, 'without a password.')
   await editor.keyboard.press('Enter')

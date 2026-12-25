@@ -377,12 +377,6 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
           <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} onAnnounce={announce} />
         )}
         {unsent !== null && <UnsentChangesBanner text={unsent} reason={denied ? 'noAccess' : 'changed'} onDismiss={() => setUnsentDismissed(unsent)} />}
-        {/* at the caret's height nobody sees the top of a long document: the notice stays in sight */}
-        {refusal && (
-          <div className="sticky top-2 z-20 rounded-md bg-background" data-paste-refused="" data-edit-refused={refusal.key}>
-            <Notice>{refusal.words}</Notice>
-          </div>
-        )}
         {above && <div className={view.kind === 'live' ? 'contents' : 'hidden'}>{above(parts)}</div>}
         {other}
         {canShowVariant && <VariantReading client={platform} editor={checkedEditor === editor ? editor : null} orgId={orgId} projectId={projectId} documentId={documentInfo.id} kind={documentInfo.kind} title={documentInfo.title} variants={variants} shown={shownVariant} />}
@@ -430,6 +424,13 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} part={part} />}
         {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} feature={documentInfo.kind === 'feature'} />}
         </div>
+        {/* at the caret's height nobody sees the ends of a long document: the notice stays in sight, at the bottom because
+            the review bar holds the top (it would cover the notice there) */}
+        {refusal && (
+          <div className="sticky bottom-4 z-20 rounded-md bg-background" data-paste-refused="" data-edit-refused={refusal.key}>
+            <Notice>{refusal.words}</Notice>
+          </div>
+        )}
       </section>
       {/* it stays beside a long text and scrolls on its own: the end of a long panel is reached from anywhere in the text */}
       <div
