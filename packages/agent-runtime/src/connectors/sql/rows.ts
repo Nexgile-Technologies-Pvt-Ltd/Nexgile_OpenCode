@@ -1,6 +1,6 @@
 /** From the rows of a database to the output of a read, as its schema names it. */
-import { DataSchemaSchema, fitData, pathText, type DataSchema } from '@nexgile/agent-spec/schema'
-import type { Json, JsonObject } from '../../contracts/index.ts'
+import { fitData, pathText, type DataSchema } from '@nexgile/agent-spec/schema'
+import type { Json } from '../../contracts/index.ts'
 import type { RawAnswer } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { toJson, type ColumnKind, type Lost } from './values.ts'
@@ -18,14 +18,6 @@ const LOST: Record<Lost, (column: string, rows: string) => string> = {
 }
 
 const MIDNIGHT = /^\d{4}-\d\d-\d\d[ T]00:00:00(\.0+)?$/
-
-/** The schema of an output as the package writes it. A schema that is none is a mistake of our code. */
-export function outputSchemaOf(schema: JsonObject | null): DataSchema | null {
-  if (schema === null) return null
-  const result = DataSchemaSchema.safeParse(schema)
-  if (!result.success) throw new TypeError(`This is no output schema of a read: ${result.error.issues[0]!.message}`)
-  return result.data
-}
 
 export function shapeRows({ columns, rows }: RawAnswer, schema: DataSchema | null, zone: { name: string; isGiven: boolean }): Shaped {
   const names = columns.map(({ name }) => name)

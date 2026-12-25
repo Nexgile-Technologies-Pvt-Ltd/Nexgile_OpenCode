@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import type { Json, JsonObject } from '../../../contracts/index.ts'
 import type { RawAnswer } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
-import { outputSchemaOf, shapeRows } from '../rows.ts'
+import { shapeRows } from '../rows.ts'
+import { outputSchemaOf } from '../../output.ts'
 import { exactJson, numberText, timeForColumn, toJson, type ColumnKind } from '../values.ts'
 
 const UTC = { name: 'UTC' }

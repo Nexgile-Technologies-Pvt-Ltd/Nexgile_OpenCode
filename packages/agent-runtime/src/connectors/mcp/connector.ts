@@ -1,0 +1,211 @@
+/**
+ * The connector for tools of MCP servers (GTW-6), over Streamable HTTP and in both versions of the protocol.
+ *
+ * A package names one tool and the digest of what was approved: its name, its description and both schemas. Before a call the server's list
+ * is looked at, and a tool that is not the approved one any more is refused. (docs/agents/mcp.md)
+ */
+import { createHash } from 'node:crypto'
+import { z } from 'zod'
+import type { ReadTool } from '@nexgile/agent-spec/mcp'
+import { KeySentAsSchema, ToolCallSchema } from '@nexgile/agent-spec/schema'
+import type { Json, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import type { Fetch } from '../../http/index.ts'
+import { withoutSecrets } from '../../models/secrets.ts'
+import { Deadline } from '../deadline.ts'
+import { CallFailure, outcomeOf } from '../failure.ts'
+import { fitted, outputSchemaOf } from '../output.ts'
+import { McpClient } from './client.ts'
+import { valueOf } from './result.ts'
+import { mcpSettingsProblem, McpSettingsSchema } from './settings.ts'
+
+export interface McpConnection {
+  /** `McpSettingsSchema`. */
+  settings: JsonObject
+  /** What the server signs in with; null when it needs nothing. */
+  secret: string | null
+}
+
+export interface McpConnectorOptions {
+  /**
+   * The settings and the secret of a connection of an area, or null when there is none. With a person, the secret is this person's own. It is
+   * asked at each call, so a changed secret or address works at once.
+   */
+  connectionOf(areaId: string, connection: string, forPerson: string | null): Promise<McpConnection | null>
+  /** `Network.fetch` of the program: with its proxy and the company's certificates. */
+  fetch?: Fetch
+  now?: () => Date
+}
+
+export type McpLook = { ok: true; at: string; tools: ReadTool[] } | { ok: false; kind: 'refused' | 'not_sent' | 'not_known'; code: string; message: string }
+
+export interface McpConnector extends ToolConnector {
+  /** All tools of a server as they are now, for the page of a person who chooses or confirms one. */
+  look(areaId: string, connection: string, signal?: AbortSignal): Promise<McpLook>
+  /** Ends the sessions with the servers. */
+  close(): Promise<void>
+}
+
+/** The first try and two more. */
+const TRIES = 3
+const WAIT_MS = 150
+/** Longer than this nobody waits for a server that asks to come back later. */
+const MOST_WAIT_MS = 5_000
+/** Before a read, a look at the tools is good for this long. Before a write there is always a new one. */
+const LOOK_HOLDS_MS = 60_000
+const LOOK_WITHIN_MS = 60_000
+/** A server that nobody has called for this long is forgotten, and its session ended. */
+const IDLE_MS = 10 * 60_000
+
+/** An action also says where the server gets the key. */
+const OperationSchema = z.strictObject({ ...ToolCallSchema.shape, key_sent_as: KeySentAsSchema.optional() })
+type Operation = z.infer<typeof OperationSchema>
+
+function operationOf(operation: JsonObject): Operation {
+  const result = OperationSchema.safeParse(operation)
+  if (!result.success) throw new TypeError(`The operation is no call of a tool: ${result.error.issues[0]!.path.join('.')} ${result.error.issues[0]!.message}`)
+  return result.data
+}
+
+interface Server {
+  client: McpClient
+  secret: string | null
+  system: string
+  usedAt: number
+  /** The approved tools that the last looks have found, and when. */
+  seen: Map<string, { tool: ReadTool; at: number }>
+}
+
+export function createMcpConnector({ connectionOf, fetch = globalThis.fetch, now = () => new Date() }: McpConnectorOptions): McpConnector {
+  const servers = new Map<string, Server>()
+
+  async function serverOf(areaId: string, name: string, forPerson: string | null): Promise<Server> {
+    const connection = await connectionOf(areaId, name, forPerson)
+    if (!connection) throw new CallFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
+    const problem = mcpSettingsProblem(connection.settings)
+    if (problem !== null) throw new CallFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
+    const settings = McpSettingsSchema.parse(connection.settings)
+    const at = performance.now()
+    forgetIdle(at)
+    // Two persons never share a session. With another secret or address it is another server, and the one before ends when it is idle: a
+    // call that is on its way there must not lose its session.
+    const key = createHash('sha256').update(JSON.stringify([areaId, name, forPerson, settings, connection.secret])).digest('hex')
+    const known = servers.get(key)
+    if (known) {
+      known.usedAt = at
+      return known
+    }
+    const system = `the server "${name}"`
+    const server: Server = { client: new McpClient({ fetch, settings, secret: connection.secret, system }), secret: connection.secret, system, usedAt: at, seen: new Map() }
+    servers.set(key, server)
+    return server
+  }
+
+  function forgetIdle(at: number): void {
+    for (const [key, server] of servers) {
+      if (at - server.usedAt < IDLE_MS) continue
+      servers.delete(key)
+      void server.client.end()
+    }
+  }
+
+  /** The tool as it was approved, or a refusal. */
+  async function approved({ client, seen, system }: Server, { tool: name, digest }: Operation, signal: AbortSignal, { isNew }: { isNew: boolean }): Promise<ReadTool> {
+    const last = seen.get(name)
+    if (!isNew && last && last.tool.digest === digest && performance.now() - last.at < LOOK_HOLDS_MS) return last.tool
+    seen.delete(name)
+    const at = performance.now()
+    const found = (await client.list(signal, { until: name })).filter(({ definition }) => definition.name === name)
+    const [tool] = found
+    if (!tool) throw new CallFailure('refused', 'no_tool', `The server does not offer the tool "${name}" any more.`)
+    if (found.some((other) => other.digest !== tool.digest)) throw new CallFailure('refused', 'tool_twice', `The server offers two different tools with the name "${name}", so it is not clear which one would be called.`)
+    if (tool.digest !== digest) throw new CallFailure('refused', 'tool_changed', `The tool "${name}" is not the one that was approved: ${system} has changed its description or what it takes and gives. Its owner has to confirm the new one.`)
+    if (tool.problem !== null) throw new CallFailure('refused', 'tool_unusable', `The tool "${name}" cannot be used. ${tool.problem}`)
+    seen.set(name, { tool, at })
+    return tool
+  }
+
+  async function run(way: 'read' | 'write', call: ToolCall, outer?: AbortSignal): Promise<ToolOutcome> {
+    const operation = operationOf(call.operation)
+    const schema = outputSchemaOf(call.outputSchema)
+    const deadline = new Deadline(call.timeoutMs, outer)
+    const { signal } = deadline
+    let server: Server | null = null
+    /** Whether a call of the tool has left. A look at the list of tools is none. */
+    let hasLeft = false
+    const system = `The server "${call.connection}"`
+    const clean = (outcome: ToolOutcome): ToolOutcome => (server?.secret ? cleaned(outcome, server.secret) : outcome)
+    try {
+      signal.throwIfAborted()
+      server = await deadline.within(serverOf(call.areaId, call.connection, call.forPerson))
+      const { input, headers } = sentWith(operation, call)
+      for (let attempt = 1; ; attempt++) {
+        const at = now()
+        try {
+          const tool = await approved(server, operation, signal, { isNew: way === 'write' || attempt > 1 })
+          const result = await server.client.call(tool, input, { signal, extra: headers, hasLeft: () => { hasLeft = true } })
+          if (result.isError === true) throw new CallFailure('unusable', 'tool_error', `The tool "${operation.tool}" answered that it could not do this.`)
+          const { value, notes } = valueOf(result)
+          return clean({ kind: 'done', output: fitted(schema, value, server.system), at: at.toISOString(), version: null, more: false, notes })
+        } catch (error) {
+          // what goes wrong before the tool is called says only that it was not called
+          const failure = error instanceof CallFailure && !hasLeft && error.kind !== 'refused' ? new CallFailure('not_sent', error.code, error.message, error.mayPass, error.waitMs) : error
+          const mayTryAgain = failure instanceof CallFailure && failure.mayPass && attempt < TRIES && (way === 'read' || !hasLeft)
+          if (!mayTryAgain) throw failure
+          const wait = Math.max(WAIT_MS * attempt ** 2, failure.waitMs ?? 0)
+          if (wait > MOST_WAIT_MS) throw failure
+          await deadline.pause(wait)
+        }
+      }
+    } catch (error) {
+      if (error instanceof CallFailure) return clean(outcomeOf(error, way))
+      const over = deadline.outcomeOf(error, system, { hasLeft, call: way })
+      if (over) return over
+      throw error
+    } finally {
+      deadline.done()
+    }
+  }
+
+  return {
+    kind: 'mcp',
+    read: (call, signal) => run('read', call, signal),
+    write: (call, signal) => run('write', call, signal),
+    async look(areaId, connection, outer) {
+      const deadline = new Deadline(LOOK_WITHIN_MS, outer)
+      let secret: string | null = null
+      try {
+        const server = await deadline.within(serverOf(areaId, connection, null))
+        ;({ secret } = server)
+        const at = now()
+        return { ok: true, at: at.toISOString(), tools: await server.client.list(deadline.signal) }
+      } catch (error) {
+        const outcome = error instanceof CallFailure ? outcomeOf(error, 'read') : deadline.outcomeOf(error, `The server "${connection}"`, { hasLeft: true, call: 'read' })
+        if (!outcome || outcome.kind === 'done') throw error
+        return { ok: false, ...outcome, message: withoutSecrets(outcome.message, secret === null ? [] : [secret]) }
+      } finally {
+        deadline.done()
+      }
+    },
+    async close() {
+      const open = [...servers.values()]
+      servers.clear()
+      await Promise.all(open.map(({ client }) => client.end()))
+    },
+  }
+}
+
+/** The input with the key at the place that the package names. */
+function sentWith({ key_sent_as: place }: Operation, { input, key }: Pick<ToolCall, 'input' | 'key'>): { input: JsonObject; headers: Record<string, string> } {
+  if (key === null || place === undefined || place === 'none') return { input, headers: {} }
+  return 'header' in place ? { input, headers: { [place.header.toLowerCase()]: key } } : { input: { ...input, [place.field]: key }, headers: {} }
+}
+
+/** A server that repeats the secret in its answer gives it to nobody. */
+function cleaned(outcome: ToolOutcome, secret: string): ToolOutcome {
+  const clean = (value: Json): Json => {
+    if (typeof value === 'string') return withoutSecrets(value, [secret])
+    if (typeof value !== 'object' || value === null) return value
+    return Array.isArray(value) ? value.map(clean) : Object.fromEntries(Object.entries(value).map(([name, item]) => [name, clean(item)]))
+  }
+  return outcome.kind === 'done' ? { ...outcome, output: clean(outcome.output) } : { ...outcome, message: withoutSecrets(outcome.message, [secret]) }
+}
