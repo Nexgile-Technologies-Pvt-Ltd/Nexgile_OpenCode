@@ -77,6 +77,14 @@ describe('a try with what it took over', () => {
     }
   })
 
+  test('a helper with the name of a later step takes nothing over for it', async () => {
+    const helped = [step({ key: 'items', kind: 'agent' }), step({ key: 'items/book/1', id: 'book', kind: 'agent' }), booked('book')]
+    const again = { ...second, steps: [taken('items'), { ...taken('items/book/1'), id: 'book' }, booked('book')] }
+    const { seen: whole } = await wholeTry(again, model, reads({ ...first, steps: helped }).by)
+    expect(keysOf(whole)).toEqual(['items', 'items/book/1', 'book'])
+    expect(whole.steps.at(-1)).toBe(again.steps.at(-1)!)
+  })
+
   test('its test has each answer once and in its place, and all that was done', async () => {
     const { seen: whole } = await wholeTry(third, model, reads(first, second).by)
     const made = testOf({ model, files: REFUND.package.files }, whole, INPUT, 'Whole')

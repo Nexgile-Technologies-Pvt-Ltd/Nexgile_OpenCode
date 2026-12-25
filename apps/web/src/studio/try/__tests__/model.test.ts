@@ -234,6 +234,15 @@ describe('a test case of a try', () => {
     expect(inner.hasInnerAnswers).toBe(true)
     expect(testIn(inner).package.model.tests['lamp-arrived-broken']!.expect).toEqual({ state: 'done' })
   })
+  test('an answer for a helper names the step of the agent that asked it, also inside of another workflow', () => {
+    // the entry of a helper has the id of its agent, and a test knows only steps
+    const helped = (key: string) => made({ steps: [step({ key: key.split('/')[0]!, kind: 'agent' }), step({ key, id: 'refund-clerk', kind: 'agent', asks: [approval({}, { state: 'given' })] })] })
+    for (const [key, name, isInner] of [['read-letter/refund-clerk/2', 'read-letter', false], ['pay>read-letter/refund-clerk/1', 'read-letter', true], ['pay/2>read-letter/3/refund-clerk/1/back-1', 'read-letter', true]] as const) {
+      const one = helped(key)
+      expect(testIn(one).package.model.tests['lamp-arrived-broken']!.answers).toEqual([{ step: name, by: 'role:finance-lead', answer: 'yes' }])
+      expect(one.hasInnerAnswers).toBe(isInner)
+    }
+  })
   test('gets a name that is free and that a file can have', () => {
     const taken = new Set(['small-refund', 'small-refund-2'])
     const id = (title: string) => idFrom(title, (one) => taken.has(one))

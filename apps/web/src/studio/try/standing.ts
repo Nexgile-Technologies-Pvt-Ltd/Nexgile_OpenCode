@@ -29,6 +29,9 @@ const AGAIN = /(?<=.)\/back-(\d+)$/
 const NUMBER = /^\d+$/
 const firstTime = (key: string): string => key.replace(AGAIN, '')
 
+/** The id of the step in its own workflow, for a helper that of its agent: it is what a test calls it. `one-letter/2>assess/clerk/1` is `assess`. */
+export const stepIdOf = (key: string): string => key.split(INSIDE).at(-1)!.split('/')[0]!
+
 type Known = Pick<Standing, 'around'> & { step: Step }
 
 /** All steps of a workflow with the steps around them. */

@@ -6,6 +6,7 @@ import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-
 import { byPlace, filePath, walkSteps, type PackageTest } from '@nexgile/agent-spec/schema'
 import type { TryStep } from '@nexgile/agent-spec/studio-link'
 import type { StudioTry } from '@nexgile/platform-client'
+import { stepIdOf } from './standing'
 import type { SeenTry } from './try-store'
 
 export interface MadeTest {
@@ -41,11 +42,11 @@ function answersOf(steps: readonly TryStep[], { said }: Pick<SeenTry, 'said'>, c
     if (!step || !ask) continue
     if (step.key.includes(INSIDE)) isInner = true
     const by = `role:${ask.role.replace(/^role:/, '')}`
-    given.push({ step, answer: what.do === 'decide' ? { step: step.id, by, answer: what.answer, ...(what.reason && { reason: what.reason }) } : { step: step.id, by, value: what.answer as Record<string, never> } })
+    given.push({ step, answer: what.do === 'decide' ? { step: stepIdOf(step.key), by, answer: what.answer, ...(what.reason && { reason: what.reason }) } : { step: stepIdOf(step.key), by, value: what.answer as Record<string, never> } })
   }
   // only the answers for one step change places among themselves
-  const inOrder = new Map([...Map.groupBy(given, ({ step }) => step.id)].map(([id, ofStep]) => [id, asTestGives(ofStep, compare).values()]))
-  return { answers: given.map(({ step }) => inOrder.get(step.id)!.next().value!.answer), isInner }
+  const inOrder = new Map([...Map.groupBy(given, ({ answer }) => answer.step)].map(([id, ofStep]) => [id, asTestGives(ofStep, compare).values()]))
+  return { answers: given.map(({ answer }) => inOrder.get(answer.step)!.next().value!.answer), isInner }
 }
 
 /** A person answers items that wait side by side in any order. A test answers all that wait at one time, in the order of their list. */
