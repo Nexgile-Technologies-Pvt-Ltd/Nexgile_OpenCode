@@ -17,7 +17,7 @@ export const MAP_FIELDS = {
   row: ['id', 'when', 'then', 'note'],
   range: ['more', 'atLeast', 'less', 'atMost'],
   action: ['object', 'connection', 'call', 'input', 'output', 'effect', 'undo', 'key', 'keySentAs', 'check', 'limit', 'approval', 'dependsOn', ...ENTRY_FIELDS],
-  check: ['read', 'with', 'expect', 'late'],
+  check: ['read', 'with', 'expect', 'times', 'late'],
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
@@ -451,6 +451,8 @@ interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO exte
     with?: { readonly [Name in keyof RI]?: ValueFor<RI[Name]> } | ((values: { input: ObjectExpr<I> }) => { readonly [Name in keyof RI]?: ValueFor<RI[Name]> })
     /** What is true when the action has happened. "output" is what the read gave. */
     expect: string | ((values: { input: ObjectExpr<I>; output: ExprOf<RO> }) => Condition)
+    /** How often the read shows it: `({ output }) => output.items.length()`. Above 1 the operators get a loud entry. Without it nobody sees a second time. */
+    times?: string | ((values: { input: ObjectExpr<I>; output: ExprOf<RO> }) => IntegerExpr | UnknownExpr)
     /** How long the system may need until the read shows the change. 5 minutes when nothing is written. */
     late?: Duration
   }
@@ -508,9 +510,9 @@ export function action<const I extends Shape, const O extends Shape = {}, const 
     const checker = compiler.use(spec.check.read as Ref<ReadEntry>, 'check.read', 'reads')
     const given = spec.check.with
     const checkWith = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: input() }), (value) => passedOn(value, 'check.with')) : given
-    const expect = typeof spec.check.expect === 'function'
-      ? conditionText(describing(() => (spec.check.expect as (values: object) => unknown)({ input: input(), output: root('output', dataOf(checker.output), `the output of the read "${checker.id}"`) }), (value) => conditionText(value, 'check.expect')), 'check.expect')
-      : spec.check.expect
+    const seen = () => ({ input: input(), output: root('output', dataOf(checker.output), `the output of the read "${checker.id}"`) })
+    const { expect, times } = spec.check as { expect: unknown; times?: unknown }
+    const written = (value: unknown, where: string, text: typeof expressionText) => (typeof value === 'function' ? text(describing(() => (value as (values: object) => unknown)(seen()), (given) => text(given, where)), where) : value)
 
     const limit = Array.isArray(spec.limit) ? (spec.limit as unknown[]).map((one, index) => limitOf(one, `limit[${index}]`, spec.input, known)) : limitOf(spec.limit, 'limit', spec.input, known)
     const { effect, undo: back } = spec as { effect: string; undo?: unknown }
@@ -529,7 +531,7 @@ export function action<const I extends Shape, const O extends Shape = {}, const 
       undo,
       key: key.map((part, index) => templateText(part, `key[${index}]`)),
       key_sent_as: spec.keySentAs,
-      check: said({ read: checker.id, with: checkWith === undefined ? undefined : passedOn(checkWith, 'check.with'), expect, late: spec.check.late }),
+      check: said({ read: checker.id, with: checkWith === undefined ? undefined : passedOn(checkWith, 'check.with'), expect: written(expect, 'check.expect', conditionText), times: written(times, 'check.times', expressionText), late: spec.check.late }),
       limit,
       approval: approvalOf(spec.approval, known),
       ...said({ depends_on: spec.dependsOn && [...spec.dependsOn] }),

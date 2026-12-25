@@ -248,6 +248,8 @@ const CHECK: Shape = {
     read: value(unclear),
     with: { as: 'values', one: unclear, optional: true },
     expect: { as: 'expression', risk: letsThrough },
+    // without it nobody sees that a system did it twice
+    times: { as: 'expression', risk: (before, after) => (before === undefined ? 'safer' : after === undefined ? 'riskier' : 'unclear'), optional: true },
     late: time(more(duration), absent('5m')),
   },
 }

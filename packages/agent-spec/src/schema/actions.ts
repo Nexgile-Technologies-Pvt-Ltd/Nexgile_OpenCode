@@ -86,6 +86,7 @@ export const CheckSchema = z
       .describe('The input of this read, from the input of the action: { invoiceId: "${input.invoiceId}" }. Without it, fields of the same name are taken. The answer of the action cannot be used, because it may be lost.')
       .optional(),
     expect: ExpressionSchema.describe('What is true when the action has happened: "${output.status} == \'booked\'". "output" is what the read gave.'),
+    times: ExpressionSchema.describe('How often the read shows it: "len(${output.items})". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then "expect" has to be true for more than one, too.').optional(),
     late: DurationSchema.describe('How long the system may need until the read shows the change. 5 minutes when nothing is written.').optional(),
   })
   .meta({ id: 'Check' })

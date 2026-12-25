@@ -442,13 +442,13 @@ describe('an action', () => {
     const typed = action('a', {
       ...base, output: { id: 'text' }, keySentAs: { field: 'correlation_id' }, dependsOn: ['status', 'customer.country'],
       key: ({ run, input }) => [run.caseId, input.invoiceId, input.count, `x-${input.amount}`],
-      check: { read: getInvoice, with: ({ input }) => ({ invoiceId: input.invoiceId }), expect: ({ output, input }) => output.status.is('paid').and(output.id.is(input.invoiceId)), late: '10m' },
+      check: { read: getInvoice, with: ({ input }) => ({ invoiceId: input.invoiceId }), expect: ({ output, input }) => output.status.is('paid').and(output.id.is(input.invoiceId)), times: ({ output }) => output.id.length(), late: '10m' },
     })
     expect(built([typed]).package.actions.a).toMatchObject({
       key: ['${run.caseId}', '${input.invoiceId}', '${input.count}', 'x-${input.amount}'], key_sent_as: { field: 'correlation_id' }, depends_on: ['status', 'customer.country'],
-      check: { read: 'get-invoice', with: { invoiceId: '${input.invoiceId}' }, expect: '${output.status} == "paid" and ${output.id} == ${input.invoiceId}', late: '10m' }, output: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      check: { read: 'get-invoice', with: { invoiceId: '${input.invoiceId}' }, expect: '${output.status} == "paid" and ${output.id} == ${input.invoiceId}', times: 'len(${output.id})', late: '10m' }, output: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
     })
-    expect(actionOf({ check: { read: getInvoice, with: { invoiceId: 'inv-1' }, expect: 'true' } }).check).toEqual({ read: 'get-invoice', with: { invoiceId: 'inv-1' }, expect: 'true' })
+    expect(actionOf({ check: { read: getInvoice, with: { invoiceId: 'inv-1' }, expect: 'true', times: '1' } }).check).toEqual({ read: 'get-invoice', with: { invoiceId: 'inv-1' }, expect: 'true', times: '1' })
     expect(messages([action('a', { ...base, key: 'x' as never })])).toEqual(['The action "a": "key" is a list of what makes this order the same as another one: ({ run, input }) => [run.caseId, input.invoiceId].'])
     expect(messages([action('a', { ...base, key: (() => 'x') as never })])).toEqual(['The action "a": "key" is a list of what makes this order the same as another one: ({ run, input }) => [run.caseId, input.invoiceId].'])
     expect(messages([action('a', { ...base, key: (({ input }: { input: { amount: { times(v: string): unknown } } }) => [input.amount.times('2')]) as never })])[0]).toContain('Nothing is calculated inside a text')

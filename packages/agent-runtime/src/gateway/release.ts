@@ -53,7 +53,7 @@ export interface PreparedAction extends Tool {
   limits: PreparedLimit[]
   /** Null: the package needs none. */
   approval: { asks: NeededApproval; when: CheckedExpression | 'always' } | null
-  check: { read: PreparedRead; with: CheckedValue | null; expect: CheckedExpression; lateMs: number | null }
+  check: { read: PreparedRead; with: CheckedValue | null; expect: CheckedExpression; times: CheckedExpression | null; lateMs: number | null }
 }
 
 export type PreparedTool = PreparedRead | PreparedAction
@@ -211,7 +211,7 @@ export class PreparedRelease {
       key: action.key.map((_, index) => at(`key.${index}`, 'template')),
       limits,
       approval: needsApproval(action.approval) ? { asks: action.approval, when: action.approval.when === 'always' ? 'always' : at('approval.when', 'expression') } : null,
-      check: { read: look, with: action.check.with ? at('check.with', 'value') : null, expect: at('check.expect', 'expression'), lateMs: late },
+      check: { read: look, with: action.check.with ? at('check.with', 'value') : null, expect: at('check.expect', 'expression'), times: action.check.times === undefined ? null : at('check.times', 'expression'), lateMs: late },
     }
   }
 }

@@ -18,7 +18,7 @@ beforeAll(async () => {
 afterAll(() => w.drop())
 beforeEach(async () => {
   Object.assign(w, { stop: () => null, package: refundsPackage() })
-  Object.assign(w.finance, { next: [], readsFail: null, words: {}, version: null, onWrite: () => {} })
+  Object.assign(w.finance, { next: [], readsFail: null, words: {}, version: null, counts: true, onWrite: () => {} })
   w.broken.clear()
   w.people.clock.forward(24 * 3_600_000)
   w.restart()
@@ -199,6 +199,45 @@ describe('a stop', () => {
       expect(w.finance.writes).toHaveLength(calls + 2)
       expect((await w.attempts(scope)).map(({ state }) => state)).toEqual(['done', 'done'])
     })
+  })
+})
+
+describe('a system that books twice for one call', () => {
+  const contradictions = async (): Promise<unknown[]> => ((await w.people.sql`select contradiction::text as said from action_attempts where run_id = ${scope.runId}`) as Array<{ said: string | null }>).map(({ said }) => said && (JSON.parse(said) as unknown))
+  const counted = () => {
+    const changed = refundsPackage()
+    changed.actions['book-refund']!.check.times = '${output.howOften}'
+    w.package = changed
+    w.restart()
+  }
+
+  test('the check counts: it is done, a loud entry says it, and the limit holds both', async () => {
+    counted()
+    w.finance.next = ['twice']
+    expect(await act(book(scope, { amount: '400.00' }))).toMatchObject({ kind: 'done' })
+    expect(await contradictions()).toMatchObject([{ kind: 'more_than_once', times: 2, from: 'check' }])
+    expect(await used()).toBe(800)
+  })
+
+  test('once is no entry', async () => {
+    counted()
+    expect(await act(book(scope, { amount: '400.00' }))).toMatchObject({ kind: 'done' })
+    expect(await contradictions()).toEqual([null])
+    expect(await used()).toBe(400)
+  })
+
+  test('a check that cannot count proves nothing: a person has to look', async () => {
+    counted()
+    w.finance.counts = false
+    const request = book(scope)
+    expect(codeOf(await act(request))).toBe('unknown')
+    expect(await endsOf(request)).toMatchObject([{ type: 'action.unknown', problem: { code: 'check_failed', message: expect.stringContaining('cannot count how often it happened') } }])
+  })
+
+  test('without "times" in the package nobody hears of it', async () => {
+    w.finance.next = ['twice']
+    expect(await act(book(scope, { amount: '400.00' }))).toMatchObject({ kind: 'done' })
+    expect(await contradictions()).toEqual([null])
   })
 })
 

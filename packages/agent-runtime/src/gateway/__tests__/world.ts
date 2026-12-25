@@ -27,11 +27,12 @@ export type Next =
   | 'loses_call' // does nothing, and nobody knows
   | 'says_yes' // does nothing and says that it did
   | 'held' // books, and answers after `release`
+  | 'twice' // books two times
 
 /** Refunds by the number of their invoice, behind the interface of a connector. */
 export class MadeUpFinance implements ToolConnector {
   readonly kind = 'http'
-  readonly refunds = new Map<string, { refundId: string; status: 'booked' | 'canceled' }>()
+  readonly refunds = new Map<string, { refundId: string; status: 'booked' | 'canceled'; howOften?: number }>()
   readonly invoices = new Map<string, JsonObject>()
   readonly writes: ToolCall[] = []
   readonly reads: ToolCall[] = []
@@ -43,6 +44,8 @@ export class MadeUpFinance implements ToolConnector {
   version: string | null = null
   isSameRecord: ToolConnector['isSameRecord'] = undefined
   onWrite: () => void | Promise<void> = () => {}
+  /** Its read of a refund says how often it was booked. */
+  counts = true
   private held = Promise.withResolvers<void>()
 
   release(): void {
@@ -72,7 +75,7 @@ export class MadeUpFinance implements ToolConnector {
     if (next === 'loses_call') return { kind: 'not_known', code: 'timeout', message: 'No answer.' }
     const id = String(call.input.invoiceId ?? call.input.number ?? 'month')
     const isCancel = String(call.operation.path).endsWith('/cancel')
-    const refund = { refundId: `rf-${id}`, status: isCancel ? ('canceled' as const) : ('booked' as const) }
+    const refund = { refundId: `rf-${id}`, status: isCancel ? ('canceled' as const) : ('booked' as const), ...(this.counts && { howOften: next === 'twice' ? 2 : 1 }) }
     if (next !== 'says_yes') this.refunds.set(id, refund)
     if (next === 'held') await this.held.promise
     if (next === 'loses_answer') return { kind: 'not_known', code: 'connection_closed', message: 'The connection was closed.' }

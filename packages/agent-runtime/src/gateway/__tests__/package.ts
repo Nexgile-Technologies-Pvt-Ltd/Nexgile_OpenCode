@@ -46,7 +46,7 @@ const actions: Action[] = [
 
 const reads: Read[] = [
   { id: 'get-invoice', title: 'Read an invoice', object: 'invoice', connection: 'ledgerly', call: { method: 'GET', path: '/invoices/{invoiceId}' }, input: { type: 'object', properties: { invoiceId: text }, required: ['invoiceId'] }, output: { type: 'object', properties: { invoiceId: { type: 'string' }, amount: euros, iban: { type: 'string' }, words: { type: 'string' } }, required: ['invoiceId', 'amount'] }, ...stands } as unknown as Read,
-  { id: 'get-refund', title: 'Read the refund of an invoice', connection: 'ledgerly', call: { method: 'GET', path: '/refunds' }, input: { type: 'object', properties: { invoiceId: text }, required: ['invoiceId'] }, output: { type: 'object', properties: { refundId: { type: 'string' }, status: { type: 'string', enum: ['none', 'booked', 'canceled'] } }, required: ['status'] }, ...stands } as unknown as Read,
+  { id: 'get-refund', title: 'Read the refund of an invoice', connection: 'ledgerly', call: { method: 'GET', path: '/refunds' }, input: { type: 'object', properties: { invoiceId: text }, required: ['invoiceId'] }, output: { type: 'object', properties: { refundId: { type: 'string' }, status: { type: 'string', enum: ['none', 'booked', 'canceled'] }, howOften: { type: 'integer' } }, required: ['status'] }, ...stands } as unknown as Read,
 ]
 
 const rule = (id: string): Rule => ({ id, title: 'Is the refund allowed?', input: { type: 'object', properties: { amount: euros }, required: ['amount'] }, output: { type: 'object', properties: { allowed: { type: 'boolean' } }, required: ['allowed'] }, expressions: { allowed: '${input.amount} < 5000' }, ...stands }) as unknown as Rule

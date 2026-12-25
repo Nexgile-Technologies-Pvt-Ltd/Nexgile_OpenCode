@@ -344,6 +344,14 @@ describe('actions and reads', () => {
     expect(errors(placesOfAction(ActionSchema.parse({ ...book, check: { read: 'get-refund', with: { invoice: 'a' }, expect: 'true' } }), known))).toEqual(['missing at check.with', 'unknown_field at check.with.invoice'])
   })
 
+  test('how often it happened is a whole number', () => {
+    const times = (text: string) => errors(placesOfAction(ActionSchema.parse({ ...book, check: { read: 'get-refund', expect: 'true', times: text } }), known))
+    expect(times('len(${output.status})')).toEqual([])
+    expect(times('2')).toEqual([])
+    for (const wrong of ['${output.status}', '1.5', '${output.status} == "booked"']) expect(times(wrong)).toEqual(['wrong_type at check.times'])
+    expect(times('len(${output.items})')).toEqual(['unknown_field at check.times'])
+  })
+
   test('a list cannot be a part of the key', () => {
     const list = ActionSchema.parse({ ...book, input: { ...book.input, properties: { ...book.input.properties, tags: { type: 'array', items: { type: 'string' } } } }, key: ['${input.tags}'] })
     expect(errors(placesOfAction(list, known))).toEqual(['wrong_type at key.0'])

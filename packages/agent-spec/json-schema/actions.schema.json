@@ -696,6 +696,12 @@
           "maxLength": 2000,
           "description": "What is true when the action has happened: \"${output.status} == 'booked'\". \"output\" is what the read gave."
         },
+        "times": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "How often the read shows it: \"len(${output.items})\". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then \"expect\" has to be true for more than one, too."
+        },
         "late": {
           "type": "string",
           "pattern": "^([1-9][0-9]{0,6})([smhd])$",

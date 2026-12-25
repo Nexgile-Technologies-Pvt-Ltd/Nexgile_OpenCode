@@ -126,7 +126,8 @@ describe('an action', () => {
     for (const key_sent_as of ['none', { header: 'X-Key' }, { field: 'correlation_id' }]) valid(ActionSchema, action({ key_sent_as }))
     expect(onlyProblem(ActionSchema, action({ key_sent_as: 'header' }), 'key_sent_as')).toContain('{ header: Idempotency-Key }')
     expect(places(ActionSchema, action({ key_sent_as: { header: 'Authorization' } }))).toEqual(['key_sent_as.header wrong_value'])
-    valid(ActionSchema, action({ check: { read: 'get-refund', with: { invoiceId: '${input.invoiceId}' }, expect: 'true', late: '15m' } }))
+    valid(ActionSchema, action({ check: { read: 'get-refund', with: { invoiceId: '${input.invoiceId}' }, expect: 'true', times: 'len(${output.items})', late: '15m' } }))
+    expect(places(ActionSchema, action({ check: { read: 'get-refund', expect: 'true', times: '' } }))).toEqual(['check.times wrong_value'])
     expect(places(ActionSchema, action({ check: { read: 'get-refund' } }))).toEqual(['check.expect missing'])
   })
 

@@ -68,7 +68,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
-  ...all('call.headers call.query call.record call.search call.values check.with row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
+  ...all('call.headers call.query call.record call.search call.values check.times check.with row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
   ...all('trigger.case_key trigger.input workflow.case.key workflow.output', { as: v.any }),
   ...all('row.when', { as: v.cell }),
   ...all('call.where', { as: v.where }),

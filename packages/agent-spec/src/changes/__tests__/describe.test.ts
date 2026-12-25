@@ -178,6 +178,7 @@ describe('more is riskier, less is safer', () => {
     says(ACTION, [['key: ["${run.caseId}", "${input.invoiceId}"]', 'key: ["${input.invoiceId}", "${input.amount}"]']], ['unclear action.key changed'])
     says(ACTION, [['key_sent_as: { header: Idempotency-Key }', 'key_sent_as: none']], ['riskier action.key_sent_as changed'])
     says(ACTION, [["== 'booked'\"", "== 'booked' or ${output.status} == 'open'\", late: 1h"]], ['riskier check.expect changed', 'riskier check.late changed'])
+    says(ACTION, [["== 'booked'\"", "== 'booked'\", times: \"1\""]], ['safer check.times added'])
     says(ACTION, [['state: approved', 'depends_on: [status]\nstate: draft']], ['riskier action.depends_on added', 'safer entry.state changed'])
     says(ACTION, [['valid: { from: 2027-01-01, until: null }', 'valid: { from: 2026-12-01, until: 2027-06-30 }']], ['riskier entry.valid.from changed', 'safer entry.valid.until changed'])
     says(ACTION, [['connection: ledgerly', 'connection: other-ledger'], ['path: /refunds', 'path: /payments']], ['unclear action.connection changed', 'unclear call.path changed'])

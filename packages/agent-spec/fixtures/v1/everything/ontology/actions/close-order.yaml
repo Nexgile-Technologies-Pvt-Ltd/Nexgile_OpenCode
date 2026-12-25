@@ -16,7 +16,7 @@ effect: reversible
 undo: open-order
 key: ["${input.orderId}"]
 key_sent_as: { field: request_id }
-check: { read: one-order, with: { orderId: "${input.orderId}" }, expect: "${output.status} == 'closed'", late: 15m }
+check: { read: one-order, with: { orderId: "${input.orderId}" }, expect: "${output.status} == 'closed'", times: "len(${output.lines})", late: 15m }
 limit:
   - { sum_of: "${input.amount}", currency: EUR, max: "500.00", per: week, for: area }
   - { count_of: actions, max: 20, per: hour, for: person }

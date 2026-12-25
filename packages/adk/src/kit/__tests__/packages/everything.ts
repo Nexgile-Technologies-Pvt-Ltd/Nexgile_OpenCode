@@ -148,7 +148,7 @@ export const closeOrder = action('close-order', {
   undo: () => openOrder,
   key: ({ input }) => [input.orderId],
   keySentAs: { field: 'request_id' },
-  check: { read: oneOrder, with: ({ input }) => ({ orderId: input.orderId }), expect: ({ output }) => output.status.is('closed'), late: '15m' },
+  check: { read: oneOrder, with: ({ input }) => ({ orderId: input.orderId }), expect: ({ output }) => output.status.is('closed'), times: ({ output }) => output.lines.length(), late: '15m' },
   limit: [
     { sumOf: 'amount', max: money('500.00', 'EUR'), per: 'week', for: 'area' },
     { countOf: 'actions', max: 20, per: 'hour', for: 'person' },

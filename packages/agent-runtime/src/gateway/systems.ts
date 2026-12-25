@@ -2,7 +2,7 @@
  * The only place that calls a business system. It gives the connector what the package says about the call, takes no answer
  * that does not fit, and lets no call last longer than it may.
  */
-import { evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
+import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
 import type { ContentAnswer, Json, JsonObject, RunScope, ToolCall, ToolOutcome } from '../contracts/index.ts'
 import type { Evidence } from '../ledger/index.ts'
@@ -66,8 +66,11 @@ export class Systems {
     const result = evaluateCondition(check.expect, { input, output: seen.output, run })
     if (!result.ok) return unclear('check_failed', `The check of the action cannot be decided: ${result.problem.message}`)
     if (!result.value) return { saw: 'not_happened', code: 'not_there', message: `The read "${check.read.id}" does not show it.` }
+    const counted = check.times ? evaluate(check.times, { input, output: seen.output, run }) : null
+    if (counted && !counted.ok) return unclear('check_failed', `The check of the action cannot count how often it happened: ${counted.problem.message}`)
+    const times = Math.max(1, Number(counted?.value ?? 1))
     // the answer to the call says more. When it was lost, the check may hold the same fields
-    return { saw: 'happened', output: tool.output && seen.shown ? fitted(tool.output, seen.shown.value) : null }
+    return { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, seen.shown.value) : null }
   }
 
   /** Whether an action changes the very record that a read gives, by the word of its connector. */

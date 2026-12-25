@@ -45,6 +45,7 @@ const CONDITION = ['boolean'] as const
 /** What can be written as one text: a key, a part of a sentence. */
 const ONE_VALUE = ['text', 'whole', 'decimal', 'money', 'date', 'time'] as const
 const AMOUNT = ['decimal', 'money', 'whole', 'text'] as const
+const HOW_OFTEN = ['whole'] as const
 
 /** The parts of a package that a step can name. */
 export type Known = Partial<Pick<AgentPackage, 'agents' | 'workflows' | 'reads' | 'rules' | 'actions'>>
@@ -319,7 +320,9 @@ export function placesOfAction(action: Action, known: Known): Place[] {
   })
   if (approval.when !== 'always' && approval.when !== 'never') places.push({ form: 'expression', path: ['approval', 'when'], text: approval.when, types, result: CONDITION })
   if (check.with) places.push({ form: 'value', path: ['check', 'with'], value: check.with, types, ...(read && { into: read.input }) })
-  places.push({ form: 'expression', path: ['check', 'expect'], text: check.expect, types: { input, output: read ? typeOfData(read.output) : UNKNOWN }, result: CONDITION })
+  const seen: ExprTypes = { input, output: read ? typeOfData(read.output) : UNKNOWN }
+  places.push({ form: 'expression', path: ['check', 'expect'], text: check.expect, types: seen, result: CONDITION })
+  if (check.times !== undefined) places.push({ form: 'expression', path: ['check', 'times'], text: check.times, types: seen, result: HOW_OFTEN })
   const inCall = { ...types, hasNoRun: true }
   if ('method' in call) places.push(...placesOfHttp(call, inCall, action.output))
   if ('change' in call) {
