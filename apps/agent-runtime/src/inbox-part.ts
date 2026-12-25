@@ -35,10 +35,13 @@ function inboxPart(deps: PeopleDeps & { clock: Clock }, { mail, address }: Setti
       working = new InboxClockwork(deps, { mail: mailer && { mailer, address: `${address.origin}${address.path}` } }).run(over.signal)
     },
     // Without `check`: when a mail server is away, the program can do its work all the same
-    async stop() {
+    async stop(deadline) {
       over.abort()
-      await working
+      // The mail server may take longer for the email that is on its way. Then another program sends it later, maybe for the second time
+      const isDone = new AbortController()
+      await Promise.race([working.finally(() => isDone.abort()), deps.clock.waitUntil(deadline, isDone.signal).catch(() => {})])
       await mailer?.close()
+      await working
     },
   }
 }

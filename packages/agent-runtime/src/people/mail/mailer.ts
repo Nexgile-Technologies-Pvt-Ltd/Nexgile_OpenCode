@@ -18,6 +18,7 @@ export interface Mailer {
   send(mail: Mail): Promise<void>
   /** Throws `MailDelayed` when nothing can be sent at this moment. Sends nothing. */
   check(): Promise<void>
+  /** Ends what is on its way. */
   close(): Promise<void>
 }
 
@@ -28,7 +29,7 @@ class MailError extends Error {
   }
 }
 
-/** The mail server takes this mail never: the address does not exist, or the server does not send for us. */
+/** The mail server takes this mail never: the address does not exist. */
 export class MailRefused extends MailError {
   override readonly name = 'MailRefused'
 }
@@ -38,7 +39,15 @@ export class MailDelayed extends MailError {
   override readonly name = 'MailDelayed'
 }
 
-const TIMEOUT_MS = 10_000
+/**
+ * How long until the server has said its first word, and how long nothing may come at any later moment. Some servers look for
+ * viruses before they say yes to a mail, and Exchange keeps its yes back for up to 30 seconds. Whoever goes away before the yes gets the mail
+ * delivered all the same, and sends it once more.
+ */
+const BEGIN_MS = 60_000
+const QUIET_MS = 90_000
+/** All of it together. After five minutes another program tries (`outbox.ts`). */
+const MOST_MS = 240_000
 const withoutAddresses = (text: string): string => text.replace(/[^\s<>"'@]+@[^\s<>"'@]+/g, '(address)').slice(0, 300)
 
 /** Why there was no answer. Of every such error, the library says only `ESOCKET`, and what it was stands in the words of the operating system or of TLS. */
@@ -48,15 +57,26 @@ function withoutAnAnswer(message: string, code: string | undefined): string {
   return /\bE[A-Z]{4,20}\b/.exec(message)?.[0] ?? code ?? 'unknown'
 }
 
+/**
+ * Whether a no at `RCPT TO` is about this address. Postfix keeps its no to the login, the sender and the relay back until then, and Microsoft
+ * says some of them after the text. Those are faults of the settings, and say nothing about this mail: it goes out once they are right.
+ * In the longer codes (RFC 3463) `1` is about addresses, of which 7, 8 and 90 are the sender's, `2` about the mailbox and `7` about rights.
+ * One try too many costs nothing, and one too few leaves a person without a word.
+ */
+function isAboutTheAddress(response: string): boolean {
+  if (/\brelay|\bsender\b|\bsend as\b|authenti|\blog ?in\b/i.test(withoutAddresses(response))) return false
+  const longer = /^\d{3}[ -]5\.(\d{1,3}\.\d{1,3})\b/.exec(response)?.[1]
+  return longer === undefined || (/^1\./.test(longer) && !/\.(?:7|8|90)$/.test(longer)) || /^(?:2\.[01]|4\.1|5\.0)$/.test(longer)
+}
+
 /** What went wrong with the mail server, as one of the two errors above. */
 function asMailError(error: unknown): MailError {
   const { code, responseCode, response, command, message } = error as { code?: string; responseCode?: number; response?: string; command?: string; message?: string }
   const said = withoutAddresses(`${responseCode ?? code ?? 'error'}: ${response ?? message ?? ''}`)
   const detail = /^\d{3}[ -](\d\.\d{1,3}\.\d{1,3})\b/.exec(response ?? '')?.[1]?.replaceAll('.', '_')
   const word = command === 'STARTTLS' && responseCode !== undefined ? 'no_encryption' : responseCode === undefined ? withoutAnAnswer(message ?? '', code) : `${responseCode}${detail === undefined ? '' : `_${detail}`}`
-  // Without an answer of the server, `EENVELOPE` means that the address is none. A no to the login or to the sender is a fault of the
-  // settings, and says nothing about this mail: it goes out once they are right.
-  const isForEver = responseCode === undefined ? code === 'EENVELOPE' : responseCode >= 500 && (command === 'RCPT TO' || command === 'DATA')
+  // Without an answer of the server, `EENVELOPE` means that the address is none.
+  const isForEver = responseCode === undefined ? code === 'EENVELOPE' : responseCode >= 500 && command === 'RCPT TO' && isAboutTheAddress(response ?? '')
   return isForEver ? new MailRefused(said, word) : new MailDelayed(said, word)
 }
 
@@ -76,17 +96,20 @@ export function smtpMailer(options: SmtpOptions): Mailer {
   if (domain === undefined) throw new TypeError('The sender of the emails is an address, such as "Agents <agents@example.com>"')
   const transport = nodemailer.createTransport({
     url: options.url,
-    connectionTimeout: TIMEOUT_MS,
-    greetingTimeout: TIMEOUT_MS,
-    socketTimeout: TIMEOUT_MS,
+    // the first one is for the connection, the first word and the beginning of the encryption together
+    connectionTimeout: BEGIN_MS,
+    greetingTimeout: BEGIN_MS,
+    socketTimeout: QUIET_MS,
     requireTLS: options.requireTls,
     disableUrlAccess: true,
     disableFileAccess: true,
   })
+  const closing = new AbortController()
   return {
     async send(mail) {
       try {
         await transport.sendMail({
+          signal: AbortSignal.any([closing.signal, AbortSignal.timeout(MOST_MS)]),
           from: options.from,
           to: mail.to,
           subject: mail.subject,
@@ -110,6 +133,7 @@ export function smtpMailer(options: SmtpOptions): Mailer {
       }
     },
     async close() {
+      closing.abort()
       transport.close()
     },
   }

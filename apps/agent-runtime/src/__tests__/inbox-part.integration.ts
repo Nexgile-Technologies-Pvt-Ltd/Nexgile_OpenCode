@@ -126,6 +126,20 @@ test('time passes while no program runs: the next one asks the stand-in, and lat
   expect(await engine.result(runId)).toMatchObject({ output: 'over' })
 }, 60_000)
 
+test('the program ends in time while a mail server thinks about an email, and the email is sent again', async () => {
+  server.waitMs.end = 60_000
+  running = await t.start({ parts: withRefund, stopMs: 1_000 })
+  const runId = await newRun(running.runtime.store)
+  await running.runtime.engine.start({ runId, program: 'refund', input: null })
+  const approvalId = await asked(runId)
+  await mailTo('ada')
+  const at = performance.now()
+  expect(await running.stop()).toEqual([])
+  expect(performance.now() - at).toBeLessThan(5_000)
+  const [notice] = (await t.owner`select tries, result, next_at > now() as again from notices where about_id = ${approvalId} and person_id = 'ada'`) as unknown[]
+  expect(notice).toEqual({ tries: 1, result: null, again: true })
+}, 60_000)
+
 test('a mail server that refuses the login: the program is ready, and its log says so at the start, without a name or a password', async () => {
   server.answers.login = '535 5.7.8 agents:made-up is not known here'
   running = await t.start({ parts: ({ inbox }) => [inbox] })

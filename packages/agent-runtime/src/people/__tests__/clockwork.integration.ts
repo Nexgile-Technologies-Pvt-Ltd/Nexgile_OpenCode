@@ -406,6 +406,25 @@ describe('emails', () => {
     expect(mails[0]!.text).toContain(id)
   })
 
+  test('a mail server that takes its time for one email holds back no stand-in, no last end and no signal', async () => {
+    const { id, runId } = await asked()
+    const stop = new AbortController()
+    let sending = 0
+    const slow: Mailer = { send: () => (sending++, new Promise((_, reject) => stop.signal.addEventListener('abort', () => reject(new MailDelayed('stopped', 'EABORT'))))), check: async () => {}, close: async () => {} }
+    const working = new InboxClockwork({ ...w.deps, clock: { now: w.clock.now, waitUntil: () => Bun.sleep(5) } }, { mail: { mailer: slow, address: 'https://a.example' } }).run(stop.signal)
+    try {
+      while (sending === 0) await Bun.sleep(5)
+      w.clock.forward(49 * HOUR)
+      while (!(await w.notices(id)).includes('stand_in cora')) await Bun.sleep(5)
+      w.clock.forward(49 * HOUR)
+      while (told(runId).length === 0) await Bun.sleep(5)
+      expect([await stateOf(id), sending]).toEqual(['over', 1])
+    } finally {
+      stop.abort()
+      await working
+    }
+  }, 10_000)
+
   test('two programs at the same moment send each person one email', async () => {
     const runId = await w.newRun()
     for (let i = 0; i < 25; i++) await w.approvals.ask(refundRequest(w, runId, { requestKey: `refund/${i}`, digest: digestOfText(`${runId} ${i}`) }))

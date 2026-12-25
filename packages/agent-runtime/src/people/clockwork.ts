@@ -47,24 +47,35 @@ export class InboxClockwork {
     private readonly options: ClockworkOptions,
   ) {}
 
-  /** Works until `signal` is aborted. A round that fails is logged, and the next one begins after the pause. */
+  /**
+   * Works until `signal` is aborted. A round that fails is logged, and the next one begins after the pause. The emails have rounds of their
+   * own: a mail server may take a minute for each, and no reminder, no stand-in and no last end waits for it.
+   */
   async run(signal: AbortSignal): Promise<void> {
-    while (!signal.aborted) {
-      try {
-        await this.round(signal)
-      } catch (error) {
-        this.failed('people.round_failed', error, {})
+    const again = async (round: () => Promise<unknown>): Promise<void> => {
+      while (!signal.aborted) {
+        try {
+          await round()
+        } catch (error) {
+          this.failed('people.round_failed', error, {})
+        }
+        await pause(this.deps.clock, this.options.pauseMs ?? PAUSE_MS, signal).catch(() => {})
       }
-      await pause(this.deps.clock, this.options.pauseMs ?? PAUSE_MS, signal).catch(() => {})
     }
+    await Promise.all([again(() => this.look(signal)), this.options.mail !== null && again(() => this.send(signal))])
   }
 
-  /** Does what is due now in every area. */
+  /** Does what is due now in every area, and then sends the emails. */
   async round(signal?: AbortSignal): Promise<Round> {
-    const areas = await this.deps.store.asAdministrator(tx => listAreas(tx), 'inbox.areas')
-    const done: Round = { steps: 0, signals: 0, mails: 0 }
+    return { ...(await this.look(signal)), mails: await this.send(signal) }
+  }
+
+  private readonly areas = () => this.deps.store.asAdministrator(tx => listAreas(tx), 'inbox.areas')
+
+  private async look(signal?: AbortSignal): Promise<Omit<Round, 'mails'>> {
+    const done = { steps: 0, signals: 0 }
     const isCleaning = this.deps.clock.now().getTime() - this.cleanedAt > DAY / 24
-    for (const { id } of areas) {
+    for (const { id } of await this.areas()) {
       // What goes wrong in one area does not stop the others
       try {
         const { steps, signals } = await this.lookAt(id, signal)
@@ -76,12 +87,15 @@ export class InboxClockwork {
         this.failed('people.area_failed', error, { area: id })
       }
     }
-    // Last, because a mail server can be slow, and nobody's deadline waits for it
-    if (this.options.mail !== null) {
-      for (const { id } of areas) done.mails += await this.mails(id, this.options.mail, signal)
-    }
     if (isCleaning) this.cleanedAt = this.deps.clock.now().getTime()
     return done
+  }
+
+  private async send(signal?: AbortSignal): Promise<number> {
+    if (this.options.mail === null) return 0
+    let sent = 0
+    for (const { id } of await this.areas()) sent += await this.mails(id, this.options.mail, signal)
+    return sent
   }
 
   /** What is due now in one area, without the emails. Alone, it is for a program that sets the clock and waits for no round. */

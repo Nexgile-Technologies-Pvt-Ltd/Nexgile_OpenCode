@@ -85,7 +85,7 @@ An email says that something waits, until when, and where. It never says what: n
 - Whether an email is still needed is looked up when it is sent. Nobody gets one about what is decided.
 - Who asked back gets an email for each answer.
 - **A yes that led to nothing.** When the gateway refuses the action although people had said yes, because a rule has changed or a limit has no room, when the run asks for something else instead, or when it ends before the action, everybody who said yes gets an email, unless it was done after all before the email goes out. The page of the approval says why (`endedReason`). Nobody hears it while something is only stopped or away: the run waits and comes again. When another request had asked for the same and it was done for that one, only the page says so.
-- When the mail server does not answer, there are 8 tries in about ten hours for each thing that waits, counted from its own first try. An address that the server refuses is not tried again. A refused login or sender is a fault of the settings: those emails are tried again. The log names the person's id and the code of the server, never an address or the server's words.
+- When the mail server does not answer, there are 8 tries in about ten hours for each thing that waits, counted from its own first try. An address that the server does not know is not tried again. What it has against the login, the sender or your machine is a fault of the settings: those emails are tried again. The log names the person's id and the code of the server, never an address or the server's words.
 - The emails about the business map say more: which column or sentence has changed, and which workflows use it. They never hold a value of a case ([map-watch.md](map-watch.md#who-is-told)).
 - The settings name the mail server: `mail` in [runtime.md](runtime.md#settings). Without it there are no emails, and the inbox still shows everything.
 
@@ -97,12 +97,14 @@ The log says `mail_server_does_not_take_emails` at the start of the program, wit
 | --- | --- |
 | `certificate` | The certificate of the mail server is not signed by somebody that the program knows, is for another name, or has ended. For your own certificate authority set [`NODE_EXTRA_CA_CERTS`](runtime.md#settings), and write the name into the address that stands in the certificate |
 | `handshake` | The server does not speak TLS from the first byte on. `smtps://` is for port 465. For port 587 write `smtp://`: encryption begins there a moment later, and without it nothing is sent |
-| `ETIMEDOUT` | Nobody answers within 10 seconds. A firewall, or `smtp://` at port 465, where the server waits for `smtps://` |
+| `ETIMEDOUT` | Nobody answers within a minute, or the server says nothing for 90 seconds in the middle of an email. A firewall, or `smtp://` at port 465, where the server waits for `smtps://` |
 | `no_encryption` | The server offers no encryption here. Take another port. `requireTls: false` only for a server on the same machine or in the same closed network |
 | `ECONNREFUSED`, `ENOTFOUND` | Nobody is at this address and port, or the name is wrong |
 | `535` and others that begin with it | The login is wrong. In the address, `#`, `/` and `@` of the password are written `%23`, `%2F` and `%40` |
 | `530` and others that begin with it | The server wants a login. At the start the program does not see that, only when the first email goes out |
-| `550` and others that begin with it | The server does not take this address, or does not send for you |
+| `554_5_7_1`, `553_5_7_1`, `550_5_7_60` and others with `_5_7_` | The server does not send this for you. It wants a login and the settings have none, the address in `from` does not belong to the login, or your machine may not send to people outside |
+| `550_5_1_1`, `550_5_1_10`, `550_5_4_1` | The server does not know the address of this person |
+| `550` without more | One of the two, and only the log of the mail server says which |
 | Another number | What the server said, with its own number |
 
 ## For developers

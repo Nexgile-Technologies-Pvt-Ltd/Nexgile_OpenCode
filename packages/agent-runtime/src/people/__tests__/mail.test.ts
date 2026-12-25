@@ -164,6 +164,74 @@ describe('a mail server', () => {
     expect(await errorOf(send())).toBeInstanceOf(MailDelayed)
   })
 
+  test('says at the address what it has against the login, the sender or the relay: the mail is kept as well', async () => {
+    for (const recipient of [
+      // Postfix, which waits with every no until the address
+      '554 5.7.1 <mia@acme.test>: Recipient address rejected: Access denied',
+      '554 5.7.1 <mia@acme.test>: Relay access denied',
+      '553 5.7.1 <agents@example.com>: Sender address rejected: not owned by user agents@example.com',
+      '550 5.1.8 <agents@example.com>: Sender address rejected: Domain not found',
+      '550 5.1.7 bad address syntax',
+      // Microsoft 365
+      '550 5.7.64 TenantAttribution; Relay Access Denied',
+      '550 5.4.1 Relay Access Denied',
+      "550 5.1.90 Your message can't be sent because you've reached your daily limit",
+      '550 5.2.2 Submission quota exceeded',
+      // Exim, which has no longer codes
+      '550 relay not permitted',
+      '550 Please turn on SMTP Authentication in your mail client',
+      '503 need login first',
+    ]) {
+      server.answers.recipient = recipient
+      expect([recipient, (await errorOf(send()))?.name]).toEqual([recipient, 'MailDelayed'])
+    }
+    server.answers.recipient = '250 ok'
+    for (const end of ['554 5.2.252 SendAsDenied; agents@example.com not allowed to send as boss@example.com', '550 5.7.1 looks like spam', '554 no']) {
+      server.answers.end = end
+      expect([end, (await errorOf(send()))?.name]).toEqual([end, 'MailDelayed'])
+    }
+    expect(server.mails).toEqual([])
+  })
+
+  test('does not know the address: that is the only no for ever, in every way in which servers say it', async () => {
+    for (const recipient of [
+      '550 5.1.1 <mia@acme.test>: Recipient address rejected: User unknown in virtual mailbox table',
+      '550 5.1.1 <relay.sender@login.test>: Recipient address rejected: User unknown in local recipient table',
+      '550 5.1.10 RESOLVER.ADR.RecipientNotFound; Recipient not found by SMTP address lookup',
+      '550 5.4.1 Recipient address rejected: Access denied',
+      '550 5.2.1 Mailbox disabled',
+      '550 5.5.0 Requested action not taken: mailbox unavailable',
+      '550 Unrouteable address',
+    ]) {
+      server.answers.recipient = recipient
+      expect([recipient, (await errorOf(send()))?.name]).toEqual([recipient, 'MailRefused'])
+    }
+  })
+
+  test('takes its time, as one that looks for viruses or an Exchange does: the mail goes out once', async () => {
+    await Promise.all((['greeting', 'end'] as const).map(async (when) => {
+      const slow = await startMailServer()
+      slow.waitMs[when] = 11_000
+      try {
+        await mailerOf(false, slow.url).send({ id: 'n-1', to: 'mia@acme.test', subject: 'x', text: 'y' })
+        expect(slow.mails).toHaveLength(1)
+      } finally {
+        await slow.stop()
+      }
+    }))
+  }, 30_000)
+
+  test('is left at once when the program ends, also in the middle of a mail', async () => {
+    server.waitMs.end = 60_000
+    const mailer = mailerOf()
+    const sending = errorOf(mailer.send({ id: 'n-1', to: 'mia@acme.test', subject: 'x', text: 'y' }))
+    while (server.mails.length === 0) await Bun.sleep(5)
+    const at = performance.now()
+    await mailer.close()
+    expect(await sending).toMatchObject({ name: 'MailDelayed', code: 'EABORT' })
+    expect(performance.now() - at).toBeLessThan(1_000)
+  })
+
   test('is asked at the start whether it takes the login, without a mail', async () => {
     const check = async (url = server.url) => {
       const mailer = mailerOf(false, url)
