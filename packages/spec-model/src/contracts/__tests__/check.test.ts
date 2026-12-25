@@ -239,6 +239,8 @@ describe('names and paths', () => {
     expect(contractNameFor('Orders API (Füllung)', 'openapi')).toBe('orders-api-fullung.openapi.yaml');
     expect(contractNameFor('Events', 'asyncapi', 'json')).toBe('events.asyncapi.json');
     expect(contractNameFor('注文', 'openapi')).toBe('');
+    // Windows keeps the name for a device, whatever its ending
+    expect(contractNameFor('Aux', 'openapi')).toBe('aux-1.openapi.yaml');
     expect(contractPath('checkout', 'a.yaml')).toBe('checkout/api/a.yaml');
   });
 

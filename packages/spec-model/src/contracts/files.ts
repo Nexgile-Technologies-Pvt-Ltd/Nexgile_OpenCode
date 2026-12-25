@@ -7,6 +7,7 @@
  * Pure: no Node imports, no `@nexgile/*` imports (see `package-boundary.test.ts`).
  */
 import { plainLetters } from '../plain-letters.ts';
+import { besideDeviceNames } from '../spec-names.ts';
 
 /** The most contracts one spec holds. */
 export const MAX_CONTRACTS_PER_SPEC = 10;
@@ -39,7 +40,7 @@ export function contractNameFor(title: string, format: ContractFormat, language:
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)
     .replace(/-+$/, '');
-  return stem ? `${stem}.${format}.${language}` : '';
+  return stem ? `${besideDeviceNames(stem)}.${format}.${language}` : '';
 }
 
 /** The path a contract has among the contracts of its project: `<spec>/api/<file>`. */

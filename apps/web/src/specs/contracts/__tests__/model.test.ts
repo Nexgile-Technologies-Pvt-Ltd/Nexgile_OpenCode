@@ -79,6 +79,8 @@ describe('names and paths', () => {
 
   test('what is wrong with a name or a path is said before it is sent', () => {
     expect(nameFault('  ')).toBe('specs.contracts.name.required')
+    for (const name of ['CON.yaml', 'aux.openapi.yaml', 'Lpt1.json']) expect(nameFault(name)).toBe('specs.productDocs.new.nameDevice')
+    expect(nameFault('contracts.yaml')).toBeNull()
     expect(nameFault(' orders.yaml ')).toBeNull()
     for (const name of ['orders', 'orders.txt', '../orders.yaml', 'a/b.yaml', 'or ders.yaml']) expect([name, nameFault(name)]).toEqual([name, 'specs.contracts.name.rule'])
     expect(pathFault('')).toBe('specs.contracts.path.required')

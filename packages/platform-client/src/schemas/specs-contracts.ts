@@ -22,6 +22,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { ApiChangeCallers, ApiPlanAnswer } from './specs-api-callers.ts'
 import { SPEC_CONTRACT_MAX_BYTES, SPEC_DOCUMENT_NAME_CHARS, SpecDocumentLockSchema } from './specs.ts'
+import { NO_DEVICE_NAME, PROJECT_DOC_DEVICE_NAME } from './specs-project-docs.ts'
 import { DOCUMENT_VERSION_KINDS } from './specs-versions.ts'
 
 /** Limits of a contract (`@nexgile/spec-model/contracts/files`; a test keeps them equal). */
@@ -46,6 +47,7 @@ export const ContractName = z
   .max(CONTRACT_LIMITS.nameChars)
   .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,93}\.(?:yaml|yml|json)$/, { message: 'must be a file name of letters, digits, dots, dashes and underscores that ends in .yaml, .yml or .json' })
   .refine((name) => !name.includes('..'), { message: 'must not hold two dots in a row' })
+  .refine((name) => !PROJECT_DOC_DEVICE_NAME.test(name.split('.')[0]!.toLowerCase()), { message: NO_DEVICE_NAME })
 
 /** An API file of a connected repository: a relative POSIX path that ends in `.yaml`, `.yml` or `.json`. */
 export const ContractRepositoryPath = z

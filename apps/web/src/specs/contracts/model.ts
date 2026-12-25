@@ -4,6 +4,7 @@
  */
 import type { ContractChangeJson, ContractComparisonResult } from '@nexgile/platform-client'
 import { isContractName, MAX_CONTRACT_BYTES, MAX_CONTRACT_NAME_CHARS } from '@nexgile/spec-model/contracts/files'
+import { DEVICE_NAME_PATTERN } from '@nexgile/spec-model/spec-names'
 import type { ContractRouteSummary, SchemaRow } from '@nexgile/spec-model/contracts/view'
 import { codeOf, detailNumber, detailString, invalidFields, reasonOf } from '../../shell/errors'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
@@ -77,7 +78,8 @@ export function nameOfFile(file: string): string {
 /** What is wrong with a name before it is sent (the server checks the same). */
 export function nameFault(name: string): string | null {
   if (name.trim() === '') return 'specs.contracts.name.required'
-  return isContractName(name.trim()) ? null : 'specs.contracts.name.rule'
+  if (!isContractName(name.trim())) return 'specs.contracts.name.rule'
+  return DEVICE_NAME_PATTERN.test(name.trim().split('.')[0]!.toLowerCase()) ? 'specs.productDocs.new.nameDevice' : null
 }
 
 /** What is wrong with a repository path before it is sent. */
