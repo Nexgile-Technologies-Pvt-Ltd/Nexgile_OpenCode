@@ -1,0 +1,56 @@
+/** Runs the test of a rule without a Runtime: a rule asks nobody, so the program decides it at once and in the same way as in a run. */
+import { checkExpression, evaluateCondition, typeOfData } from '../expr/index.ts'
+import type { AgentPackage } from '../schema/package.ts'
+import type { Rule } from '../schema/rules.ts'
+import type { PackageTest } from '../schema/tests.ts'
+import type { Json } from '../schema/values.ts'
+import { type CheckedRule, checkRule, evaluateRule } from '../tables/index.ts'
+import { type JsonFields, runAt } from './types.ts'
+
+export interface RuleRun {
+  /** `could_not_run`: nobody knows, such as with a rule that is broken or that a person decides. It never counts as passed. */
+  result: 'passed' | 'failed' | 'could_not_run'
+  /** Why it did not pass. */
+  message: string | null
+  /** The row of the table that decided. */
+  row: string | null
+  output: JsonFields | null
+}
+
+const cannot = (message: string): RuleRun => ({ result: 'could_not_run', message, row: null, output: null })
+
+/** The rules of a package, ready for many tests: each of them is read once. */
+export function ruleRunner(pkg: Pick<AgentPackage, 'rules'>): (test: Pick<PackageTest, 'rule' | 'input' | 'at' | 'expect'>) => RuleRun {
+  const ready = new Map<string, CheckedRule | string>()
+  const readyRule = (id: string): CheckedRule | string => {
+    if (!Object.hasOwn(pkg.rules, id)) return `There is no rule "${id}" any more.`
+    const { checked, errors } = checkRule(pkg.rules[id]!)
+    if (!checked) return `The rule "${id}" is broken: ${errors[0]?.message ?? 'it cannot be read'}`
+    return checked.way.by === 'person' ? 'A person decides here, and not the rule.' : checked
+  }
+  return ({ rule: id, input, at, expect }) => {
+    if (id === undefined) throw new TypeError('This is no test of a rule')
+    let rule = ready.get(id)
+    if (rule === undefined) ready.set(id, (rule = readyRule(id)))
+    if (typeof rule === 'string') return cannot(rule)
+    const { valid, output: shape } = pkg.rules[id]!
+    const decided = evaluateRule(rule, input as Json, runAt(at ?? `${valid.from}T12:00:00Z`))
+    const [state, row, output] = decided.ok ? ['done', decided.row ?? null, decided.output as JsonFields] as const : ['failed', null, null] as const
+    if (expect.state !== undefined && expect.state !== state) return { result: 'failed', message: decided.ok ? 'The rule decides, and it should not.' : decided.message, row, output }
+    if (expect.output === undefined) return expect.state === undefined ? cannot('This test expects nothing that a rule can show.') : { result: 'passed', message: null, row, output }
+    if (!decided.ok) return { result: 'failed', message: decided.message, row, output }
+    for (const text of expect.output) {
+      const wrong = whyWrong(text, shape, decided.output)
+      if (wrong) return { result: wrong.cannot ? 'could_not_run' : 'failed', message: wrong.message, row, output }
+    }
+    return { result: 'passed', message: null, row, output }
+  }
+}
+
+function whyWrong(text: string, shape: Rule['output'], output: Json): { cannot: boolean; message: string } | null {
+  const { expression, errors } = checkExpression(text, { output: typeOfData(shape) }, { result: 'boolean' })
+  if (!expression) return { cannot: true, message: `${text}: ${errors[0]?.message ?? 'this cannot be read'}` }
+  const answer = evaluateCondition(expression, { output })
+  if (!answer.ok) return { cannot: false, message: `${text}: ${answer.problem.message}` }
+  return answer.value ? null : { cannot: false, message: `${text} is not true.` }
+}

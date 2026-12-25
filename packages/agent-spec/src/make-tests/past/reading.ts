@@ -33,6 +33,7 @@ export const PastReadingSchema = z.strictObject({
   same_since: DateSchema.describe('The rule was the same since this day, although it was written down later.').optional(),
   writing: z.strictObject({ decimal: z.enum(['.', ',']), days: z.enum(['ymd', 'dmy', 'mdy']) }),
   personal: z.record(column, z.enum(PERSONAL_COLUMNS)).describe('The columns that hold personal data, and what it is.'),
+  names: z.array(z.string().trim().min(2).max(200)).max(500).describe('Names that a person saw in the texts. They are replaced in every row.').optional(),
 })
 export type PastReading = z.infer<typeof PastReadingSchema>
 

@@ -1,0 +1,118 @@
+/** What no test touches, and what a test of a workflow surely reaches. */
+import { describe, expect, test } from 'bun:test'
+import { fixture } from '../../schema/__tests__/fixtures.ts'
+import { type AgentPackage, type PackageTest, type Step, walkSteps, type Workflow } from '../../schema/index.ts'
+import { makeTests, ruleRunner, surelyReached, untouched } from '../index.ts'
+import { rule } from './helpers.ts'
+
+const pkg = fixture('refund')
+const refund = pkg.workflows.refund!
+const ids = (steps: Iterable<string>) => [...steps].sort()
+const step = (id: string, more: object = {}): Step => ({ id, title: id, kind: 'agent', agent: 'a', ...more }) as unknown as Step
+const end = (id: string, result = id): Step => step(id, { kind: 'end', result })
+const reached = (steps: Step[], expected: PackageTest['expect'], answers?: PackageTest['answers']) => ids(surelyReached({ steps }, { expect: expected, answers }))
+
+describe('the refund example', () => {
+  test('its two tests by hand reach the end that they expect, and what stands before it', () => {
+    const small = surelyReached(refund, pkg.tests['small-refund']!)
+    expect(ids(small)).toEqual(ids(['read-letter', 'invoice', 'decide', 'allowed', 'book', 'booked']))
+    // the one that is refused names the question to finance, which stands in what happens after a failure
+    expect(ids(surelyReached(refund, pkg.tests['large-refund-refused']!))).toEqual(ids(['read-letter', 'invoice', 'decide', 'allowed', 'book', 'ask-finance']))
+  })
+
+  test('what is left: a branch, and the rows that no test of the rule decides with', () => {
+    const found = untouched(pkg, Object.values(pkg.tests))
+    expect(found.workflows).toEqual([{ id: 'refund', title: refund.title, isTouched: true, steps: [{ id: 'refused', title: 'No refund', kind: 'end' }] }])
+    expect(found.rules).toEqual([{ id: 'refund-allowed', title: 'When a refund is allowed', isTouched: true, rows: ['paid', 'too-much', 'not-paid'].map((id) => ({ id, title: id })) }])
+    expect([found.actions, found.agents]).toEqual([[], []])
+    let steps = 0
+    walkSteps(refund, () => void steps++)
+    expect(found.all).toMatchObject({ rules: 1, rows: 3, workflows: 1, steps })
+  })
+
+  test('the made tests touch every row, and a package without tests is untouched', async () => {
+    const made = (await makeTests(pkg)).flatMap(({ tests }) => tests)
+    expect(untouched(pkg, made).rules).toEqual([])
+    const nothing = untouched(pkg, [])
+    expect([nothing.rules[0]!.isTouched, nothing.workflows[0]!.isTouched, nothing.actions.length, nothing.agents.length]).toEqual([false, false, 1, 1])
+    expect(nothing.workflows[0]!.steps).toHaveLength(nothing.all.steps)
+  })
+
+  test('tests of things that are gone touch nothing', () => {
+    const gone = { input: {}, expect: { state: 'done' } } as const
+    expect(untouched(pkg, [{ ...gone, workflow: 'constructor' }, { ...gone, rule: 'constructor' }, { ...gone, action: 'gone' }])).toEqual(untouched(pkg, []))
+  })
+})
+
+describe('what a test surely reaches', () => {
+  test('only the first step, when it expects nothing that says more', () => {
+    expect(reached([step('a'), step('b'), end('c')], { state: 'failed' })).toEqual(['a'])
+    expect(reached([step('a'), step('b', { after: [] }), step('c')], { state: 'failed' })).toEqual(['a', 'b'])
+  })
+
+  test('everything before the end, by "after" and not by the place in the list', () => {
+    const list = [step('a'), step('b', { after: ['a'] }), step('beside', { after: ['a'] }), end('done')]
+    list[3] = { ...list[3]!, after: ['b'] } as Step
+    expect(reached(list, { result: 'done' })).toEqual(['a', 'b', 'done'])
+  })
+
+  test('two ends with one result: only what both need', () => {
+    const choose = step('which', { kind: 'choose', branches: [{ id: 'x', title: 'x', when: '${true}', steps: [step('in-x'), end('end-x', 'ok')] }, { id: 'y', title: 'y', when: '${true}', steps: [end('end-y', 'ok')] }] })
+    expect(reached([step('a'), choose], { result: 'ok' })).toEqual(['a', 'which'])
+  })
+
+  test('a branch that ends does not come back, so the step behind it needs the other one', () => {
+    const choose = step('which', { kind: 'choose', branches: [{ id: 'x', title: 'x', when: '${true}', steps: [end('end-x', 'no')] }], otherwise: { steps: [step('other')] } })
+    expect(reached([choose, end('z', 'yes')], { result: 'yes' })).toEqual(['other', 'which', 'z'])
+    // without "otherwise" nobody may have been there
+    const { otherwise: _, ...open } = choose as Step & { otherwise: unknown }
+    expect(reached([open as Step, end('z', 'yes')], { result: 'yes' })).toEqual(['which', 'z'])
+  })
+
+  test('all branches side by side, but not when they may fail; a list may be empty; a step with a condition may be left out', () => {
+    const beside = (more = {}) => step('both', { kind: 'parallel', branches: [{ id: 'x', title: 'x', steps: [step('x1'), step('x2')] }, { id: 'y', title: 'y', steps: [step('y1')] }], ...more })
+    expect(reached([beside(), end('z')], { result: 'z' })).toEqual(['both', 'x1', 'x2', 'y1', 'z'])
+    expect(reached([beside({ on_failure: 'continue' }), end('z')], { result: 'z' })).toEqual(['both', 'z'])
+    expect(reached([step('each', { kind: 'each', steps: [step('one')] }), step('again', { kind: 'repeat', steps: [step('twice')] }), step('maybe', { when: '${input.x}' }), end('z')], { result: 'z' })).toEqual(['again', 'each', 'twice', 'z'])
+  })
+
+  test('an action that has to happen, one that must not, and a run that is done without an end', () => {
+    const list = [step('a'), step('pay', { kind: 'action', action: 'pay' }), step('after')]
+    expect(reached(list, { actions: [{ action: 'pay', times: 1 }] })).toEqual(['a', 'pay'])
+    expect(reached(list, { actions: [{ action: 'pay', times: 0 }] })).toEqual(['a'])
+    expect(reached(list, { state: 'done' })).toEqual(['a', 'after', 'pay'])
+    expect(reached([...list, end('z')], { state: 'done' })).toEqual(['a'])
+  })
+
+  test('steps that wait for each other do not hang', () => {
+    expect(reached([step('a', { after: ['b'] }), step('b', { after: ['a'] }), end('z')], { result: 'z' })).toEqual(['a', 'b', 'z'])
+  })
+})
+
+describe('a test of a rule runs without a Runtime', () => {
+  const pays = pkg.rules['refund-allowed']!
+  const run = ruleRunner({ rules: { 'refund-allowed': pays, person: rule({ id: 'person', input: { type: 'object', properties: {} }, decided_by: 'role:finance-head' } as unknown as Parameters<typeof rule>[0]) } })
+  const of = (input: PackageTest['input'], expected: PackageTest['expect'], more: Partial<PackageTest> = {}) => run({ rule: 'refund-allowed', input, expect: expected, ...more })
+  const paid = { amount: '10.00', status: 'paid' }
+  test('passed, failed and could not run, with the row and a reason', () => {
+    expect(of(paid, { output: ['${output.allowed} == true'] })).toEqual({ result: 'passed', message: null, row: 'paid', output: { allowed: true, reason: 'The invoice is paid.' } })
+    expect(of(paid, { output: ['${output.allowed} == true', '${output.reason} == \'x\''] })).toMatchObject({ result: 'failed', message: "${output.reason} == 'x' is not true.", row: 'paid' })
+    expect(of({ amount: 'ten', status: 'paid' }, { output: ['${output.allowed} == true'] })).toMatchObject({ result: 'failed', row: null, output: null })
+    expect(of({ amount: 'ten', status: 'paid' }, { state: 'failed' }).result).toBe('passed')
+    expect(of(paid, { state: 'failed' })).toMatchObject({ result: 'failed', message: 'The rule decides, and it should not.' })
+    expect(of(paid, { output: ['${output.nothing} == 1'] }).result).toBe('could_not_run')
+    expect(of(paid, { result: 'booked' }).result).toBe('could_not_run')
+    expect(of(paid, { state: 'done' }, { rule: 'gone' })).toMatchObject({ result: 'could_not_run', message: 'There is no rule "gone" any more.' })
+    expect(of({}, { state: 'done' }, { rule: 'person' }).result).toBe('could_not_run')
+  })
+})
+
+test('10,000 tests of a rule and a workflow of 500 steps take a few seconds', () => {
+  const many = Array.from({ length: 10_000 }, (_, index) => ({ rule: 'refund-allowed', input: { amount: `${index}.00`, status: 'paid' }, at: '2027-02-01T12:00:00Z', expect: { output: ['${output.allowed} == true'] } }))
+  const long: Workflow = { ...refund, id: 'long', steps: [...Array.from({ length: 499 }, (_, index) => step(`s${index}`)), end('z')] }
+  const large: AgentPackage = { ...pkg, workflows: { ...pkg.workflows, long } }
+  const started = performance.now()
+  const found = untouched(large, [...many, ...Array.from({ length: 200 }, () => ({ workflow: 'long', input: {}, expect: { result: 'z' } }))])
+  expect(performance.now() - started).toBeLessThan(10_000)
+  expect(found.workflows.map(({ id }) => id)).toEqual(['refund'])
+}, 30_000)

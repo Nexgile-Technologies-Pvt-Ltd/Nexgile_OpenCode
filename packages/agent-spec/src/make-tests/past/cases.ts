@@ -88,7 +88,7 @@ export interface ReadCasesOptions {
 export async function readPastCases(pkg: AgentPackage, file: PastFile, reading: PastReading, { find, secret }: ReadCasesOptions): Promise<PastCases> {
   const tested = testedOf(pkg, reading.tests)
   if (!tested) throw new TypeError(`The package has no ${reading.tests.kind} "${reading.tests.id}"`)
-  const replacer = new Replacer(find)
+  const replacer = new Replacer(find, reading.names)
   const columns = new Map(file.columns.map((name, index) => [name, index]))
   const cellOf = (row: PastRow, name: string) => row.cells[columns.get(name)!]
   const unusable = [...file.unusable]

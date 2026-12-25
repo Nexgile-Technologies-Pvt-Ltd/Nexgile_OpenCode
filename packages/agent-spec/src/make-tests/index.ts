@@ -6,6 +6,10 @@
  */
 export { isChangedByHand, makeTests, MOST_FOR_ONE, oldTests, remakeTests } from './make.ts'
 export type { Made, MakeTestsOptions, OldTests, Remade } from './make.ts'
+export { surelyReached, untouched } from './coverage.ts'
+export type { Untouched } from './coverage.ts'
+export { ruleRunner } from './run-rule.ts'
+export type { RuleRun } from './run-rule.ts'
 export { CHARACTER_SETS, LARGEST_PAST_FILE, MOST_PAST_ROWS, readPastFile, SEPARATORS } from './past/read-file.ts'
 export type { CharacterSet, PastFile, PastRow, ReadFile, ReadFileOptions, Separator, Unusable, UnusableCode } from './past/read-file.ts'
 export { guessWriting, type Writing } from './past/read-cell.ts'

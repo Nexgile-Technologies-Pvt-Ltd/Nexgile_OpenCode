@@ -77,6 +77,13 @@ somebody approves it.
 alone, and says when the rule behind it has changed. Take `made_from` out of the file when you do not want to hear that any more. To have
 the made one back, delete the file.
 
+## What no test touches
+
+`untouched(pkg, tests)` names the rules, the rows of tables, the actions, the agents, the workflows and the steps that no test touches. A test
+of a rule is run for it, so its row is known. A workflow is not run: a test that expects the result `booked` has surely gone through
+every step that stands before that end, through an action that it expects, and through a step in which somebody answers. When two ends have
+the same result, only what both need counts. So a step can be called untouched although a test went through it, never the other way round.
+
 # Tests from past cases
 
 A company has settled such cases for years, and its people know more than the rule says. A table of those cases, with what went in and what
@@ -113,7 +120,7 @@ It is replaced before anything is stored, in three ways:
 2. **What has a shape** is found by the finder that the caller gives: email addresses, account, card and telephone numbers and more.
 3. **What may still be a name** in free text is only shown: after a greeting, before the end of a letter, two words with capital letters. No
    pattern finds every name, so a person looks at the cases before they are kept. In a script without capital letters nothing is
-   found, and it says so.
+   found, and it says so. A name that this person sees can be given for the whole file, and is then replaced in every row.
 
 The made-up values come from ranges that nobody has. A value that the decision needs, such as a day of birth in a field for a day, is not
 replaced, and a note names the column. A message about an unusable row may quote its cell: show it to the person who uploaded the file, and

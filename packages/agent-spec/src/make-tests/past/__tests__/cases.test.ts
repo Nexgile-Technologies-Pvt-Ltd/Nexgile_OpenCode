@@ -155,6 +155,13 @@ INV-3,K-4711,Jane Miller,15.00,yes,2027-02-03,"It is Jane again: the vase broke 
     for (const real of ['Jane', 'Miller', 'Tom', 'corp.example', '4711', '815']) expect([real, kept.includes(real)]).toEqual([real, false])
   })
 
+  test('a name that a person saw in one text is replaced in every row, and nothing is left to look at', async () => {
+    const found = await readPastCases(pkg, fileOf(`${LETTERS}INV-4,K-9,Zoe Zed,1.00,no,2027-02-04,"mary okafor-lund wrote for me."\n`), { ...OF_WORKFLOW, names: ['Mary Okafor-Lund'] }, { find, secret })
+    // she is the first one that is named, so she is Ada
+    expect([1, 3].map((index) => found.cases[index]!.input.letter)).toEqual(['I am Cora Example. My wife Ada Example bought it, customer K-002.', 'Ada Example wrote for me.'])
+    expect([found.notes, JSON.stringify(found).toLowerCase().includes('mary')]).toEqual([[], false])
+  })
+
   test('its test fits the package', async () => {
     const { cases } = await readPastCases(pkg, fileOf(LETTERS), OF_WORKFLOW, { find, secret })
     const made = testOfPastCase(pkg, OF_WORKFLOW.tests, cases[1]!, cases[1]!.decision)!
@@ -230,7 +237,7 @@ test('10,000 rows with letters take less than a minute, and every row is a case,
     return `INV-${index},K-${index % 900},"Person${index % 900} Family${index % 900}",${amount},${index % 3 ? 'yes' : 'no'},2027-02-01,"Dear team, my order ${index} came late. ${'It was a long wait. '.repeat(40)}Write to p${index}@corp.example. Person${index % 900}"`
   })
   const started = performance.now()
-  const found = await readPastCases(pkg, fileOf(`invoice,customer,name,amount,decision,day,letter\n${lines.join('\n')}\n`), OF_WORKFLOW, { find, secret })
+  const found = await readPastCases(pkg, fileOf(`invoice,customer,name,amount,decision,day,letter\n${lines.join('\n')}\n`), { ...OF_WORKFLOW, names: Array.from({ length: 500 }, (_, index) => `Other${index} Somebody${index}`) }, { find, secret })
   expect(performance.now() - started).toBeLessThan(60_000)
   expect([found.cases.length, found.questions.length, found.unusable.length]).toEqual([9_900, 0, 100])
   expect(new Set(found.unusable.map(({ message }) => message))).toEqual(new Set(['amount: "much" is no amount in the form 1,234.56.']))

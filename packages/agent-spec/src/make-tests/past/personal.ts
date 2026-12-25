@@ -74,12 +74,29 @@ function keyOf(kind: string, value: string): string {
   return given === undefined ? text : `${given} ${family}`
 }
 
+interface Part {
+  kind: PersonalColumn
+  /** Its first word in small letters: a text without it is not searched. */
+  first: string
+  /** Its length: the longest is looked for first, or a part of a name would be replaced inside of it. */
+  length: number
+  search: RegExp
+  made: string
+}
+
 /** One for a file: the same person has the same made-up name in every row. */
 export class Replacer {
   private readonly known = new Map<string, string>()
   private readonly counts = new Map<string, number>()
+  private readonly everywhere: { parts: Part[]; whole: Map<string, { kind: PersonalColumn; made: string }> }
 
-  constructor(private readonly find: PersonalFinder) {}
+  /** `names`: they are looked for in every row. */
+  constructor(
+    private readonly find: PersonalFinder,
+    names: readonly string[] = [],
+  ) {
+    this.everywhere = this.partsOf(names.map((value) => ({ kind: 'name', value })))
+  }
 
   /** The made-up value for a real one. Two columns with the same value get the same, also when a person called them differently. */
   madeUp(kind: string, value: string): string {
@@ -95,41 +112,47 @@ export class Replacer {
 
   /** `row`: what the columns that a person named hold in this row. It is looked for in every text of the row too. */
   forRow(row: ReadonlyArray<{ kind: PersonalColumn; value: string }>): RowReplacer {
-    return new RowReplacer(this, this.find, row)
+    const { parts, whole } = this.partsOf(row)
+    const { parts: always, whole: known } = this.everywhere
+    return new RowReplacer(this, this.find, [...parts, ...always].sort((a, b) => b.length - a.length), new Map([...known, ...whole]))
+  }
+
+  private partsOf(values: ReadonlyArray<{ kind: PersonalColumn; value: string }>): { parts: Part[]; whole: Map<string, { kind: PersonalColumn; made: string }> } {
+    const parts: Part[] = []
+    const whole = new Map<string, { kind: PersonalColumn; made: string }>()
+    const add = (kind: PersonalColumn, text: string, made: string, isExact = false) => {
+      if (text !== '') parts.push({ kind, first: text.toLowerCase().split(' ', 1)[0]!, length: text.length, search: wholeWord(text, isExact), made })
+    }
+    for (const { kind, value } of values) {
+      const text = value.normalize('NFC').replace(/\s+/g, ' ').trim()
+      if (text === '') continue
+      const made = this.madeUp(kind, text)
+      if (!whole.has(text.toLowerCase())) whole.set(text.toLowerCase(), { kind, made })
+      const isShort = text.length < SHORTEST_PART && !NO_CAPITALS.test(text)
+      if (!isShort || (kind === 'name' && /^\p{Lu}\p{L}$/u.test(text))) add(kind, text, made, isShort)
+      if (kind !== 'name' || isShort) continue
+      // "Miller, Jane" stands in the table and "Jane Miller" in the letter
+      const words = text.split(/[\s,]+/).filter((word) => word.length >= SHORTEST_PART && /^\p{L}/u.test(word))
+      const [given, family] = made.split(' ') as [string, string]
+      const hasComma = text.includes(',')
+      if (hasComma) add(kind, [...words.slice(1), words[0]].join(' '), made)
+      words.forEach((word, index) => add(kind, word, (hasComma ? index > 0 : index < words.length - 1) || words.length === 1 ? given : family, ALSO_A_WORD.has(word.toLowerCase())))
+    }
+    return { parts, whole }
   }
 }
 
 export class RowReplacer {
-  private readonly parts: Array<{ kind: PersonalColumn; search: RegExp; made: string }> = []
-  /** What a value is as a whole, however short. */
-  private readonly whole = new Map<string, { kind: PersonalColumn; made: string }>()
   /** How much was replaced, by kind. */
   readonly replaced = new Map<string, number>()
 
   constructor(
     private readonly all: Replacer,
     private readonly find: PersonalFinder,
-    row: ReadonlyArray<{ kind: PersonalColumn; value: string }>,
-  ) {
-    const parts: Array<{ text: string; made: string; kind: PersonalColumn; isExact?: boolean }> = []
-    for (const { kind, value } of row) {
-      const text = value.normalize('NFC').replace(/\s+/g, ' ').trim()
-      if (text === '') continue
-      const made = all.madeUp(kind, text)
-      if (!this.whole.has(text.toLowerCase())) this.whole.set(text.toLowerCase(), { kind, made })
-      const isShort = text.length < SHORTEST_PART && !NO_CAPITALS.test(text)
-      if (!isShort || (kind === 'name' && /^\p{Lu}\p{L}$/u.test(text))) parts.push({ text, made, kind, isExact: isShort })
-      if (kind !== 'name' || isShort) continue
-      // "Miller, Jane" stands in the table and "Jane Miller" in the letter
-      const words = text.split(/[\s,]+/).filter((word) => word.length >= SHORTEST_PART && /^\p{L}/u.test(word))
-      const [given, family] = made.split(' ') as [string, string]
-      const hasComma = text.includes(',')
-      if (hasComma) parts.push({ text: [...words.slice(1), words[0]].join(' '), made, kind })
-      words.forEach((word, index) => parts.push({ text: word, made: (hasComma ? index > 0 : index < words.length - 1) || words.length === 1 ? given : family, kind, isExact: ALSO_A_WORD.has(word.toLowerCase()) }))
-    }
-    // the longest first, or a part of a name would be replaced inside of it
-    this.parts = parts.filter(({ text }) => text !== '').sort((a, b) => b.text.length - a.text.length).map(({ text, made, kind, isExact = false }) => ({ kind, search: wholeWord(text, isExact), made }))
-  }
+    private readonly parts: readonly Part[],
+    /** What a value is as a whole, however short. */
+    private readonly whole: ReadonlyMap<string, { kind: PersonalColumn; made: string }>,
+  ) {}
 
   /** A value of any shape, without the personal data in its texts. */
   value(value: Json): Json {
@@ -166,7 +189,9 @@ export class RowReplacer {
       at = end
     }
     result += text.slice(at)
-    for (const { kind, search, made } of this.parts) {
+    const small = text.toLowerCase()
+    for (const { kind, first, search, made } of this.parts) {
+      if (!small.includes(first)) continue
       result = result.replace(search, () => {
         this.count(kind)
         return `\u0000${kept.push(made) - 1}\u0000`
