@@ -16,6 +16,18 @@ import {
 } from './redaction.ts';
 
 describe('utils/redaction', () => {
+  it('hides the keys of payment providers and other services in a sentence, by the letters that they begin with (#1110)', () => {
+    // put together here, so that no scanner of this repository takes them for keys
+    const mixed = 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8';
+    const keys: Array<[begin: string, rest: string]> = [
+      ['sk_live_', mixed], ['rk_test_', mixed], ['whsec_', mixed], ['github_pat_', `11AAAAAAA0${mixed}_${mixed}`], ['glpat-', mixed.slice(0, 20)],
+      ['AIza', `Sy${mixed.slice(0, 33)}`], ['ASIA', 'ABCDEFGHIJKLMNOP'], ['hooks.slack.com/services/', `T0123ABCD/B0123ABCD/${mixed}`], ['eyJ', `hbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.${mixed}`],
+    ];
+    for (const [begin, rest] of keys) expect(redactSecretsInText(`Call the refund API with ${begin}${rest}, then wait.`)).toBe(`Call the refund API with ${begin}${REDACTED_VALUE}, then wait.`);
+    // names and examples that only look alike
+    for (const kept of ['task_live_updates_of_the_whole_team', 'sk_live_…', 'the prefix whsec_ stands before it', 'glpat-<your token>', 'eyJhbGciOiJIUzI1NiJ9', 'pk_live_ keys are public']) expect(redactSecretsInText(kept)).toBe(kept);
+  });
+
   it('matches key names broadly (historical beforeSend semantics)', () => {
     expect(isSensitiveKeyName('apiToken')).toBe(true);
     expect(isSensitiveKeyName('SECRET_VALUE')).toBe(true);

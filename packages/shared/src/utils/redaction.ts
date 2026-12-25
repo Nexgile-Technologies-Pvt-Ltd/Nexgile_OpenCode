@@ -279,7 +279,17 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string]> = [
   // `ghs_<app id>_<JWT>` (dots, dashes and underscores) GitHub began rolling out on 2026-04-27.
   [/\b(gh[pousr]_)[A-Za-z0-9_.-]{20,}/g, `$1${REDACTED_VALUE}`],
   [/\b(xox[abprs]-)[A-Za-z0-9-]{10,}/g, `$1${REDACTED_VALUE}`],
-  [/\b(AKIA)[A-Z0-9]{16}\b/g, `$1${REDACTED_VALUE}`],
+  // The key id of a user of AWS, and of a session
+  [/\b(AKIA|ASIA)[A-Z0-9]{16}\b/g, `$1${REDACTED_VALUE}`],
+  // The keys of payment providers and other services, whose letters say what they are wherever they stand
+  [/\b([rs]k_(?:live|test)_)[A-Za-z0-9]{16,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(whsec_)[A-Za-z0-9+/=]{16,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(github_pat_)[A-Za-z0-9_]{20,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(glpat-)[A-Za-z0-9_.-]{20,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(AIza)[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g, `$1${REDACTED_VALUE}`],
+  [/(\bhooks\.slack\.com\/services\/)T[A-Z0-9]{6,}\/B[A-Z0-9]{6,}\/[A-Za-z0-9]{16,}/g, `$1${REDACTED_VALUE}`],
+  // A JSON Web Token
+  [/\b(eyJ)[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}/g, `$1${REDACTED_VALUE}`],
   // user:password@host in URLs
   [/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)[^\s@/]+@/gi, `$1${REDACTED_VALUE}@`],
 ];
