@@ -76,15 +76,16 @@ describe('cloud-ci.yml', () => {
     expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'stack', 'unit', 'web', 'web-e2e'])
   })
 
-  test('the pull request filter covers the issue list and every workspace package the API, runner and web app load', () => {
+  test('the pull request filter covers the issue list and every workspace package the API, runner, web app and agent Runtime load', () => {
     const paths = workflow.on.pull_request.paths
     const loaded = new Set([
       ...workspaceFoldersLoadedBy('apps/platform-api'),
       ...workspaceFoldersLoadedBy('apps/cloud-runner'),
       ...workspaceFoldersLoadedBy('packages/pi-agent-server'),
       ...workspaceFoldersLoadedBy('apps/web'),
+      ...workspaceFoldersLoadedBy('apps/agent-runtime'),
     ])
-    const issueList = ['apps/platform-api', 'apps/cloud-runner', 'apps/web', 'packages/db', 'packages/platform-client', 'packages/browser-host', 'packages/spec-model', 'packages/app-ui', 'packages/server-core', 'packages/shared', 'infra']
+    const issueList = ['apps/agent-runtime', 'apps/agent-console', 'apps/platform-api', 'apps/cloud-runner', 'apps/web', 'packages/db', 'packages/platform-client', 'packages/browser-host', 'packages/spec-model', 'packages/app-ui', 'packages/server-core', 'packages/shared', 'infra']
     for (const folder of [...loaded, ...issueList]) {
       expect({ folder, covered: paths.some((f) => filterMatches(f, `${folder}/x.ts`)) }).toEqual({ folder, covered: true })
     }

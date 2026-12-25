@@ -47,7 +47,8 @@ bun scripts/deploy/web-env.ts staging --release $(git rev-parse HEAD)
 
 `infra/images.json` lists the images CI builds: platform-api, `knowledge-extract` (the same Dockerfile with LibreOffice and the
 speech models of [ADR 0029](../adr/0029-recorded-meetings.md), by its `buildArgs`; no release names it yet, because no environment runs the extract service), the runner and OPS-06's backup image (the daily dump
-job and the drill's check, [backups.md](backups.md#the-daily-dump)); later issues add theirs (OPS-08 the fake model
+job and the drill's check, [backups.md](backups.md#the-daily-dump)), and the image of the agent Runtime, which no environment of ours
+runs, because customers run it in their own cloud ([its page](../agents/runtime.md#the-image)); later issues add theirs (OPS-08 the fake model
 image for staging). `infra/tests/image-rules.test.ts` checks each one:
 
 - **On the Dockerfile** (always, no Docker needed): every workspace manifest is copied into the `deps` stage (a
@@ -60,7 +61,7 @@ image for staging). `infra/tests/image-rules.test.ts` checks each one:
 - **On the built image** (`NEXGILE_IMAGE_TESTS=1`; otherwise skipped with the reason printed, so `bun test` needs no
   Docker): not root, a `HEALTHCHECK`, the three labels with a full commit as the revision (the one CI built, when
   `NEXGILE_IMAGE_REVISION` is set), and no larger than its budget. It tests the images named by `NEXGILE_IMAGE_API`,
-  `NEXGILE_IMAGE_EXTRACT` (default `nexgile/knowledge-extract:dev`), `NEXGILE_IMAGE_RUNNER` and `NEXGILE_IMAGE_BACKUP` (defaults `nexgile/platform-api:dev`, `nexgile/cloud-runner:dev`,
+  `NEXGILE_IMAGE_EXTRACT` (default `nexgile/knowledge-extract:dev`), `NEXGILE_IMAGE_RUNNER`, `NEXGILE_IMAGE_AGENT_RUNTIME` (default `nexgile/agent-runtime:dev`) and `NEXGILE_IMAGE_BACKUP` (defaults `nexgile/platform-api:dev`, `nexgile/cloud-runner:dev`,
   `nexgile/backup:dev`); `NEXGILE_IMAGE_ONLY=<name>` limits it to one.
 - **Budgets** are uncompressed sizes (the sum of the layers). platform-api: 740 MB measured plus 10 percent,
   and 394 MB for the model of the search by meaning and its runtime since LNG-1.2 (1,208 MB). The issue proposed 400 MB;
@@ -68,7 +69,7 @@ image for staging). `infra/tests/image-rules.test.ts` checks each one:
   service bundled. `knowledge-extract`: 2,579 MB measured on 23 December 2026 plus 10 percent (2,837 MB), 733 MB of it the
   speech models and 470 MB LibreOffice. The runner: RUN-02's record in
   `infra/runner/image-size.json` and its 10 percent budget. The backup image: 911 MB measured on 10 December 2026
-  plus 10 percent (1,002 MB).
+  plus 10 percent (1,002 MB). The agent Runtime: 392 MB measured on 25 December 2026 plus 10 percent (432 MB).
 - **The API smoke test** (`infra/api/smoke-test.sh`) starts PostgreSQL 16 (the image `infra/compose.yaml` pins, with a
   password made for the run), runs the migrations as a one-off task of the image from its `WORKDIR apps/platform-api`
   (`bun ../../packages/db/src/migrate.ts up`), the way deploys run them, then the service with development settings:

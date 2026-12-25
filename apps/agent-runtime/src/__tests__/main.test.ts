@@ -97,5 +97,11 @@ describe('the program', () => {
     const { code, err } = await run(['migrate', '--settings', file(SOUND.replace(/ {2}ownerUrl.*\n/, ''))], ENV)
     expect(code).toBe(2)
     expect(err[0]).toContain('database.ownerUrl: is missing')
+    expect(err[0]).toContain('The variable NEXGILE_AGENTS_DATABASE_OWNER_URL can hold it too')
+  })
+
+  test('says the version that an image names', () => {
+    const say = (version: string) => Bun.spawnSync([process.execPath, join(import.meta.dir, '../main.ts'), 'version'], { env: { ...process.env, NEXGILE_AGENTS_VERSION: version } }).stdout.toString().trim()
+    expect([say('1.2.3'), say('')]).toEqual(['1.2.3', manifest.version])
   })
 })

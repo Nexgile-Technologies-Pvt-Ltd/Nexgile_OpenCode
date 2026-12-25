@@ -211,6 +211,9 @@ describe('the repository', () => {
     expect(filters(api)).toEqual(CLOUD_ENTRIES['apps/platform-api']!.walk.map(filterOf).sort())
     expect(filters(runner)).toEqual(CLOUD_ENTRIES['apps/cloud-runner']!.walk.map(filterOf).sort())
     expect(filters(readFileSync(join(REPO_ROOT, 'infra', 'Dockerfile.relay'), 'utf8'))).toEqual(CLOUD_ENTRIES['apps/relay']!.walk.map(filterOf).sort())
+    // SHP-1: with the packages of the Console's pages, which this image serves. 'nexgile-code' is only installed where they are built
+    const runtime = readFileSync(join(REPO_ROOT, 'infra', 'Dockerfile.agent-runtime'), 'utf8')
+    expect(filters(runtime.slice(runtime.indexOf('AS notices')))).toEqual(CLOUD_ENTRIES['apps/agent-runtime']!.walk.map(filterOf).sort())
   })
 
   it('passes the policy for the six cloud entries (bun run licenses:check), quickly', () => {

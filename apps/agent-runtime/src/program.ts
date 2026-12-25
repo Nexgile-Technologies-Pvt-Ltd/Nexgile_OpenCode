@@ -11,7 +11,7 @@ import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import { ToolWatch } from '@nexgile/agent-runtime/watch'
-import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { closeArea, FolderObjects, listAreas, migrateStore, openingError, openStore, putArea, S3Objects, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { createConnectors, createSecrets, putConnections } from './connectors-part.ts'
 import { createEngine, enginePart } from './engine-part.ts'
@@ -98,7 +98,16 @@ export function objectsOf(settings: ObjectSettings): ObjectStore {
 
 /** Which field of the settings a problem of the store belongs to. */
 function asSettingsProblem(err: unknown, field: string): unknown {
-  return err instanceof StoreError && (err.code === 'wrong_login' || err.code === 'unreachable') ? new SettingsError([{ field, message: err.message }]) : err
+  return err instanceof StoreError && ['wrong_login', 'wrong_encryption', 'unreachable'].includes(err.code) ? new SettingsError([{ field, message: err.message }]) : err
+}
+
+/** Brings the tables of the store and of the engine up to date, with the login of the database's owner. Returns the migrations that it ran. */
+export async function migrateDatabase(ownerUrl: string, programUrl: string): Promise<string[]> {
+  const applied = await migrateStore({ url: ownerUrl, programUrl, version: VERSION })
+  await migrateEngine({ databaseUrl: ownerUrl }).catch((err: unknown) => {
+    throw openingError(err, 'the tables of the engine')
+  })
+  return applied
 }
 
 /** In development the Runtime takes only a database of its own: it changes the tables, and closes every area that its settings do not name. */
@@ -121,8 +130,7 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
       if (ownerUrl) {
         field = 'database.ownerUrl'
         if (settings.development) await assertOwnDatabase(ownerUrl)
-        const applied = await migrateStore({ url: ownerUrl, programUrl: url, version: VERSION })
-        await migrateEngine({ databaseUrl: ownerUrl })
+        const applied = await migrateDatabase(ownerUrl, url)
         if (applied.length > 0) log.info('database_migrated', { migrations: applied.join(', ') })
       }
       field = 'database.url'

@@ -22,8 +22,12 @@ on:
       - "apps/platform-api/**"
       - "apps/cloud-runner/**"
       - "apps/web/**"
-      # Every workspace package the API, the runner or the web app loads (scripts/__tests__/cloud-ci-workflow.test.ts).
+      - "apps/agent-runtime/**"
+      - "apps/agent-console/**"
+      # Every workspace package the API, the runner, the web app or the agent Runtime loads (scripts/__tests__/cloud-ci-workflow.test.ts).
+      - "packages/agent-ontology/**"
       - "packages/agent-resources/**"
+      - "packages/agent-runtime/**"
       - "packages/agent-spec/**"
       - "packages/app-ui/**"
       - "packages/browser-host/**"
@@ -244,6 +248,10 @@ jobs:
           - image: backup
             dockerfile: infra/Dockerfile.backup
             tag: nexgile/backup:ci
+          # The Runtime of the agent platform with its Console, which a customer runs in their own cloud (SHP-1)
+          - image: agent-runtime
+            dockerfile: infra/Dockerfile.agent-runtime
+            tag: nexgile/agent-runtime:ci
     env:
       IMAGE: ${{ matrix.tag }}
 
@@ -300,6 +308,7 @@ jobs:
           NEXGILE_IMAGE_EXTRACT: nexgile/knowledge-extract:ci
           NEXGILE_IMAGE_RUNNER: nexgile/cloud-runner:ci
           NEXGILE_IMAGE_BACKUP: nexgile/backup:ci
+          NEXGILE_IMAGE_AGENT_RUNTIME: nexgile/agent-runtime:ci
         run: bun test ./infra/tests/
 
       - name: Smoke test (migrations task, healthy, /healthz)

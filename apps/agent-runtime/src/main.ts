@@ -16,10 +16,9 @@
  * The others take `--settings <file>`, or the file that NEXGILE_AGENTS_SETTINGS names, or /etc/nexgile-agents/runtime.yaml. It ends with 2 when a
  * setting is wrong, and with 1 when something else is. docs/agents/runtime.md is the guide.
  */
-import { migrateEngine } from '@nexgile/agent-runtime/engine'
-import { migrateStore, StoreError } from '@nexgile/agent-runtime/store'
+import { StoreError } from '@nexgile/agent-runtime/store'
 import { draftMap } from './draft-map.ts'
-import { startProgram, type Program } from './program.ts'
+import { migrateDatabase, startProgram, type Program } from './program.ts'
 import { readRecordCommand, RECORD_USAGE, recordCommand } from './record-command.ts'
 import { DEFAULT_SETTINGS, readSettings, SettingsError } from './settings.ts'
 import { readStopsCommand, STOPS_USAGE, stopsCommand } from './stops-command.ts'
@@ -88,9 +87,9 @@ export async function main(args: string[], output: Output, env: Record<string, s
     }
     if (command === 'try-models') return await tryModels(settings, output, env, untilStopped())
     if (command === 'migrate') {
-      if (!settings.database.ownerUrl) throw new SettingsError([{ field: 'database.ownerUrl', message: 'is missing: only the owner of the database can change its tables' }])
-      const applied = await migrateStore({ url: settings.database.ownerUrl, programUrl: settings.database.url, version: VERSION })
-      await migrateEngine({ databaseUrl: settings.database.ownerUrl })
+      const { ownerUrl } = settings.database
+      if (!ownerUrl) throw new SettingsError([{ field: 'database.ownerUrl', message: 'is missing: only the owner of the database can change its tables. The variable NEXGILE_AGENTS_DATABASE_OWNER_URL can hold it too' }])
+      const applied = await migrateDatabase(ownerUrl, settings.database.url)
       output.out(applied.length === 0 ? 'The tables are up to date.' : `Brought up to date: ${applied.join(', ')}`)
       return 0
     }
@@ -113,7 +112,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
     }
     if (err instanceof StoreError) {
       output.err(err.message)
-      return err.code === 'wrong_login' ? 2 : 1
+      return err.code === 'wrong_login' || err.code === 'wrong_encryption' ? 2 : 1
     }
     throw err
   }

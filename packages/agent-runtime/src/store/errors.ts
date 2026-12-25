@@ -21,6 +21,8 @@ export type StoreProblem =
   | 'older_database'
   /** The login may do too much or too little. */
   | 'wrong_login'
+  /** The server shows a certificate that this program does not trust, or takes encrypted connections only. */
+  | 'wrong_encryption'
   /** A rule of a table refused a row; `rule` names it. */
   | 'refused'
   /** Bytes in the object store are gone or are not the ones that were kept. */
@@ -62,4 +64,24 @@ export function storeError(err: unknown, work: string): unknown {
   const rule = (err as { constraint?: unknown }).constraint
   if (state.startsWith('23')) return new StoreError('refused', `The database refused ${work}${typeof rule === 'string' && rule ? `: rule ${rule}` : ''}.`, { cause: err, rule: typeof rule === 'string' && rule ? rule : undefined })
   return new StoreError('refused', `The database refused ${work} (SQLSTATE ${state}).`, { cause: err })
+}
+
+/** What a driver or a server says when the encryption keeps a connection from beginning, and what to do about it. */
+const ENCRYPTION: ReadonlyArray<readonly [RegExp, string]> = [
+  [/altnames|does not match certificate/i, 'The certificate of the database is for a server with another name. Write the name that the certificate has into the address of the database.'],
+  [/certificate.*expired/i, 'The certificate of the database is over. Renew it at its server.'],
+  [/certificate/i, 'The certificate of the database is not one that this program trusts. Name the PEM file of the authority that made it in the variable NODE_EXTRA_CA_CERTS, or with sslrootcert=/path in the address of the database.'],
+  [/no encryption/i, 'The database lets nobody in from here without encryption. Add ?sslmode=verify-full to its address.'],
+  [/not support SSL/i, 'The database cannot encrypt, and its address asks for it. Turn "ssl" on at its server. Only for a database on the same machine, take sslmode out of the address.'],
+]
+
+export function encryptionProblem(message: string): StoreError | null {
+  const known = ENCRYPTION.find(([words]) => words.test(message))
+  return known ? new StoreError('wrong_encryption', known[1]) : null
+}
+
+/** As `storeError`, for the first connection of a program: no row was read yet, so the message is one about the connection. */
+export function openingError(err: unknown, work: string): unknown {
+  if (err instanceof StoreError || !(err instanceof Error)) return err
+  return encryptionProblem(err.message) ?? storeError(err, work)
 }

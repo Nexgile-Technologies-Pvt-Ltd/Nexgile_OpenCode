@@ -3,7 +3,7 @@
  * tables. A function takes the transaction of an area first (`store.inArea`), so several can share one transaction. The
  * functions of `admin.ts` are over all areas.
  */
-export { StoreError, type StoreProblem } from './errors.ts'
+export { openingError, StoreError, type StoreProblem } from './errors.ts'
 export type { AdminTx, AreaTx } from './internal.ts'
 export { FolderObjects, S3Objects, sha256, type ObjectStore, type S3ObjectsOptions } from './objects.ts'
 export { ACQUIRE_TIMEOUT_MS, assertAreaId, migrateStore, openStore, PROGRAM_ROLE, STORE_MIGRATIONS_DIR, usedBy, type MigrateStoreOptions, type OpenStoreOptions, type Store, type UsedBy } from './open.ts'

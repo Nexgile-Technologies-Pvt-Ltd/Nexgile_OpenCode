@@ -7,7 +7,10 @@ It needs PostgreSQL 16 or later, a folder or a bucket for large values, and a si
 ## Commands
 
 ```sh
+# in a clone of this repository
 bun run apps/agent-runtime/src/main.ts <command> [--settings <file>]
+# with the image ("run" when no command is named)
+docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runtime:dev <command>
 ```
 
 | Command | What it does |
@@ -103,9 +106,9 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | Setting | Must | Meaning |
 | --- | --- | --- |
 | `address` | yes | The address in the browser. `http://` only for this machine. The proxy may cut the path off or leave it |
-| `listen` | no | Address and port, `127.0.0.1:4150` without it |
+| `listen` | no | Address and port. Without it, the variable `NEXGILE_AGENTS_LISTEN`, which the image sets to `0.0.0.0:4150`, or else `127.0.0.1:4150` |
 | `database.url` | yes, secret | The program's login. It is refused when it is a superuser or owns the tables, because then nothing protects the record |
-| `database.ownerUrl` | no, secret | The owner's login. It also gives the program's login the role `nexgile_agents` |
+| `database.ownerUrl` | no, secret | The owner's login. It also gives the program's login the role `nexgile_agents`. Without it, the variable `NEXGILE_AGENTS_DATABASE_OWNER_URL`: a task that runs `migrate` can then have the same file as the program, which never gets this login |
 | `database.connections` | no | At most this many at once (10) for the program, the same number for its [durable engine](engine.md), and one to hear signals |
 | `objects.folder` | one of the two | A folder. With several programs it has to be one that all of them see |
 | `objects.s3` | one of the two | `bucket`, `region`, `endpoint`, `prefix`, and the secrets `accessKeyId` and `secretAccessKey` |
@@ -146,6 +149,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. A connection that is taken out is gone at the next start, with where its secret is. A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings.
 
 Your own certificate authority: set `NODE_EXTRA_CA_CERTS` to its PEM file.
+
+**A database that wants encryption** gets `?sslmode=verify-full` at the end of its address. The program then checks the certificate and the name in it. It knows the public authorities. Name another one in `NODE_EXTRA_CA_CERTS`, or for the database alone in its address: `?sslmode=verify-full&sslrootcert=/etc/nexgile-agents/database-ca.pem`. The weaker words `require`, `prefer` and `verify-ca` mean `verify-full` here too, because a certificate that nobody checks keeps nobody out.
 
 ## Who may do what
 
@@ -269,3 +274,23 @@ Once a day: sessions 30 days after their end, the names that senders gave to the
 At SIGTERM the program takes no new work, says so at `/health/ready`, and gives running steps 30 seconds to come to their end. What is not done then goes on in another program on the same database, or at the next start. Give it 40 seconds before you kill it (`stop_grace_period: 40s` in Docker Compose, `terminationGracePeriodSeconds: 40` in Kubernetes). A second SIGTERM ends it at once.
 
 It waits up to 60 seconds for a database that does not answer yet, so everything may start at the same time.
+
+## The image
+
+`infra/Dockerfile.agent-runtime` makes one image with the program, the migrations and the Console, for `linux/amd64` and `linux/arm64`.
+
+```sh
+docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
+```
+
+- It runs as the user 10001, needs no right of the system, and writes nothing but the values in `objects.folder`. Start it with `--read-only --cap-drop ALL --security-opt no-new-privileges`. For a folder of its own it has `/var/lib/nexgile-agents`: a named volume there belongs to the right user.
+- The settings lie at `/etc/nexgile-agents/runtime.yaml`. The user 10001 has to be able to read them.
+- It listens at port 4150, and `HEALTHCHECK` asks `/health/live`.
+- `docker run … migrate` brings the tables up to date, and the program does not start before that. Or give it `database.ownerUrl`, and it does so itself.
+- The licences of everything in it are in `/usr/share/doc/nexgile`.
+
+`infra/tests/agent-runtime-image.test.ts` starts it that way with a database that forces encryption:
+
+```sh
+NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-runtime bun test ./infra/tests/
+```

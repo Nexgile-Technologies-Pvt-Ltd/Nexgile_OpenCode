@@ -919,8 +919,9 @@ export const CLOUD_ENTRIES: Record<string, CloudEntry> = {
   'apps/cloud-runner': { label: 'the cloud-runner image', walk: ['apps/cloud-runner', 'packages/pi-agent-server', '.'] },
   // SRC-10: the program (apps/relay/scripts/build.ts) and the image (infra/Dockerfile.relay) that a customer runs in their network
   'apps/relay': { label: 'the relay', walk: ['apps/relay'] },
-  // AFD-2: the agent Runtime, which a customer runs in their own cloud, and the Console, whose built files it serves
-  'apps/agent-runtime': { label: 'the agent Runtime', walk: ['apps/agent-runtime'] },
+  // AFD-2, SHP-1: the image of the agent Runtime (infra/Dockerfile.agent-runtime), which a customer runs in their own cloud. It holds the
+  // built files of the Console too
+  'apps/agent-runtime': { label: 'the agent Runtime', walk: ['apps/agent-runtime', 'apps/agent-console'] },
   'apps/agent-console': { label: 'the agent Console', walk: ['apps/agent-console'] },
   'apps/web': { label: 'the web app', walk: ['apps/web'], bundleMeta: 'apps/web/dist/meta/web-bundle.json' },
 }

@@ -28,6 +28,33 @@ const but = (from: string, to: string): string => {
 }
 
 describe('settings without a mistake', () => {
+  test('the place where it listens: the file first, then the variable that an image sets, then this machine only', () => {
+    const without = but('listen: 127.0.0.1:0\n', '')
+    const env = (NEXGILE_AGENTS_LISTEN: string) => ({ ...ENV, NEXGILE_AGENTS_LISTEN })
+    expect(read(without, env('0.0.0.0:4150')).listen).toEqual({ host: '0.0.0.0', port: 4150 })
+    expect(read(SOUND, env('0.0.0.0:4150')).listen).toEqual({ host: '127.0.0.1', port: 0 })
+    expect(read(without, env('')).listen).toEqual({ host: '127.0.0.1', port: 4150 })
+    expect(() => read(without, env('4150'))).toThrow('listen: is not an address with a port')
+  })
+
+  test('the encryption of the database means the same for both drivers: a certificate that is checked', () => {
+    const url = (mode: string) => read(SOUND, { ...ENV, DB_URL: `postgres://program@db.example.com/agents${mode}` }).database.url.split('/agents')[1]
+    for (const mode of ['require', 'prefer', 'verify-ca', 'verify-full']) expect(url(`?sslmode=${mode}`)).toBe('?sslmode=verify-full')
+    expect(url('?application_name=a&sslmode=require&sslrootcert=/ca.pem')).toBe('?application_name=a&sslmode=verify-full&sslrootcert=/ca.pem')
+    expect([url('?sslmode=disable'), url('')]).toEqual(['?sslmode=disable', ''])
+    // a password is not a parameter
+    expect(read(SOUND, { ...ENV, DB_URL: 'postgres://program:a%3Fsslmode=require@db.example.com/agents' }).database.url).toBe('postgres://program:a%3Fsslmode=require@db.example.com/agents')
+  })
+
+  test("the owner's login of the database: the file first, then the variable, read as any other address", () => {
+    const without = SOUND.replace(/ {2}ownerUrl.*\n/, '')
+    const env = (NEXGILE_AGENTS_DATABASE_OWNER_URL: string) => ({ ...ENV, NEXGILE_AGENTS_DATABASE_OWNER_URL })
+    expect(read(without, env('postgres://owner@db.example.com/agents?sslmode=require')).database.ownerUrl).toBe('postgres://owner@db.example.com/agents?sslmode=verify-full')
+    expect(read(SOUND, env('postgres://other@db.example.com/agents')).database.ownerUrl).toBe(ENV.DB_OWNER_URL!)
+    expect(read(without, env('')).database.ownerUrl).toBeNull()
+    expect(() => read(without, env('hidden-word'))).toThrow('database.ownerUrl (line 4): is not an address that begins with postgres://')
+  })
+
   test('are read, with their defaults', () => {
     const settings = read(SOUND)
     expect(settings).toMatchObject({

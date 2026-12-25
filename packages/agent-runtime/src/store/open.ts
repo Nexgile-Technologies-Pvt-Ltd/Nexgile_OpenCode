@@ -14,7 +14,7 @@ import { ensureDatabase, pad, planMigrations, readMigrationFiles, runMigrations,
 import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
 import { createSqlTag, type QueryObserver } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/json.ts'
-import { StoreError, storeError } from './errors.ts'
+import { encryptionProblem, openingError, StoreError, storeError } from './errors.ts'
 import { bindSql, unbindSql, type AdminTx, type AreaTx } from './internal.ts'
 import type { ObjectStore } from './objects.ts'
 import { keepValue, loadValue, type Kept, type Owner } from './values.ts'
@@ -73,7 +73,7 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
   const dir = options.migrationsDir ?? STORE_MIGRATIONS_DIR
   if (options.createDatabase) {
     await ensureDatabase(options.url).catch((err: unknown) => {
-      throw storeError(err, 'create database')
+      throw openingError(err, 'create database')
     })
   }
   const problems: string[] = []
@@ -87,6 +87,9 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
   const result = await runMigrations({ url: options.url, dir, env: 'production', report })
   if (result.code !== 0) {
     const text = problems.join('; ') || 'unknown error'
+    const encryption = encryptionProblem(text)
+    if (encryption) throw encryption
+    if (text.includes('SQLSTATE 42501')) throw new StoreError('wrong_login', 'The login may not make tables in this database. Make it the owner, as an administrator of the server: alter database <database> owner to <login>.')
     const code = text.includes('cannot connect') ? 'unreachable' : /SQLSTATE (?:28|3D000)/.test(text) ? 'wrong_login' : 'refused'
     throw new StoreError(code, `The tables of the database could not be brought up to date: ${text}`)
   }
@@ -124,7 +127,7 @@ export async function usedBy(ownerUrl: string): Promise<UsedBy> {
       return { others: false, areas: rows.map(({ id, settings }) => ({ id, settings: JSON.parse(settings) as Json })) }
     })
   } catch (err) {
-    throw storeError(err, 'used by')
+    throw openingError(err, 'used by')
   } finally {
     await sql.close().catch(() => {})
   }
@@ -202,7 +205,7 @@ async function checkTables(url: string, options: OpenStoreOptions): Promise<void
   } catch (err) {
     // 42501 insufficient_privilege: the login is no member of the role
     if (sqlState(err) === '42501') throw new StoreError('wrong_login', `The login of the program may not work as ${PROGRAM_ROLE}. Make it a member: grant ${PROGRAM_ROLE} to <login>.`, { cause: err })
-    throw storeError(err, 'open')
+    throw openingError(err, 'open')
   } finally {
     await sql.close().catch(() => {})
   }

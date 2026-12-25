@@ -191,6 +191,14 @@ function isTimeZone(zone: string): boolean {
   }
 }
 
+const OWNER_URL = 'NEXGILE_AGENTS_DATABASE_OWNER_URL'
+
+/**
+ * `sslmode` with one meaning for both drivers, the store's and the engine's: with `require` one of them would take every certificate, and
+ * the other one only a trusted one, so the program would get half of the way. A certificate that nobody checks also keeps nobody out.
+ */
+const withOneMeaning = (url: string): string => url.replace(/([?&]sslmode=)(?:prefer|require|verify-ca)(?=&|$)/, '$1verify-full')
+
 function schemas({ folder, env }: SettingsSource) {
   const at = (path: string) => (isAbsolute(path) ? path : resolve(folder, path))
   /** `{ env: NAME }` or `{ file: path }`; its text. */
@@ -221,7 +229,7 @@ function schemas({ folder, env }: SettingsSource) {
         return wrong ? refuse(wrong) : text
       })
 
-  const databaseUrl = secret((text) => (/^postgres(?:ql)?:$/.test(URL.parse(text)?.protocol ?? '') ? null : 'is not an address that begins with postgres://'))
+  const databaseUrl = secret((text) => (/^postgres(?:ql)?:$/.test(URL.parse(text)?.protocol ?? '') ? null : 'is not an address that begins with postgres://')).transform(withOneMeaning)
   const mailUrl = secret((text) => (isMailServer(text) ? null : 'is not an address that begins with smtps:// or smtp://. Write a character such as "#", "/" or "@" in the password as "%23", "%2F" or "%40"'))
   const text = (max = 300) => z.string().trim().min(1).max(max)
   const list = (item: z.ZodType<string>) => z.array(item).max(200).default([])
@@ -316,12 +324,14 @@ function schemas({ folder, env }: SettingsSource) {
     listen: z
       .string()
       .refine((v) => Number(LISTEN.exec(v)?.[2] ?? -1) <= 65_535 && LISTEN.test(v), 'is not an address with a port, such as 0.0.0.0:4150')
-      .default(`127.0.0.1:${DEFAULT_PORT}`)
+      // the image names another one: in a container, nobody outside reaches this one
+      .prefault(env.NEXGILE_AGENTS_LISTEN || `127.0.0.1:${DEFAULT_PORT}`)
       .transform((v) => {
         const [, host, port] = LISTEN.exec(v)!
         return { host: host!.replace(/^\[|\]$/g, ''), port: Number(port) }
       }),
-    database: z.strictObject({ url: databaseUrl, ownerUrl: databaseUrl.optional(), connections: z.int().min(2).max(200).default(10) }).transform((v) => ({ ...v, ownerUrl: v.ownerUrl ?? null })),
+    // from the variable when the file names none: the task that migrates then has the same settings as the program, which does not get the login
+    database: z.strictObject({ url: databaseUrl, ownerUrl: env[OWNER_URL] ? databaseUrl.prefault({ env: OWNER_URL }) : databaseUrl.optional(), connections: z.int().min(2).max(200).default(10) }).transform((v) => ({ ...v, ownerUrl: v.ownerUrl ?? null })),
     objects: place,
     record: z.strictObject({ copies: place.optional() }).nullish().transform((v) => ({ copies: v?.copies ?? null })),
     encryptionKeys: z
