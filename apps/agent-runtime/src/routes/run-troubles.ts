@@ -67,6 +67,7 @@ export const runTroubleRoutes = [
       step: z.string().min(1).max(1000),
       reason: reason('say why the step may run again'),
     }),
+    errors: ['conflict'],
     answer: null,
     async handle({ runtime, area, params, body, caller }) {
       const runId = params.run

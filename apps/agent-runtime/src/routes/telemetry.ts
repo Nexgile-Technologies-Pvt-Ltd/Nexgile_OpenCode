@@ -33,6 +33,7 @@ export const telemetryRoutes = [
     who: { kind: 'roles', roles: ['administrator'], people: true },
     summary: `From now on, and for ${LONGEST_DAYS} days at most, the traces of the area hold what goes in and out of its steps, with personal data. The name and the reason stand in the record of the area.`,
     body: z.strictObject({ until: z.iso.datetime({ offset: true }), reason: reason('say why the content is needed') }),
+    errors: ['conflict'],
     answer: null,
     handle: async ({ runtime, area, body, caller }) => {
       const { store, clock, settings } = runtime

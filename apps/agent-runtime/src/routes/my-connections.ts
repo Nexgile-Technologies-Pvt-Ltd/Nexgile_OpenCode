@@ -70,7 +70,8 @@ export const myConnectionRoutes = [
     summary: 'Sends the browser to the sign-in service of the business system, where you agree. It is the target of a form, not of a script. `to` is the page to come back to, a path below this Runtime.',
     params,
     query: To,
-    answer: { own: 'The way to the service (303)' },
+    errors: ['not_found'],
+    answer: { own: 'The way to the service', status: 303 },
     async handle(ctx) {
       const { runtime, area, params: { connection }, query, caller } = ctx
       const { id: person } = personOf(caller)
@@ -87,6 +88,7 @@ export const myConnectionRoutes = [
     who: { kind: 'any_role', people: true },
     summary: 'Takes your access back. It is deleted here, and the next call for you is refused. What the business system keeps about it, you end there.',
     params,
+    errors: ['not_found'],
     answer: null,
     async handle({ runtime, area, params: { connection }, caller }) {
       const { id } = personOf(caller)
@@ -101,7 +103,7 @@ export const myConnectionRoutes = [
     who: { kind: 'anyone', why: 'it sends whoever is not signed in to the sign-in, and shows only a button to the others' },
     summary: 'The page on which a person begins to connect their account of a business system. Questions of runs lead here.',
     query: z.object({ area: z.string().max(200), connection: z.string().max(200), ...To.shape }),
-    answer: { own: 'A page with a button, or the way to the sign-in (302)' },
+    answer: { own: 'A page with a button', or: { 302: 'The way to the sign-in', 404: 'A page: there is no such connection' } },
     async handle(ctx) {
       const { runtime, request, query } = ctx
       const caller = await sessionCaller(runtime, request)
@@ -120,7 +122,7 @@ export const myConnectionRoutes = [
     who: { kind: 'anyone', why: 'it takes only what the service gave to the same browser and the same person that began it' },
     summary: 'Where the sign-in service of a business system sends the browser back to. Register this address there.',
     query: z.object({ state: z.string().max(200).optional(), code: z.string().max(10_000).optional(), error: z.string().max(200).optional() }),
-    answer: { own: 'The way to the page that the person came from (302), or a page that says how it went' },
+    answer: { own: 'The way to the page that the person came from', status: 302, or: { 200: 'A page: the account is connected', 400: 'A page: this came too late, or twice', 403: 'A page: the person or the service said no', 404: 'A page: there is no such connection any more', 502: 'A page: the answer of the service cannot be used', 503: 'A page: the service does not answer' } },
     async handle(ctx) {
       const { runtime, request, query: { state = '', code, error } } = ctx
       const { attempt, isOver, cookies } = attempts.take(ctx, state)

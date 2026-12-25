@@ -43,6 +43,10 @@ export interface RouteContext<Params = Record<string, string>, Query = unknown, 
 
 export interface OwnAnswer {
   own: string
+  /** The status of what `own` describes (200). */
+  status?: 200 | 204 | 302 | 303
+  /** What else it can be, by status: a page for a person who came too late. */
+  or?: Partial<Record<200 | 302 | 400 | 403 | 404 | 502 | 503, string>>
   /** What is in it, when it is JSON, by status. */
   json?: Partial<Record<200 | 201 | 202 | 503, z.ZodType>>
 }

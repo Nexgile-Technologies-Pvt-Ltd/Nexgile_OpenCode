@@ -94,6 +94,7 @@ export const toolRoutes = [
     summary: 'The owner of the read or the action takes the new tool. From then on it is used again. The record of the area names the person.',
     params,
     body: z.strictObject({ digest: z.string().regex(/^sha256:[0-9a-f]{64}$/, 'is not the digest of a tool') }),
+    errors: ['conflict'],
     answer: null,
     async handle({ runtime, area, params: { package: name, kind, entry }, body, caller }) {
       const { id: personId } = personOf(caller)

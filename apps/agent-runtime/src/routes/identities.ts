@@ -88,6 +88,7 @@ export const identityRoutes = [
       seen: z.iso.datetime().nullable().optional(),
     }),
     /** With whom it shares an account: allowed, and the operators are told. */
+    errors: ['conflict'],
     answer: z.object({ shared: z.array(Shared) }),
     async handle({ runtime, area, caller, params: { kind, package: name, id }, body: { seen, ...body } }) {
       const actor = personOf(caller)

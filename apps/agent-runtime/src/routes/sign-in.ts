@@ -66,7 +66,7 @@ export const signInRoutes = [
     who: { kind: 'anyone', why: 'it sends the browser to the sign-in service and does nothing else' },
     summary: 'Sends the browser to the sign-in service. `to` is the page to come back to, a path below this Runtime.',
     query: z.object({ to: z.string().max(2000).optional() }),
-    answer: { own: 'The way to the sign-in service (302), or a page that says why nobody can sign in' },
+    answer: { own: 'The way to the sign-in service', status: 302, or: { 403: 'A page: nobody signs in here', 503: 'A page: the sign-in service does not answer' } },
     handle: async (ctx) => {
       const { settings, clock, signIn } = ctx.runtime
       if (!signIn) return redirect(`${settings.address.path}/sign-in/development${ctx.query.to === undefined ? '' : `?to=${encodeURIComponent(ctx.query.to)}`}`, [])
@@ -87,7 +87,7 @@ export const signInRoutes = [
     who: { kind: 'anyone', why: 'it takes only what the sign-in service gave to the same browser that began the sign-in' },
     summary: 'Where the sign-in service sends the browser back to. Register this address there.',
     query: z.object({ state: z.string().max(200).optional(), code: z.string().max(10_000).optional(), error: z.string().max(200).optional() }),
-    answer: { own: 'The way to the page that the person wanted (302), or a page that says why they are not signed in' },
+    answer: { own: 'The way to the page that the person wanted', status: 302, or: { 400: 'A page: this came too late, or twice', 403: 'A page: the service or the Runtime does not let this person in', 502: 'A page: the answer of the service cannot be used', 503: 'A page: the sign-in service does not answer' } },
     handle: async (ctx) => {
       const { settings, signIn } = ctx.runtime
       const { state = '', code, error } = ctx.query
@@ -115,7 +115,8 @@ export const signInRoutes = [
     path: '/sign-out',
     who: { kind: 'signed_in', people: true },
     summary: 'Ends the session of this browser at once. The session at the sign-in service goes on.',
-    answer: { own: 'Nothing (204); the cookie of the session is gone' },
+    answer: { own: 'Nothing; the cookie of the session is gone', status: 204 },
+    errors: ['forbidden'],
     handle: async ({ runtime, caller }) => {
       if (caller.kind !== 'person') throw new Error('Only people come here')
       await runtime.store.asAdministrator((tx) => endSignIn(tx, caller.signInId, runtime.clock.now()), 'sign_out')

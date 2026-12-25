@@ -81,6 +81,7 @@ export const stopRoutes = [
         if (covers !== 'area' && id == null) context.addIssue({ code: 'custom', path: ['id'], message: `is missing: say which ${covers}` })
       }),
     status: 201,
+    errors: ['conflict'],
     answer: z.object({ stop: Stop }),
     handle: async ({ runtime, area, caller, body }) => {
       const { covers, id = null, form, allowsReserve = false } = body
@@ -102,6 +103,7 @@ export const stopRoutes = [
     summary: 'Takes a stop away. What waited goes on by itself, unless another stop covers it.',
     params: z.object({ area: z.string(), stop: Id }),
     body: z.strictObject({ reason: reason('say why it may go on') }),
+    errors: ['conflict'],
     answer: null,
     handle: async ({ runtime, area, caller, params, body }) => {
       switch (await runtime.switches.lift(area, params.stop, body.reason, whoOf(caller))) {

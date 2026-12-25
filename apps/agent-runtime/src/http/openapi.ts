@@ -42,7 +42,8 @@ function errorsOf(route: Route): HttpErrorCode[] {
   if (params || query || body) codes.push('bad_request')
   if (who.kind !== 'anyone') codes.push('not_signed_in')
   if (who.kind === 'roles' || who.kind === 'any_role') codes.push('forbidden', 'not_found')
-  if (who.kind === 'worker' || who.kind === 'outside_agent') codes.push('forbidden')
+  // the key of a worker or of an agent of another kit opens nothing else, and a session does nothing for another site
+  if (who.kind === 'worker' || who.kind === 'outside_agent' || who.kind === 'signed_in') codes.push('forbidden')
   if (body || file) codes.push('too_large', 'wrong_type')
   return [...codes, ...(route.errors ?? []), 'internal', 'unavailable']
 }
@@ -55,7 +56,8 @@ export function openApi(routes: readonly Route[]): JsonSchema {
     const responses: Record<string, JsonSchema> = {}
     if (answer === null) responses['204'] = { description: 'Done' }
     else if ('own' in answer) {
-      responses['200'] = { description: answer.own }
+      if (!answer.json) responses[String(answer.status ?? 200)] = { description: answer.own }
+      for (const [status, description] of Object.entries(answer.or ?? {})) responses[status] = { description }
       for (const [status, schema] of Object.entries(answer.json ?? {})) responses[status] = { description: answer.own, content: { 'application/json': { schema: schemaOf(schema, 'output') } } }
     }
     else responses[String(route.status ?? 200)] = { description: 'Done', content: { 'application/json': { schema: schemaOf(answer, 'output') } } }

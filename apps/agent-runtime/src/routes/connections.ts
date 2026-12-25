@@ -55,6 +55,7 @@ export const connectionRoutes = [
     params,
     body: z.strictObject({ value: z.string() }),
     /** `wasCut`: it ended with a line break, which was cut. */
+    errors: ['conflict'],
     answer: z.object({ wasCut: z.boolean() }),
     async handle({ runtime, area, caller, params: { connection }, body }) {
       const actor = personOf(caller)

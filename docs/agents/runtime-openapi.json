@@ -205,8 +205,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "The way to the sign-in service (302), or a page that says why nobody can sign in"
+          "302": {
+            "description": "The way to the sign-in service"
           },
           "400": {
             "description": "bad_request",
@@ -217,6 +217,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A page: nobody signs in here"
           },
           "500": {
             "description": "internal",
@@ -229,14 +232,7 @@
             }
           },
           "503": {
-            "description": "unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "description": "A page: the sign-in service does not answer"
           }
         },
         "security": []
@@ -277,18 +273,14 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "The way to the page that the person wanted (302), or a page that says why they are not signed in"
+          "302": {
+            "description": "The way to the page that the person wanted"
           },
           "400": {
-            "description": "bad_request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "description": "A page: this came too late, or twice"
+          },
+          "403": {
+            "description": "A page: the service or the Runtime does not let this person in"
           },
           "500": {
             "description": "internal",
@@ -300,15 +292,11 @@
               }
             }
           },
+          "502": {
+            "description": "A page: the answer of the service cannot be used"
+          },
           "503": {
-            "description": "unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "description": "A page: the sign-in service does not answer"
           }
         },
         "security": []
@@ -320,11 +308,21 @@
         "summary": "Ends the session of this browser at once. The session at the sign-in service goes on.",
         "description": "For everybody who is signed in, and for every access key.",
         "responses": {
-          "200": {
-            "description": "Nothing (204); the cookie of the session is gone"
+          "204": {
+            "description": "Nothing; the cookie of the session is gone"
           },
           "401": {
             "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -449,6 +447,16 @@
           },
           "401": {
             "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -1319,6 +1327,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "too_large",
             "content": {
@@ -1634,8 +1652,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "The way to the service (303)"
+          "303": {
+            "description": "The way to the service"
           },
           "400": {
             "description": "bad_request",
@@ -1843,7 +1861,10 @@
         ],
         "responses": {
           "200": {
-            "description": "A page with a button, or the way to the sign-in (302)"
+            "description": "A page with a button"
+          },
+          "302": {
+            "description": "The way to the sign-in"
           },
           "400": {
             "description": "bad_request",
@@ -1854,6 +1875,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "A page: there is no such connection"
           },
           "500": {
             "description": "internal",
@@ -1915,17 +1939,19 @@
         ],
         "responses": {
           "200": {
-            "description": "The way to the page that the person came from (302), or a page that says how it went"
+            "description": "A page: the account is connected"
+          },
+          "302": {
+            "description": "The way to the page that the person came from"
           },
           "400": {
-            "description": "bad_request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "description": "A page: this came too late, or twice"
+          },
+          "403": {
+            "description": "A page: the person or the service said no"
+          },
+          "404": {
+            "description": "A page: there is no such connection any more"
           },
           "500": {
             "description": "internal",
@@ -1937,15 +1963,11 @@
               }
             }
           },
+          "502": {
+            "description": "A page: the answer of the service cannot be used"
+          },
           "503": {
-            "description": "unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "description": "A page: the service does not answer"
           }
         },
         "security": []
@@ -2488,6 +2510,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -3819,6 +3851,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -8652,6 +8694,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "too_large",
             "content": {
@@ -8983,6 +9035,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -9459,6 +9521,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "too_large",
             "content": {
@@ -9596,6 +9668,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -10004,6 +10086,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -11522,6 +11614,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "too_large",
             "content": {
@@ -11955,6 +12057,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "too_large",
             "content": {
@@ -12281,6 +12393,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "too_large",
             "content": {
@@ -12495,6 +12617,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -13380,6 +13512,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "too_large",
             "content": {
@@ -14204,9 +14346,6 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "202: the run is written down, and its work begins. The same event again gives the same run."
-          },
           "202": {
             "description": "202: the run is written down, and its work begins. The same event again gives the same run.",
             "content": {
@@ -17346,6 +17485,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "internal",
             "content": {
@@ -17439,6 +17588,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -17556,6 +17715,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -19211,6 +19380,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -26937,6 +27116,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {

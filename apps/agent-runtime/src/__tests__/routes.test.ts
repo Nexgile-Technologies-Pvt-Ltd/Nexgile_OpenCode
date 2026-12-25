@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { OPENAPI_FILE, openApiText } from '../../scripts/openapi.ts'
 import { route, routeProblems, RouteTable, type Route } from '../http/routes.ts'
 import { ROUTES } from '../routes/index.ts'
+import { described } from './callers.ts'
 
 const line = (more: Partial<Route> = {}): Route => ({ ...route({ id: 'things.list', method: 'GET', path: '/api/v1/areas/:area/things', who: { kind: 'roles', roles: ['operator'] }, summary: 'Things', answer: z.object({}), handle: async () => ({}) }), ...more })
 
@@ -68,5 +69,23 @@ describe('the description of the API', () => {
     expect(door).toMatchObject({ description: 'Only for the access key of an agent of another kit, of the role agent.', security: [{ accessKey: [] }] })
     expect(door['x-roles']).toBeUndefined()
     expect(Object.keys(door.responses)).toEqual(['200', '401', '403', '429', '500', '503'])
+  })
+
+  test('names each status that a route gives, also of one that only sends the browser on (#1564)', () => {
+    const { paths } = JSON.parse(openApiText()) as { paths: Record<string, Record<string, { responses: object }>> }
+    const statuses = (method: string, path: string) => Object.keys(paths[path]![method]!.responses)
+    expect(statuses('get', '/sign-in')).toEqual(['302', '400', '403', '500', '503'])
+    expect(statuses('get', '/connect')).toEqual(['200', '302', '400', '404', '500', '503'])
+    // 202 alone: the event is written down, and its work begins later
+    expect(statuses('post', '/api/v1/events/{address}').filter((status) => status.startsWith('2'))).toEqual(['202'])
+    expect(statuses('get', '/api/v1/areas/{area}/approvals/{approval}/now')).toContain('409')
+  })
+
+  test('the helper through which the tests call the program knows an answer that is not described', () => {
+    expect(() => described('GET', '/api/v1/areas/finance/approvals/a-1/now?x=1', 409)).not.toThrow()
+    expect(() => described('GET', '/api/v1/areas/finance/approvals/a-1', 409)).toThrow('approvals.get answers 409, and its description does not say so.')
+    // an address that is none, and a method that an address does not take, have no description
+    expect(() => described('GET', '/api/v1/nothing', 404)).not.toThrow()
+    expect(() => described('DELETE', '/api/v1/me', 405)).not.toThrow()
   })
 })

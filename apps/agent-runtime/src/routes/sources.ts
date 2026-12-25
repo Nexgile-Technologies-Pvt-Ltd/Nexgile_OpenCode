@@ -132,6 +132,7 @@ export const sourceRoutes = [
     summary: 'The owner of the entry says that it is still right. From then on it is compared with its source as it is now. The record of the area names the person.',
     params,
     body: z.strictObject({ source: z.strictObject({ kind: Source.shape.kind, name: z.string().max(1000) }), seen: z.string().min(1).max(100) }),
+    errors: ['conflict'],
     answer: null,
     async handle({ runtime, area, params: { package: name, kind, entry }, body: { source, seen }, caller }) {
       const { id: personId } = personOf(caller)

@@ -175,6 +175,7 @@ export const inboxRoutes = [
     who: PEOPLE,
     summary: 'What is different now of the data behind an open approval. The business systems are asked, at most every 10 seconds. Only what counts for the action is compared. For whoever sees the values of the approval.',
     params: ApprovalPath,
+    errors: ['conflict'],
     answer: Now,
     async handle(ctx) {
       const { runtime, area, params } = ctx

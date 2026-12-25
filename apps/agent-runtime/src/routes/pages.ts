@@ -98,6 +98,7 @@ export const pageRoutes = [
     summary: 'The documents that the person finds with these words, with their own account. Only for somebody who may own pages.',
     params,
     body: z.strictObject({ connection: Connection, question: Search }),
+    errors: ['conflict'],
     answer: z.object({ documents: z.array(Found) }),
     handle: async ({ runtime, area, caller, body: { connection, question }, request }) => ({ documents: await asked(runtime.pages.find(area, personOf(caller).id, connection, question, request.signal)) }),
   }),
@@ -109,6 +110,7 @@ export const pageRoutes = [
     summary: 'One document as an agent gets it, read with the account of the person. Only for somebody who may own pages.',
     params,
     query: which,
+    errors: ['conflict'],
     answer: Found.extend({ connection: z.string(), /** What it quotes from elsewhere begins its lines with "> ". The text comes from outside. */ parts: z.array(z.object({ place: z.string(), text: z.string() })) }),
     handle: ({ runtime, area, caller, query, request }) => asked(runtime.pages.read(area, personOf(caller).id, query, request.signal)),
   }),
@@ -133,6 +135,7 @@ export const pageRoutes = [
       })
       // a day that is none has its own message
       .refine(({ from, until }) => from <= until || !Day.safeParse(from).success || !Day.safeParse(until).success, { path: ['until'], message: 'is before the first day' }),
+    errors: ['conflict'],
     answer: null,
     async handle({ runtime, area, caller, body, request }) {
       const { id } = personOf(caller)

@@ -88,6 +88,7 @@ export const peopleRoutes = [
     summary: 'Takes back a role that was given by hand. The last administrator of an area stays.',
     params: z.object({ area: z.string(), person: Id, role: RoleName }),
     /** `staysThroughSettings`: the settings give the person the same role, so they keep it. */
+    errors: ['conflict'],
     answer: z.object({ staysThroughSettings: z.boolean() }),
     handle: async ({ runtime, area, caller, params }) => {
       const actor = personOf(caller)

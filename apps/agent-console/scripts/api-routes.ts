@@ -98,7 +98,8 @@ export function routesText(api: OpenApi): string {
           `    params: ${fields('path') ?? 'undefined'}`,
           `    query: ${fields('query') ?? 'undefined'}`,
           `    body: ${json ? typeOf(json, 2) : file ? 'Blob' : 'undefined'}`,
-          `    answer: ${union(answers)}`,
+          // a route that only sends the browser on has nothing for a program
+          `    answer: ${answers.length === 0 ? 'unknown' : union(answers)}`,
           '  }',
         ].join('\n'),
       )

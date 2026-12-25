@@ -84,6 +84,7 @@ export const decisionRoutes = [
     who: { kind: 'any_role' },
     summary: 'The decision record of a run that is over, when its workflow decides about a person: what was decided, why, with which data, and how to ask for a review. For an operator, an auditor, and who has the role for the review. An operator reads none that rests on data that was read with the own access of a person.',
     params: RunPath,
+    errors: ['conflict'],
     answer: { own: `\`{ "format": "nexgile.decision-record/v1", "decision", "reasons", "data", "ai", "review", … }\`: ${FORMAT}` },
     handle: async ({ runtime, area, caller, params }) => Response.json(await decisionOf(runtime, area, caller, params.run)),
   }),
@@ -95,6 +96,7 @@ export const decisionRoutes = [
     summary: 'The same as a page to print. The first part is for the person about whom was decided, the second sheet for the people who work here.',
     params: RunPath,
     query: z.object({ language: z.enum(['en', 'de']).default('en') }),
+    errors: ['conflict'],
     answer: { own: 'The page, as HTML that needs nothing from outside' },
     handle: async ({ runtime, area, caller, params, query }) => {
       const record = await decisionOf(runtime, area, caller, params.run)

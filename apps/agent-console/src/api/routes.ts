@@ -55,7 +55,7 @@ export interface ApiRoutes {
     params: undefined
     query: undefined
     body: undefined
-    answer: unknown
+    answer: null
   }
   /** Who is signed in or whose access key this is, with the areas and the roles there. */
   'me.get': {
@@ -1779,7 +1779,7 @@ export interface ApiRoutes {
     }
     query: undefined
     body: Blob
-    answer: unknown | {
+    answer: {
       runId: string
       isNew: boolean
     }

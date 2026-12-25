@@ -51,6 +51,7 @@ export const actionRoutes = [
     who: { kind: 'roles', roles: ['operator'], people: true },
     summary: 'Takes back what an action did, with the action that its package names for that, in the name of the person who asks. It happens once. When it needs an approval, ask again after the yes.',
     params: ActionPath,
+    errors: ['conflict'],
     answer: z.object({ outcome: Outcome, problem: z.object({ code: z.string(), message: z.string() }).nullable(), action: ActionView }),
     async handle(ctx) {
       const { runtime, area, params, caller } = ctx

@@ -78,6 +78,7 @@ export const recoveryRoutes = [
     who: { kind: 'roles', roles: ['operator'], people: true },
     summary: 'Lets the actions of the area leave again after a restore. Those that their business system does not show are done now.',
     body: z.strictObject({ reason: reason('say what you compared') }),
+    errors: ['conflict'],
     answer: z.object({ opened: z.literal(true) }),
     handle: async ({ runtime: { store, installation, recoveries, clock, log }, area, caller, body }) => {
       if (caller.kind !== 'person') throw new HttpError('not_signed_in', 'Sign in first.')

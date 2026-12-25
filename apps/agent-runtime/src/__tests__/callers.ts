@@ -1,7 +1,10 @@
 /** People and programs for tests: each with a session or a key, made in the store without the sign-in service. */
 import { addAccessKey, addSignIn, deactivatePerson, type DoorGrant, endSignIn, giveRole, type KeyRole, putPerson, revokeAccessKey, sha256, type WorkerGrant } from '@nexgile/agent-runtime/store'
 import { keyStartOf } from '../http/caller.ts'
+import { openApi } from '../http/openapi.ts'
+import { type Route, RouteTable } from '../http/routes.ts'
 import type { Program } from '../program.ts'
+import { ROUTES } from '../routes/index.ts'
 import { cookieName, newSessionToken } from '../sign-in/session.ts'
 
 export interface TestCaller {
@@ -47,10 +50,23 @@ export async function addKey(program: Program, area: string, role: KeyRole, more
 
 export const NOBODY: TestCaller = { id: '', headers: {} }
 
+const TABLE = new RouteTable(ROUTES)
+/** The statuses that the description of the API names for a route. */
+const describedOf = (route: Route): string[] => Object.values(openApi([route]).paths as Record<string, Record<string, { responses: object }>>).flatMap((methods) => Object.values(methods).flatMap(({ responses }) => Object.keys(responses)))
+const DESCRIBED = new Map(ROUTES.map((route) => [route.id, describedOf(route)]))
+
+/** Whoever writes a program against the API sees every answer in its description. So no test can meet one that does not stand there. */
+export function described(method: string, path: string, status: number): void {
+  const found = TABLE.find(method, path.split('?')[0]!)
+  if (!found || 'allow' in found || DESCRIBED.get(found.route.id)!.includes(String(status))) return
+  throw new Error(`${found.route.id} answers ${status}, and its description does not say so. Add it to "errors" or "answer" of the route.`)
+}
+
 /** `body`: sent as JSON; bytes as the file of a release; a `Blob` with its own type. */
 export async function call(program: Program, caller: TestCaller, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: any; headers: Headers }> {
   const sent = body === undefined ? {} : body instanceof Blob ? { type: body.type, body } : body instanceof Uint8Array ? { type: 'application/gzip', body: Uint8Array.from(body) } : { type: 'application/json', body: JSON.stringify(body) }
   const response = await fetch(`${program.url}${path}`, { method, headers: { ...caller.headers, ...(sent.type ? { 'content-type': sent.type } : {}), ...headers }, body: sent.body, redirect: 'manual' })
+  described(method, path, response.status)
   const text = await response.text()
   return { status: response.status, body: text.startsWith('{') ? JSON.parse(text) : text, headers: response.headers }
 }

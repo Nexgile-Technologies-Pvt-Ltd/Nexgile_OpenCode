@@ -43,7 +43,7 @@ export const DEVELOPMENT_ROUTES = [
     who: { kind: 'anyone', why: 'it shows the made-up people only to a browser that has brought the key of the settings' },
     summary: 'In development: a page on which somebody picks who they are. `key` is taken from the link once, and kept in a cookie.',
     query: z.object({ key: z.string().max(300).optional(), to: z.string().max(2000).optional() }),
-    answer: { own: 'The page, or a page that says that the key is missing (403)' },
+    answer: { own: 'The page', or: { 403: 'A page: the key is missing' } },
     handle: async (ctx) => {
       const { settings } = ctx.runtime
       const { address, development } = settings
@@ -60,7 +60,7 @@ export const DEVELOPMENT_ROUTES = [
     path: PATH,
     who: { kind: 'anyone', why: 'it takes only the key of the settings, in the form or in the cookie that the link has set' },
     summary: 'In development: signs in as one of the made-up people. `person` is the address, `key` the key for a program without the cookie, `to` the page to open.',
-    answer: { own: 'The way to the page that the person wanted (303), or a page that says that the key is missing (403)' },
+    answer: { own: 'The way to the page that the person wanted', status: 303, or: { 403: 'A page: the key is missing' } },
     handle: async (ctx) => {
       const { runtime, request } = ctx
       const { settings } = runtime

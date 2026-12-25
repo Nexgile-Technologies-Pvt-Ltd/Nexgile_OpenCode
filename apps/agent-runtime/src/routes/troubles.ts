@@ -48,6 +48,7 @@ export const troubleRoutes = [
     params: z.object({ area: z.string(), trouble: Id }),
     /** `times` as the list showed it: what happened again meanwhile stays new. */
     body: z.strictObject({ times: z.int().min(1) }),
+    errors: ['conflict'],
     answer: null,
     handle: async ({ runtime, area, params, body, caller }) => {
       const { id: by } = personOf(caller)
