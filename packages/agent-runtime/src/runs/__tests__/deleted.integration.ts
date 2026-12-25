@@ -57,6 +57,11 @@ test('the personal data of its case: it fails at the same place without asking a
   expect(asked).toBe(0)
   expect(await written(runId)).toBe(before)
   expect((await verifyRecord({ store: w.t.store }, { areaId: 'finance', runId })).problem).toBeNull()
+  // a version from before let such a run go on, and what it wrote then goes with a second deletion
+  await w.sql`update run_steps set output = ${JSON.stringify({ of: NAME })}::text::jsonb where run_id = ${runId}`
+  expect(await written(runId)).toContain(NAME)
+  expect(await forget(caseId)).toEqual([runId])
+  expect(await written(runId)).toBe(before)
   // the clean-up takes the rest, with the reason of the person who tried
   expect(await cleanUp({ store: w.t.store, clock: w.clock, engine: w.engine }, 'finance')).toBe(1)
   expect(await w.engine.status(runId)).toBeNull()

@@ -62,6 +62,7 @@ There is no button where it would not help, and the page says why:
 | A run that its step had started was ended | Start a new run |
 | The workflow came to an end that says "failed", such as a refusal | Nothing: no step has failed |
 | It failed at a step, and by now the time that the workflow gives a run is over | Start a new run |
+| The personal data of its case was deleted, or its record after its time | Start a new run |
 
 Two operators at the same moment: the step runs once more, and the second one reads that somebody was faster.
 
