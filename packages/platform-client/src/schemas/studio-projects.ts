@@ -247,7 +247,7 @@ export type StudioProjectList = z.infer<typeof StudioProjectList>
 export const StudioVersionsQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(500).default(50),
   /** Only versions before this one: the last one of the page before. */
-  before: z.coerce.number().int().min(1).optional(),
+  before: z.coerce.number().int().min(1).max(L.versionNumber).optional(),
 })
 export const StudioVersionList = z.strictObject({ versions: z.array(StudioVersion).max(500), more: z.boolean() })
 export type StudioVersionList = z.infer<typeof StudioVersionList>
@@ -278,7 +278,7 @@ export type StudioSitting = z.infer<typeof StudioSitting>
 export const StudioSittingsQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   /** Only sittings before this version: the `first` of the last one of the page before. */
-  before: z.coerce.number().int().min(1).optional(),
+  before: z.coerce.number().int().min(1).max(L.versionNumber).optional(),
 })
 export const StudioSittingList = z.strictObject({ sittings: z.array(StudioSitting).max(100), more: z.boolean() })
 export type StudioSittingList = z.infer<typeof StudioSittingList>
