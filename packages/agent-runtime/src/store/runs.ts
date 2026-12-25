@@ -1,6 +1,7 @@
 /** Cases, runs and their steps (RTM-3, RTM-7). A change names the states it may come from: when it returns false, somebody else was first. */
 import type { Decimal } from '../contracts/json.ts'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { runsThatFit } from './run-filter.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
 export type RunState = 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'canceled' | 'overdue'
@@ -231,7 +232,6 @@ export interface RunFilter {
 /** The newest runs first, without their inputs and outputs. */
 export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunSummary[]> {
   const sql = sqlOf(tx)
-  const at = filter.before?.createdAt ?? null
   const ids = filter.ids ? JSON.stringify(filter.ids) : null
   const rows = await sql<RawRun>`
     select r.id, r.case_id, c.key as case_key, r.subject, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
@@ -239,10 +239,7 @@ export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunS
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area}
       and (${ids}::text is null or r.id = any(array(select jsonb_array_elements_text(${ids ?? '[]'}::text::jsonb))))
-      and (${at}::timestamptz is null or (r.created_at, r.id) < (${at}::timestamptz, ${filter.before?.id ?? ''}))
-      and (${filter.package ?? null}::text is null or r.package = ${filter.package ?? null})
-      and (${filter.workflow ?? null}::text is null or r.workflow = ${filter.workflow ?? null})
-      and (${filter.states ? filter.states.join(',') : null}::text is null or r.state = any(string_to_array(${filter.states?.join(',') ?? ''}, ',')))
+      ${runsThatFit(tx, filter)}
     order by r.created_at desc, r.id desc limit ${pageSize(filter.limit)}`
   return rows.map(toSummary)
 }

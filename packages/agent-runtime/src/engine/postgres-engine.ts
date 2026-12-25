@@ -133,9 +133,10 @@ export class PostgresEngine implements DurableEngine {
         // Before the first statement of each connection: also a login that owns the tables works with the rights of the program
         // And with its own settings, whatever those of the customer's server are: who waited for a row goes on with what is in it now instead
         // of failing, and times come in the one form that the driver reads. Of every other form it makes null. And what is confirmed is on the
-        // disk, so that a crash of the server takes back nothing that a run has done
+        // disk, so that a crash of the server takes back nothing that a run has done. And no statement is compiled first: that takes longer than
+        // each of them, a second for one with many parts
         void client
-          .query(`set role ${role}; set default_transaction_isolation to 'read committed'; set datestyle to 'ISO, YMD'; select set_config('synchronous_commit', 'on', false) where current_setting('synchronous_commit') = 'off'`)
+          .query(`set role ${role}; set default_transaction_isolation to 'read committed'; set datestyle to 'ISO, YMD'; set jit to off; select set_config('synchronous_commit', 'on', false) where current_setting('synchronous_commit') = 'off'`)
           .catch(() => {})
       })
       return pool

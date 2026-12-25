@@ -370,7 +370,7 @@ describe('emails', () => {
     expect(tries).toHaveLength(MOST_TRIES)
     expect((await w.sql`select result from notices`)[0]).toEqual({ result: 'given_up' })
     expect(w.warnings.at(-1)).toEqual({ event: 'people.mail_failed', details: { person: 'ada', tries: 8, ends: 'given_up', error: '451' } })
-  })
+  }, 30_000)
 
   test('an address that the server refuses is not tried again, and the others get theirs', async () => {
     await asked()

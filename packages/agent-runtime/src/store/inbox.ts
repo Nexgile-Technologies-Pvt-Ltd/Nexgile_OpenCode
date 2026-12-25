@@ -178,11 +178,12 @@ export async function listApprovalsOfRequest(tx: AreaTx, request: { runId: strin
 /** Open approvals that the same rule asked the same people for, in runs of the same workflow: those that could be decided together. */
 export async function listApprovalsAlike(tx: AreaTx, approvalId: string, limit = 200): Promise<ApprovalRow[]> {
   const rows = await sqlOf(tx)<{ id: string }>`
-    select a.id from approvals like_this
-      join runs its_run on its_run.area_id = like_this.area_id and its_run.id = like_this.run_id
-      join approvals a on a.area_id = like_this.area_id and a.state = 'open' and a.role = like_this.role and a.rule = like_this.rule and a.effect = like_this.effect
-      join runs r on r.area_id = a.area_id and r.id = a.run_id and r.package = its_run.package and r.workflow = its_run.workflow
-    where like_this.area_id = ${tx.area} and like_this.id = ${approvalId}
+    with this as materialized (
+      select a.role, a.rule, a.effect, r.package, r.workflow from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id where a.area_id = ${tx.area} and a.id = ${approvalId}
+    )
+    select a.id from this join approvals a on a.area_id = ${tx.area} and a.state = 'open' and a.role = this.role and a.rule = this.rule and a.effect = this.effect
+    -- the run of each open one, and not all runs of the workflow to find the open ones among them
+    where (select r.package = this.package and r.workflow = this.workflow from runs r where r.area_id = a.area_id and r.id = a.run_id)
     order by a.due_at, a.id limit ${limit}`
   const place = new Map(rows.map((row, index) => [row.id, index]))
   return (await listApprovalsById(tx, [...place.keys()])).sort((a, b) => place.get(a.id)! - place.get(b.id)!)
@@ -625,7 +626,7 @@ export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, lease
   const [next] = await sql<{ person: string }>`
     select person_id as person from notices
     where area_id = ${tx.area} and next_at <= ${now}
-      and person_id <> all(array(select distinct s.person_id from notices s where s.area_id = ${tx.area} and s.result = 'sent' and s.ended_at > ${quietSince}))
+      and person_id not in (select s.person_id from notices s where s.area_id = ${tx.area} and s.ended_at > ${quietSince} and s.result = 'sent')
     order by next_at, id limit 1`
   if (!next) return null
   const notices = await sql<NoticeRow>`

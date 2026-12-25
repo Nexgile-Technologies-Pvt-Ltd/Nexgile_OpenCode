@@ -3,21 +3,22 @@
  * in a small database, and with 100,000 runs it is most of the time of an action.
  */
 import type { SQL } from 'bun'
-import type { Store } from '../index.ts'
+import type { AreaTx, Store } from '../index.ts'
+import { sqlOf } from '../internal.ts'
 
 /**
  * Runs with a case, a start, four events, three steps, a read, an action that failed and one that was done, a question, an approval, two
  * notices, their place on a signed list, and what the engine keeps of them. One half is over. The other half waits for the answer to its
- * question, in the memory of no program. They are in the area as somebody who looks for rows of an area finds them. What is in them is not
- * true, and no chain of events holds.
+ * question, in the memory of no program; with `waiting`, only so many of the newest runs do. They are in the area as somebody who looks for
+ * rows of an area finds them. What is in them is not true, and no chain of events holds.
  */
-export async function addHistory(owner: SQL, { area, release, runs }: { area: string; release: string; runs: number }): Promise<void> {
+export async function addHistory(owner: SQL, { area, release, runs, waiting }: { area: string; release: string; runs: number; waiting?: number }): Promise<void> {
   await owner.begin(async (sql) => {
     // the rows are written as they stand at last, and triggers ask for the way to there
     await sql`set local session_replication_role = replica`
     await sql`create temporary table old on commit drop as
-      select 'old-' || i as id, at, md5(i::text) || md5(i::text) as digest, i % 2 = 0 as waits, case when i % 2 = 1 then at end as ended, now() + interval '1 year' as later
-      from generate_series(1, ${runs}::int) i cross join lateral (select '2025-12-01'::timestamptz + i * interval '10 minutes' as at) t`
+      select 'old-' || i as id, at, md5(i::text) || md5(i::text) as digest, waits, case when not waits then at end as ended, now() + interval '1 year' as later
+      from generate_series(1, ${runs}::int) i cross join lateral (select '2025-12-01'::timestamptz + i * interval '10 minutes' as at, case when ${waiting ?? null}::int is null then i % 2 = 0 else i > ${runs}::int - ${waiting ?? 0}::int end as waits) t`
     await sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select ${area}, id, 'refunds', 'refund', id, id, at, at from old`
     await sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, deadline_at, ended_at, event_count, event_digest, listed_count)
       select ${area}, id, id, ${release}, 'refunds', 'refund', case when waits then 'waiting' else 'done' end, 'event', 'trigger-1', '{}', at, at, later, ended, 4, digest, 4 from old`
@@ -55,6 +56,26 @@ export async function addHistory(owner: SQL, { area, release, runs }: { area: st
 }
 
 export type RowsRead = Record<string, number>
+
+/**
+ * What `work` reads of each table (all of it, one row after the other) and of each index, where it is more than `most`. In one transaction
+ * and at once; for what more than one transaction does, there is `readsMoreThan`.
+ */
+export async function readsInside<T>(most: number, store: Store, area: string, work: (tx: AreaTx) => Promise<T>): Promise<{ answer: T; reads: RowsRead }> {
+  return store.inArea(area, async (tx) => {
+    const soFar = async () => {
+      const rows = await sqlOf(tx)<{ name: string; n: number }>`
+        select relname as name, pg_stat_get_xact_tuples_returned(oid)::float8 as n from pg_class where relkind in ('r', 'i') and relnamespace = 'public'::regnamespace`
+      return new Map(rows.map(({ name, n }) => [name, n]))
+    }
+    // a helper of the server counts for itself, and the transaction does not see it
+    await sqlOf(tx)`select set_config('max_parallel_workers_per_gather', '0', true)`
+    const before = await soFar()
+    const answer = await work(tx)
+    const after = await soFar()
+    return { answer, reads: Object.fromEntries([...after].map(([name, n]) => [name, n - (before.get(name) ?? 0)] as const).filter(([, n]) => n > most)) }
+  }, 'test.reads')
+}
 
 /**
  * What `work` reads of each table (all of it, one row after the other) and of each index, divided by `calls`, where it is more than `most`.

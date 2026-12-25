@@ -1,6 +1,6 @@
 /**
- * The database belongs to the customer. Its administrator may have set what a transaction sees, how the server writes times, or that it confirms
- * before it writes to its disk: the engine works the same on it.
+ * The database belongs to the customer. Its administrator may have set what a transaction sees, how the server writes times, that it confirms
+ * before it writes to its disk, or that it compiles each statement first: the engine works the same on it.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { Json, StepOptions } from '../../contracts/index.ts'
@@ -20,12 +20,13 @@ beforeAll(async () => {
     execute format('alter database %I set datestyle = German, DMY', current_database());
     execute format('alter database %I set timezone = %L', current_database(), 'Asia/Kathmandu');
     execute format('alter database %I set synchronous_commit = off', current_database());
+    execute format('alter database %I set jit = on', current_database());
   end $$`
   // which table was written in which way
   await world.sql.unsafe(`
-    create table public.seen_by_commit (place text, waits text, primary key (place, waits));
+    create table public.seen_by_commit (place text, waits text, compiles text, primary key (place, waits, compiles));
     create function public.note_commit() returns trigger language plpgsql security definer as $$ begin
-      insert into public.seen_by_commit values (tg_table_name, current_setting('synchronous_commit')) on conflict do nothing;
+      insert into public.seen_by_commit values (tg_table_name, current_setting('synchronous_commit'), current_setting('jit')) on conflict do nothing;
       return null;
     end $$;
     do $$ declare place regclass; begin
@@ -66,6 +67,11 @@ test('what a run has done is on the disk when the engine goes on, so that a cras
   const seen = (await world.sql`select place, waits from public.seen_by_commit order by place`) as Array<{ place: string; waits: string }>
   expect(seen.map(({ place }) => place)).toEqual(expect.arrayContaining(['operation_outputs', 'signals', 'steps', 'waits', 'workflow_status']))
   expect(seen.filter(({ waits }) => waits !== 'on')).toEqual([])
+})
+
+test('no statement of a run is compiled first, which takes longer than the statement', async () => {
+  const seen = (await world.sql`select distinct compiles from public.seen_by_commit`) as Array<{ compiles: string }>
+  expect(seen).toEqual([{ compiles: 'off' }])
 })
 
 test('a run that was put aside still says until when it waits', async () => {

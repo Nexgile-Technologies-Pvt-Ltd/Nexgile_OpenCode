@@ -1,0 +1,24 @@
+/** What a page of runs and a search among them have in common (#1570). */
+import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
+import { partOf, type AreaTx } from './internal.ts'
+import type { RunFilter, RunState } from './runs.ts'
+
+const OPEN: readonly RunState[] = ['queued', 'running', 'waiting', 'paused']
+const NOT_DONE: readonly RunState[] = ['failed', 'canceled', 'overdue']
+
+/**
+ * What a filter asks of the runs `r`. Each condition stands there only when it is asked: PostgreSQL chooses the way to the rows by the
+ * conditions that it can read. States that few runs are in stand there once more in the words of the index that has only those. Without
+ * that, it would go through all runs that ever were to find the few, or that there are none.
+ */
+export function runsThatFit(tx: AreaTx, { package: name, workflow, states, before }: Pick<RunFilter, 'package' | 'workflow' | 'states' | 'before'>): SqlFragment {
+  const part = partOf(tx)
+  const nothing = part``
+  const only = (few: readonly RunState[]): boolean => states !== undefined && states.length > 0 && states.every((state) => few.includes(state))
+  return part`
+    ${name === undefined ? nothing : part`and r.package = ${name}`}
+    ${workflow === undefined ? nothing : part`and r.workflow = ${workflow}`}
+    ${states === undefined ? nothing : part`and r.state = any(string_to_array(${states.join(',')}, ','))`}
+    ${only(OPEN) ? part`and r.ended_at is null` : only(NOT_DONE) ? part`and r.state in ('failed', 'canceled', 'overdue')` : nothing}
+    ${before === undefined ? nothing : part`and (r.created_at, r.id) < (${before.createdAt}::timestamptz, ${before.id})`}`
+}

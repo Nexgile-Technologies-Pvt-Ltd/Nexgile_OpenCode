@@ -1,5 +1,5 @@
 /** The ends of the records and the signed lists of them (RTM-8). What a list says and how it is signed is in `../record/lists.ts`. */
-import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 
 export interface RunRecordEnd {
   runId: string
@@ -17,13 +17,20 @@ export interface RunRecordEnd {
 
 /** The ends of the records of all runs of the area, or of those with events that are on no list yet, by their ids. */
 export async function listRunRecordEnds(tx: AreaTx, page: { after?: string; limit?: number; runId?: string; onlyUnlisted?: boolean } = {}): Promise<RunRecordEnd[]> {
+  const part = partOf(tx)
+  const which = page.runId !== undefined
+    ? part`and r.id = ${page.runId}`
+    : page.onlyUnlisted
+      // Only their ids first, out of the small index that has no others. PostgreSQL takes every third run for one of them, and asked for the
+      // rows at once it goes through all runs that ever were. A record that was deleted was on a list to its end
+      ? part`and r.id = any(array(select id from runs where area_id = ${tx.area} and id > ${page.after ?? ''} and event_count > listed_count order by id limit ${pageSize(page.limit, 5000, 500)}))`
+      : part``
   // one statement: the run and its events are seen at the same moment
   return all(
     await sqlOf(tx)<RunRecordEnd>`
       select r.id as "runId", r.case_id as "caseId", r.event_count as number, r.event_digest as digest, r.listed_count as listed, r.record_deleted_by as "deletedBy",
         coalesce((select max(e.number) from run_events e where e.area_id = r.area_id and e.run_id = r.id), 0) as highest
-      from runs r where r.area_id = ${tx.area} and r.id > ${page.after ?? ''} and (${page.runId ?? null}::text is null or r.id = ${page.runId ?? null})
-        and (not ${page.onlyUnlisted ?? false}::boolean or (r.event_count > r.listed_count and r.record_deleted_by is null))
+      from runs r where r.area_id = ${tx.area} and r.id > ${page.after ?? ''} ${which}
       order by r.id limit ${pageSize(page.limit, 5000, 500)}`,
   )
 }

@@ -1,6 +1,7 @@
 /** Runs as people look for them (CNS-3): by the key of the case or a receipt, with whom they wait for, and the names that ids stand for. */
-import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseState } from './releases.ts'
+import { runsThatFit } from './run-filter.ts'
 import type { RunState } from './runs.ts'
 
 export interface RunSearch {
@@ -15,27 +16,26 @@ export interface RunSearch {
   limit?: number
 }
 
-/** The ids of the runs that fit, the newest first. */
+/**
+ * The ids of the runs that fit, the newest first. Each of the four ways gives only its newest: for a text with which all cases begin,
+ * PostgreSQL then walks from the newest run back until the page is full, and does not gather and sort all that ever were.
+ */
 export async function searchRuns(tx: AreaTx, search: RunSearch): Promise<string[]> {
-  const at = search.before?.createdAt ?? null
+  const fit = runsThatFit(tx, search)
+  const newest = partOf(tx)`order by r.created_at desc, r.id desc limit ${pageSize(search.limit)}`
   const rows = await sqlOf(tx)<{ id: string }>`
     with found as (
-      select r.id, r.created_at, r.package, r.workflow, r.state from cases c join runs r on r.area_id = c.area_id and r.case_id = c.id
-        where c.area_id = ${tx.area} and c.search_key ^@ lower(${search.text})
+      (select r.id, r.created_at from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
+        where r.area_id = ${tx.area} and c.search_key ^@ lower(${search.text}) ${fit} ${newest})
       union
-      select id, created_at, package, workflow, state from runs where area_id = ${tx.area} and search_subject ^@ lower(${search.text})
+      (select r.id, r.created_at from runs r where r.area_id = ${tx.area} and r.search_subject ^@ lower(${search.text}) ${fit} ${newest})
       union
-      select r.id, r.created_at, r.package, r.workflow, r.state from action_attempts a join runs r on r.area_id = a.area_id and r.id = a.run_id
-        where a.area_id = ${tx.area} and a.receipt = ${search.text}
+      (select r.id, r.created_at from action_attempts a join runs r on r.area_id = a.area_id and r.id = a.run_id
+        where a.area_id = ${tx.area} and a.receipt = ${search.text} ${fit} ${newest})
       union
-      select id, created_at, package, workflow, state from runs where area_id = ${tx.area} and id = ${search.text}
+      (select r.id, r.created_at from runs r where r.area_id = ${tx.area} and r.id = ${search.text} ${fit})
     )
-    select id from found
-    where (${at}::timestamptz is null or (created_at, id) < (${at}::timestamptz, ${search.before?.id ?? ''}))
-      and (${search.package ?? null}::text is null or package = ${search.package ?? null})
-      and (${search.workflow ?? null}::text is null or workflow = ${search.workflow ?? null})
-      and (${search.states ? search.states.join(',') : null}::text is null or state = any(string_to_array(${search.states?.join(',') ?? ''}, ',')))
-    order by created_at desc, id desc limit ${pageSize(search.limit)}`
+    select r.id from found r ${newest}`
   return rows.map(({ id }) => id)
 }
 

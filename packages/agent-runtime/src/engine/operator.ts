@@ -58,7 +58,8 @@ export async function readOpenRuns(tables: EngineTables, options: { limit: numbe
               (select json_agg(json_build_object('signal', w.signal_name, 'until', w.until, 'since', w.opened_at) order by w.opened_at)
                  from ${ENGINE_SCHEMA}.waits w where w.run_id = s.workflow_uuid and w.outcome is null) as waits
          from ${LIBRARY_SCHEMA}.workflow_status s
-        where s.status in ('PENDING', 'ENQUEUED', 'DELAYED')
+        -- in two parts, because the library has an index for each, and none for the three together: with those that are over, this is most of the table
+        where s.status in ('PENDING', 'ENQUEUED') or s.status = 'DELAYED'
      ) r
      where ($4::bigint is null or (r.started_ms::bigint, r.run_id) > ($4::bigint, $5))
        and (not $2 or not r.program_known or not r.held
