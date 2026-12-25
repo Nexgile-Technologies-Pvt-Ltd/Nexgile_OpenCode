@@ -81,9 +81,10 @@ Connections and models are asked when a release is **activated**, so it can be i
 Write `state: revoked` to the key, or take it out of the settings, and start the program again. Before any run goes on, it compares every installed release with the keys:
 
 - A release with no trusted key left takes no new runs from this moment, also when it is the active one. The list of problems says so (`release.revoked`) with the number of its open runs, and the record has the event.
+- **Its open runs stop** before their next step, and an operator decides. All operators of the area get an email at once. The program sets one [stop](stops.md) of the release, so there is one decision for all of its runs: take the stop away (`DELETE /stops/<stop>` with a reason) and they go on to their end with the release that they began with, or end them with a stop of the form `end`, `{ "covers": "release", "id": "<release>", "form": "end", "reason": "…" }`. To end only some, cancel these first. What a run has done can be [taken back](gateway.md#taking-an-action-back) meanwhile.
 - With several signatures, one trusted key is enough.
-- **The same files, signed with another key,** are installed like a new release, and the old one goes on with its id, its place as the active one and its runs (`release.signed_again`). So a stolen key costs one more signature, and not a new version.
-- A key that is trusted again brings its releases back (`release.trusted_again`).
+- **The same files, signed with another key,** are installed like a new release, and the old one goes on with its id, its place as the active one and its runs (`release.signed_again`). Its stop is taken away. So a stolen key costs one more signature, and not a new version.
+- A key that is trusted again brings its releases back (`release.trusted_again`), and their runs go on. A stop that a person has set stays.
 - A key whose `validUntil` is over takes nothing back.
 
 Pages and records of old runs stay readable: the names of their steps come from the release that was installed, whose files are held to its digest.

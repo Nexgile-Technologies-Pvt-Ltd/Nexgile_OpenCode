@@ -15,6 +15,7 @@ import {
   type NewRelease, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, StoreError,
 } from '../store/index.ts'
 import { connectionsOf, modelsOf, problemsOf } from './check.ts'
+import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import type { ActivateResult, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
 
 /** Packages that a process keeps ready. */
@@ -97,7 +98,10 @@ export class StoredReleases implements Releases {
     const { store, clock } = this.options
     const signed = await this.keepArchive(areaId, id, archive, read)
     return store.inArea(areaId, async (tx) => {
-      if (await signReleaseAgain(tx, id, signed)) await addAreaEvent(tx, clock, { type: 'release.signed_again', v: 1, actor, details: { releaseId: id, signer: signed.signer, keyIds: [...signed.keyIds], from } })
+      if (await signReleaseAgain(tx, id, signed)) {
+        await addAreaEvent(tx, clock, { type: 'release.signed_again', v: 1, actor, details: { releaseId: id, signer: signed.signer, keyIds: [...signed.keyIds], from } })
+        await letRunsGoOn(tx, clock, id, `The same files are signed with another key: ${signed.signer}.`)
+      }
       return (await getRelease(tx, id))!
     }, 'releases.install')
   }
@@ -205,8 +209,8 @@ export class StoredReleases implements Releases {
 
   /**
    * Compares the installed releases with the keys of the settings; the program does it when it starts. A release whose keys are all revoked,
-   * or gone from the settings, takes no new runs, and each action of its open runs asks an operator (the gateway). When a key is trusted
-   * again, so are its releases. A key whose time is over takes nothing back: its time says until when something new is installed.
+   * or gone from the settings, takes no new runs, and its open runs stop until an operator decides. When a key is trusted again, so are
+   * its releases, and their runs go on. A key whose time is over takes nothing back: its time says until when something new is installed.
    */
   async followKeys(areaId: string): Promise<{ takenBack: ReleaseRow[]; trustedAgain: ReleaseRow[] }> {
     const { store, clock } = this.options
@@ -221,8 +225,10 @@ export class StoredReleases implements Releases {
         if (!(await setReleaseState(tx, release.id, isTrusted ? 'installed' : 'revoked', why))) continue
         const openRuns = await countOpenRuns(tx, release.id)
         await addAreaEvent(tx, clock, { type: isTrusted ? 'release.trusted_again' : 'release.revoked', v: 1, actor: { kind: 'system' }, details: { releaseId: release.id, package: release.package, version: release.version, reason: why, openRuns } })
-        if (!isTrusted) {
-          const open = openRuns === 0 ? 'No run of it is open.' : `${openRuns} ${openRuns === 1 ? 'run of it is' : 'runs of it are'} open, and each of their actions asks an operator.`
+        if (isTrusted) await letRunsGoOn(tx, clock, release.id, why)
+        else {
+          if (openRuns > 0) await holdRuns(tx, clock, release, why)
+          const open = openRuns === 0 ? 'No run of it is open.' : `${openRuns === 1 ? '1 run of it is open and waits' : `${openRuns} runs of it are open and wait`} for an operator: take the stop away to let them go on, or end them.`
           await addTrouble(tx, { code: 'release.revoked', about: { release: release.id, package: release.package, version: release.version }, message: `${why} Nothing new starts with ${release.package} ${release.version}. ${open}`, at: clock.now() })
         }
         changed[isTrusted ? 'trustedAgain' : 'takenBack'].push({ ...release, state: isTrusted ? 'installed' : 'revoked', stateReason: why })

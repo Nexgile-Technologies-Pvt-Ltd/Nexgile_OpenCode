@@ -47,60 +47,58 @@ export interface OpenStop extends Stop {
 /** A tool, a connection and a model are no runs, so there is nothing to end. */
 const ONLY_PAUSE: ReadonlySet<Stop['covers']> = new Set(['tool', 'connection', 'model'])
 
+/** `StopSwitches.set` for whoever has more to write in the same transaction. The keeper of each program sees it in its next round. */
+export async function setStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, { covers, id, form, allowsReserve = false, reason }: NewStop, who: StoppedBy): Promise<{ kind: 'set'; stop: Stop; isNew: boolean } | NoStop> {
+  if ((covers === 'area') !== (id === null)) throw new TypeError('A stop of an area has no id, and every other one has')
+  if (form === 'end' && ONLY_PAUSE.has(covers)) return refused('only_runs_end', `A ${covers} cannot be ended, only paused. To end runs, name the run, the workflow, the agent, the release or the whole area.`)
+  if (allowsReserve && covers !== 'model' && covers !== 'connection') return refused('no_reserve', 'Only a stop of a model or of a connection can let the reserve model answer.')
+  await lockStops(tx)
+  if (covers === 'run') {
+    // Held until the stop is there: a run that ends in this moment is over before, or ends under the stop
+    const run = await holdRun(tx, id!)
+    if (!run) return refused('no_such_run', 'There is no such run in this area.')
+    if ((FINAL_RUN_STATES as readonly RunState[]).includes(run.state)) return refused('run_is_over', 'This run is over already.')
+  }
+  if (covers === 'release' && !(await getRelease(tx, id!))) return refused('no_such_release', 'There is no such release in this area.')
+  const by = nameOf(who)
+  const same = (await listOpenStops(tx)).map(toStop).find((one) => one.covers === covers && one.id === id && one.form === form && one.allowsReserve === allowsReserve && one.by === by)
+  if (same) return { kind: 'set', stop: same, isNew: false }
+  const at = clock.now()
+  const stopId = Bun.randomUUIDv7()
+  await addStop(tx, { id: stopId, form, allowsReserve, reason, by, at, ...(covers === 'area' ? { covers } : { covers, target: id! }) })
+  const stop: Stop = { stopId, covers, id, form, allowsReserve, reason, by, at: at.toISOString() }
+  await write(tx, clock, 'stop.set', who, detailsOf(stop))
+  return { kind: 'set', stop, isNew: true }
+}
+
+/** `StopSwitches.lift` for whoever has more to write in the same transaction. */
+export async function liftStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, stopId: string, reason: string, who: StoppedBy): Promise<'lifted' | 'over' | 'not_found' | 'of_the_runtime'> {
+  const row = await getStop(tx, stopId)
+  if (!row) return 'not_found'
+  if (row.covers === 'runtime') return row.endedAt === null ? 'of_the_runtime' : 'over'
+  if (!(await endStop(tx, stopId, { by: nameOf(who), reason, at: clock.now() }))) return 'over'
+  await write(tx, clock, 'stop.lifted', who, { ...detailsOf(toStop(row)), why: reason })
+  return 'lifted'
+}
+
+async function write(tx: AreaTx, clock: Pick<Clock, 'now'>, type: string, who: StoppedBy, details: JsonObject): Promise<void> {
+  await addAreaEvent(tx, clock, { type, v: 1, actor: actorOf(who), details: who.kind === 'server' ? { ...details, by: who.name } : details })
+}
+
 export class StopSwitches {
   /** `onChange`: after a stop was set or taken away, so that this program carries it out at once. */
   constructor(private readonly options: { store: Store; clock: Pick<Clock, 'now'>; onChange?: () => void }) {}
 
   /** Holds from the moment at which this answers. The same person who presses twice gets the same stop. */
   async set(areaId: string, stop: NewStop, who: StoppedBy): Promise<{ kind: 'set'; stop: Stop; isNew: boolean } | NoStop> {
-    const result = await this.add(areaId, stop, who)
+    const result = await this.options.store.inArea(areaId, (tx) => setStopIn(tx, this.options.clock, stop, who), 'stops.set')
     if (result.kind === 'set') this.options.onChange?.()
     return result
   }
 
-  private async add(areaId: string, { covers, id, form, allowsReserve = false, reason }: NewStop, who: StoppedBy): Promise<{ kind: 'set'; stop: Stop; isNew: boolean } | NoStop> {
-    if ((covers === 'area') !== (id === null)) throw new TypeError('A stop of an area has no id, and every other one has')
-    if (form === 'end' && ONLY_PAUSE.has(covers)) return refused('only_runs_end', `A ${covers} cannot be ended, only paused. To end runs, name the run, the workflow, the agent, the release or the whole area.`)
-    if (allowsReserve && covers !== 'model' && covers !== 'connection') return refused('no_reserve', 'Only a stop of a model or of a connection can let the reserve model answer.')
-    return await this.options.store.inArea(
-      areaId,
-      async (tx) => {
-        await lockStops(tx)
-        if (covers === 'run') {
-          // Held until the stop is there: a run that ends in this moment is over before, or ends under the stop
-          const run = await holdRun(tx, id!)
-          if (!run) return refused('no_such_run', 'There is no such run in this area.')
-          if ((FINAL_RUN_STATES as readonly RunState[]).includes(run.state)) return refused('run_is_over', 'This run is over already.')
-        }
-        if (covers === 'release' && !(await getRelease(tx, id!))) return refused('no_such_release', 'There is no such release in this area.')
-        const by = nameOf(who)
-        const same = (await listOpenStops(tx)).map(toStop).find((one) => one.covers === covers && one.id === id && one.form === form && one.allowsReserve === allowsReserve && one.by === by)
-        if (same) return { kind: 'set' as const, stop: same, isNew: false }
-        const at = this.options.clock.now()
-        const stopId = Bun.randomUUIDv7()
-        await addStop(tx, { id: stopId, form, allowsReserve, reason, by, at, ...(covers === 'area' ? { covers } : { covers, target: id! }) })
-        const stop: Stop = { stopId, covers, id, form, allowsReserve, reason, by, at: at.toISOString() }
-        await this.write(tx, 'stop.set', who, detailsOf(stop))
-        return { kind: 'set' as const, stop, isNew: true }
-      },
-      'stops.set',
-    )
-  }
-
   /** Takes a stop of the area away: what waited goes on, after every check was made again. A stop that covers the same stays. */
   async lift(areaId: string, stopId: string, reason: string, who: StoppedBy): Promise<'lifted' | 'over' | 'not_found' | 'of_the_runtime'> {
-    const result = await this.options.store.inArea(
-      areaId,
-      async (tx) => {
-        const row = await getStop(tx, stopId)
-        if (!row) return 'not_found'
-        if (row.covers === 'runtime') return row.endedAt === null ? 'of_the_runtime' : 'over'
-        if (!(await endStop(tx, stopId, { by: nameOf(who), reason, at: this.options.clock.now() }))) return 'over'
-        await this.write(tx, 'stop.lifted', who, { ...detailsOf(toStop(row)), why: reason })
-        return 'lifted'
-      },
-      'stops.lift',
-    )
+    const result = await this.options.store.inArea(areaId, (tx) => liftStopIn(tx, this.options.clock, stopId, reason, who), 'stops.lift')
     if (result === 'lifted') this.options.onChange?.()
     return result
   }
@@ -141,13 +139,9 @@ export class StopSwitches {
     )
   }
 
-  private async write(tx: AreaTx, type: string, who: StoppedBy, details: JsonObject): Promise<void> {
-    await addAreaEvent(tx, this.options.clock, { type, v: 1, actor: actorOf(who), details: who.kind === 'server' ? { ...details, by: who.name } : details })
-  }
-
   private async writeInAll(type: string, who: StoppedBy, details: JsonObject): Promise<void> {
     const areas = await this.options.store.asAdministrator(listAreas, 'stops.areas')
-    for (const { id, closedAt } of areas) if (closedAt === null) await this.options.store.inArea(id, (tx) => this.write(tx, type, who, details), 'stops.write')
+    for (const { id, closedAt } of areas) if (closedAt === null) await this.options.store.inArea(id, (tx) => write(tx, this.options.clock, type, who, details), 'stops.write')
   }
 }
 

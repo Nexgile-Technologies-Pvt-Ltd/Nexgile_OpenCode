@@ -1,8 +1,9 @@
 /** Releases through HTTP, through the watched folder, and in the runs of the running program, with real signatures and a real database. */
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { PROGRAM, type RunStart } from '@nexgile/agent-runtime/interpreter'
-import { testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
-import { addRun, getRelease, listAreaEvents, putConnection, releaseForNewRun, takeCase } from '@nexgile/agent-runtime/store'
+import { refundFiles, testKey, testRelease, type TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
+import { StoredEventWaits } from '@nexgile/agent-runtime/runs'
+import { addRun, getRelease, getRun, listAreaEvents, putConnection, releaseForNewRun, type RunRow, takeCase } from '@nexgile/agent-runtime/store'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -149,20 +150,41 @@ steps:
   - { id: over, title: It is decided, kind: end, result: decided, message: "\${steps.decide.output.reason}" }
 deadline: 1d
 `
-/** As the start of runs does it (RTM-7): first the row, then the engine. */
-async function start(releaseId: string): Promise<string> {
+/** Waits for the word of somebody outside, and decides then. */
+const PATIENT = SHORT.replace('id: short', 'id: patient').replace('steps:\n', 'steps:\n  - { id: word, title: A word from outside, kind: wait, event: go, key: "${input.amount}", deadline: 10d }\n').replace('deadline: 1d\n', 'deadline: 20d\n')
+const FILES = { 'workflows/short.yaml': SHORT, 'workflows/patient.yaml': PATIENT }
+/** The same package with another limit: 10 euros in place of 5,000. */
+const RULE = 'ontology/rules/refund-allowed.yaml'
+const LOW_LIMIT = { [RULE]: new TextDecoder().decode(refundFiles().get(RULE)).replaceAll('5000.00', '10.00') }
+
+/** As the start of runs does it (RTM-7): first the row, then the engine. Without a release it takes the active one, as every new run does. */
+async function start(releaseId: string | null, workflow = 'short', amount = '20.00'): Promise<string> {
   const { engine } = program.runtime
   const runId = Bun.randomUUIDv7()
   const now = quick.now()
   const { caseId, digest } = await inFinance(async (tx) => {
-    const taken = await takeCase(tx, { package: 'refund', workflow: 'short', key: runId, caseId: Bun.randomUUIDv7(), runId, until: now, at: now })
-    await addRun(tx, { id: runId, caseId: taken.caseId, releaseId, package: 'refund', workflow: 'short', state: 'queued', startedBy: { kind: 'person', id: operator.id }, input: { inline: { amount: '20.00' } }, at: now })
-    return { caseId: taken.caseId, digest: (await getRelease(tx, releaseId))!.digest }
+    const taken = await takeCase(tx, { package: 'refund', workflow, key: runId, caseId: Bun.randomUUIDv7(), runId, until: now, at: now })
+    const active = await releaseForNewRun(tx, 'refund')
+    const release = releaseId === null ? (active.kind === 'ready' ? active.release : null) : await getRelease(tx, releaseId)
+    await addRun(tx, { id: runId, caseId: taken.caseId, releaseId: release!.id, package: 'refund', workflow, state: 'queued', startedBy: { kind: 'person', id: operator.id }, input: { inline: { amount } }, at: now })
+    return { caseId: taken.caseId, digest: release!.digest }
   })
-  const input: RunStart = { scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow: 'short', startedBy: { kind: 'person', id: operator.id }, forPerson: null, input: { amount: '20.00' }, content: null, startedAt: now.toISOString(), level: 1, parentRunId: null }
+  const input: RunStart = { scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: operator.id }, forPerson: null, input: { amount }, content: null, startedAt: now.toISOString(), level: 1, parentRunId: null }
   await engine.start({ runId, program: PROGRAM, input: input as unknown as Json })
   return runId
 }
+const activated = async (options: TestReleaseOptions): Promise<string> => {
+  const id = await installedRelease(program, options)
+  expect((await call(program, operator, 'POST', `${at}/${id}/activate`, { reason: 'Go' })).status).toBe(200)
+  return id
+}
+const rowsOf = (runs: string[]): Promise<RunRow[]> => inFinance((tx) => Promise.all(runs.map((id) => getRun(tx, id))))
+const areAll = (runs: string[], state: string) => until(`${runs.length} runs are ${state}`, async () => (await rowsOf(runs)).every((run) => run.state === state))
+/** The word from outside, for every run that waits for it with this amount. */
+const sayGo = (amount: string, eventId: string) => new StoredEventWaits(program.runtime).tell({ areaId: 'finance', event: 'go', key: amount, value: {}, eventId })
+/** The row of the table that has decided, out of the record of the run. */
+const rowOf = async (runId: string): Promise<string | null | undefined> =>
+  (await program.runtime.record.read({ areaId: 'finance', runId, after: 0, limit: 50 })).flatMap(({ event }) => (event.type === 'rule.decided' ? [event.row] : []))[0]
 
 test('a run of the program takes its steps from the installed release, and its page has their names', async () => {
   const releaseId = await installedRelease(program, { version: '5.0.0', add: { 'workflows/short.yaml': SHORT } })
@@ -174,19 +196,58 @@ test('a run of the program takes its steps from the installed release, and its p
   expect(await call(program, operator, 'POST', `${at}/${releaseId}/delete`, { reason: 'Old' })).toMatchObject({ status: 409, body: { error: { message: 'This release cannot be deleted. The record still has runs of it.' } } })
 })
 
+test('20 runs that wait on version 1 end with its limit although version 2 with another limit is active, also over a restart; a new run takes version 2', async () => {
+  const first = await activated({ version: '7.0.0', add: FILES })
+  const old = await Promise.all(Array.from({ length: 20 }, () => start(null, 'patient')))
+  await areAll(old, 'waiting')
+  const second = await activated({ version: '7.1.0', add: { ...FILES, ...LOW_LIMIT } })
+  const between = await start(null, 'patient')
+  await areAll([between], 'waiting')
+  expect((await call(program, auditor, 'GET', `${at}?limit=2`)).body.releases.map((one: any) => [one.version, one.isActive, one.openRuns])).toEqual([['7.1.0', true, 1], ['7.0.0', false, 20]])
+
+  // another process goes on with them, and reads both packages again
+  await program.stop()
+  program = await t.start({ env: {}, clock: quick })
+  expect(await sayGo('20.00', 'go-1')).toBe(21)
+  const next = await start(null)
+  await areAll([...old, between, next], 'done')
+  const rows = await rowsOf([...old, between, next])
+  expect(rows.map(({ releaseId }) => releaseId)).toEqual([...Array(20).fill(first), second, second])
+  expect(await Promise.all([...old, between, next].map(rowOf))).toEqual([...Array(20).fill('paid'), 'too-much', 'too-much'])
+}, 60_000)
+
 test('a key that is revoked in the settings takes its releases along at the next start, and the operators are told', async () => {
-  const id = await installedRelease(program, { version: '6.0.0' })
-  expect((await call(program, operator, 'POST', `${at}/${id}/activate`, { reason: 'Go' })).status).toBe(200)
-  const start = (state: string) => t.start({ parts: (base) => [releasesPart(base)], env: {}, clock: quick }, t.settings((text) => text.replace('    releasesFolder: ./drop\n', '') + `releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem }, state: ${state} }\n`))
-  const second = await start('revoked')
+  const id = await activated({ version: '6.0.0', add: FILES })
+  const runs = [await start(null, 'patient', '31.00'), await start(null, 'patient', '32.00')]
+  await areAll(runs, 'waiting')
+  // the program with the engine goes on beside it, and knows nothing of the other settings
+  const startWith = (state: string) => t.start({ parts: (base) => [releasesPart(base)], env: {}, clock: quick }, t.settings((text) => text.replace('    releasesFolder: ./drop\n', '') + `releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem }, state: ${state} }\n`))
+  const second = await startWith('revoked')
   expect((await inFinance((tx) => releaseForNewRun(tx, 'refund'))).kind).toBe('revoked')
   expect((await call(second, auditor, 'GET', `${at}/${id}`)).body).toMatchObject({ state: 'revoked', stateReason: 'The key "Test" was revoked.', isActive: true, canBeOpened: true })
   expect(await call(second, server, 'POST', at, await newRelease({ version: '6.1.0' }))).toMatchObject({ status: 400, body: { error: { reason: 'key_revoked' } } })
   expect(await call(second, operator, 'POST', `${at}/${id}/activate`, { reason: 'Still' })).toMatchObject({ status: 409, body: { error: { reason: 'release_revoked' } } })
   expect((await call(second, operator, 'GET', '/api/v1/areas/finance/troubles')).body.troubles).toContainEqual(expect.objectContaining({ code: 'release.revoked', about: { release: id, package: 'refund', version: '6.0.0' } }))
   expect(t.lines).toContainEqual(expect.objectContaining({ event: 'release_revoked', area: 'finance', release: id }))
+
+  // the open runs do nothing more until an operator decides: one goes on to its end with its release, and the others are ended
+  expect(await sayGo('31.00', 'go-31')).toBe(1)
+  await areAll([runs[0]!], 'paused')
+  const stops = async () => (await call(program, operator, 'GET', '/api/v1/areas/finance/stops')).body.stops
+  const [held] = await stops()
+  expect(await stops()).toEqual([{ ...held, covers: 'release', id, form: 'pause', by: 'server:settings', byName: 'settings', reason: 'Nobody trusts refund 6.0.0 any more. The key "Test" was revoked.', openRuns: 2, waitingRuns: 1 }])
+  expect(await call(program, auditor, 'DELETE', `/api/v1/areas/finance/stops/${held.stopId}`, { reason: 'Mine' })).toMatchObject({ status: 403 })
+  expect((await call(program, operator, 'DELETE', `/api/v1/areas/finance/stops/${held.stopId}`, { reason: 'I know this one.' })).status).toBe(204)
+  await areAll([runs[0]!], 'done')
+  expect(await rowOf(runs[0]!)).toBe('paid')
+  expect((await call(program, operator, 'POST', '/api/v1/areas/finance/stops', { covers: 'release', id, form: 'end', reason: 'The key was stolen.' })).status).toBe(201)
+  await areAll([runs[1]!], 'canceled')
+  await until('the stop ends itself', async () => (await stops()).length === 0)
+  // a start with the same settings asks nobody again
   await second.stop()
-  await (await start('active')).stop()
+  await (await startWith('revoked')).stop()
+  expect(await stops()).toEqual([])
+  await (await startWith('active')).stop()
   expect((await inFinance((tx) => releaseForNewRun(tx, 'refund'))).kind).toBe('ready')
   expect(RELEASE_KEY.trust.state).toBe('active')
 })

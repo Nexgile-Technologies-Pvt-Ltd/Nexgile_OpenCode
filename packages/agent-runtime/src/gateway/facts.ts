@@ -20,7 +20,7 @@ export class StoredFacts implements GatewayFacts {
         startedAt: (run.startedAt ?? run.createdAt).toISOString(),
         timeZone: area.timeZone,
         startedBy: await startersOf(tx, run),
-        release: { digest: release.digest, isUsable: release.state !== 'revoked' },
+        release: { digest: release.digest },
         isMarked: await isRunMarked(tx, runId),
       }
     }, 'gateway.run')

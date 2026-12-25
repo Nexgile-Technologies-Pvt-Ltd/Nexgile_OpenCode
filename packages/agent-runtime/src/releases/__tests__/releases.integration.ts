@@ -2,9 +2,10 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { TrustedKey } from '@nexgile/agent-spec/release'
-import { sha256, getActiveRelease, getRelease, listAreaEvents, listReleases, listTroubles, putConnection, releaseForNewRun, releaseSpace, StoreError, type AreaTx } from '../../store/index.ts'
+import { sha256, getActiveRelease, getRelease, listAreaEvents, listOpenStops, listReleases, listTroubles, putConnection, releaseForNewRun, releaseSpace, StoreError, type AreaTx } from '../../store/index.ts'
 import { addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { CannotRun } from '../../interpreter/index.ts'
+import { setStopIn } from '../../stops/index.ts'
 import { type InstallResult, StoredReleases, type ReleasesOptions } from '../index.ts'
 import { releaseOfFormat, type TestKey, testKey, testRelease } from '../testing/index.ts'
 
@@ -220,8 +221,16 @@ describe('retire and remove', () => {
 })
 
 describe('keys', () => {
-  test('a revoked key takes its releases back: nothing new starts, open runs still open their package, and an operator sees it', async () => {
+  /** What holds open runs: by whom, and why. */
+  const stops = async () => (await inArea((tx) => listOpenStops(tx))).map(({ covers, target, form, setBy, reason }) => ({ covers, target, form, setBy, reason }))
+  const asked = async () => ((await sql`select person_id, about, kind from notices where area_id = ${area} order by person_id`) as Array<{ person_id: string; about: string; kind: string }>).map((notice) => `${notice.person_id} ${notice.about} ${notice.kind}`)
+
+  test('a revoked key takes its releases back: nothing new starts, open runs stop and still open their package, and the operators are asked', async () => {
     await connect()
+    for (const [id, role] of [['otto', 'operator'], ['oma', 'operator'], ['rita', 'reviewer']] as const) {
+      await sql`insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, now(), now())`
+      await sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${area}, ${id}, ${role}, 'hand', 'test', now())`
+    }
     const [mine, other] = [await testKey('Mine'), await testKey('Other')]
     const before = releasesWith([mine.trust, other.trust])
     const first = (await installed(await testRelease(mine), before)).release
@@ -238,25 +247,41 @@ describe('keys', () => {
     expect(await after.activate({ areaId: area, releaseId: first.id, ...by })).toMatchObject({ reason: 'release_revoked', message: expect.stringContaining(why) })
     expect(await after.retire({ areaId: area, releaseId: first.id, ...by })).toMatchObject({ reason: 'release_revoked' })
     expect((await after.open(area, first.digest)).manifest.version).toBe('1.0.0')
-    expect((await events()).at(-1)).toEqual({ type: 'release.revoked', actor: { kind: 'system' }, details: { releaseId: first.id, package: 'refund', version: '1.0.0', reason: why, openRuns: 1 } })
-    expect(await inArea((tx) => listTroubles(tx))).toMatchObject([{ code: 'release.revoked', about: { package: 'refund', version: '1.0.0' }, message: `${why} Nothing new starts with refund 1.0.0. 1 run of it is open, and each of their actions asks an operator.` }])
-    // the next start of the program finds nothing new
-    expect(await after.followKeys(area)).toEqual({ takenBack: [], trustedAgain: [] })
+    expect((await events()).at(-2)).toEqual({ type: 'release.revoked', actor: { kind: 'system' }, details: { releaseId: first.id, package: 'refund', version: '1.0.0', reason: why, openRuns: 1 } })
+    expect(await inArea((tx) => listTroubles(tx))).toMatchObject([{ code: 'release.revoked', about: { package: 'refund', version: '1.0.0' }, message: `${why} Nothing new starts with refund 1.0.0. 1 run of it is open and waits for an operator: take the stop away to let them go on, or end them.` }])
+    const held = { covers: 'release', target: first.id, form: 'pause', setBy: 'server:settings', reason: `Nobody trusts refund 1.0.0 any more. ${why}` } as const
+    expect(await stops()).toEqual([held])
+    expect((await events()).at(-1)).toMatchObject({ type: 'stop.set', actor: { kind: 'system' }, details: { covers: 'release', id: first.id, by: 'settings' } })
+    expect(await asked()).toEqual(['oma stop asked', 'otto stop asked'])
+    // the next start of the program finds nothing new, and neither does another program that starts at the same time
+    expect(await Promise.all([after, releasesWith([{ ...mine.trust, state: 'revoked' }, other.trust])].map((one) => one.followKeys(area)))).toEqual(Array(2).fill({ takenBack: [], trustedAgain: [] }))
+    expect(await stops()).toEqual([held])
+    // an operator has a stop of their own
+    await inArea((tx) => setStopIn(tx, clock, { covers: 'release', id: first.id, form: 'pause', reason: 'I look at it.' }, { kind: 'person', id: 'otto' }))
 
     // signed again with another key: the same files, so it is the same release and its runs go on
     const again = await installed(await testRelease(other), after)
     expect(again).toMatchObject({ isNew: false, release: { id: first.id, state: 'installed', stateReason: null, signer: 'Other' } })
     expect(await inArea((tx) => releaseForNewRun(tx, 'refund'))).toMatchObject({ kind: 'ready', release: { id: first.id } })
-    expect((await events()).at(-1)!.type).toBe('release.signed_again')
+    expect((await events()).slice(-2)).toMatchObject([{ type: 'release.signed_again' }, { type: 'stop.lifted', actor: { kind: 'system' }, details: { covers: 'release', id: first.id, why: 'The same files are signed with another key: Other.' } }])
+    expect(await stops()).toMatchObject([{ setBy: 'otto' }])
     expect(await after.followKeys(area)).toEqual({ takenBack: [], trustedAgain: [] })
   })
 
   test('a key that is gone from the settings counts like a revoked one, and one that comes back is trusted again', async () => {
     const { release } = await installed(await testRelease(key))
-    expect(await releasesWith([]).followKeys(area)).toMatchObject({ takenBack: [{ id: release.id, stateReason: 'The key "Finance" is no longer in the settings.' }] })
+    const idle = (await installed(await testRelease(key, { version: '1.2.0' }))).release
+    await addTestRun(t.store, area, { releaseId: release.id })
+    // two programs start at the same moment: one of them does it, once
+    const both = await Promise.all([releasesWith([]).followKeys(area), releasesWith([]).followKeys(area)])
+    expect(both.flatMap(({ takenBack }) => takenBack.map(({ id }) => id)).sort()).toEqual([release.id, idle.id].sort())
+    expect((await inArea((tx) => getRelease(tx, release.id)))!.stateReason).toBe('The key "Finance" is no longer in the settings.')
+    // a release without an open run holds nothing
+    expect((await stops()).map(({ target }) => target)).toEqual([release.id])
     expect(await releasesWith([]).open(area, release.digest)).toMatchObject({ manifest: { version: '1.0.0' } })
-    expect(await releases.followKeys(area)).toMatchObject({ takenBack: [], trustedAgain: [{ id: release.id }] })
+    expect(await releases.followKeys(area)).toMatchObject({ takenBack: [], trustedAgain: expect.arrayContaining([expect.objectContaining({ id: release.id })]) })
     expect((await inArea((tx) => getRelease(tx, release.id)))!.state).toBe('installed')
+    expect(await stops()).toEqual([])
   })
 
   test('a key whose time is over takes nothing back', async () => {

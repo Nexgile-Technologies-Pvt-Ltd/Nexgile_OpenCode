@@ -8,8 +8,8 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 
 | Check | Says no when | Code |
 | --- | --- | --- |
-| 1. Stop | A stop covers the run, the workflow, the agent, the tool, the connection or the area | `stopped` |
-| 2. Who | The release was taken back, the agent is not in it, or the person for whom it happens has no role in the area any more | `not_valid` |
+| 1. Stop | A [stop](stops.md) covers the run, the workflow, the agent, the release, the tool, the connection or the area. When a key is revoked, the open runs of its releases have such a stop | `stopped` |
+| 2. Who | The release is not here any more, the agent is not in it, or the person for whom it happens has no role in the area any more | `not_valid` |
 | 3. Tool | The file of the agent does not name the tool, or the agent only reads. A workflow may use the actions of its own steps | `not_named` |
 | 4. State | The action, its object, the read of its check or a rule that the agent decides with is not approved, is outdated, or does not hold today (in the time zone of the area) | `not_approved`, `outdated` |
 | 5. Input | It does not fit the schema, has a field too many, or a [check of the content](content-checks.md) refuses it | `bad_input`, `content` |
@@ -93,7 +93,7 @@ The input of a request, the ledger, the record and an approval hold signs such a
 - Each field of its input gets the value of the field **with the same name** in what the action answered, or else in what it was asked. When a field is missing, it is refused (`cannot_undo`), and nothing is guessed.
 - It works once. A second one gets `undone_before` with the number of the first. After a failure it can be tried again.
 - Refused with `cannot_undo`: a `final` action, one that did not happen, one that is still `unknown` (say first what became of it), and an undo.
-- It works after the run is over, and with a release that was taken back. A stop of the run, its workflow or its agent does not hold it back; one of the area, the tool or the connection does.
+- It works after the run is over, and with a release that was taken back. A stop of the run, its workflow, its agent or its release does not hold it back; one of the area, the tool or the connection does.
 - A policy of the package has to allow it. Without one, nobody can take anything back.
 - When it needs an approval, somebody else gives it, and the operator asks for the undo again.
 

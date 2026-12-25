@@ -58,6 +58,10 @@ Only this command stops the whole Runtime, and only it takes such a stop away. I
 
 A stop does not hold the clock. The deadline of a run and those of its approvals count on, and a run whose time is over during a stop ends as `overdue`; the steps of its `on_failure` wait for the stop too. When an approval was over in the meantime, an operator lets the step go again, and people are asked anew.
 
+## A key that was revoked
+
+When nobody trusts a [release](releases.md#when-a-key-is-revoked) any more, the program sets a stop for its open runs itself, with the author `server:settings`, and all operators of the area get an email at once. It is a stop like any other: take it away and the runs go on, or end them.
+
 ## Approvals and questions
 
 Somebody who says yes to an action of something that is stopped (its run, its workflow, its tool or the area) gets the reason of the stop, and can say yes when it is over. An operator who takes an action back is held back only by a stop of the tool, its connection or the area, because taking back is often what the stop is for. A no, and the answer to a question, are taken at any time, because they change nothing outside. A yes that was given before stays good; the action waits.

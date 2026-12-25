@@ -138,14 +138,20 @@ describe('undo', () => {
     expect(codeOf(await undo(receipt))).toBe('done')
   })
 
-  test('after the run is over, and with a release that was taken back', async () => {
+  test('after the run is over, and with a release that was taken back, whose runs are stopped until an operator lets them go on', async () => {
     const receipt = await receiptOf(book(scope))
     await w.people.sql`update runs set state = 'done', started_at = now(), ended_at = now() where id = ${scope.runId}`
     await w.people.sql`update releases set state = 'revoked' where area_id = 'finance'`
     try {
-      expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused not_valid')
+      // what the program sets when a key is revoked. The stop is the whole answer, so nothing else may hold the run back after it
+      w.stop = (question) => (question.runId ? { ...STOP, covers: 'release', id: 'release-1' } : null)
+      const next = book(scope, { requestKey: 'again' })
+      expect(codeOf(await w.gateway.act(next))).toBe('refused stopped')
       expect(codeOf(await undo(receipt))).toBe('done')
+      w.stop = () => null
+      expect(codeOf(await w.gateway.act(next))).toBe('done')
     } finally {
+      w.stop = () => null
       await w.people.sql`update releases set state = 'installed' where area_id = 'finance'`
     }
   })

@@ -13,7 +13,7 @@ export interface RunFacts {
   timeZone: string
   /** The people who started it, through every run above it. They cannot approve what it does. */
   startedBy: string[]
-  release: { digest: string; isUsable: boolean }
+  release: { digest: string }
   /** A check found something in this run that looks like a hidden order: what it changes waits for a person. */
   isMarked: boolean
 }

@@ -281,7 +281,6 @@ export class Gateway implements ActionGateway {
       if (!operator?.isHere || !operator.roles.includes(OPERATOR_ROLE)) throw new Refused('not_allowed', `Only a person with the role "${OPERATOR_ROLE}" can take an action back.`)
       return { holder: { tools: new Set([`${tool.kind}:${tool.id}`]), mayAct: true, rules: [] }, person: { ...operator, id: forPerson! }, timeZone: workflow?.timeZone ?? p.run.timeZone }
     }
-    if (!p.run.release.isUsable) throw new Refused('not_valid', 'The release of this run was taken back.')
     const holder = agentId === null ? workflow : p.release.agent(agentId)
     if (!holder || !workflow) throw new Refused('not_valid', agentId === null ? 'The workflow of this run is not in its release.' : 'This agent is not in the release of the run.')
     const person = forPerson === null ? null : await this.parts.facts.person(scope.areaId, forPerson)

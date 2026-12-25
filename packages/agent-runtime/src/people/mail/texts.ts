@@ -19,7 +19,7 @@ const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 
 const upper = (text: string): string => text[0]!.toUpperCase() + text.slice(1)
 
 const WORDS: Record<NoticeKind, (thing: string) => string> = {
-  asked: thing => `${upper(thing)} waits for you.`,
+  asked: thing => (thing === THING.stop ? 'Runs are stopped until you decide. Let them go on, or end them.' : `${upper(thing)} waits for you.`),
   remind: thing => `${upper(thing)} still waits for you. Half of the time is over.`,
   stand_in: thing => `${upper(thing)} waits for you as a stand-in.`,
   answered: () => 'Your question was answered. The approval still waits for you.',
@@ -34,7 +34,7 @@ export function mailText(input: { area: { name: string; timeZone: string }; line
   const sentence = (line: Line) => WORDS[line.kind](THING[line.about])
   // the name of an area is one that an administrator wrote, and a subject is one line
   const name = area.name.replace(/\s+/g, ' ').trim()
-  const subject = hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? `${name}: ${THING[lines[0]!.about]} ${lines[0]!.about === 'stop' ? 'still holds' : 'waits'}` : `${name}: ${lines.length} things wait`
+  const subject = hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? `${name}: ${THING[lines[0]!.about]} ${lines[0]!.kind === 'still_stopped' ? 'still holds' : 'waits'}` : `${name}: ${lines.length} things wait`
   const shown = lines.map(line => [sentence(line), ...(line.until === null ? [] : [`Until ${when.format(line.until)}`]), line.link].join('\n'))
   if (hasMore) shown.push('More is in your inbox.')
   return { subject, text: `${shown.join('\n\n')}\n\nEverything that waits for you: ${inbox}\n\nThis email was sent by a program. Answers to it are not read.\n` }

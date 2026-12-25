@@ -44,6 +44,12 @@ describe('the words', () => {
     expect(mailText({ area, lines: [stop, line()], hasMore: false, inbox }).subject).toBe('Finance: 2 things wait')
   })
 
+  test('runs that are stopped until an operator decides, because of a revoked key', () => {
+    const { subject, text } = mailText({ area, lines: [line({ about: 'stop', kind: 'asked', until: null, link: stopsLink('https://agents.example.com', 'finance') })], hasMore: false, inbox })
+    expect(subject).toBe('Finance: a stop waits')
+    expect(text.split('\n').slice(0, 2)).toEqual(['Runs are stopped until you decide. Let them go on, or end them.', 'https://agents.example.com/areas/finance/stops'])
+  })
+
   test('the link of an entry holds its id as one part of the path', () => {
     expect(inboxLink('https://a.example//', 'finance', 'x/../y?z')).toBe('https://a.example/areas/finance/inbox/x%2F..%2Fy%3Fz')
   })
