@@ -6,13 +6,26 @@ A person, a program, an event of another system or the clock starts a workflow. 
 
 1. **The release.** The run takes the [active release](releases.md) of the package and stays with it to its end. Without an active release nothing starts.
 2. **The input.** It has to fit `input` of the workflow. If it does not, the answer names each field, and nothing starts.
-3. **The key of the case.** `case.key` gives it, such as the number of an invoice, or `case_key` of the start. When the workflow had a start with the same key within `case.keep` (30 days without it), nothing starts, and the answer is the run that is there. It does not matter who started that run and how it ended.
+3. **The key of the case.** `case.key` gives it, such as the number of an invoice, or `case_key` of the start. When the workflow had a start with the same key within `case.keep` (30 days without it), nothing starts, and the answer is the run that is there. It does not matter who started that run and how it ended, or [how the key is written](#one-key-however-it-is-written).
 4. **The content.** The [content checks](content-checks.md) put signs in place of what the area hides.
 5. **The rows.** The case with its key and the run in the state `queued` are written in one transaction. Only then the caller gets the id of the run, and after that the work begins.
 
 So a run whose id somebody got is never lost: when the program stops at that moment, another one, or the next start, goes on with it. And 100 equal starts at the same moment make one run, also when several programs share the database.
 
 An empty key is refused, because all cases would become one. So is a key that holds something the area hides, such as the number of a card, because lists show the key to people who may not see the values of a case. A key can have any length: from 500 characters on, the list shows its beginning and a digest.
+
+### One key, however it is written
+
+A letter, a scan or another system writes the same number with a space more, and that must not make a second case: the key of an action often names the case, so the same refund would be booked a second time. So the key is compared, kept and shown in one spelling:
+
+| In the key | It counts as |
+| --- | --- |
+| Spaces, tabs and line breaks at both ends | nothing |
+| Several of them in a row, or a non-breaking space | one space |
+| Signs that nobody sees, such as a zero-width space or a soft hyphen | nothing |
+| Letters and digits of full width, and other forms that Unicode has for compatibility | the usual letter or digit |
+
+A key of nothing else is an empty one, and is refused. Capital letters, dashes and letters that only look alike stay different, because to some systems they are. When yours does not care for capital letters, write `case: { key: "lower(${input.order})" }`. The input of the run stays as it was sent. The keys of [actions](gateway.md#the-same-work-is-done-once) are compared in the same way, and so is the key of an event that a [run waits for](#for-a-run-that-waits).
 
 ## A person
 

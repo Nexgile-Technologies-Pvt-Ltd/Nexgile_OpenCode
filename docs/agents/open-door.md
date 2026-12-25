@@ -125,7 +125,7 @@ The test `apps/agent-runtime/src/__tests__/kits.integration.ts` runs both exampl
 
 ## Cases
 
-One request of a customer, one letter, one ticket: that is a case. Your program names it in the header `Nexgile-Case` of each request, with an id of its own: one line of at most 200 characters. Take letters, digits and `-`, because a header carries nothing else safely.
+One request of a customer, one letter, one ticket: that is a case. Your program names it in the header `Nexgile-Case` of each request, with an id of its own: one line of at most 200 characters. Take letters, digits and `-`, because a header carries nothing else safely. More spaces and signs that nobody sees do not make another case, as for [the key of a case](starts.md#one-key-however-it-is-written) that a workflow makes.
 
 - Calls with the same id belong to one run of the workflow. The record shows them together, and an action can rest on what the agent read before in the same case.
 - The time that the workflow gives a case (`deadline`) counts from the first call. After it, the run ends as overdue, and the next call with the same id begins a new run of the same case. A yes of a person that came in time and was not fetched until then is not used any more: `state_of_approval` answers `refused`.

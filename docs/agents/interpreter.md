@@ -22,7 +22,7 @@ The code is in `packages/agent-runtime/src/interpreter`. It runs on the [durable
 | `rule` | The rule was decided. A rule with `decided_by` that has no answer of its own asks this role, for 2 days | No row fits, nobody answered, or the rule must not decide now (`rule_not_in_use`) |
 | `ask` | A person answered. After `deadline` the stand-in is asked once more | Nobody answered: `no_answer` |
 | `code` | The [function of the customer](workers.md#use-it-in-a-package) gave a result in the shape of `output`. While no worker has it, the step waits | It failed, or its result has another shape |
-| `wait` | The time has come, or the event with this `key` | No event until `deadline`: `no_event`. An empty key: `empty_key` |
+| `wait` | The time has come, or the event with this `key` | No event until `deadline`: `no_event`. An empty key: `empty_key`. Keys are compared [in one spelling](starts.md#one-key-however-it-is-written) |
 | `choose` | The steps of the first branch whose `when` is true, or of `otherwise`, are over | A step inside failed, or nothing fits and there is no `otherwise`: `no_branch` |
 | `parallel` | The steps of all branches are over, at most `at_once` branches at a time | A step inside failed: `inside_failed` |
 | `each` | The steps are over for each item, at most `at_once` at a time. The results have the order of the list | At least one item failed: `items_failed`. The others are done all the same, and the output says for each one what happened. More items than `max`: `too_many_items`, before the first one |

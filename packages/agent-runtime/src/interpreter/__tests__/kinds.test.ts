@@ -245,6 +245,13 @@ describe.each(Object.entries(KINDS))('%s', (_name, kind) => {
   })
 })
 
+test('a wait for an event needs a key that somebody can see: every case without one would hear the events of the others', async () => {
+  for (const invoiceId of ['', ' ', '\u200b']) {
+    const run = await make(KINDS['wait for an event']!).run('flow', { ...INPUT, invoiceId })
+    expect([invoiceId, run.result, run.problem?.code]).toEqual([invoiceId, 'failed', 'empty_key'])
+  }
+})
+
 /**
  * The events by their names: side by side, one or the other may be written first. A read that is done again after a stop is another
  * observation.

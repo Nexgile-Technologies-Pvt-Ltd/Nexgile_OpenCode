@@ -176,6 +176,9 @@ test('an event goes to every step that waits, also when the engine has forgotten
   const event = { areaId: 'finance', event: 'paid', key: 'R-7', value: null, eventId: 'e-1' }
   expect(await waits.tell(event)).toBe(2)
   expect(told.sort()).toEqual(['event:one', 'event:two'])
+  // the same number with a space more, or with a sign that nobody sees, and other numbers
+  for (const key of ['R-7 ', '\u00a0R-7', 'R-\u200b7']) expect([key, await waits.tell({ ...event, key })]).toEqual([key, 2])
+  for (const key of ['r-7', 'R7', 'R- 7', ' ']) expect([key, await waits.tell({ ...event, key })]).toEqual([key, 0])
   await waits.forget({ scope, step: 'one' })
   expect(await waits.tell(event)).toBe(1)
   // Any other error is no answer: whoever has the event brings it again

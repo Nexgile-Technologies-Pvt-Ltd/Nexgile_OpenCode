@@ -4,6 +4,7 @@ import type { ActionGateway, ContentChecks, Json, JsonObject, ModelClient, Stops
 import {
   cancelRun, CannotRun, type EventWaits, eventSignal, type Functions, type InnerRuns, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../interpreter/index.ts'
+import { spelled } from '../ledger/key.ts'
 import { ManualClock, turn } from './manual-clock.ts'
 import { MemoryEngine, type RunEnd } from './memory-engine.ts'
 import { MemoryGateway } from './memory-gateway.ts'
@@ -125,7 +126,7 @@ export class MemoryWorkflows {
 
   /** An event arrives from outside. Gives how many steps waited for it. */
   async tell(event: string, key: string, value: Json, eventId = `${event}-${key}`): Promise<number> {
-    const waiting = this.waits.filter(one => one.event === event && one.key === key)
+    const waiting = this.waits.filter(one => one.event === event && spelled(one.key) === spelled(key))
     for (const { scope, step } of waiting) await this.engine.signal({ runId: scope.runId, name: eventSignal(step), signalId: `${eventId}:${step}`, value })
     return waiting.length
   }

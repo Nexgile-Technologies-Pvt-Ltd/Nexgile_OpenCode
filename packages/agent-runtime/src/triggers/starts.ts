@@ -10,6 +10,7 @@ import { type AgentPackage, checkData, type DataProblem, fitData } from '@nexgil
 import { type ContentNote, saysSomething } from '../agent-step/content-step.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { CannotRun, type RunStart } from '../interpreter/index.ts'
+import { spelled } from '../ledger/key.ts'
 import {
   addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, keepTriggerEvent, type Kept, letGoOfCase, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
   type TriggerEventRow,
@@ -155,8 +156,9 @@ export class Starts {
     const { id: runId } = run
     const given = evaluate(trigger.key, { input, run })
     if (!given.ok) return this.refuse(asked, row.id, 'no_case_key', `This start has no key for its case: ${given.problem.message}`, emptyFieldsOf(trigger.key, input))
-    const text = typeof given.value === 'string' ? given.value : JSON.stringify(given.value)
-    if (text.trim() === '') return this.refuse(asked, row.id, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.', emptyFieldsOf(trigger.key, input))
+    // The same number with a space more is the same work, and not a second case whose actions are done once more
+    const text = spelled(typeof given.value === 'string' ? given.value : JSON.stringify(given.value))
+    if (text === '') return this.refuse(asked, row.id, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.', emptyFieldsOf(trigger.key, input))
     const place = { package: row.package, workflow: row.workflow, key: shortened(text) }
 
     const { event, there } = await store.inArea(areaId, async (tx) => {
@@ -313,7 +315,7 @@ function emptyFieldsOf(key: CheckedExpression, input: JsonObject): WrongField[] 
     return fields === undefined ? [] : [fields.split('.')]
   })
   const valueAt = (path: readonly string[]): unknown => path.reduce<unknown>((value, name) => (value as JsonObject | null | undefined)?.[name], input)
-  const isEmpty = (value: unknown): boolean => value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
+  const isEmpty = (value: unknown): boolean => value === undefined || value === null || (typeof value === 'string' && spelled(value) === '')
   return paths.filter((path) => isEmpty(valueAt(path))).map((path) => ({ path, code: 'missing', word: 'missing', message: 'The key of the case is made of this field.' }))
 }
 

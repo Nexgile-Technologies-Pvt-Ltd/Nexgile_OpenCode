@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto'
 import { parseExpression } from '@nexgile/agent-spec/expr'
 import { whyNotInUse, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import type { ActionGateway, ActionResult, ApprovalState, Clock, Json, JsonObject, RunScope, ToolRef } from '../contracts/index.ts'
-import { canonicalJson } from '../ledger/key.ts'
+import { canonicalJson, spelled } from '../ledger/key.ts'
 
 /** An agent of another kit, as its area knows it. */
 export interface OutsideAgent {
@@ -151,9 +151,9 @@ export const MAY_HAVE_HAPPENED = 'If you asked for the same before, it may have 
 
 /** The longest id of a case that an agent may send. */
 export const MOST_CASE_ID = 200
-/** A case id is one line of text that can be printed. */
+/** A case id is one line of text that can be printed. How it is spelled does not matter, as for the key of a case that a workflow makes (`spelled`). */
 export function isCaseId(text: string): boolean {
-  return text.length > 0 && text.length <= MOST_CASE_ID && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(text) && text.trim() === text
+  return text.length > 0 && text.length <= MOST_CASE_ID && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(text) && text.trim() === text && spelled(text) !== ''
 }
 
 export class OpenDoor {
@@ -179,7 +179,7 @@ export class OpenDoor {
   private async releasesOf(agent: OutsideAgent, caseId: string | null, digest?: string): Promise<{ active: DoorRelease; own: DoorRelease } | null> {
     const active = await this.parts.release(agent)
     if (!active) return null
-    const ofCase = digest ?? (caseId !== null && isCaseId(caseId) ? await this.parts.runs.releaseOf(agent, caseId) : null)
+    const ofCase = digest ?? (caseId !== null && isCaseId(caseId) ? await this.parts.runs.releaseOf(agent, spelled(caseId)) : null)
     if (ofCase === null || ofCase === active.digest) return { active, own: active }
     // when the release of the run is not there any more, the gateway says so at the call. Until then the agent sees what a new case would
     return { active, own: (await this.parts.release(agent, ofCase)) ?? active }
@@ -203,7 +203,7 @@ export class OpenDoor {
     if (call.caseId !== null && !isCaseId(call.caseId)) return { state: 'refused', code: 'bad_input', message: `The id of a case is one line of at most ${MOST_CASE_ID} characters.` }
     // before a run begins: a call without a case would be a case of its own, and a second call a second case with a second key
     if (call.caseId === null && known.needsCase) return { state: 'refused', code: 'bad_input', message: NEEDS_CASE }
-    const run = await this.parts.runs.open(agent, releases.active, call.caseId)
+    const run = await this.parts.runs.open(agent, releases.active, call.caseId === null ? null : spelled(call.caseId))
     if (!run) return { state: 'refused', code: 'case_taken', message: 'Somebody else works on the case with this id. Take another id for yours.' }
     // The gateway checks by the release of the run that the call got. That is the one looked at above, unless the run began or ended in between
     const ofRun = run.scope.releaseDigest === releases.own.digest ? releases : await this.releasesOf(agent, call.caseId, run.scope.releaseDigest)
@@ -246,7 +246,7 @@ export class OpenDoor {
   async closeCase(agent: OutsideAgent, caseId: string): Promise<DoorAnswer> {
     if (!(await this.parts.release(agent))) return noDoor()
     if (!isCaseId(caseId)) return { state: 'refused', code: 'bad_input', message: `The id of a case is one line of at most ${MOST_CASE_ID} characters.` }
-    const wasOpen = await this.parts.runs.closeCase(agent, caseId)
+    const wasOpen = await this.parts.runs.closeCase(agent, spelled(caseId))
     return wasOpen ? { state: 'done', output: null, receipt: caseId } : { state: 'refused', code: 'not_valid', message: 'Nothing is open for this case.' }
   }
 }

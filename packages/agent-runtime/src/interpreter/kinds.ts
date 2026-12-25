@@ -7,6 +7,7 @@ import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
 import { type ActionRequest, approvalSignal, type Json, type JsonObject, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
+import { spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
 import { untilContinued } from '../stops/index.ts'
@@ -384,7 +385,7 @@ async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: strin
   const { ctx, services, scope } = run
   const read = run.expression(step, frame, 'key')
   // Every case without a number would hear the event of every other one
-  const key: Read<Json> = 'value' in read && (read.value === null || read.value === '') ? { problem: new StepProblem('empty_key', 'The key of the event is empty, so nobody could say which event belongs to this case.') } : read
+  const key: Read<Json> = 'value' in read && (read.value === null || (typeof read.value === 'string' && spelled(read.value) === '')) ? { problem: new StepProblem('empty_key', 'The key of the event is empty, so nobody could say which event belongs to this case.') } : read
   const longestMs = lengthOf(step.deadline!)
   const expect = async () => {
     const { value: said } = key as { value: Json }

@@ -1,6 +1,7 @@
 /** Steps that wait for an event from outside, and the way of an event to them. */
 import { type Clock, type DurableEngine, type Json, type RunScope, UnknownRun } from '../contracts/index.ts'
 import { eventSignal, type EventWaits } from '../interpreter/index.ts'
+import { spelled } from '../ledger/key.ts'
 import { deleteEventWaits, listEventWaits, putEventWait, sha256, type Store } from '../store/index.ts'
 
 export interface EventFromOutside {
@@ -22,8 +23,9 @@ const digestOf = (key: string): string => `sha256:${sha256(key)}`
 export class StoredEventWaits implements EventWaits {
   constructor(private readonly options: { store: Store; engine: Pick<DurableEngine, 'signal'>; clock: Pick<Clock, 'now'> }) {}
 
-  async expect({ scope: { areaId, runId }, step, event, key, isHidden, until }: Parameters<EventWaits['expect']>[0]): Promise<void> {
+  async expect({ scope: { areaId, runId }, step, event, key: given, isHidden, until }: Parameters<EventWaits['expect']>[0]): Promise<void> {
     const { store, clock } = this.options
+    const key = spelled(given)
     await store.inArea(areaId, tx => putEventWait(tx, { runId, step, event, key: isHidden || key.length > MOST_KEY ? digestOf(key) : key, until, at: clock.now() }), 'events.expect')
   }
 
@@ -35,8 +37,10 @@ export class StoredEventWaits implements EventWaits {
    * Brings an event to every step that waits for it, and gives how many heard it. An event that comes before the step waits is heard by
    * nobody: whoever has it keeps it. After a stop in the middle, call it again with the same `eventId`.
    */
-  async tell({ areaId, event, key, value, eventId }: EventFromOutside): Promise<number> {
+  async tell({ areaId, event, key: given, value, eventId }: EventFromOutside): Promise<number> {
     const { store, engine } = this.options
+    // how the sender spells the key does not matter, as for the key of a case
+    const key = spelled(given)
     const waits = await store.inArea(areaId, tx => listEventWaits(tx, event, [...(key.length <= MOST_KEY ? [key] : []), digestOf(key)]), 'events.tell')
     let heard = 0
     for (const { runId, step } of waits) {

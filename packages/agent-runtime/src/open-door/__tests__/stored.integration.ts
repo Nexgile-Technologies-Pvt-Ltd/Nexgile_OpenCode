@@ -257,6 +257,24 @@ describe('a case', () => {
     expect(w.finance.writes.length).toBe(1)
   })
 
+  test('the id of a case can be written with a space more or a sign that nobody sees: it is the same run, and a case of somebody else is not taken', async () => {
+    const { invoiceId, caseId } = fresh()
+    const ways = [caseId, caseId.replace(' ', '  '), caseId.replace(' ', '\u00a0'), caseId.replace(' ', '\u00ad ')]
+    w.finance.invoices.set(invoiceId, { invoiceId, amount: '300.00' })
+    for (const way of ways) expect((await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId }, caseId: way })).state).toBe('done')
+    // what was read under one spelling counts for an action under another one
+    w.finance.invoices.set(invoiceId, { invoiceId, amount: '30.00' })
+    expect(await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '300.00'), caseId: ways[1]! })).toMatchObject({ state: 'refused', code: 'data_changed' })
+    expect((await doorRuns(caseId)).map(({ key }) => key)).toEqual([caseId])
+
+    const runId = await addTestRun(w.people.t.store, 'finance', { releaseId: RELEASE_ID, at: w.people.clock.now() })
+    expect(await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId }, caseId: `case  of ${runId}` })).toMatchObject({ state: 'refused', code: 'case_taken' })
+    expect(await door.call(SECOND, { tool: 'book-refund', input: refund(`${invoiceId}-b`, '10.00'), caseId: ways[2]! })).toMatchObject({ state: 'refused', code: 'case_taken' })
+
+    expect(await door.closeCase(CLERK, ways[3]!)).toEqual({ state: 'done', output: null, receipt: ways[3]! })
+    expect((await doorRuns(caseId)).map(({ state }) => state)).toEqual(['done'])
+  })
+
   test('ten first calls of a case at the same moment make one run, and the same action in them is booked once', async () => {
     const { invoiceId, caseId } = fresh()
     const answers = await Promise.all(Array.from({ length: 10 }, () => door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId })))

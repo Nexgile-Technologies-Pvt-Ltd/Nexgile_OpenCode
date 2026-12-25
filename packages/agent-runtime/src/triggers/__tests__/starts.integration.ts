@@ -225,6 +225,14 @@ describe('the key of the case', () => {
     expect([await area.runs(), await rowsOf('cases'), await rowsOf('starts'), await rowsOf('hidden_values')]).toEqual([1, 1, 1, 1])
   })
 
+  test('100 starts of one case at once, each written a little differently, make one run too', async () => {
+    await area.activate()
+    const ways = ['INV 17', 'INV 17 ', 'INV  17', 'INV\u00a017', 'INV\u200b 17']
+    const results = await Promise.all(Array.from({ length: 100 }, (_, i) => area.start({ order: ways[i % ways.length]! }, i % 2 ? MIA : {})))
+    expect(new Set(results.map((result) => result.kind === 'started' && result.runId)).size).toBe(1)
+    expect([await area.runs(), await rowsOf('cases')]).toEqual([1, 1])
+  })
+
   test('holds for as long as the workflow says, also when the run is over, and then the same case gets a new run', async () => {
     await area.activate(workflow({ keep: '2d' }))
     const first = await area.started({ order: 'A-17' })
@@ -249,7 +257,7 @@ describe('the key of the case', () => {
 
   test('that is empty is refused, because all cases would become one', async () => {
     await area.activate()
-    for (const order of ['', '   ', '\n\t', '\u3000']) expect(reasonOf(await area.start({ order }))).toBe('no_case_key')
+    for (const order of ['', '   ', '\n\t', '\u3000', '\u200b', ' \u2060\ufeff ']) expect(reasonOf(await area.start({ order }))).toBe('no_case_key')
     await area.activate(workflow({ key: '${input.note}' }))
     // A field that may be missing, and is
     expect(reasonOf(await area.start({ order: 'A-1' }))).toBe('no_case_key')
@@ -265,7 +273,7 @@ describe('the key of the case', () => {
     }
     await area.activate(workflow({ key: '${input.note}' }))
     expect(await emptyOf({ order: 'A-1' })).toEqual(['no_case_key', 'note missing'])
-    expect(await emptyOf({ order: 'A-1', note: ' ' })).toEqual(['no_case_key', 'note missing'])
+    for (const note of [' ', '\u200b']) expect(await emptyOf({ order: 'A-1', note })).toEqual(['no_case_key', 'note missing'])
     await area.activate(workflow({ key: 'lower(${input.customer.id})', more: '    customer: { type: object, properties: { id: { type: string } } }\n' }))
     expect(await emptyOf({ order: 'A-1' })).toEqual(['no_case_key', 'customer.id missing'])
     expect(await emptyOf({ order: 'A-1', customer: {} })).toEqual(['no_case_key', 'customer.id missing'])
@@ -290,6 +298,19 @@ describe('the key of the case', () => {
       expect([...caseKey].length).toBeLessThanOrEqual(500)
       if (order === long) expect(caseKey).toBe(`${'漢'.repeat(400)}… ${sha256(JSON.stringify(long))}`)
     }
+  })
+
+  test('is the same key when a space or a sign that nobody sees is written differently, so the work is not done twice', async () => {
+    await area.activate()
+    const runId = await area.started({ order: 'INV 17' })
+    for (const order of ['INV 17 ', ' INV 17', 'INV  17', 'INV\t17', 'INV 17\r\n', 'INV\u00a017', 'INV\u200b 17', '\ufeffINV 17', '\uff29\uff2e\uff36\u3000\uff11\uff17']) {
+      expect([order, await area.start({ order }, MIA)]).toEqual([order, { kind: 'started', runId, isNew: false }])
+    }
+    // people see it as it is compared, and what the run works with is what was sent
+    const other = await area.run(await area.started({ order: ' INV\u00a0 18 ' }))
+    expect([other.caseKey, other.input]).toEqual(['INV 18', { inline: { order: ' INV\u00a0 18 ' } }])
+    // to some systems these are other numbers
+    for (const order of ['inv 17', 'INV17', 'INV-17', '\u0406NV 17']) expect([order, reasonOf(await area.start({ order }))]).toEqual([order, 'started a new run'])
   })
 
   test('that would show what the area hides is refused: lists show it to everybody', async () => {

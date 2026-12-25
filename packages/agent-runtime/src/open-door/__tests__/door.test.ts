@@ -452,7 +452,7 @@ describe('a case', () => {
 
   test('what a case id can be', async () => {
     expect(['refund 17', 'A', 'طلب 17', '订单-17', '🧾', 'x'.repeat(MOST_CASE_ID)].map(isCaseId)).toEqual([true, true, true, true, true, true])
-    expect(['', ' ', ' a', 'a ', 'a\nb', 'a\tb', 'a\u0000', 'a\u2028b', 'a\u0085b', 'x'.repeat(MOST_CASE_ID + 1)].map(isCaseId)).toEqual(Array.from({ length: 10 }, () => false))
+    expect(['', ' ', ' a', 'a ', 'a\nb', 'a\tb', 'a\u0000', 'a\u2028b', 'a\u0085b', 'x'.repeat(MOST_CASE_ID + 1), '\u00ad', '\u200b\u2060'].map(isCaseId)).toEqual(Array.from({ length: 12 }, () => false))
     const w = world()
     expect(await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'a\nb' })).toMatchObject({ state: 'refused', code: 'bad_input' })
     expect(await w.door.closeCase(CLERK, '')).toMatchObject({ state: 'refused', code: 'bad_input' })
