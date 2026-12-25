@@ -1,0 +1,548 @@
+/** The business map in code: objects, links, reads, rules and actions (`ontology/` of a package). */
+import { dataOf, objectOf, type DecimalText, type Duration, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
+import { CIRCLE, DescriptionError, fieldsOf, headOf, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
+import { conditionText, describing, expressionText, passedOn, root, runRoot, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
+
+const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
+
+/** The names that the kit takes for each thing of the format. A test compares them with the schema, field by field. */
+export const MAP_FIELDS = {
+  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', ...ENTRY_FIELDS],
+  link: ['from', 'to', 'many', 'when', ...ENTRY_FIELDS],
+  linkEnd: ['object', 'fields'],
+  linkWhen: ['field', 'equals'],
+  read: ['object', 'connection', 'call', 'input', 'output', ...ENTRY_FIELDS],
+  rule: ['input', 'output', 'expressions', 'table', 'decidedBy', ...ENTRY_FIELDS],
+  table: ['fits', 'rows', 'otherwise'],
+  row: ['id', 'when', 'then', 'note'],
+  range: ['more', 'atLeast', 'less', 'atMost'],
+  action: ['object', 'connection', 'call', 'input', 'output', 'effect', 'undo', 'key', 'keySentAs', 'check', 'limit', 'approval', 'dependsOn', ...ENTRY_FIELDS],
+  check: ['read', 'with', 'expect', 'late'],
+  sumLimit: ['sumOf', 'max', 'per', 'for'],
+  countLimit: ['countOf', 'max', 'per', 'for'],
+  noLimit: ['max', 'reason'],
+  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'own', 'together'],
+  noApproval: ['when', 'reason'],
+  together: ['maxAmount', 'reason'],
+  httpCall: ['method', 'path', 'query', 'headers', 'body', 'isError'],
+  toolCall: ['tool', 'digest'],
+  functionCall: ['function', 'version'],
+  tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'behind'],
+  queryCall: ['query', 'person', 'limit', 'behind'],
+  searchCall: ['search', 'limit'],
+  recordCall: ['table', 'change', 'record', 'values'],
+} as const
+
+// --- Objects and links --------------------------------------------------------------------------------------------------------------------
+
+export interface ObjectSpec<F extends Shape> extends EntryFields {
+  /** Where it lies in its source, exactly as it is written there: "finance.invoices". */
+  table?: string
+  /** The fields that make one of them different from all others. */
+  key: readonly (keyof F & string)[]
+  /** The fields by name. */
+  fields: F
+  /** For a field, its name in the source, such as "KUNNR". */
+  columns?: { readonly [Name in keyof F]?: string }
+  /** The fields that say something about a person, such as a name or an address. */
+  personal?: readonly (keyof F & string)[]
+  /** The fields that change all the time and decide nothing, such as the time of the last look. */
+  ignoreChanges?: readonly (keyof F & string)[]
+}
+export interface ObjectEntry<F extends Shape = Shape> extends Entry<'objects'> {
+  readonly fields: F
+}
+
+/**
+ * A thing the company works with, such as an invoice: its fields and its key.
+ *
+ * @example
+ * export const invoice = object('invoice', {
+ *   key: ['id'],
+ *   fields: { id: 'text', total: decimal({ currencyField: 'currency' }), currency: oneOf('EUR', 'USD') },
+ *   state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+ * })
+ */
+export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): ObjectEntry<F> {
+  return makeEntry('objects', id, { fields: spec?.fields }, () => {
+    needs(spec, 'key', 'fields')
+    only(spec, 'An object', MAP_FIELDS.object)
+    const fields = objectOf(spec.fields).properties as unknown as Record<string, Record<string, unknown>>
+    const known = (name: string, list: string) => {
+      if (!Object.hasOwn(fields, name)) throw new DescriptionError(`"${list}" names the field "${name}", and "fields" has no such field. Its fields are: ${Object.keys(fields).join(', ')}.`)
+      return fields[name]!
+    }
+    for (const [name, column] of Object.entries(spec.columns ?? {})) if (column !== undefined) known(name, 'columns').column = column
+    for (const name of spec.personal ?? []) known(name, 'personal').personal = true
+    for (const name of spec.ignoreChanges ?? []) known(name, 'ignoreChanges').ignore_changes = true
+    return { ...headOf(id, spec), ...said({ table: spec.table }), key: [...spec.key], fields, ...fieldsOf(spec) }
+  })
+}
+
+export interface LinkEnd<F extends Shape = Shape> {
+  /** The object on this side. */
+  object: Ref<ObjectEntry<F>>
+  /** Its fields that are equal to those of the other side, in the same order. */
+  fields: readonly (keyof F & string)[]
+}
+export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFields {
+  /** The object that holds the reference, such as the invoice with the number of its customer. */
+  from: LinkEnd<From>
+  /** The object that is meant, such as the customer. */
+  to: LinkEnd<To>
+  /** Which side can have several for one of the other: many invoices ("from") for one customer. */
+  many: 'from' | 'to' | 'both' | 'none'
+  /** The link holds only when this field of the side "from" has this value. */
+  when?: { field: keyof From & string; equals: string | boolean | number }
+}
+
+/**
+ * How two business objects belong together, such as an invoice and its customer.
+ *
+ * @example
+ * export const invoiceCustomer = link('invoice-customer', {
+ *   from: { object: invoice, fields: ['customerId'] }, to: { object: customer, fields: ['id'] }, many: 'from',
+ *   state: 'draft', source: { kind: 'database', ref: 'finance', foundBy: { method: 'key' } }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+ * })
+ */
+export function link<const From extends Shape, const To extends Shape>(id: string, spec: LinkSpec<From, To>): Entry<'links'> {
+  return makeEntry('links', id, {}, (compiler) => {
+    needs(spec, 'from', 'to', 'many')
+    only(spec, 'A link', MAP_FIELDS.link)
+    const end = (side: 'from' | 'to') => {
+      needs(spec[side], 'fields')
+      only(spec[side], `The side "${side}" of a link`, MAP_FIELDS.linkEnd)
+      return { object: compiler.use(spec[side].object as Ref<ObjectEntry>, `${side}.object`, 'objects').id, fields: [...spec[side].fields] }
+    }
+    if (spec.when) only(spec.when, '"when" of a link', MAP_FIELDS.linkWhen)
+    return { ...headOf(id, spec), from: end('from'), to: end('to'), many: spec.many, ...said({ when: spec.when && { ...spec.when } }), ...fieldsOf(spec) }
+  })
+}
+
+// --- Calls ----------------------------------------------------------------------------------------------------------------------------------
+
+/** A value that is sent: fixed values, values of the case, and lists and objects of them. */
+export type Sent = string | number | boolean | null | AnyExpr | readonly Sent[] | { readonly [name: string]: Sent }
+
+interface HttpCall<Method extends string> {
+  method: Method
+  /** The path behind the address of the connection. A field of the input stands in braces: "/invoices/{invoiceId}". */
+  path: `/${string}`
+  /** What stands behind "?" in the address. */
+  query?: { readonly [name: string]: Sent }
+  /** Headers with a fixed value. */
+  headers?: { readonly [name: string]: string }
+  /** What is sent. Without it, each input that is not in the path. */
+  body?: Sent
+  /** True when an answer with a good code is an error all the same. Only the answer is known here. */
+  isError?: Condition
+}
+interface ToolCall {
+  /** The name of one tool of the MCP server. */
+  tool: string
+  /** The digest of the name, the description and both schemas of the tool. */
+  digest: Sha256
+}
+interface FunctionCall {
+  /** The name of the function in the action worker. */
+  function: string
+  /** The version of the function, in quotes. */
+  version: string
+}
+interface TableCall {
+  /** The table or view, with its schema if there is one: "finance.invoices". */
+  table: string
+  /** For each field of the output, the column it comes from. */
+  columns: { readonly [field: string]: string }
+  /** Only the rows for which all of these are true. */
+  where?: readonly { column: string; is: 'equals' | 'not_equals' | 'less' | 'at_most' | 'more' | 'at_least' | 'one_of' | 'begins_with' | 'is_empty' | 'is_not_empty'; value?: Sent }[]
+  /** What gives a person only their own rows. */
+  person?: 'row_rules' | { column: string }
+  order?: readonly { column: string; direction: 'up' | 'down' }[]
+  /** The most rows. */
+  limit: number
+  /** The database is a copy, and what stands in it can be this old. */
+  behind?: Duration
+}
+interface QueryCall {
+  /** A query that a person wrote and approved. A parameter is a colon and a field of the input: ":invoiceId". */
+  query: string
+  person?: 'row_rules' | 'in_query'
+  limit: number
+  behind?: Duration
+}
+interface SearchCall {
+  /** What is searched: a text, or a field of the input. */
+  search: string | AnyExpr
+  /** The most parts of documents. */
+  limit: number
+}
+interface RecordCall {
+  /** The table of the record: "incident". */
+  table: string
+  change: 'create' | 'update'
+  /** For "update": the id of the record. */
+  record?: string | AnyExpr
+  /** The new value of each column. */
+  values: { readonly [column: string]: Sent }
+}
+
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST'> | ToolCall | TableCall | QueryCall | SearchCall | FunctionCall
+export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | RecordCall | FunctionCall
+
+/** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
+type CallOf<Call, I extends Shape> = Call | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Call)
+
+function callOf(given: unknown, input: Shape, of: string, kind: 'read' | 'action'): Record<string, unknown> {
+  const call = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: root('input', input, `the input of ${of}`), output: root('output', undefined, `the answer to ${of}`) }), touch) : given
+  if (!isGroup(call)) throw new DescriptionError(`"call" says how the system is ${kind === 'read' ? 'read' : 'called'}: { method: 'GET', path: '/invoices/{invoiceId}' }, or a function that gets the input and gives that.`)
+  const sent = (value: unknown, where: string) => (value === undefined ? undefined : passedOn(value, where))
+  if ('method' in call) {
+    only(call, 'A call with "method"', MAP_FIELDS.httpCall)
+    const query = call.query === undefined ? undefined : Object.fromEntries(Object.entries(call.query as object).map(([name, value]) => [name, templateText(typeof value === 'number' || typeof value === 'boolean' ? String(value) : value, `call.query.${name}`)]))
+    return said({ method: call.method, path: call.path, query, headers: call.headers, body: sent(call.body, 'call.body'), is_error: call.isError === undefined ? undefined : conditionText(call.isError, 'call.isError') })
+  }
+  if ('tool' in call) return only(call, 'A call with "tool"', MAP_FIELDS.toolCall) ?? { tool: call.tool, digest: call.digest }
+  if ('function' in call) return only(call, 'A call with "function"', MAP_FIELDS.functionCall) ?? { function: call.function, version: call.version }
+  if ('change' in call || 'values' in call) {
+    only(call, 'A call that changes a record', MAP_FIELDS.recordCall)
+    return said({ table: call.table, change: call.change, record: call.record === undefined ? undefined : templateText(call.record, 'call.record'), values: sent(call.values, 'call.values') })
+  }
+  if ('columns' in call) {
+    only(call, 'A call with "table"', MAP_FIELDS.tableCall)
+    const where = (call.where as { column: string; is: string; value?: unknown }[] | undefined)?.map((condition, index) => said({ column: condition.column, is: condition.is, value: sent(condition.value, `call.where[${index}].value`) }))
+    return said({ table: call.table, columns: call.columns, where, person: call.person, order: call.order, limit: call.limit, behind: call.behind })
+  }
+  if ('query' in call) return only(call, 'A call with "query"', MAP_FIELDS.queryCall) ?? said({ query: call.query, person: call.person, limit: call.limit, behind: call.behind })
+  if ('search' in call) return only(call, 'A call with "search"', MAP_FIELDS.searchCall) ?? { search: templateText(call.search, 'call.search'), limit: call.limit }
+  // the format says which forms there are, with its own sentence
+  return { ...call }
+}
+
+// --- Reads --------------------------------------------------------------------------------------------------------------------------------
+
+export interface ReadSpec<I extends Shape, O extends FieldSpec> extends EntryFields {
+  /** The business object that it gives. Left out when it gives something else, such as parts of documents. */
+  object?: Ref<ObjectEntry>
+  /** A name of the connections of the package. */
+  connection: string
+  /** How the system is read. */
+  call: CallOf<ReadCall, I>
+  /** What the read needs, such as the number of the invoice. */
+  input: I
+  /** What it gives. Fields that are not named here are left out. */
+  output: O
+}
+export interface ReadEntry<I extends Shape = Shape, O extends FieldSpec = FieldSpec> extends Entry<'reads'> {
+  readonly input: I
+  readonly output: O
+}
+
+/**
+ * One way to read from a business system. It changes nothing there.
+ *
+ * @example
+ * export const getInvoice = read('get-invoice', {
+ *   object: invoice, connection: 'ledgerly', call: { method: 'GET', path: '/invoices/{invoiceId}' },
+ *   input: { invoiceId: 'text' }, output: { id: 'text', status: oneOf('open', 'paid'), total: 'decimal' },
+ *   state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+ * })
+ */
+export function read<const I extends Shape, const O extends FieldSpec>(id: string, spec: ReadSpec<I, O>): ReadEntry<I, O> {
+  return makeEntry('reads', id, { input: spec?.input, output: spec?.output }, (compiler) => {
+    needs(spec, 'connection', 'call', 'input', 'output')
+    only(spec, 'A read', MAP_FIELDS.read)
+    const object = spec.object === undefined ? undefined : compiler.use(spec.object, 'object', 'objects').id
+    return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: callOf(spec.call, spec.input, `the read "${id}"`, 'read'), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
+  })
+}
+
+// --- Rules --------------------------------------------------------------------------------------------------------------------------------
+
+type Scalar = string | boolean | number
+/** From one value to another: `{ more: '500.00', atMost: '5000.00' }`. */
+export interface Range {
+  more?: DecimalText | number | string
+  atLeast?: DecimalText | number | string
+  less?: DecimalText | number | string
+  atMost?: DecimalText | number | string
+}
+/** One condition of a row: a value, a list of values, a range, or an expression of its own. */
+export type Cell<I extends Shape> = Scalar | readonly Scalar[] | Range | { expr: Condition | ((values: { input: ObjectExpr<I> }) => Condition) }
+
+type Fixed = string | number | boolean | null | readonly Fixed[] | { readonly [name: string]: Fixed }
+
+export interface RuleSpec<I extends Shape, O extends Shape> extends EntryFields {
+  /** What the rule has to know. */
+  input: I
+  /** What the rule decides. */
+  output: O
+  /** For each field of the output its expression. */
+  expressions?: { readonly [Name in keyof O]?: string | ((values: { input: ObjectExpr<I> }) => ExprOf<O[Name]> | string) }
+  /** A decision table. */
+  table?: {
+    /** "one": exactly one row fits, and two are an error. "first": the first row that fits. "one" when nothing is written. */
+    fits?: 'one' | 'first'
+    rows: readonly {
+      /** The name of the row, so that a run can say which one decided. */
+      id: string
+      /** For each input that matters its condition. All of them have to be true. */
+      when: { readonly [Name in keyof I]?: Cell<I> }
+      /** The output of the rule when this row fits. */
+      then: { readonly [Name in keyof O]?: Fixed }
+      /** A sentence about this row for people. */
+      note?: string
+    }[]
+    /** The output when no row fits. Without it, that is an error. */
+    otherwise?: { readonly [Name in keyof O]?: Fixed }
+  }
+  /** A person decides, because the rule cannot be written down exactly. The description holds its words. */
+  decidedBy?: Role
+}
+export interface RuleEntry<I extends Shape = Shape, O extends Shape = Shape> extends Entry<'rules'> {
+  readonly input: I
+  readonly output: O
+}
+
+/**
+ * A rule of the company. It is decided in exactly one way: by an expression for each field of the output, by a table, or by a person.
+ *
+ * @example
+ * export const refundAllowed = rule('refund-allowed', {
+ *   input: { amount: 'decimal', status: oneOf('open', 'paid') }, output: { allowed: 'boolean' },
+ *   expressions: { allowed: ({ input }) => input.status.is('paid').and(input.amount.atMost('5000')) },
+ *   state: 'approved', source: { kind: 'document', ref: 'refund-policy.pdf' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+ * })
+ */
+export function rule<const I extends Shape, const O extends Shape>(id: string, spec: RuleSpec<I, O>): RuleEntry<I, O> {
+  return makeEntry('rules', id, { input: spec?.input, output: spec?.output }, () => {
+    needs(spec, 'input', 'output')
+    only(spec, 'A rule', MAP_FIELDS.rule)
+    const values = () => ({ input: root('input', spec.input, `the input of the rule "${id}"`) })
+    const called = (given: unknown, where: string, as: 'condition' | 'value') => {
+      const text = as === 'condition' ? conditionText : expressionText
+      return typeof given === 'function' ? text(describing(() => (given as (values: object) => unknown)(values()), (value) => text(value, where)), where) : text(given, where)
+    }
+    const expressions = spec.expressions && Object.fromEntries(Object.entries(spec.expressions).map(([name, given]) => [name, called(given, `expressions.${name}`, 'value')]))
+    const cell = (given: unknown, where: string): unknown => {
+      if (!isGroup(given)) return Array.isArray(given) ? [...given] : given
+      if ('expr' in given) return { expr: called(given.expr, `${where}.expr`, 'condition') }
+      only(given, 'A range', MAP_FIELDS.range)
+      return said({ more: given.more, at_least: given.atLeast, less: given.less, at_most: given.atMost })
+    }
+    if (spec.table) only(spec.table, 'A table', MAP_FIELDS.table)
+    const table = spec.table && said({
+      fits: spec.table.fits,
+      rows: spec.table.rows.map((row, index) => {
+        needs(row, 'id', 'when', 'then')
+        only(row, 'A row', MAP_FIELDS.row)
+        const when = Object.fromEntries(Object.entries(row.when).filter(([, given]) => given !== undefined).map(([name, given]) => [name, cell(given, `table.rows[${index}].when.${name}`)]))
+        return said({ id: row.id, when, then: passedOn(row.then, `table.rows[${index}].then`), note: row.note })
+      }),
+      otherwise: spec.table.otherwise && passedOn(spec.table.otherwise, 'table.otherwise'),
+    })
+    return { ...headOf(id, spec), input: objectOf(spec.input), output: objectOf(spec.output), ...said({ expressions, table, decided_by: spec.decidedBy }), ...fieldsOf(spec) }
+  })
+}
+
+// --- Actions ------------------------------------------------------------------------------------------------------------------------------
+
+type Window = 'hour' | 'day' | 'week' | 'month' | 'case'
+type Holder = 'agent' | 'workflow' | 'person' | 'area'
+type AmountNames<I extends Shape> = { [Name in keyof I]: HoldsOf<I[Name]> extends { kind: 'decimal' } ? Name : never }[keyof I] & string
+
+export interface SumLimit<I extends Shape> {
+  /** The amount of one action: the name of a field of the input that is an amount, or a function that calculates it. */
+  sumOf: AmountNames<I> | ReferenceText | ((values: { input: ObjectExpr<I>; run: RunExpr }) => DecimalExpr | IntegerExpr | string)
+  /** The most, with its currency: `money('5000.00', 'EUR')`. */
+  max: Money
+  /** The time after which the count begins again, in the time zone of the area. "case" is the whole life of a case. */
+  per: Window
+  /** Who has this limit: each agent, each workflow, each person, or the whole area together. */
+  for: Holder
+}
+export interface CountLimit {
+  /** This limit counts how often it happens. */
+  countOf: 'actions'
+  /** The most actions. */
+  max: number
+  per: Window
+  for: Holder
+}
+export interface NoLimit {
+  max: 'none'
+  /** Why this action needs no limit. A person reads it at the release. */
+  reason: string
+}
+
+export interface NeededApproval<I extends Shape> {
+  /** "always", or what is true when a person has to say yes. */
+  when: 'always' | ((values: { input: ObjectExpr<I>; run: RunExpr }) => Condition) | BooleanExpr | (string & {})
+  /** Who decides. */
+  by: Role
+  /** How many different people have to say yes. 1 when nothing is written. */
+  people?: 1 | 2
+  /** After this time the stand-in is asked too. */
+  deadline: Duration
+  /** Who is asked when nobody decided before the deadline. Another role than "by". */
+  standIn: Role
+  /** After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. */
+  giveUp?: Duration
+  /** A person may approve what they started themselves, for this reason. */
+  own?: { reason: string }
+  /** Several equal ones up to this amount may be decided together. */
+  together?: { maxAmount: Money; reason: string }
+}
+export interface NoApproval {
+  when: 'never'
+  /** Why no person has to say yes. A person reads it at the release. */
+  reason: string
+}
+
+type KeyPart = string | TextExpr | IntegerExpr | DecimalExpr | DateExpr | TimeExpr
+
+interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO extends FieldSpec> extends EntryFields {
+  /** The business object that this action changes. */
+  object: Ref<ObjectEntry>
+  /** A name of the connections of the package. */
+  connection: string
+  /** How the system is called. */
+  call: CallOf<ActionCall, I>
+  /** What the action needs. A field that is not named here is refused. */
+  input: I
+  /** What the system answers. Fields that are not named here are left out. */
+  output?: O
+  /** What makes this order the same as another one. The same key is done only once. */
+  key: readonly string[] | ((values: { input: ObjectExpr<I>; run: RunExpr }) => readonly KeyPart[])
+  /** How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program. */
+  keySentAs: 'none' | { header: string } | { field: string }
+  /** How the program sees afterwards that the action has happened. */
+  check: {
+    /** The read that looks at the result. */
+    read: Ref<ReadEntry<RI, RO>>
+    /** The input of this read, from the input of the action. Without it, fields of the same name are taken. */
+    with?: { readonly [Name in keyof RI]?: ValueFor<RI[Name]> } | ((values: { input: ObjectExpr<I> }) => { readonly [Name in keyof RI]?: ValueFor<RI[Name]> })
+    /** What is true when the action has happened. "output" is what the read gave. */
+    expect: string | ((values: { input: ObjectExpr<I>; output: ExprOf<RO> }) => Condition)
+    /** How long the system may need until the read shows the change. 5 minutes when nothing is written. */
+    late?: Duration
+  }
+  /** How much this action may do. Without a limit: `{ max: 'none', reason: '…' }`. */
+  limit: SumLimit<I> | CountLimit | NoLimit | readonly (SumLimit<I> | CountLimit)[]
+  /** When a person has to say yes before it happens. Without an approval: `{ when: 'never', reason: '…' }`. */
+  approval: NeededApproval<I> | NoApproval
+  /** The fields that must be the same as when they were read: "status", or "customer.country". Without it, all fields of the object. */
+  dependsOn?: readonly string[]
+}
+
+/** Nothing takes it back, or another action does. The types ask for that action. */
+type Effect = { effect: 'final'; undo?: null } | { effect: 'reversible' | 'compensated'; undo: Ref<ActionEntry> }
+
+export type ActionSpec<I extends Shape, O extends Shape, RI extends Shape, RO extends FieldSpec> = ActionBase<I, O, RI, RO> & Effect
+
+export interface ActionEntry<I extends Shape = Shape, O extends Shape = Shape> extends Entry<'actions'> {
+  readonly input: I
+  readonly output: O | undefined
+}
+
+/**
+ * One change in a business system, with everything that the gateway has to know before it happens. Every field is needed, also when the
+ * answer is "none": then a reason stands beside it. An action without its key, its check, its limit or its approval does not compile.
+ *
+ * @example
+ * export const bookRefund = action('book-refund', {
+ *   object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/refunds' },
+ *   input: { invoiceId: 'text', amount: decimal({ currency: 'EUR' }) },
+ *   effect: 'final',
+ *   key: ({ run, input }) => [run.caseId, input.invoiceId], keySentAs: { header: 'Idempotency-Key' },
+ *   check: { read: getRefund, expect: ({ output }) => output.status.is('booked') },
+ *   limit: { sumOf: 'amount', max: money('5000.00', 'EUR'), per: 'day', for: 'area' },
+ *   approval: { when: ({ input }) => input.amount.above('500'), by: role('finance-lead'), deadline: '48h', standIn: role('finance-head') },
+ *   state: 'approved', source: { kind: 'document', ref: 'refund-policy.pdf' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+ * })
+ */
+export function action<const I extends Shape, const O extends Shape = {}, const RI extends Shape = Shape, const RO extends FieldSpec = FieldSpec>(id: string, spec: ActionSpec<I, O, RI, RO>): ActionEntry<I, O> {
+  return makeEntry('actions', id, { input: spec?.input, output: spec?.output as O | undefined }, (compiler) => {
+    needs(spec, 'connection', 'call', 'input', 'effect', 'key', 'keySentAs', 'check', 'limit', 'approval')
+    only(spec, 'An action', MAP_FIELDS.action)
+    const of = `the action "${id}"`
+    const input = () => root('input', spec.input, `the input of ${of}`) as never
+    const known = () => ({ input: input(), run: runRoot() })
+
+    const key = typeof spec.key === 'function' ? describing(() => (spec.key as (values: object) => unknown)(known()), (parts) => Array.isArray(parts) && parts.map((part, index) => templateText(part, `key[${index}]`))) : spec.key
+    if (!Array.isArray(key)) throw new DescriptionError('"key" is a list of what makes this order the same as another one: ({ run, input }) => [run.caseId, input.invoiceId].')
+
+    needs(spec.check, 'expect')
+    only(spec.check, '"check"', MAP_FIELDS.check)
+    const checker = compiler.use(spec.check.read as Ref<ReadEntry>, 'check.read', 'reads')
+    const given = spec.check.with
+    const checkWith = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: input() }), (value) => passedOn(value, 'check.with')) : given
+    const expect = typeof spec.check.expect === 'function'
+      ? conditionText(describing(() => (spec.check.expect as (values: object) => unknown)({ input: input(), output: root('output', dataOf(checker.output), `the output of the read "${checker.id}"`) }), (value) => conditionText(value, 'check.expect')), 'check.expect')
+      : spec.check.expect
+
+    const limit = Array.isArray(spec.limit) ? (spec.limit as unknown[]).map((one, index) => limitOf(one, `limit[${index}]`, spec.input, known)) : limitOf(spec.limit, 'limit', spec.input, known)
+    const { effect, undo: back } = spec as { effect: string; undo?: unknown }
+    if (effect !== 'final' && (back === undefined || back === null)) {
+      throw new DescriptionError(`An action with "effect: '${effect}'" names in "undo" the action that ${effect === 'compensated' ? 'makes up for it' : 'takes it back'}, and here it is ${back === null ? 'null' : 'undefined'}. Write "effect: 'final'" when nothing does.${back === undefined ? ` ${CIRCLE}` : ''}`)
+    }
+    const undo = spec.undo === undefined || spec.undo === null ? null : compiler.use(spec.undo, 'undo', 'actions').id
+    return {
+      ...headOf(id, spec),
+      object: compiler.use(spec.object, 'object', 'objects').id,
+      connection: spec.connection,
+      call: callOf(spec.call, spec.input, of, 'action'),
+      input: objectOf(spec.input),
+      ...said({ output: spec.output && objectOf(spec.output) }),
+      effect: spec.effect,
+      undo,
+      key: key.map((part, index) => templateText(part, `key[${index}]`)),
+      key_sent_as: spec.keySentAs,
+      check: said({ read: checker.id, with: checkWith === undefined ? undefined : passedOn(checkWith, 'check.with'), expect, late: spec.check.late }),
+      limit,
+      approval: approvalOf(spec.approval, known),
+      ...said({ depends_on: spec.dependsOn && [...spec.dependsOn] }),
+      ...fieldsOf(spec),
+    }
+  })
+}
+
+function limitOf(limit: unknown, where: string, input: Shape, known: () => object): unknown {
+  if (!isGroup(limit)) throw new DescriptionError(`"${where}" says how much this action may do: { sumOf: 'amount', max: money('5000.00', 'EUR'), per: 'day', for: 'area' }. Without a limit write { max: 'none', reason: '…' }.`)
+  if (limit.max === 'none') return only(limit, 'A limit without a maximum', MAP_FIELDS.noLimit) ?? said({ max: 'none', reason: limit.reason })
+  if ('countOf' in limit) return only(limit, 'A limit that counts', MAP_FIELDS.countLimit) ?? said({ count_of: limit.countOf, max: limit.max, per: limit.per, for: limit.for })
+  only(limit, 'A limit', MAP_FIELDS.sumLimit)
+  needs(limit, 'sumOf', 'max', 'per', 'for')
+  const max = limit.max as Partial<Money>
+  if (!isGroup(max) || typeof max.amount !== 'string' || typeof max.currency !== 'string') throw new DescriptionError(`"${where}.max" is an amount with its currency: money('5000.00', 'EUR').`)
+  const { sumOf } = limit
+  const names = Object.keys(input)
+  const sum = typeof sumOf === 'function'
+    ? expressionText(describing(() => (sumOf as (values: object) => unknown)(known()), (value) => expressionText(value, `${where}.sumOf`)), `${where}.sumOf`)
+    : typeof sumOf === 'string' && !sumOf.includes('${')
+      ? names.includes(sumOf) ? `\${input.${sumOf}}` : (() => { throw new DescriptionError(`"${where}.sumOf" names the field "${sumOf}", and the input has no such field. Its fields are: ${names.join(', ')}.`) })()
+      : expressionText(sumOf, `${where}.sumOf`)
+  return { sum_of: sum, currency: max.currency, max: max.amount, per: limit.per, for: limit.for }
+}
+
+function approvalOf(approval: unknown, known: () => object): unknown {
+  if (!isGroup(approval)) throw new DescriptionError(`"approval" says who approves: { when: 'always', by: role('finance-lead'), deadline: '48h', standIn: role('finance-head') }. Without an approval write { when: 'never', reason: '…' }.`)
+  if (approval.when === 'never') return only(approval, 'An approval that is never needed', MAP_FIELDS.noApproval) ?? said({ when: 'never', reason: approval.reason })
+  only(approval, 'An approval', MAP_FIELDS.approval)
+  needs(approval, 'when', 'by', 'deadline', 'standIn')
+  const when = typeof approval.when === 'function' ? conditionText(describing(() => (approval.when as (values: object) => unknown)(known()), (value) => conditionText(value, 'approval.when')), 'approval.when') : conditionText(approval.when, 'approval.when')
+  const together = approval.together as { maxAmount?: Money; reason?: string } | undefined
+  if (together) only(together, '"together"', MAP_FIELDS.together)
+  return said({
+    when,
+    by: approval.by,
+    people: approval.people,
+    deadline: approval.deadline,
+    stand_in: approval.standIn,
+    give_up: approval.giveUp,
+    own: approval.own,
+    together: together && said({ max_amount: together.maxAmount && { ...together.maxAmount }, reason: together.reason }),
+  })
+}
+
+export type { Compiler }

@@ -1,0 +1,200 @@
+/** Agents, skills, policies and the head of the package in code. */
+import { objectOf, type Duration, type Shape } from './data.ts'
+import { DescriptionError, headOf, isEntry, isGroup, makeEntry, needs, only, said, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
+import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
+
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'budget', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
+export const CONNECTION_FIELDS = ['kind', 'title', 'description', 'access'] as const
+export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
+
+export type SkillEntry = Entry<'skills'>
+
+interface AgentBase<I extends Shape, O extends Shape> {
+  /** A short name for people. Without it, the id with spaces. */
+  title?: string
+  description?: string
+  /** Who the agent is, in a few sentences. */
+  role: string
+  /** What the agent has to do, and what it must not do. */
+  instructions: string
+  /** The role of the model in the models of the package, such as "main". */
+  model: string
+  /** Objects and rules that the agent is told about, without a tool for them. */
+  knows?: readonly Ref<ObjectEntry | RuleEntry>[]
+  /** Know-how that the model reads when it needs it. */
+  skills?: readonly Ref<SkillEntry>[]
+  /** What a step gives to the agent. Without it, the agent gets only its instructions. */
+  input?: I
+  /** The shape of the answer. An answer of another shape is refused. */
+  output: O
+  /** What one step of this agent may cost. The step ends before the call that would pass it. */
+  budget: { money: Money; tokens?: number }
+  /** The most calls of a model in one step. */
+  maxModelCalls: number
+  /** The longest answer of the model in one call, in tokens. 4096 when nothing is written. */
+  maxAnswerTokens?: number
+  /** The most calls of tools in one step. 50 when nothing is written. */
+  maxToolCalls?: number
+  /** The longest time of one step, without the time it waits for a person. 10 minutes when nothing is written. */
+  timeout?: Duration
+}
+
+/** An agent that can only look gets no action: the types refuse it. */
+type Mode = { mode: 'read'; tools: readonly Ref<ReadEntry | RuleEntry>[] } | { mode: 'act'; tools: readonly Ref<ReadEntry | RuleEntry | ActionEntry>[] }
+
+export type AgentSpec<I extends Shape, O extends Shape> = AgentBase<I, O> & Mode
+
+export interface AgentEntry<I extends Shape = Shape, O extends Shape = Shape> extends Entry<'agents'> {
+  readonly input: I | undefined
+  readonly output: O
+}
+
+const TOOL_WORDS = { reads: 'read', actions: 'action', rules: 'rule', objects: 'object' } as const
+
+/**
+ * One agent: what it is told, what it may use and how much it may cost.
+ *
+ * @example
+ * export const reader = agent('letter-reader', {
+ *   role: 'You work in the finance team of a shop.', instructions: 'Find out for which invoice the customer wants money back.',
+ *   model: 'main', mode: 'read', tools: [listInvoices], knows: [invoice],
+ *   input: { letter: 'text' }, output: { invoiceId: 'text', amount: 'decimal' },
+ *   budget: { money: money('0.20', 'EUR') }, maxModelCalls: 8,
+ * })
+ */
+export function agent<const I extends Shape = {}, const O extends Shape = Shape>(id: string, spec: AgentSpec<I, O>): AgentEntry<I, O> {
+  return makeEntry('agents', id, { input: spec?.input as I | undefined, output: spec?.output }, (compiler) => {
+    needs(spec, 'role', 'instructions', 'model', 'mode', 'tools', 'output', 'budget', 'maxModelCalls')
+    only(spec, 'An agent', AGENT_FIELDS)
+    const named = (refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]) => {
+      if (!Array.isArray(refs)) throw new DescriptionError(`"${list}" is a list of entries: [listInvoices, bookRefund].`)
+      return refs.map((ref, index) => {
+        const used = compiler.use(ref, `${list}[${index}]`, ...parts)
+        return `${TOOL_WORDS[used.part as keyof typeof TOOL_WORDS]}:${used.id}`
+      })
+    }
+    const tools = named(spec.tools, 'tools', 'reads', 'rules', 'actions')
+    const action = tools.find((tool) => tool.startsWith('action:'))
+    if (spec.mode === 'read' && action) throw new DescriptionError(`This agent can only look ("mode: 'read'"), and "${action.slice('action:'.length)}" in its tools is an action. Write "mode: 'act'", or take the action out.`)
+    if (!isGroup(spec.budget)) throw new DescriptionError(`"budget" says what one step may cost: { money: money('0.20', 'EUR') }.`)
+    only(spec.budget, '"budget"', ['money', 'tokens'])
+    return {
+      ...headOf(id, spec),
+      role: spec.role,
+      instructions: spec.instructions,
+      model: spec.model,
+      mode: spec.mode,
+      tools,
+      ...said({
+        knows: spec.knows && named(spec.knows, 'knows', 'objects', 'rules'),
+        skills: spec.skills && spec.skills.map((ref, index) => compiler.use(ref, `skills[${index}]`, 'skills').id),
+        input: spec.input && objectOf(spec.input),
+      }),
+      output: objectOf(spec.output),
+      budget: said({ money: spec.budget.money && { ...spec.budget.money }, tokens: spec.budget.tokens }),
+      max_model_calls: spec.maxModelCalls,
+      ...said({ max_answer_tokens: spec.maxAnswerTokens, max_tool_calls: spec.maxToolCalls, timeout: spec.timeout }),
+    }
+  })
+}
+
+/**
+ * Know-how that a model reads when it needs it: `skills/<name>/SKILL.md`.
+ *
+ * @example
+ * export const refundLetters = skill('refund-letters', { description: 'How customers write about refunds.', body: '# Letters\n\nA customer may name the invoice …' })
+ */
+export function skill(name: string, spec: { /** When this know-how is needed. The model decides by it whether to read the text. */ description: string; /** The text, in Markdown. */ body: string }): SkillEntry {
+  return makeEntry('skills', name, {}, () => {
+    needs(spec, 'description', 'body')
+    only(spec, 'A skill', ['description', 'body'])
+    return { name, description: spec.description, body: spec.body }
+  })
+}
+
+/**
+ * Who may do what, in the language Cedar: `policies/<id>.cedar`. Without a policy that allows it, nothing happens.
+ *
+ * @example
+ * export const refundPolicy = policy('refund', 'permit (principal == Workflow::"refund", action == Action::"book-refund", resource);')
+ */
+export function policy(id: string, cedar: string): Entry<'policies'> {
+  return makeEntry('policies', id, {}, () => {
+    if (typeof cedar !== 'string') throw new DescriptionError('The second argument of policy() is the text of the policy, in Cedar.')
+    return cedar
+  })
+}
+
+export interface ConnectionSpec {
+  /** How the system is reached. "worker" runs own functions of the company. */
+  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker'
+  title?: string
+  description?: string
+  /** "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. */
+  access: 'person' | 'itself'
+}
+export interface ModelSpec {
+  description?: string
+  /** The exact name of the model with which the package was tested. The settings of the area decide which one is used. */
+  testedWith?: string
+  /** The role that is used when this model cannot be reached. Never because an answer is bad. */
+  reserve?: string
+}
+
+/** Entries, lists of them, and what a file exports: `import * as map from './map.ts'`. */
+export type Contents = Ref<Entry> | readonly Contents[] | { readonly [name: string]: unknown }
+
+export interface PackageSpec {
+  /** The name of the package. It stays the same for all versions. */
+  name: string
+  /** Three numbers in quotes: "1.4.0". A released version is never changed. */
+  version: `${number}.${number}.${number}${string}`
+  title: string
+  description: string
+  /** Who is responsible: `role('finance-head')` or `person('mia@acme.test')`. */
+  owner: Role | Person
+  /** The business systems by name. The settings of the area say where each one is and with which account. */
+  connections?: { readonly [name: string]: ConnectionSpec }
+  /** Models by the role they have here: "main", "reserve", "judge". */
+  models?: { readonly [role: string]: ModelSpec }
+  /** What the package holds. Everything that these entries use belongs to it too, so the workflows and the tests are often enough. */
+  contents: Contents
+}
+
+export const PACKAGE = Symbol('nexgile.adk.package')
+
+/** What `agentPackage` gives and `build` takes. */
+export interface PackageDescription {
+  readonly name: string
+  readonly [PACKAGE]: PackageSpec
+}
+
+/**
+ * The package: its head, its connections, its models and what it holds. A project exports it as its default, and `build` writes the files.
+ *
+ * @example
+ * export default agentPackage({
+ *   name: 'refund', version: '1.0.0', title: 'Refund a customer', description: 'A customer asks for money back in a letter.',
+ *   owner: role('finance-head'),
+ *   connections: { ledgerly: { kind: 'http', access: 'itself' } }, models: { main: {} },
+ *   contents: [refund, tests, policies],
+ * })
+ */
+export function agentPackage(spec: PackageSpec): PackageDescription {
+  if (!isGroup(spec)) throw new DescriptionError('agentPackage() takes an object with the head of the package: name, version, title, description, owner and contents.')
+  return Object.freeze({ name: spec.name, [PACKAGE]: spec })
+}
+
+export const isPackage = (value: unknown): value is PackageDescription => isGroup(value) && PACKAGE in value
+
+/** Every entry that was named in the contents, however deep in lists and exports. */
+export function entriesIn(contents: unknown, found: Ref<Entry>[] = [], seen = new Set<unknown>()): Ref<Entry>[] {
+  if (isEntry(contents) || typeof contents === 'function') found.push(contents as Ref<Entry>)
+  else if (typeof contents === 'object' && contents !== null && !seen.has(contents)) {
+    seen.add(contents)
+    // what a file exports beside its entries (a constant, a helper) is not a part of the package
+    for (const item of Array.isArray(contents) ? contents : Object.values(contents)) if (Array.isArray(contents) || isEntry(item) || Array.isArray(item)) entriesIn(item, found, seen)
+  }
+  return found
+}

@@ -7,3 +7,5 @@
 
 /** The name of the command line that this package brings. */
 export const ADK_COMMAND = 'nexgile-agents'
+
+export * from './kit/index.ts'

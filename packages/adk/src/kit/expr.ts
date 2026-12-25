@@ -1,0 +1,655 @@
+/**
+ * Expressions of a package (docs/agents/expressions.md), written through small typed objects.
+ *
+ *   approval: { when: ({ input }) => input.amount.above('500'), … }   // gives "${input.amount} > 500"
+ *
+ * The function does not run when the agent runs. It is called once, when the package is built, with objects that stand for the values and
+ * write down what is done with them. So only the methods of these objects mean something. A sign of JavaScript (`>`, `+`, `==`) fails with
+ * a sentence that says so, and `if`, `&&`, `||` and `!` are found afterwards: what they looked at is not part of the result.
+ */
+import type { DataSchema } from '@nexgile/agent-spec/schema'
+import { dataOf, objectOf, type Day, type DecimalText, type FieldSpec, type Holds, type HoldsOf, type Shape } from './data.ts'
+
+// --- What the types say -------------------------------------------------------------------------------------------------------------------
+
+declare const HOLDS: unique symbol
+
+interface Any<Kind extends string> {
+  readonly [HOLDS]: Kind
+  /** True when there is no value: the field is not there or is null, or its step was skipped. */
+  isMissing(): BooleanExpr
+}
+
+/** A text of the case. */
+export interface TextExpr<Of extends string = string> extends Any<'text'> {
+  /** The same text. Capital letters count. */
+  is(value: Of | TextExpr): BooleanExpr
+  isNot(value: Of | TextExpr): BooleanExpr
+  /** True when it is one of these. */
+  oneOf(...values: (Of | TextExpr)[]): BooleanExpr
+  contains(part: string | TextExpr): BooleanExpr
+  startsWith(part: string | TextExpr): BooleanExpr
+  endsWith(part: string | TextExpr): BooleanExpr
+  /** True when the pattern is found in the text. The pattern is written here and never taken from a value. */
+  matches(pattern: string): BooleanExpr
+  /** In small letters. */
+  lower(): TextExpr
+  /** Without spaces at its start and its end. */
+  trimmed(): TextExpr
+  /** The number of its characters. */
+  length(): IntegerExpr
+  /** The whole number that the text holds. Everything else is an error in the run, never 0. */
+  asInteger(): IntegerExpr
+  /** The exact number that the text holds. Everything else is an error in the run, never 0. */
+  asDecimal(): DecimalExpr
+}
+
+type NumberLike = IntegerExpr | DecimalExpr
+
+/** A whole number of the case. */
+export interface IntegerExpr extends Any<'integer'> {
+  is(value: number | NumberLike): BooleanExpr
+  isNot(value: number | NumberLike): BooleanExpr
+  oneOf(...values: (number | NumberLike)[]): BooleanExpr
+  above(value: number | DecimalText | NumberLike): BooleanExpr
+  below(value: number | DecimalText | NumberLike): BooleanExpr
+  atLeast(value: number | DecimalText | NumberLike): BooleanExpr
+  atMost(value: number | DecimalText | NumberLike): BooleanExpr
+  plus(value: number | IntegerExpr): IntegerExpr
+  plus(value: DecimalText | DecimalExpr): DecimalExpr
+  minus(value: number | IntegerExpr): IntegerExpr
+  minus(value: DecimalText | DecimalExpr): DecimalExpr
+  times(value: number | IntegerExpr): IntegerExpr
+  times(value: DecimalText | DecimalExpr): DecimalExpr
+  dividedBy(value: number | DecimalText | NumberLike): DecimalExpr
+}
+
+/** An exact number of the case, such as an amount of money. A fixed amount beside it is a text in quotes: `'500.00'`. */
+export interface DecimalExpr extends Any<'decimal'> {
+  is(value: DecimalText | NumberLike): BooleanExpr
+  isNot(value: DecimalText | NumberLike): BooleanExpr
+  oneOf(...values: (DecimalText | NumberLike)[]): BooleanExpr
+  /** More than this. */
+  above(value: DecimalText | NumberLike): BooleanExpr
+  /** Less than this. */
+  below(value: DecimalText | NumberLike): BooleanExpr
+  atLeast(value: DecimalText | NumberLike): BooleanExpr
+  atMost(value: DecimalText | NumberLike): BooleanExpr
+  plus(value: DecimalText | NumberLike): DecimalExpr
+  minus(value: DecimalText | NumberLike): DecimalExpr
+  times(value: DecimalText | NumberLike): DecimalExpr
+  dividedBy(value: DecimalText | NumberLike): DecimalExpr
+  /** Rounded as on an invoice: a half goes away from zero. Without digits, to a whole number. */
+  rounded(digits?: 0 | 1 | 2 | 3 | 4 | 5 | 6): DecimalExpr
+  /** The number alone, without its currency. */
+  asDecimal(): DecimalExpr
+}
+
+/** True or false, from a field or from a comparison. */
+export interface BooleanExpr extends Any<'boolean'> {
+  is(value: boolean | BooleanExpr): BooleanExpr
+  /** True when this and all the others are true. */
+  and(...others: BooleanExpr[]): BooleanExpr
+  /** True when this or one of the others is true. */
+  or(...others: BooleanExpr[]): BooleanExpr
+  not(): BooleanExpr
+}
+
+/** A day of the case. A fixed day beside it is written as `'2027-01-31'`. */
+export interface DateExpr extends Any<'date'> {
+  is(value: Day | DateExpr): BooleanExpr
+  isNot(value: Day | DateExpr): BooleanExpr
+  /** Later than this day. */
+  above(value: Day | DateExpr): BooleanExpr
+  /** Earlier than this day. */
+  below(value: Day | DateExpr): BooleanExpr
+  atLeast(value: Day | DateExpr): BooleanExpr
+  atMost(value: Day | DateExpr): BooleanExpr
+}
+
+/** A moment of the case. A fixed moment beside it is written with its zone: `'2027-01-31T14:30:00Z'`. */
+export interface TimeExpr extends Any<'time'> {
+  is(value: string | TimeExpr): BooleanExpr
+  isNot(value: string | TimeExpr): BooleanExpr
+  above(value: string | TimeExpr): BooleanExpr
+  below(value: string | TimeExpr): BooleanExpr
+  atLeast(value: string | TimeExpr): BooleanExpr
+  atMost(value: string | TimeExpr): BooleanExpr
+}
+
+/** A list of the case. Look at its items with the step `each`. */
+export interface ListExpr<Item extends FieldSpec = FieldSpec> extends Any<'list'> {
+  contains(value: FixedOf<HoldsOf<Item>> | ExprOf<Item>): BooleanExpr
+  /** The number of its items. */
+  length(): IntegerExpr
+  smallest(): ExprOf<Item>
+  largest(): ExprOf<Item>
+}
+
+/** An object of the case: each field by its name. Ask with `isMissing(value)` whether it is there. */
+export type ObjectExpr<S extends Shape> = { readonly [Name in keyof S]: ExprOf<S[Name]> } & { readonly [HOLDS]: 'object' }
+
+/** A value that no schema describes. It can be passed on, compared and asked about. */
+export interface UnknownExpr extends Any<'unknown'> {
+  readonly [field: string]: any
+}
+
+type ExprOfHolds<What> = What extends { kind: 'text'; of: infer Of extends string }
+  ? TextExpr<Of>
+  : What extends { kind: 'integer' }
+    ? IntegerExpr
+    : What extends { kind: 'decimal' }
+      ? DecimalExpr
+      : What extends { kind: 'boolean' }
+        ? BooleanExpr
+        : What extends { kind: 'date' }
+          ? DateExpr
+          : What extends { kind: 'time' }
+            ? TimeExpr
+            : What extends { kind: 'list'; of: infer Item extends FieldSpec }
+              ? ListExpr<Item>
+              : What extends { kind: 'object'; of: infer Inside extends Shape }
+                ? ObjectExpr<Inside>
+                : never
+
+/** The object that stands for a field of this kind in an expression. */
+export type ExprOf<Spec> = ExprOfHolds<HoldsOf<Spec>>
+
+/** A fixed value that fits a field of this kind. */
+export type FixedOf<What> = What extends { kind: 'text'; of: infer Of extends string }
+  ? Of
+  : What extends { kind: 'integer' }
+    ? number
+    : What extends { kind: 'decimal' }
+      ? DecimalText
+      : What extends { kind: 'boolean' }
+        ? boolean
+        : What extends { kind: 'date' }
+          ? Day
+          : What extends { kind: 'time' }
+            ? string
+            : What extends { kind: 'list'; of: infer Item extends FieldSpec }
+              ? readonly ValueFor<Item>[]
+              : What extends { kind: 'object'; of: infer Inside extends Shape }
+                ? { readonly [Name in keyof Inside]?: ValueFor<Inside[Name]> }
+                : never
+
+/** A reference as it stands in a file: `'${input.amount}'`. For who knows the format and wants to write it directly. */
+export type ReferenceText = `\${${string}}`
+
+/** What can be given to a field of this kind: the value of the case, a fixed value, or a reference as text. */
+export type ValueFor<Spec> = ExprOf<Spec> | FixedOf<HoldsOf<Spec>> | ReferenceText | (HoldsOf<Spec> extends { kind: 'decimal' } ? IntegerExpr : never) | (HoldsOf<Spec> extends { kind: 'text' } ? string : never)
+
+/** Every object that stands for a value of the case. */
+export interface AnyExpr {
+  readonly [HOLDS]: string
+}
+
+/** The run in which an expression is looked at. */
+export type RunExpr = ObjectExpr<{ id: 'text'; caseId: 'text'; startedAt: 'date-time' }>
+
+/** An expression that is true or false: built with the objects, or written as the text of the format. */
+export type Condition = BooleanExpr | string
+
+// --- What happens when the package is built -----------------------------------------------------------------------------------------------
+
+type Kind = 'text' | 'integer' | 'decimal' | 'boolean' | 'date' | 'time' | 'list' | 'object' | 'unknown'
+
+type Node =
+  | { kind: 'ref'; path: string }
+  | { kind: 'lit'; text: string }
+  | { kind: 'op'; level: number; op: string; left: Node; right: Node }
+  | { kind: 'not'; of: Node }
+  | { kind: 'call'; name: string; args: Node[] }
+
+interface Inner {
+  node: Node
+  kind: Kind
+  schema?: DataSchema
+  /** For a sentence: "the input of the action "book-refund"". */
+  of: string
+  used: boolean
+}
+
+const TERM = Symbol('nexgile.adk.term')
+
+/** What went wrong in a function that describes an expression, or in a value that is passed on. */
+export class ExpressionError extends Error {}
+
+const LEVEL = { or: 1, and: 2, not: 3, compare: 4, add: 5, multiply: 6, atom: 7 } as const
+
+function levelOf(node: Node): number {
+  return node.kind === 'op' ? node.level : node.kind === 'not' ? LEVEL.not : LEVEL.atom
+}
+
+function write(node: Node): string {
+  switch (node.kind) {
+    case 'ref':
+      return `\${${node.path}}`
+    case 'lit':
+      return node.text
+    case 'call':
+      return `${node.name}(${node.args.map(write).join(', ')})`
+    case 'not':
+      return `not ${levelOf(node.of) < LEVEL.add ? `(${write(node.of)})` : write(node.of)}`
+    case 'op': {
+      const logic = node.level <= LEVEL.and
+      // "and" beside "or" always gets brackets, and so does everything that binds weaker than this sign
+      const side = (child: Node, right: boolean) => {
+        const level = levelOf(child)
+        const sameLogic = logic && child.kind === 'op' && child.op === node.op
+        const brackets = logic ? !sameLogic && level <= LEVEL.and : level < node.level || (level === node.level && (right || node.level === LEVEL.compare))
+        return brackets ? `(${write(child)})` : write(child)
+      }
+      return `${side(node.left, false)} ${node.op} ${side(node.right, true)}`
+    }
+  }
+}
+
+let scope: Set<Inner> | null = null
+
+function made(inner: Omit<Inner, 'used'>): Inner {
+  const whole = { ...inner, used: false }
+  scope?.add(whole)
+  return whole
+}
+
+const innerOf = (value: unknown): Inner | null => ((typeof value === 'object' || typeof value === 'function') && value !== null ? ((value as { [TERM]?: Inner })[TERM] ?? null) : null)
+
+/** True for an object that stands for a value of the case. */
+export const isExpr = (value: unknown): boolean => innerOf(value) !== null
+
+function kindOf(schema: DataSchema | undefined): Kind {
+  if (!schema) return 'unknown'
+  if (schema.type === 'integer' || schema.type === 'boolean') return schema.type
+  if (schema.type === 'array') return 'list'
+  if (schema.type === 'object') return 'object'
+  return schema.format === 'decimal' ? 'decimal' : schema.format === 'date' ? 'date' : schema.format === 'date-time' ? 'time' : 'text'
+}
+
+const JS_SIGN =
+  'A sign of JavaScript (such as >, <, +, - or ==) does not work on a value of the case. This function is called once, when the package is built, and the value is not known then. ' +
+  "Write it with the methods: input.amount.above('500'), input.country.is('DE'), a.plus(b). Join conditions with .and(...) and .or(...), and turn one around with .not()."
+
+function asText(inner: Inner): string {
+  if (inner.node.kind !== 'ref') throw new ExpressionError(`Nothing is calculated inside a text: only a value of the case can stand there, and this is "${write(inner.node)}". Put the calculation into a rule, and use its result.`)
+  inner.used = true
+  return write(inner.node)
+}
+
+function toPrimitive(inner: Inner): (hint: string) => string {
+  return (hint) => {
+    if (hint === 'string') return asText(inner)
+    throw new ExpressionError(JS_SIGN)
+  }
+}
+
+const QUIET = new Set(['then', 'toJSON', 'constructor', 'inspect', 'nodeType', 'asymmetricMatch', '$$typeof', 'length'])
+
+function term(inner: Inner): unknown {
+  if (inner.kind !== 'object' && inner.kind !== 'unknown') return new Value(inner)
+  const known = inner.schema?.type === 'object' ? inner.schema : undefined
+  const children = new Map<string, unknown>()
+  const methods = new Value(inner) as unknown as Record<string, unknown>
+  return new Proxy(Object.create(null) as object, {
+    get(_, name) {
+      if (name === TERM) return inner
+      if (name === Symbol.toPrimitive) return toPrimitive(inner)
+      if (name === 'toString') return () => asText(inner)
+      if (typeof name === 'symbol') return undefined
+      if (known ? !Object.hasOwn(known.properties, name) : QUIET.has(name) || typeof methods[name] === 'function') {
+        if (!known && typeof methods[name] === 'function') return (methods[name] as (...args: unknown[]) => unknown).bind(methods)
+        if (QUIET.has(name)) return undefined
+        const names = Object.keys(known!.properties)
+        throw new ExpressionError(`There is no field "${name}" in ${inner.of}. ${names.length === 0 ? 'It has no fields.' : `Its fields are: ${names.slice(0, 30).join(', ')}.`}`)
+      }
+      inner.used = true
+      if (!children.has(name)) {
+        const path = inner.node.kind === 'ref' ? `${inner.node.path}.${name}` : name
+        children.set(name, term(made({ node: { kind: 'ref', path }, kind: kindOf(known?.properties[name]), schema: known?.properties[name], of: `"${name}" of ${inner.of}` })))
+      } else innerOf(children.get(name))!.used = false
+      return children.get(name)
+    },
+    has: (_, name) => name === TERM || (typeof name === 'string' && (known ? Object.hasOwn(known.properties, name) : true)),
+    ownKeys: () => (known ? Object.keys(known.properties) : []),
+    getOwnPropertyDescriptor: (_, name) => (typeof name === 'string' && known && Object.hasOwn(known.properties, name) ? { enumerable: true, configurable: true } : undefined),
+    set() {
+      throw new ExpressionError('A value of the case cannot be changed here. A workflow changes something only through an action.')
+    },
+  })
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const MOMENT = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/
+const DECIMAL = /^-?(0|[1-9]\d*)(\.\d+)?$/
+
+function quoted(value: string): string {
+  if (value.includes('${')) throw new ExpressionError('A fixed text in an expression cannot hold "${": it would be read as a reference. Compare with the value itself, not with its name.')
+  return `'${value.replace(/[\\'\n\r\t]/g, (char) => (char === '\n' ? '\\n' : char === '\r' ? '\\r' : char === '\t' ? '\\t' : `\\${char}`))}'`
+}
+
+/** A fixed value as it is written in an expression, by what stands beside it. */
+function fixed(value: unknown, beside: Kind): Node {
+  const wrong = (wanted: string): never => {
+    throw new ExpressionError(`${wanted} This is ${value === null ? 'null' : typeof value === 'string' ? `the text "${value.slice(0, 40)}"` : typeof value === 'object' ? 'an object' : `the ${typeof value} ${String(value)}`}.`)
+  }
+  if (typeof value === 'boolean') return beside === 'boolean' || beside === 'unknown' ? { kind: 'lit', text: String(value) } : wrong('true and false can only be compared with a field that is true or false.')
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value)) return wrong("A number with a point is written as a text in quotes, so that no digit is lost: '499.90'.")
+    if (beside === 'text' || beside === 'boolean' || beside === 'date' || beside === 'time') return wrong(`A number cannot stand beside ${beside === 'text' ? 'a text' : beside === 'boolean' ? 'true or false' : 'a day or a moment'}.`)
+    return { kind: 'lit', text: String(value) }
+  }
+  if (typeof value !== 'string') return wrong('A fixed value in an expression is a text, a number, true or false.')
+  if (beside === 'decimal' || beside === 'integer') return DECIMAL.test(value) ? { kind: 'lit', text: value } : wrong("A number is written with digits and a point: '5000.00'.")
+  if (beside === 'date') return DAY.test(value) ? { kind: 'lit', text: value } : wrong("A day is written as year, month and day: '2027-01-31'.")
+  if (beside === 'time') return MOMENT.test(value) ? { kind: 'lit', text: value } : wrong("A moment is written as day, time and time zone: '2027-01-31T14:30:00Z'.")
+  if (beside === 'boolean') return wrong('A field that is true or false is compared with true or false, not with a text.')
+  return { kind: 'lit', text: quoted(value) }
+}
+
+function nodeOf(value: unknown, beside: Kind): Node {
+  const inner = innerOf(value)
+  if (!inner) return fixed(value, beside)
+  inner.used = true
+  return inner.node
+}
+
+const result = (node: Node, kind: Kind, of = 'an expression'): never => term(made({ node, kind, of })) as never
+
+/** Every method of every kind. The types show for each kind only those that mean something. */
+class Value {
+  readonly [TERM]: Inner
+  constructor(inner: Inner) {
+    this[TERM] = inner
+  }
+
+  private need(method: string, ...kinds: Kind[]): Inner {
+    const inner = this[TERM]
+    if (inner.kind !== 'unknown' && !kinds.includes(inner.kind)) {
+      const say: Record<Kind, string> = { text: 'a text', integer: 'a whole number', decimal: 'a number', boolean: 'true or false', date: 'a day', time: 'a moment', list: 'a list', object: 'an object', unknown: 'a value' }
+      throw new ExpressionError(`.${method}() is for ${kinds.map((kind) => say[kind]).join(', ')}, and ${inner.of} is ${say[inner.kind]}.`)
+    }
+    inner.used = true
+    return inner
+  }
+
+  private compare(method: string, op: string, value: unknown, kinds: Kind[]) {
+    const inner = this.need(method, ...kinds)
+    return result({ kind: 'op', level: LEVEL.compare, op, left: inner.node, right: nodeOf(value, inner.kind) }, 'boolean')
+  }
+
+  private math(method: string, op: string, level: number, value: unknown) {
+    const inner = this.need(method, 'integer', 'decimal')
+    const other = innerOf(value)
+    const whole = inner.kind === 'integer' && op !== '/' && (other ? other.kind === 'integer' : typeof value === 'number')
+    return result({ kind: 'op', level, op, left: inner.node, right: nodeOf(value, inner.kind) }, whole ? 'integer' : 'decimal')
+  }
+
+  private call(method: string, name: string, kinds: Kind[], gives: Kind, ...more: Node[]) {
+    return result({ kind: 'call', name, args: [this.need(method, ...kinds).node, ...more] }, gives)
+  }
+
+  is(value: unknown) { return this.compare('is', '==', value, ['text', 'integer', 'decimal', 'boolean', 'date', 'time']) }
+  isNot(value: unknown) { return this.compare('isNot', '!=', value, ['text', 'integer', 'decimal', 'boolean', 'date', 'time']) }
+  above(value: unknown) { return this.compare('above', '>', value, ['integer', 'decimal', 'date', 'time']) }
+  below(value: unknown) { return this.compare('below', '<', value, ['integer', 'decimal', 'date', 'time']) }
+  atLeast(value: unknown) { return this.compare('atLeast', '>=', value, ['integer', 'decimal', 'date', 'time']) }
+  atMost(value: unknown) { return this.compare('atMost', '<=', value, ['integer', 'decimal', 'date', 'time']) }
+  plus(value: unknown) { return this.math('plus', '+', LEVEL.add, value) }
+  minus(value: unknown) { return this.math('minus', '-', LEVEL.add, value) }
+  times(value: unknown) { return this.math('times', '*', LEVEL.multiply, value) }
+  dividedBy(value: unknown) { return this.math('dividedBy', '/', LEVEL.multiply, value) }
+
+  oneOf(...values: unknown[]) {
+    const inner = this.need('oneOf', 'text', 'integer', 'decimal')
+    if (values.length === 0) throw new ExpressionError('.oneOf() needs at least one value to compare with.')
+    return result({ kind: 'call', name: 'one_of', args: [inner.node, ...values.map((value) => nodeOf(value, inner.kind))] }, 'boolean')
+  }
+
+  isMissing() {
+    const inner = this[TERM]
+    if (inner.node.kind !== 'ref') throw new ExpressionError(`Only a value of the case can be missing, and this is "${write(inner.node)}".`)
+    inner.used = true
+    return result({ kind: 'call', name: 'is_missing', args: [inner.node] }, 'boolean')
+  }
+
+  contains(value: unknown) {
+    const inner = this.need('contains', 'text', 'list')
+    const item = inner.kind === 'list' && inner.schema?.type === 'array' ? kindOf(inner.schema.items) : inner.kind === 'list' ? 'unknown' : 'text'
+    return result({ kind: 'call', name: 'contains', args: [inner.node, nodeOf(value, item)] }, 'boolean')
+  }
+  startsWith(part: unknown) { return this.call('startsWith', 'starts_with', ['text'], 'boolean', nodeOf(part, 'text')) }
+  endsWith(part: unknown) { return this.call('endsWith', 'ends_with', ['text'], 'boolean', nodeOf(part, 'text')) }
+  matches(pattern: unknown) {
+    if (typeof pattern !== 'string') throw new ExpressionError('The pattern of .matches() is a fixed text that is written here. It is never taken from a value of the case.')
+    return this.call('matches', 'matches', ['text'], 'boolean', { kind: 'lit', text: quoted(pattern) })
+  }
+  lower() { return this.call('lower', 'lower', ['text'], 'text') }
+  trimmed() { return this.call('trimmed', 'trim', ['text'], 'text') }
+  length() { return this.call('length', 'len', ['text', 'list'], 'integer') }
+  asInteger() { return this.call('asInteger', 'number', ['text'], 'integer') }
+  asDecimal() { return this.call('asDecimal', 'decimal', ['text', 'decimal', 'integer'], 'decimal') }
+  rounded(digits?: unknown) {
+    if (digits !== undefined && !(typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 6)) throw new ExpressionError('.rounded() takes the digits after the point, from 0 to 6.')
+    return this.call('rounded', 'round', ['decimal', 'integer'], 'decimal', ...(digits === undefined ? [] : [{ kind: 'lit' as const, text: String(digits) }]))
+  }
+  smallest() { return this.call('smallest', 'min', ['list'], this.itemKind()) }
+  largest() { return this.call('largest', 'max', ['list'], this.itemKind()) }
+  private itemKind(): Kind {
+    const { schema } = this[TERM]
+    return schema?.type === 'array' ? kindOf(schema.items) : 'unknown'
+  }
+
+  and(...others: unknown[]) { return this.logic('and', LEVEL.and, others) }
+  or(...others: unknown[]) { return this.logic('or', LEVEL.or, others) }
+  private logic(op: 'and' | 'or', level: number, others: unknown[]) {
+    let node = this.need(op, 'boolean').node
+    if (others.length === 0) throw new ExpressionError(`.${op}() needs at least one other condition.`)
+    for (const other of others) node = { kind: 'op', level, op, left: node, right: conditionNode(other, `.${op}()`) }
+    return result(node, 'boolean')
+  }
+  not() { return result({ kind: 'not', of: this.need('not', 'boolean').node }, 'boolean') }
+
+  [Symbol.toPrimitive](hint: string): string { return toPrimitive(this[TERM])(hint) }
+  toString(): string { return asText(this[TERM]) }
+  toJSON(): string { return asText(this[TERM]) }
+}
+
+function conditionNode(value: unknown, where: string): Node {
+  const inner = innerOf(value)
+  if (!inner) {
+    throw new ExpressionError(
+      typeof value === 'boolean'
+        ? `${where} got ${value} of JavaScript and not a condition of the case. This happens when "!", "&&", "||" or a comparison sign of JavaScript stands there: they decide at once, before a value is known. ${JS_SIGN}`
+        : `${where} needs a condition of the case, such as input.amount.above('500').`,
+    )
+  }
+  if (inner.kind !== 'boolean' && inner.kind !== 'unknown') throw new ExpressionError(`${where} needs something that is true or false, and ${inner.of} is not. Compare it first: .is(...), .above(...).`)
+  inner.used = true
+  return inner.node
+}
+
+// --- Functions of the language that belong to no value ------------------------------------------------------------------------------------
+
+/**
+ * True when the condition is false.
+ *
+ * @example
+ * when: ({ input }) => not(input.country.is('DE'))
+ */
+export function not(condition: BooleanExpr): BooleanExpr {
+  return result({ kind: 'not', of: conditionNode(condition, 'not()') }, 'boolean')
+}
+
+function joined(op: 'and' | 'or', level: number, conditions: unknown[]): BooleanExpr {
+  if (conditions.length === 0) throw new ExpressionError(`${op === 'and' ? 'all' : 'any'}() needs at least one condition.`)
+  const nodes = conditions.map((condition) => conditionNode(condition, `${op === 'and' ? 'all' : 'any'}()`))
+  return result(nodes.reduce((left, right) => ({ kind: 'op', level, op, left, right })), 'boolean')
+}
+
+/**
+ * True when every condition is true.
+ *
+ * @example
+ * when: ({ input }) => all(input.amount.above('500'), input.country.is('DE'))
+ */
+export function all(...conditions: BooleanExpr[]): BooleanExpr {
+  return joined('and', LEVEL.and, conditions)
+}
+
+/**
+ * True when at least one condition is true.
+ *
+ * @example
+ * when: ({ input }) => any(input.country.is('DE'), input.country.is('AT'))
+ */
+export function any(...conditions: BooleanExpr[]): BooleanExpr {
+  return joined('or', LEVEL.or, conditions)
+}
+
+/**
+ * True when there is no value: the field is not there or is null, or its step was skipped. An empty text is a value.
+ *
+ * @example
+ * when: ({ input }) => not(isMissing(input.customer)).and(input.customer.country.is('DE'))
+ */
+export function isMissing(value: Any<string> | { readonly [HOLDS]: 'object' }): BooleanExpr {
+  const inner = innerOf(value)
+  if (!inner || inner.node.kind !== 'ref') throw new ExpressionError('isMissing() asks about a value of the case, such as input.note.')
+  inner.used = true
+  return result({ kind: 'call', name: 'is_missing', args: [inner.node] }, 'boolean')
+}
+
+/**
+ * The day on which the run started, in the time zone of the workflow. It stays the same when a run is continued on another day.
+ *
+ * @example
+ * when: ({ input }) => daysBetween(input.invoiceDate, today()).atMost(30)
+ */
+export function today(): DateExpr {
+  return result({ kind: 'call', name: 'today', args: [] }, 'date')
+}
+
+/**
+ * How many days the end is after the start, by the calendar. Below zero when it is before.
+ *
+ * @example
+ * when: ({ input }) => daysBetween(input.invoiceDate, today()).atMost(30)
+ */
+export function daysBetween(start: Day | DateExpr | TimeExpr, end: Day | DateExpr | TimeExpr): IntegerExpr {
+  const side = (value: unknown) => nodeOf(value, innerOf(value)?.kind === 'time' ? 'time' : 'date')
+  return result({ kind: 'call', name: 'days_between', args: [side(start), side(end)] }, 'integer')
+}
+
+function extreme(name: 'min' | 'max', values: unknown[]): never {
+  const first = values.map(innerOf).find((inner) => inner !== null)
+  if (values.length < 2 || !first) throw new ExpressionError(`${name === 'min' ? 'smallest' : 'largest'}() compares at least two values, and one of them is a value of the case.`)
+  return result({ kind: 'call', name, args: values.map((value) => nodeOf(value, first.kind)) }, first.kind)
+}
+
+/**
+ * The smallest of several numbers, amounts, days or moments.
+ *
+ * @example
+ * sumOf: ({ input }) => smallest(input.amount, input.open)
+ */
+export function smallest<T extends NumberLike | DateExpr | TimeExpr>(first: T, ...others: (T | DecimalText | number)[]): T {
+  return extreme('min', [first, ...others])
+}
+
+/** The largest of several numbers, amounts, days or moments. */
+export function largest<T extends NumberLike | DateExpr | TimeExpr>(first: T, ...others: (T | DecimalText | number)[]): T {
+  return extreme('max', [first, ...others])
+}
+
+// --- For the functions that build a package ------------------------------------------------------------------------------------------------
+
+/** The object that stands for a value of the case: `root('input', { amount: 'decimal' }, 'the input of the action "book-refund"')`. */
+export function root(path: string, shape: Shape | DataSchema | undefined, of: string): never {
+  const schema = shape === undefined ? undefined : typeof (shape as DataSchema).type === 'string' && ['string', 'integer', 'boolean', 'array', 'object'].includes((shape as DataSchema).type) && isSchema(shape) ? (shape as DataSchema) : objectOf(shape as Shape)
+  const inner: Inner = { node: { kind: 'ref', path }, kind: kindOf(schema), schema, of, used: true }
+  return term(inner) as never
+}
+
+/** A schema of the format, and not a shape of the kit with a field that is called "type". */
+function isSchema(value: unknown): boolean {
+  const type = (value as { type?: unknown }).type
+  if (type === 'object') return typeof (value as { properties?: unknown }).properties === 'object'
+  if (type === 'array') return typeof (value as { items?: unknown }).items === 'object'
+  return typeof type === 'string'
+}
+
+/** The object for the run. */
+export const runRoot = (): RunExpr => root('run', { id: 'text', caseId: 'text', startedAt: 'date-time' }, 'the run')
+
+/** The schema of one field, for who needs the type of an output. */
+export const schemaOf = (spec: FieldSpec): DataSchema => dataOf(spec)
+
+const DANGLING =
+  'JavaScript decides "if", "&&", "||", "!" and "? :" at once, when the package is built, and a value of the case is not known then: such a condition would always count as true. ' +
+  'Write .and(...), .or(...) and .not() in an expression, and the step "choose" in a workflow. If the value is only not needed, take it out.'
+
+/**
+ * Calls a function of the project that describes something, and sees to it that everything it looked at is part of what it gave back.
+ * `keep` marks what the result holds.
+ */
+export function describing<T>(run: () => T, keep: (value: T) => void): T {
+  const outer = scope
+  const mine = new Set<Inner>()
+  scope = mine
+  try {
+    const value = run()
+    keep(value)
+    const lost = [...mine].find((inner) => !inner.used)
+    if (lost) throw new ExpressionError(`"${write(lost.node)}" was looked at here and is not part of the result. ${DANGLING}`)
+    return value
+  } finally {
+    scope = outer
+    if (outer) for (const inner of mine) outer.add(inner)
+  }
+}
+
+/** Marks every value of the case in what a function gave back as a part of the result, however deep it stands. */
+export function touch(value: unknown): void {
+  const inner = innerOf(value)
+  if (inner) inner.used = true
+  else if (Array.isArray(value)) value.forEach(touch)
+  else if (typeof value === 'object' && value !== null) Object.values(value).forEach(touch)
+}
+
+/** The text of an expression that is true or false. */
+export function conditionText(value: unknown, where: string): string {
+  if (typeof value === 'string') return value
+  return write(conditionNode(value, where))
+}
+
+/** The text of an expression that gives a value. */
+export function expressionText(value: unknown, where: string): string {
+  if (typeof value === 'string') return value
+  const inner = innerOf(value)
+  if (!inner) throw new ExpressionError(`${where} needs a value of the case or something that was calculated from one. This is ${value === null ? 'null' : typeof value === 'object' ? 'an object' : `${typeof value} ${String(value)}`}.`)
+  inner.used = true
+  return write(inner.node)
+}
+
+/** A text in which values of the case stand: the text itself, or one value. */
+export function templateText(value: unknown, where: string): string {
+  if (typeof value === 'string') return value
+  const inner = innerOf(value)
+  if (!inner) throw new ExpressionError(`${where} is a text. Values of the case stand in it like this: \`Refund for \${input.invoiceId}\`.`)
+  return asText(inner)
+}
+
+/** A value that is passed on (`with`, `output`, the body of a call): fixed values, values of the case, and lists and objects of them. */
+export function passedOn(value: unknown, where: string): unknown {
+  const inner = innerOf(value)
+  if (inner) return asText(inner)
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value
+  if (typeof value === 'number') {
+    if (Number.isSafeInteger(value)) return value
+    throw new ExpressionError(`${where}: a number with a point is written as a text in quotes, so that no digit is lost: '${Number.isFinite(value) ? value : '0.10'}'.`)
+  }
+  if (Array.isArray(value)) return value.map((item, index) => passedOn(item, `${where}[${index}]`))
+  if (typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined).map(([name, item]) => [name, passedOn(item, `${where}.${name}`)]))
+  throw new ExpressionError(`${where}: ${typeof value === 'function' ? 'a function' : `a value of the kind ${typeof value}`} cannot be written into a package.`)
+}
