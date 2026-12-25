@@ -12413,6 +12413,7 @@
   "specs.contracts.problems.CONTRACT_REF_NETWORK": "A reference to a web address is not allowed, and nothing is fetched: {{ref}}. Put the file in the project instead.",
   "specs.contracts.problems.CONTRACT_REQUIRED": "\"{{name}}\" is missing here.",
   "specs.contracts.problems.CONTRACT_REQUIRED_ONE_OF": "One of these is missing here: {{name}}.",
+  "specs.contracts.problems.CONTRACT_REQUIREMENT_UNKNOWN": "\"{{id}}\" is no requirement of this spec, and \"{{route}}\" says it is for it. Name a criterion (1.2) or a requirement (1) that the spec has.",
   "specs.contracts.problems.CONTRACT_STANDARD": "This does not follow the standard ({{rule}}).",
   "specs.contracts.problems.CONTRACT_STANDARD_EMPTY": "“{{name}}” is empty. At least one entry is needed here.",
   "specs.contracts.problems.CONTRACT_STANDARD_NUMBER": "The number at “{{name}}” is not one that is allowed here.",

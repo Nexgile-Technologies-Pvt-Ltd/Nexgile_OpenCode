@@ -2,8 +2,8 @@
  * The checks of an open API contract (DSI-1), kept up to date while people type, in the Checks tab of SPC-08: a moment
  * after the last change (anyone's) the text goes to the contract worker with the contracts it refers to, and each
  * problem is underlined and listed at its line (`checks/store.ts`, `CheckDecorations.ts`). A large file waits a little
- * longer: twice as long as its last run took. The server's credential check (ART-23), which the browser cannot run, is
- * read at most every 30 s.
+ * longer: twice as long as its last run took. What the browser cannot tell is read from the server, at most every 30 s:
+ * its credential check (ART-23), and the requirements a route names and the spec does not have.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { SpecCheckFinding } from '@nexgile/spec-model/checks'
@@ -35,7 +35,7 @@ export interface ContractTarget {
 export interface ContractChecksDeps {
   client: ContractClient
   library: ContractLibrary
-  /** The API, for the server's credential check; null in tests that need none. */
+  /** The API, for what the server checks alone; null in tests that need none. */
   api: SpecsClient | null
   t: Translate
   report: (error: unknown) => void
@@ -65,8 +65,8 @@ export function startContractChecks(editor: ChecksEditor, target: ContractTarget
     await api.call('specs.checks.get', { params: { orgId: target.orgId, specId: target.specId } }).then(
       (result) => {
         if (stopped) return
-        const secrets = result.findings.filter((f) => f.source === 'secret' && f.file === 'contract' && f.document === target.name)
-        checksStore.update(id, { server: { status: 'ready', findings: shown(secrets, 'server-', false) } })
+        const own = result.findings.filter((f) => f.file === 'contract' && f.document === target.name && (f.source === 'secret' || f.code === 'CONTRACT_REQUIREMENT_UNKNOWN'))
+        checksStore.update(id, { server: { status: 'ready', findings: shown(own, 'server-', false) } })
       },
       () => {
         if (!stopped) checksStore.update(id, { server: { status: 'unavailable', findings: checksStore.get(id).server.findings } })

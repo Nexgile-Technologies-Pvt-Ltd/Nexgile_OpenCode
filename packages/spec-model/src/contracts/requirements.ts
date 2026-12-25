@@ -1,13 +1,44 @@
 /**
- * The requirements each route of a contract is for (DSI-1), written into the file: `x-requirements: ["1.2", "2.1"]`
- * as the first field of the route's operation. Only these lines are added: every other byte of the file stays.
+ * The requirements each route of a contract is for (DSI-1): written into the file (`withRequirements`), as
+ * `x-requirements: ["1.2", "2.1"]` in the first field of the route's operation, where only these lines are added and
+ * every other byte of the file stays; and held against the requirements the spec has (`strangeRequirements`).
  *
  * Pure: no Node imports, no `@nexgile/*` imports (see `package-boundary.test.ts`).
  */
 import type { ContractTexts } from './refs.ts';
 import { contractResolver } from './refs.ts';
-import { objectOf, readContract } from './source.ts';
-import { contractOutline, requirementsOf, routePlaces } from './view.ts';
+import { field, listOf, objectOf, readContract, type ContractProblem, type ContractSource, type JsonObject } from './source.ts';
+import { contractOutline, requirementEntries, requirementsOf, routePlaces } from './view.ts';
+
+/** The most requirements of one contract that are named as unknown. */
+const MAX_STRANGE = 100;
+
+/**
+ * The requirements the routes of this file name and the spec does not have, each at its line: a number somebody
+ * mistyped, or one whose requirement was moved or deleted. `known` holds the ids of the spec's criteria (`1.2`) and of
+ * its requirements (`1`); empty, the spec has none to hold them against, and nothing is said. A route that another
+ * file describes is that file's.
+ */
+export function strangeRequirements(path: string, source: ContractSource, known: ReadonlySet<string>, others: ContractTexts = new Map()): ContractProblem[] {
+  if (known.size === 0 || !source.root || !source.format) return [];
+  const problems: ContractProblem[] = [];
+  const said = new Set<string>();
+  for (const [route, { holder, key }] of routePlaces(contractResolver(path, source, others))) {
+    const operation = objectOf((holder as JsonObject)[key]);
+    if (!operation) continue;
+    const list = listOf(field(operation, 'x-requirements'));
+    for (const { id, index } of requirementEntries(operation)) {
+      if (known.has(id)) continue;
+      const line = list && index !== null ? source.lineAt(list, index) : source.lineAt(operation, 'x-requirements');
+      // two routes can share one mapping (an alias): it is written once, and said once
+      if (said.has(`${line} ${id}`)) continue;
+      said.add(`${line} ${id}`);
+      if (problems.length >= MAX_STRANGE) return problems;
+      problems.push({ code: 'CONTRACT_REQUIREMENT_UNKNOWN', severity: 'warning', line, message: `"${id}" is no requirement of this spec, and "${route}" says it is for it.`, values: { id, route } });
+    }
+  }
+  return problems;
+}
 
 export interface RequirementsWritten {
   text: string;

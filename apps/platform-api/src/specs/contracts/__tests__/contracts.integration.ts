@@ -277,6 +277,30 @@ describe('the checks', () => {
     expect(own.findings).toEqual(checks.findings)
   })
 
+  test('a requirement a route names and the spec does not have is a warning, until the requirements or the file have it', async () => {
+    const { specId, documents } = await x.aSpec('Named requirements')
+    const requirements = (criteria: string[]) => `# Requirements\n\n### Requirement 1: Orders\n\n#### Acceptance criteria\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n`
+    const write = async (criteria: string[]) => {
+      await applyServerChange(x.A, documents.requirements!, { kind: 'api', actorUserId: x.owner.userId, ref: 'ctr-test' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, requirements(criteria), kind, 'ctr-test'))
+      await x.until(async () => ((await x.w.t.admin`select markdown from spec_documents where id = ${documents.requirements!}`)[0] as { markdown: string }).markdown.includes(criteria.at(-1)!))
+      x.w.clock.now += 61_000
+    }
+    const strange = async () => (await checksOf(specId)).findings.filter((f) => f.file === 'contract').map((f) => [f.document, f.code, f.severity, f.line, f.values])
+    const FIRST = 'WHEN a person asks for the orders THE Orders service SHALL list them.'
+    const SECOND = 'WHEN a person asks for one order THE Orders service SHALL show it.'
+    await write([FIRST])
+    const text = ordersApi().replace('x-requirements: ["1.1"]', 'x-requirements: ["1.1", "1", "1.2"]')
+    const line = text.split('\n').findIndex((l) => l.includes('x-requirements')) + 1
+    await added(specId, { name: 'orders.yaml', text })
+    await added(specId, { name: 'plain.yaml', text: ordersApi() })
+    expect(await strange()).toEqual([['orders.yaml', 'CONTRACT_REQUIREMENT_UNKNOWN', 'warning', line, { id: '1.2', route: 'GET /orders' }]])
+    // the file stays as it is, the requirements get the criterion: what was kept of the last check is not used
+    await write([FIRST, SECOND])
+    expect(await strange()).toEqual([])
+    await write([FIRST])
+    expect(await strange()).toHaveLength(1)
+  })
+
   test('a reference to a web address is refused and nothing is fetched; one to another contract of the project is followed', async () => {
     const { specId } = await x.aSpec('Shared shapes')
     const { specId: usesId, slug } = await x.aSpec('Uses shapes')

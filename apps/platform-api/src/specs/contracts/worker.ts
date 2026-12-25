@@ -15,6 +15,7 @@ import { contractFindings } from '@nexgile/spec-model/contracts/findings'
 import { contractPassages, type ContractPassage } from '@nexgile/spec-model/contracts/passages'
 import { contractPlaces, type ContractPlaces } from '@nexgile/spec-model/contracts/places'
 import { contractFilesIn } from '@nexgile/spec-model/contracts/refs'
+import { strangeRequirements } from '@nexgile/spec-model/contracts/requirements'
 import { readContract } from '@nexgile/spec-model/contracts/source'
 import { apiSurface, type ApiSurface } from '@nexgile/spec-model/contracts/surface'
 import { readContractDraft, type ContractDraft, type ContractInput } from './draft-reading.ts'
@@ -25,7 +26,8 @@ declare const self: { onmessage: ((event: MessageEvent) => void) | null; postMes
 
 export type ContractTask =
   | { task: 'files'; path: string; text: string }
-  | { task: 'check'; name: string; contract: ContractInput }
+  /** Its problems; with the ids of the spec's requirements, also those its routes name and the spec does not have. */
+  | { task: 'check'; name: string; contract: ContractInput; requirements?: readonly string[] }
   | { task: 'compare'; before: ContractInput; after: ContractInput }
   /** What to look for of the API in the code of others (IMP-4). */
   | { task: 'surface'; contract: ContractInput }
@@ -62,9 +64,11 @@ function run(request: ContractTask): string[] | { findings: SpecCheckFinding[]; 
       return contractFilesIn(request.path, readContract(request.text))
     case 'check': {
       const { path, text, others } = request.contract
-      const { problems, omitted } = checkContract(path, text, new Map(others))
+      const texts = new Map(others)
+      const { source, problems, omitted } = checkContract(path, text, texts)
+      const strange = strangeRequirements(path, source, new Set(request.requirements), texts)
       const secrets = findSecretsInContent(text).filter((hit) => hit.line !== undefined).map((hit) => ({ line: hit.line!, rule: hit.rule, label: hit.label }))
-      const findings = [...contractFindings(request.name, problems), ...secretFindings('contract', secrets, request.name)].sort((a, b) => a.line - b.line)
+      const findings = [...contractFindings(request.name, [...problems, ...strange]), ...secretFindings('contract', secrets, request.name)].sort((a, b) => a.line - b.line)
       return { findings, omitted }
     }
     case 'surface':

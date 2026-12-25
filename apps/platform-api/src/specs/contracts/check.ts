@@ -1,15 +1,18 @@
 /**
- * The checks of a spec's API contracts for its Checks tab (DSI-1): each contract against its standard, its references
- * and ART-23's credential rules, as findings at their lines (`contractFindings`), on worker threads. One contract
+ * The checks of a spec's API contracts for its Checks tab (DSI-1): each contract against its standard, its references,
+ * the requirements its routes name and ART-23's credential rules, as findings at their lines (`contractFindings`), on worker threads. One contract
  * whose check is stopped or fails gives a finding that says so: the other documents' findings are still shown.
  */
+import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { contractNotChecked } from '@nexgile/spec-model/contracts/findings'
 import type { SpecCheckFinding } from '@nexgile/spec-model/checks'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
+import { criteriaTextOf } from '../../testing/store.ts'
 import { ChecksStopped, ChecksUnavailable } from '../checks/runner.ts'
+import { knownRequirements } from './draft-reading.ts'
 import { contractWork, type ContractWork } from './runner.ts'
 import { currentText, projectFiles, TooManyReferences, withReferences, type Query } from './texts.ts'
 
@@ -43,6 +46,9 @@ export async function contractFindingsOf(env: ContractChecksEnv, tx: OrgTx, spec
     where org_id = ${tx.orgId} and spec_id = ${spec.id} and kind = 'contract' and deleted_at is null order by lower(name)`
   if (contracts.length === 0) return { documents: [], findings: [], omitted: 0 }
   const work = env.work ?? contractWork()
+  // what the routes may name in `x-requirements`: a result is kept for these ids too, since they change without the file
+  const requirements = [...knownRequirements((await criteriaTextOf(tx, [spec.id])).get(spec.id)?.keys() ?? [])]
+  const heldAgainst = `#${createHash('sha256').update(JSON.stringify(requirements)).digest('hex')}`
   const query: Query = (run) => run(tx)
   const files = projectFiles(query, spec.projectId)
   const runs: Array<Promise<{ findings: SpecCheckFinding[]; omitted: number }>> = []
@@ -62,15 +68,15 @@ export async function contractFindingsOf(env: ContractChecksEnv, tx: OrgTx, spec
     // the texts are read one after the other (one connection); the threads then work at once
     try {
       const target = await withReferences(work, { path, sha: contract.sha, bytes: contract.bytes, text: () => currentText(query, contract.id) }, files)
-      const kept = work.findings.get(target.key)
+      const kept = work.findings.get(target.key + heldAgainst)
       if (kept) {
         runs.push(Promise.resolve(kept))
         continue
       }
       const input = await target.input()
       if (!input) continue
-      const run = work.runner.run({ task: 'check', name: contract.name, contract: input }).then((result) => {
-        work.findings.set(target.key, result)
+      const run = work.runner.run({ task: 'check', name: contract.name, contract: input, requirements }).then((result) => {
+        work.findings.set(target.key + heldAgainst, result)
         const codes = new Map<string, number>()
         for (const f of result.findings) codes.set(f.code, (codes.get(f.code) ?? 0) + 1)
         for (const [code, count] of codes) env.counted?.inc({ code }, count)

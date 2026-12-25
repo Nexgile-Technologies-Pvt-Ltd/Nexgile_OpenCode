@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { withRequirements } from '../requirements.ts';
+import { strangeRequirements, withRequirements } from '../requirements.ts';
 import { readContract } from '../source.ts';
 import { contractOutline } from '../view.ts';
 
@@ -100,5 +100,57 @@ channels:
 
   it('answers for a file that cannot be read', () => {
     expect(withRequirements('a/api/x.yaml', 'a: [', wanted({ 'GET /a': ['1.1'] }))).toEqual({ text: 'a: [', written: [], kept: [], unknown: ['GET /a'], skipped: [] });
+  });
+});
+
+describe('strangeRequirements', () => {
+  const known = new Set(['1', '1.1', '1.2', '2', '2.1']);
+  const strange = (text: string, ids: ReadonlySet<string> = known, path = 'a/api/orders.yaml', others = new Map<string, string>()) =>
+    strangeRequirements(path, readContract(text), ids, others).map((p) => `${p.line} ${p.values.id} ${p.values.route}`);
+  const file = (operation: string) => `openapi: 3.1.0\ninfo: { title: O, version: "1" }\npaths:\n  /orders:\n    get:\n${operation}      responses: { "200": { description: ok } }\n`;
+
+  it('names each requirement the spec does not have, at its line, as a warning', () => {
+    const text = file('      x-requirements:\n        - "1.1"\n        - "5.9"\n        - nine\n        - 1\n');
+    expect(strange(text)).toEqual(['8 5.9 GET /orders', '9 nine GET /orders']);
+    expect(strangeRequirements('a/api/orders.yaml', readContract(text), known)[0]).toEqual({
+      code: 'CONTRACT_REQUIREMENT_UNKNOWN',
+      severity: 'warning',
+      line: 8,
+      message: '"5.9" is no requirement of this spec, and "GET /orders" says it is for it.',
+      values: { id: '5.9', route: 'GET /orders' },
+    });
+  });
+
+  it('reads a list on one line, one text, a single number and JSON', () => {
+    expect(strange(file('      x-requirements: ["1.1", "3.1", "3.1"]\n'))).toEqual(['6 3.1 GET /orders']);
+    expect(strange(file('      x-requirements: 1.2, 4.4\n'))).toEqual(['6 4.4 GET /orders']);
+    expect(strange(file('      x-requirements: 7\n'))).toEqual(['6 7 GET /orders']);
+    const json = JSON.stringify({ openapi: '3.1.0', info: { title: 'O', version: '1' }, paths: { '/a': { get: { 'x-requirements': ['2.1', '2.2'], responses: {} } } } });
+    expect(strange(json, known, 'a/api/o.json')).toEqual(['1 2.2 GET /a']);
+  });
+
+  it('says nothing where all is known, nothing is named, the spec has no requirements, or the file cannot be read', () => {
+    expect(strange(file('      x-requirements: ["1", "1.2"]\n'))).toEqual([]);
+    expect(strange(file(''))).toEqual([]);
+    expect(strange(file('      x-requirements: []\n'))).toEqual([]);
+    expect(strange(file('      x-requirements: ["5.9"]\n'), new Set())).toEqual([]);
+    expect(strange('paths: [')).toEqual([]);
+    expect(strange('hello: there')).toEqual([]);
+  });
+
+  it('says a mapping two routes share once, and leaves a route of another file to that file', () => {
+    const shared = 'openapi: 3.1.0\ninfo: { title: O, version: "1" }\npaths:\n  /a:\n    get: &one\n      x-requirements: ["8.8"]\n      responses: {}\n    put: *one\n';
+    expect(strange(shared)).toEqual(['6 8.8 GET /a']);
+    const other = 'openapi: 3.1.0\ninfo: { title: P, version: "1" }\npaths:\n  /b:\n    get:\n      x-requirements: ["8.8"]\n      responses: {}\n';
+    const refers = 'openapi: 3.1.0\ninfo: { title: O, version: "1" }\npaths:\n  /b:\n    $ref: "./other.yaml#/paths/~1b"\n';
+    expect(strange(refers, known, 'a/api/orders.yaml', new Map([['a/api/other.yaml', other]]))).toEqual([]);
+    expect(strange(other, known, 'a/api/other.yaml')).toEqual(['6 8.8 GET /b']);
+  });
+
+  it('reads the operations of an AsyncAPI file, and names at most a hundred', () => {
+    const events = 'asyncapi: 3.0.0\ninfo: { title: E, version: "1" }\nchannels:\n  made: { address: orders.made, messages: {} }\noperations:\n  tell:\n    action: send\n    channel: { $ref: "#/channels/made" }\n    x-requirements: ["6.1"]\n';
+    expect(strange(events)).toEqual(['9 6.1 sends orders.made']);
+    const many = `openapi: 3.1.0\ninfo: { title: O, version: "1" }\npaths:\n${Array.from({ length: 150 }, (_, i) => `  /r${i}:\n    get: { x-requirements: ["9.${i}"], responses: {} }\n`).join('')}`;
+    expect(strange(many)).toHaveLength(100);
   });
 });

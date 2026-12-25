@@ -102,9 +102,18 @@ function open(resolver: ContractResolver, value: Json | undefined, path: string)
 
 /** `x-requirements: [1.2, "3"]`, also written as one text (`1.2, 3`). */
 export function requirementsOf(operation: JsonObject | null | undefined): string[] {
+  return [...new Set(requirementEntries(operation).map((entry) => entry.id))].slice(0, 50);
+}
+
+/** What `x-requirements` holds, entry by entry; `index` is its place in the list, null for a text or a single value. */
+export function requirementEntries(operation: JsonObject | null | undefined): Array<{ id: string; index: number | null }> {
   const value = field(operation, 'x-requirements');
-  const list = listOf(value) ?? (typeof value === 'string' ? value.split(',') : value === undefined || value === null ? [] : [value]);
-  return [...new Set(list.filter((v) => typeof v === 'string' || typeof v === 'number').map((v) => String(v).trim()).filter((v) => v !== '' && v.length <= 64))].slice(0, 50);
+  const list = listOf(value);
+  const written = list ?? (typeof value === 'string' ? value.split(',') : value === undefined || value === null ? [] : [value]);
+  return written.flatMap((v, i) => {
+    const id = typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
+    return id === '' || id.length > 64 ? [] : [{ id, index: list ? i : null }];
+  });
 }
 
 interface HttpRoute {

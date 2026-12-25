@@ -153,6 +153,14 @@ test("the server's findings of a credential are listed for this contract only, a
   expect(view().server.findings).toHaveLength(1)
 })
 
+test("the server's warnings of requirements the spec does not have are listed with its credentials, and its other findings are the browser's own", async () => {
+  const strange = { code: 'CONTRACT_REQUIREMENT_UNKNOWN', source: 'contract', severity: 'warning', file: 'contract', document: 'orders.yaml', line: 4, message: '"5.9" is no requirement of this spec, and "GET /a" says it is for it.', messageKey: 'specs.contracts.problems.CONTRACT_REQUIREMENT_UNKNOWN', values: { id: '5.9', route: 'GET /a' } }
+  const api = { call: async () => ({ findings: [strange, { ...strange, document: 'other.yaml' }, { ...strange, code: 'CONTRACT_UNKNOWN', messageKey: 'specs.contracts.problems.CONTRACT_UNKNOWN' }] }) } as unknown as SpecsClient
+  start(standIn(GOOD), { api })
+  await until(() => view().server.status === 'ready')
+  expect(view().server.findings.map((f) => [f.code, f.line, f.severity])).toEqual([['CONTRACT_REQUIREMENT_UNKNOWN', 4, 'warning']])
+})
+
 test('nothing is written after the page has left', async () => {
   const editor = standIn(GOOD.replace('      responses:', '      answers:'))
   start(editor)

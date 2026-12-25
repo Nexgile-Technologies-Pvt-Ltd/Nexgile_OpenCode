@@ -67,6 +67,10 @@ The **Checks** tab reads the file while you type. An error stands at its line:
 - a reference that leads to nothing, or only back to itself;
 - two routes that are the same, two operations with one `operationId`, a path that names a parameter nobody declares.
 
+A route whose `x-requirements` names a criterion or a requirement the spec does not have gets a warning at that line: the
+number is mistyped, or its requirement was moved or deleted. The service checks this against the stored requirements, so
+the warning comes and goes up to half a minute after a change. In a spec without requirements nothing is said.
+
 References lead inside the file or to another contract of the project, by its path from this one:
 `./items.openapi.yaml#/components/schemas/Item` in the same spec, `../../stock/api/stock.openapi.yaml#/…` in another.
 **A reference to a web address is refused**, and the address is not asked. Put that file in the project instead.

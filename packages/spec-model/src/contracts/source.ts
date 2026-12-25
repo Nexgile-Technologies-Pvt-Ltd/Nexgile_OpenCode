@@ -51,7 +51,8 @@ export type ContractProblemCode =
   | 'CONTRACT_PATH_PARAMETER'
   | 'CONTRACT_DUPLICATE_ROUTE'
   | 'CONTRACT_DUPLICATE_OPERATION'
-  | 'CONTRACT_DUPLICATE_PARAMETER';
+  | 'CONTRACT_DUPLICATE_PARAMETER'
+  | 'CONTRACT_REQUIREMENT_UNKNOWN';
 
 export interface ContractProblem {
   code: ContractProblemCode;
