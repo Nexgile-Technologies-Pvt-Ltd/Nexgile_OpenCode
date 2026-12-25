@@ -1,6 +1,7 @@
 /** One execution of one run in this process: the `DurableContext` that a program works with. */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { DBOS, DBOSWorkflowConflictError } from '@dbos-inc/dbos-sdk'
+import { requireOwnerXid } from '@dbos-inc/dbos-sdk/internal/context'
 import { pause } from '../clock/index.ts'
 import { notJson, NothingHappened, RunCanceled, StepFailed, type DurableContext, type Json, type StepFailure, type StepOptions } from '../contracts/index.ts'
 import type { AtWork } from './at-work.ts'
@@ -311,12 +312,18 @@ export class Execution implements DurableContext {
   private async attempts(key: string, work: (attempt: number, signal: AbortSignal) => Promise<Json>, options: StepOptions, begin: () => () => void): Promise<Kept> {
     const { tables, settings } = this.tools
     const canceled = this.cancelSignal()
+    const holder = requireOwnerXid(this.runId)
     for (;;) {
       canceled.throwIfAborted()
       // Between two attempts, the next worker can go on as well
       if (this.tools.closing.aborted) return never()
       const end = begin()
-      const { attempt, failures } = await tables.beginStep(this.runId, key, settings.workerId)
+      const asked = performance.now()
+      const begun = await tables.beginStep(this.runId, key, settings.workerId, holder)
+      // A worker that stood still for so long that the others took its runs must not begin what they have done. It can stand still here too
+      const isOld = performance.now() - asked >= settings.deadAfterMs
+      if (begun === null || (isOld && !(await tables.holds(this.runId, holder)))) throw new DBOSWorkflowConflictError(this.runId)
+      const { attempt, failures } = begun
       const interruptions = attempt - 1 - failures
       if (interruptions >= settings.maxInterruptions) {
         const reason = `The process stopped ${interruptions} times in the middle of this step`

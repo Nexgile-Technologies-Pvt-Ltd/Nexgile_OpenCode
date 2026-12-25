@@ -114,6 +114,30 @@ test('two workers: when one is stopped hard, the other ends its runs', async () 
   expect(taken.steps).toBeGreaterThan(0)
 }, 40_000)
 
+test('a worker that stands still until another one has its runs, and then goes on, begins no step that is finished', async () => {
+  const runs = ids('still', 30)
+  const settings = { rounds: 8, stepMs: 150 }
+  const a = world.worker({ workerId: 'still-a', start: { runIds: runs, ...settings } })
+  const b = world.worker({ workerId: 'still-b' })
+  await Promise.all([a.open, b.open])
+  await until(async () => (await world.sql`select 1 from trial_steps limit 60`).length === 60)
+  for (let i = 0; i < 6; i++) {
+    const worker = [a, b][i % 2]!
+    worker.process.kill('SIGSTOP')
+    await Bun.sleep(900)
+    worker.process.kill('SIGCONT')
+    await Bun.sleep(400)
+  }
+  await until(() => ended(runs), { withinMs: 60_000, what: () => world.counts() })
+  await Promise.all([a.end(), b.end()])
+  const found = await look(runs)
+  console.log(`[engine] 2 workers stood still 3 times each, ${found.steps} steps, ${found.interrupted} of them done twice, because both workers were in them, ${found.ranAgain.length} finished steps ran again`)
+  expect(found).toMatchObject({ results: [trialResult(settings.rounds)], ranAgain: [] })
+  // Each one did lose its runs in the middle of steps
+  for (const [one, other] of [[a, 'still-b'], [b, 'still-a']] as const) expect(one.lines.join()).toContain(`{"kind":"worker_gone","workerId":"${other}"`)
+  expect(found.interrupted).toBeGreaterThan(0)
+}, 90_000)
+
 test('a worker that is asked to end gives its runs to the others at once, and interrupts no step', async () => {
   const runs = ids('hand', 5)
   // Nobody would notice within the test that this worker is silent

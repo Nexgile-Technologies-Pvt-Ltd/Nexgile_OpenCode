@@ -11,7 +11,7 @@ The interface is `DurableEngine` in `packages/agent-runtime/src/contracts/engine
 | The process stops in the middle of a step | Another process, or the same one after its start, does **this step** again. A step that ended is never done again |
 | The process stops while the run waits | The run waits on. A deadline that passed meanwhile counts at once |
 | The database is away, has no connection left, has a full disk, or became a read-only copy | Steps that are at work end, and their results are written once it lets the engine write again. Nothing fails because of it. The same holds for the object store |
-| Two processes hold the same run, because one was taken for dead | Only one of them can write. The other one stops at its next step |
+| Two processes hold the same run, because one was taken for dead | Only one of them can write. The other one begins no step any more, and stops |
 | A signal comes twice, too early, or after the run ended | It counts once (by its id), waits for the run, or is answered with `run_over` |
 | The clock of the machine jumps | `ctx.now()` never goes back within a run. Waits look at the clock again every second |
 | A step ignores its time limit | The step counts as failed. What it answers later is dropped and noted |
@@ -26,7 +26,7 @@ Every process that opens the engine is a worker. Workers share the runs without 
 - A worker that is asked to end (`close({ graceMs })`) begins no step, lets those at work end within `graceMs`, and gives its runs to the others at once.
 - A single worker takes its old runs back after a restart, once its old beat stood still for 10 seconds.
 - A step during which the process stopped 50 times fails, because it may be the step that stops the process.
-- A worker that hangs and wakes up can still be in the middle of a step while another one does the same step. What the first one brings is dropped.
+- A worker that hangs and wakes up can still be in the middle of a step while another one does the same step. What the first one brings is dropped. It begins no other step of this run: before each attempt it asks the database whether it still holds the run, in the statement that notes the attempt.
 - The machines of all workers need one time service: a deadline is compared with the clock of the machine that waits.
 
 ## Runs that wait

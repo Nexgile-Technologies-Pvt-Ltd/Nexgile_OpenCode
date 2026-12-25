@@ -78,6 +78,12 @@ beforeAll(async () => {
   engine.register('throws@1', async () => {
     throw new Error('a mistake in the program')
   })
+  engine.register('tries@1', async (ctx) =>
+    ctx.step('try', async () => {
+      done.push(`${ctx.runId} tries`)
+      throw new Error('not yet')
+    }, { ...ONCE, attempts: 3, backoffMs: 400, retryOn: 'any_error' }),
+  )
   engine.register('odd@1', async () => new Date(0) as unknown as Json)
   await engine.open()
 })
@@ -135,6 +141,45 @@ describe('a cancel', () => {
     expect(performance.now() - began).toBeLessThan(5000)
     expect(await engine.result('c-other')).toEqual({ status: 'canceled', reason: 'by another one' })
   })
+})
+
+describe('a run that another worker took while this one stood still', () => {
+  const tries = (runId: string) => done.filter((what) => what === `${runId} tries`).length
+  const holder = (runId: string, executor: string) => world.sql`update agent_engine_dbos.workflow_status set executor_id = ${executor}, owner_xid = null where workflow_uuid = ${runId}`
+  /** Nobody takes a run from this holder. From one that is gone, the engine takes it back. */
+  const [SOMEBODY, GONE] = ['put-aside', 'gone']
+  afterAll(async () => void (await Promise.all(['t-taken', 't-late'].map((runId) => engine.forget(runId)))))
+
+  test('it begins no other attempt there, and when it gets the run back it goes on where the run is', async () => {
+    await engine.start({ runId: 't-taken', program: 'tries@1', input: null })
+    await until(() => tries('t-taken') === 1)
+    await holder('t-taken', SOMEBODY)
+    await Bun.sleep(900)
+    expect(tries('t-taken')).toBe(1)
+    expect([...(await world.sql`select attempt, failures from agent_engine.steps where run_id = 't-taken'`)]).toEqual([{ attempt: 1, failures: 1 }])
+    expect(await engine.status('t-taken')).toBe('running')
+    await holder('t-taken', GONE)
+    expect(await over('t-taken')).toEqual({ status: 'failed', step: 'try', message: 'Step "try" failed: not yet' })
+    expect(tries('t-taken')).toBe(3)
+ }, 20_000)
+
+  test('also when it stood still after it had asked whether it holds the run', async () => {
+    await engine.start({ runId: 't-late', program: 'tries@1', input: null })
+    await until(() => tries('t-late') === 1)
+    await until(async () => (await world.sql`select 1 from agent_engine.steps where run_id = 't-late' and failures = 1`).length)
+    await world.sql.begin(async (tx) => {
+      // The question waits for this lock, with an answer from before the run changed its holder
+      await tx`select 1 from agent_engine.steps where run_id = 't-late' for update`
+      await until(async () => (await world.sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and query like 'insert into agent_engine.steps%'`).length)
+      await holder('t-late', SOMEBODY)
+      await Bun.sleep(400)
+    })
+    await Bun.sleep(300)
+    expect(tries('t-late')).toBe(1)
+    await holder('t-late', GONE)
+    expect(await over('t-late')).toMatchObject({ status: 'failed', step: 'try' })
+    expect(tries('t-late')).toBe(3)
+ }, 20_000)
 })
 
 describe('values', () => {

@@ -69,6 +69,7 @@ The adapter has to do these things, because the trial went wrong without them:
 - **The clock:** a deadline is held by the clock of the machine that waits. Five minutes ahead or behind made no difference for a deadline that the run makes itself, which is the only kind the Runtime has. A run that another machine takes over can be early or late by the difference of the two clocks. The machines need one time service.
 - A step that was at work when the process stopped is done again, with either engine. So whatever changes something in another system goes through the action gateway and its ledger, never straight from a step.
 - A worker that hangs and wakes up can do one step a second time, at the same time as the one that took over. Its late result is dropped, and the ledger keeps the effect single.
+  *Since #1491 (December 2026):* it is only the step in which it hung. Before each attempt the engine checks that this worker still holds the run, because it had begun steps that the other worker had finished.
 - **What a later change costs:** `src/engine` alone imports the library, so another engine is one adapter that passes `engineTests`. For Temporal every step would also have to become work with a name and data, which touches the interpreter (RTM-3) and the agent step (RTM-4). Open runs cannot be moved: the old engine has to run beside the new one until the last of them is over.
 
 ## Issues this unblocks

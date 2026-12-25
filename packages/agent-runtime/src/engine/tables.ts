@@ -62,18 +62,27 @@ export class EngineTables {
 
   // ---- steps
 
-  /** Notes that an attempt of a step begins. `attempt` counts every start, `failures` only those that ended with an error. */
-  beginStep(runId: string, stepKey: string, workerId: string): Promise<Attempt> {
+  /**
+   * Notes that an attempt of a step begins. `attempt` counts every start, `failures` only those that ended with an error. Null: the run is
+   * canceled, or another execution holds it. `holder` is the token that the library gives to each execution and checks at each of its writes.
+   */
+  beginStep(runId: string, stepKey: string, workerId: string, holder: string): Promise<Attempt | null> {
     return this.patiently(async () => {
       const [row] = await this.rows<{ attempt: number; failures: number }>(
-        `insert into ${ENGINE_SCHEMA}.steps as s (run_id, step_key, attempt, worker_id) values ($1, $2, 1, $3)
+        `insert into ${ENGINE_SCHEMA}.steps as s (run_id, step_key, attempt, worker_id)
+         select $1, $2, 1, $3 from ${LIBRARY_SCHEMA}.workflow_status where workflow_uuid = $1 and owner_xid = $4
          on conflict (run_id, step_key) do update
            set attempt = s.attempt + 1, worker_id = $3, started_at = now(), ended_at = null, done = false
          returning attempt, failures`,
-        [runId, stepKey, workerId],
+        [runId, stepKey, workerId, holder],
       )
-      return row!
+      return row ?? null
     })
+  }
+
+  /** True while this execution holds the run. */
+  async holds(runId: string, holder: string): Promise<boolean> {
+    return (await this.patiently(() => this.rows(`select 1 from ${LIBRARY_SCHEMA}.workflow_status where workflow_uuid = $1 and owner_xid = $2`, [runId, holder]))).length > 0
   }
 
   /** `final`: there is no other attempt. */
