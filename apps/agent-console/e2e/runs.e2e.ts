@@ -56,6 +56,34 @@ test('the list: from a search to a run and back, by hand and by keyboard', async
   await expectAccessible(page)
 })
 
+test('a run that went back, because the data had changed: the story says why, and the steps say which time it was', async ({ page, context, bench }) => {
+  await reader(bench, context)
+  const asks = (key: string): Event => ({ type: 'action.asked', v: 1, requestKey: key, step: key, tool: { kind: 'action', id: 'book-refund' }, agentId: null, forPerson: null, input: { invoiceId: 'INV-1' }, undoes: null })
+  const problem = { code: 'data_changed', message: 'This has changed since it was read: INV-1 status.' }
+  const { id } = await bench.tell('run', {
+    caseKey: 'INV-back',
+    events: [
+      started(), begin('invoice', 'read'), end('invoice'), begin('book', 'action'), asks('book'),
+      { type: 'action.refused', v: 1, requestKey: 'book', problem }, { ...end('book', null, { ...problem, details: { readAgain: ['invoice'] } }), result: 'canceled' },
+      begin('invoice/back-1', 'read'), end('invoice/back-1'), begin('book/back-1', 'action'), asks('book/back-1'),
+      { type: 'action.done', v: 1, requestKey: 'book/back-1', receipt: 'R-2', output: {}, allowedBy: [], saw: null }, end('book/back-1'), finished,
+    ],
+  })
+  await open(page, bench, id)
+  await expect(story(page).filter({ hasText: 'The run goes back, reads again what “book” rests on, and decides anew.' })).toContainText('INV-1 status')
+  await expect(story(page).filter({ hasText: '“book-refund” was done. Receipt: R-2.' })).toBeVisible()
+  await expectAccessible(page)
+  await page.getByRole('link', { name: 'Steps' }).click()
+  const rows = page.getByRole('table').getByRole('row')
+  await expect(rows).toHaveCount(5)
+  await expect(rows.nth(2)).toContainText('Read again')
+  await expect(rows.nth(4)).toContainText('done again, time 2')
+  await expect(rows.nth(4)).toContainText('Done')
+  await expectAccessible(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await noSideways(page)
+})
+
 test('who, what, why, when and with which data: all of it stands in the first depth', async ({ page, context, bench }) => {
   const olivia = await bench.signInAs(context, 'Olivia Owner', { finance: ['approver'] })
   await reader(bench, context)
