@@ -3,22 +3,22 @@
  * as JSON>`. It stops itself hard (SIGKILL) once for each run, at the step that the run's name says: `kept-3` right after the
  * result of the third durable step was kept, `lost-3` right before.
  *
- * Made up are the model behind the connection, the business system behind the gateway, and what is not built yet: the policies
- * (GTW-2), the stops and the comparison of what was seen (KDL-4).
+ * Made up are the model behind the connection, the business system behind the gateway, the policies and the stops.
  */
 import { SQL } from 'bun'
 import { resolve } from 'node:path'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
-import type { DurableContext, Json, Observations, RunScope, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import type { DurableContext, Json, RunScope, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { PostgresEngine } from '../../engine/index.ts'
 import { attemptEvents, Gateway, StoredFacts } from '../../gateway/index.ts'
-import { inputDigest, PostgresLedger } from '../../ledger/index.ts'
+import { PostgresLedger } from '../../ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings } from '../../models/index.ts'
+import { StoredObservations } from '../../observations/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../../people/index.ts'
 import { StoredRunRecord } from '../../record/index.ts'
-import { addObservation, FolderObjects, getObservations, openStore, sha256, type Store } from '../../store/index.ts'
+import { FolderObjects, openStore } from '../../store/index.ts'
 import { agentRequests, runAgentStep } from '../index.ts'
 
 export interface RealWorkerSettings {
@@ -107,7 +107,7 @@ async function work(settings: RealWorkerSettings): Promise<void> {
     facts: new StoredFacts(store),
     policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }) },
     ledger: new PostgresLedger({ store, now, onChange: attemptEvents(record, store) }),
-    observations: simpleObservations(store),
+    observations: new StoredObservations({ store, keys: KEYS }),
     connectors: { of: async () => finance },
     content, stops, approvals, record, clock, log: { warn: () => {} },
   })
@@ -158,20 +158,6 @@ function madeUpFinance(sql: SQL, now: () => Date): ToolConnector {
     },
   }
 }
-
-/** Keeps the digest of what was seen, as KDL-4 will, and not the answer. */
-const simpleObservations = (store: Store): Observations => ({
-  async keep({ output, ...seen }) {
-    const [observationId, digest] = [`obs-${Bun.randomUUIDv7()}`, inputDigest(output)]
-    const at = new Date(seen.at)
-    await store.inArea(seen.scope.areaId, (tx) => addObservation(tx, { id: observationId, runId: seen.scope.runId, ...seen, at, digest, kept: { digest: sha256(''), size: 0, keyId: null, until: new Date(at.getTime() + 86_400_000) } }))
-    return { ...seen, observationId, digest }
-  },
-  async compare({ areaId, observationIds }) {
-    const there = await store.inArea(areaId, (tx) => getObservations(tx, observationIds))
-    return there.length === new Set(observationIds).size ? { kind: 'same', version: null } : { kind: 'gone', reason: 'It is not kept.' }
-  },
-})
 
 /** The same context, in which the process dies once at the step that the name of the run says. */
 function mortal(ctx: DurableContext, name: string, sql: SQL): DurableContext {

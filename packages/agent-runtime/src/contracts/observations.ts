@@ -15,13 +15,42 @@ export interface Observation {
   digest: string
 }
 
+/** What of an answer must still be so when an action is done. */
+export interface Counts {
+  /** The business object that these fields belong to. */
+  object: string
+  /** The fields that tell one such object from the others. */
+  key: readonly string[]
+  /** The value of its key says something about a person, so no message names it. */
+  isKeyPersonal: boolean
+  /** Null: all fields. */
+  fields: readonly string[] | null
+  /** Those of `fields` that this answer cannot have, because its shape does not name them. */
+  missing: readonly string[]
+  /** Fields that change all the time and decide nothing. */
+  except: readonly string[]
+  /** False: the read does not say which object it is about. Then only what has the key of the object in it counts. */
+  isAboutIt: boolean
+}
+
+/** Something that is not as it was read. */
+export interface Change {
+  observationId: string
+  /** The key of the record in an answer that holds several, or that an action names. Null: the answer as a whole. */
+  record: string | null
+  /** Null: all of it, or nobody can say what. */
+  field: string | null
+  /** It was deleted, or it may not be read any more. */
+  isGone: boolean
+  before?: Json
+  now?: Json
+}
+
 export type Comparison =
   /** Nothing that the action rests on has changed. `version` is what the system calls the record now, for `ToolCall.expectVersion`. */
   | { kind: 'same'; version: string | null }
-  /** `fields` names what is different, as `<observationId>.<field>`. */
-  | { kind: 'changed'; fields: string[] }
-  /** It cannot be compared: it was deleted, the right to read it is gone, or the time to keep it is over. Treat it as changed. */
-  | { kind: 'gone'; reason: string }
+  /** At least one change. The values in it are what was read, so they go to nobody who may not read them. */
+  | { kind: 'changed'; changes: Change[] }
 
 /** Keeps what was seen, and says whether it is still so (KDL-4). */
 export interface Observations {
@@ -35,11 +64,23 @@ export interface Observations {
   keep(input: { scope: RunScope; tool: ToolRef; input: JsonObject; forPerson: string | null; at: Time; version: string | null; output: Json }): Promise<Observation>
 
   /**
-   * Compares kept observations with what `readAgain` gives now. `fields` names what must not have changed; null: all fields.
+   * Compares what a run has read with what `readAgain` gives now. An observation of another run counts as gone.
+   *
+   * `about` is the action: the object that it changes, and its input. When the input names the key of some of the records that were read,
+   * the action rests on those alone. What was read several times counts as it was read last. `countsOf` says what counts in an answer; an
+   * answer without any is not read again.
+   *
+   * After the time to keep an answer is over, its digest is left: the same answer is still the same, and any other one is a change.
    *
    * - Repeat: reads again. An answer is not a permission for later: compare right before the write.
    * - Restart: call it again.
-   * - Cancel: rejects when `readAgain` does.
+   * - Cancel: rejects when `readAgain` does. That gives null when the system or a check refuses the read.
    */
-  compare(input: { areaId: string; observationIds: string[]; fields: string[] | null; readAgain: (observation: Observation) => Promise<{ output: Json; version: string | null } | null> }): Promise<Comparison>
+  compare(input: {
+    scope: RunScope
+    observationIds: string[]
+    about: { object: string; input: JsonObject }
+    countsOf: (observation: Observation) => readonly Counts[]
+    readAgain: (observation: Observation) => Promise<{ output: Json; version: string | null } | null>
+  }): Promise<Comparison>
 }

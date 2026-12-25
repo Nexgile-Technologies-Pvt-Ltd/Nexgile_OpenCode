@@ -33,7 +33,7 @@ export const inputDigest = (input: Json): string => sha256(canonicalJson(input))
  * full width, and most systems take that as the same number: then it has to be the same key here, or the work is done twice. Capital
  * letters and signs that only look alike stay different, because to some systems they are.
  */
-const spelled = (part: string): string =>
+export const spelled = (part: string): string =>
   part
     .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '')
     .normalize('NFKC')

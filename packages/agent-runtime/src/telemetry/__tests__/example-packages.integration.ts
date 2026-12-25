@@ -7,11 +7,12 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { Json, JsonObject, Observations, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import type { Json, JsonObject, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { attemptEvents, Gateway, StoredFacts } from '../../gateway/index.ts'
-import { inputDigest, PostgresLedger } from '../../ledger/index.ts'
+import { PostgresLedger } from '../../ledger/index.ts'
 import { workflowFile } from '../../interpreter/__tests__/made-up.ts'
-import { addObservation, getObservations, putReceivers, sha256, type Store } from '../../store/index.ts'
+import { StoredObservations } from '../../observations/index.ts'
+import { putReceivers } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
 import { ScriptedModel, type ScriptedAnswer } from '../../testing/index.ts'
@@ -57,19 +58,6 @@ afterAll(async () => {
   await collector?.stop()
 })
 
-const simpleObservations = (store: Store): Observations => ({
-  async keep({ output, ...seen }) {
-    const [observationId, digest] = [`obs-${Bun.randomUUIDv7()}`, inputDigest(output)]
-    const at = new Date(seen.at)
-    await store.inArea(seen.scope.areaId, (tx) => addObservation(tx, { id: observationId, runId: seen.scope.runId, ...seen, at, digest, kept: { digest: sha256(''), size: 0, keyId: null, until: new Date(at.getTime() + 86_400_000) } }))
-    return { ...seen, observationId, digest }
-  },
-  async compare({ areaId, observationIds }) {
-    const there = await store.inArea(areaId, (tx) => getObservations(tx, observationIds))
-    return there.length === new Set(observationIds).size ? { kind: 'same', version: null } : { kind: 'gone', reason: 'It is not kept.' }
-  },
-})
-
 /** The business systems of all examples. */
 function systems(): ToolConnector {
   const there = new Set<string>()
@@ -104,7 +92,7 @@ function connect(pkgOf: (digest: string) => AgentPackage): void {
     facts: new StoredFacts(store),
     policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'all', file: 'policies/all.cedar' }], errors: [] }) },
     ledger: new PostgresLedger({ store, now: () => w.clock.now(), onChange: attemptEvents(w.record, store) }),
-    observations: simpleObservations(store),
+    observations: new StoredObservations({ store, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) } }),
     connectors: { of: async () => finance },
     content: { check: w.services.content.check, reveal: w.services.content.reveal } as never,
     stops: { covering: async () => null },

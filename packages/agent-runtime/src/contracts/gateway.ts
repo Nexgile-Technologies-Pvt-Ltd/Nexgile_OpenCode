@@ -25,8 +25,11 @@ export interface ActionRequest {
 export type ActionResult =
   /** It happened, and the system says so. For an action, `receipt` is the number of the attempt in the ledger; for a read, of the observation. */
   | { kind: 'done'; output: Json; receipt: string }
-  /** The gateway or the business system said no. Nothing happened. `message` helps an agent to go on and does not quote the policy. */
-  | { kind: 'refused'; code: string; message: string }
+  /**
+   * The gateway or the business system said no. Nothing happened. `message` helps an agent to go on and does not quote the policy.
+   * `changed`: with `data_changed`, the observations that do not hold any more.
+   */
+  | { kind: 'refused'; code: string; message: string; changed?: string[] }
   /** A person has to approve it first. The answer comes as the signal `approvalSignal(approvalId)`; then ask again with `approvalId`. */
   | { kind: 'waiting'; approvalId: string }
   /**

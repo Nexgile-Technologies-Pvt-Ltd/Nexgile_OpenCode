@@ -9,7 +9,7 @@ import {
   type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, durationMs, limitsOf, type NeededApproval, needsApproval, type ObjectData, type Read, type SumLimit,
   type ToolKind, toolOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
-import type { JsonObject, ToolRef } from '../contracts/index.ts'
+import type { Counts, JsonObject, ToolRef } from '../contracts/index.ts'
 import type { NamedEntry } from './parts.ts'
 
 interface Tool {
@@ -117,6 +117,30 @@ export class PreparedRelease {
     return made
   }
 
+  /**
+   * What of the answer of a read an action rests on: the fields that `depends_on` names, or all fields of the object that it changes. A read
+   * that does not name its object may still hold it.
+   */
+  countsIn(action: PreparedAction, read: ToolRef): Counts[] {
+    const tool = this.tool(read)
+    if (tool?.kind !== 'read') return []
+    const wanted = new Map<string, string[] | null>()
+    if (!action.action.depends_on) wanted.set(action.action.object, null)
+    for (const name of action.action.depends_on ?? []) {
+      const [object, field] = name.includes('.') ? (name.split('.') as [string, string]) : [action.action.object, name]
+      wanted.set(object, [...(wanted.get(object) ?? []), field])
+    }
+    return [...wanted].flatMap(([object, fields]) => {
+      const file = own(this.pkg.objects, object)
+      if (!file || (tool.object !== null && tool.object !== object)) return []
+      const { key } = file
+      return [{
+        object, key, fields, isKeyPersonal: key.some((name) => file.fields[name]?.personal === true), missing: (fields ?? []).filter((field) => !hasField(tool.output, field)),
+        except: Object.entries(file.fields).flatMap(([name, field]) => (field.ignore_changes ? [name] : [])), isAboutIt: tool.object === object,
+      }]
+    })
+  }
+
   private holder(key: string, make: () => Holder): Holder {
     let holder = this.holders.get(key)
     if (!holder) this.holders.set(key, (holder = make()))
@@ -190,6 +214,14 @@ export class PreparedRelease {
       check: { read: look, with: action.check.with ? at('check.with', 'value') : null, expect: at('check.expect', 'expression'), lateMs: late },
     }
   }
+}
+
+/** Whether an answer of this shape can have a field with this name, however deep. */
+function hasField(shape: DataSchema, name: string): boolean {
+  if (shape.type === 'array') return shape.items !== undefined && hasField(shape.items as DataSchema, name)
+  if (shape.type !== 'object') return false
+  const properties = shape.properties ?? {}
+  return Object.hasOwn(properties, name) || Object.values(properties).some((field) => hasField(field as DataSchema, name))
 }
 
 interface Forms {

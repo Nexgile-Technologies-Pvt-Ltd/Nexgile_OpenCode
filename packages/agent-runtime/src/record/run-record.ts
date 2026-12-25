@@ -60,7 +60,7 @@ export class StoredRunRecord implements RunRecord {
 
   /** The first part, before the transaction. */
   async prepare(input: EventInput): Promise<PreparedEvent> {
-    return this.prepareWith(input, () => this.options.store.inArea(input.scope.areaId, (tx) => this.makeCaseKey(tx, input.scope), 'record.case-key'))
+    return this.prepareWith(input, () => this.options.store.inArea(input.scope.areaId, (tx) => openCaseKey(this.options.keys, tx, input.scope), 'record.case-key'))
   }
 
   /**
@@ -98,7 +98,7 @@ export class StoredRunRecord implements RunRecord {
   async appendIn(tx: AreaTx, input: EventInput): Promise<RunEventRow> {
     // Always the run before its case, so that two transactions cannot wait for each other.
     await holdRunRecord(tx, input.scope.runId)
-    return this.add(tx, await this.prepareWith(input, () => this.makeCaseKey(tx, input.scope)))
+    return this.add(tx, await this.prepareWith(input, () => openCaseKey(this.options.keys, tx, input.scope)))
   }
 
   async read(input: { areaId: string; runId: string; after: number; limit: number }): Promise<KeptEvent[]> {
@@ -139,17 +139,17 @@ export class StoredRunRecord implements RunRecord {
       private: key && (await closePrivate(store.objects, scope, eventKey, key, hidden)),
     }
   }
+}
 
-  /** The key of the case, made when it is needed for the first time. Null: it was destroyed. */
-  private async makeCaseKey(tx: AreaTx, scope: Pick<RunScope, 'areaId' | 'caseId'>): Promise<Uint8Array | null> {
-    for (;;) {
-      const state = await getCaseKey(tx, scope.caseId)
-      if (!state) throw new NotRecorded(`There is no case ${JSON.stringify(scope.caseId)} in the area ${JSON.stringify(scope.areaId)}`)
-      if (state.kind === 'destroyed') return null
-      if (state.kind === 'kept') return unwrapCaseKey(this.options.keys, scope, state.key)
-      const made = newCaseKey()
-      if (await setCaseKey(tx, scope.caseId, wrapCaseKey(this.options.keys, scope, made))) return made
-    }
+/** The key of the case, made when it is needed for the first time. Null: it was destroyed. */
+export async function openCaseKey(keys: RuntimeKeys, tx: AreaTx, scope: Pick<RunScope, 'areaId' | 'caseId'>): Promise<Uint8Array | null> {
+  for (;;) {
+    const state = await getCaseKey(tx, scope.caseId)
+    if (!state) throw new NotRecorded(`There is no case ${JSON.stringify(scope.caseId)} in the area ${JSON.stringify(scope.areaId)}`)
+    if (state.kind === 'destroyed') return null
+    if (state.kind === 'kept') return unwrapCaseKey(keys, scope, state.key)
+    const made = newCaseKey()
+    if (await setCaseKey(tx, scope.caseId, wrapCaseKey(keys, scope, made))) return made
   }
 }
 

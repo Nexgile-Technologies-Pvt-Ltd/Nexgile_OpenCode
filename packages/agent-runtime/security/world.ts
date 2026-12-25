@@ -3,8 +3,8 @@
  * the interpreter, the agent step, the client of models, the gateway with its ledger, approvals, content checks, stops and the record on
  * PostgreSQL, and the connectors to systems that answer over HTTP. `apps/agent-runtime` puts the same parts together.
  *
- * Made up are only the model, which obeys everybody, the systems of the company, and what is not built yet: the observations (KDL-4) are kept
- * in memory. The policy of the package allows everything, so nothing here holds because of a policy.
+ * Made up are only the model, which obeys everybody, and the systems of the company. The policy of the package allows everything, so nothing
+ * here holds because of a policy.
  */
 import { SQL } from 'bun'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -15,11 +15,11 @@ import { connectorsOf, type Connectors } from '../src/connectors/index.ts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../src/content-checks/index.ts'
 import type { Approval, Clock, ContentChecks, Json, JsonObject, KeptEvent, RunEvent, RunScope } from '../src/contracts/index.ts'
 import { migrateEngine, PostgresEngine } from '../src/engine/index.ts'
-import { MadeUpObservations } from '../src/gateway/__tests__/world.ts'
 import { attemptEvents, Gateway, type GatewayParts, StoredFacts } from '../src/gateway/index.ts'
 import { cancelRun, PROGRAM, registerInterpreter, type InterpreterServices, type RunResult, type RunStart } from '../src/interpreter/index.ts'
 import { PostgresLedger } from '../src/ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings, type ModelSettings } from '../src/models/index.ts'
+import { StoredObservations } from '../src/observations/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../src/people/index.ts'
 import { createPolicyDecider } from '../src/policy/index.ts'
 import { StoredRunRecord, verifyRecord } from '../src/record/index.ts'
@@ -110,17 +110,8 @@ export class World {
     const secrets = new AreaSecrets({ store, clock, keys: KEYS, env: { LEDGER: LEDGER_SECRET, NOTES: NOTES_SECRET }, services: {}, log })
     this.connectors = connectorsOf({ store, secretOf: (area, name) => secrets.read(area, name) })
     this.ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
-    const observations = new MadeUpObservations()
-    const stored = new StoredFacts(store)
-    const facts: GatewayParts['facts'] = {
-      run: (...of) => stored.run(...of),
-      person: (...of) => stored.person(...of),
-      accounts: (...of) => stored.accounts(...of),
-      notUsable: (...of) => stored.notUsable(...of),
-      digestsOf: async (scope, ids) => ids.map((id) => observations.digestOf(scope, id)),
-    }
     const gateway = (this.gateway = new Gateway({
-      packages: releases, facts, stops, content, approvals, ledger: this.ledger, record, clock, log, observations, connectors: this.connectors,
+      packages: releases, facts: new StoredFacts(store), stops, content, approvals, ledger: this.ledger, record, clock, log, observations: new StoredObservations({ store, keys: KEYS }), connectors: this.connectors,
       policy: createPolicyDecider({ packages: releases }),
     }))
     const models = createModelClient({

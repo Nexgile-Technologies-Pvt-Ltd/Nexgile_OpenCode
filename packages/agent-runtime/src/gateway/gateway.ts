@@ -21,7 +21,7 @@
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
-  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Claim, type ContentAnswer, isUndoKey, type JsonObject, type LimitUse, notJson, type Principal, type RunScope, type Stop, undoKey,
+  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type ContentAnswer, isUndoKey, type JsonObject, type LimitUse, notJson, type Principal, type RunScope, type Stop, undoKey,
 } from '../contracts/index.ts'
 import { NO_PERSON_ACCESS } from '../connectors/failure.ts'
 import { type AttemptTools, carryOut, compareAmounts, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
@@ -41,6 +41,9 @@ export interface GatewayOptions {
 /** Releases whose packages are kept ready. */
 const MOST_RELEASES = 100
 const LONGEST_REQUEST_KEY = 500
+/** Of one refusal. An action can rest on many records. */
+const MOST_CHANGES = 200
+const NAMED_CHANGES = 20
 /** While something is stopped or away, the run waits and comes again; and with another input it is not what the people said yes to. */
 const SAYS_NOTHING_ABOUT_A_YES: ReadonlySet<string> = new Set(['stopped', 'unavailable', 'approval_refused'])
 /** An approval that a check of the content asks for, when the package names nobody for the action. */
@@ -426,7 +429,8 @@ export class Gateway implements ActionGateway {
     const money = claim.limits.find((limit) => limit.currency !== null)
     const amount = money ? { value: money.amount, currency: money.currency! } : null
     const seen = await this.parts.facts.digestsOf(request.scope, request.observationIds)
-    if (seen.includes(null)) throw new Refused('data_changed', 'What this rests on is not there any more. Read it again.')
+    const lost = request.observationIds.filter((_, index) => seen[index] === null)
+    if (lost.length > 0) throw new Refused('data_changed', 'What this rests on is not there any more. Read it again.', undefined, lost)
     // With the signs: the same value has the same sign in a case, and nobody has to see it to decide about it
     const digest = approvalDigest({ scope: request.scope, actionId: tool.id, input: input.shown, amount, seen: seen as string[] })
 
@@ -479,9 +483,10 @@ export class Gateway implements ActionGateway {
     if (observationIds.length === 0) return null
     const asking = this.asking(p)
     const result = await this.parts.observations.compare({
-      areaId: scope.areaId,
+      scope,
       observationIds,
-      fields: tool.action.depends_on ?? null,
+      about: { object: tool.action.object, input: p.shown },
+      countsOf: ({ tool: read }) => p.release.countsIn(tool, read),
       readAgain: async (observation) => {
         const again = p.release.tool(observation.tool)
         if (again?.kind !== 'read') return null
@@ -490,14 +495,14 @@ export class Gateway implements ActionGateway {
         const seen = await this.systems.read(asking, again, value as JsonObject, personOf(again, observation.forPerson))
         if (seen.kind === 'done') return seen.shown && { output: seen.shown.value, version: seen.version }
         if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(again.connection.name)!, observation.forPerson!)
-        if (seen.kind === 'refused') return null
+        // the system says no, or the area lets nobody of this package use it any more
+        if (seen.kind === 'refused' || seen.code === 'no_access') return null
         throw new Error(`The read "${again.id}" gave no answer: ${seen.code}`)
       },
     })
     if (result.kind === 'same') return result.version
-    if (result.kind === 'gone') throw new Refused('data_changed', 'What this rests on cannot be read any more. Read it again and decide again.', { reason: result.reason })
-    const fields = result.fields.map((field) => field.slice(field.indexOf('.') + 1))
-    throw new Refused('data_changed', `This has changed since it was read: ${[...new Set(fields)].slice(0, 10).join(', ')}. Read it again and decide again.`, { fields: result.fields })
+    const { changes } = result
+    throw new Refused('data_changed', `${wordsOf(changes)} Read it again and decide again.`, { changes: changes.slice(0, MOST_CHANGES).map(({ observationId, record, field, isGone }) => ({ observationId, record, field, isGone })) }, [...new Set(changes.map(({ observationId }) => observationId))])
   }
 
   private claimOf(p: Passage, tool: PreparedAction, checked: CheckedInput, timeZone: string): Claim {
@@ -695,7 +700,7 @@ export class Gateway implements ActionGateway {
       this.parts.log.warn('refusal_not_written', { tool: request.tool.id, code: refused.code, problem: errorName(failed) })
     }
     if (request.approvalId !== undefined && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused)
-    return { kind: 'refused', code: refused.code, message: refused.message }
+    return { kind: 'refused', code: refused.code, message: refused.message, ...(refused.changed ? { changed: refused.changed } : {}) }
   }
 
   private async tellApprovers({ scope: { areaId, runId }, requestKey, tool }: ActionRequest, approvalId: string, refused: Refused): Promise<void> {
@@ -734,6 +739,16 @@ export class Gateway implements ActionGateway {
 
 const isOwn = ({ request }: Pick<Passage, 'request'>, { scope, requestKey }: Pick<LedgerAttempt, 'scope' | 'requestKey'>): boolean => scope.runId === request.scope.runId && requestKey === request.requestKey
 const noteOf = (attempt: LedgerAttempt): Partial<AttemptNote> => attempt.note as Partial<AttemptNote>
+
+/** What is different, for whoever asked: without the values. */
+function wordsOf(changes: readonly Change[]): string {
+  const [gone, other] = [changes.filter(({ isGone }) => isGone), changes.filter(({ isGone }) => !isGone)]
+  const list = (some: readonly Change[]) => `${some.slice(0, NAMED_CHANGES).map(({ record, field }) => [record, field ?? (record === null ? 'the whole answer' : null)].filter((part) => part !== null).join(' ')).join(', ')}${some.length > NAMED_CHANGES ? ` and ${some.length - NAMED_CHANGES} more` : ''}`
+  return [
+    ...(other.length > 0 ? [`This has changed since it was read: ${list(other)}.`] : []),
+    ...(gone.length > 0 ? [`This is not there any more, or cannot be read any more: ${list(gone)}.`] : []),
+  ].join(' ')
+}
 
 /** Where a tool goes: its own connection, and the one with which an action is looked at. */
 const connectionsOf = (tool: PreparedTool, access?: 'person'): string[] =>

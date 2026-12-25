@@ -1,12 +1,13 @@
 /**
- * A gateway with the real ledger, approvals, record and checks of the content on PostgreSQL. What is not built yet, or is
- * somebody else's, is a small double here: the policies, the stops, the observations and the business system. Every part
+ * A gateway with the real ledger, approvals, record, observations and checks of the content on PostgreSQL. What is
+ * somebody else's is a small double here: the policies, the stops and the business system. Every part
  * writes down that it was asked, so that a test sees what ran and what did not.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
-import type { ActionRequest, ActionResult, Json, JsonObject, Observation, Observations, PolicyAnswer, PolicyQuestion, RunEvent, RunScope, Stop, StopQuestion, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
-import { inputDigest, PostgresLedger } from '../../ledger/index.ts'
+import type { ActionRequest, ActionResult, JsonObject, PolicyAnswer, PolicyQuestion, RunEvent, RunScope, Stop, StopQuestion, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import { PostgresLedger } from '../../ledger/index.ts'
+import { StoredObservations } from '../../observations/index.ts'
 import { peopleWorld, type PeopleWorld } from '../../people/__tests__/world.ts'
 import { StoredRunRecord } from '../../record/index.ts'
 import { getRun } from '../../store/index.ts'
@@ -80,37 +81,6 @@ export class MadeUpFinance implements ToolConnector {
   }
 }
 
-/** KDL-4 builds the real one. This one compares the fields of what was seen with what is there now. */
-export class MadeUpObservations implements Observations {
-  private readonly kept = new Map<string, { observation: Observation; output: Json }>()
-
-  async keep(input: Parameters<Observations['keep']>[0]): Promise<Observation> {
-    const { output, ...rest } = input
-    const observation = { ...rest, observationId: `obs-${Bun.randomUUIDv7()}`, digest: inputDigest(output) }
-    this.kept.set(observation.observationId, { observation, output })
-    return observation
-  }
-
-  digestOf(scope: RunScope, id: string): string | null {
-    const one = this.kept.get(id)
-    return one?.observation.scope.runId === scope.runId ? one.observation.digest : null
-  }
-
-  async compare({ observationIds, fields, readAgain }: Parameters<Observations['compare']>[0]): ReturnType<Observations['compare']> {
-    const changed: string[] = []
-    let version: string | null = null
-    for (const id of observationIds) {
-      const one = this.kept.get(id)!
-      const now = await readAgain(one.observation)
-      if (!now) return { kind: 'gone', reason: 'It cannot be read.' }
-      version = now.version
-      const [before, after] = [one.output as JsonObject, now.output as JsonObject]
-      for (const field of fields ?? Object.keys({ ...before, ...after })) if (JSON.stringify(before[field]) !== JSON.stringify(after[field])) changed.push(`${id}.${field}`)
-    }
-    return changed.length > 0 ? { kind: 'changed', fields: changed } : { kind: 'same', version }
-  }
-}
-
 export interface GatewayWorld {
   /** The areas in which things are tried. */
   testAreas: Set<string>
@@ -154,7 +124,6 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
   }
   const keys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
   const record = new StoredRunRecord({ store: t.store, clock, keys })
-  const observations = new MadeUpObservations()
   const testAreas = new Set<string>()
   const stored = new StoredFacts(t.store, { isForTests: (areaId) => testAreas.has(areaId) })
   const finance = new MadeUpFinance()
@@ -214,12 +183,12 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
       person: (area: string, person: string) => stored.person(area, person),
       accounts: (...args: Parameters<StoredFacts['accounts']>) => stored.accounts(...args),
       notUsable: (...args: Parameters<StoredFacts['notUsable']>) => stored.notUsable(...args),
-      digestsOf: async (scope: RunScope, ids: readonly string[]) => ids.map((id) => observations.digestOf(scope, id)),
+      digestsOf: (...args: Parameters<StoredFacts['digestsOf']>) => stored.digestsOf(...args),
     }),
     stops: watched('stops', { covering: async (question: StopQuestion) => world.stop(question) }),
     policy: watched('policy', { decide: async (question: PolicyQuestion) => world.policy(question) }),
     content: watched('content', createContentChecks({ values: storedHiddenValues({ store: t.store, keys }), policyOf: () => world.content })),
-    observations: watched('observations', observations),
+    observations: watched('observations', new StoredObservations({ store: t.store, keys })),
     approvals: watched('approvals', people.approvals),
     ledger: watched('ledger', ledger),
     record: watched('record', record),

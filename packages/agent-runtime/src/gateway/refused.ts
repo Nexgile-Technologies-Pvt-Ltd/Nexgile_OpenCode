@@ -11,6 +11,8 @@ export class Refused extends Error {
     readonly code: Refusal,
     message: string = `${REFUSALS[code]}.`,
     readonly details?: JsonObject,
+    /** The observations that do not hold any more. */
+    readonly changed?: string[],
   ) {
     super(message)
   }
