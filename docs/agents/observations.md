@@ -12,6 +12,8 @@ Each read that goes through the [gateway](gateway.md) is an observation: what wa
 
 A step of a workflow and an answer of an agent remember all observations that they rest on, also through several steps. For an agent that is everything that its model saw in the step.
 
+This ends at a [run of its own](interpreter.md): an action that uses the result of a step of kind `workflow` is not compared with what that run has read, and the other way round. Read in the workflow that acts until [#1463](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1463) is done.
+
 ## What is compared
 
 An action names in the package what must not have changed:
