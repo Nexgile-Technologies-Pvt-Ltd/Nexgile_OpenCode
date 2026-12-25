@@ -26,6 +26,9 @@ describe('300 orders on a bad day', () => {
     expect(comparison.right).toBeGreaterThan(150)
     for (const fault of ['slow', 'lost_answer', 'late', 'twice', 'error_500', 'limit_429', 'wrong_shape'] as const) expect([fault, faults.write[fault] ?? 0]).toEqual([fault, expect.any(Number)])
     expect(Object.values(faults.write).reduce((sum, one) => sum + one, 0) / result.calls.write).toBeGreaterThan(0.2)
+    // the area hides where the money goes: it came to the right account, and nothing that the Runtimes wrote holds one or lets somebody guess it
+    expect(result.readable).toEqual({ places: [], signs: expect.any(Number) })
+    expect(result.readable.signs).toBeGreaterThan(150)
     // two bookings for one call, and one that came long after the look had said that there is none
     expect(Object.keys(comparison.loudBecause).sort()).toEqual(['happened_after_all', 'more_than_once'])
     lines.length = 0
@@ -36,7 +39,7 @@ describe('without a protection the damage shows', () => {
   // one after the other they would take as long as the large one. They do not need the machine for themselves
   const runs = new Map<Protection, Promise<RunResult>>()
   const without = (off: Protection): Promise<RunResult> => {
-    if (runs.size === 0) for (const one of ['key', 'check', 'reservation'] as const) runs.set(one, runWithFaults({ seed: 1, actions: 120, share: 0.3, stops: 1, off: one }))
+    if (runs.size === 0) for (const one of ['key', 'check', 'reservation', 'hiding'] as const) runs.set(one, runWithFaults({ seed: 1, actions: 120, share: 0.3, stops: 1, off: one }))
     return runs.get(off)!
   }
   const numbersOf = async (off: Protection) => (await without(off)).comparison
@@ -47,6 +50,12 @@ describe('without a protection the damage shows', () => {
 
   test('without the check of the result, money leaves that counts as not paid', async () => {
     expect((await numbersOf('check')).wrongStates).toBeGreaterThan(0)
+  }, 3 * MINUTE)
+
+  test('without the hiding the accounts can be read in the ledger, the runs, the steps and what the engine keeps, and the model sees them', async () => {
+    const { readable: { places, signs } } = await without('hiding')
+    expect(signs).toBe(0)
+    for (const place of ['public.action_attempts', 'public.runs', 'public.run_steps', 'agent_engine_dbos.operation_outputs', 'a digest that proves the account', 'the model of the agents']) expect(places.join('\n')).toContain(place)
   }, 3 * MINUTE)
 
   test('without the reservation the limit of a case is passed', async () => {

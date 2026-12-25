@@ -199,6 +199,7 @@ The same with one protection taken away shows that the run would find a mistake 
 | The key | 40 actions done again by the Runtime, 1 silent duplicate |
 | The check of the result | 13 silent duplicates, 58 wrong states, 5 passed limits |
 | The reservation of the limit | 12 passed limits |
+| The [hiding of accounts](content-checks.md#on-a-bad-day) | The account of 586 of 600 orders in what the model was given, and in the database in the clear: in the input of 469 actions, in 120 rows of steps, in 15 of runs and in 515 of the engine |
 
 A small run of 300 orders is part of the tests: `bun run test:platform infra/load/agents/faults`. How to run it by hand is in [infra/load](../../infra/load/README.md#the-agent-runtime-when-things-go-wrong).
 

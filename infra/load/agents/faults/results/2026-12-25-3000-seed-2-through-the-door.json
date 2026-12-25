@@ -1,0 +1,106 @@
+{
+  "at": "2026-12-25T16:19:13.739Z",
+  "commit": "53abbb46e47558a22713f7f289612569dcb285f1",
+  "changedSinceCommit": true,
+  "machine": {
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "memoryGiB": 16,
+    "os": "linux 6.18.44-fc-v5705",
+    "bun": "1.4.5"
+  },
+  "wrong": [],
+  "options": {
+    "seed": 2,
+    "actions": 3000,
+    "share": 0.3,
+    "stops": 18,
+    "databaseStops": 4,
+    "systemStops": 2,
+    "runtimes": 2,
+    "casesAtOnce": 5,
+    "agentsAtOnce": 4,
+    "speed": 30,
+    "through": "door"
+  },
+  "seconds": 234,
+  "tried": 2912,
+  "calls": {
+    "write": 3179,
+    "look": 6281
+  },
+  "faults": {
+    "write": {
+      "slow": 141,
+      "error_500": 126,
+      "wrong_shape": 140,
+      "limit_429": 136,
+      "late": 159,
+      "twice": 136,
+      "lost_answer": 134
+    },
+    "look": {
+      "lost_answer": 347,
+      "limit_429": 401,
+      "error_500": 368,
+      "wrong_shape": 360,
+      "slow": 394
+    }
+  },
+  "hardStops": 19,
+  "databaseStops": 4,
+  "systemStops": 2,
+  "hoursAfter": 24,
+  "comparison": {
+    "orders": 3000,
+    "right": 2593,
+    "notDone": 318,
+    "unknown": 0,
+    "loud": 84,
+    "notAsked": 5,
+    "silentDuplicates": 0,
+    "silentLosses": 0,
+    "wrongStates": 0,
+    "wrongReports": 0,
+    "doneAgain": 0,
+    "strange": 0,
+    "limitsPassed": 0,
+    "limitsPassedLoudly": 3,
+    "unknownBecause": {},
+    "onceUnknownBecause": {
+      "not_written": 2,
+      "bad_answer": 2,
+      "too_many_calls": 2
+    },
+    "loudBecause": {
+      "more_than_once": 72,
+      "happened_after_all": 17
+    },
+    "refusedRightly": {
+      "over_limit": 84
+    },
+    "notDoneBecause": {
+      "not_there": 34,
+      "too_many_calls": 119,
+      "over_limit, and in the end there was room": 1,
+      "unknown, and a later look showed that it had not happened": 1,
+      "not_reachable": 79
+    },
+    "examples": []
+  },
+  "readable": {
+    "places": [],
+    "signs": 2452
+  },
+  "shares": {
+    "onceUnknown": 0.002,
+    "notDoneForNothing": 0.08
+  },
+  "outside": {
+    "answered": 3196,
+    "againAfterNoAnswer": 1013,
+    "againAfterNotKnownYet": 11,
+    "sentBack": 0,
+    "stoppedAtUnknown": 2
+  }
+}

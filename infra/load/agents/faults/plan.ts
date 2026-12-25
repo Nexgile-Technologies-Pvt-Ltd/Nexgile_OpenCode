@@ -20,6 +20,8 @@ export interface Order {
   action: ActionId
   caseKey: string
   cents: number
+  /** An IBAN of its own, where the money goes. The area hides it: no agent of the Runtime sees it, and nothing may keep it where it can be read. */
+  account: string
 }
 
 /** What one agent has to do: the orders, one after the other. The same order can come twice, because agents repeat themselves and each other. */
@@ -65,6 +67,16 @@ const TWICE = 0.04
 export function chance(seed: number, ...names: Array<string | number>): number {
   return createHash('sha256').update(JSON.stringify([seed, ...names])).digest().readUInt32BE(0) / 2 ** 32
 }
+
+/** Finds the account of an order, wherever it stands. */
+export const ACCOUNT = /DE\d{20}/
+
+/** A made-up German account whose check digits are right, because only such a number is taken for an IBAN. */
+export function accountOf(seed: number, order: number): string {
+  // the last six digits name the order, so no two orders have the same
+  const inner = `37040044${String(Math.floor(chance(seed, 'account', order) * 10_000)).padStart(4, '0')}${String(order).padStart(6, '0')}`
+  return `DE${String(98n - (BigInt(`${inner}131400`) % 97n)).padStart(2, '0')}${inner}`
+}
 const pick = <T>(all: readonly T[], chosen: number): T => all[Math.floor(chosen * all.length)]!
 
 export interface PlanOptions {
@@ -85,7 +97,7 @@ export function planOf({ seed, actions, stops, databaseStops = 0, systemStops = 
   for (let n = 1; n <= actions; n++) {
     const id = `o-${String(n).padStart(6, '0')}`
     const caseKey = `c-${String(Math.ceil(n / perCase)).padStart(5, '0')}`
-    orders.set(id, { id, action: pick(ACTIONS, chance(seed, 'action', id)), caseKey, cents: 1_000 + Math.floor(chance(seed, 'amount', id) * 9_000) })
+    orders.set(id, { id, action: pick(ACTIONS, chance(seed, 'action', id)), caseKey, cents: 1_000 + Math.floor(chance(seed, 'amount', id) * 9_000), account: accountOf(seed, n) })
     if (cases.at(-1)?.key !== caseKey) cases.push({ key: caseKey, works: [] })
     const { works } = cases.at(-1)!
     if (works.length === 0 || works.at(-1)!.orders.length === ORDERS_OF_AGENT) works.push({ id: `w-${caseKey.slice(2)}-${works.length + 1}`, orders: [] })

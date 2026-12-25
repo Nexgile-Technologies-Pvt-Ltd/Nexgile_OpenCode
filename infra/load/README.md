@@ -72,7 +72,7 @@ At the end, [agents/compare.ts](agents/compare.ts) puts what the Runtime says ab
 bun run load:faults --actions 300                                    # small, about a minute
 bun run load:faults --actions 11600 --stops 50 --database-stops 12 --system-stops 6 --keep \
   --restart 'pg_ctl -D <folder> -m immediate restart'                # large, about 15 minutes
-bun run load:faults --actions 600 --off check                        # without a protection: key, check or reservation
+bun run load:faults --actions 600 --off check                        # without a protection: key, check, reservation or hiding
 bun run load:faults --actions 300 --through door                     # the orders come through the open door, from agents of another kit
 ```
 
@@ -80,7 +80,8 @@ It uses the same installation and the same `AGENTS_LOAD_DATABASE_URL`, and asks 
 fast, but whether an action was done twice, lost or done over a limit without a word. What goes wrong, and at which call,
 comes from `--seed`: the same number gives the same faults. Without `--restart`, the way to the database is cut and the
 database itself goes on. The run ends with 1 when it finds a mistake that nobody was told of, and with one protection
-taken away it has to. Give it a PostgreSQL of its own: `--restart` takes all other work on it down too.
+taken away it has to. A mistake is also when money went to another account, or when an account that the area hides can be
+read anywhere at the end (`agents/faults/readable.ts`). Give it a PostgreSQL of its own: `--restart` takes all other work on it down too.
 
 With `--through door` the agents are programs outside the Runtime (`agents/faults/outside.ts`): they call the actions
 through the open door with one access key, name their case in a header, and send the same call again when no answer

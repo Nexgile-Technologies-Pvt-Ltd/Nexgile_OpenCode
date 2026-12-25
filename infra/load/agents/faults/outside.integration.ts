@@ -23,6 +23,9 @@ describe('300 orders on a bad day, given through the open door', () => {
     // the day was as bad as it should be: with a run in which nothing happens, nothing can go wrong
     expect(comparison.right).toBeGreaterThan(150)
     expect(Object.values(faults.write).reduce((sum, one) => sum + one, 0) / result.calls.write).toBeGreaterThan(0.2)
+    // the agents wrote the accounts themselves, and the door keeps a sign for each
+    expect(result.readable).toEqual({ places: [], signs: expect.any(Number) })
+    expect(result.readable.signs).toBeGreaterThan(150)
     // every order that an agent got to has an answer of the door. Many calls were sent again: a Runtime was gone, or the kit had waited long enough
     expect(outside!.answered).toBeGreaterThanOrEqual(300 - comparison.notAsked)
     expect(outside!.againAfterNoAnswer).toBeGreaterThan(30)

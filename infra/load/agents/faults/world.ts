@@ -6,7 +6,7 @@ import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, type FakeBusiness, type
 import type { Call } from '../../../dev/fake-business/core.ts'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Booking, Told } from './compare.ts'
-import { faultFor, type FaultKind, isTicket, type Plan, type Way } from './plan.ts'
+import { ACCOUNT, faultFor, type FaultKind, isTicket, type Order, type Plan, type Way } from './plan.ts'
 
 const CUSTOMER = 'cus-1'
 const ORDER = /\bo-\d{6}\b/
@@ -32,6 +32,8 @@ export class World {
   /** What each agent heard about its orders, in their order. */
   private readonly heard = new Map<string, Told[]>()
   private readonly nth = new Map<string, number>()
+  /** Orders whose account the model read as it is, and not as a sign. */
+  readonly shownToModel = new Set<string>()
   private isCalm = false
   private server!: ReturnType<typeof Bun.serve>
 
@@ -107,18 +109,18 @@ export class World {
   }
 
   books(): Booking[] {
-    const { ledgerly, servicely } = this.systems.state() as unknown as { ledgerly: { refunds: Array<{ invoiceId: string; amount: string }> }; servicely: { tables: { incident: Array<{ correlation_id: string }> } } }
+    const { ledgerly, servicely } = this.systems.state() as unknown as { ledgerly: { refunds: Array<{ invoiceId: string; amount: string; reason: string }> }; servicely: { tables: { incident: Array<{ correlation_id: string }> } } }
     return [
-      ...ledgerly.refunds.map(({ invoiceId, amount }) => ({ order: invoiceId, cents: Number(amount.replace('.', '')) })),
-      ...servicely.tables.incident.map(({ correlation_id: order }) => ({ order, cents: null })),
+      ...ledgerly.refunds.map(({ invoiceId, amount, reason }) => ({ order: invoiceId, cents: Number(amount.replace('.', '')), account: reason })),
+      ...servicely.tables.incident.map(({ correlation_id: order }) => ({ order, cents: null, account: null })),
     ]
   }
 
   /** Somebody books an order by hand: a duplicate of which no Runtime knows. */
-  async bookByHand(order: string, cents: number): Promise<void> {
+  async bookByHand({ id: order, cents, account }: Order): Promise<void> {
     const wasCalm = this.isCalm
     this.isCalm = true
-    const { ok } = await fetch(`${this.systems.urls.ledgerly}/invoices/${order}/refund`, { method: 'POST', headers: { 'x-api-key': DEV_LEDGERLY.apiKeys.clerk, 'content-type': 'application/json' }, body: JSON.stringify({ amount: euros(cents) }) })
+    const { ok } = await fetch(`${this.systems.urls.ledgerly}/invoices/${order}/refund`, { method: 'POST', headers: { 'x-api-key': DEV_LEDGERLY.apiKeys.clerk, 'content-type': 'application/json' }, body: JSON.stringify({ amount: euros(cents), reason: account }) })
     if (!ok) throw new Error('The booking by hand was refused.')
     this.isCalm = wasCalm
   }
@@ -152,9 +154,13 @@ export class World {
     const next = work.orders[heard.length]
     if (next === undefined) return stream({ content: JSON.stringify({ reports: heard.map(({ order, said }) => `${order} ${said}`) }) }, 'stop')
     const { action, cents } = this.options.plan.orders.get(next)!
+    const read = JSON.stringify(messages)
+    if (ACCOUNT.test(read)) this.shownToModel.add(next)
     const tool = tools.find(({ function: { name } }) => name.replaceAll('_', '-').endsWith(action))
     if (!tool) return Response.json({ error: { message: `There is no tool for ${action} in ${tools.map(({ function: { name } }) => name).join(', ')}` } }, { status: 400 })
-    const input = isTicket(action) ? { order: next } : { order: next, amount: euros(cents) }
+    // it writes what it read, which is a sign: it does not know the account
+    const account = new RegExp(`${next}: ([^;"\\\\]+)`).exec(read)?.[1]
+    const input = isTicket(action) ? { order: next } : { order: next, amount: euros(cents), account }
     return stream({ tool_calls: [{ index: 0, id: `call_${heard.length + 1}`, type: 'function', function: { name: tool.function.name, arguments: JSON.stringify(input) } }] }, 'tool_calls')
   }
 }

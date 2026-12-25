@@ -4,6 +4,8 @@
  */
 import { startProgram } from '../../../../apps/agent-runtime/src/program.ts'
 import { readSettings } from '../../../../apps/agent-runtime/src/settings.ts'
+import { parseContentPolicy } from '../../../../packages/agent-runtime/src/content-checks/index.ts'
+import { CONTENT_PLACES } from '../../../../packages/agent-runtime/src/contracts/index.ts'
 import { Systems } from '../../../../packages/agent-runtime/src/gateway/systems.ts'
 import { fastClock, type FastClockOptions } from './clock.ts'
 import { PROTECTIONS, type Protection, takeAway } from './protections.ts'
@@ -25,7 +27,12 @@ systems.call = function (way, asking, tool, asked) {
 const told = new AbortController()
 const signals = process as unknown as { once(event: 'SIGTERM', listener: () => void): void }
 signals.once('SIGTERM', () => told.abort())
-const program = await startProgram(readSettings(process.argv[3]!, process.env), { clock: fastClock(time), signal: told.signal, env: process.env, stopMs: 5_000 })
+const settings = readSettings(process.argv[3]!, process.env)
+if (BENCH_OFF === ('hiding' satisfies Protection)) {
+  const content = parseContentPolicy({ places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { iban: 'let_through' }])) })
+  settings.areas = settings.areas.map((area) => ({ ...area, content }))
+}
+const program = await startProgram(settings, { clock: fastClock(time), signal: told.signal, env: process.env, stopMs: 5_000 })
 if (!told.signal.aborted) await new Promise((resolve) => told.signal.addEventListener('abort', resolve, { once: true }))
 await program.stop()
 process.exit(0)

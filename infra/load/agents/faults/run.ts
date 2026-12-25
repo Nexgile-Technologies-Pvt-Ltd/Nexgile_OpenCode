@@ -12,6 +12,7 @@ import { OutsideAgents, type OutsideCounts } from './outside.ts'
 import { filesOf } from './package.ts'
 import { isTicket, type Plan, planOf } from './plan.ts'
 import type { Protection } from './protections.ts'
+import { type Readable, readableIn } from './readable.ts'
 import { World } from './world.ts'
 
 export interface RunOptions {
@@ -59,6 +60,8 @@ export interface RunResult {
   /** How long the clock went on after the last agent was done, in hours. */
   hoursAfter: number
   comparison: Comparison
+  /** Where the accounts of the orders can be read or guessed, although the area hides them. An agent of the Runtime that read one counts too. */
+  readable: Readable
   /** Of the tried orders: those that were unknown for a time, and those that were not done although nothing was against it. */
   shares: { onceUnknown: number; notDoneForNothing: number }
   /** What the second comparison found, after `plant`. */
@@ -120,11 +123,13 @@ export async function runWithFaults(options: RunOptions): Promise<RunResult> {
     const comparison = compare(plan, { books, ledger, told })
     const tried = new Set([...ledger, ...books].map(({ order }) => order)).size
     const sum = (all: Record<string, number>) => Object.values(all).reduce((so, one) => so + one, 0)
+    const readable = await readableIn(owner, installation.folder, plan)
+    if (world.shownToModel.size > 0) readable.places.push(`the model of the agents: ${world.shownToModel.size} orders`)
     await options.look?.(installation, world)
     let planted: RunResult['planted']
     if (plant) {
       const once = ledger.find(({ order, state, contradiction }) => state === 'done' && contradiction === null && !isTicket(plan.orders.get(order)!.action))!
-      await world.bookByHand(once.order, plan.orders.get(once.order)!.cents)
+      await world.bookByHand(plan.orders.get(once.order)!)
       const { silentDuplicates, examples } = compare(plan, { books: world.books(), ledger, told })
       planted = { silentDuplicates, examples }
     }
@@ -139,6 +144,7 @@ export async function runWithFaults(options: RunOptions): Promise<RunResult> {
       systemStops: upsets.systemStops,
       hoursAfter: Math.round((lastly - end) / HOUR),
       comparison,
+      readable,
       shares: { onceUnknown: share3(sum(comparison.onceUnknownBecause) / tried), notDoneForNothing: share3(sum(comparison.notDoneBecause) / tried) },
       ...(planted && { planted }),
       ...(outside && { outside: outside.counts }),
@@ -167,7 +173,7 @@ async function giveCases(plan: Plan, installation: Installation, atOnce: number,
   let given = 0
   const give = async ({ key, works }: Plan['cases'][number]) => {
     const id = await until(`the start of ${key}`, async () => {
-      const { status, body } = await installation.call('program', 'POST', '/workflows/orders/runs', { input: { case: key, works: works.map(({ id }) => id) } }).catch(() => ({ status: 0, body: null }))
+      const { status, body } = await installation.call('program', 'POST', '/workflows/orders/runs', { input: { case: key, works: works.map(({ id, orders }) => ({ work: id, accounts: orders.map((order) => `${order}: ${plan.orders.get(order)!.account}`).join('; ') })) } }).catch(() => ({ status: 0, body: null }))
       if (status === 200 || status === 201) return (body as { runId: string }).runId
       if (status !== 0 && status !== 429 && status < 500) throw new Error(`${key} was refused with ${status}: ${JSON.stringify(body)}`)
       return null

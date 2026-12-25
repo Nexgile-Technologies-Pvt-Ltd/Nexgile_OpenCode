@@ -157,6 +157,28 @@ an area names one, because it sends texts to another company. It gets the text a
 It can hide more, mark, or refuse; it cannot let through what a rule here holds back. When it cannot be reached, the area
 chooses between an approval, a note and a refusal.
 
+## On a bad day
+
+The [run with faults](gateway.md#when-things-go-wrong) gives each order that moves money an IBAN of its own, while calls get lost, Runtimes
+lose their power and the database goes away. An agent of the Runtime reads signs and writes them into its actions. An agent of another kit
+writes the account itself. At the end, every booking has to be at the right account, and the run looks for all these accounts
+
+- in every table of the database, in every file and in every log of the Runtimes, as text and as bytes;
+- as a digest of an input, as somebody would make it who tries accounts;
+- in everything that the model was given.
+
+The two large runs of 25 December 2026 found nothing, and every booking was at the right account:
+
+| 3,000 orders each | [By agents of the Runtime](../../infra/load/agents/faults/results/2026-12-25-3000-seed-1.json) | [Through the open door](../../infra/load/agents/faults/results/2026-12-25-3000-seed-2-through-the-door.json) |
+| --- | --- | --- |
+| A program was killed | 21 times | 19 times |
+| PostgreSQL was restarted without a warning | 4 times | 4 times |
+| Actions that hold a sign in the place of an account | 2,407 | 2,452 |
+| Accounts that can be read, or proven with a digest | 0 | 0 |
+
+With the hiding switched off, the same look [finds them](gateway.md#when-things-go-wrong) in what the model was given and in the tables. It does
+not look into the memory of a program, nor into what a database keeps of rows that were changed or deleted.
+
 ## The numbers
 
 `bun test ./packages/agent-runtime/src/content-checks` prints them. The test set has 500 made-up texts in English, German

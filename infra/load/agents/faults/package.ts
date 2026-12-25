@@ -4,20 +4,21 @@ import { ACTIONS, AGENTS_OF_CASE, isTicket, hasKey, MOST_CENTS, MOST_TICKETS, OR
 const HEAD = 'state: approved\nsource: { kind: document, ref: bench.pdf }\nowner: role:finance-lead\nvalid: { from: 2026-01-01, until: null }\n'
 const MONEY = 'amount: { type: string, format: decimal, currency: EUR }'
 const ORDER = 'order: { type: string, minLength: 8, maxLength: 8 }'
+const ACCOUNT = 'account: { type: string, maxLength: 34 }'
 
 function actionOf(id: ActionId): string {
   const [effect] = id.split('-') as [string]
   const call = isTicket(id)
     ? '{ method: POST, path: /api/now/table/incident, body: { short_description: "Order ${input.order}", correlation_id: "${input.order}" } }'
     : hasKey(id)
-      ? '{ method: POST, path: /refunds, body: { invoiceId: "${input.order}", amount: "${input.amount}", currency: EUR } }'
-      : '{ method: POST, path: "/invoices/{order}/refund", body: { amount: "${input.amount}" } }'
+      ? '{ method: POST, path: /refunds, body: { invoiceId: "${input.order}", amount: "${input.amount}", currency: EUR, reason: "${input.account}" } }'
+      : '{ method: POST, path: "/invoices/{order}/refund", body: { amount: "${input.amount}", reason: "${input.account}" } }'
   return `id: ${id}
 title: ${isTicket(id) ? 'Open a ticket' : 'Book a refund'} (${id})
 object: order
 connection: ${isTicket(id) ? 'servicely' : 'ledgerly'}
 call: ${call}
-input: { type: object, properties: { ${ORDER}${isTicket(id) ? '' : `, ${MONEY}`} }, required: [order${isTicket(id) ? '' : ', amount'}] }
+input: { type: object, properties: { ${ORDER}${isTicket(id) ? '' : `, ${MONEY}, ${ACCOUNT}`} }, required: [order${isTicket(id) ? '' : ', amount, account'}] }
 effect: ${effect}
 undo: ${effect === 'final' ? 'null' : 'ask-to-take-back'}
 key: ["\${input.order}"]
@@ -42,7 +43,7 @@ instructions: Do each order of your list, one after the other. Then say what bec
 model: main
 mode: act
 tools: [${ACTIONS.map((id) => `action:${id}`).join(', ')}]
-input: { type: object, properties: { work: { type: string, maxLength: 40 } }, required: [work] }
+input: { type: object, properties: { work: { type: string, maxLength: 40 }, accounts: { type: string, maxLength: 1000 } }, required: [work, accounts] }
 output: { type: object, properties: { reports: { type: array, items: { type: string, maxLength: 100 } } }, required: [reports] }
 budget: { money: { amount: "5.00", currency: USD } }
 max_model_calls: ${ORDERS_OF_AGENT * 4}
@@ -54,7 +55,7 @@ title: The orders of one case, by several agents at once
 time_zone: Europe/Berlin
 case: { key: "\${input.case}" }
 triggers: [{ id: by-program, kind: api }]
-input: { type: object, properties: { case: { type: string, maxLength: 40 }, works: { type: array, items: { type: string, maxLength: 40 }, maxItems: ${AGENTS_OF_CASE} } }, required: [case, works] }
+input: { type: object, properties: { case: { type: string, maxLength: 40 }, works: { type: array, items: { type: object, properties: { work: { type: string, maxLength: 40 }, accounts: { type: string, maxLength: 1000 } }, required: [work, accounts] }, maxItems: ${AGENTS_OF_CASE} } }, required: [case, works] }
 steps:
   - id: agents
     title: Each agent does its orders
@@ -63,7 +64,7 @@ steps:
     at_once: ${agentsAtOnce}
     max: ${AGENTS_OF_CASE}
     steps:
-      - { id: work, title: Do the orders, kind: agent, agent: clerk, with: { work: "\${item}" }, on_failure: continue }
+      - { id: work, title: Do the orders, kind: agent, agent: clerk, with: { work: "\${item.work}", accounts: "\${item.accounts}" }, on_failure: continue }
   - { id: end, title: The end, kind: end, result: over, message: Every agent is done. }
 deadline: 300d
 `,
@@ -95,7 +96,7 @@ check: { read: tickets, with: { order: "\${input.order}" }, expect: "len(\${outp
 limit: { max: none, reason: Nobody takes anything back in this run. }
 approval: { when: never, reason: The bench measures the ledger and not people. }
 ${HEAD}`,
-    'tests/one.yaml': 'id: one\ntitle: The agents do their orders\nworkflow: orders\ninput: { case: c-1, works: [w-1] }\nmust: true\nexpect: { result: over }\n',
+    'tests/one.yaml': 'id: one\ntitle: The agents do their orders\nworkflow: orders\ninput: { case: c-1, works: [{ work: w-1, accounts: none }] }\nmust: true\nexpect: { result: over }\n',
   }
   for (const id of ACTIONS) files[`ontology/actions/${id}.yaml`] = actionOf(id)
   return new Map(Object.entries(files).map(([path, text]) => [path, new TextEncoder().encode(text)]))

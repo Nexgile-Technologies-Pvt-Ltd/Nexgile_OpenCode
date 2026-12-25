@@ -4,7 +4,7 @@
  *
  *     bun run load:faults --actions 300                                       a small one, about a minute
  *     bun run load:faults --actions 11600 --stops 50 --keep                   the large one, about 15 minutes. It keeps its result in `results`
- *     bun run load:faults --actions 300 --off check                           without a protection: key, check or reservation
+ *     bun run load:faults --actions 300 --off check                           without a protection: key, check, reservation or hiding
  *     bun run load:faults --actions 300 --through door                        the orders come from agents of another kit, through the open door
  *     bun run load:faults --restart 'pg_ctl -D <folder> -m immediate restart' restarts PostgreSQL itself, not only the way to it
  *
@@ -70,7 +70,7 @@ const options: RunOptions = {
   log: (line) => console.log(`${new Date().toISOString().slice(11, 19)} ${line}`),
 }
 const result = await runWithFaults(options)
-const wrong = mistakesOf(result.comparison)
+const wrong = [...mistakesOf(result.comparison), ...(result.readable.places.length > 0 ? [`readable: ${result.readable.places.join(', ')}`] : [])]
 const kept = { at: began.toISOString(), commit: git('rev-parse', 'HEAD'), changedSinceCommit: git('status', '--porcelain', '--untracked-files=no') !== '', machine, wrong, ...result }
 const text = `${JSON.stringify(kept, null, 2)}\n`
 console.log(text)

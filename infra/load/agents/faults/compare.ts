@@ -12,6 +12,8 @@ export interface Booking {
   order: string
   /** Null: a ticket. */
   cents: number | null
+  /** The IBAN that the money went to. Null: a ticket. */
+  account: string | null
 }
 
 /** An attempt of the ledger at the end. */
@@ -54,7 +56,7 @@ export interface Comparison {
 
   /** The Runtime itself did an order again, although the first time had not failed. It is wrong even when somebody was told. */
   doneAgain: number
-  /** In the books, and nobody ordered it, or not this amount. */
+  /** In the books, and nobody ordered it, or not this amount, or not to this account. */
   strange: number
   /** Limits of a case that the calls of the Runtime passed. */
   limitsPassed: number
@@ -108,7 +110,8 @@ export function compare(plan: Pick<Plan, 'orders'>, lists: { books: Iterable<Boo
 
   for (const [order, bookings] of books) {
     const planned = plan.orders.get(order)
-    for (const { cents } of bookings) if (!planned || cents !== (isTicket(planned.action) ? null : planned.cents)) wrong('strange', `${order} ${cents}`)
+    const right = planned && !isTicket(planned.action) ? planned : { cents: null, account: null }
+    for (const { cents, account } of bookings) if (!planned || cents !== right.cents || account !== right.account) wrong('strange', `${order} ${cents} to ${account}`)
   }
 
   const cases = new Map<string, { of: Order; sent: number; real: number }>()

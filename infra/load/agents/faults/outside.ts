@@ -89,8 +89,8 @@ export class OutsideAgents {
     const heard: Told[] = []
     this.heard.set(id, heard)
     for (const order of orders) {
-      const { action, cents } = this.plan.orders.get(order)!
-      const { state, code = null } = await this.ask(caseKey, action, isTicket(action) ? { order } : { order, amount: euros(cents) })
+      const { action, cents, account } = this.plan.orders.get(order)!
+      const { state, code = null } = await this.ask(caseKey, action, isTicket(action) ? { order } : { order, amount: euros(cents), account })
       if (state === 'done') heard.push({ order, said: 'done', code: null })
       else if (state === 'refused' || state === 'failed') heard.push({ order, said: state, code })
       else if (state === 'unknown') {

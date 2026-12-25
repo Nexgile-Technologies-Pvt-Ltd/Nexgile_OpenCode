@@ -1,0 +1,100 @@
+{
+  "at": "2026-12-25T16:14:18.260Z",
+  "commit": "53abbb46e47558a22713f7f289612569dcb285f1",
+  "changedSinceCommit": true,
+  "machine": {
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "memoryGiB": 16,
+    "os": "linux 6.18.44-fc-v5705",
+    "bun": "1.4.5"
+  },
+  "wrong": [],
+  "options": {
+    "seed": 1,
+    "actions": 3000,
+    "share": 0.3,
+    "stops": 18,
+    "databaseStops": 4,
+    "systemStops": 2,
+    "runtimes": 2,
+    "casesAtOnce": 5,
+    "agentsAtOnce": 4,
+    "speed": 30
+  },
+  "seconds": 295,
+  "tried": 2869,
+  "calls": {
+    "write": 3194,
+    "look": 5174
+  },
+  "faults": {
+    "write": {
+      "wrong_shape": 142,
+      "error_500": 147,
+      "limit_429": 128,
+      "twice": 135,
+      "lost_answer": 140,
+      "late": 130,
+      "slow": 125
+    },
+    "look": {
+      "error_500": 322,
+      "lost_answer": 313,
+      "limit_429": 318,
+      "wrong_shape": 313,
+      "slow": 306
+    }
+  },
+  "hardStops": 21,
+  "databaseStops": 4,
+  "systemStops": 2,
+  "hoursAfter": 25,
+  "comparison": {
+    "orders": 3000,
+    "right": 2628,
+    "notDone": 256,
+    "unknown": 0,
+    "loud": 80,
+    "notAsked": 36,
+    "silentDuplicates": 0,
+    "silentLosses": 0,
+    "wrongStates": 0,
+    "wrongReports": 0,
+    "doneAgain": 0,
+    "strange": 0,
+    "limitsPassed": 0,
+    "limitsPassedLoudly": 3,
+    "unknownBecause": {},
+    "onceUnknownBecause": {
+      "timeout": 5,
+      "bad_answer": 3,
+      "not_written": 5,
+      "not_reachable": 1,
+      "too_many_calls": 1
+    },
+    "loudBecause": {
+      "more_than_once": 67,
+      "happened_after_all": 13
+    },
+    "refusedRightly": {
+      "over_limit": 90
+    },
+    "notDoneBecause": {
+      "not_there": 38,
+      "too_many_calls": 115,
+      "unknown, and a later look showed that it had not happened": 8,
+      "unavailable": 4,
+      "over_limit, and in the end there was room": 1
+    },
+    "examples": []
+  },
+  "readable": {
+    "places": [],
+    "signs": 2407
+  },
+  "shares": {
+    "onceUnknown": 0.005,
+    "notDoneForNothing": 0.058
+  }
+}

@@ -21,6 +21,15 @@ describe('the plan', () => {
     for (const [id, order] of short.orders) expect(long.orders.get(id)).toEqual(order)
   })
 
+  test('gives each order an account of its own, whose check digits are right', () => {
+    const accounts = [...planOf(OPTIONS).orders.values()].map(({ account }) => account)
+    expect(new Set(accounts).size).toBe(2_000)
+    for (const account of accounts) {
+      expect(account).toMatch(/^DE\d{20}$/)
+      expect(BigInt(`${account.slice(4)}1314${account.slice(2, 4)}`) % 97n).toBe(1n)
+    }
+  })
+
   test('has each action about equally often, cases that need more than their limit, and orders that come twice', () => {
     const { orders, cases } = planOf(OPTIONS)
     const all = [...orders.values()]
