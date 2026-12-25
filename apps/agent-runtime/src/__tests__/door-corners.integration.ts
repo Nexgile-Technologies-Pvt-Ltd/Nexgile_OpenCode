@@ -3,7 +3,7 @@
  * a circle or tries to get around a limit. The refund task itself is in `door.integration.ts`. Every test here has a key of its own, so
  * that the limit of requests for a key is the one of this test alone.
  */
-import { ManualClock } from '@nexgile/agent-runtime/testing'
+import { ManualClock, until } from '@nexgile/agent-runtime/testing'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -32,12 +32,12 @@ interface Answer { state: string; code?: string; message?: string; approvalId?: 
 interface Asked { status: number; answer: Answer | null }
 
 /** One call of a tool as a kit sends it: a request of its own, with the case in a header. `patienceMs`: the kit gives up after this time. */
-async function ask(at: Program, key: string, caseId: string | null, tool: string, input: Record<string, unknown>, patienceMs?: number): Promise<Asked> {
+async function ask(at: Program, key: string, caseId: string | null, tool: string, input: Record<string, unknown>, patience?: number | AbortSignal): Promise<Asked> {
   const response = await fetch(`${at.url}/api/v1/door/mcp`, {
     method: 'POST',
     headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(caseId === null ? {} : { 'nexgile-case': caseId }) },
     body: JSON.stringify({ jsonrpc: '2.0', id: ++requests, method: 'tools/call', params: { name: tool, arguments: input } }),
-    ...(patienceMs === undefined ? {} : { signal: AbortSignal.timeout(patienceMs) }),
+    ...(patience === undefined ? {} : { signal: typeof patience === 'number' ? AbortSignal.timeout(patience) : patience }),
   })
   const text = await response.text()
   if (response.status !== 200) return { status: response.status, answer: null }
@@ -104,7 +104,14 @@ describe('the kit repeats a call by itself after its own timeout', () => {
     const slow = await fetch(`${ledgerly.url}/_dev/faults`, { method: 'POST', body: JSON.stringify({ fault: 'slow', ms: 1500, system: 'ledgerly', method: 'POST', path: '/refunds' }) })
     expect(slow.status).toBeLessThan(300)
 
-    let gaveUp = 0
+    // The kit gives up for the first time when Ledgerly works on the call, and not before. On a machine that is busy the call may need
+    // longer than a fixed time to leave, and a call that has not left is cancelled: the record then has a failed action, rightly
+    const givesUp = new AbortController()
+    const out = ask(program, key, 'letter 30', 'book-refund', refund(1, '10.00'), givesUp.signal).catch(() => null)
+    await until('Ledgerly works on the call', async () => ((await (await fetch(`${ledgerly.url}/_dev/faults`)).json()) as { waiting: unknown[] }).waiting.length === 0)
+    givesUp.abort()
+    expect(await out).toBeNull()
+    let gaveUp = 1
     let first: Asked | null = null
     while (first === null) {
       first = await ask(program, key, 'letter 30', 'book-refund', refund(1, '10.00'), 300).catch(() => null)
