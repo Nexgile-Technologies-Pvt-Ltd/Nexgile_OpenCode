@@ -348,6 +348,30 @@ linux('Linux sandbox (bubblewrap)', () => {
     await sandbox.dispose()
   })
 
+  it('runs the scripts beside a global and an organisation\'s skill, and shows nothing else of the config folder (#1113)', async () => {
+    const config = join(home, '.nexgile')
+    const org = join(config, 'org-skills', 'library-1')
+    for (const dir of ['skills', 'skills-debug'].map(name => join(config, name, 'lamps')).concat(join(org, 'checkouts', 'abc', 'lamps'))) {
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'run.sh'), `echo ran-${dir.includes('checkouts') ? 'org' : dir.includes('debug') ? 'debug' : 'global'}`)
+    }
+    writeFileSync(join(config, 'org-skills', 'repositories.json'), 'REPOSITORY-LIST')
+    writeFileSync(join(org, 'state.json'), 'SYNC-STATE')
+    settings = normalizeSandboxSettings({ enabled: true, network: 'open' })
+    const sandbox = sandboxFor('skills')
+    const { out } = await sh(sandbox, [
+      `sh ${config}/skills/lamps/run.sh`,
+      `sh ${config}/skills-debug/lamps/run.sh`,
+      `sh ${org}/checkouts/abc/lamps/run.sh`,
+      `echo x > ${config}/skills/lamps/run.sh 2>&1 || true`,
+      `cat ${config}/org-skills/repositories.json ${org}/state.json ${config}/credentials.enc 2>&1 || echo rest-hidden`,
+    ].join('; '))
+    for (const said of ['ran-global', 'ran-debug', 'ran-org', 'Read-only file system', 'rest-hidden']) expect(out).toContain(said)
+    for (const secret of ['REPOSITORY-LIST', 'SYNC-STATE', 'CREDENTIALS']) expect(out).not.toContain(secret)
+    expect(sandbox.pathPolicy(cwd).readable).toEqual([join(config, 'skills'), join(config, 'skills-debug'), join(org, 'checkouts')])
+    await sandbox.dispose()
+  })
+
   it('runs a command under the process cap it was given (RUN-16), and under none without one', async () => {
     settings = normalizeSandboxSettings({ enabled: true, network: 'open' })
     if (!PRLIMIT_PATHS.some(path => existsSync(path))) return

@@ -11,7 +11,7 @@
  * applies to the next command.
  */
 
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'fs';
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
@@ -427,7 +427,7 @@ export class SessionSandbox {
     for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
     const git = this.cloudGitPaths(workingDir);
     if (!extra.cwdReadOnly) writable.push(...git.writable);
-    readable.push(...git.readable, ...this.worktreePaths(workingDir));
+    readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(workingDir));
     const keep = [...writable, ...readable];
     const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
 
@@ -506,7 +506,7 @@ export class SessionSandbox {
   /**
    * Paths for SDK sandboxes: what to keep writable, what to hide, and what to let through inside a hidden folder
    * (`readable`: the extra binds, the worktree around a thread that works in one of its subfolders and, in the cloud,
-   * the thread commit hooks and the agent's guides; writable binds are in both lists).
+   * the thread commit hooks and the agent's guides; the folders of the global and the organisation's skills; writable binds are in both lists).
    */
   pathPolicy(cwd: string): { writable: string[]; hidden: string[]; readable: string[] } {
     const writable = [resolve(cwd), ...this.additionalWritable()];
@@ -519,7 +519,7 @@ export class SessionSandbox {
     }
     const git = this.cloudGitPaths(resolve(cwd));
     writable.push(...git.writable);
-    readable.push(...git.readable, ...this.worktreePaths(resolve(cwd)));
+    readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(resolve(cwd)));
     const hidden = this.hiddenPaths([...writable, ...readable]);
     return { writable, hidden, readable };
   }
@@ -541,6 +541,20 @@ export class SessionSandbox {
       writable: gitWriteFolders(workingDir).filter(path => !overlapsAny(path, hidden)),
       readable: ['thread-hooks', 'docs'].map(name => resolve(configDir, name)).filter(path => existsSync(path)),
     };
+  }
+
+  /**
+   * Read-only, the skills that sit in the hidden config folder: a skill's text tells the agent to run the scripts beside
+   * it, and its `mcp.json` starts one. These are the global ones (`skills`, `skills-<mode>`) and the checkouts of the
+   * organisation's (`org-skills/<id>/checkouts`: plain files). What else lies in `org-skills` stays hidden.
+   */
+  private skillFolders(): string[] {
+    const configDir = resolve(this.options.configDir ?? CONFIG_DIR);
+    const folders = (dir: string) => { try { return readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort(); } catch { return []; } };
+    return [
+      ...folders(configDir).filter(name => name === 'skills' || name.startsWith('skills-')).map(name => join(configDir, name)),
+      ...folders(join(configDir, 'org-skills')).map(id => join(configDir, 'org-skills', id, 'checkouts')).filter(path => existsSync(path)),
+    ];
   }
 
   /** Read-only, the rest of the thread's worktree around a working directory that is one of its subfolders. */
