@@ -1,0 +1,255 @@
+/** The story of whole runs: what is told, what stands together, and what a person reads while a run goes on, waits, hangs or was stopped. */
+import { describe, expect, test } from 'bun:test'
+import type { RunEvent } from '@nexgile/agent-runtime/contracts'
+import { decimalOf, indexRun, micros } from '../run-index.ts'
+import { stepLines } from '../steps.ts'
+import { storyOf } from '../story.ts'
+import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
+import { begin, end, finished, lines, minutes, NAMES, started, views, wordsFor } from './made-up.ts'
+
+const deadline = '2026-12-06T09:00:00.000Z'
+const asked = (requestKey: string, step: string, tool = 'action:book-refund', agentId: string | null = null): RunEvent => {
+  const [kind, id] = tool.split(':') as ['read' | 'action', string]
+  return { type: 'action.asked', v: 1, requestKey, step, tool: { kind, id }, agentId, forPerson: null, input: { invoiceId: 'INV-1' }, undoes: null }
+}
+const done = (requestKey: string, receipt = 'R-1'): RunEvent => ({ type: 'action.done', v: 1, requestKey, receipt, output: { status: 'open' }, allowedBy: ['small-refund'], saw: null })
+const failed = (requestKey: string): RunEvent => ({ type: 'action.failed', v: 1, requestKey, attemptId: null, problem: { code: 'no_answer', message: 'The system did not answer.' }, saw: null })
+const model = (step: string, costUsd: string | null = '0.0041'): RunEvent => ({ type: 'model.called', v: 1, step, role: 'reasoning', model: { connection: 'm', model: 'model-a', version: null }, usage: null, costUsd, failure: null })
+const rule: RunEvent = { type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { amount: '300.00' }, output: { allowed: true } }
+const approvalAsked: RunEvent = { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'book', title: 'Pay back 300 EUR', digest: 'c'.repeat(64), role: 'role:finance-lead', deadline, askedBy: 'refund-allowed' }
+const approvalGiven: RunEvent = { type: 'approval.decided', v: 1, approvalId: 'approval-1', requestKey: 'book', result: 'given', people: ['person-2'], reason: null, askedBy: 'refund-allowed', decisions: [{ person: 'person-2', answer: 'yes', reason: null, wanted: null, at: deadline }], saw: 'Pay back 300 EUR' }
+const question = (step: string): RunEvent => ({ type: 'question.asked', v: 1, questionId: `question ${step}`, step, title: 'Is it right?', role: 'sales', deadline })
+const answer = (step: string): RunEvent => ({ type: 'question.answered', v: 1, questionId: `question ${step}`, result: 'answered', answer: { yes: true }, person: 'person-3' })
+
+const tell = (events: readonly RunEventView[], names: RunNames = NAMES): string[] => lines(storyOf(events, wordsFor('en', events, names)))
+
+const REFUND: RunEvent[] = [
+  started,
+  begin('read-letter', 'agent'), model('read-letter'), model('read-letter'), end('read-letter'),
+  begin('invoice', 'read'), asked('invoice', 'invoice', 'read:get-invoice'), done('invoice', 'O-1'), end('invoice'),
+  begin('decide', 'rule'), rule, end('decide'),
+  begin('allowed', 'choose'),
+  begin('book', 'action'), asked('book', 'book'), approvalAsked, approvalGiven, done('book'), end('book'),
+  begin('booked', 'end'), end('booked'), end('allowed'),
+  finished,
+]
+
+describe('a run from its start to its end', () => {
+  test('is told in the order in which it happened, and nothing is told twice', () => {
+    expect(tell(views(REFUND))).toEqual([
+      '  Mia Member started “Refund a customer”.',
+      '+ “Read the letter” is done.',
+      '  “Invoice” was read.',
+      '  The rule “When a refund is allowed” decided by its row “over-250”: Finance has to approve more than 250.',
+      '  Allowed or not: The refund is allowed.',
+      '  “Refund to the customer” needed an approval, because “When a refund is allowed” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.',
+      '+ Olivia Owner approved “Refund to the customer”.',
+      '+ “Refund to the customer” was done. Receipt: R-1.',
+      '+ “The refund is booked” is done.',
+      '+ The run is done.',
+    ])
+  })
+
+  test('at every moment of it the story has a sentence for what goes on now, and what was told stays', () => {
+    const all = views(REFUND)
+    const now = all.map((_, index) => tell(all.slice(0, index + 1)).at(-1)!)
+    expect(now).toEqual([
+      '  Mia Member started “Refund a customer”.',
+      '… “Read the letter” is under way.', '… “Read the letter” is under way.', '… “Read the letter” is under way.', '+ “Read the letter” is done.',
+      '… “Look at the invoice” is under way.', '… “Invoice” was to be read.', '… “Look at the invoice” is under way.', '  “Invoice” was read.',
+      '… “Is the refund allowed?” is under way.', '… “Is the refund allowed?” is under way.', expect.stringContaining('decided by its row'),
+      expect.stringContaining('decided by its row'),
+      '… “Book the refund” is under way.', '… “Refund to the customer” was asked for.', expect.stringMatching(/^… .*needed an approval/), '+ Olivia Owner approved “Refund to the customer”.', '… “Book the refund” is under way.', '+ “Refund to the customer” was done. Receipt: R-1.',
+      '… “The refund is booked” is under way.', '+ “The refund is booked” is done.', '+ “The refund is booked” is done.',
+      '+ The run is done.',
+    ])
+  })
+
+  test('the second depth has every step, with its time, its models and what they cost', () => {
+    const events = views(REFUND)
+    const steps = stepLines(events, wordsFor('en', events))
+    expect(steps.map(({ title, depth, state }) => `${'  '.repeat(depth)}${title}: ${state}`)).toEqual([
+      'Read the letter: done', 'Look at the invoice: done', 'Is the refund allowed?: done', 'Allowed or not: done', '  Book the refund: done', '  The refund is booked: done',
+    ])
+    expect(steps[0]).toEqual({ key: 'read-letter', title: 'Read the letter', kind: 'agent', depth: 0, place: '', state: 'done', startedAt: minutes(1), endedAt: minutes(4), retries: 0, modelCalls: 2, costUsd: '0.0082', number: 5 })
+  })
+})
+
+describe('steps that hold others', () => {
+  const orders = (count: number, bad: readonly number[] = [], open: readonly number[] = []): RunEvent[] => [
+    begin('orders', 'each'),
+    ...Array.from({ length: count }, (_, index) => index + 1).flatMap((place): RunEvent[] => {
+      const key = `check/${place}`
+      if (open.includes(place)) return [begin(key, 'read'), asked(key, key, 'read:get-invoice')]
+      return [begin(key, 'read'), asked(key, key, 'read:get-invoice'), bad.includes(place) ? failed(key) : done(key), end(key, bad.includes(place) ? 'failed' : 'done')]
+    }),
+    ...(open.length > 0 ? [] : [end('orders')]),
+  ]
+
+  test('500 items are one line that can be opened, with a number for each way in which they ended', () => {
+    const events = views([started, ...orders(500, [7, 300]), finished])
+    const [, group, last] = storyOf(events, wordsFor('en', events))
+    expect(group).toMatchObject({ kind: 'group', text: '“Go through the orders”: 498 items done, 2 items failed.', tone: 'bad', at: minutes(1) })
+    const items = group!.kind === 'group' ? group!.items : []
+    expect(items).toHaveLength(500)
+    expect(lines([items[0]!, items[6]!])).toEqual([
+      '+ Item 1', '    “Invoice” was read.',
+      '! Item 7', '  ! “Invoice” could not be read. The system did not answer.', '  ! “Check the order” failed. The system did not answer.',
+    ])
+    expect(last).toMatchObject({ text: 'The run is done.' })
+    expect(storyOf(events, wordsFor('de', events))[1]!.text).toBe('„Go through the orders“: 498 Elemente fertig, 2 Elemente fehlgeschlagen.')
+  })
+
+  test('items that go on side by side: each line stands in its own item', () => {
+    const [open, two] = [begin('orders', 'each'), [1, 2].map((place) => `check/${place}`)]
+    const events = views([started, open, ...two.map((key) => begin(key, 'read')), ...two.map((key) => asked(key, key, 'read:get-invoice')), done('check/2'), end('check/2'), done('check/1')])
+    expect(tell(events).slice(1)).toEqual([
+      '… “Go through the orders”: 1 item done, 1 item under way.',
+      '  … Item 1', '      “Invoice” was read.', '    … “Check the order” is under way.',
+      '  + Item 2', '      “Invoice” was read.',
+    ])
+  })
+
+  test('an empty list, and items in which every step was skipped', () => {
+    expect(tell(views([started, begin('orders', 'each')])).at(-1)).toBe('… “Go through the orders” is under way.')
+    expect(tell(views([started, begin('orders', 'each'), end('orders')])).at(-1)).toBe('  “Go through the orders”: there was nothing to do.')
+    expect(tell(views([started, begin('orders', 'each'), end('check/1', 'skipped'), end('check/2', 'skipped'), end('orders')])).slice(1)).toEqual(['  “Go through the orders”: 2 items done.', '  + Item 1', '  + Item 2'])
+  })
+
+  test('rounds in an item', () => {
+    const rounds = [1, 2].flatMap((round) => [begin(`wait/2/${round}`, 'wait'), end(`wait/2/${round}`)])
+    const events = views([started, begin('orders', 'each'), begin('check/1', 'read'), end('check/1'), begin('ask/2', 'repeat'), ...rounds, end('ask/2'), end('orders')])
+    expect(tell(events).slice(1)).toEqual([
+      '  “Go through the orders”: 2 items done.',
+      '  + Item 1',
+      '  + Item 2',
+      '      “Ask until it is paid”: 2 rounds.',
+      '      + Round 1', '        + “Wait a day” is done.',
+      '      + Round 2', '        + “Wait a day” is done.',
+    ])
+    // the names of the release are not needed to put them there
+    expect(tell(events, NO_NAMES).slice(1)).toEqual([
+      '  “orders”: 2 items done.',
+      '  + Item 1',
+      '  + Item 2',
+      '      “ask”: 2 rounds.',
+      '      + Round 1', '        + “wait” is done.',
+      '      + Round 2', '        + “wait” is done.',
+    ])
+    expect(stepLines(events, wordsFor('en', events)).map(({ title, depth, place }) => `${'  '.repeat(depth)}${title} ${place}`.trimEnd())).toEqual(['Go through the orders', '  Check the order 1', '  Ask until it is paid 2', '    Wait a day 2.1', '    Wait a day 2.2'])
+  })
+
+  test('branches side by side', () => {
+    const events = views([started, begin('both', 'parallel'), begin('sales', 'ask'), begin('law', 'ask'), question('sales'), question('law'), answer('law'), end('law')])
+    const was = '“sales” was asked a question and had until 6 Dec 2026, 10:00 to answer.'
+    expect(tell(events).slice(1)).toEqual(['… “Ask both departments”: several things side by side.', '    “Sales”', `    … ${was}`, '    “Law”', `      ${was}`, '    + Eddie Editor answered the question.'])
+  })
+
+  test('a team of agents is a tree: each helper with what it did below the agent that called it', () => {
+    const [credit, law] = ['assess/credit', 'assess/law/2']
+    const events = views([
+      started, begin('assess', 'agent'), model('assess'),
+      begin(credit, 'agent'), begin(law, 'agent'), model(credit, '0.5'), asked('q1', credit, 'read:get-invoice', 'credit'), done('q1'), end(credit), end(law, 'failed'),
+      end('assess'),
+    ])
+    expect(tell(events).slice(1)).toEqual([
+      '  “Assess the customer”: helpers of this agent.',
+      '  + The helper “Credit check”', '      “Invoice” was read.', '    + “Credit check” is done.',
+      '  ! The helper “Ask the lawyers”', '    ! “Ask the lawyers” failed. The system did not answer.',
+      '+ “Assess the customer” is done.',
+    ])
+    expect(stepLines(events, wordsFor('en', events)).map(({ title, depth, costUsd }) => `${depth} ${title} ${costUsd}`)).toEqual(['0 Assess the customer 0.0041', '1 Credit check 0.50', '1 Ask the lawyers 0.00'])
+  })
+})
+
+describe('a run that does not just go on', () => {
+  const half = [started, begin('book', 'action'), asked('book', 'book')]
+
+  test('paused by a person, and let go on', () => {
+    const stop: RunEvent = { type: 'run.stopped', v: 1, stopId: 's', form: 'pause', person: 'person-2', reason: 'Prices are wrong.' }
+    const events = views([started, begin('read-letter', 'agent'), stop, { type: 'run.continued', v: 1, stopId: 's', person: 'person-2', reason: 'Right again.' }])
+    expect(tell(events.slice(0, 3)).at(-1)).toBe('… Olivia Owner paused the run.')
+    expect(tell(events).slice(-2)).toEqual(['  Olivia Owner let the run go on.', '… “Read the letter” is under way.'])
+  })
+
+  test('ended by a stop: nothing is under way any more', () => {
+    const events = views([...half, { type: 'run.stopped', v: 1, stopId: 's', form: 'end', person: 'person-2', reason: 'Wrong customer.' }, { ...finished, result: 'canceled' } as RunEvent])
+    expect(tell(events)).toEqual(['  Mia Member started “Refund a customer”.', '  “Refund to the customer” was asked for.', '! Olivia Owner ended the run.', '! The run was canceled.'])
+    expect(stepLines(events, wordsFor('en', events))[0]!.state).toBe('canceled')
+  })
+
+  test('failed, and a person let it go on: the first end is no end', () => {
+    const failure = { ...finished, result: 'failed', problem: { code: 'step_failed', message: 'A step failed.' } } as RunEvent
+    const events = views([started, begin('read-letter', 'agent'), end('read-letter', 'failed'), failure, { type: 'step.retried', v: 1, step: 'read-letter', person: 'person-2', reason: 'The model works again.' }])
+    expect(tell(events).slice(1)).toEqual(['! “Read the letter” failed. The system did not answer.', '! The run failed. A step failed.', '  Olivia Owner let “Read the letter” try again.', '… “Read the letter” is under way.'])
+    const after = [...events, ...views([end('read-letter'), finished]).map((view, index) => ({ ...view, number: 6 + index }))]
+    expect(tell(after).slice(-2)).toEqual(['+ “Read the letter” is done.', '+ The run is done.'])
+    expect(stepLines(after, wordsFor('en', after))[0]).toMatchObject({ state: 'done', retries: 1 })
+  })
+})
+
+describe('what is not there any more', () => {
+  test('the release was deleted: the same story with the ids', () => {
+    const story = tell(views(REFUND), NO_NAMES)
+    expect(story[1]).toBe('+ “read-letter” is done.')
+    expect(story).toContain('  The rule “refund-allowed” decided by its row “over-250”.')
+    expect(story).toHaveLength(tell(views(REFUND)).length - 1) // the title of the branch is not known
+  })
+
+  test('the values are hidden or deleted: every line says which', () => {
+    for (const state of ['hidden', 'deleted'] as const) {
+      const events = views(REFUND, state)
+      expect(storyOf(events, wordsFor('en', events)).every((item) => item.kind === 'group' || item.values === state || item.text.startsWith('Allowed or not'))).toBe(true)
+    }
+  })
+
+  test('only a part of the events is there: nothing breaks', () => {
+    const all = views(REFUND)
+    for (let from = 0; from < all.length; from++) expect(tell(all.slice(from)).length).toBeGreaterThan(0)
+  })
+})
+
+describe('times', () => {
+  const at = (moments: string[], timeZone: string): string[] => {
+    const events = views([started, begin('read-letter', 'agent'), end('read-letter')]).slice(0, moments.length).map((view, index) => ({ ...view, at: moments[index]! }))
+    const { times } = wordsFor('en', events, NAMES, timeZone)
+    return events.map((view) => times.time(view.at))
+  }
+
+  test('are in the zone of the person', () => {
+    expect(at([minutes(0), minutes(1)], 'Europe/Berlin')).toEqual(['10:00', '10:01'])
+    expect(at([minutes(0), minutes(1)], 'Asia/Kolkata')).toEqual(['14:30', '14:31'])
+  })
+
+  test('the hour that comes twice when summer time ends is not the same twice', () => {
+    expect(at(['2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z'], 'Europe/Berlin')).toEqual(['02:30 (GMT+2)', '02:30 (GMT+1)'])
+    expect(at(['2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z'], 'Asia/Kolkata')).toEqual(['06:00', '07:00'])
+  })
+
+  test('a run over a whole summer says it too, and so does a deadline after the change', () => {
+    expect(at(['2026-01-10T08:00:00Z', '2026-12-10T08:00:00Z'], 'Europe/Berlin')).toEqual(['09:00 (GMT+1)', '09:00 (GMT+1)'])
+    const events = views([started]).map((view) => ({ ...view, at: '2026-10-24T08:00:00Z' }))
+    const { times } = wordsFor('en', events)
+    expect([times.time('2026-10-24T08:00:00Z'), times.moment('2026-10-25T08:00:00Z'), times.day('2026-10-24T23:30:00Z')]).toEqual(['10:00', '25 Oct 2026, 09:00 (GMT+1)', 'Sunday, 25 October 2026'])
+  })
+})
+
+test('money is added without losing a part, and a tiny amount is not nothing', () => {
+  expect(['0', '1', '0.1', '12.345678', '0.0000001', '3.5000'].map((amount) => decimalOf(micros(amount)))).toEqual(['0.00', '1.00', '0.10', '12.345678', '0.000001', '3.50'])
+  const events = views([started, begin('read-letter', 'agent'), ...Array.from({ length: 10 }, () => model('read-letter', '0.1')), model('read-letter', null)])
+  expect(decimalOf(indexRun(events, NAMES).steps.get('read-letter')!.costMicros)).toBe('1.00')
+})
+
+test('a run of 2,000 steps and one of 10,000 items are told in a moment', () => {
+  const steps = Array.from({ length: 2000 }, (_, index) => `step-${index}`).flatMap((key) => [begin(key, 'agent'), model(key), asked(key, key, 'read:get-invoice'), done(key), end(key)])
+  const items = Array.from({ length: 10_000 }, (_, index) => `check/${index + 1}`).flatMap((key) => [begin(key, 'read'), asked(key, key, 'read:get-invoice'), done(key), end(key)])
+  for (const [events, count] of [[views([started, ...steps, finished]), 4002], [views([started, begin('orders', 'each'), ...items, end('orders'), finished]), 3]] as const) {
+    const words = wordsFor('en', events)
+    const from = performance.now()
+    const story = storyOf(events, words)
+    const ms = performance.now() - from
+    expect(story).toHaveLength(count)
+    if (process.env.SHOW_MS) console.log(events.length, 'events', Math.round(ms), 'ms')
+    expect(ms).toBeLessThan(1500)
+  }
+})

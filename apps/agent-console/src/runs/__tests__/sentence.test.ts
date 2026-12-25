@@ -1,0 +1,187 @@
+/** Every event has its sentence in every language, and the sentence never holds a value of the case. */
+import { describe, expect, test } from 'bun:test'
+import type { Actor, ContentGapKind, ContentKind, ContentMarkKind, ContentPlace, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
+import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/index.ts'
+import { sentenceOf } from '../sentence.ts'
+import { NO_NAMES } from '../types.ts'
+import { Words } from '../words.ts'
+import { NAMES, views, wordsFor } from './made-up.ts'
+
+/** The Console takes only types of the Runtime. So these lists are typed: one more kind in the Runtime, and they do not compile. */
+type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
+const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
+const EVENT_NAMES = all<EventName>({
+  'run.started v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.retried v1': true, 'rule.decided v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.refused v1': true,
+  'action.failed v1': true, 'action.unknown v1': true, 'approval.asked v1': true, 'approval.decided v1': true, 'question.asked v1': true, 'question.answered v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true,
+})
+const REFUSALS = all<Refusal>({ stopped: true, not_valid: true, not_named: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, key_reused: true, approval_refused: true, data_changed: true, over_limit: true, unavailable: true })
+const CONTENT_KINDS = all<ContentKind>({ card: true, iban: true, us_ssn: true, email: true, phone: true, secret: true })
+const CONTENT_MARKS = all<ContentMarkKind>({ speaks_to_model: true, invisible_characters: true, unseen_text: true, coded_part: true, foreign_sign: true })
+const CONTENT_GAPS = all<ContentGapKind>({ picture: true, outside_check_failed: true, too_deep: true })
+const CONTENT_PLACES = all<ContentPlace>({ input: true, from_outside: true, to_model: true, to_system: true })
+
+const deadline = '2026-12-06T09:00:00.000Z'
+const problem = { code: 'over_limit', message: 'The limit of the day is used up.', details: { left: '120.00', currency: 'EUR' } }
+const asked = (requestKey: string, more: object = {}): RunEvent => ({
+  type: 'action.asked', v: 1, requestKey, step: 'book', tool: { kind: 'action', id: 'book-refund' }, agentId: null, forPerson: null, input: { customer: 'Ada Example', amount: '300.00' }, undoes: null, ...more,
+}) as RunEvent
+const read = { tool: { kind: 'read', id: 'get-invoice' } }
+const person: Actor = { kind: 'person', id: 'person-2' }
+const decided = (result: 'given' | 'refused' | 'over' | 'withdrawn', people: string[]): RunEvent => ({
+  type: 'approval.decided', v: 1, approvalId: 'approval-1', requestKey: 'pay', result, people, reason: 'Ada Example was paid', askedBy: 'refund-allowed',
+  decisions: people.map((one, index) => ({ person: one, answer: result === 'refused' ? 'no' : 'yes', reason: 'Ada Example was paid', wanted: result === 'refused' && index === 0 ? { amount: '0.00' } : null, at: deadline })),
+  saw: 'Pay back 300 EUR to Ada Example',
+})
+const checked = (more: object): RunEvent => ({ type: 'content.checked', v: 1, step: 'read-letter', requestKey: null, place: 'from_outside', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false, ...more }) as RunEvent
+const found = (rule: string, kinds: readonly string[] = CONTENT_KINDS) => kinds.map((kind, index) => ({ kind, rule, count: index + 1, paths: ['/a'] }))
+const rule = (more: object): RunEvent => ({ type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true }, ...more }) as RunEvent
+const called = (more: object): RunEvent => ({ type: 'model.called', v: 1, step: 'read-letter', role: 'reasoning', model: { connection: 'models', model: 'model-a', version: null }, usage: null, costUsd: '0.004', failure: null, ...more }) as RunEvent
+
+/** The requests that the events below speak of. */
+const requests = new Map(
+  [asked('pay'), asked('read', read), asked('undo', { tool: { kind: 'action', id: 'cancel-refund' }, undoes: 'R-1' })].map((event) => [(event as { requestKey: string }).requestKey, event as Extract<RunEvent, { type: 'action.asked' }>]),
+)
+const other = { action: (requestKey: string) => requests.get(requestKey) }
+
+/** Each way in which each event can come. */
+const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
+  ...(['person', 'api', 'schedule', 'event', 'workflow'] as const).map((kind): RunEvent => ({ type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind, id: kind === 'person' ? 'person-1' : kind === 'api' ? 'key-1' : `${kind}-1` }, input: { customer: 'Ada Example' } })),
+  { type: 'step.started', v: 1, step: 'read-letter', kind: 'agent' },
+  ...(['done', 'failed', 'skipped', 'canceled'] as const).map((result): RunEvent => ({ type: 'step.finished', v: 1, step: 'read-letter', result, output: 'Ada Example has asked twice', problem: result === 'failed' ? { code: 'max_turns', message: 'The agent needed more than 20 rounds.' } : null, observationIds: [] })),
+  { type: 'step.retried', v: 1, step: 'read-letter', person: 'person-2', reason: 'Ada Example has called.' },
+  rule({}), rule({ row: 'small' }), rule({ row: 'otherwise' }), rule({ by: 'expressions', row: null }), rule({ by: 'person', row: null, person: 'person-3' }),
+  called({}), called({ failure: 'rate_limited', costUsd: null }), called({ model: null, failure: 'no_model' }),
+  asked('pay'), asked('pay', { agentId: 'letter-reader', forPerson: 'person-1' }), asked('pay', read), asked('pay', { ...read, agentId: 'letter-reader' }),
+  { type: 'action.done', v: 1, requestKey: 'pay', receipt: 'R-1', output: { to: 'Ada Example' }, allowedBy: ['small-refund'], saw: null },
+  { type: 'action.done', v: 1, requestKey: 'read', receipt: 'O-1', output: { to: 'Ada Example' }, allowedBy: [], saw: null },
+  { type: 'action.done', v: 1, requestKey: 'undo', receipt: 'R-2', output: null, allowedBy: [], saw: null },
+  { type: 'action.done', v: 1, requestKey: 'nobody-asked', receipt: 'R-3', output: null, allowedBy: [], saw: null },
+  [person, { type: 'action.done', v: 1, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: [], saw: 'the refund of Ada Example in the list' }],
+  ...['pay', 'read'].flatMap((requestKey): RunEvent[] => [
+    { type: 'action.refused', v: 1, requestKey, problem },
+    { type: 'action.failed', v: 1, requestKey, attemptId: null, problem: { code: 'no_answer', message: 'The system did not answer.' }, saw: null },
+    { type: 'action.unknown', v: 1, requestKey, attemptId: 'attempt-1', problem: { code: 'timeout', message: 'No answer for 60 seconds.' } },
+  ]),
+  [person, { type: 'action.failed', v: 1, requestKey: 'pay', attemptId: 'attempt-1', problem: { code: 'timeout', message: 'No answer for 60 seconds.' }, saw: 'no refund for Ada Example' }],
+  { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'pay', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'role:finance-lead', deadline, askedBy: 'refund-allowed' },
+  { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'pay', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline, askedBy: 'policy-of-the-area' },
+  decided('given', ['person-2', 'person-3']), decided('refused', ['person-2']), decided('over', []), decided('withdrawn', []),
+  { type: 'question.asked', v: 1, questionId: 'question-1', step: 'ask', title: 'Which address of Ada Example is right?', role: 'service', deadline },
+  { type: 'question.answered', v: 1, questionId: 'question-1', result: 'answered', answer: { address: 'Ada Example, 1 Example Street' }, person: 'person-3' },
+  { type: 'question.answered', v: 1, questionId: 'question-1', result: 'over', answer: null, person: null },
+  { type: 'question.answered', v: 1, questionId: 'question-1', result: 'withdrawn', answer: null, person: null },
+  ...CONTENT_PLACES.map((place) => checked({ place, found: found('hide', ['iban']) })),
+  checked({ found: found('hide') }),
+  checked({ found: found('hide', [...CONTENT_KINDS].reverse()) }),
+  checked({ found: found('hide').map((finding) => ({ ...finding, count: 1 })) }),
+  checked({ place: 'to_model', verdict: 'ask', found: [...found('hide', ['card']), ...found('ask', ['iban', 'phone'])] }),
+  checked({ place: 'to_system', verdict: 'refuse', found: found('refuse', ['secret']) }),
+  checked({ marks: CONTENT_MARKS.map((kind) => ({ kind, count: 1, paths: ['/a'] })), raisesApproval: true }),
+  checked({ gaps: CONTENT_GAPS.map((kind) => ({ kind, count: 1, paths: ['/a'] })) }),
+  { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'pause', person: 'person-2', reason: 'Ada Example has called.' },
+  { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'end', person: 'person-2', reason: 'Ada Example has called.' },
+  { type: 'run.continued', v: 1, stopId: 'stop-1', person: 'person-2', reason: 'Ada Example has called.' },
+  ...(['done', 'failed', 'canceled', 'overdue'] as const).map((result): RunEvent => ({ type: 'run.finished', v: 1, result, output: { to: 'Ada Example' }, problem: result === 'failed' ? { code: 'max_turns', message: 'The agent needed more than 20 rounds.' } : null, costUsd: '0.01' })),
+]
+const events = views(WAYS)
+
+/** The fields that the Runtime marks as personal, wherever they are (`record/event-schemas.ts`), and how they come without their value. */
+const EMPTY: Record<string, unknown> = { input: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null }
+/** The event as somebody without the right to the data gets it. */
+const emptied = (event: RunEvent): RunEvent => Object.fromEntries(Object.entries(event).map(([field, value]) => [field, field in EMPTY ? EMPTY[field] : value])) as unknown as RunEvent
+
+describe('every event has a sentence in every language', () => {
+  test('the examples have every type and every version', () => {
+    expect([...new Set(events.map(({ event }) => `${event.type} v${event.v}` as const))].sort()).toEqual(EVENT_NAMES.sort())
+  })
+
+  for (const language of LANGUAGES) {
+    test(`${language}`, () => {
+      const words = wordsFor(language, events)
+      const said = events.map((view) => {
+        const { text, tone, facts } = sentenceOf(view, other, words)
+        return [`${view.event.type}: ${text}`, `(${tone})`, ...facts.map((fact) => `${fact.label}: ${fact.values.map(({ name, value }) => (name ? `${name} ${value}` : value)).join(' · ')}`)].join('\n    ')
+      })
+      for (const text of said) expect(text).not.toMatch(/\{\{|runs\.|undefined|null|\s\n|\.\.|“”|„“/)
+      expect(said).toMatchSnapshot()
+    })
+  }
+
+  test('a missing text is found: without any one of them, some sentence cannot be made', () => {
+    // what stands in a fact or a word of the pages is not a sentence
+    const keys = Object.keys(LOCALES.de).filter((key) => /^runs\.(story|content\.(kind|mark|gap))\./.test(key))
+    const ofTheStory = /^runs\.story\.(rounds_|items|loop|branches|helper|item$|round$|chosen|stepOpen)/
+    const notFound: string[] = []
+    for (const key of keys) {
+      if (ofTheStory.test(key)) continue
+      const { [key]: _, ...lacking } = LOCALES.de
+      const words = new Words(makeTexts('de', lacking), NAMES, wordsFor('de', events).times)
+      try {
+        for (const view of events) sentenceOf(view, other, words)
+        notFound.push(key)
+      } catch (err) {
+        expect(String(err)).toContain('There is no text')
+      }
+    }
+    expect(notFound).toEqual([])
+  })
+
+  test('each reason of the gateway has its text in every language', () => {
+    for (const language of LANGUAGES) for (const code of REFUSALS) expect([language, code, Object.hasOwn(LOCALES[language], `runs.problem.${code}`)]).toEqual([language, code, true])
+    expect(Object.keys(LOCALES.en).filter((key) => key.startsWith('runs.problem.')).sort()).toEqual(REFUSALS.map((code) => `runs.problem.${code}`).sort())
+  })
+})
+
+describe('the values of the case', () => {
+  test('are never in a sentence, and always beside it', () => {
+    for (const view of events) {
+      const { text, facts } = sentenceOf(view, other, wordsFor('en', events))
+      expect(text).not.toContain('Ada')
+      if (view.event.type !== 'step.finished' && JSON.stringify(view.event).includes('Ada')) expect([view.event.type, JSON.stringify(facts).includes('Ada')]).toEqual([view.event.type, true])
+    }
+  })
+
+  test('without the right to them, or when they were deleted, the sentence is the same and no value is there', () => {
+    const none = { action: (requestKey: string) => { const request = requests.get(requestKey); return request && (emptied(request) as typeof request) } }
+    for (const language of LANGUAGES) {
+      const words = wordsFor(language, events)
+      for (const view of events) {
+        const without = sentenceOf({ ...view, event: emptied(view.event) }, none, words)
+        expect(without.text).toBe(sentenceOf(view, other, words).text)
+        expect(JSON.stringify(without)).not.toContain('Ada')
+        expect(JSON.stringify(without)).not.toContain('300.00')
+      }
+    }
+  })
+})
+
+test('names that nobody knows are said by their ids, and an id cannot be a part of the language', () => {
+  const words = wordsFor('en', events, NO_NAMES)
+  const said = events.map((view) => sentenceOf(view, other, words).text)
+  expect(said[0]).toBe('person-1 started “refund”.')
+  expect(said).toContain('“read-letter” is done.')
+  const [strange] = views([{ type: 'step.started', v: 1, step: 'constructor', kind: 'agent' }])
+  expect(sentenceOf(strange!, other, words).text).toBe('“constructor” began.')
+  const [row] = views([rule({ row: 'toString' })])
+  expect(sentenceOf(row!, other, wordsFor('en', events)).text).toBe('The rule “When a refund is allowed” decided by its row “toString”.')
+})
+
+test('a text of somebody else stays one line and brings no text of ours with it', () => {
+  const words = wordsFor('en', events, { ...NAMES, people: { 'person-1': 'Mia {{workflow}} $t(runs.yes)' } })
+  expect(sentenceOf(events[0]!, other, words).text).toBe('Mia {{workflow}} $t(runs.yes) started “Refund a customer”.')
+  const two = wordsFor('en', events, { ...NAMES, workflows: { refund: 'Refund\n\n  a customer' } })
+  expect(sentenceOf(events[0]!, other, two).text).toBe('Mia Member started “Refund a customer”.')
+})
+
+test('long and nested values are cut, and it is said how many are left out', () => {
+  const words = wordsFor('en', events)
+  const fact = words.fact('runs.fact.input', { a: 'x'.repeat(1000), b: { c: true, d: null, e: [1, 2, 3], f: [], g: [{ h: 'one' }, { h: 'two' }] }, i: 0, j: '', k: 'last' })!
+  expect(fact.values[0]!.value).toHaveLength(301)
+  expect(fact.values.slice(1)).toEqual([
+    { name: 'b.c', value: 'yes' }, { name: 'b.d', value: 'nothing' }, { name: 'b.e', value: '1, 2, 3' }, { name: 'b.f', value: 'nothing' }, { name: 'b.g 1.h', value: 'one' }, { name: 'b.g 2.h', value: 'two' }, { name: 'i', value: '0' },
+  ])
+  expect(fact.more).toBe('and 2 more values')
+  expect(words.fact('runs.fact.input', null)).toBeNull()
+  expect(words.fact('runs.fact.input', {})).toBeNull()
+  expect(words.fact('runs.fact.output', false)!.values).toEqual([{ name: '', value: 'no' }])
+})

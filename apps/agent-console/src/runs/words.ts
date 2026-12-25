@@ -1,0 +1,136 @@
+/** Names and values as they stand in a sentence. */
+import type { ApprovalDecision, Json, Problem, ToolRef } from '@nexgile/agent-runtime/contracts'
+import { LOCALES, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
+import type { Times } from './times.ts'
+import { nameIn, type RunNames } from './types.ts'
+
+/** The values that belong to a sentence. They are never in the sentence itself, so that it reads the same without them. */
+export interface Fact {
+  label: string
+  /** A single value has no name. */
+  values: Array<{ name: string; value: string }>
+  /** Said when there are more values than these. */
+  more?: string
+}
+
+const MAX_VALUES = 8
+const MAX_LENGTH = 300
+
+/** `book/2/3`: the step `book`, its places from the outside to the inside. `assess/credit/1`: the helper `credit` of the step `assess`. */
+export interface StepPlace {
+  /** The id of the step, or of the helper. */
+  id: string
+  places: number[]
+  /** The key of the step whose helper this is. */
+  callerKey: string | null
+}
+
+const NUMBER = /^\d+$/
+
+export function placeOf(stepKey: string): StepPlace {
+  const parts = stepKey.split('/')
+  let at = parts.length
+  while (at > 1 && NUMBER.test(parts[at - 1]!)) at--
+  return { id: parts[at - 1]!, places: parts.slice(at).map(Number), callerKey: at > 1 ? parts.slice(0, at - 1).join('/') : null }
+}
+
+export class Words {
+  private readonly people: Intl.ListFormat
+  constructor(
+    readonly texts: Texts,
+    readonly names: RunNames,
+    readonly times: Times,
+  ) {
+    this.people = new Intl.ListFormat(texts.language, { type: 'conjunction' })
+  }
+
+  readonly t = (key: TextKey, values?: TextValues): string => this.texts.t(key, values)
+
+  /** A whole sentence: without a gap where a part is missing, and with a large letter when it begins with `an action`. */
+  sentence(key: TextKey, values?: TextValues): string {
+    const text = this.t(key, values).replace(/\s+/g, ' ').trim()
+    return text.startsWith(this.t('runs.story.anAction')) ? text.charAt(0).toLocaleUpperCase(this.texts.language) + text.slice(1) : text
+  }
+
+  quoted(text: string): string {
+    return this.t('runs.quoted', { text: text.replace(/\s+/g, ' ').trim() })
+  }
+
+  workflow = (id: string): string => this.quoted(nameIn(this.names.workflows, id) ?? id)
+  agent = (id: string): string => this.quoted(nameIn(this.names.agents, id) ?? id)
+  person = (id: string): string => nameIn(this.names.people, id) ?? id
+  accessKey = (id: string): string => this.quoted(nameIn(this.names.keys, id) ?? id)
+  tool = (ref: ToolRef): string => this.quoted(nameIn(this.names.tools, `${ref.kind}:${ref.id}`) ?? ref.id)
+  /** A role is an id of the package, such as `finance-lead`, and is read as words. */
+  role = (role: string): string => this.quoted(role.replace(/^role:/, '').replaceAll('-', ' '))
+
+  /** What a rule or a policy is called. */
+  rule = (id: string): string => this.quoted(nameIn(this.names.rules, id.replace(/^rule:/, ''))?.title ?? id)
+
+  stepTitle(stepKey: string): string {
+    const { id } = placeOf(stepKey)
+    return nameIn(this.names.steps, id)?.title ?? nameIn(this.names.agents, id) ?? id
+  }
+
+  step = (stepKey: string): string => this.quoted(this.stepTitle(stepKey))
+
+  list(items: readonly string[]): string {
+    return this.people.format(items)
+  }
+
+  /** The reason in the language of the person when it is a known one, else the words of the program. */
+  problem(problem: Problem | null): string {
+    if (!problem) return ''
+    return problemKey(problem.code) ? this.t(problemKey(problem.code)!) : problem.message
+  }
+
+  /** What the program said beside the known reason, and its numbers. */
+  problemFacts(problem: Problem | null): Fact[] {
+    if (!problem) return []
+    const facts: Fact[] = []
+    if (problemKey(problem.code) && problem.message !== '') facts.push(this.fact('runs.fact.details', problem.message)!)
+    const details = this.fact('runs.fact.details', problem.details ?? null)
+    if (details) facts.push(details)
+    return facts
+  }
+
+  /** Null when there is nothing to say. */
+  fact(label: TextKey, value: Json, values: Record<string, string> = {}): Fact | null {
+    const leaves: Fact['values'] = []
+    let count = 0
+    const add = (name: string, text: string): void => {
+      if (++count <= MAX_VALUES) leaves.push({ name, value: text.length > MAX_LENGTH ? `${text.slice(0, MAX_LENGTH).trimEnd()}…` : text })
+    }
+    const walk = (at: Json, name: string): void => {
+      if (at === null) {
+        if (name !== '') add(name, this.t('runs.none'))
+      } else if (typeof at === 'string') add(name, at)
+      else if (typeof at === 'number') add(name, String(at))
+      else if (typeof at === 'boolean') add(name, this.t(at ? 'runs.yes' : 'runs.no'))
+      else if (Array.isArray(at)) {
+        if (at.length > 0 && at.every((item) => item !== null && typeof item !== 'object')) add(name, at.slice(0, 20).map(String).join(', ') + (at.length > 20 ? ', …' : ''))
+        else if (at.length === 0) add(name, this.t('runs.none'))
+        else for (const [index, item] of at.entries()) walk(item, `${name} ${index + 1}`.trim())
+      } else for (const [key, item] of Object.entries(at)) walk(item, name === '' ? key : `${name}.${key}`)
+    }
+    if (value !== '') walk(value, '')
+    if (leaves.length === 0) return null
+    return { label: this.t(label, values), values: leaves, ...(count > MAX_VALUES ? { more: this.t('runs.fact.more', { count: count - MAX_VALUES }) } : {}) }
+  }
+
+  /** The release in which the rule stands: with it, a rule is found as it was then. */
+  version(): Fact | null {
+    return this.names.release === null ? null : this.fact('runs.fact.version', this.names.release)
+  }
+
+  facts(...facts: ReadonlyArray<Fact | null | Fact[]>): Fact[] {
+    return facts.flatMap((fact) => fact ?? [])
+  }
+
+  /** What each person said about an approval. */
+  decisionFacts(decisions: readonly ApprovalDecision[]): Fact[] {
+    return decisions.flatMap(({ person, reason, wanted }) => this.facts(this.fact('runs.fact.reasonOf', reason, { who: this.person(person) }), this.fact('runs.fact.wanted', wanted, { who: this.person(person) })))
+  }
+}
+
+const problemKey = (code: string): TextKey | null => (Object.hasOwn(LOCALES.en, `runs.problem.${code}`) ? (`runs.problem.${code}` as TextKey) : null)

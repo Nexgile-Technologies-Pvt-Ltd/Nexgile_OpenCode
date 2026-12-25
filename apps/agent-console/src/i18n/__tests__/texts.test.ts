@@ -1,0 +1,65 @@
+/** The files of the languages: the same keys with the same values in them, in order, each used, and none missing. */
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { LANGUAGES, languageOf, LOCALES, makeTexts, textsOf } from '../index.ts'
+
+const SRC = join(import.meta.dir, '../..')
+const places = (text: string): string[] => [...text.matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1]!).sort()
+
+describe('the files of the languages', () => {
+  test('there is one for each language, and no other', () => {
+    expect(readdirSync(join(SRC, 'i18n/locales')).sort()).toEqual(LANGUAGES.map((language) => `${language}.json`).sort())
+  })
+
+  for (const language of LANGUAGES) {
+    test(`${language}: every key of the English file, with the same values in the text, in order and formatted`, () => {
+      expect(Object.keys(LOCALES[language])).toEqual(Object.keys(LOCALES.en))
+      for (const [key, text] of Object.entries(LOCALES[language])) {
+        expect([key, places(text)]).toEqual([key, places(LOCALES.en[key]!)])
+        expect([key, text.trim() === text && text !== '']).toEqual([key, true])
+      }
+      const raw = readFileSync(join(SRC, 'i18n/locales', `${language}.json`), 'utf8').replace(/\r\n/g, '\n')
+      const sorted = Object.fromEntries(Object.entries(LOCALES[language]).sort(([a], [b]) => (a < b ? -1 : 1)))
+      expect(raw).toBe(`${JSON.stringify(sorted, null, 2)}\n`)
+    })
+  }
+
+  test('every key is used by the Console', () => {
+    const code = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.tsx?$/.test(file) && !file.includes('__tests__'))
+      .map((file) => readFileSync(join(SRC, file), 'utf8'))
+      .join('\n')
+    // `runs.problem.${code}` uses all that begin like it
+    const beginnings = [...code.matchAll(/`([a-z][\w.]+\.)\$\{/g)].map((match) => match[1]!)
+    const unused = Object.keys(LOCALES.en).filter((key) => {
+      const base = key.replace(/_(?:one|other)$/, '')
+      return !code.includes(`'${base}'`) && !beginnings.some((beginning) => key.startsWith(beginning))
+    })
+    expect(unused).toEqual([])
+  })
+})
+
+test('a key without a text is an error, and never the name of the key on a page', () => {
+  const { 'runs.yes': _, ...lacking } = LOCALES.de
+  expect(makeTexts('de', LOCALES.de).t('runs.yes')).toBe('ja')
+  expect(() => makeTexts('de', lacking).t('runs.yes')).toThrow('There is no text runs.yes in de')
+  expect(() => textsOf('de').t('runs.quoted')).toThrow('The text runs.quoted needs the value text')
+})
+
+test('a value that looks like a place of a text stays what it is', () => {
+  expect(textsOf('en').t('runs.story.startedByPerson', { who: '{{workflow}} $& $1', workflow: 'Refund' })).toBe('{{workflow}} $& $1 started Refund.')
+})
+
+test('the number chooses the plural', () => {
+  expect([0, 1, 2].map((count) => textsOf('en').t('runs.story.itemsDone', { count }))).toEqual(['0 items done', '1 item done', '2 items done'])
+  expect([0, 1, 2].map((count) => textsOf('de').t('runs.story.itemsDone', { count }))).toEqual(['0 Elemente fertig', '1 Element fertig', '2 Elemente fertig'])
+  expect(textsOf('de').t('runs.story.itemsDone', { count: 12_500 })).toBe('12.500 Elemente fertig')
+})
+
+test('the first language of the browser that the Console has', () => {
+  expect(languageOf(['de-AT', 'en'])).toBe('de')
+  expect(languageOf(['fr-FR', 'EN-US', 'de'])).toBe('en')
+  expect(languageOf(['fr'])).toBe('en')
+  expect(languageOf([])).toBe('en')
+})

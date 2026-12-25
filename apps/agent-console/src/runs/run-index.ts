@@ -1,0 +1,164 @@
+/** Goes once through the events of a run and keeps what belongs together: the steps with their starts and ends, and the requests with their answers. */
+import type { RunEvent } from '@nexgile/agent-runtime/contracts'
+import { nameIn, type RunEventView, type RunNames } from './types.ts'
+import { placeOf } from './words.ts'
+
+type EventOf<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>
+type Result = EventOf<'step.finished'>['result']
+
+export interface StepState {
+  key: string
+  kind: string
+  /** The number of its first event. */
+  first: number
+  startedAt: string
+  endedAt: string | null
+  /** Null while it is under way. */
+  result: Result | null
+  /** How often a person let it go again. */
+  retries: number
+  /** The number of its own end, for the link to it. */
+  last: number | null
+  /** The key of the step that holds it, or null at the top. */
+  holder: string | null
+  modelCalls: number
+  /** In the unit of six places behind the point, so that nothing is lost by adding. */
+  costMicros: bigint
+}
+
+export interface RunIndex {
+  /** In the order in which they began. */
+  steps: ReadonlyMap<string, StepState>
+  action(requestKey: string): EventOf<'action.asked'> | undefined
+  /** The step that an event belongs to, or null for one of the run itself. */
+  stepOf(event: RunEvent): string | null
+  /** Whether a request has its answer. */
+  isAnswered(id: string): boolean
+  /** Null also after a person let a failed run go on. */
+  finished: EventOf<'run.finished'> | null
+  /** A person paused it and nobody has let it go on. */
+  isPaused: boolean
+}
+
+/** Steps that hold others. Which steps they hold says the package; without it, only the loops can be found again. */
+const LOOPS = new Set(['each', 'repeat'])
+
+/** `0.004210` as 4210. An amount that is smaller than a millionth is rounded up: it was not free. */
+export function micros(amount: string): bigint {
+  const [whole = '0', rest = ''] = amount.split('.')
+  const kept = BigInt(whole) * 1_000_000n + BigInt(rest.slice(0, 6).padEnd(6, '0'))
+  return /[1-9]/.test(rest.slice(6)) ? kept + 1n : kept
+}
+
+export function decimalOf(value: bigint): string {
+  const text = value.toString().padStart(7, '0')
+  return `${text.slice(0, -6)}.${text.slice(-6)}`.replace(/(\.\d\d\d*?)0+$/, '$1')
+}
+
+export function indexRun(events: readonly RunEventView[], names: RunNames): RunIndex {
+  const steps = new Map<string, StepState>()
+  const actions = new Map<string, EventOf<'action.asked'>>()
+  const questions = new Map<string, string>()
+  const answered = new Set<string>()
+  const openLoops: StepState[] = []
+  let finished: RunIndex['finished'] = null
+  let isPaused = false
+
+  function holderOf(key: string): string | null {
+    const { id, places, callerKey } = placeOf(key)
+    if (callerKey !== null) return callerKey
+    // the keys of the package: a step inside has the places of the one around it, and one more in a loop
+    for (let parent = nameIn(names.steps, id)?.parent ?? null; parent !== null; parent = nameIn(names.steps, parent)?.parent ?? null) {
+      const isLoop = LOOPS.has(nameIn(names.steps, parent)!.kind)
+      const holder = [parent, ...(isLoop ? places.slice(0, -1) : places)].join('/')
+      if (steps.has(holder)) return holder
+    }
+    if (nameIn(names.steps, id) !== undefined || places.length === 0) return null
+    // the release is gone: the newest loop that is going on, one level further out
+    const around = places.slice(0, -1).join('/')
+    return openLoops.findLast((loop) => placeOf(loop.key).places.join('/') === around)?.key ?? null
+  }
+
+  function begin(key: string, kind: string, at: RunEventView): StepState {
+    const there = steps.get(key)
+    if (there) return there
+    const step: StepState = { key, kind, first: at.number, startedAt: at.at, endedAt: null, result: null, retries: 0, last: null, holder: holderOf(key), modelCalls: 0, costMicros: 0n }
+    steps.set(key, step)
+    if (LOOPS.has(kind)) openLoops.push(step)
+    return step
+  }
+
+  for (const view of events) {
+    const { event } = view
+    switch (event.type) {
+      case 'step.started': {
+        const step = begin(event.step, event.kind, view)
+        // a step that goes again after its end is under way
+        if (step.result !== null) Object.assign(step, { result: null, endedAt: null, last: null })
+        break
+      }
+      case 'step.finished': {
+        const step = begin(event.step, nameIn(names.steps, placeOf(event.step).id)?.kind ?? '', view)
+        Object.assign(step, { result: event.result, endedAt: view.at, last: view.number })
+        if (LOOPS.has(step.kind)) openLoops.splice(openLoops.indexOf(step), 1)
+        break
+      }
+      case 'step.retried': {
+        const step = steps.get(event.step)
+        if (step) Object.assign(step, { result: null, endedAt: null, last: null, retries: step.retries + 1 })
+        finished = null
+        break
+      }
+      case 'model.called': {
+        const step = steps.get(event.step)
+        if (step) {
+          step.modelCalls++
+          if (event.costUsd !== null) step.costMicros += micros(event.costUsd)
+        }
+        break
+      }
+      case 'action.asked':
+        actions.set(event.requestKey, event)
+        break
+      case 'action.done':
+      case 'action.refused':
+      case 'action.failed':
+      case 'action.unknown':
+        answered.add(event.requestKey)
+        break
+      case 'approval.decided':
+        answered.add(event.approvalId)
+        break
+      case 'question.asked':
+        questions.set(event.questionId, event.step)
+        break
+      case 'question.answered':
+        answered.add(event.questionId)
+        break
+      case 'run.stopped':
+        isPaused = event.form === 'pause'
+        break
+      case 'run.continued':
+        isPaused = false
+        break
+      case 'run.finished':
+        finished = event
+        isPaused = false
+        break
+    }
+  }
+
+  return {
+    steps,
+    action: (requestKey) => actions.get(requestKey),
+    isAnswered: (id) => answered.has(id),
+    finished,
+    isPaused,
+    stepOf(event) {
+      if ('step' in event && event.step !== null) return event.step
+      if ('questionId' in event) return questions.get(event.questionId) ?? null
+      if ('requestKey' in event && event.requestKey !== null) return actions.get(event.requestKey)?.step ?? null
+      return null
+    },
+  }
+}

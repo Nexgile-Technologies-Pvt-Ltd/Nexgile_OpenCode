@@ -1,0 +1,188 @@
+/**
+ * One sentence for each event of a run, made by code and never by a model. A sentence says what happened, to what and by whom. The values
+ * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
+ */
+import type { ContentFinding, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { RunEventView } from './types.ts'
+import { nameIn } from './types.ts'
+import type { Fact, Words } from './words.ts'
+
+export type Tone = 'plain' | 'good' | 'waiting' | 'bad'
+
+export interface Sentence {
+  text: string
+  tone: Tone
+  facts: Fact[]
+}
+
+type EventOf<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>
+
+/** What other events of the same run say about a request. */
+export interface Asked {
+  action(requestKey: string): EventOf<'action.asked'> | undefined
+}
+
+type Said = ReadonlyArray<Fact | null | Fact[]>
+
+/** The name of the row that holds when none of the others fits. */
+const OTHERWISE = 'otherwise'
+
+export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: Asked, words: Words): Sentence {
+  const { event, actor } = view
+  const { fact, facts, sentence } = bound(words)
+  const say = (tone: Tone, text: string, ...more: Said): Sentence => ({ text, tone, facts: facts(...more) })
+  /** The tool that a request was about. An event can come without the request, when only a part of the record is there. */
+  const toolOf = (requestKey: string): string => {
+    const request = asked.action(requestKey)
+    return request ? words.tool(request.tool) : words.t('runs.story.anAction')
+  }
+  const isRead = (requestKey: string): boolean => asked.action(requestKey)?.tool.kind === 'read'
+
+  switch (event.type) {
+    case 'run.started': {
+      const { kind, id } = event.startedBy
+      const workflow = words.workflow(event.workflow)
+      const input = fact('runs.fact.input', event.input)
+      switch (kind) {
+        case 'person': return say('plain', sentence('runs.story.startedByPerson', { who: words.person(id), workflow }), input)
+        case 'api': return say('plain', sentence('runs.story.startedByApi', { who: words.accessKey(id), workflow }), input)
+        case 'schedule': return say('plain', sentence('runs.story.startedBySchedule', { who: words.quoted(id), workflow }), input)
+        case 'event': return say('plain', sentence('runs.story.startedByEvent', { who: id, workflow }), input)
+        case 'workflow': return say('plain', sentence('runs.story.startedByWorkflow', { who: id, workflow }), input)
+      }
+      return missing(kind)
+    }
+    case 'step.started':
+      return say('plain', sentence('runs.story.stepStarted', { step: words.step(event.step) }))
+    case 'step.finished': {
+      const step = words.step(event.step)
+      switch (event.result) {
+        case 'done': return say('good', sentence('runs.story.stepDone', { step }), fact('runs.fact.output', event.output))
+        case 'failed': return say('bad', sentence('runs.story.stepFailed', { step, problem: words.problem(event.problem) }), words.problemFacts(event.problem), fact('runs.fact.output', event.output))
+        case 'skipped': return say('plain', sentence('runs.story.stepSkipped', { step }))
+        case 'canceled': return say('plain', sentence('runs.story.stepCanceled', { step }), words.problemFacts(event.problem))
+      }
+      return missing(event)
+    }
+    case 'step.retried':
+      return say('plain', sentence('runs.story.stepRetried', { who: words.person(event.person), step: words.step(event.step) }), fact('runs.fact.reason', event.reason))
+    case 'rule.decided': {
+      const rule = words.rule(event.rule)
+      const values = [fact('runs.fact.input', event.input), fact('runs.fact.output', event.output), words.version()]
+      if (event.by === 'person') return say('plain', sentence('runs.story.rulePerson', { who: words.person(event.person ?? ''), rule }), ...values)
+      if (event.row === OTHERWISE) return say('plain', sentence('runs.story.ruleOtherwise', { rule }), ...values)
+      if (event.row === null) return say('plain', sentence('runs.story.ruleDecided', { rule }), ...values)
+      const note = nameIn(nameIn(words.names.rules, event.rule)?.notes ?? {}, event.row)
+      const row = words.quoted(event.row)
+      return say('plain', note ? sentence('runs.story.ruleNote', { rule, row, note }) : sentence('runs.story.ruleRow', { rule, row }), ...values)
+    }
+    case 'model.called': {
+      const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
+      return event.failure === null ? say('plain', sentence('runs.story.modelAnswered', { model })) : say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
+    }
+    case 'action.asked': {
+      const tool = words.tool(event.tool)
+      const agent = event.agentId === null ? null : words.agent(event.agentId)
+      const read = event.tool.kind === 'read'
+      const text = agent
+        ? sentence(read ? 'runs.story.readAskedByAgent' : 'runs.story.actionAskedByAgent', { agent, tool })
+        : sentence(read ? 'runs.story.readAsked' : 'runs.story.actionAsked', { tool })
+      return say('waiting', text, askedFacts(event, words))
+    }
+    case 'action.done': {
+      const request = asked.action(event.requestKey)
+      const tool = toolOf(event.requestKey)
+      const { receipt } = event
+      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
+      if (isRead(event.requestKey)) return say('plain', sentence('runs.story.readDone', { tool }), ...more)
+      // a person looked, because nobody knew how an attempt had ended
+      if (actor.kind === 'person') return say('good', sentence('runs.story.actionDoneSeen', { who: words.person(actor.id), tool, receipt }), ...more)
+      if (request && request.undoes !== null) return say('good', sentence('runs.story.undone', { tool, undone: words.quoted(request.undoes), receipt }), ...more)
+      return say('good', sentence('runs.story.actionDone', { tool, receipt }), ...more)
+    }
+    case 'action.refused':
+    case 'action.failed':
+    case 'action.unknown': {
+      const request = asked.action(event.requestKey)
+      const values = { tool: toolOf(event.requestKey), problem: words.problem(event.problem) }
+      const more = [...(request ? askedFacts(request, words) : []), ...words.problemFacts(event.problem)]
+      const read = isRead(event.requestKey)
+      if (event.type === 'action.refused') return say('bad', sentence(read ? 'runs.story.readRefused' : 'runs.story.actionRefused', values), ...more)
+      if (event.type === 'action.unknown') return say('bad', sentence(read ? 'runs.story.readUnknown' : 'runs.story.actionUnknown', values), ...more)
+      if (!read && actor.kind === 'person') return say('bad', sentence('runs.story.actionFailedSeen', { who: words.person(actor.id), tool: values.tool }), ...more, fact('runs.fact.seen', event.saw))
+      return say('bad', sentence(read ? 'runs.story.readFailed' : 'runs.story.actionFailed', values), ...more, fact('runs.fact.seen', event.saw))
+    }
+    case 'approval.asked': {
+      const values = { tool: toolOf(event.requestKey), rule: words.rule(event.askedBy), role: words.role(event.role), deadline: words.times.moment(event.deadline) }
+      return say('waiting', sentence('runs.story.approvalAsked', values), fact('runs.fact.request', event.title), words.version())
+    }
+    case 'approval.decided': {
+      const tool = toolOf(event.requestKey)
+      const people = words.list(event.people.map(words.person))
+      // `reason` is the one of the last decision; the reason of each person is in `decisions`
+      const said = event.decisions.length > 0 ? words.decisionFacts(event.decisions) : facts(fact('runs.fact.reason', event.reason))
+      const rest = facts(fact('runs.fact.saw', event.saw), words.version())
+      switch (event.result) {
+        case 'given': return say('good', sentence('runs.story.approvalGiven', { people, tool }), said, rest)
+        case 'refused': return say('bad', sentence('runs.story.approvalRefused', { people, tool }), said, rest)
+        case 'over': return say('bad', sentence('runs.story.approvalOver', { tool }), said, rest)
+        case 'withdrawn': return say('plain', sentence('runs.story.approvalWithdrawn', { tool }), said, rest)
+      }
+      return missing(event)
+    }
+    case 'question.asked':
+      return say('waiting', sentence('runs.story.questionAsked', { role: words.role(event.role), deadline: words.times.moment(event.deadline) }), fact('runs.fact.question', event.title))
+    case 'question.answered':
+      switch (event.result) {
+        case 'answered': return say('good', sentence('runs.story.questionAnswered', { who: words.person(event.person ?? '') }), fact('runs.fact.answer', event.answer))
+        case 'over': return say('bad', sentence('runs.story.questionOver'))
+        case 'withdrawn': return say('plain', sentence('runs.story.questionWithdrawn'))
+      }
+      return missing(event)
+    case 'content.checked':
+      return contentSentence(event, words)
+    case 'run.stopped':
+      return say(event.form === 'pause' ? 'waiting' : 'bad', sentence(event.form === 'pause' ? 'runs.story.runPaused' : 'runs.story.runEnded', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
+    case 'run.continued':
+      return say('plain', sentence('runs.story.runContinued', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
+    case 'run.finished': {
+      const output = fact('runs.fact.output', event.output)
+      const problem = words.problemFacts(event.problem)
+      switch (event.result) {
+        case 'done': return say('good', sentence('runs.story.runDone'), output)
+        case 'failed': return say('bad', sentence('runs.story.runFailed', { problem: words.problem(event.problem) }), problem, output)
+        case 'canceled': return say('bad', sentence('runs.story.runCanceled'), problem, output)
+        case 'overdue': return say('bad', sentence('runs.story.runOverdue'), problem, output)
+      }
+      return missing(event)
+    }
+    default:
+      return missing(event)
+  }
+}
+
+/** Does not compile when a type of an event, or a way in which one ends, has no sentence. */
+function missing(event: never): never {
+  throw new Error(`There is no sentence for ${JSON.stringify(event)}`)
+}
+
+const bound = (words: Words) => ({ fact: words.fact.bind(words), facts: words.facts.bind(words), sentence: words.sentence.bind(words) })
+
+const askedFacts = (event: EventOf<'action.asked'>, words: Words): Fact[] =>
+  words.facts(words.fact('runs.fact.input', event.input), event.forPerson === null ? null : words.fact('runs.fact.forPerson', words.person(event.forPerson)))
+
+/** What the check of the content found: by kind and number, never a value. One event can say several things. */
+function contentSentence(event: EventOf<'content.checked'>, words: Words): Sentence {
+  const { sentence } = bound(words)
+  const counted = (found: readonly ContentFinding[]): string => words.list(found.map(({ kind, count }) => words.t(`runs.content.kind.${kind}`, { count })))
+  const by = (rule: ContentFinding['rule']): ContentFinding[] => event.found.filter((finding) => finding.rule === rule)
+  const parts: string[] = []
+  // what holds the text back comes first
+  if (event.verdict === 'refuse' && by('refuse').length > 0) parts.push(sentence('runs.story.contentRefuse', { what: counted(by('refuse')) }))
+  if (by('ask').length > 0) parts.push(sentence('runs.story.contentAsk', { what: counted(by('ask')) }))
+  if (by('hide').length > 0) parts.push(sentence('runs.story.contentHid', { what: counted(by('hide')) }))
+  if (event.marks.length > 0) parts.push(sentence('runs.story.contentMarks', { what: words.list([...new Set(event.marks.map(({ kind }) => words.t(`runs.content.mark.${kind}`)))]) }))
+  if (event.gaps.length > 0) parts.push(sentence('runs.story.contentGaps', { what: words.list([...new Set(event.gaps.map(({ kind }) => words.t(`runs.content.gap.${kind}`)))]) }))
+  if (event.raisesApproval) parts.push(sentence('runs.story.contentRaises'))
+  return { text: parts.join(' '), tone: event.verdict === 'pass' ? 'plain' : event.verdict === 'ask' ? 'waiting' : 'bad', facts: words.facts(words.fact('runs.fact.details', words.t(`runs.content.place.${event.place}`))) }
+}

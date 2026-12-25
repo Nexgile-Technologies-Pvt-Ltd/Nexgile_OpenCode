@@ -1,0 +1,687 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`every event has a sentence in every language en 1`] = `
+[
+  
+"run.started: Mia Member started “Refund a customer”.
+    (plain)
+    With: customer Ada Example"
+,
+  
+"run.started: The program “Mailbox” started “Refund a customer”.
+    (plain)
+    With: customer Ada Example"
+,
+  
+"run.started: The schedule “schedule-1” started “Refund a customer”.
+    (plain)
+    With: customer Ada Example"
+,
+  
+"run.started: An event from outside started “Refund a customer” (event-1).
+    (plain)
+    With: customer Ada Example"
+,
+  
+"run.started: Another run started “Refund a customer” (workflow-1).
+    (plain)
+    With: customer Ada Example"
+,
+  
+"step.started: “Read the letter” began.
+    (plain)"
+,
+  
+"step.finished: “Read the letter” is done.
+    (good)
+    Result: Ada Example has asked twice"
+,
+  
+"step.finished: “Read the letter” failed. The agent needed more than 20 rounds.
+    (bad)
+    Result: Ada Example has asked twice"
+,
+  
+"step.finished: “Read the letter” was not needed.
+    (plain)"
+,
+  
+"step.finished: “Read the letter” was broken off.
+    (plain)"
+,
+  
+"step.retried: Olivia Owner let “Read the letter” try again.
+    (plain)
+    Reason: Ada Example has called."
+,
+  
+"rule.decided: The rule “When a refund is allowed” decided by its row “over-250”: Finance has to approve more than 250.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: allowed yes
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: The rule “When a refund is allowed” decided by its row “small”.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: allowed yes
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: No row of the rule “When a refund is allowed” fitted, so what it says for all other cases holds.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: allowed yes
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: The rule “When a refund is allowed” decided.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: allowed yes
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Eddie Editor decided the rule “When a refund is allowed”.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: allowed yes
+    Version: refund 1.4.0"
+,
+  
+"model.called: The model model-a answered.
+    (plain)"
+,
+  
+"model.called: The model model-a gave no answer (rate_limited).
+    (bad)"
+,
+  
+"model.called: The model for “reasoning” gave no answer (no_model).
+    (bad)"
+,
+  
+"action.asked: “Refund to the customer” was asked for.
+    (waiting)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"action.asked: The agent “Letter reader” asked for “Refund to the customer”.
+    (waiting)
+    With: customer Ada Example · amount 300.00
+    In the name of: Mia Member"
+,
+  
+"action.asked: “Invoice” was to be read.
+    (waiting)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"action.asked: The agent “Letter reader” asked to read “Invoice”.
+    (waiting)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"action.done: “Refund to the customer” was done. Receipt: R-1.
+    (good)
+    With: customer Ada Example · amount 300.00
+    Result: to Ada Example
+    Allowed by: small-refund"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: to Ada Example"
+,
+  
+"action.done: “Cancel a refund” took back “R-1”. Receipt: R-2.
+    (good)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"action.done: An action was done. Receipt: R-3.
+    (good)"
+,
+  
+"action.done: Olivia Owner found out that “Refund to the customer” was done. Receipt: R-1.
+    (good)
+    With: customer Ada Example · amount 300.00
+    What the person saw: the refund of Ada Example in the list"
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. The limit did not leave this amount.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: The limit of the day is used up.
+    Details: left 120.00 · currency EUR"
+,
+  
+"action.failed: “Refund to the customer” failed, and nothing happened. The system did not answer.
+    (bad)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"action.unknown: It was not clear whether “Refund to the customer” had happened. No answer for 60 seconds.
+    (bad)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"action.refused: Reading “Invoice” was refused. The limit did not leave this amount.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: The limit of the day is used up.
+    Details: left 120.00 · currency EUR"
+,
+  
+"action.failed: “Invoice” could not be read. The system did not answer.
+    (bad)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"action.unknown: Nobody knows whether “Invoice” was read. No answer for 60 seconds.
+    (bad)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"action.failed: Olivia Owner found out that “Refund to the customer” did not happen.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    What the person saw: no refund for Ada Example"
+,
+  
+"approval.asked: “Refund to the customer” needed an approval, because “When a refund is allowed” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.
+    (waiting)
+    Request: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.asked: “Refund to the customer” needed an approval, because “policy-of-the-area” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.
+    (waiting)
+    Request: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.decided: Olivia Owner and Eddie Editor approved “Refund to the customer”.
+    (good)
+    Reason of Olivia Owner: Ada Example was paid
+    Reason of Eddie Editor: Ada Example was paid
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.decided: Olivia Owner said no to “Refund to the customer”.
+    (bad)
+    Reason of Olivia Owner: Ada Example was paid
+    Olivia Owner wanted instead: amount 0.00
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.decided: Nobody answered in time whether “Refund to the customer” may happen. That is a no.
+    (bad)
+    Reason: Ada Example was paid
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.decided: The approval of “Refund to the customer” was not needed any more.
+    (plain)
+    Reason: Ada Example was paid
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"question.asked: “service” was asked a question and had until 6 Dec 2026, 10:00 to answer.
+    (waiting)
+    Question: Which address of Ada Example is right?"
+,
+  
+"question.answered: Eddie Editor answered the question.
+    (good)
+    Answer: address Ada Example, 1 Example Street"
+,
+  
+"question.answered: Nobody answered the question in time.
+    (bad)"
+,
+  
+"question.answered: The question was not needed any more.
+    (plain)"
+,
+  
+"content.checked: The check of the content hid 1 bank account.
+    (plain)
+    Details: in what a person or the start gave"
+,
+  
+"content.checked: The check of the content hid 1 bank account.
+    (plain)
+    Details: in what came back from outside"
+,
+  
+"content.checked: The check of the content hid 1 bank account.
+    (plain)
+    Details: on the way to a model"
+,
+  
+"content.checked: The check of the content hid 1 bank account.
+    (plain)
+    Details: on the way to another system"
+,
+  
+"content.checked: The check of the content hid 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, and 6 passwords or keys.
+    (plain)
+    Details: in what came back from outside"
+,
+  
+"content.checked: The check of the content hid 1 password or key, 2 phone numbers, 3 email addresses, 4 US social security numbers, 5 bank accounts, and 6 card numbers.
+    (plain)
+    Details: in what came back from outside"
+,
+  
+"content.checked: The check of the content hid 1 card number, 1 bank account, 1 US social security number, 1 email address, 1 phone number, and 1 password or key.
+    (plain)
+    Details: in what came back from outside"
+,
+  
+"content.checked: The check of the content held a text with 1 bank account and 2 phone numbers back until a person decides. The check of the content hid 1 card number.
+    (waiting)
+    Details: on the way to a model"
+,
+  
+"content.checked: The check of the content stopped a text with 1 password or key.
+    (bad)
+    Details: on the way to another system"
+,
+  
+"content.checked: The check of the content found what a hidden order can look like: orders to the model, invisible characters, hidden text, a long coded part, and a copied sign of the Runtime. From here on, every change waits for a person.
+    (plain)
+    Details: in what came back from outside"
+,
+  
+"content.checked: The check of the content could not look at this: a picture, a check of another service that failed, and a part that is nested too deeply.
+    (plain)
+    Details: in what came back from outside"
+,
+  
+"run.stopped: Olivia Owner paused the run.
+    (waiting)
+    Reason: Ada Example has called."
+,
+  
+"run.stopped: Olivia Owner ended the run.
+    (bad)
+    Reason: Ada Example has called."
+,
+  
+"run.continued: Olivia Owner let the run go on.
+    (plain)
+    Reason: Ada Example has called."
+,
+  
+"run.finished: The run is done.
+    (good)
+    Result: to Ada Example"
+,
+  
+"run.finished: The run failed. The agent needed more than 20 rounds.
+    (bad)
+    Result: to Ada Example"
+,
+  
+"run.finished: The run was canceled.
+    (bad)
+    Result: to Ada Example"
+,
+  
+"run.finished: The run was not done before its deadline.
+    (bad)
+    Result: to Ada Example"
+,
+]
+`;
+
+exports[`every event has a sentence in every language de 1`] = `
+[
+  
+"run.started: Mia Member hat „Refund a customer“ gestartet.
+    (plain)
+    Mit: customer Ada Example"
+,
+  
+"run.started: Das Programm „Mailbox“ hat „Refund a customer“ gestartet.
+    (plain)
+    Mit: customer Ada Example"
+,
+  
+"run.started: Der Zeitplan „schedule-1“ hat „Refund a customer“ gestartet.
+    (plain)
+    Mit: customer Ada Example"
+,
+  
+"run.started: Ein Ereignis von außen hat „Refund a customer“ gestartet (event-1).
+    (plain)
+    Mit: customer Ada Example"
+,
+  
+"run.started: Ein anderer Lauf hat „Refund a customer“ gestartet (workflow-1).
+    (plain)
+    Mit: customer Ada Example"
+,
+  
+"step.started: „Read the letter“ hat begonnen.
+    (plain)"
+,
+  
+"step.finished: „Read the letter“ ist fertig.
+    (good)
+    Ergebnis: Ada Example has asked twice"
+,
+  
+"step.finished: „Read the letter“ ist fehlgeschlagen. The agent needed more than 20 rounds.
+    (bad)
+    Ergebnis: Ada Example has asked twice"
+,
+  
+"step.finished: „Read the letter“ wurde nicht gebraucht.
+    (plain)"
+,
+  
+"step.finished: „Read the letter“ wurde abgebrochen.
+    (plain)"
+,
+  
+"step.retried: Olivia Owner hat „Read the letter“ noch einmal versuchen lassen.
+    (plain)
+    Begründung: Ada Example has called."
+,
+  
+"rule.decided: Die Regel „When a refund is allowed“ hat mit ihrer Zeile „over-250“ entschieden: Finance has to approve more than 250.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: allowed ja
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Die Regel „When a refund is allowed“ hat mit ihrer Zeile „small“ entschieden.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: allowed ja
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Keine Zeile der Regel „When a refund is allowed“ passte. Deshalb gilt, was sie für alle anderen Fälle sagt.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: allowed ja
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Die Regel „When a refund is allowed“ hat entschieden.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: allowed ja
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Eddie Editor hat über die Regel „When a refund is allowed“ entschieden.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: allowed ja
+    Version: refund 1.4.0"
+,
+  
+"model.called: Das Modell model-a hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat nicht geantwortet (rate_limited).
+    (bad)"
+,
+  
+"model.called: Das Modell für „reasoning“ hat nicht geantwortet (no_model).
+    (bad)"
+,
+  
+"action.asked: „Refund to the customer“ wurde angefragt.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.asked: Der Agent „Letter reader“ hat „Refund to the customer“ angefragt.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00
+    Im Namen von: Mia Member"
+,
+  
+"action.asked: „Invoice“ sollte gelesen werden.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.asked: Der Agent „Letter reader“ wollte „Invoice“ lesen.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.done: „Refund to the customer“ wurde ausgeführt. Beleg: R-1.
+    (good)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: to Ada Example
+    Erlaubt durch: small-refund"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: to Ada Example"
+,
+  
+"action.done: „Cancel a refund“ hat „R-1“ zurückgenommen. Beleg: R-2.
+    (good)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.done: Eine Aktion wurde ausgeführt. Beleg: R-3.
+    (good)"
+,
+  
+"action.done: Olivia Owner hat festgestellt, dass „Refund to the customer“ ausgeführt wurde. Beleg: R-1.
+    (good)
+    Mit: customer Ada Example · amount 300.00
+    Was die Person gesehen hat: the refund of Ada Example in the list"
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Das Limit hat diesen Betrag nicht mehr zugelassen.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The limit of the day is used up.
+    Einzelheiten: left 120.00 · currency EUR"
+,
+  
+"action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. The system did not answer.
+    (bad)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.unknown: Es war unklar, ob „Refund to the customer“ passiert ist. No answer for 60 seconds.
+    (bad)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.refused: Das Lesen von „Invoice“ wurde abgelehnt. Das Limit hat diesen Betrag nicht mehr zugelassen.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The limit of the day is used up.
+    Einzelheiten: left 120.00 · currency EUR"
+,
+  
+"action.failed: „Invoice“ konnte nicht gelesen werden. The system did not answer.
+    (bad)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.unknown: Niemand weiß, ob „Invoice“ gelesen wurde. No answer for 60 seconds.
+    (bad)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.failed: Olivia Owner hat festgestellt, dass „Refund to the customer“ nicht passiert ist.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Was die Person gesehen hat: no refund for Ada Example"
+,
+  
+"approval.asked: „Refund to the customer“ brauchte eine Freigabe, weil „When a refund is allowed“ das verlangt. „finance lead“ hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
+    (waiting)
+    Anfrage: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.asked: „Refund to the customer“ brauchte eine Freigabe, weil „policy-of-the-area“ das verlangt. „finance lead“ hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
+    (waiting)
+    Anfrage: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.decided: Freigabe für „Refund to the customer“ erteilt von Olivia Owner und Eddie Editor.
+    (good)
+    Begründung von Olivia Owner: Ada Example was paid
+    Begründung von Eddie Editor: Ada Example was paid
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.decided: Freigabe für „Refund to the customer“ abgelehnt von Olivia Owner.
+    (bad)
+    Begründung von Olivia Owner: Ada Example was paid
+    Olivia Owner wollte stattdessen: amount 0.00
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.decided: Niemand hat rechtzeitig geantwortet, ob „Refund to the customer“ passieren darf. Das gilt als Nein.
+    (bad)
+    Begründung: Ada Example was paid
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.decided: Die Freigabe für „Refund to the customer“ wurde nicht mehr gebraucht.
+    (plain)
+    Begründung: Ada Example was paid
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"question.asked: „service“ wurde etwas gefragt und hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
+    (waiting)
+    Frage: Which address of Ada Example is right?"
+,
+  
+"question.answered: Eddie Editor hat die Frage beantwortet.
+    (good)
+    Antwort: address Ada Example, 1 Example Street"
+,
+  
+"question.answered: Niemand hat die Frage rechtzeitig beantwortet.
+    (bad)"
+,
+  
+"question.answered: Die Frage wurde nicht mehr gebraucht.
+    (plain)"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat 1 Bankverbindung verdeckt.
+    (plain)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat 1 Bankverbindung verdeckt.
+    (plain)
+    Einzelheiten: in dem, was von außen zurückkam"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat 1 Bankverbindung verdeckt.
+    (plain)
+    Einzelheiten: auf dem Weg zu einem Modell"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat 1 Bankverbindung verdeckt.
+    (plain)
+    Einzelheiten: auf dem Weg zu einem anderen System"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern und 6 Passwörter oder Schlüssel verdeckt.
+    (plain)
+    Einzelheiten: in dem, was von außen zurückkam"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat 1 Passwort oder Schlüssel, 2 Telefonnummern, 3 E-Mail-Adressen, 4 US-Sozialversicherungsnummern, 5 Bankverbindungen und 6 Kartennummern verdeckt.
+    (plain)
+    Einzelheiten: in dem, was von außen zurückkam"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 1 Bankverbindung, 1 US-Sozialversicherungsnummer, 1 E-Mail-Adresse, 1 Telefonnummer und 1 Passwort oder Schlüssel verdeckt.
+    (plain)
+    Einzelheiten: in dem, was von außen zurückkam"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat einen Text mit 1 Bankverbindung und 2 Telefonnummern zurückgehalten, bis eine Person entscheidet. Die Prüfung des Inhalts hat 1 Kartennummer verdeckt.
+    (waiting)
+    Einzelheiten: auf dem Weg zu einem Modell"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat einen Text mit 1 Passwort oder Schlüssel gestoppt.
+    (bad)
+    Einzelheiten: auf dem Weg zu einem anderen System"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat gefunden, wie ein versteckter Befehl aussehen kann: Befehle an das Modell, unsichtbare Zeichen, versteckter Text, ein langer codierter Teil und ein nachgemachtes Zeichen der Runtime. Ab hier wartet jede Änderung auf eine Person.
+    (plain)
+    Einzelheiten: in dem, was von außen zurückkam"
+,
+  
+"content.checked: Das konnte die Prüfung des Inhalts nicht ansehen: ein Bild, eine ausgefallene Prüfung eines anderen Dienstes und ein zu tief verschachtelter Teil.
+    (plain)
+    Einzelheiten: in dem, was von außen zurückkam"
+,
+  
+"run.stopped: Olivia Owner hat den Lauf angehalten.
+    (waiting)
+    Begründung: Ada Example has called."
+,
+  
+"run.stopped: Olivia Owner hat den Lauf beendet.
+    (bad)
+    Begründung: Ada Example has called."
+,
+  
+"run.continued: Olivia Owner hat den Lauf weiterlaufen lassen.
+    (plain)
+    Begründung: Ada Example has called."
+,
+  
+"run.finished: Der Lauf ist fertig.
+    (good)
+    Ergebnis: to Ada Example"
+,
+  
+"run.finished: Der Lauf ist fehlgeschlagen. The agent needed more than 20 rounds.
+    (bad)
+    Ergebnis: to Ada Example"
+,
+  
+"run.finished: Der Lauf wurde abgebrochen.
+    (bad)
+    Ergebnis: to Ada Example"
+,
+  
+"run.finished: Der Lauf war bis zu seiner Frist nicht fertig.
+    (bad)
+    Ergebnis: to Ada Example"
+,
+]
+`;

@@ -1,0 +1,218 @@
+/**
+ * The first depth of a run: what happened, in sentences, for somebody who does not know the product. It is made from the events alone, and
+ * the same events give the same story.
+ *
+ * It leaves out what says nothing new, such as the start of a step that has ended; the second depth has every step, and the third every
+ * event. The items of an `each`, the rounds of a `repeat`, branches side by side and the helpers of an agent stand together, so that 500
+ * items are one line that can be opened.
+ */
+import type { RunEvent } from '@nexgile/agent-runtime/contracts'
+import { indexRun, type RunIndex, type StepState } from './run-index.ts'
+import { sentenceOf, type Tone } from './sentence.ts'
+import { nameIn, type RunEventView, type ValueState } from './types.ts'
+import { type Fact, placeOf, type Words } from './words.ts'
+
+export interface StoryLine {
+  kind: 'line'
+  /** The number of its event. */
+  number: number
+  at: string
+  text: string
+  tone: Tone
+  facts: Fact[]
+  values: ValueState
+}
+
+export interface StoryGroup {
+  kind: 'group'
+  /** The same for ever, so that an open group stays open when more comes. */
+  key: string
+  number: number
+  at: string
+  text: string
+  tone: Tone
+  items: StoryItem[]
+}
+
+export type StoryItem = StoryLine | StoryGroup
+
+const isLoop = (step: StepState): boolean => step.kind === 'each' || step.kind === 'repeat'
+/** Whether a step holds others in the story. A `choose` does not: what was chosen is told as if it stood there. */
+const isHolder = (step: StepState): boolean => isLoop(step) || step.kind === 'parallel'
+/** Steps whose good end says nothing, because another event has told already how it went. */
+const TOLD_BY_OTHERS = new Set(['rule', 'action', 'read', 'ask', 'choose', 'each', 'repeat', 'parallel'])
+
+/** Whether an event belongs to the first depth. */
+function isTold(event: RunEvent, index: RunIndex): boolean {
+  switch (event.type) {
+    case 'step.started':
+    case 'model.called':
+      return false
+    case 'step.finished':
+      return event.result === 'failed' || event.result === 'canceled' || (event.result === 'done' && !TOLD_BY_OTHERS.has(index.steps.get(event.step)?.kind ?? ''))
+    case 'action.asked':
+      return !index.isAnswered(event.requestKey)
+    default:
+      return true
+  }
+}
+
+/** Whether somebody still has to answer what this event asked. Undefined: it asks nothing. */
+function isWaiting(event: RunEvent, index: RunIndex): boolean | undefined {
+  const id = event.type === 'approval.asked' ? event.approvalId : event.type === 'question.asked' ? event.questionId : event.type === 'action.asked' ? event.requestKey : null
+  return id === null ? undefined : !index.finished && !index.isAnswered(id)
+}
+
+export function storyOf(events: readonly RunEventView[], words: Words): StoryItem[] {
+  const index = indexRun(events, words.names)
+  const top: StoryItem[] = []
+  /** The groups by their key: of a holder, of one item, of a branch and of a helper. */
+  const groups = new Map<string, StoryGroup>()
+
+  function groupIn(list: () => StoryItem[], key: string, step: StepState, text: string): StoryGroup {
+    let group = groups.get(key)
+    if (!group) {
+      group = { kind: 'group', key, number: step.first, at: step.startedAt, text, tone: 'plain', items: [] }
+      groups.set(key, group)
+      list().push(group)
+    }
+    return group
+  }
+
+  /** The group of a step that holds others. Its text comes at the end, when it is known how many there were. */
+  const groupOf = (holder: StepState): StoryGroup => groupIn(() => listFor(holder), holder.key, holder, '')
+
+  /** The list in which the lines of a step stand. */
+  function listFor(step: StepState): StoryItem[] {
+    const { callerKey, id } = placeOf(step.key)
+    const caller = callerKey === null ? undefined : index.steps.get(callerKey)
+    if (caller) return groupIn(() => groupOf(caller).items, `helper ${step.key}`, step, words.sentence('runs.story.helper', { helper: words.step(step.key) })).items
+
+    let inner = id
+    let holder = step.holder === null ? undefined : index.steps.get(step.holder)
+    while (holder && !isHolder(holder)) {
+      inner = placeOf(holder.key).id
+      // a helper's own `choose`, and so on: they stand where the step around them stands
+      if (placeOf(holder.key).callerKey !== null) return listFor(holder)
+      holder = holder.holder === null ? undefined : index.steps.get(holder.holder)
+    }
+    if (!holder) return top
+    const around = holder
+    if (isLoop(around)) {
+      const place = placeIn(step, around)
+      const text = words.sentence(around.kind === 'each' ? 'runs.story.item' : 'runs.story.round', { place })
+      return groupIn(() => groupOf(around).items, itemKey(around, place), step, text).items
+    }
+    const branch = nameIn(words.names.steps, inner)?.branch
+    return branch === undefined ? groupOf(around).items : groupIn(() => groupOf(around).items, `${around.key} branch ${branch}`, step, words.sentence('runs.quoted', { text: branch })).items
+  }
+
+  const seen = new Set<string>()
+  /** What a step shows of the way to it: its group, and which branch was taken. */
+  function arrive(step: StepState, view: RunEventView): void {
+    if (seen.has(step.key)) return
+    seen.add(step.key)
+    // an item stands there also when nothing in it is worth a sentence, and a list also when it is empty
+    if (isHolder(step)) groupOf(step)
+    const list = listFor(step)
+    const holder = step.holder === null ? undefined : index.steps.get(step.holder)
+    const branch = nameIn(words.names.steps, placeOf(step.key).id)?.branch
+    if (holder?.kind !== 'choose' || branch === undefined || seen.has(`branch ${holder.key}`)) return
+    seen.add(`branch ${holder.key}`)
+    list.push({ kind: 'line', number: view.number, at: view.at, text: words.sentence('runs.story.chosen', { step: words.stepTitle(holder.key), branch }), tone: 'plain', facts: [], values: 'shown' })
+  }
+
+  const waitingSteps = new Set<string>()
+  for (const view of events) {
+    const { event } = view
+    const stepKey = index.stepOf(event)
+    const step = stepKey === null ? undefined : index.steps.get(stepKey)
+    if (step) arrive(step, view)
+    if (!isTold(event, index)) continue
+    const sentence = sentenceOf(view, index, words)
+    const waits = isWaiting(event, index)
+    if (waits && step) waitingSteps.add(step.key)
+    const tone = waits === undefined ? sentence.tone : waits ? 'waiting' : 'plain'
+    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values })
+  }
+
+  // what is going on now stands at the end of its place, unless it is told already what it waits for
+  if (!index.finished && !index.isPaused) {
+    for (const step of index.steps.values()) {
+      if (step.result !== null || isHolder(step) || step.kind === 'choose' || waitingSteps.has(step.key)) continue
+      listFor(step).push({ kind: 'line', number: step.first, at: step.startedAt, text: words.sentence('runs.story.stepOpen', { step: words.step(step.key) }), tone: 'waiting', facts: [], values: 'shown' })
+    }
+  }
+
+  headlines(index, groups, words)
+  return top
+}
+
+const itemKey = (loop: StepState, place: number): string => `${loop.key} item ${place}`
+
+/** The item or the round of the loop in which a step stands, from 1. */
+const placeIn = (step: StepState, loop: StepState): number => placeOf(step.key).places[placeOf(loop.key).places.length] ?? 0
+
+type ItemState = 'done' | 'failed' | 'open' | 'broken'
+const TONES: Record<ItemState, Tone> = { done: 'good', failed: 'bad', open: 'waiting', broken: 'plain' }
+
+/** As bad as the worst step in it. */
+function together(steps: readonly StepState[], index: RunIndex): ItemState {
+  if (steps.some((step) => step.result === null)) return index.finished ? 'broken' : 'open'
+  if (steps.some((step) => step.result === 'failed')) return 'failed'
+  return steps.some((step) => step.result === 'canceled') ? 'broken' : 'done'
+}
+
+/** The texts and the tones of the groups, when everything in them is known. */
+function headlines(index: RunIndex, groups: ReadonlyMap<string, StoryGroup>, words: Words): void {
+  /** For each loop the steps of each of its items, however deep they stand. */
+  const loops = new Map<string, Map<number, StepState[]>>()
+  for (const step of index.steps.values()) {
+    for (let holder = step.holder; holder !== null; ) {
+      const around = index.steps.get(holder)
+      if (!around) break
+      if (isLoop(around)) {
+        const items = loops.get(holder) ?? new Map<number, StepState[]>()
+        loops.set(holder, items)
+        const place = placeIn(step, around)
+        const steps = items.get(place)
+        if (steps) steps.push(step)
+        else items.set(place, [step])
+      }
+      holder = around.holder
+    }
+  }
+
+  for (const step of index.steps.values()) {
+    const helper = groups.get(`helper ${step.key}`)
+    if (helper) helper.tone = TONES[together([step], index)]
+    const group = groups.get(step.key)
+    if (!group) continue
+    const name = words.step(step.key)
+    if (!isLoop(step)) {
+      group.text = words.sentence(step.kind === 'parallel' ? 'runs.story.branches' : 'runs.story.helpers', { step: name })
+      group.tone = step.result === 'done' ? 'plain' : TONES[together([step], index)]
+      continue
+    }
+    const counts: Record<ItemState, number> = { done: 0, failed: 0, open: 0, broken: 0 }
+    for (const [place, steps] of loops.get(step.key) ?? []) {
+      const state = together(steps, index)
+      counts[state]++
+      const item = groups.get(itemKey(step, place))
+      if (item) item.tone = TONES[state]
+    }
+    const count = counts.done + counts.failed + counts.open + counts.broken
+    const said =
+      step.kind === 'repeat'
+        ? [words.t('runs.story.rounds', { count })]
+        : [
+            ...(counts.done > 0 ? [words.t('runs.story.itemsDone', { count: counts.done })] : []),
+            ...(counts.failed > 0 ? [words.t('runs.story.itemsFailed', { count: counts.failed })] : []),
+            ...(counts.broken > 0 ? [words.t('runs.story.itemsBroken', { count: counts.broken })] : []),
+            ...(counts.open > 0 ? [words.t('runs.story.itemsOpen', { count: counts.open })] : []),
+          ]
+    if (count > 0) group.text = words.sentence('runs.story.loop', { step: name, counts: said.join(', ') })
+    else group.text = words.sentence(step.result === null ? 'runs.story.stepOpen' : 'runs.story.loopEmpty', { step: name })
+    group.tone = step.result === null && !index.finished ? 'waiting' : step.result === 'failed' || counts.failed > 0 ? 'bad' : 'plain'
+  }
+}

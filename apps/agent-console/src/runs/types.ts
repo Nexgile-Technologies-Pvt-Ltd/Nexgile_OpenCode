@@ -1,0 +1,50 @@
+/** What the pages about runs know of a run. The Runtime's API gives it (`apps/agent-runtime/src/routes/runs.ts`). */
+import type { Actor, RunEvent } from '@nexgile/agent-runtime/contracts'
+
+/**
+ * Whether the values of a case are in an event. `hidden`: this person has no right to them. `deleted`: the personal data of the case was
+ * deleted, for everybody and for ever. In both cases the fields are empty.
+ */
+export type ValueState = 'shown' | 'hidden' | 'deleted'
+
+export interface RunEventView {
+  number: number
+  at: string
+  actor: Actor
+  event: RunEvent
+  values: ValueState
+}
+
+export interface StepName {
+  title: string
+  kind: string
+  /** The step that holds this one, such as an `each` or a `parallel`. */
+  parent: string | null
+  /** The title of the branch of a `choose` or a `parallel` in which it stands. */
+  branch?: string
+}
+
+/**
+ * The names that people gave to things, by their ids. They come from the release of the run and from the list of people. What is not here is
+ * called by its id: the release was deleted, or the person.
+ */
+export interface RunNames {
+  /** The package with its version, `refund 1.4.0`. */
+  release: string | null
+  workflows: Record<string, string>
+  steps: Record<string, StepName>
+  /** `read:get-invoice`, `action:book-refund`. */
+  tools: Record<string, string>
+  /** `notes`: what the package says about a row, for people. */
+  rules: Record<string, { title: string; notes: Record<string, string> }>
+  agents: Record<string, string>
+  people: Record<string, string>
+  /** The access keys of programs. */
+  keys: Record<string, string>
+}
+
+export const NO_NAMES: RunNames = { release: null, workflows: {}, steps: {}, tools: {}, rules: {}, agents: {}, people: {}, keys: {} }
+
+const own = <T>(record: Record<string, T>, id: string): T | undefined => (Object.hasOwn(record, id) ? record[id] : undefined)
+/** `record[id]`, but never something that every object has, such as `constructor`. */
+export const nameIn = own
