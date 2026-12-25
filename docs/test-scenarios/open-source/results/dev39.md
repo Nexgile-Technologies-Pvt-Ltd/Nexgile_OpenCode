@@ -5,7 +5,7 @@
 The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinnaker) at `26f6fa2ab56b` (Java, Kotlin, Groovy, TypeScript), which replaces
 [Netflix/asgard](https://github.com/Netflix/asgard) (Groovy, GSP). How it is done: [README](../README.md).
 
-32 pages pass, 33 were repaired, 0 are blocked, 110 are not checked yet.
+38 pages pass, 41 were repaired, 0 are blocked, 96 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -13,11 +13,11 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 46 of 47 | 16 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections (in depth) | 10 of 10 | 38 of 40 | 260 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 51 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 62 of 140 | 1 of 10 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 122 of 140 | 1 of 10 |
 | The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 0 of 10 | 31 of 209 | 45 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 19 of 96 | 0 of 0 |
-| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 29 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 1 of 15 | 20 of 110 | 2 of 10 |
+| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 31 of 178 | 0 of 0 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 1 of 15 | 21 of 110 | 2 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 67 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 2 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 8 of 86 | 0 of 0 |
@@ -94,6 +94,25 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | [specs/security-findings](../../../../docs/specs/security-findings.md) | fixed (`ccb4b2ea9`) | The agent read a new Kotlin controller with a SQL query built from a parameter and a file name from the path, told only the security contact, and said nothing of it in the answer (twice). Contact, Owner, guest and the colleague who asked: only the contact has the page, 404 for the rest. Work item refuses the weakness in its title; fixed one reopened, dismissed one stays. Repaired: a contact who may only read could do nothing and nobody was told; warning boxes had no colour. |
 | [specs/removed-files](../../../../docs/specs/removed-files.md) | pass | Roster file quoted as a source of a design, repeated by the agent, a work item and a second file; deleted for legal reasons by the owner: dialog counted 1 version and 1 quote, the source says The passage was removed, the agent no longer knows the file, Removed files lists exactly the three places, 403 for editor and viewer |
 | [specs/second-look](../../../../docs/specs/second-look.md) | pass | Second look at the 36 rules of Automated ASG deployment for 0.15 USD: 31 found again, 22 only there, and the wrong number that I had planted (three days for two) was named as another number; its words taken over became a suggestion with their lines, which I accepted, and the page says so; one rule taken over; Ask which is right made an open point; the Viewer sees it all without buttons. |
+
+## Writing specs together: documents, designs, contracts, templates, versions, files
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/getting-started](../../../../docs/specs/getting-started.md) | pass | CAL and CHCOPY (Olivia, Eddie): the Get started chat, the checklist, the home, name and key with their refusals, archive and restore of a project, a spec created, renamed, deleted and restored |
+| [specs/editing](../../../../docs/specs/editing.md) | pass | CHCOPY and CAL (Olivia, Adam, Eddie): Markdown as typed, two people at once with cursors, undo of the own words only, offline words merged, tables with the menu and alignment, task lists, highlight, modes by keys, numbers of criteria kept, mentions, pasted Markdown, code, web text and 300 KB, 11 of the page's parts; not looked at: the kill switch, sign-out while typing, a newer version of the app |
+| [specs/attachments](../../../../docs/specs/attachments.md) | fixed (`d56492b07`) | CAL exceptions-to-a-freeze and CAL-9 (Eddie, Mia, Victor): pictures, a prototype, a video, files on a work item and on comments, with the refusals by name. A CSV file of Excel with umlauts was refused, and a click on a picture of a comment downloaded it: both repaired |
+| [specs/comments](../../../../docs/specs/comments.md) | pass | CAL exceptions-to-a-freeze (Eddie, Mia, Victor): threads, a reply edited and deleted, a mention with its notification, resolved and reopened, files on replies (five at most; credential, SVG, empty and wrong types refused by name), a thread whose text went away and came back with a restore. A click on a picture saved the file and left an empty tab: repaired |
+| [specs/suggestions](../../../../docs/specs/suggestions.md) | pass | CAL and DEPOLD (Eddie, Mia, Victor): the agent's and a commenter's suggestions, accepted, rejected with a note, outdated by a restore, filters by author and source shown; a commenter can take the own one back and decide none |
+| [specs/versions](../../../../docs/specs/versions.md) | fixed (`2db806bb9`) | CAL (Eddie, Olivia): a version named, compared, restored, downloaded, the spec back to a point in time and forward again with its comments and pictures, the project's history. A compare marked whole paragraphs: repaired |
+| [specs/templates](../../../../docs/specs/templates.md) | fixed (`73c67a7a8`) | CAL and CHCOPY (Olivia): own templates of the project and the organisation, taken back, used in a new spec. The prefix of an own template in German and French: repaired |
+| [specs/terms](../../../../docs/specs/terms.md) | pass | CAL and the organisation (Olivia): terms added, changed, deleted, own word among the words not to use refused, a word twice refused, terms from documents, hints in documents, project before organisation |
+| [specs/word-and-pdf](../../../../docs/specs/word-and-pdf.md) | pass | CAL freezes-and-windows (Olivia): Word and PDF exported, comments read back from a Word file |
+| [specs/checks](../../../../docs/specs/checks.md) | fixed (`263dc0e09`) | CAL (Eddie): the Checks tab of requirements, design, tasks and contract. Three wrong warnings repaired and looked at again |
+| [specs/product-documents](../../../../docs/specs/product-documents.md) | fixed (`8e20b8c53`) | CAL (Eddie, Olivia): new, taken and invalid names, front matter, inclusion and file patterns. The file name did not follow the title: repaired |
+| [specs/design-documents](../../../../docs/specs/design-documents.md) | fixed (`30befe483`) | CAL and CHCOPY (Eddie, Olivia): the scopes, cards of components, models and integrations with their mistakes, own categories, decisions, export paths. Two documents could write one file: repaired |
+| [specs/api-contracts](../../../../docs/specs/api-contracts.md) | fixed (`744dc0ff4`) | CAL (Eddie, Olivia): from a file and a text, broken and old files, replaced, renamed, deleted, approved with the design. A route for a requirement that does not exist: now a warning |
+| [specs/standards](../../../../docs/specs/standards.md) | fixed (`0dfb27f0e`) | Northwind standards on CAL (Olivia, Eddie): rules from a note, a check, an exception asked and given. An exception went to another rule when the list was numbered again: repaired |
 
 ## From spec to merged code: work items, trackers, cloud runs, pull requests, releases
 
