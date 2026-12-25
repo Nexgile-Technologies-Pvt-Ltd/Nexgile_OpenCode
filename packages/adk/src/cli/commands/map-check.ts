@@ -58,7 +58,7 @@ export const mapCheckWith = (calls?: SystemCalls): Command => ({
     cases: { value: '<file>', says: 'For rules: settled cases of the past, as CSV or JSON. A column belongs to a field when it has its name.' },
     ...calls?.options,
     entry: { value: '<entry>', many: true, says: 'Only this one, such as link/customer-of-order, or the path of its file.' },
-    report: { value: '<workflow>', many: true, says: 'Say whether the data of this process is ready for an agent, on one page. For a process that has no workflow yet, name its objects: object/order.' },
+    report: { value: '<workflow>', many: true, says: 'Say whether the data of this process is ready for an agent, on one page. Without a workflow, name its objects: object/order.' },
     'without-examples': { says: 'Write no key and no value of a row, only how many there are.' },
   },
   more: `Nothing in the database changes. What was found stands in .nexgile-map.json, with the keys of a few rows but no personal data. A draft for\nwhich every check has passed gets the state "tested", and still needs its approval. What cannot be checked stays a draft. The list has the\norder of a review: what can do the most harm comes first. Each check is explained in docs/agents/map-checks.md.${calls ? `\n${calls.more}` : ''}`,
