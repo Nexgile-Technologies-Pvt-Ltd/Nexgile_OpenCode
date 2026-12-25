@@ -8,8 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { productionDependencies } from '../../licenses/collect'
-import { applyExceptions, baselineKey, exceptionProblems, findDependencyFindings, parseBunAudit, parseOsv, rangeHasFix, run, severityOfScore, toFindings } from '../audit-deployables'
+import { CLOUD_ENTRIES, productionDependencies } from '../../licenses/collect'
+import { applyExceptions, baselineKey, DEFAULT_ENTRIES, exceptionProblems, findDependencyFindings, parseBunAudit, parseOsv, rangeHasFix, run, severityOfScore, toFindings } from '../audit-deployables'
 
 let root = ''
 const NOW = new Date('2026-12-01T12:00:00Z')
@@ -136,6 +136,10 @@ describe('productionDependencies (the collect.ts walk)', () => {
     expect(found.find(p => p.name === 'sharedlib')!.chain).toEqual(['@nexgile/platform-api', '@nexgile/shared', 'sharedlib'])
     expect(found.find(p => p.version === '0.9.0')!.chain).toEqual(['@nexgile/cloud-runner', 'prodlib'])
   })
+})
+
+it('looks at every program that somebody else runs: the same list as the licences', () => {
+  expect([...DEFAULT_ENTRIES].sort()).toEqual(Object.keys(CLOUD_ENTRIES).sort())
 })
 
 describe('parsing', () => {

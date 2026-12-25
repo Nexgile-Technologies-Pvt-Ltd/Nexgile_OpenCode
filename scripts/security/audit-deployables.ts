@@ -2,13 +2,13 @@
  * The `dependencies` job of .github/workflows/security.yml (OPS-05 step 2): known vulnerabilities in what the
  * cloud deployables run with. Bun 1.3.10's `bun audit` has no flag that leaves out development dependencies,
  * and OSV-Scanner reads the whole `bun.lock`, so both reports are kept to the production dependencies of
- * apps/platform-api, apps/cloud-runner, apps/web and apps/relay, found by the dependency walk of
+ * apps/platform-api, apps/cloud-runner, apps/web, apps/relay, apps/agent-runtime and apps/agent-console, found by the dependency walk of
  * scripts/licenses/collect.ts (`productionDependencies`).
  *
  *   bun audit --json --audit-level=high > bun-audit.json
  *   osv-scanner scan source --lockfile bun.lock --format json --output osv.json
  *   bun scripts/security/audit-deployables.ts --bun-audit bun-audit.json --osv osv.json \
- *     [--baseline base-findings.json] [--findings findings.json] [--entries apps/platform-api,apps/cloud-runner,apps/web,apps/relay]
+ *     [--baseline base-findings.json] [--findings findings.json] [--entries apps/platform-api,apps/cloud-runner,...]
  *     [--root <checkout>]   # another checkout with its own node_modules, such as the pull request's base
  *
  * A finding is a high or critical advisory, with a fixed version, that affects an installed production
@@ -25,7 +25,7 @@ import { join, resolve } from 'path'
 import { productionDependencies, type ProductionPackage } from '../licenses/collect'
 import { appendSummary, escapeCell, type Finding, readFindings, readReport, ReportError, writeFindings } from './findings'
 
-export const DEFAULT_ENTRIES = ['apps/platform-api', 'apps/cloud-runner', 'apps/web', 'apps/relay']
+export const DEFAULT_ENTRIES = ['apps/platform-api', 'apps/cloud-runner', 'apps/web', 'apps/relay', 'apps/agent-runtime', 'apps/agent-console']
 export const EXCEPTIONS_FILE = 'security/dependency-exceptions.json'
 export const MAX_EXCEPTION_DAYS = 90
 

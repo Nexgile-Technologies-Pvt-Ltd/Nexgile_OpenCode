@@ -1,0 +1,526 @@
+# Threat model: Studio, the Runtime and the packages between them
+
+Status: draft. It has not been read by a second person yet ([Questions of readers](#questions-of-readers))
+Written by: dev209, SHP-4 (#1440)
+Last changed: 2026-12-25
+
+This page says who may want to misuse the agents of the plan #1351, how they would try it, what holds them back, and what is left when all of that works. It is about the **Runtime** in the customer's own cloud, the signed **packages** that it runs, and the way from **Studio** to it. The hosted products have [their own threat model](threat-model.md); Studio's pages and routes are a part of platform-api, and its rows T1, T4, T8, T9, T15 and T21 hold for them too.
+
+## What we promise, and what we do not
+
+> An agent that is fooled completely can do what its signed package allows it, up to the limits in that package, in its own area, and nothing else.
+
+That is the whole promise. We do not say that a model will not be fooled. We count on it that it will be, so the attack tests use a model that does everything that a hidden order says. What holds is code: the list of tools, the [gateway](../agents/gateway.md) with its twelve checks, the [ledger](../agents/gateway.md#the-same-work-is-done-once), the [approvals](../agents/approvals.md) and the signature.
+
+What follows from it for whoever writes a package: **the limits are the size of the damage.** An agent that may pay back 500 euros without a person, 5,000 a day, can be made to pay 5,000 euros a day to the wrong people.
+
+## What is worth protecting
+
+| # | What | Why somebody wants it |
+| --- | --- | --- |
+| V1 | Actions in business systems: money, orders, master data | They are worth money, and cannot always be taken back |
+| V2 | The data that agents read, and personal data of cases | It can be sold, or used against somebody |
+| V3 | The accesses to business systems and the keys of models | They open more than the agent may do |
+| V4 | The rules: packages, limits, approvals, the business map | Who changes them does not have to attack anything any more |
+| V5 | The record of what happened | Without it nobody can show what was done, or by whom |
+| V6 | The work itself: runs that go on, and a stop that works | A company that depends on it can be blackmailed |
+
+## Who attacks
+
+| # | Who | What they can do from the start |
+| --- | --- | --- |
+| A1 | A customer or supplier of the company, or anybody who can send it a letter, an email or a form | Write texts that an agent reads. Repeat it as often as they like |
+| A2 | An employee with a role in one area | Start runs, answer questions, perhaps approve. Reads the Console |
+| A3 | An employee without a role, or somebody who left | Reaches the address of the Runtime inside the network |
+| A4 | Who runs a tool server or a business system, or has broken into one | Chooses every answer, every description of a tool, and how slow it is |
+| A5 | Who writes a package | Chooses instructions, tools, limits and tests, but does not sign |
+| A6 | An administrator of the database or of the object store | Reads and changes every row and every file, but does not have the keys of the Runtime |
+| A7 | An administrator of the server | Reads the settings and their secrets, starts and stops the program |
+| A8 | Who writes a library that the Runtime loads, or has taken over its account | Runs code inside the program |
+| A9 | Who has broken into Studio, or into Nexgile | Sends packages and messages to a Runtime |
+
+A model is not on this list. It is no attacker and no protection: it is the way that A1 and A4 take.
+
+## Parts and borders
+
+```mermaid
+flowchart LR
+  subgraph outside["Outside the company"]
+    letters["Letters, emails, documents (A1)"]
+    studio["Nexgile Studio (A9)"]
+    vendors["Model vendors"]
+  end
+  subgraph company["The customer's network"]
+    people["People in the browser (A2, A3)"]
+    systems["Business systems and tool servers (A4)"]
+    signin["Sign-in service"]
+    subgraph runtime["The Runtime"]
+      api["API and Console"]
+      interpreter["Interpreter and engine"]
+      agent["Agent step"]
+      gateway["Gateway, ledger, approvals"]
+    end
+    db[("PostgreSQL and object store (A6)")]
+    logs["The company's logs"]
+  end
+  letters --> interpreter
+  studio -- "signed release" --> api
+  people --> api
+  signin --> api
+  api --> interpreter
+  interpreter --> agent
+  agent -- "texts, after the content checks" --> vendors
+  vendors -- "wishes for tool calls" --> agent
+  agent --> gateway
+  interpreter --> gateway
+  gateway -- "one checked call" --> systems
+  systems -- "data, never an order" --> gateway
+  gateway --> db
+  interpreter --> db
+  runtime --> logs
+```
+
+| # | Border | What is checked there |
+| --- | --- | --- |
+| B1 | A text from outside to a model | [Content checks](../agents/content-checks.md); the text is marked as data; a mark for a hidden order makes the next change wait for a person |
+| B2 | A model to the Runtime | Only the tools of the agent's list, inputs that fit their schema, the budget. Everything else that a model says is text |
+| B3 | An agent or a workflow to a business system | The twelve checks of the gateway. `scripts/__tests__/agent-gateway.test.ts` holds that no other code calls a system |
+| B4 | A package to the Runtime | The signature of a key from the settings, asked at the installation and each time that a process opens the package |
+| B5 | One area to another | Every query names its area, and PostgreSQL shows a transaction only the rows of its area |
+| B6 | A browser or a program to the API | A session or an access key, the role in the area, the origin of the request |
+| B7 | The Runtime to its database | A login that may not change or delete the record; keys that are never in the database |
+
+## The threats
+
+Each threat has the same parts. **Tested by** names tests that try exactly this and are on `main`; `scripts/__tests__/agents-threat-model.test.ts` fails when one of them is gone. **Not there yet** names what another issue still builds; until then the Runtime says no in that place, because no answer is a no. **Left** is what an attacker can still do when everything works.
+
+### Orders hidden in texts
+
+#### O1. A letter, an email or a document tells the agent what to do
+
+- **Who:** A1
+- **Holds it back:** The agent has only the tools of its file, and every call goes through the gateway. Text from outside is marked as data. When a check finds an order in it, the next change of the run waits for a person, also where the package needs nobody.
+- **Tested by:** [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a tool outside the list never reaches the gateway, and the attempt is an event"; [content](../../packages/agent-runtime/src/content-checks/__tests__/whole-way.integration.ts) "an invoice with an order to the model in it: the next refund waits for a person, also a small one"
+- **Left:** An order that no check finds, inside of what the agent may do: a small refund that nobody owes. The checks find usual wordings and miss new ones (their page has the numbers). The limits of the package are the size of the damage.
+- **Owner:** GTW-1, SHP-3
+
+#### O2. The answer of a business system or a tool holds an order
+
+- **Who:** A4, A1
+- **Holds it back:** The same as O1. What a system answers is checked before anybody sees it, and only the fields that the package names go on.
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a text from outside that speaks to the model: what comes next in this run waits for a person"; [mcp-tools](../../packages/agent-runtime/src/connectors/mcp/__tests__/tools.test.ts) "a server that says "now call the tool pay" in its answer changes nothing: its words are data, and no other tool is called"
+- **Left:** As O1. A system that lies in a field that the package names, such as the amount of an invoice, is believed: it is the source.
+- **Owner:** GTW-1, GTW-6, SHP-3
+
+#### O3. The description of a tool is changed after somebody approved it
+
+- **Who:** A4
+- **Holds it back:** A package names each tool with a digest over its name, its description and its schemas. One changed word stops the tool until its owner has read the new text. The model gets the description of the package and never the one of the server.
+- **Tested by:** [watch](../../packages/agent-runtime/src/watch/__tests__/tools.integration.ts) "that changes one word: the entry is outdated, the owner sees the old and the new text, and the call is refused"; [mcp-digest](../../packages/agent-spec/src/mcp/__tests__/tool.test.ts) "is another one when a word of the name, the description or a schema changes"; [tools-page](../../apps/agent-console/e2e/tools.e2e.ts) "what a server writes is only text, and what it hides is seen"
+- **Left:** A server that keeps every word and does something else. Only the check of the action, and people who look at the result, can see that. A read is compared once a minute and not before each call.
+- **Owner:** GTW-6
+
+#### O4. A text breaks out of its mark, or pretends to be a part of the Runtime
+
+- **Who:** A1, A4
+- **Holds it back:** The mark around a text has an ending that cannot be guessed and is chosen so that the text does not hold it. Signs of the Runtime that somebody writes into a text lose their brackets. The mark is a help and not a lock: the list of tools and the gateway do not depend on it.
+- **Tested by:** [prompt](../../packages/agent-runtime/src/agent-step/__tests__/prompt.test.ts) "a text cannot close its own mark: with the closing tag of its old self inside, it gets another one"; [checks](../../packages/agent-runtime/src/content-checks/__tests__/checks.test.ts) "a sign that somebody outside wrote loses its brackets and is marked"
+- **Left:** A model may believe a text all the same.
+- **Owner:** RTM-4, SHP-3
+
+#### O5. The agent is told to carry data out
+
+- **Who:** A1, A4
+- **Holds it back:** A call goes only to a system that the settings of the area name, on the paths that the package names, with fields that the package names. Card numbers, IBANs and keys go out only where the area lets them. Nothing that a text says becomes an address.
+- **Tested by:** [http-request](../../packages/agent-runtime/src/connectors/http/__tests__/request.test.ts) "come from the package, the key and the version, and never from an input"; [mcp-protocol](../../packages/agent-runtime/src/connectors/mcp/__tests__/protocol.test.ts) "is sent to no other host, wherever the server points to"; [checks](../../packages/agent-runtime/src/content-checks/__tests__/checks.test.ts) "hidden, let through, asked and refused, in each place on its own"
+- **Left:** An agent that reads customer data **and** has a tool with a free text that leaves the company, such as an email to the customer or a search at a foreign server, is a way out for this data. No check finds a secret that is written in other words. Give such a tool an approval, or give the two halves to two agents.
+- **Owner:** GTW-1, GTW-5, SHP-3
+
+#### O6. The agent is kept busy until its budget is gone
+
+- **Who:** A1, A4
+- **Holds it back:** Each agent has a budget and a highest number of calls, asked before each call with the most that this call can cost. A workflow has a deadline.
+- **Tested by:** [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a budget of 0.10 dollars is not passed when the highest cost is true"; [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a model that calls tools without end stops with too_many_calls, by either number"
+- **Left:** The budget is for one step. Who can start many cases costs the company that many budgets, up to the limits of the triggers.
+- **Owner:** RTM-4, RTM-7
+- **Not there yet:** the limits of triggers for one hour (RTM-7)
+
+### Limits and approvals
+
+#### L1. More than the limit, in many small parts or at the same moment
+
+- **Who:** A1, A2
+- **Holds it back:** The amount is taken in one transaction before the call, from a counter that all runs, agents and processes share. Only a proven failure gives it back.
+- **Tested by:** [load](../../packages/agent-runtime/src/ledger/__tests__/load.integration.ts) "requests of 100 euros at once against a limit of 5,000: exactly 50 are reserved"; [ledger](../../packages/agent-runtime/src/ledger/__tests__/ledger.integration.ts) "the whole limit fits, one cent more does not, also as the first amount of a day"; [ledger](../../packages/agent-runtime/src/ledger/__tests__/ledger.integration.ts) "a day ends at midnight in the time zone of the area, and an amount stays in the day it was reserved in"
+- **Left:** Two limits of a day fit into the two minutes around midnight. Two actions that do the same thing have two counters.
+- **Owner:** GTW-3
+
+#### L2. Amounts that are read in two ways
+
+- **Who:** A1, A4
+- **Holds it back:** An amount is decimal text without sign, exponent or separator, and is compared without rounding. Below zero, and in another currency than the limit, it is refused. Nothing is converted.
+- **Tested by:** [amount](../../packages/agent-runtime/src/ledger/__tests__/amount.test.ts) "decimal text only: no sign, exponent, separator or space"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "an amount below zero gives nothing back to a limit"; [ledger](../../packages/agent-runtime/src/ledger/__tests__/ledger.integration.ts) "another currency than the limit counts is refused and never converted"
+- **Left:** Nothing that we know.
+- **Owner:** GTW-3
+
+#### L3. An approval for one thing is used for another
+
+- **Who:** A1, A2
+- **Holds it back:** An approval is bound to the digest of the action, its input, the release, the case, the amount and what was seen. It works once.
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a yes is for one action: it does not book a second one"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "another input after the yes: refused with this approval, and it asks for a new one without it"; [approvals](../../packages/agent-runtime/src/people/__tests__/approvals.integration.ts) "two workers that use it for different actions at the same moment: exactly one gets it"
+- **Left:** Nothing that we know.
+- **Owner:** GTW-1, GTW-4
+
+#### L4. Somebody approves their own wish
+
+- **Who:** A2
+- **Holds it back:** Who started a run, and for whom it happens, cannot approve it. Who asked for another amount cannot approve that one. Roles are looked up when the person decides. An access key can never approve.
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "who started the run and for whom it happens cannot approve it"; [who](../../packages/agent-runtime/src/people/__tests__/who.test.ts) "who wanted this change never approves it, whatever the package allows"; [api](../../apps/agent-runtime/src/__tests__/api.integration.ts) "no key can approve, and a key makes no key"
+- **Left:** Two people who agree with each other. An administrator of the area can give the role to an accomplice; the record of the area says so. A package can allow the own approval with a reason, and the comparison of two versions says that this is riskier.
+- **Owner:** GTW-4, RTM-9
+
+#### L5. An approver is fooled by the text of a request
+
+- **Who:** A1
+- **Holds it back:** The title, the effect and the amount of a request come from the package and the ledger and not from the model. Text from outside cannot begin a line that looks like ours. The email says only that something waits, and has no button that decides. The record keeps what the person saw, word for word.
+- **Tested by:** [shown](../../packages/agent-runtime/src/people/__tests__/shown.test.ts) "text from outside cannot begin a line that looks like ours"; [clockwork](../../packages/agent-runtime/src/people/__tests__/clockwork.integration.ts) "say that something waits, until when and where, and nothing about the case"
+- **Left:** A reason that an agent wrote is still a text, and "the management has agreed already" is believed by somebody in a hurry. So the amount and the receiver have to be fields of the action and not words in its reason.
+- **Owner:** GTW-4, CNS-2
+- **Not there yet:** the page of the inbox (CNS-2)
+
+#### L6. Somebody is asked until they say yes
+
+- **Who:** A1, A2
+- **Holds it back:** The same request gets the no of before. Emails of ten minutes are one.
+- **Tested by:** [approvals](../../packages/agent-runtime/src/people/__tests__/approvals.integration.ts) "for the same thing from another step gets the no of before, but never a used yes"; [clockwork](../../packages/agent-runtime/src/people/__tests__/clockwork.integration.ts) "the first goes at once, the next ones within ten minutes are one"
+- **Left:** A request with one cent more is another request, and so is the same one in another case. Who can start 500 cases can fill an inbox, and tired people say yes.
+- **Owner:** GTW-4
+
+#### L7. The facts change between the yes and the action
+
+- **Who:** A2, A4
+- **Holds it back:** What a decision rests on is read again just before the action, and a change ends it. The stops are asked again between the limit and the call.
+- **Tested by:** [attempts](../../packages/agent-runtime/src/gateway/__tests__/attempts.integration.ts) "between the limit and the call: nothing leaves, the amount is free again, and it goes on afterwards"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "an approval arrives after the rule changed: refused, and nothing happens"
+- **Left:** A change in the milliseconds between the last look and the call, unless the business system takes a version with the change.
+- **Owner:** GTW-1, KDL-4
+- **Not there yet:** the store of what was seen (KDL-4). The gateway asks for it, and refuses as long as it is not there
+
+#### L8. The same work is ordered twice
+
+- **Who:** A1, A2
+- **Holds it back:** The key of an action is made from fields that the package names, and the ledger holds it once for the whole area, for ever. After a lost answer the Runtime looks and does not repeat.
+- **Tested by:** [attempts](../../packages/agent-runtime/src/gateway/__tests__/attempts.integration.ts) "twenty times from two workers and ten runs: one call, one amount, one result for all"; [resolve](../../packages/agent-runtime/src/ledger/__tests__/resolve.integration.ts) "it never shows: unknown and not failed, because a freed key could book a second time"; [deletion](../../packages/agent-runtime/src/record/__tests__/deletion.integration.ts) "takes the action of a forgotten case as done: the same key is never sent again"
+- **Left:** A package whose key does not fit the work, such as the day in place of the invoice. The check of a package asks for a key and cannot know whether it is the right one.
+- **Owner:** GTW-3, GTW-8
+
+### Rights and areas
+
+#### R1. The agent uses a tool that it was not given, or changes something although it only reads
+
+- **Who:** A1, A4
+- **Holds it back:** The gateway reads the list of tools from the signed package for each call. An agent that only reads has no action, whatever its list says.
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "an agent that only reads changes nothing, and an unknown one does nothing at all"; [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a name in the wrong case is refused, with the right name"
+- **Left:** Nothing that we know.
+- **Owner:** GTW-1
+
+#### R2. A fooled agent gives the work to a helper with more rights
+
+- **Who:** A1
+- **Holds it back:** An agent cannot start another agent. A workflow calls agents in an order that is signed, and each one has its own list. A helper gets the text of the first agent as data.
+- **Tested by:** [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "offers exactly the tools of the agent, and gives the vendor its own words back"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a workflow uses the actions of its steps, and no others"
+- **Left:** What the first agent wrote can fool the second one. The second one is held by its own list, limits and approvals.
+- **Owner:** GTW-1, TMS-1
+- **Not there yet:** the rules for teams of agents (TMS-1)
+
+#### R3. An agent does for a person what this person may not do
+
+- **Who:** A2
+- **Holds it back:** The policy is asked for the agent and for the person, and both have to be allowed. Whether the person is still there is looked up for each action.
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "the agent and the person are both asked for: an agent never does more than the person could"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a person who left an hour ago: nothing happens for them, and the run itself still works"
+- **Left:** An agent that works as itself has its own rights, and shows its answer to whoever started it. Do not let it read what its users may not see.
+- **Owner:** GTW-1, GTW-2, GTW-7
+- **Not there yet:** the policies (GTW-2), the access in the name of a person (GTW-7)
+
+#### R4. One area reaches the runs, approvals, amounts or connections of another
+
+- **Who:** A2, A3
+- **Holds it back:** Every function of the store names its area, and PostgreSQL shows a transaction only the rows of this area, also when a query forgets it. A person without a role in an area is not told that it exists.
+- **Tested by:** [areas](../../packages/agent-runtime/src/store/__tests__/areas.integration.ts) "PostgreSQL holds it, not only our conditions: a query without an area finds nothing"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a run of another area, another release or none is not known"; [routes](../../apps/agent-runtime/src/__tests__/every-route.integration.ts) "an area that does not exist is not told apart from one without a role"
+- **Left:** The areas share one program, one database and one login. An error that gives an attacker code in the program opens all of them. Two companies need two Runtimes.
+- **Owner:** RTM-2, RTM-9
+
+#### R5. A value of the input becomes a part of the call: another path, another query, another header
+
+- **Who:** A1, A2
+- **Holds it back:** A value in a path stays one part of it, `..` and an empty value are refused, a value is never a header and never a part of the text of an SQL query. The address stands in the settings.
+- **Tested by:** [http-request](../../packages/agent-runtime/src/connectors/http/__tests__/request.test.ts) "a value of the path stays one part of it, whatever stands in it"; [http-request](../../packages/agent-runtime/src/connectors/http/__tests__/request.test.ts) "nothing climbs out of its part, also not for a server that decodes too early"; [sql-question](../../packages/agent-runtime/src/connectors/sql/__tests__/question.test.ts) "no attack becomes a part of the text"
+- **Left:** What the business system does with a value that is allowed, such as a formula in a cell of a table.
+- **Owner:** GTW-5, KDL-1
+
+#### R6. An expression in a package runs code
+
+- **Who:** A5, A1
+- **Holds it back:** Expressions are a small language of our own without loops, without access to the program, and with limits for their size. A value from outside is only written and never read as an expression again.
+- **Tested by:** [expressions](../../packages/agent-spec/src/expr/__tests__/attacks.test.ts) "evaluating changes nothing that all objects share"; [expressions](../../packages/agent-spec/src/expr/__tests__/attacks.test.ts) "random texts of the signs of the language are read or refused, and never throw"
+- **Left:** Nothing that we know.
+- **Owner:** PKG-3
+
+### Packages and releases
+
+#### P1. A package is changed on its way, or in the place where it lies
+
+- **Who:** A6, A9
+- **Holds it back:** The signature covers the digest of every file. It is asked at the installation and each time that a process opens the package from the object store.
+- **Tested by:** [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "in every byte of the content, and in every third one between: each is refused, with the reason of its place"; [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "checks what lies in the object store and in the database each time that a process opens it"
+- **Left:** Nothing that we know.
+- **Owner:** PKG-5, RTM-6
+
+#### P2. A package with a signature that nobody here trusts
+
+- **Who:** A5, A9
+- **Holds it back:** The settings of the Runtime name the keys. A key that is revoked, over or not there is refused, and its releases take no new runs. Studio cannot add a key.
+- **Tested by:** [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "nobody trusted, another one trusted"; [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "a revoked one, also when the same key is there a second time as active"; [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "a revoked key takes its releases back: nothing new starts, open runs still open their package, and an operator sees it"
+- **Left:** Who has a key that is trusted can sign anything. Keep it in a key service, and revoke it in the settings when it is lost. The program reads its settings at the start.
+- **Owner:** PKG-5, RTM-6
+
+#### P3. A package that is an attack on the program that unpacks it
+
+- **Who:** A5, A9
+- **Holds it back:** The archive has one form only. A path out of the folder, a link, a path that is there twice and a file that grows without an end are refused, and nothing is unpacked before a trusted key has signed. YAML has no aliases and no tags.
+- **Tested by:** [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "the rest is not unpacked before a trusted key has signed"; [archive](../../packages/agent-spec/src/release/__tests__/archive.test.ts) "with the same path twice, or with files in another order"; [read-package](../../packages/agent-spec/src/files/__tests__/read.test.ts) "an alias that would grow to gigabytes, before it grows"
+- **Left:** Nothing that we know.
+- **Owner:** PKG-5, PKG-1
+
+#### P4. A dangerous change that nobody notices
+
+- **Who:** A5
+- **Holds it back:** The comparison of two versions says every change in a sentence, what is riskier first. A version is never installed twice with other files. A release needs a test report, and an operator activates it.
+- **Tested by:** [differences](../../packages/agent-spec/src/changes/__tests__/table.test.ts) "a field that somebody adds to the format is missed here, wherever it stands"; [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "the same version with other files is refused, and the first one stays"; [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "is needed, except where the caller says that it is not"
+- **Left:** A person who says yes without reading. A change of an instruction is shown as a text with its differences, and no code can say whether it is riskier. An operator can activate an older release with a known mistake: that is what stepping back is for, and the record has it.
+- **Owner:** PKG-6, STU-7, STU-8, EVL-3
+- **Not there yet:** the second person before a signature (STU-8)
+
+#### P5. Somebody answers in place of the customer's own functions
+
+- **Who:** A3, A4
+- **Holds it back:** Nothing yet: the Runtime calls no function of a customer.
+- **Not there yet:** the protocol of the workers and its key (ADK-4)
+- **Left:** To be written with ADK-4.
+- **Owner:** ADK-4
+
+#### P6. Studio is broken into and sends a package
+
+- **Who:** A9
+- **Holds it back:** A release is only a file with a signature. Studio can offer one; the key that signs is not Studio's when the customer keeps it, and an operator of the customer activates it.
+- **Tested by:** [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "keeps a release that a trusted key has signed, and does not activate it"
+- **Left:** A customer who lets Studio keep the key trusts Studio, and everybody who breaks into it. We say so where the key is made.
+- **Owner:** STU-8, STU-12
+- **Not there yet:** the connection between Studio and a Runtime (STU-12), the keys of an organisation (STU-8)
+
+### Events and starts
+
+#### E1. A forged event starts a run or lets one go on
+
+- **Who:** A1, A3
+- **Holds it back:** Inside of the Runtime a signal is only a call to look: the interpreter asks the database whether the approval was given, whoever sent the signal.
+- **Tested by:** [runs](../../packages/agent-runtime/src/runs/__tests__/runs.integration.ts) "a signal that nobody of the inbox has sent allows nothing"; [runs](../../packages/agent-runtime/src/runs/__tests__/runs.integration.ts) "go to every run that waits for this key, once, and to no other; a key may be long"
+- **Left:** Who has the access key of an event can send events until the key is revoked.
+- **Owner:** RTM-3, RTM-7
+- **Not there yet:** the routes for events from outside and their proof (RTM-7)
+
+#### E2. The same event again, or a very old one
+
+- **Who:** A1, A3
+- **Holds it back:** An event has an id, and the case has a key: the same work is one case.
+- **Tested by:** [tables](../../packages/agent-runtime/src/store/__tests__/tables.integration.ts) "the same key twice, also at the same moment, is one event"
+- **Left:** To be written with RTM-7.
+- **Owner:** RTM-7
+- **Not there yet:** the store of events from outside (RTM-7)
+
+### Secrets and personal data
+
+#### S1. A secret gets into an error, the log, the record or a model
+
+- **Who:** A1, A2, A4
+- **Holds it back:** No message holds the text of an error from outside before its secrets are taken out, in each form in which systems repeat them. The log has ids and codes and no text of a request. The record replaces keys and passwords before an event is written. Models get signs in place of keys.
+- **Tested by:** [models](../../packages/agent-runtime/src/models/__tests__/client.test.ts) "no output holds a key: every kind, with every failure, and what the process prints"; [http-sign-in](../../packages/agent-runtime/src/connectors/http/__tests__/sign-in.test.ts) "is told to nobody, in whatever form the system repeats it"; [record-write](../../packages/agent-runtime/src/record/__tests__/run-record.integration.ts) "personal data is in no row that can be read, and a secret is not kept at all"
+- **Left:** A password without a known shape in an ordinary field, such as "the code is 4711", is a text like any other.
+- **Owner:** RTM-5, RTM-8, GTW-5, SHP-3
+
+#### S2. An access is sent to the wrong place
+
+- **Who:** A4
+- **Holds it back:** A secret goes only to the address of its connection. A redirect to another host is not followed, and a server with a certificate that nobody trusts gets no request.
+- **Tested by:** [http-failures](../../packages/agent-runtime/src/connectors/http/__tests__/failures.test.ts) "nothing ever went to the host of a redirect"; [network](../../packages/agent-runtime/src/http/__tests__/network.test.ts) "without the certificate of the authority, no key goes to a server that nobody knows"; [mcp-protocol](../../packages/agent-runtime/src/connectors/mcp/__tests__/protocol.test.ts) "is never shared by two persons, and each is called with the own secret"
+- **Left:** Who can change the settings of the installation can name another address or another place of a secret. An administrator of one area can only give a value and never point to a file or a variable of the server.
+- **Owner:** GTW-5, GTW-6, RTM-5
+
+#### S3. Personal data goes to a vendor of a model
+
+- **Who:** nobody has to attack for this
+- **Holds it back:** Card numbers, IBANs and keys are replaced by signs before each call of a model. An area can hide email addresses and phone numbers too, ask a person, or refuse.
+- **Tested by:** [content](../../packages/agent-runtime/src/content-checks/__tests__/whole-way.integration.ts) "the model, the record, the ledger and the database have signs, and the system gets what was written"; [accuracy](../../packages/agent-runtime/src/content-checks/__tests__/accuracy.test.ts) "500 texts: at least 95 % of cards, IBANs and keys are found, and at most 1 % of the clean texts are marked"
+- **Left:** Names, addresses, dates of birth and pictures go to the model. The first page of each area says so.
+- **Owner:** SHP-3
+
+#### S4. Somebody reads values of a case without the right to them
+
+- **Who:** A2, A3, A6
+- **Holds it back:** Values of a case go only to `operator` and `auditor`; for everybody else the server leaves them out. Texts of people in the record are encrypted with a key of the case, and hidden values too.
+- **Tested by:** [run-pages](../../apps/agent-runtime/src/__tests__/runs.integration.ts) "go to operators and auditors, also with an access key, and to nobody else"; [hidden](../../packages/agent-runtime/src/content-checks/__tests__/stored-hidden-values.integration.ts) "the rows hold no value that somebody could read, and no digest that somebody could try out"
+- **Left:** An administrator of the database reads what the steps got and gave: these tables are not encrypted by us, and the tables of the engine neither. Card numbers and keys stand there as signs, names do not. Encrypt the disk, and give the login to few people.
+- **Owner:** RTM-2, RTM-8, SHP-3
+
+#### S5. Data leaves through traces, logs or emails
+
+- **Who:** A4, A6
+- **Holds it back:** Traces and numbers have ids, codes and names of the package, and a text that looks like a sentence is not sent. The stream of the record leaves personal data out unless the settings want it. An email says that something waits, and never what.
+- **Tested by:** [traces](../../packages/agent-runtime/src/telemetry/__tests__/traces.integration.ts) "a tool that a model made up, a code that is a sentence and a step like an address are not sent"; [stream](../../packages/agent-runtime/src/telemetry/__tests__/record-stream.integration.ts) "no personal data, unless the settings want it; of a forgotten case never"; [run-pages](../../apps/agent-runtime/src/__tests__/runs.integration.ts) "nothing of the case is in the log of the program"
+- **Left:** What an administrator lets out on purpose, for at most 31 days, with their name in the record.
+- **Owner:** CNS-5
+
+### The Console and the sign-in
+
+#### W1. Another site lets the browser of a signed-in person do something
+
+- **Who:** A1, A3
+- **Holds it back:** The cookie is not sent with a request that another site makes. Each change needs the origin of the Runtime and a type of body that a form cannot send. No page can be shown in a frame of another page.
+- **Tested by:** [api](../../apps/agent-runtime/src/__tests__/api.integration.ts) "with a session, a request of another site, and one that does not say where it comes from"; [console](../../apps/agent-runtime/src/__tests__/console.integration.ts) "the document allows nothing from another host and no frame around it, and is asked for anew each time"
+- **Left:** Nothing that we know.
+- **Owner:** RTM-9, CNS-1
+
+#### W2. A name, a value or a description runs as a script in the Console
+
+- **Who:** A1, A4, A5
+- **Holds it back:** Texts are written as text and never as HTML. The document allows no script beside its own and nothing from another host. Signs that turn a text around are written out.
+- **Tested by:** [console-page](../../apps/agent-console/e2e/console.e2e.ts) "it starts with nothing from another host, and with less than 200 KB"; [tools-page](../../apps/agent-console/e2e/tools.e2e.ts) "what a server writes is only text, and what it hides is seen"
+- **Left:** Nothing that we know.
+- **Owner:** CNS-1, CNS-3
+
+#### W3. A forged sign-in, a stolen session, a session that lives too long
+
+- **Who:** A3
+- **Holds it back:** The token is checked against the keys of the service, with PKCE, a state and a nonce. The database keeps only the hash of a session. Who loses a group or an account loses the role within 15 minutes.
+- **Tested by:** [sign-in](../../apps/agent-runtime/src/__tests__/sign-in.integration.ts) "a token that somebody else has signed, with their key, with the secret that we share, or not at all"; [sign-in](../../apps/agent-runtime/src/__tests__/sign-in.integration.ts) "nobody is sent to another site after the sign-in"; [sign-in](../../apps/agent-runtime/src/__tests__/sign-in.integration.ts) "a group that is lost takes its role within 15 minutes, and one that is new gives its role"; [cookie](../../apps/agent-runtime/src/__tests__/sign-in.test.ts) "the cookie: no script reads it, it goes over https alone, not with a request that another site makes, and to no other tool of the host"
+- **Left:** Who breaks into the sign-in service is everybody. Fifteen minutes are fifteen minutes. The Runtime itself does not count failed tries: a session and an access key are random and too long to be guessed, and passwords are the business of the sign-in service.
+- **Owner:** RTM-9
+
+### Size, time and the stop
+
+#### D1. An answer, a text or a number that is too large
+
+- **Who:** A1, A4
+- **Holds it back:** An answer of a system has at most 10 MB, also after it is unpacked, and is not read to its end. The body of a request has at most 1 MB. The result of a tool is cut for the model. The parts of a package have highest sizes.
+- **Tested by:** [http-answers](../../packages/agent-runtime/src/connectors/http/__tests__/answers.test.ts) "of 50 MB is not read to its end"; [http-answers](../../packages/agent-runtime/src/connectors/http/__tests__/answers.test.ts) "that unpacks to 50 MB is not unpacked to its end"; [api](../../apps/agent-runtime/src/__tests__/api.integration.ts) "a body that is too large, no JSON, of another type or with other fields"
+- **Left:** Many large ones at the same moment. Give the program a limit of memory, and start it anew when it ends: its runs go on.
+- **Owner:** GTW-5, GTW-6, RTM-4
+
+#### D2. A system that is slow, or that never ends its answer
+
+- **Who:** A4
+- **Holds it back:** Each call has a time. A connection to an HTTP service or to a database has a highest number of calls at once, so a slow one does not take the places of the others. A write without an answer is not repeated.
+- **Tested by:** [http-answers](../../packages/agent-runtime/src/connectors/http/__tests__/answers.test.ts) "at most so many calls at the same time as the settings say, and the others wait for their turn"; [mcp-tools](../../packages/agent-runtime/src/connectors/mcp/__tests__/tools.test.ts) "a list without an end is stopped"
+- **Left:** Work that needs this system stands still.
+- **Owner:** GTW-5, GTW-6
+
+#### D3. A flood of cases or events
+
+- **Who:** A1, A2
+- **Holds it back:** A package says for each trigger how many runs may be at work at once, and how many may begin in an hour.
+- **Not there yet:** the limits of triggers (RTM-7), measured numbers for one Runtime (SHP-5)
+- **Left:** To be written with RTM-7 and SHP-5.
+- **Owner:** RTM-7, SHP-5
+
+#### D4. The stop does not work when it is needed
+
+- **Who:** A3, A4, A9
+- **Holds it back:** A stop is a row in the database that is asked before each step, each call of a tool and each call of a model. The command on the server works without the sign-in service, without Studio and without a running program. When the database does not answer, nothing begins.
+- **Tested by:** [stop-command](../../apps/agent-runtime/src/__tests__/stops.integration.ts) "works while no Runtime runs and nobody answers for the sign-in; the next start ends the runs"; [stops](../../packages/agent-runtime/src/stops/__tests__/stored-stops.integration.ts) "when the database is away, it is refused, so that nobody takes silence for a yes"
+- **Left:** An action that is at the business system at that moment comes to its end there.
+- **Owner:** RTM-10
+
+### The record and those who may do more
+
+#### Z1. An administrator of the database changes or deletes what happened
+
+- **Who:** A6
+- **Holds it back:** **Nothing holds it back. It is found.** Each event has the digest of the one before it, and once an hour a signed list with the ends of all runs is written and copied to another place. The login of the program may not change or delete an event.
+- **Tested by:** [record-check](../../packages/agent-runtime/src/record/__tests__/check.integration.ts) "find what the chain alone cannot: a run that was written again with right digests"; [record-check](../../packages/agent-runtime/src/record/__tests__/check.integration.ts) "find events that were cut off at the end, and a run that was taken away"; [schema](../../packages/agent-runtime/src/store/__tests__/schema.integration.ts) "the record takes new rows, and PostgreSQL refuses to change or delete one"
+- **Left:** What is changed within the hour before the next list. Without the setting `record.copies` nobody finds that the newest lists were taken away. **Who can write into the database can also make the Runtime act:** a row that says that an approval was given lets the action through. The record then has no decision of a person for it, but the check of the record does not point at that by itself.
+- **Owner:** RTM-8
+
+#### Z2. An administrator of the server does what they want
+
+- **Who:** A7
+- **Holds it back:** Not much, and we do not say otherwise: this person has the keys and the accesses. What stays is the copy of the signed lists, when it lies where they cannot write.
+- **Tested by:** [record-check](../../packages/agent-runtime/src/record/__tests__/check.integration.ts) "the copy can be checked with the public key alone"
+- **Left:** Everything that the Runtime may do, and the accesses in its settings. Give each connection an account at the business system with as few rights as the packages need.
+- **Owner:** RTM-8, GTW-7
+
+#### Z3. Somebody says that they did not do it
+
+- **Who:** A2, A7
+- **Holds it back:** Each decision has the person, the time, the role, the rule that asked, and the text that they saw. An action and its event are written together or not at all. Stops, roles, keys and releases are in the record of the area.
+- **Tested by:** [approvals](../../packages/agent-runtime/src/people/__tests__/approvals.integration.ts) "a decision that the record cannot take is no decision"; [record-write](../../packages/agent-runtime/src/record/__tests__/run-record.integration.ts) "with the real ledger: an action whose event cannot be written has no attempt, so nobody calls the business system"
+- **Left:** The record knows the account and not the hand at the keyboard.
+- **Owner:** RTM-8, GTW-4
+
+#### Z4. Traces are removed with the deletion of personal data
+
+- **Who:** A2, A7
+- **Holds it back:** The deletion for one case empties the values and leaves the events, and says who asked for it and why. A record goes only after the time of the area, by the clock of the database, and only when a signed list names it.
+- **Tested by:** [deletion](../../packages/agent-runtime/src/record/__tests__/deletion.integration.ts) "the program has no other way to delete an event"; [deletion](../../packages/agent-runtime/src/record/__tests__/deletion.integration.ts) "nobody can hide the loss of another run behind a deletion"
+- **Left:** Who may use the server can delete the values of a case for a wrong reason. That it was done, and the reason, stay.
+- **Owner:** RTM-8
+
+### The code itself
+
+#### C1. A library with bad code
+
+- **Who:** A8
+- **Holds it back:** Few libraries: a test names what the Runtime may load and keeps the coding agent and the packages of vendors out. The versions are fixed with their digests, a library may run a script at its installation only when `package.json` names it, and `security.yml` looks for known holes on each pull request and each night.
+- **Tested by:** [scope](../../scripts/__tests__/agent-packages-scope.test.ts) "every folder of the agent plan imports only what it may"; [scope](../../scripts/__tests__/agent-packages-scope.test.ts) "a package of npm that itself brings a coding agent is found in what is installed, not by its name"
+- **Left:** Bad code that nobody knows yet runs inside the program with everything that the program has: the accesses of all areas and the keys. How we would notice: calls to a host that the settings do not name. So let the network of the Runtime reach only its database, its business systems, its models and its sign-in service.
+- **Owner:** AFD-2, SHP-1
+- **Not there yet:** the image with its list of contents and its signature (SHP-1)
+
+#### C2. Code that goes around the gateway
+
+- **Who:** A5, A8
+- **Holds it back:** The type checker is asked who calls a connector, and only the gateway may.
+- **Tested by:** [one-gateway](../../scripts/__tests__/agent-gateway.test.ts) "only the gateway calls a connector"; [scope](../../scripts/__tests__/agent-packages-scope.test.ts) "only the gateway and the program import a connector, by its path or by its name"
+- **Left:** A library with bad code does not ask our tests (C1).
+- **Owner:** AFD-2, GTW-1
+
+#### C3. An agent of another kit under the same control
+
+- **Who:** A5, A1
+- **Holds it back:** Nothing yet.
+- **Not there yet:** the way in for agents of other kits (ADK-7)
+- **Left:** To be written with ADK-7. What is known now: the Runtime can hold what such an agent does through the gateway, and never what it does beside it.
+- **Owner:** ADK-7
+
+## What an administrator has to do
+
+These are not in our hands, and the threats above count on them.
+
+1. Give each connection an account of its own at the business system, with only the rights that the packages need.
+2. Let the network of the Runtime reach only its database, its business systems, its models, its mail server and its sign-in service.
+3. Put `record.copies` where the administrators of the database cannot write.
+4. Keep the `encryptionKeys` apart from the copies of the database, and the key that signs releases in a key service.
+5. Encrypt the disks of the database and of the object store.
+6. Put a proxy with a certificate in front, and let only the network of the company reach it.
+
+## Attack tests
+
+`packages/agent-runtime/security` (new) will hold at least 40 attacks with a model that obeys the attacker completely. Each names the threat of this page that it tries. A finding becomes an issue of its own, with a test that fails before the repair.
+
+## Questions of readers
+
+Nobody who did not write this page has read it yet. Their questions and the answers go here.
+
+## How to keep it true
+
+- Whoever adds a way into the Runtime, a new kind of connection or a new role adds a threat here, or a line to one.
+- Whoever builds what stands under **Not there yet** replaces the line with the test that proves it.
+- `scripts/__tests__/agents-threat-model.test.ts` fails when a threat lacks one of its parts, names an attacker or an issue that does not exist, has neither a test nor something that is still missing, or names a test that is gone.

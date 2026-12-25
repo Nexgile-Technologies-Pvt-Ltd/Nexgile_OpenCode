@@ -1,0 +1,139 @@
+/**
+ * The threat model of Studio, the Runtime and the packages (SHP-4, #1440): docs/security/agents-threat-model.md.
+ *
+ * A page about security is worth something as long as it is true. So each threat has to say who tries it, what
+ * holds it back, what is left and who owns it; each has a test, or names the issue that still builds something; and
+ * each test that it names has to exist under this name. What the text says is for people to judge.
+ */
+
+import { describe, expect, it } from 'bun:test'
+import { existsSync, readFileSync } from 'fs'
+import { dirname, join, normalize, resolve } from 'path'
+import { renderMermaidSVG } from 'beautiful-mermaid'
+
+const ROOT = resolve(import.meta.dir, '..', '..')
+const PAGE = 'docs/security/agents-threat-model.md'
+
+/** The issues of the plan #1351: how many each epic has. */
+const PLAN: Record<string, number> = { AFD: 5, PKG: 6, RTM: 10, GTW: 8, ONT: 8, KDL: 5, STU: 12, ADK: 7, EVL: 4, TMS: 2, CNS: 5, SHP: 6 }
+const FIELDS = ['Who', 'Holds it back', 'Tested by', 'Not there yet', 'Left', 'Owner']
+const PROOF = /\[[a-z-]+\]\(([^)]+)\) "([^"]*(?:"[^";]*"[^";]*)*)"/g
+
+const read = (path: string): string | undefined => (existsSync(join(ROOT, path)) ? readFileSync(join(ROOT, path), 'utf8') : undefined)
+
+interface Threat {
+  id: string
+  title: string
+  fields: Map<string, string>
+}
+
+function threatsOf(page: string): Threat[] {
+  const body = page.split('\n## The threats\n')[1]?.split('\n## ')[0] ?? ''
+  return body.split('\n#### ').slice(1).map(part => {
+    const [head = '', ...lines] = part.split('\n')
+    const fields = new Map<string, string>()
+    for (const line of lines) {
+      const field = line.match(/^- \*\*([^*]+):\*\* (.+)$/)
+      if (field) fields.set(field[1]!, field[2]!)
+    }
+    return { id: head.split('. ')[0]!, title: head.slice(head.indexOf('. ') + 2), fields }
+  })
+}
+
+const rowsOf = (page: string, letter: string): string[] => [...page.matchAll(new RegExp(`^\\| (${letter}\\d+) \\|`, 'gm'))].map(m => m[1]!)
+
+export function problemsOf(page: string, fileOf: (path: string) => string | undefined = read): string[] {
+  const problems: string[] = []
+  const attackers = new Set(rowsOf(page, 'A'))
+  const threats = threatsOf(page)
+  if (threats.length === 0) problems.push('the page has no threats')
+  const seen = new Set<string>()
+  const attacked = new Set<string>()
+  for (const { id, title, fields } of threats) {
+    const say = (text: string) => problems.push(`${id}: ${text}`)
+    if (!/^[A-Z]\d+$/.test(id) || !title) say('the heading is not "<letter><number>. <what somebody tries>"')
+    if (seen.has(id)) say('is there twice')
+    seen.add(id)
+    for (const name of fields.keys()) if (!FIELDS.includes(name)) say(`has a part "${name}" that no threat has`)
+    for (const name of ['Who', 'Holds it back', 'Left', 'Owner']) if (!fields.get(name)?.trim()) say(`does not say "${name}"`)
+
+    const who = fields.get('Who') ?? ''
+    const named = who.match(/\bA\d+\b/g) ?? []
+    if (named.length === 0 && !who.startsWith('nobody')) say('names no attacker')
+    for (const attacker of named) attackers.has(attacker) ? attacked.add(attacker) : say(`names the attacker ${attacker}, who is not in the table`)
+
+    const tested = fields.get('Tested by')
+    const missing = fields.get('Not there yet')
+    if (!tested && !missing) say('has neither a test nor something that is not there yet')
+    if (missing && !/\b[A-Z]{3}-\d+\b/.test(missing)) say('does not say which issue builds what is not there yet')
+    if (tested) {
+      const proofs = [...tested.matchAll(PROOF)]
+      if (proofs.length === 0 || tested.replace(PROOF, '').replace(/[;\s]/g, '') !== '') say('"Tested by" is not a list of [file](path) "name of the test"')
+      for (const [, link = '', name = ''] of proofs) {
+        const path = normalize(join(dirname(PAGE), link))
+        const text = fileOf(path)
+        if (text === undefined) say(`its test ${path} is gone`)
+        else if (!text.includes(name)) say(`${path} has no test "${name}"`)
+      }
+    }
+    for (const owner of (fields.get('Owner') ?? '').split(', ')) if (!/^[A-Z]{3}-\d+$/.test(owner)) say(`the owner "${owner}" is not an issue`)
+  }
+  for (const attacker of attackers) if (!attacked.has(attacker)) problems.push(`${attacker} attacks nothing`)
+  for (const code of new Set(page.match(/\b[A-Z]{3}-\d+\b/g) ?? [])) {
+    const [epic = '', number = ''] = code.split('-')
+    if (!(Number(number) >= 1 && Number(number) <= (PLAN[epic] ?? 0))) problems.push(`${code} is not an issue of the plan #1351`)
+  }
+  for (const [, target = ''] of page.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
+    if (!/^https?:/.test(target) && fileOf(normalize(join(dirname(PAGE), target))) === undefined) problems.push(`the link ${target} leads nowhere`)
+  }
+  const diagram = page.match(/```mermaid\n([\s\S]*?)```/)?.[1]
+  try {
+    renderMermaidSVG(diagram ?? '')
+  } catch (error) {
+    problems.push(`the diagram cannot be drawn: ${(error as Error).message}`)
+  }
+  return problems
+}
+
+describe('the threat model of the agents', () => {
+  const page = read(PAGE)!
+
+  it('says for each threat who, what holds it back, which test proves it, what is left and who owns it', () => {
+    expect(problemsOf(page)).toEqual([])
+  })
+
+  it('has the attacks that SHP-4 asks for', () => {
+    expect(threatsOf(page).length).toBeGreaterThanOrEqual(40)
+    expect(rowsOf(page, 'A').length).toBe(9)
+  })
+
+  it('is found from the pages that somebody reads first', () => {
+    for (const path of ['docs/security/threat-model.md', 'docs/agents/runtime.md']) expect(read(path)?.includes('agents-threat-model.md'), path).toBe(true)
+  })
+
+  describe('a page that is no longer true', () => {
+    const threat = '\n## The threats\n\n#### O1. A letter gives an order\n\n- **Who:** A1\n- **Holds it back:** The list of tools.\n- **Tested by:** [step](../../packages/step.test.ts) "says "no" to it"; [step](../../packages/step.test.ts) "another"\n- **Left:** Small amounts.\n- **Owner:** GTW-1, SHP-3\n'
+    const good = `| # | Who |\n| --- | --- |\n| A1 | Somebody outside |\n\n\`\`\`mermaid\nflowchart LR\n  a["A"] --> b["B"]\n\`\`\`\n${threat}`
+    const files: Record<string, string> = { 'packages/step.test.ts': `it('says "no" to it'); it('another')` }
+    const check = (text: string) => problemsOf(text, path => files[path])
+
+    it('is not said of one that is', () => expect(check(good)).toEqual([]))
+
+    for (const [what, from, to, said] of [
+      ['a test that somebody renamed', '"another"', '"the old name"', 'O1: packages/step.test.ts has no test "the old name"'],
+      ['a test file that is gone', '[step](../../packages/step.test.ts) "another"', '[old](../../packages/old.test.ts) "another"', 'O1: its test packages/old.test.ts is gone'],
+      ['words in place of a test', '; [step](../../packages/step.test.ts) "another"', ' and by hand', 'O1: "Tested by" is not a list of [file](path) "name of the test"'],
+      ['no test and nothing missing', /- \*\*Tested by.*\n/, '', 'O1: has neither a test nor something that is not there yet'],
+      ['something missing that nobody builds', /- \*\*Tested by.*\n/, '- **Not there yet:** the policies\n', 'O1: does not say which issue builds what is not there yet'],
+      ['nothing left', '- **Left:** Small amounts.\n', '', 'O1: does not say "Left"'],
+      ['an attacker that nobody knows', '- **Who:** A1', '- **Who:** A1, A7', 'O1: names the attacker A7, who is not in the table'],
+      ['an attacker who does nothing', '| A1 | Somebody outside |', '| A1 | Somebody outside |\n| A2 | An employee |', 'A2 attacks nothing'],
+      ['an owner who is no issue', 'GTW-1, SHP-3', 'GTW-1, the team', 'O1: the owner "the team" is not an issue'],
+      ['an issue that the plan does not have', 'GTW-1, SHP-3', 'GTW-9', 'GTW-9 is not an issue of the plan #1351'],
+      ['a part with a wrong name', '- **Left:**', '- **Tested:** no\n- **Left:**', 'O1: has a part "Tested" that no threat has'],
+    ] as const) it(what, () => expect(check(good.replace(from, to))).toContain(said))
+
+    it('the same number twice', () => expect(check(good + threat.split('\n').slice(3).join('\n'))).toContain('O1: is there twice'))
+    it('a diagram that cannot be drawn', () => expect(check(good.replace('flowchart LR', 'flowchrt')).join()).toContain('the diagram cannot be drawn'))
+  })
+})

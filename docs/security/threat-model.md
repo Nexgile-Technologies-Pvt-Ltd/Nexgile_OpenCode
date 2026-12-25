@@ -4,7 +4,7 @@ Status: Draft, waiting for review (OPS-05, #481)
 Reviewers: Aryan (waiting), one engineer who did not write it (waiting)
 Last changed: 2026-12-03
 
-This is the threat model for the hosted products, Cloud and Specs (`docs/platform-restructure-plan.md`, sections 7.2, 7.3 and 9). It names the components, how data flows between them, where trust changes, and for every threat the mitigation, the issue that owns it, the test that proves it, and whether it blocks the launch. The desktop app is out of scope (DSK epic); where the cloud reuses desktop controls, they are named.
+This is the threat model for the hosted products, Cloud and Specs (`docs/platform-restructure-plan.md`, sections 7.2, 7.3 and 9). It names the components, how data flows between them, where trust changes, and for every threat the mitigation, the issue that owns it, the test that proves it, and whether it blocks the launch. The agents of a customer, their Runtime and the signed packages between it and Studio have [a threat model of their own](agents-threat-model.md). The desktop app is out of scope (DSK epic); where the cloud reuses desktop controls, they are named.
 
 Each mitigation is built and tested in its owner issue. A threat is closed for launch when its test passes in staging (OPS-12 runs the tenant-isolation suites there) and OPS-10's launch checklist links that run.
 
