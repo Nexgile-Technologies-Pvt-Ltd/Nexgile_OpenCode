@@ -176,10 +176,11 @@ export function canStop(run: Pick<CloudRun, 'status' | 'requestedBy'>, me: strin
 /**
  * The run's workspace (WEB-05), opened on the project of the run, where the thread's card is. A workspace of several
  * repositories has a project for each, and by itself it opens on the one a person used last. The run knows its project by
- * the id; the project's page finds it by that too and goes on under the project's own address.
+ * the id; the project's page finds it by that too and goes on under the project's own address. Null for somebody who
+ * cannot open that workspace: it is a person's own, and most who see the item would only read "Page not found".
  */
-export function openThreadHref(orgSlug: string, run: Pick<CloudRun, 'workspaceId' | 'workspaceName' | 'threadId' | 'runnerProjectId'>): string | null {
-  if (!run.threadId || run.workspaceName === null) return null
+export function openThreadHref(orgSlug: string, run: Pick<CloudRun, 'workspaceId' | 'workspaceName' | 'mayOpen' | 'threadId' | 'runnerProjectId'>): string | null {
+  if (!run.threadId || run.workspaceName === null || !run.mayOpen) return null
   const path = workspacePath(orgSlug, run.workspaceId)
   return run.runnerProjectId ? `${path}?route=${encodeURIComponent(`projects/project/${run.runnerProjectId}`)}` : path
 }
@@ -188,14 +189,14 @@ export function openThreadHref(orgSlug: string, run: Pick<CloudRun, 'workspaceId
  * Where a run refused for an untrusted checkout is put right: the workspace's page, which has its owner trust the
  * repository and comes back to the item with the dialog open on that workspace. Null for any other end.
  */
-export function trustHref(orgSlug: string, projectKey: string, run: Pick<CloudRun, 'errorCode' | 'itemKey' | 'workspaceId' | 'workspaceName'>): string | null {
-  if (run.errorCode !== 'folder_not_trusted' || run.itemKey === null || run.workspaceName === null) return null
+export function trustHref(orgSlug: string, projectKey: string, run: Pick<CloudRun, 'errorCode' | 'itemKey' | 'workspaceId' | 'workspaceName' | 'mayOpen'>): string | null {
+  if (run.errorCode !== 'folder_not_trusted' || run.itemKey === null || run.workspaceName === null || !run.mayOpen) return null
   return withReturnTo(workspacePath(orgSlug, run.workspaceId), `${runInCloudHref(orgSlug, projectKey, run.itemKey)}&${CREATED_WORKSPACE_PARAM}=${run.workspaceId}`)
 }
 
 /** Where a run refused for paused threads is put right: the workspace, which offers Resume. Null for any other end. */
-export function resumeHref(orgSlug: string, run: Pick<CloudRun, 'errorCode' | 'workspaceId' | 'workspaceName'>): string | null {
-  return run.errorCode === 'paused' && run.workspaceName !== null ? workspacePath(orgSlug, run.workspaceId) : null
+export function resumeHref(orgSlug: string, run: Pick<CloudRun, 'errorCode' | 'workspaceId' | 'workspaceName' | 'mayOpen'>): string | null {
+  return run.errorCode === 'paused' && run.workspaceName !== null && run.mayOpen ? workspacePath(orgSlug, run.workspaceId) : null
 }
 
 /** An amount in USD as the panel shows it: two decimals, more only below a cent. */

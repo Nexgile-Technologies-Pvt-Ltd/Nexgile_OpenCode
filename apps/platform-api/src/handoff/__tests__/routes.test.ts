@@ -98,13 +98,13 @@ describe('the request body', () => {
 
 describe('a run', () => {
   test('as the API answers it: the schema holds, the key is the item key, dates are ISO', () => {
-    const json = runJson(run())
+    const json = runJson(run(), true)
     expect(CloudRun.parse(json)).toEqual(json)
     expect(json).toMatchObject({ id: ID, itemKey: 'DM-12', status: 'running', startedAt: '2026-12-03T09:59:30.000Z', finishedAt: null })
   })
 
   test('a deleted requester has no name; a final run is final', () => {
-    expect(runJson(run({ requestedBy: null, requestedByName: 'Dana' })).requestedByName).toBeNull()
+    expect(runJson(run({ requestedBy: null, requestedByName: 'Dana' }), true).requestedByName).toBeNull()
     expect(['queued', 'starting', 'running', 'needs_you'].map((s) => isFinal(s as RunRow['status']))).toEqual([false, false, false, false])
     expect(['finished', 'failed', 'stopped', 'refused'].map((s) => isFinal(s as RunRow['status']))).toEqual([true, true, true, true])
   })
@@ -142,13 +142,13 @@ describe('a run', () => {
   test("a cloud task's run (startCloudTask, no item): no key, its title, no audit target or item key", () => {
     const task = run({ workItemId: null, itemNumber: null, taskTitle: 'Update the changelog', source: 'automation', automationRunId: '01a23af9-c841-7000-929c-3bdd113e12d9', enabledSourceSlugs: ['github'] })
     expect(itemKeyOf(task)).toBeNull()
-    const json = runJson(task)
+    const json = runJson(task, true)
     expect(CloudRun.parse(json)).toEqual(json)
     expect(json).toMatchObject({ workItemId: null, itemKey: null, taskTitle: 'Update the changelog' })
     expect(json).not.toHaveProperty('enabledSourceSlugs')
     expect(runAuditDetails(task)).toEqual({ runId: ID, status: 'running', source: 'automation', spentUsd: 0.1235 })
     expect(runTarget(task)).toEqual({})
     expect(runTarget(run())).toEqual({ target: { type: 'work_item', id: run().workItemId! } })
-    expect(runJson(run()).taskTitle).toBeNull()
+    expect(runJson(run(), true).taskTitle).toBeNull()
   })
 })

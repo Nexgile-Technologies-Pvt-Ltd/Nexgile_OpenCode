@@ -19,6 +19,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { openableWorkspaces } from '../modules/runners/store.ts'
 import { specsResolver } from '../specs/authz.ts'
 import { actorOf, traceProject } from '../specs/http.ts'
 import { openRequestsOf } from '../specs/project-requests/links.ts'
@@ -103,7 +104,8 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
-        const run = await createCloudRun(envOf(), orgScope(ctx).tx, {
+        const { tx, role } = orgScope(ctx)
+        const run = await createCloudRun(envOf(), tx, {
           key: params.key,
           workspaceId: body.workspaceId,
           repositoryId: body.repositoryId,
@@ -119,7 +121,7 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
           work: workItemsContext(deps, ctx),
         })
         traceProject(ctx, run.projectId)
-        return { run: runJson(run) }
+        return { run: runJson(run, (await openableWorkspaces(tx, [run.workspaceId], actor.userId, role)).has(run.workspaceId)) }
       },
     },
 
@@ -132,7 +134,8 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
         const loc = await requireItem(tx, params.key)
         traceProject(ctx, loc.projectId)
         const runs = await listRunsOfItem(tx, loc.id, query.limit)
-        return { runs: runs.map(runJson) }
+        const open = await openableWorkspaces(tx, runs.map((r) => r.workspaceId), actorOf(ctx).userId, orgScope(ctx).role)
+        return { runs: runs.map((r) => runJson(r, open.has(r.workspaceId))) }
       },
     },
 
@@ -141,10 +144,11 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
       rateLimit: CLOUD_RUN_READS,
       audit: null,
       async handle(ctx, { params }) {
-        const run = await readRun(orgScope(ctx).tx, params.runId)
+        const { tx, role } = orgScope(ctx)
+        const run = await readRun(tx, params.runId)
         if (!run) throw new ApiError('not_found')
         traceProject(ctx, run.projectId)
-        return { run: runJson(run) }
+        return { run: runJson(run, (await openableWorkspaces(tx, [run.workspaceId], actorOf(ctx).userId, role)).has(run.workspaceId)) }
       },
     },
 
@@ -155,17 +159,21 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
       async handle(ctx, { params }) {
         const env = envOf()
         const actor = actorOf(ctx)
-        const { run, stopped } = await deps.db.withOrg(params.orgId, (tx) => stopCloudRun(env, tx, params.runId, { userId: actor.userId, ...(actor.meta ? { meta: actor.meta } : {}) }), {
-          userId: actor.userId,
-          name: 'handoff.runs.stop',
-        })
+        const { run, stopped, mayOpen } = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const end = await stopCloudRun(env, tx, params.runId, { userId: actor.userId, ...(actor.meta ? { meta: actor.meta } : {}) })
+            return { ...end, mayOpen: (await openableWorkspaces(tx, [end.run.workspaceId], actor.userId, ctx.org!.role)).has(end.run.workspaceId) }
+          },
+          { userId: actor.userId, name: 'handoff.runs.stop' },
+        )
         traceProject(ctx, run.projectId)
         if (stopped) {
           observeFinished(env, run)
           // The thread stops now (its own `stopped` event follows); a run that had no thread yet has nothing to stop.
           await stopRunnerThread(env, run)
         }
-        return { run: runJson(run) }
+        return { run: runJson(run, mayOpen) }
       },
     },
   }

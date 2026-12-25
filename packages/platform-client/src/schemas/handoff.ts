@@ -126,6 +126,8 @@ export const CloudRun = z.strictObject({
   workspaceId: Id,
   /** Null once the workspace was deleted. */
   workspaceName: z.string().max(200).nullable(),
+  /** You can open that workspace. A workspace is a person's own, so most who see the item cannot. */
+  mayOpen: z.boolean(),
   repositoryId: Id,
   /** `owner/name`; null once the repository was removed. */
   repository: z.string().max(300).nullable(),

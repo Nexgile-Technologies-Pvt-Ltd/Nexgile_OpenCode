@@ -39,7 +39,7 @@ export function jobDocumentHref(orgSlug: string, projectKey: string, job: Pick<A
 export interface RunWork {
   job: Pick<AgentJob, 'status' | 'target'> | null
   specSlug: string | null
-  cloudRun: (Pick<CloudRun, 'status' | 'itemKey' | 'threadId' | 'workspaceId' | 'workspaceName' | 'runnerProjectId'> & Partial<Pick<CloudRun, 'errorMessage'>>) | null
+  cloudRun: (Pick<CloudRun, 'status' | 'itemKey' | 'threadId' | 'workspaceId' | 'workspaceName' | 'mayOpen' | 'runnerProjectId'> & Partial<Pick<CloudRun, 'errorMessage'>>) | null
 }
 
 export interface RunDetailViewProps {

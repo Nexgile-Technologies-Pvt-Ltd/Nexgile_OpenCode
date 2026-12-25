@@ -407,6 +407,10 @@ describe('Run in cloud (happy path)', () => {
     const one = await api.call(P.viewer, 'GET', runPath(run.id))
     expect(one.status).toBe(200)
     expect(one.body.run).toMatchObject({ id: run.id, status: 'finished', workspaceName: expect.stringMatching(/^hnd-ws-/), requestedByName: expect.any(String) })
+    // the workspace is somebody's own: who sees the item is told when they cannot open it
+    expect([list.body.runs[0].mayOpen, one.body.run.mayOpen]).toEqual([false, false])
+    expect((await api.call(P.dana, 'GET', runPath(run.id))).body.run.mayOpen).toBe(true)
+    expect((await api.call(P.dana, 'GET', runsPath(key))).body.runs.map((r: { mayOpen: boolean }) => r.mayOpen)).toEqual([true])
     expect((await api.call(P.outsider, 'GET', runPath(run.id))).status).toBe(404)
     expect((await api.call(P.outsider, 'GET', runPath(run.id, c.orgB.id))).status).toBe(404)
     expect((await api.call(P.outsider, 'GET', runsPath(key, c.orgB.id))).status).toBe(404)

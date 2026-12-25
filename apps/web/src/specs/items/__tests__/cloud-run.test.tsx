@@ -71,6 +71,7 @@ function run(overrides: Partial<CloudRun> = {}): CloudRun {
     projectId: '00000000-0000-4000-8000-000000000501',
     workspaceId: WS_A,
     workspaceName: 'Alpha box',
+    mayOpen: true,
     repositoryId: REPO_1,
     repository: 'acme-dev/specs-demo',
     baseBranch: null,
@@ -447,6 +448,22 @@ describe('the run panel', () => {
     // the workspace is gone: no way to its thread
     expect(html).not.toContain('data-run-open-thread')
     expect(textOf(panel([run({ source: 'automation', requestedBy: null, requestedByName: null, automationRunId: '00000000-0000-4000-8000-00000000ee01' })]))).toContain(en('specs.cloudRun.panel.automation'))
+  })
+
+  test('somebody who cannot open the workspace is offered no way into it', () => {
+    const others = { mayOpen: false } as const
+    for (const [mark, of] of [
+      ['data-run-open-thread', { status: 'running' }],
+      ['data-run-open-thread', { status: 'needs_you' }],
+      ['data-run-trust', { status: 'refused', threadId: null, errorCode: 'folder_not_trusted', errorMessage: 'Nobody trusts the repository.' }],
+      ['data-run-resume', { status: 'refused', threadId: null, errorCode: 'paused', errorMessage: 'The threads are paused.' }],
+    ] as Array<[string, Partial<CloudRun>]>) {
+      expect({ mark, status: of.status, shown: panel([run(of)]).includes(mark) }).toEqual({ mark, status: of.status, shown: true })
+      const html = panel([run({ ...of, ...others })], { me: 'someone-else', allowed: ALLOWED.viewer })
+      expect(html).not.toContain(mark)
+      // what happened is still said
+      if (of.errorMessage) expect(textOf(html)).toContain(of.errorMessage)
+    }
   })
 
   test('the helpers: active run, Open thread, amounts', () => {

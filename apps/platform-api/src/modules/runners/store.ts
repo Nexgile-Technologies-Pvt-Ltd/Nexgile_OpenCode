@@ -488,6 +488,16 @@ export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: st
   return rows[0] ? viewOf(rows[0], orgRole) : null
 }
 
+/** Which of these workspaces this person can open: their own, one they were added to, or any for the organisation's owners and admins. */
+export async function openableWorkspaces(tx: OrgTx, ids: readonly string[], viewerId: string, orgRole: OrgRole): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const all = ADMIN_ROLES.includes(orgRole)
+  const rows = await tx.named('runners.workspaces_openable')<{ id: string }>`
+    select w.id from workspaces w where w.org_id = ${tx.orgId} and w.id = any(${[...new Set(ids)]}::uuid[]) and w.state <> 'deleted'
+      and (${all} or (w.kind <> 'specs_agent' and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId})))`
+  return new Set(rows.map((r) => r.id))
+}
+
 /**
  * One page of workspaces of a kind, newest first. Organisation owners and admins see every workspace; others see
  * those they own or were added to.

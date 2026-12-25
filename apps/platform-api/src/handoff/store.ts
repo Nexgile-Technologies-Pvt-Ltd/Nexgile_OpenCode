@@ -123,8 +123,8 @@ export async function readTaskPrompt(tx: OrgTx, id: string): Promise<string | nu
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null)
 
-/** A run as the API answers it. */
-export function runJson(r: RunRow): CloudRun {
+/** A run as the API answers it. `mayOpen`: whether the person who asks can open its workspace, and so its thread. */
+export function runJson(r: RunRow, mayOpen: boolean): CloudRun {
   return {
     id: r.id,
     workItemId: r.workItemId,
@@ -133,6 +133,7 @@ export function runJson(r: RunRow): CloudRun {
     projectId: r.projectId,
     workspaceId: r.workspaceId,
     workspaceName: r.workspaceName,
+    mayOpen,
     repositoryId: r.repositoryId,
     repository: r.repository,
     baseBranch: r.baseBranch,
