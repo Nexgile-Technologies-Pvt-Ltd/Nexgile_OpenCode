@@ -1,30 +1,56 @@
 /**
- * Tries a connection to a database, and a read of a package with it, before an agent uses them. It reads the way the Runtime reads, needs no
- * settings and no running Runtime, and changes nothing. docs/agents/databases.md is the guide.
+ * Tries a connection to a database or an MCP server, and a read of a package with it, before an agent uses them. It reads the way the Runtime
+ * reads, needs no settings and no running Runtime, and changes nothing. docs/agents/databases.md and docs/agents/mcp.md are the guides.
  *
  *     try-read --connection warehouse.yaml                                            what the account may do
  *     try-read --connection warehouse.yaml --read ontology/reads/order.yaml --input '{"orderId":"A-1"}'
+ *     try-read --connection tools.yaml [--tool get_order]                             the tools of an MCP server and their digests
  */
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { parse as parseYaml } from 'yaml'
+import { parse as parseYaml, stringify } from 'yaml'
 import { z } from 'zod'
+import { createMcpConnector, mcpSettingsProblem } from '@nexgile/agent-runtime/connectors/mcp'
 import { createSqlConnector, settingsProblem } from '@nexgile/agent-runtime/connectors/sql'
-import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
 import { checkPlace, placesOfRead } from '@nexgile/agent-spec/places'
 import { count, WrongCall } from './draft-map-file.ts'
 import type { Output } from './main.ts'
 
-const USAGE = `Usage: try-read --connection <file> [--read <file> [--input <json>] [--for <person>]]
+const USAGE = `Usage: try-read --connection <file> [--tool <name> | --read <file> [--input <json>] [--for <person>]]
   --connection <file>  A YAML file with "settings:" as in docs/agents/databases.md, and
-                       "password: { env: NAME }" or "password: { file: /path }"
-  --read <file>        A read of a package, such as ontology/reads/order.yaml. Without it, only the account is checked
+                       "password: { env: NAME }" or "password: { file: /path }".
+                       For an MCP server "kind: mcp", "settings:" as in docs/agents/mcp.md, and
+                       "secret: { env: NAME }" or "secret: { file: /path }"
+  --tool <name>        Everything about one tool of an MCP server. Without it, all tools are named with their digests
+  --read <file>        A read of a package, such as ontology/reads/order.yaml. Without it, only the connection is checked
   --input <json>       The input of the read, such as '{"orderId":"A-1"}'
-  --for <person>       In the name of this person, such as mia@example.com`
+  --for <person>       In the name of this person, such as mia@example.com. For databases only`
 
 const TIMEOUT_MS = 10_000
-const ConnectionFile = z.strictObject({ settings: z.record(z.string(), z.json()), password: z.union([z.strictObject({ env: z.string().min(1) }), z.strictObject({ file: z.string().min(1) })]) })
+const PlaceSchema = z.union([z.strictObject({ env: z.string().min(1) }), z.strictObject({ file: z.string().min(1) })])
+type Place = z.infer<typeof PlaceSchema>
+const SettingsSchema = z.record(z.string(), z.json())
+const DatabaseFile = z.strictObject({ kind: z.literal('sql').optional(), settings: SettingsSchema, password: PlaceSchema })
+const McpFile = z.strictObject({ kind: z.literal('mcp'), settings: SettingsSchema, secret: PlaceSchema.optional() })
+
+interface Options {
+  connection: string
+  tool?: string
+  read?: string
+  input?: string
+  for?: string
+}
+/** What is tried: a database or an MCP server. */
+interface Tried {
+  /** What it reads from, in words. */
+  what: string
+  reads(read: Read): boolean
+  connector: ToolConnector & { close(): unknown }
+  /** Prints what a person has to know about the connection. False when nothing can be read with it. */
+  look(): Promise<boolean>
+}
 
 export async function tryRead(args: string[], output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Promise<number> {
   try {
@@ -38,23 +64,12 @@ export async function tryRead(args: string[], output: Output, env: Record<string
 
 async function run(args: string[], output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Promise<number> {
   const options = optionsOf(args)
-  const connection = connectionIn(options.connection, env)
-  const read = options.read === undefined ? null : readIn(options.read)
-  const input = inputFor(read, options.input)
-  const connector = createSqlConnector({ connectionOf: () => Promise.resolve(connection) })
+  const { what, reads, connector, look } = triedIn(options, output, env, signal)
   try {
-    const account = await connector.inspect('', 'connection')
-    if (!account.ok) {
-      output.err(`${account.message} (${account.code})`)
-      return 1
-    }
-    const { version, refusal, warnings } = account.report
-    output.err(`Connected: ${version}.`)
-    for (const warning of warnings) output.err(`Look at this: ${warning}`)
-    if (refusal !== null) {
-      output.err(refusal)
-      return 1
-    }
+    const read = options.read === undefined ? null : readIn(options.read)
+    if (read && !reads(read)) throw new WrongCall(`${options.read} does not read from ${what}.`)
+    const input = inputFor(read, options.input)
+    if (!(await look())) return 1
     if (!read) return 0
 
     const answer = await connector.read({ areaId: '', connection: 'connection', operation: read.call as JsonObject, input, outputSchema: (read.output ?? null) as unknown as JsonObject | null, forPerson: options.for ?? null, attemptId: null, key: null, expectVersion: null, timeoutMs: TIMEOUT_MS }, signal)
@@ -68,19 +83,102 @@ async function run(args: string[], output: Output, env: Record<string, string | 
     for (const note of answer.notes) output.err(`Note: ${note}`)
     return 0
   } finally {
-    connector.close()
+    await connector.close()
   }
 }
 
-function optionsOf(args: string[]): { connection: string; read?: string; input?: string; for?: string } {
+function triedIn(options: Options, output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Tried {
+  const { connection: path } = options
+  const file = yamlIn(path)
+  return typeof file === 'object' && file !== null && 'kind' in file && file.kind === 'mcp' ? serverIn(path, file, options, output, env, signal) : databaseIn(path, file, options, output, env)
+}
+
+function databaseIn(path: string, given: unknown, options: Options, output: Output, env: Record<string, string | undefined>): Tried {
+  const file = DatabaseFile.safeParse(given)
+  // the message names the field and never a value: somebody may have written the password itself
+  if (!file.success) throw new WrongCall(`${path}: it needs "settings:" and "password: { env: NAME }" or "password: { file: /path }".`)
+  const problem = settingsProblem(file.data.settings)
+  if (problem !== null) throw new WrongCall(`${path}: ${problem}`)
+  if (options.tool !== undefined) throw new WrongCall(`--tool is for an MCP server, and ${path} is a database.`)
+  const connection = { settings: file.data.settings as JsonObject, password: secretAt(file.data.password, env) }
+  const connector = createSqlConnector({ connectionOf: () => Promise.resolve(connection) })
+  return {
+    what: 'a database',
+    reads: ({ call }) => 'table' in call || ('query' in call && 'limit' in call),
+    connector,
+    async look() {
+      const account = await connector.inspect('', 'connection')
+      if (!account.ok) {
+        output.err(`${account.message} (${account.code})`)
+        return false
+      }
+      const { version, refusal, warnings } = account.report
+      output.err(`Connected: ${version}.`)
+      for (const warning of warnings) output.err(`Look at this: ${warning}`)
+      if (refusal !== null) output.err(refusal)
+      return refusal === null
+    },
+  }
+}
+
+function serverIn(path: string, given: unknown, options: Options, output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Tried {
+  const file = McpFile.safeParse(given)
+  if (!file.success) throw new WrongCall(`${path}: it needs "kind: mcp", "settings:" and "secret: { env: NAME }" or "secret: { file: /path }".`)
+  const { settings, secret: place } = file.data
+  const problem = mcpSettingsProblem(settings)
+  if (problem !== null) throw new WrongCall(`${path}: ${problem}`)
+  if (!place && settings.sign_in !== 'none') throw new WrongCall(`${path}: "sign_in" needs a secret. Write "secret: { env: NAME }" or "secret: { file: /path }".`)
+  if (options.for !== undefined) throw new WrongCall('--for is for databases. To an MCP server the secret says who is reading: put the access of this person into the file.')
+  const connection = { settings: settings as JsonObject, secret: place ? secretAt(place, env) : null }
+  const connector = createMcpConnector({ connectionOf: () => Promise.resolve(connection) })
+  return {
+    what: 'an MCP server',
+    reads: ({ call }) => 'tool' in call,
+    connector,
+    async look() {
+      if (options.read !== undefined) return true
+      const answer = await connector.look('', 'connection', signal)
+      if (!answer.ok) {
+        output.err(`${answer.message} (${answer.code})`)
+        return false
+      }
+      const { tools, at } = answer
+      if (options.tool === undefined) {
+        for (const { definition, digest, problem } of tools) {
+          const why = tools.some((other) => other.definition.name === definition.name && other.digest !== digest) ? 'There is another tool with this name.' : problem
+          output.out(`${plain(definition.name)}  ${digest ?? '-'}${why === null ? '' : `  cannot be used: ${plain(why)}`}`)
+        }
+        output.err(`${count(tools.length, 'tool')}, read at ${at}. With --tool <name> you see everything about one of them.`)
+        return true
+      }
+      const named = tools.filter(({ definition }) => definition.name === options.tool)
+      if (named.length === 0) {
+        output.err(`The server has no tool with the name "${plain(options.tool)}".`)
+        return false
+      }
+      for (const { definition, digest, problem } of named) {
+        const { name, title, description, inputSchema, outputSchema, hints } = definition
+        output.out(plain(stringify({ call: { tool: name, digest }, title, description, input: inputSchema, output: outputSchema, hints }, { lineWidth: 0 })))
+        if (problem !== null) output.err(`It cannot be used: ${plain(problem)}`)
+      }
+      output.err('The hints are what the server says about itself. Nobody has checked them.')
+      return true
+    },
+  }
+}
+
+/** Signs that a server can use to change what a terminal shows are written out: "[U+001B]". */
+const plain = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, (sign) => (sign === '\n' ? sign : `[U+${sign.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`))
+
+function optionsOf(args: string[]): Options {
   let values
   try {
-    values = parseArgs({ args, options: { connection: { type: 'string' }, read: { type: 'string' }, input: { type: 'string' }, for: { type: 'string' } } }).values
+    values = parseArgs({ args, options: { connection: { type: 'string' }, tool: { type: 'string' }, read: { type: 'string' }, input: { type: 'string' }, for: { type: 'string' } } }).values
   } catch {
     throw new WrongCall(USAGE)
   }
   const { connection, ...rest } = values
-  if (connection === undefined || (rest.read === undefined && (rest.input !== undefined || rest.for !== undefined))) throw new WrongCall(USAGE)
+  if (connection === undefined || (rest.read === undefined ? rest.input !== undefined || rest.for !== undefined : rest.tool !== undefined)) throw new WrongCall(USAGE)
   return { connection, ...rest }
 }
 
@@ -98,25 +196,19 @@ function yamlIn(path: string): unknown {
   }
 }
 
-function connectionIn(path: string, env: Record<string, string | undefined>): { settings: JsonObject; password: string } {
-  const file = ConnectionFile.safeParse(yamlIn(path))
-  // the message names the field and never a value: somebody may have written the password itself
-  if (!file.success) throw new WrongCall(`${path}: it needs "settings:" and "password: { env: NAME }" or "password: { file: /path }".`)
-  const problem = settingsProblem(file.data.settings)
-  if (problem !== null) throw new WrongCall(`${path}: ${problem}`)
-  const { password: place } = file.data
-  let password: string | undefined
-  if ('env' in place) password = env[place.env]
+function secretAt(place: Place, env: Record<string, string | undefined>): string {
+  let secret: string | undefined
+  if ('env' in place) secret = env[place.env]
   else {
     try {
       // a file made with an editor ends with a line feed, which no password has
-      password = readFileSync(place.file, 'utf8').replace(/\r?\n$/, '')
+      secret = readFileSync(place.file, 'utf8').replace(/\r?\n$/, '')
     } catch {
       throw new WrongCall(`${place.file} cannot be read.`)
     }
   }
-  if (!password) throw new WrongCall('env' in place ? `The variable ${place.env} is empty or not set.` : `${place.file} is empty.`)
-  return { settings: file.data.settings as JsonObject, password }
+  if (!secret) throw new WrongCall('env' in place ? `The variable ${place.env} is empty or not set.` : `${place.file} is empty.`)
+  return secret
 }
 
 function readIn(path: string): Read {
@@ -124,7 +216,6 @@ function readIn(path: string): Read {
   if (!result.success) throw new WrongCall([`${path} is no read of a package:`, ...result.error.issues.slice(0, 10).map((issue) => `- ${pathText(issue.path as Array<string | number>)}: ${issue.message}`)].join('\n'))
   const mistakes = placesOfRead(result.data).flatMap((place) => checkPlace(place).errors)
   if (mistakes.length > 0) throw new WrongCall([`${path}:`, ...mistakes.slice(0, 10).map((mistake) => `- ${pathText(mistake.path)}: ${mistake.message}`)].join('\n'))
-  if (!('table' in result.data.call || ('query' in result.data.call && 'limit' in result.data.call))) throw new WrongCall(`${path} does not read from a database.`)
   return result.data
 }
 

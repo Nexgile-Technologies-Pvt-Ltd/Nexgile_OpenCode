@@ -17,7 +17,7 @@ bun run apps/agent-runtime/src/main.ts <command> [--settings <file>]
 | `migrate` | Brings the tables up to date, with the login of the database's owner |
 | `record` | Checks and exports the record of the runs, and deletes the personal data of a case: [record.md](record.md) |
 | `draft-map` | Drafts the business map from a SQL database ([business-map.md](business-map.md#drafts-from-a-database)) or from the OpenAPI file of a service ([drafts-from-openapi.md](drafts-from-openapi.md)). It needs no settings and no running Runtime |
-| `try-read` | Checks a connection to a database, and tries a read of a package with it ([databases.md](databases.md#try-a-connection-and-a-read)). It needs no settings and no running Runtime |
+| `try-read` | Checks a connection to a database ([databases.md](databases.md#try-a-connection-and-a-read)) or names the tools of an MCP server ([mcp.md](mcp.md#find-a-tool-and-its-digest)), and tries a read of a package with it. It needs no settings and no running Runtime |
 | `try-models` | Asks every model of the settings one short question: does it answer, can it call a tool, what did it cost ([models.md](models.md#try-the-models)). It needs no running Runtime and no database |
 | `version` | Prints the version |
 
