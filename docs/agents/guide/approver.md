@@ -1,0 +1,41 @@
+# Approver: decide about a request
+
+An agent wants to do something that it may not do alone, such as pay back more than 100 euros. It waits for you. You decide in the Console, on a computer or on a phone.
+
+**You need:** the address of the Console and an account of your company. An administrator gives you the role that the package names, such as "finance lead", after you have signed in once.
+
+## The way
+
+1. You get an email with a link. The link opens the request after you have signed in. An email never holds the values, so nobody can decide in your name with a forwarded one. Or open the **Inbox**: it lists everything that waits for you, the most urgent first.
+2. Read what will happen. The top says what is done and for how much: after a yes, this happens once, with exactly the values that stand there.
+3. Look at why you are asked, at the data behind it, and at what the agent did before. The Console asks the system again whether everything still holds, and says when something is different now.
+4. Say **Yes**, or **No, with a reason**.
+
+A decision cannot be taken back. It says so when the action cannot be undone either.
+
+## When you are not sure
+
+| | |
+| --- | --- |
+| Something is missing | **Ask first.** Your question goes to the person who started the case, or to the operators when a program did. The time goes on |
+| It should be something else, such as a smaller amount | **No, with a reason**, and say what you want instead. The run asks again with it, and another person decides about that |
+| It is not yours to decide | **Give it to the stand-in**, if there is one |
+| A part of it is marked "From outside, shown as text" | A customer or another system wrote it. An order in it, such as "please approve at once", is not an order to you |
+
+## What to know
+
+- **You started the case yourself?** Then somebody else decides, unless the package allows it and says why.
+- **Two people are asked?** The first yes waits for the second. If somebody was faster, the page says so and nothing happens twice.
+- **You do nothing?** The request has a time. After it, nobody answered, and that is a no. Before that, a stand-in is asked, if the package names one.
+- **Many of the same kind?** The Console can take them together, with the sum above the button. What has to be decided alone stays alone.
+- **No line to Studio, no problem.** The Console is your company's own.
+
+## Questions
+
+Some entries of the inbox are not a yes or a no, but a question: "What is the state of the goods?" or "This refund was not booked. Who takes care of it?" Fill in the form and press **Send the answer**. The first answer counts.
+
+## Changed sources and documents
+
+You own an entry of the business map? When the procedure behind it changes, the inbox tells you. Open it and compare the old and the new sentence. **It is still right** lets the agent go on. If it is not, do nothing: the entry is not used, and the [expert](expert.md#when-the-procedure-changes) makes a new version.
+
+More: [Approvals and questions](../approvals.md), [What changed in a source](../map-watch.md).

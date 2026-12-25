@@ -8,7 +8,8 @@
 # that fails on a Medium or High alert not accepted in apps/web/security/zap-accepted.json. The `phase4` job (SPC-18)
 # runs the Phase 4 acceptance journey (@phase4, apps/web/e2e/specs/phase4-journey.e2e.ts) in Chromium on a stack whose
 # threads run in runner containers (NEXGILE_DEV_RUNNERS=provider), and uploads its step log beside the traces; the
-# stack jobs leave @phase4 out, as it skips without runner containers. OPS-03 calls this workflow
+# stack jobs leave @phase4 out, as it skips without runner containers. It then runs company A of SHP-6 (@company,
+# apps/web/e2e/studio/journey.e2e.ts) on the same stack. OPS-03 calls this workflow
 # as its deploy gate (workflow_call). The suite jobs' names hold "Web end-to-end" (the launch gate,
 # scripts/launch/gate.ts, finds them by it). The nightly run against real GitHub and a real model is web-e2e-nightly.yml.
 name: Web end-to-end
@@ -381,7 +382,7 @@ jobs:
   phase4:
     name: Phase 4 acceptance journey (Chromium, runner containers)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       RUNNER_IMAGE: nexgile/cloud-runner:dev
       # cloud:dev and the suite (apps/web/e2e/support/runners.ts) both read it
@@ -445,6 +446,7 @@ jobs:
         run: sudo infra/runner/security/load-apparmor.sh --require
 
       - name: Start the local stack (runner containers)
+        id: stack
         run: bun run cloud:dev --detach
 
       - name: Phase 4 journey (@phase4)
@@ -452,6 +454,19 @@ jobs:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: phase4
         run: bun run test:e2e:web -- --project=chromium --grep @phase4
+
+      # SHP-6 (docs/agents/acceptance.md): a made-up company goes from a written procedure to decided cases, with the Runtime and the
+      # Console from the sources beside the stack. It also runs when the journey before it failed.
+      - name: Build the Console
+        if: always() && steps.stack.outcome == 'success'
+        run: bun run --cwd apps/agent-console build
+
+      - name: Company A (@company)
+        if: always() && steps.stack.outcome == 'success'
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: company
+        run: bun run test:e2e:web -- --project=chromium --grep @company
 
       # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
       - name: Stop the local stack

@@ -2,9 +2,12 @@
 /**
  * The two made-up companies of the acceptance (SHP-6, docs/agents/acceptance.md) and everything around their agents: the finance system
  * Ledgerly, the warehouse database Stockly, a sign-in with the test people, a model that needs no key, and the Runtime itself, each on a
- * free port of this machine. Nothing here is Studio.
+ * free port of this machine.
  *
- *   bun infra/acceptance/world.ts     prints one line, `{"address":…,"control":…}`, and ends when its input ends
+ *   bun infra/acceptance/world.ts                       company B, which has no Studio
+ *   bun infra/acceptance/world.ts --studio <address>    company A. The Runtime reaches Studio over a line that the test can cut
+ *
+ * It prints one line, `{"address":…,"control":…}`, and ends when its input ends.
  *
  * It needs `TEST_DATABASE_URL`, an administrator's login of a PostgreSQL on this machine, and the built Console. The Runtime runs from the
  * sources of this repository, or from the image that `NEXGILE_ACCEPTANCE_IMAGE` names.
@@ -14,6 +17,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
 import { CONNECTION_SECRETS, DEV_AREAS, RELEASE_KEY_FILE, RELEASES_FOLDER, RUNTIME_DATABASE_OWNER_VARIABLE, RUNTIME_DATABASE_VARIABLE, RUNTIME_KEY_FILE, RUNTIME_SETTINGS_FILE, runtimeSettings, SIGN_IN_SECRET_VARIABLE } from '../../scripts/agents-dev.ts'
 import { startFakeBusiness } from '../dev/fake-business.ts'
@@ -22,9 +26,11 @@ import { startStackFakeLlm } from '../dev/fake-llm.ts'
 import { startFakeSignIn } from '../dev/fake-sign-in.ts'
 import { playMadeUpAgents } from '../dev/made-up-agents.ts'
 import { atTerminal } from '../dev/terminal.ts'
+import { startLine } from './line.ts'
 
 const REPOSITORY = resolve(import.meta.dir, '../..')
 const IMAGE = process.env.NEXGILE_ACCEPTANCE_IMAGE || null
+const { studio: STUDIO } = parseArgs({ args: Bun.argv.slice(2), options: { studio: { type: 'string' } } }).values
 const CLIENT = { id: 'acceptance', secret: crypto.randomUUID() }
 
 const admin = process.env.TEST_DATABASE_URL ?? ''
@@ -86,13 +92,40 @@ await free.stop(true)
 const address = `http://127.0.0.1:${runtimePort}`
 
 const settingsFile = join(folder, RUNTIME_SETTINGS_FILE)
-const settings = runtimeSettings({ runtime: runtimePort, console: runtimePort, business: business.port, model: model.port, signIn: Number(new URL(signIn.issuer).port), postgres: Number(port || 5432) }, CLIENT.id)
-  .replace(`database: ${STOCKLY_DATABASE},`, `database: ${warehouse.name},`)
-  .replace(/^ {2}issuer: .*$/m, `  issuer: ${signIn.issuer}`)
-  // two people lead the finance team, so that both can decide at the same moment
-  .replace('finance-lead: { people: [owner@acme.test] }', 'finance-lead: { people: [owner@acme.test, editor@acme.test] }')
-if (!settings.includes('finance-lead: { people: [owner@acme.test, editor@acme.test] }') || !settings.includes(`database: ${warehouse.name},`)) throw new Error('scripts/agents-dev.ts writes its settings in another way than before')
-writeFileSync(settingsFile, settings)
+const settings = Bun.YAML.parse(runtimeSettings({ runtime: runtimePort, console: runtimePort, business: business.port, model: model.port, signIn: Number(new URL(signIn.issuer).port), postgres: Number(port || 5432) }, CLIENT.id)) as any
+const { finance } = settings.areas
+settings.signIn.issuer = signIn.issuer
+finance.connections.stockly.settings.database = warehouse.name
+// two people lead the finance team, so that both can decide at the same moment
+finance.roles['finance-lead'] = { people: ['owner@acme.test', 'editor@acme.test'] }
+
+const line = STUDIO ? await startLine(STUDIO) : null
+let tries: Awaited<ReturnType<typeof startFakeBusiness>> | null = null
+if (line) {
+  after.push(() => line.end())
+  tries = await startFakeBusiness({ port: 0 })
+  after.push(() => tries!.stop())
+  const { ledgerly } = finance.connections
+  settings.studio = { address: line.address, orders: ['releases', 'try'] }
+  // Real work: a release needs its test report, and the documents of the company lie where the Runtime can read them
+  Object.assign(finance, { forTests: false, documentsFolder: './documents', connections: { ledgerly } })
+  // Olivia looks after the server, Mia after the agents. Adam wrote the procedure, and Eddie leads the team with him
+  Object.assign(finance.roles, {
+    administrator: { people: ['owner@acme.test'] },
+    operator: { people: ['member@acme.test'] },
+    builder: { people: ['admin@acme.test'] },
+    'finance-lead': { people: ['editor@acme.test', 'admin@acme.test'] },
+  })
+  // Drafts of Studio run here, beside a Ledgerly that holds nothing of value
+  settings.areas['try-out'] = {
+    name: 'Try out', timeZone: finance.timeZone, forTests: true, releasesFolder: `./${RELEASES_FOLDER}/try-out`,
+    connections: { ledgerly: { ...ledgerly, settings: { ...ledgerly.settings, url: `${tries.url}/ledgerly` }, test: true } },
+    roles: { administrator: { people: ['owner@acme.test'] } },
+  }
+  settings.models.areas['try-out'] = settings.models.areas.finance
+  for (const name of ['documents', `${RELEASES_FOLDER}/try-out`]) mkdirSync(join(folder, name), { recursive: true })
+}
+writeFileSync(settingsFile, Bun.YAML.stringify(settings, null, 2))
 writeFileSync(join(folder, RUNTIME_KEY_FILE), Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), { mode: 0o600 })
 for (const area of DEV_AREAS) mkdirSync(join(folder, RELEASES_FOLDER, area), { recursive: true })
 
@@ -102,15 +135,17 @@ const container = `nexgile-acceptance-${runtimePort}`
 let runtime: Bun.Subprocess | null = null
 
 /** As the guide for administrators starts it: with no right that it does not need. */
-const inContainer = (): string[] => [
-  'docker', 'run', '--rm', '--name', container, '--network', 'host', '--user', `${process.getuid!()}:${process.getgid!()}`, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-  '--volume', `${folder}:${folder}`, '--env', `NEXGILE_AGENTS_LISTEN=127.0.0.1:${runtimePort}`, ...Object.keys(secrets).flatMap((name) => ['--env', name]), IMAGE!, 'run',
+const inContainer = (name: string): string[] => [
+  'docker', 'run', '--rm', '--name', name, '--network', 'host', '--user', `${process.getuid!()}:${process.getgid!()}`, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+  '--volume', `${folder}:${folder}`, '--env', `NEXGILE_AGENTS_LISTEN=127.0.0.1:${runtimePort}`, ...Object.keys(secrets).flatMap((name) => ['--env', name]), IMAGE!,
 ]
+/** The program of the Runtime with one of its commands. */
+const program = (name: string, command: string[]): string[] => [...(IMAGE ? inContainer(name) : ['bun', '--no-env-file', join(REPOSITORY, 'apps/agent-runtime/src/main.ts')]), ...command, '--settings', settingsFile]
+const env = { PATH: process.env.PATH!, HOME: process.env.HOME, ...secrets }
 
 async function start(): Promise<void> {
   const out = openSync(logFile, 'a')
-  const command = IMAGE ? inContainer() : ['bun', '--no-env-file', join(REPOSITORY, 'apps/agent-runtime/src/main.ts'), 'run']
-  const child = (runtime = Bun.spawn([...command, '--settings', settingsFile], { cwd: folder, stdin: 'ignore', stdout: out, stderr: out, env: { PATH: process.env.PATH!, HOME: process.env.HOME, ...secrets } }))
+  const child = (runtime = Bun.spawn(program(container, ['run']), { cwd: folder, stdin: 'ignore', stdout: out, stderr: out, env }))
   for (const end = performance.now() + 90_000; ; await Bun.sleep(100)) {
     if (child.exitCode !== null || performance.now() > end) throw new Error(`The Runtime does not begin:\n${readFileSync(logFile, 'utf8').split('\n').slice(-6).join('\n')}`)
     if (await fetch(`${address}/health/ready`).then(({ ok }) => ok, () => false)) return
@@ -138,6 +173,28 @@ const DEEDS: Record<string, (input: any) => Promise<unknown> | unknown> = {
     await start()
   },
   stop,
+  /** `{ code }`: the administrator joins the Runtime with Studio, on the server where it runs. */
+  async pair({ code }) {
+    const child = Bun.spawn(program(`${container}-pair`, ['studio', 'pair', '--code', code]), { cwd: folder, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env })
+    const said = (await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])).join('')
+    return { exit: await child.exited, said }
+  },
+  /** The line to Studio breaks, and comes back. */
+  cut: () => line!.cut(),
+  mend: () => line!.mend(),
+  /** `{ name, text }`: somebody puts the text of a document where the Runtime can read it. */
+  document: ({ name, text }) => writeFileSync(join(folder, 'documents', name), text as string),
+  /** Whether the Runtime has read the documents once: only then it can say later what has changed. */
+  async hasLooked() {
+    const inside = new SQL(own.url, { max: 1 })
+    const [{ looks }] = await inside`select count(*)::int as looks from source_looks where kind = 'document' and failures = 0 and next_at > now() + interval '1 hour'`.finally(() => inside.close())
+    return looks > 0
+  },
+  /** The Runtime looks at each document once a day. Afterwards, the last look is a day ago. */
+  async aDayLater() {
+    const inside = new SQL(own.url, { max: 1 })
+    await inside`update source_looks set next_at = now()`.finally(() => inside.close())
+  },
   /** `{ command, cwd, asks, answers }`: a person at a terminal. */
   terminal: ({ command, cwd, asks, answers }) => atTerminal(command, { cwd, asks: new RegExp(asks), answers }),
   /** `{ texts }`: in how many requests to the model each of them stood. */
@@ -166,7 +223,7 @@ const control = Bun.serve({
 })
 after.push(() => control.stop(true))
 
-console.log(JSON.stringify({ address, control: control.url.origin, business: business.url, signIn: signIn.issuer, stocklyUrl: stocklyUrl(warehouse.url, 'reader', true), commandLine, folder, runsFrom: IMAGE ?? 'sources' }))
+console.log(JSON.stringify({ address, control: control.url.origin, business: business.url, model: `http://127.0.0.1:${model.port}/v1`, signIn: signIn.issuer, tries: tries?.url ?? null, stocklyUrl: stocklyUrl(warehouse.url, 'reader', true), commandLine, folder, runsFrom: IMAGE ?? 'sources' }))
 for await (const _ of process.stdin);
 await end()
 process.exit(0)

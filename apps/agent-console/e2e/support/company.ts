@@ -1,11 +1,18 @@
 /** The made-up company around a Runtime of its own (`infra/acceptance/world.ts`), for the journeys of the acceptance (SHP-6). */
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { test as base, type APIRequestContext, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
+import { test as base, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test'
 
 export const REPOSITORY = resolve(import.meta.dirname, '../../../..')
+
+let known: string | undefined
+/** An administrator's login of a PostgreSQL on this machine: the one that is given, else that of the local stack (docs/cloud/local-stack.md). */
+export function databaseAdmin(): string {
+  known ??= process.env.TEST_DATABASE_URL || spawnSync('bun', [`--env-file=${join(REPOSITORY, 'infra/.env.local')}`, '-e', 'process.stdout.write(process.env.TEST_DATABASE_URL ?? "")'], { encoding: 'utf8' }).stdout
+  return known
+}
 
 export interface Said {
   exit: number
@@ -16,6 +23,10 @@ interface World {
   address: string
   control: string
   business: string
+  /** The finance system that drafts of Studio reach. Null without Studio. */
+  tries: string | null
+  /** The address of the model, as a service that speaks like OpenAI's. */
+  model: string
   signIn: string
   stocklyUrl: string
   commandLine: string
@@ -56,19 +67,25 @@ export class Company {
     return response.json()
   }
 
-  /** Signs somebody in on the page of the sign-in service, as they do it. */
-  async signIn(browser: Browser, name: string, options: BrowserContextOptions = {}): Promise<Person> {
-    const context = await browser.newContext(options)
-    if (this.isSlow) await context.route('**/*', async (route) => {
+  async slowDown(context: BrowserContext): Promise<void> {
+    await context.route('**/*', async (route) => {
       await new Promise((done) => setTimeout(done, 300))
       await route.continue().catch(() => {})
     })
+  }
+
+  /** Signs somebody in on the page of the sign-in service, as they do it. */
+  async signIn(browser: Browser, name: string, options: BrowserContextOptions = {}): Promise<Person> {
+    const context = await browser.newContext(options)
+    if (this.isSlow) await this.slowDown(context)
     const page = await context.newPage()
-    await page.goto(`${this.world.address}/areas/finance/overview`)
+    await page.goto(`${this.world.address}/areas/finance`)
     await page.getByRole('link', { name: /^(Sign in|Anmelden)$/ }).click()
     await page.waitForURL((url) => url.href.startsWith(this.world.signIn))
     await page.getByRole('button', { name }).click()
-    await base.expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+    // Which page comes first depends on what the person may do
+    await base.expect(page.getByRole('button', { name: /^(Sign out|Abmelden)$/ })).toBeVisible()
+    await base.expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
     return new Person(page, `${this.world.address}/api/v1`, this.world.address)
   }
 
@@ -100,8 +117,8 @@ export class Company {
   }
 
   /** The true state of the finance system, without the way over the Runtime. */
-  async books(): Promise<{ refunds: Array<{ id: string; invoiceId: string; amount: string; reason: string }> }> {
-    const { ledgerly } = (await (await fetch(`${this.world.business}/_dev/state`)).json()) as { ledgerly: any }
+  async books(of: string = this.world.business): Promise<{ refunds: Array<{ id: string; invoiceId: string; amount: string; reason: string }> }> {
+    const { ledgerly } = (await (await fetch(`${of}/_dev/state`)).json()) as { ledgerly: any }
     return ledgerly
   }
 
@@ -123,10 +140,12 @@ export class Company {
 /** One step of a journey, with who does it and how long it took. */
 export type Step = <T>(who: string, what: string, deed: () => Promise<T>) => Promise<T>
 
-export const test = base.extend<{ company: Company; step: Step }>({
+export const test = base.extend<{ studio: string | null; company: Company; step: Step }>({
+  /** The address of Studio, for a company that has it. */
+  studio: [null, { option: true }],
   company: [
-    async ({}, use) => {
-      const child = spawn('bun', [join(REPOSITORY, 'infra/acceptance/world.ts')], { stdio: ['pipe', 'pipe', 'inherit'] })
+    async ({ studio }, use) => {
+      const child = spawn('bun', [join(REPOSITORY, 'infra/acceptance/world.ts'), ...(studio ? ['--studio', studio] : [])], { env: { ...process.env, TEST_DATABASE_URL: databaseAdmin() }, stdio: ['pipe', 'pipe', 'inherit'] })
       const over = new Promise<void>((done) => child.once('exit', () => done()))
       const first = await Promise.race([createInterface({ input: child.stdout })[Symbol.asyncIterator]().next(), over.then(() => null)])
       if (!first?.value) throw new Error('The company did not begin; its words are above')

@@ -13,7 +13,7 @@ import { Overview } from '../Overview'
 import { placeOf, queryOf, type ReleasesPlace } from '../place'
 import { releaseProblem } from '../problems'
 import { Gaps, OneRelease } from '../ReleasePage'
-import { nameOf, stateWords } from '../words'
+import { isOver, nameOf, stateWords } from '../words'
 import { AT, BROKEN, details, KEY, needs, OLIVIA, page, place, PUBLISHED, release, report, said, signing, testRun } from './made-up'
 
 setupI18n()
@@ -323,6 +323,14 @@ describe('words, addresses and problems', () => {
     expect(seen.size).toBe(STUDIO_RELEASE_REFUSALS.length)
     expect([...seen].join(' ')).toContain('Somebody was faster. Olivia Owner refused it on')
     expect(JSON.stringify([...seen])).not.toMatch(/English|studio\./)
+  })
+  test('what a person did is said until somebody else takes the release further', () => {
+    const waits = { words: 'It waits for a second person now.', holds: 'asked' } as const
+    expect(isOver(waits, 'asked')).toBe(false)
+    for (const state of ['approved', 'refused', 'withdrawn', 'published', 'taken_back'] as const) expect(isOver(waits, state), state).toBe(true)
+    // the page still shows the state from before the click, until it has read the release again
+    expect(isOver({ words: 'You approved the release.', holds: 'approved' }, 'asked')).toBe(false)
+    expect(isOver({ words: 'The report is added.' }, 'published')).toBe(false)
   })
   test('each state in words, also without the person', () => {
     expect(nameOf(release())).toBe('refund 1.4.0')

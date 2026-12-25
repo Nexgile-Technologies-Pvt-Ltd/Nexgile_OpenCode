@@ -16,7 +16,7 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | --- | --- | --- |
 | Runtime | http://127.0.0.1:4150 | `apps/agent-runtime`, the real program ([runtime.md](runtime.md)). `/health/ready` says whether it works, `/api/v1` is its API |
 | Made-up business systems | http://127.0.0.1:4151 | `infra/dev/fake-business.ts`. `/_dev` says what is there |
-| Scripted model | http://127.0.0.1:4152/v1 | `infra/dev/fake-llm.ts`: speaks like the API of OpenAI, takes no key, plays the agents of one example, and answers what a test tells it |
+| Scripted model | http://127.0.0.1:4152/v1 | `infra/dev/fake-llm.ts`: speaks like the API of OpenAI, takes no key, plays the agents of two examples, and answers what a test tells it |
 | Sign-in | http://127.0.0.1:4153 | The development sign-in of the cloud stack (`apps/platform-api/scripts/dev-oidc.ts`): a page that lists the test people, without a password |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` and the made-up database `stockly` ([below](#stockly-a-made-up-database)) |
@@ -33,7 +33,7 @@ Everything listens on `127.0.0.1` only and holds made-up data only.
 
 At each start the command writes the Runtime's settings to `infra/.data/agents-runtime.yaml` and starts `apps/agent-runtime/src/main.ts run --settings` with it. To change a setting, change `runtimeSettings` in `scripts/agents-dev.ts`.
 
-- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)). It takes no key and has the price 0. It plays the agents of the example `packages/adk/examples/returned-goods` with a few rules (`infra/dev/made-up-agents.ts`), so that this example runs from the letter to the refund, and answers every other question with one fixed sentence. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks both models. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
+- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)). It takes no key and has the price 0. It plays the agents of the examples `packages/adk/examples/returned-goods` and `packages/agent-runtime/examples/refund` with a few rules (`infra/dev/made-up-agents.ts`), so that these examples run from the letter to the refund, and answers every other question with one fixed sentence. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks both models. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
 
   ```sh
   AGENTS_DATABASE_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_DATABASE_OWNER_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_CLIENT_SECRET=made-up \

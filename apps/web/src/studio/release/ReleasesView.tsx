@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { StudioReleaseState } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -19,12 +20,13 @@ import { Overview, type ReleasesProps } from './Overview'
 import { placeOf, queryOf, type ReleasesPlace } from './place'
 import { ReleasePage } from './ReleasePage'
 import { isRunning } from './TestRuns'
+import { isOver, type Said } from './words'
 
 /** Another person approves, a Runtime comes back; and while tests run, somebody waits for them. */
 const LOOK_AGAIN_MS = 15_000
 const TESTS_AGAIN_MS = 3_000
 
-function All({ version, onOpen, ...shared }: ReleasesProps & { version: number; onOpen(id: string, words: string): void }) {
+function All({ version, onOpen, ...shared }: ReleasesProps & { version: number; onOpen(id: string, words: string, holds: StudioReleaseState): void }) {
   const { t } = useTranslation()
   const { client, params, onSay } = shared
   const read = useCallback(async (signal: AbortSignal) => {
@@ -49,7 +51,7 @@ function All({ version, onOpen, ...shared }: ReleasesProps & { version: number; 
     <>
       {error !== null && <Problem error={error} onRetry={again} />}
       {!value && error === null && <Reading text={t('studio.releases.reading')} />}
-      {value && <Overview {...shared} {...value} onChanged={again} onAsked={({ id, forTests }) => onOpen(id, t(forTests ? 'studio.releases.done.askedForTests' : 'studio.releases.done.asked'))} />}
+      {value && <Overview {...shared} {...value} onChanged={again} onAsked={({ id, forTests }) => (forTests ? onOpen(id, t('studio.releases.done.askedForTests'), 'approved') : onOpen(id, t('studio.releases.done.asked'), 'asked'))} />}
     </>
   )
 }
@@ -62,7 +64,9 @@ export default function ReleasesView({ project, version, read, client = platform
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const hrefOf = useCallback((to: Partial<ReleasesPlace>) => studioProjectPath(org.slug, project.id, 'releases', queryOf(to)), [org.slug, project.id])
   /** What the person just did, for them to read and for a screen reader to say. */
-  const [done, setDone] = useState<string | null>(null)
+  const [done, setDone] = useState<Said | null>(null)
+  const onSay = useCallback((words: string, holds?: StudioReleaseState) => setDone({ words, holds }), [])
+  const onState = useCallback((state: StudioReleaseState) => setDone((said) => (said && isOver(said, state) ? null : said)), [])
 
   // The focus follows what the person does, and stays where it is when a page opens by its address
   const heading = useRef<HTMLHeadingElement>(null)
@@ -77,21 +81,21 @@ export default function ReleasesView({ project, version, read, client = platform
     heading.current?.focus()
   }, [])
   const newest = useMemo(() => ({ version, model: read.package.model }), [version, read])
-  const shared = { client, params, orgSlug: org.slug, isPersonal: org.personal, heading, hrefOf, onMove, onArrived, onSay: setDone }
+  const shared = { client, params, orgSlug: org.slug, isPersonal: org.personal, heading, hrefOf, onMove, onArrived, onSay }
   const where = place.release ?? place.page ?? 'all'
   return (
     <div className={SCROLLS} data-releases-view={place.release ? 'release' : where}>
       <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label">
         {where !== 'all' && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-releases-back="">{t('studio.releases.back')}</ShellLink></p>}
-        <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:hidden" data-release-done="">{done}</p>
-        {place.release !== null ? <ReleasePage key={place.release} {...shared} id={place.release} newest={newest} />
+        <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:hidden" data-release-done="">{done?.words}</p>
+        {place.release !== null ? <ReleasePage key={place.release} {...shared} id={place.release} newest={newest} onState={onState} />
         : place.page === 'key' ? <KeyPage {...shared} />
         : (
           <All
             {...shared} version={version}
-            onOpen={(id, words) => {
+            onOpen={(id, words, holds) => {
               isMoving.current = true
-              setDone(words)
+              onSay(words, holds)
               navigateShell(hrefOf({ release: id }))
             }}
           />

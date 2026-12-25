@@ -1,0 +1,70 @@
+# Business agents: the guide
+
+A company writes down how it works: who gets a refund, which invoice may be paid, who has to agree. Nexgile makes agents out of that. They read a case, look into the systems of the company, and act within limits that people have set. This page says who does what, and leads to the page for your role.
+
+Two programs belong together:
+
+| Program | What people do there | Where it runs |
+| --- | --- | --- |
+| **Studio** | Make an agent: write down what counts, try it, test it, release it | On the address of your Nexgile account, under **Studio** |
+| **The Runtime** and its page, **the Console** | Let agents work: install a release, agree to what it asks, stop it, read what it did | On a server of your company, at an address that your administrator gives you |
+
+The Runtime works without a line to Studio. Whoever writes code can also make an agent without Studio, as files in Git.
+
+## Your page
+
+| You | Your role | Your page |
+| --- | --- | --- |
+| know how the work is done, and want an agent to do a part of it | Expert | [Make an agent out of a procedure](guide/expert.md) |
+| write code, and want types, tests and Git | Engineer | [Make an agent in TypeScript](guide/engineer.md) |
+| say yes or no before a version may work for real | Reviewer | [Approve and sign a release](guide/reviewer.md) |
+| are asked by an agent before it does something | Approver | [Decide about a request](guide/approver.md) |
+| install agents, watch them and stop them | Operator | [Run agents](guide/operator.md) |
+| check afterwards what happened | Auditor | [Read the record](guide/auditor.md) |
+
+One person can have several roles. Two things always need two people: a release is approved by somebody who wrote nothing in it, and money that is gone for good is agreed to by somebody who did not start the case.
+
+## How a case goes
+
+1. An **expert** gives Studio the written procedure. Studio proposes a map of the business and a workflow. The expert reads both and approves each entry of the map.
+2. A **reviewer** approves the entries that need a second person, then the release, and signs it.
+3. An **operator** installs the release in an area of the Runtime and activates it.
+4. A customer writes. The agent reads the letter and looks into your systems. A rule decides, and what is within the limits is done at once.
+5. What is above a limit waits. An **approver** gets an email and says yes or no, on a phone if they like.
+6. An **auditor** reads who decided what, and checks that nobody changed the record.
+7. The procedure changes. What rests on the old sentence is not used any more, until the expert has put the new one into the next version.
+
+The two journeys in [The acceptance](acceptance.md) play all of this from the first to the last step.
+
+## Words
+
+| Word | Means |
+| --- | --- |
+| Business map | What your business consists of, in words that people read: objects (an invoice), links between them, what an agent may read, what it may do, and the rules. Each entry has an owner and a source, such as a sentence of a procedure |
+| Workflow | The steps of a case, and who does each: a system, an agent, a rule or a person |
+| Package | The map, the workflow, the agents and their tests, as files. A **release** is a package with a number and a signature. It never changes |
+| Area | A part of your company in the Runtime, such as finance. It has its own people, systems and limits |
+| Limit | How much an action may do for a case, a day or an area. Code checks it, never a model |
+| Approval | The yes of a person, for exactly the values that stand on the page |
+
+## What the product does not do
+
+- **No model decides about money, rights or an approval.** A model reads, compares and proposes. Rules, limits and people decide. If your procedure has no rule for something, the agent asks a person.
+- **It does not make a bad procedure good.** An agent does what is approved. A wrong limit that two people have approved is a wrong limit.
+- **It does not know that a sentence is wrong.** It notices that a source has changed, not that it never was right.
+- **It does not keep your business data.** It reads your systems when a case needs it, and leaves them where they are. What a case has read stands in its record, for as long as your settings say.
+- **It does not repair your systems.** When one does not answer, the work waits. When nobody can say whether an action happened, it asks a person and does not try again by itself.
+- **It takes nothing back by itself.** An operator can take back an action for which the package has a way back. What is final, such as money that was sent, stays.
+- **It does not promise that a text from outside is harmless.** It marks such texts and stops much of what looks like an order in them. What holds an agent back are its limits and the people it has to ask. [What can still happen](security.md) stands on a page of its own.
+- **It does not hold what goes beside it.** A program that has the password of a business system does not need the Runtime to use it.
+- **It does not train a model** with your cases, and it brings no model. You choose the vendor, or a model in your own network, and what they do with your data is in your contract with them.
+- **It does not replace the review of your lawyers.** Which cases a person has to decide, your company says.
+
+What is not there yet, although you may look for it:
+
+- **A test with your own functions.** The command that tests a package does not start [workers](workers.md) yet ([#1471](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1471)).
+- **Studio in other languages.** Studio's pages are in English. Your procedures, your questions and what agents write can be in any language, and the Console is in English and German.
+
+## For those who set it up
+
+[Install the Runtime](install.md), [settings](runtime.md), [what can go wrong and what holds it back](security.md), [bring it back from a backup](restore.md), [connect it with Studio](connect-studio.md). To try everything on one machine: [the local stack](local-stack.md).

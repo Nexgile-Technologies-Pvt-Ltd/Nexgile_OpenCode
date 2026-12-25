@@ -1,0 +1,93 @@
+# Engineer: make an agent in TypeScript
+
+You write code, and you want what you know from other code: types, tests, a review in Git, a build. Studio is not needed for any of it. At the end of this page a signed release works in a Runtime.
+
+**You need:** [Bun](https://bun.sh) 1.4.4 or later, Node.js 22 or later, a checkout of this repository (the kit is not on npm yet), PostgreSQL 16 for the tests, and the address of a database or the description of a service that the agent uses.
+
+```sh
+bun install
+bun packages/adk/scripts/build.ts ~/bin      # the command line, one file
+alias nexgile-agents="node ~/bin/nexgile-agents.mjs"
+```
+
+## 1. Begin
+
+`nexgile-agents init my-agent` writes a small package that works. `--template maker-reviewer` and four others write a [whole process](../templates.md).
+
+Is it your first one? Then build the first agent of [Write an agent package in TypeScript](../kit-typescript.md). It takes half an hour, and this page goes on where it ends. Python has [a kit of its own](../../../sdks/python/README.md).
+
+## 2. Take the types from your systems
+
+```sh
+export ORDERS_DATABASE_URL=postgres://...    # a login that can only read
+nexgile-agents map draft my-agent --from-sql ORDERS_DATABASE_URL --choose 'sales.*' --owner role:finance-lead
+nexgile-agents map check my-agent --from-sql ORDERS_DATABASE_URL       # holds the drafts against the real rows
+nexgile-agents map approve my-agent --by person:mia@acme.test --key-file ~/keys/mine.pem
+nexgile-agents map types my-agent --typescript src/map.ts
+```
+
+A draft is a file with `state: draft`, and what nobody could know stands on top of it as a question. Whoever knows the business reads each entry and approves it: that can be the [expert](expert.md), at your terminal. Only approved entries become types.
+
+More: [From a database to typed code](../map-to-code.md), [a service with OpenAPI](../drafts-from-openapi.md).
+
+## 3. Write the package
+
+An agent gets a role, instructions, tools and a budget. A workflow says who does what: a read, an agent, a rule, a person, an action. The compiler refuses a field that is not there, and `nexgile-agents check` names what no compiler sees, such as an action without a limit.
+
+| You want | Look at |
+| --- | --- |
+| a rule that decides, with a table | [Decision tables](../decision-tables.md) |
+| two helpers and a lead | [Teams](../teams.md) and the example `packages/adk/examples/returned-goods` |
+| a function of your own, such as a price list | [Workers](../workers.md): your process fetches the calls, nobody opens a door to it |
+| an agent that is built with another kit | [The open door](../open-door.md): it gets its tools over MCP, with the same limits and approvals |
+
+## 4. Run it and test it
+
+```sh
+nexgile-agents dev my-agent                  # on your machine, and again after each saved file
+nexgile-agents tests make my-agent           # the tests at each edge of your rules and limits
+nexgile-agents test my-agent --runs 3 --report report.json
+```
+
+A test says what the business systems hold before a case, and what they hold after it. It does not ask what the model said. `test` starts a Runtime of its own beside your PostgreSQL, and needs to know where your systems for tests are and which model answers: the file `.nexgile-dev.yaml` beside the package, as for `dev`.
+
+More: [Try a package on your machine](../dev.md), [Test an agent](../tests.md). `test` does not start your workers yet ([#1471](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1471)): a package that calls a function of yours is tried with `dev` until then.
+
+## 5. Sign it
+
+```sh
+nexgile-agents keygen ~/keys/mine.pem        # once
+nexgile-agents diff refund-1.0.0.release.tar.gz my-agent    # what the change means, the riskier parts first
+nexgile-agents sign my-agent --released-by person:mia@acme.test --key-file ~/keys/mine.pem --report report.json
+```
+
+Let a second person read the output of `diff` with the pull request. With `--refuse-riskier`, a build stops when a version may do more than the last one. A build server keeps the key in its secrets, or in a [key service](../release.md).
+
+The administrator of the Runtime needs `mine.pem.pub` once: they write it into the settings.
+
+## 6. Install it
+
+An administrator makes [an access key](../console.md#people-and-keys) of the role **Operator** for your build, and says [who answers for the agent](operator.md#before-an-agent-works-for-the-first-time) after the first release.
+
+```sh
+export NEXGILE_RUNTIME=https://agents.example.com
+export NEXGILE_ACCESS_KEY=...                # from the secrets of the build
+release=$(nexgile-agents install my-agent/.nexgile/my-agent-1.0.0.release.tar.gz)
+nexgile-agents activate "$release" --reason "Build $BUILD_NUMBER"
+```
+
+Many companies let the build install, and a person [activate in the Console](operator.md#install-and-activate-a-release), where the comparison stands above the button.
+
+## 7. Start cases from your program
+
+```sh
+curl -X POST "$NEXGILE_RUNTIME/api/v1/areas/finance/workflows/refund/runs" \
+  -H "Authorization: Bearer $NEXGILE_ACCESS_KEY" -H "Content-Type: application/json" \
+  -d '{ "input": { "letterId": "4711", "customerId": "cus-1001", "letter": "..." } }'
+```
+
+This key has the role **Builder**: it starts cases and does not see the values of others. The package says which input is the key of the case, so the same letter twice is one case. Events with a signature and the clock start cases too: [Starts](../starts.md).
+
+## When a system does not answer
+
+You write nothing for it. The gateway gives every action a number, asks the system again whether it knows this number, and never sends an action twice on its own. For that, the action in the map has to say how to look it up (`check`). Without it, a person looks. What happens step by step: [The gateway](../gateway.md).

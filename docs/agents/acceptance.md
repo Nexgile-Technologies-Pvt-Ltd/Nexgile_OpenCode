@@ -4,23 +4,85 @@ Many finished parts are not yet a product. So two made-up companies go the whole
 
 | | Who | What they start with | The test |
 | --- | --- | --- | --- |
-| Company A | An expert who writes no code | A written procedure for refunds | In work |
-| Company B | An engineer who writes code | A database and a finance system | `apps/agent-console/e2e/journey.e2e.ts` |
+| [Company A](#company-a) | An expert who writes no code | A written procedure for refunds | `apps/web/e2e/studio/journey.e2e.ts` |
+| [Company B](#company-b) | An engineer who writes code | A database and a finance system | `apps/agent-console/e2e/journey.e2e.ts` |
 
 ## Run it
 
-You need Bun, Node.js 22 and a PostgreSQL 16 on your machine, with an administrator's login in `TEST_DATABASE_URL`.
+**Company B** needs Bun, Node.js 22 and a PostgreSQL 16 on your machine, with an administrator's login in `TEST_DATABASE_URL`.
 
 ```sh
-cd apps/agent-console && bun run build
-bun run test:e2e journey --project=chromium
+bun run --cwd apps/agent-console build
+cd apps/agent-console && bun run test:e2e journey --project=chromium
 ```
 
-Each test starts a company of its own on free ports (`infra/acceptance/world.ts`): the finance system Ledgerly, the warehouse database Stockly, a sign-in with the [test people](local-stack.md), a model that needs no key, and the Runtime. To run the Runtime from its image and not from the sources, name the image: `NEXGILE_ACCEPTANCE_IMAGE=<image>`. That needs Docker on Linux.
+**Company A** needs Studio as well, so it needs Docker: [the local stack](../cloud/local-stack.md) with runner containers, because Studio's assistant works in one. Without `TEST_DATABASE_URL` it takes the PostgreSQL of that stack.
+
+```sh
+bun run --cwd apps/agent-console build
+export NEXGILE_DEV_RUNNERS=provider
+bun run cloud:dev --detach
+bun run test:e2e:web -- studio/journey --project=chromium --trace off
+bun run cloud:down
+```
+
+Each test starts a company of its own on free ports (`infra/acceptance/world.ts`): the finance system Ledgerly, the warehouse database Stockly, a sign-in with the [test people](local-stack.md), a model that needs no key, and the Runtime. Company A has the line to Studio too (`infra/acceptance/line.ts`), and it can be cut. To run the Runtime from its image and not from the sources, name the image: `NEXGILE_ACCEPTANCE_IMAGE=<image>`. That needs Docker on Linux.
 
 Who did what, and how long it took, is written to `journey-times.md` beside the results of the test.
 
-**What is made up:** the model (a few rules, `infra/dev/made-up-agents.ts`), the finance system, the data of the warehouse and the people. **What is real:** the command line, the kit, the signature, the Runtime, the gateway, the Console, PostgreSQL, the worker with the company's function, and the client of the open door.
+**What is made up:** the models (a few rules: `infra/dev/made-up-agents.ts` for the agent, `apps/web/e2e/studio/support/refund-desk.ts` for Studio's assistant), the finance system, the data of the warehouse and the people. **What is real:** Studio with its assistant, its checks and its signature, the command line, the kit, the Runtime, the gateway, the Console, PostgreSQL, the worker with the company's function, and the client of the open door.
+
+In CI, company A runs in the job "Phase 4 acceptance journey" of `web-e2e.yml`, and company B in `agents-e2e.yml`.
+
+## Company A
+
+A customer writes that something came late and wants money back. The procedure of the company says who gets it, up to which amount without asking, and until when. An expert makes an agent out of it. Nobody in this journey writes a line of code; one step needs somebody at a terminal, who lets the tests run.
+
+| Step | Who | What | Seconds |
+| --- | --- | --- | --- |
+| 1 | Adam, expert | gives the assistant the written procedure, and says what he wants | 16.8 |
+| 2 | Adam, expert | answers what the procedure leaves open, and takes the draft | 3.7 |
+| 3 | Adam, expert | reads each entry of the business map beside its source, and approves it | 2.5 |
+| 4 | Olivia, second person | approves the refund too, because money that is gone does not come back | 0.4 |
+| 5 | Olivia, administrator | makes the key of the company, starts the Runtime and joins it with Studio | 19.2 |
+| 6 | Adam, expert | lowers the limit of a day on the canvas | 1.2 |
+| 7 | Adam, expert | tries the draft with a letter, and says yes himself, in the finance system for tests | 4.3 |
+| 8 | Adam, expert | makes tests out of the refunds that people decided last year | 2.3 |
+| 9 | Adam and Olivia | approve the refund with its new limit | 1.2 |
+| 10 | Adam, expert | lets the tests run and asks for a release | 8.0 |
+| 11 | Olivia, second person | reads what the release does and what its tests say, approves it and signs it | 1.0 |
+| 12 | Mia, operator | takes the release out of Studio and activates it in the Console | 0.6 |
+| 13 | Olivia, administrator | says who answers for the agent and for the workflow, and gives both the books | 2.4 |
+| 14 | Olivia, administrator | makes a key for the program that reads the mailbox of the shop | 1.0 |
+| 15 | The line | to Studio breaks | 0.0 |
+| 16 | Customers | write: one refund is booked, one is refused, and one waits for a person | 1.0 |
+| 17 | Eddie, finance lead | approves the large refund on his phone, without a line to Studio | 1.7 |
+| 18 | Victor, auditor | reads who decided about the large refund, and checks the record | 0.5 |
+| 19 | The line | to Studio is back, and Olivia sees that the Runtime is there again | 16.0 |
+| 20 | The finance team | writes a new limit into its procedure, and a day later the Runtime does not use the old one any more | 48.5 |
+| 21 | Eddie, finance lead | hears that a refund was not booked, and looks after the customer himself | 1.9 |
+| 22 | Adam, owner of the refund | reads in the Console which sentence is gone | 0.4 |
+| 23 | Adam, expert | gives the assistant the new procedure, and takes what it changes | 6.1 |
+| 24 | Adam and Olivia | approve the refund with the new sentence | 1.1 |
+| 25 | Adam, expert | lets the tests run beside the old version, and asks for the next release | 8.4 |
+| 26 | Olivia, second person | reads what is different, approves it and signs it | 0.9 |
+| 27 | Mia, operator | takes the new version out of Studio and activates it | 0.6 |
+| 28 | Adam, owner of the refund | sees that the refund and its procedure say the same again | 40.4 |
+| 29 | The customer | writes again: now a person has to agree, and the money goes back | 2.1 |
+| 30 | Olivia, administrator | starts the Runtime anew, and reads in Studio what it did, also while the line was cut | 2.7 |
+
+In steps 9 and 24, two people say yes, because a refund cannot be taken back. In steps 10 and 25, somebody at a terminal runs `nexgile-agents test` with the files of the project, and the expert adds the report on the page.
+
+**What takes long.** Step 1 waits for the first container of the organisation, step 5 for the Runtime to start and to speak with Studio, and step 19 until the Runtime has found Studio again. The Runtime looks at each document once a day. In step 20 nobody waits a day: the test writes into the database that the next look is due, and the Runtime, which asks once a minute, looks again. In step 28 it looks at the document of the new version within a minute too. A person needs longer for the rest: they read.
+
+What the test looks at, beside the pages:
+
+- The finance system holds each refund once, with the amount that people agreed to. What the expert tries never gets there: it is in a finance system for tests.
+- With the line cut, one refund is booked, one is refused, and one waits for the finance lead, who says yes on a phone.
+- After the procedure has changed, the letter of a customer leads to a person and not to a refund, until version 1.1.0 is active.
+- Studio hears afterwards what happened while the line was cut: five runs. It never hears about whom.
+
+The same journey runs two more times: **in German and with the keyboard alone** (a German procedure and German letters, the Console in German; [Studio's own pages are in English](README.md#what-the-product-does-not-do)), and **on a network where each request of a page takes 300 milliseconds longer**, where Eddie and Adam say yes at the same moment: one yes counts, the other person reads that somebody was faster, and the refund is booked once.
 
 ## Company B
 

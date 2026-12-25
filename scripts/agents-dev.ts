@@ -249,8 +249,8 @@ ${otlpPort === null ? '' : `telemetry:
 `}models:
   # What one euro is worth in US dollars: the examples have their budgets in euros
   exchangeRates: { EUR: "1.10" }
-  # The scripted model that agents:dev starts. It needs no key and costs nothing. It plays the agents of the example "returned-goods", and
-  # answers every other question with one fixed sentence
+  # The scripted model that agents:dev starts. It needs no key and costs nothing. It plays the agents of the examples "returned-goods"
+  # and "refund", and answers every other question with one fixed sentence
   connections:
     scripted: { kind: openai-compatible, address: http://127.0.0.1:${ports.model}/v1, key: none }
   areas:

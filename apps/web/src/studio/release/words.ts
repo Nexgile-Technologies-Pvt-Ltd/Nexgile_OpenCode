@@ -1,6 +1,6 @@
 /** The words for a release, without React (STU-8). */
 import type { TFunction } from 'i18next'
-import type { StudioRelease, StudioReleaseNeed } from '@nexgile/platform-client'
+import type { StudioRelease, StudioReleaseNeed, StudioReleaseState } from '@nexgile/platform-client'
 import { activeLanguage, formatDateTime, formatNumber, numberFormat } from '../../format'
 
 /** "refund 1.4.0" */
@@ -18,6 +18,15 @@ export function elsewhereWords(t: TFunction, needs: readonly StudioReleaseNeed[]
   if (!from) return null
   return from.project === null ? t('studio.releases.need.number.elsewhereGone', { name, version: from.version }) : t('studio.releases.need.number.elsewhere', { name, version: from.version, project: from.project })
 }
+
+/** What a person just did, and the state of the release up to which these words are true. */
+export interface Said { words: string; holds?: StudioReleaseState }
+
+/** A release goes through these from left to right, and never back. */
+const WAY: readonly StudioReleaseState[] = ['asked', 'approved', 'refused', 'withdrawn', 'published', 'taken_back']
+
+/** Somebody took the release further, so "it waits for a second person" is not true any more. */
+export const isOver = ({ holds }: Said, state: StudioReleaseState): boolean => holds !== undefined && WAY.indexOf(state) > WAY.indexOf(holds)
 
 /** How long a run takes, to compare it with another: "0.9 s", "12 s", "4.5 min". */
 export function timeWords(t: TFunction, ms: number): string {

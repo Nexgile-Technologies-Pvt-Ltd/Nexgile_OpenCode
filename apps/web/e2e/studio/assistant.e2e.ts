@@ -13,7 +13,7 @@
  * - The keyboard alone, a phone (320 px), and axe in both themes.
  */
 import type { APIRequestContext, Page } from '@playwright/test'
-import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeResponder, type FakeToolCall, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { allMessagesText, toolResultTexts, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { pdfFile } from '../../../platform-api/src/knowledge/__tests__/pdf-file.ts'
 import { ACTION, change, raisedLimit, refund, WORKFLOW, type TextFiles } from '../../src/studio/changes/__tests__/made-up.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -23,6 +23,7 @@ import { platformClient } from '../support/platform.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
+import { assistant, propose } from './support/assistant.ts'
 import { shareModel } from './support/model.ts'
 import { makeProject } from './support/projects.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio, studioPaths, type StudioOrg } from './support/studio.ts'
@@ -53,28 +54,6 @@ async function expectAccessible(page: Page): Promise<void> {
     await expectNoSeriousViolations(page)
   }
 }
-
-/**
- * A model that plays the assistant. `steps`: by a word of the person's last message what it does, one turn after the other: a call of a tool
- * by its short name, or its last words.
- */
-function assistant(steps: Record<string, (FakeTurn & { call?: FakeToolCall })[]>, reader?: (text: string) => FakeTurn): FakeResponder {
-  return (body) => {
-    // A document is read by sessions without a tool, before the answer begins
-    const [, piece] = lastUserText(body).split('# What you read')
-    if (reader && piece !== undefined) return reader(piece)
-    if (!offeredToolName(body, /propose_package_change$/)) return undefined
-    const said = lastUserText(body)
-    const step = Object.entries(steps).findLast(([word]) => said.includes(word))?.[1]
-    if (!step) return { content: 'I did not understand that.' }
-    // How far this answer is: the results of tools since the person wrote
-    const messages = (body as { messages: { role: string }[] }).messages
-    const done = lastMessageRole(body) === 'user' ? 0 : messages.slice(messages.findLastIndex(({ role }) => role === 'user')).filter(({ role }) => role === 'tool').length
-    const { call, ...turn } = step[Math.min(done, step.length - 1)]!
-    return call ? { ...turn, toolCalls: [{ ...call, name: offeredToolName(body, new RegExp(`${call.name}$`)) ?? call.name }] } : turn
-  }
-}
-const propose = (summary: string, files: { path: string; content: string }[]): { call: FakeToolCall } => ({ call: { name: 'propose_package_change', arguments: { summary, files } } })
 
 test('from the first sentence to a saved version', async ({ page, org, scriptedModel }) => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)

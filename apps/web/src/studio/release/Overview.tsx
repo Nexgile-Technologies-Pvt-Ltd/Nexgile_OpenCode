@@ -1,7 +1,7 @@
 /** The next release of a project (STU-8): what it still needs, the request, the report of the tests, a release for tests only, and all releases so far. */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleasePage } from '@nexgile/platform-client'
+import { createIdempotencyKey, STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleasePage, type StudioReleaseState } from '@nexgile/platform-client'
 import { formatBytes } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -27,8 +27,8 @@ export interface ReleasesProps {
   onMove(): void
   /** The page has what it shows, so the focus can go to its heading. */
   onArrived(): void
-  /** Says what the person just did. */
-  onSay(words: string): void
+  /** Says what the person just did. `holds`: for as long as the open release is in this state. When another person takes it further, the words go. */
+  onSay(words: string, holds?: StudioReleaseState): void
 }
 
 /** The form of a request. A press sends one, also when the answer to it is lost. */

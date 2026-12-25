@@ -11,8 +11,8 @@
  *   `{ "reply": "<text>" }`, plus optional `"model"` and `"finalReply"`. A step's `before`
  *   callback stays test-only.
  *
- * - `--play agents`: the fixed reply, except that it plays the agents of the example packages/adk/examples/returned-goods
- *   (`made-up-agents.ts`). `bun run agents:dev` starts it this way.
+ * - `--play agents`: the fixed reply, except that it plays the agents of the examples packages/adk/examples/returned-goods and
+ *   packages/agent-runtime/examples/refund (`made-up-agents.ts`). `bun run agents:dev` starts it this way.
  *
  * Usage: bun infra/dev/fake-llm.ts [--port 4120] [--host 127.0.0.1] [--reply <text>] [--model fake-model] [--scripted <file>] [--play agents]
  *

@@ -1,7 +1,7 @@
 /** The signature of an approved release (STU-8): a press when Studio keeps the key, or a signature that somebody made elsewhere. */
 import { useCallback, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { StudioRelease } from '@nexgile/platform-client'
+import type { StudioRelease, StudioReleaseState } from '@nexgile/platform-client'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { ShellLink } from '../../shell/ShellLink'
@@ -10,7 +10,7 @@ import { useKept } from '../tests/use-kept'
 import type { ReleasesProps } from './Overview'
 import { FIELD, LABEL, Refused, SUMMARY, useStep } from './parts'
 
-type SignProps = Pick<ReleasesProps, 'client' | 'params'> & { release: StudioRelease; /** Nothing else is missing now. */ isReady: boolean; keyHref: string; onDone(words: string): void; onChanged(): void }
+type SignProps = Pick<ReleasesProps, 'client' | 'params'> & { release: StudioRelease; /** Nothing else is missing now. */ isReady: boolean; keyHref: string; onDone(words: string, holds: StudioReleaseState): void; onChanged(): void }
 
 /** The command for OpenSSL 3, which takes the bytes as they are. */
 export const COMMAND = 'openssl pkeyutl -sign -rawin -inkey private-key.pem -in to-sign.bin | base64 -w0'
@@ -67,7 +67,7 @@ export function Sign({ client, params, release, isReady, keyHref, onDone, onChan
         className="w-fit" disabled={busy !== null || !isReady || (isElsewhere && given === '')} data-sign-release=""
         onClick={() => void run('sign', async () => {
           await client.call('studio.releases.sign', { params: { ...params, releaseId: release.id }, body: { keyId: key.id, ...(isElsewhere && { signature: given }) } })
-          onDone(t('studio.releases.done.published'))
+          onDone(t('studio.releases.done.published'), 'published')
         })}
       >{t(busy ? 'studio.releases.sign.busy' : 'studio.releases.sign.press')}</PrimaryButton>
     </div>

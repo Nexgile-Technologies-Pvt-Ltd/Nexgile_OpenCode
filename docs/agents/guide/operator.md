@@ -1,0 +1,74 @@
+# Operator: run agents
+
+You install agents, watch them and stop them. You work in the Console. Many things here can also be done at a terminal: [the command line](../command-line.md#ask-a-runtime).
+
+**You need:** the role **Operator** in the area. An administrator gives it to you on the page **People and keys**, after you have signed in once.
+
+## Install and activate a release
+
+1. Open **Releases**. Under **New in Studio** stands what your company has released. Press **Install … from Studio**. Without a line to Studio, choose the file that the reviewer gave you.
+2. Open the installed release. It says who signed it, what its tests say, and what it does that the active one does not.
+3. Is something missing, such as a connection or a model? It stands there with its name. An administrator adds it to the [settings](../runtime.md#settings).
+4. Press **Activate**, write why, and confirm. New cases take it from this moment on. Open cases stay with the version with which they began.
+
+Something is wrong with the new version? **Step back to …** beside the active release takes the one before it, in one click and one confirmation.
+
+More: [Releases in the Runtime](../releases.md).
+
+## Before an agent works for the first time
+
+An agent that calls a business system needs somebody who answers for it. Until then it is refused every call, and the page **Problems** says so. An **administrator** does this once, on the page **People and keys**, under **Who answers for agents, and what they may use**:
+
+1. Press **Give access** beside the agent. The workflow stands there too, when it calls a system itself.
+2. Choose who answers for it: a person who has signed in once and has a role here.
+3. Choose the last day, a year from now at most, and for each system the connection whose account it uses.
+
+A program that starts cases, such as the one that reads your mailbox, gets a key there too: **Make an access key**, with the role **Builder**. The key is shown once. Whoever made it cannot approve what is started with it, so let somebody make it who is not the approver.
+
+## Every morning
+
+Open **Problems**. Each line says what is wrong and leads to the place.
+
+| It says | You do |
+| --- | --- |
+| Runs that hang, or that failed | Open the run. The system's own words stand beside the step. Repair the cause, then press **Try the step again**. What was done stays done |
+| Results that nobody knows | See below |
+| Changed sources, changed tools | The owner of the entry looks at it, not you. Until then the agent does without it |
+| A release was taken back | Nothing new starts with it. Install another one, or step back |
+| Studio does not hear this Runtime any more | Agents work on. Tell the administrator |
+
+**Cost** shows what the models cost, by day, agent and workflow.
+
+## A result that nobody knows
+
+An action was sent, and the business system did not say whether it happened. The Runtime has asked again for as long as the package allows, and it does not send it a second time. Somebody has to look:
+
+1. Open **Inbox**, then **Nobody knows how … action ended**.
+2. Open the business system itself and search for what was sent. The page shows the values and the number with which the system got it.
+3. Say **It happened**, **It did not happen** or **I cannot tell**. Write where you looked and what you saw.
+
+After "It did not happen" it can be sent again. If you are wrong, it happens twice, so say "I cannot tell" when you are not sure.
+
+## Stop
+
+The red button **Stop** stands on every page about agents, releases, runs, cost and problems.
+
+1. Press it, and choose what: this run, the agent, one tool, one workflow, or the whole area.
+2. **Pause** lets everything wait where it is. **End the open runs** cannot be taken back.
+3. Write why, and press **Stop now**. It holds from this moment.
+
+An action that is at a business system at this moment comes to its end there, and the page says how it ended. **Let it go on** takes the stop away. Somebody else has set one too? Then both have to go.
+
+The Console does not answer? Whoever may use the server can stop everything with one command, also when the Runtime is down. Print it and put it where you find it at night: [Stop agents](../stops.md).
+
+## Take an action back
+
+Open the run, and below the action press **Can this be taken back?** The page says what takes it back, with the values, or why it cannot be. It happens once. For some actions another person has to agree first.
+
+## What you do not see and cannot do
+
+- You see the values of a case, but not what was read with another person's own access.
+- You do not approve because you are an operator. Approving is a role of its own.
+- Studio cannot install, activate or stop anything for you, and it reads nothing of your cases.
+
+Setting it up is another page: [Install the Runtime](../install.md), [Connect it with Studio](../connect-studio.md), [Bring it back from a backup](../restore.md).
