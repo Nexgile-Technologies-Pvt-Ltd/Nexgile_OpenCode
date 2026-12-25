@@ -11,7 +11,8 @@ import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
-import { maySeeValues } from '../runs/may-see.ts'
+import { maySeeValues, readerOf } from '../runs/may-see.ts'
+import { othersDataOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { packageOf } from '../runs/packages.ts'
 import { Told, toldOf } from '../runs/told.ts'
@@ -142,7 +143,7 @@ export const runRoutes = [
         lastEventAt: facts.lastEventAt,
         values: facts.valuesDeleted ? ('deleted' as const) : maySeeValues(caller, area) ? ('shown' as const) : ('hidden' as const),
         recordDeleted: facts.recordDeleted,
-        hasDecisionRecord: hasDecisionRecord(pack, run, facts, caller, area),
+        hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
         names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
       }
     },
@@ -167,7 +168,7 @@ export const runRoutes = [
       if (!run) throw noSuchRun()
       const kept = await runtime.record.read({ areaId: area, runId: run.id, after: query.after, limit: query.limit })
       return {
-        ...(await toldOf(runtime, area, kept, maySeeValues(caller, area))),
+        ...(await toldOf(runtime, { area, runId: run.id }, kept, caller)),
         state: run.state,
         more: kept.length === query.limit,
       }
@@ -194,16 +195,17 @@ export const runRoutes = [
     who: { kind: 'roles', roles: ROLES },
     summary: 'The whole record of a run as one JSON file: the result of its check, and every event with its digest.',
     params: RunPath,
-    answer: { own: 'A file: `{ "format": "nexgile.run-record/v1", "run", "check", "record": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, these are left out, and the line says so' },
+    answer: { own: 'A file: `{ "format": "nexgile.run-record/v1", "run", "check", "record": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, or some of them, these are left out, and the line says so' },
     handle: async ({ runtime, area, caller, params }) => {
       const runId = params.run
       const [run] = await runtime.store.inArea(area, async (tx) => described(tx, await listRuns(tx, { ids: [runId], limit: 1 })), 'runs.export')
       if (!run) throw noSuchRun()
       const check = Check.parse(await checked(runtime, area, runId))
       const { store, settings } = runtime
+      const values = maySeeValues(caller, area) ? { keys: settings.encryptionKeys, isLeftOut: (await othersDataOf(runtime, area, runId, readerOf(caller, area))).isIn } : {}
       const head = JSON.stringify({ format: 'nexgile.run-record/v1', run: Run.parse(run), check })
       return new Response(
-        jsonStream(`${head.slice(0, -1)},"record":[`, ']}\n', (write) => exportRecords({ store, ...(maySeeValues(caller, area) ? { keys: settings.encryptionKeys } : {}) }, { areaId: area, runId }, write)),
+        jsonStream(`${head.slice(0, -1)},"record":[`, ']}\n', (write) => exportRecords({ store, ...values }, { areaId: area, runId }, write)),
         { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="run-${runId.replace(/[^\w.-]/g, '_')}.json"` } },
       )
     },

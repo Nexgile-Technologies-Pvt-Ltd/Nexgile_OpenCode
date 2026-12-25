@@ -18,7 +18,6 @@ import { alikeOf, AlikeLine } from '../inbox/alike.ts'
 import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
 import { QuestionFileView, QuestionView, questionView } from '../inbox/question-view.ts'
 import { UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
-import { maySeeValues } from '../runs/may-see.ts'
 import { Told, toldOf } from '../runs/told.ts'
 import { personOf } from './people.ts'
 
@@ -245,7 +244,7 @@ export const inboxRoutes = [
       const before = (asked?.number ?? 1) - 1
       const after = Math.max(0, before - MOST_STEPS)
       const kept = before === 0 ? [] : await runtime.record.read({ areaId: area, runId: run.id, after, limit: before - after })
-      return { ...(await toldOf(runtime, area, kept, maySeeValues(caller, area))), hasEarlier: after > 0 }
+      return { ...(await toldOf(runtime, { area, runId: run.id }, kept, caller)), hasEarlier: after > 0 }
     },
   }),
   route({

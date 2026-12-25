@@ -72,6 +72,24 @@ export async function listObservations(tx: AreaTx, runId: string): Promise<Obser
   return rows.map(toObservation)
 }
 
+/**
+ * What was read in the name of a person who is not `reader`: by this run, and by the runs that it is connected with, because a workflow started
+ * another one and took its result. Null: whoever asks is no person.
+ */
+export async function readForOthers(tx: AreaTx, runId: string, reader: string | null): Promise<Array<{ id: string; runId: string; tool: ToolRef }>> {
+  const rows = await sqlOf(tx)<Pick<RawObservation, 'id' | 'run_id' | 'tool_kind' | 'tool'>>`
+    with recursive up as (
+      select id, parent_run_id from runs where area_id = ${tx.area} and id = ${runId}
+      union all select r.id, r.parent_run_id from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
+    ), family as (
+      select id from up where parent_run_id is null
+      union all select r.id from runs r join family f on r.parent_run_id = f.id where r.area_id = ${tx.area}
+    )
+    select o.id, o.run_id, o.tool_kind, o.tool from observations o join family f on o.run_id = f.id
+    where o.area_id = ${tx.area} and o.for_person is not null and o.for_person is distinct from ${reader}::text order by o.at, o.id`
+  return rows.map((row) => ({ id: row.id, runId: row.run_id, tool: { kind: row.tool_kind, id: row.tool } }))
+}
+
 /** Observations whose time is over by `now` and whose bytes are still there, at most `limit`. Delete the bytes, then call `forgetObservation`. */
 export async function overdueObservations(tx: AreaTx, now: Date, limit = 100): Promise<ObservationRow[]> {
   const rows = await sqlOf(tx)<RawObservation>`

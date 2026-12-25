@@ -121,7 +121,7 @@ The [notes](gateway.md#notes) stand in the record of the run, and an agent takes
 
 ## Who else sees the text
 
-- What was read for a person is written down in the run as an [observation](observations.md), because a decision has to show on what it rests. The person, operators and auditors of the area see it. **An operator can so read a part of a document that SharePoint would not show them.** Give these roles only to people who may see that, and take a connection only into areas where this is right.
+- What was read for a person is written down in the run as an [observation](observations.md), because a decision has to show on what it rests. The person and the auditors of the area see it, and operators do not ([the rule](database.md#who-reads-what-was-read)). **An auditor can so read a part of a document that SharePoint would not show them.** Give this role only to people who may see that, and take a connection only into areas where this is right.
 - It stays there when the right ends later. It goes with the personal data of the case ([record.md](record.md)).
 - The parts go to the model that the agent uses.
 - No log has the text of a document, the question, a token or a secret.

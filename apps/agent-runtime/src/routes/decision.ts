@@ -2,7 +2,7 @@
  * The decision record of a run (CNS-5): for a workflow that says that it decides about a person, what was decided, why, with which data,
  * and how the person asks for a review. Once as data, and once as a page to print and hand out.
  *
- * Whoever sees the values of the cases of the area reads it, and whoever has the role that the workflow names for the review: they cannot
+ * Whoever sees the values of the case reads it, and whoever has the role that the workflow names for the review: they cannot
  * look at a decision again without it.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
@@ -15,21 +15,27 @@ import { Id } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
-import { maySeeValues, rolesOf } from '../runs/may-see.ts'
+import { maySeeValues, readerOf, rolesOf } from '../runs/may-see.ts'
+import { othersDataOf } from '../runs/others-data.ts'
 
 const EVENTS_AT_ONCE = 500
 
 /** Whether there is a decision record that the caller may read. */
-export function hasDecisionRecord(pack: AgentPackage | null, run: RunSummary, facts: RunFacts, caller: Caller, area: string): boolean {
+export async function hasDecisionRecord(runtime: Runtime, pack: AgentPackage | null, run: RunSummary, facts: RunFacts, caller: Caller, area: string): Promise<boolean> {
   const about = pack ? workflowOf(pack, run)?.decides_about : undefined
-  return about !== undefined && run.endedAt !== null && !facts.valuesDeleted && !facts.recordDeleted && mayRead(caller, area, about.review.by)
+  return about !== undefined && run.endedAt !== null && !facts.valuesDeleted && !facts.recordDeleted && mayRead(caller, area, about.review.by) && !(await restsOnOthersData(runtime, area, caller, run.id, about.review.by))
 }
 
 const workflowOf = (pack: AgentPackage, run: RunSummary) => (Object.hasOwn(pack.workflows, run.workflow) ? pack.workflows[run.workflow] : undefined)
 const withoutRole = (role: string): string => role.replace(/^role:/, '')
-const mayRead = (caller: Caller, area: string, reviewer: string): boolean => maySeeValues(caller, area) || rolesOf(caller, area).has(withoutRole(reviewer))
+const isReviewer = (caller: Caller, area: string, reviewer: string): boolean => rolesOf(caller, area).has(withoutRole(reviewer))
+const mayRead = (caller: Caller, area: string, reviewer: string): boolean => maySeeValues(caller, area) || isReviewer(caller, area, reviewer)
+/** The record names the data. An operator does not see what was read with the own access of a person; who reviews the decision has to. */
+const restsOnOthersData = async (runtime: Runtime, area: string, caller: Caller, runId: string, reviewer: string): Promise<boolean> =>
+  !isReviewer(caller, area, reviewer) && (await othersDataOf(runtime, area, runId, readerOf(caller, area))).isThere
 
-async function decisionOf({ store, record, releases, log }: Runtime, area: string, caller: Caller, runId: string): Promise<DecisionRecord> {
+async function decisionOf(runtime: Runtime, area: string, caller: Caller, runId: string): Promise<DecisionRecord> {
+  const { store, record, releases, log } = runtime
   const found = await store.inArea(area, async (tx) => {
     const [run] = await listRuns(tx, { ids: [runId], limit: 1 })
     const facts = run && (await getRunFacts(tx, run.id))
@@ -50,6 +56,7 @@ async function decisionOf({ store, record, releases, log }: Runtime, area: strin
   if (!mayRead(caller, area, workflow.decides_about.review.by)) throw no(new HttpError('forbidden', ''))
   if (facts.valuesDeleted || facts.recordDeleted) throw new HttpError('not_found', 'The personal data of this case was deleted, and with it the reasons and the data of the decision.')
   if (run.endedAt === null) throw new HttpError('conflict', 'This run is not over. The decision record comes with its end.')
+  if (await restsOnOthersData(runtime, area, caller, run.id, workflow.decides_about.review.by)) throw new HttpError('forbidden', 'This decision rests on data that was read with the own access of a person. Only an auditor, or who has the role for the review of this decision, may read it.')
 
   const reader = new DecisionReader(pack, workflow)
   for (let after = 0; ; ) {
@@ -71,7 +78,7 @@ export const decisionRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run/decision',
     who: { kind: 'any_role' },
-    summary: 'The decision record of a run that is over, when its workflow decides about a person: what was decided, why, with which data, and how to ask for a review. For an operator, an auditor, and who has the role for the review.',
+    summary: 'The decision record of a run that is over, when its workflow decides about a person: what was decided, why, with which data, and how to ask for a review. For an operator, an auditor, and who has the role for the review. An operator reads none that rests on data that was read with the own access of a person.',
     params: RunPath,
     answer: { own: `\`{ "format": "nexgile.decision-record/v1", "decision", "reasons", "data", "ai", "review", … }\`: ${FORMAT}` },
     handle: async ({ runtime, area, caller, params }) => Response.json(await decisionOf(runtime, area, caller, params.run)),

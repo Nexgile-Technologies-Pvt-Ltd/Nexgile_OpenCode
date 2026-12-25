@@ -3,7 +3,7 @@
  * line, so an area with millions of events needs no more memory than a small one.
  */
 
-import type { Json, RunScope } from '../contracts/index.ts'
+import type { Json, RunEvent, RunScope } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { type AreaEventRow, followAreaEvents, listRecordLists, listRunEvents, listRunRecordEnds, listRunsOfList, type RunEventRow, type Store } from '../store/index.ts'
 import type { RuntimeKeys } from './case-keys.ts'
@@ -14,6 +14,8 @@ export interface ExportOptions {
   store: Store
   /** With them, the personal data is in the export. Without them it is left out, and each line says so. */
   keys?: RuntimeKeys
+  /** The personal data of these events is left out, also with the keys. They are given without it. */
+  isLeftOut?: (event: RunEvent) => boolean
 }
 
 export interface ExportCount {
@@ -80,14 +82,15 @@ export async function runEventLine(store: Pick<Store, 'load' | 'objects'>, run: 
   return { kind: 'run-event', key: row.key, ...event, ...personalData } as unknown as Json
 }
 
-async function exportRun({ store, keys }: ExportOptions, run: Omit<RunScope, 'releaseDigest'>, writeLine: (value: Json) => Promise<void> | void): Promise<number> {
+async function exportRun({ store, keys, isLeftOut }: ExportOptions, run: Omit<RunScope, 'releaseDigest'>, writeLine: (value: Json) => Promise<void> | void): Promise<number> {
   const caseKey = keys ? await store.inArea(run.areaId, (tx) => readCaseKey(keys, tx, run), 'record.export') : null
   let count = 0
   for (let after = 0; ; ) {
     const page = await store.inArea(run.areaId, (tx) => listRunEvents(tx, run.runId, { after, limit: EVENTS_AT_ONCE }), 'record.export')
     if (page.length === 0) return count
     for (const row of page) {
-      await writeLine(await runEventLine(store, run, row, keys ? { caseKey } : null))
+      const isOut = !keys || (isLeftOut !== undefined && isLeftOut((await openRow(store, run, row, null)).event))
+      await writeLine(await runEventLine(store, run, row, isOut ? null : { caseKey }))
       after = row.number
       count++
     }

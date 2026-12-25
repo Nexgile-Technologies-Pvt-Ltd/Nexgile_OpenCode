@@ -134,6 +134,22 @@ The names of the objects say with what they are deleted:
 
 Bytes are written before the row that names them. When the row then fails, they stay until their run is deleted. Copy the object store after the database, so that no row of the copy names bytes that the copy lacks.
 
+## Who reads what was read
+
+An [observation](observations.md) is an answer of a business system. It stands encrypted in the object store, and a copy of it in the record of the run. No route gives out the encrypted one. For the copy and for what rests on it, one rule holds everywhere: on the page and in the file of a run, in an approval, and in the decision record.
+
+| Read with | Who sees it |
+| --- | --- |
+| The account of the application (`access: itself`) | Operators and auditors of the area, and whoever decides about an approval that rests on it |
+| The [own access of a person](person-access.md) (`access: person`) | **This person, and auditors.** Nobody else, also no operator, because the business system may not show it to them. They read whose access it was |
+
+- What rests on it follows it: the output of a step that names it, the values of a rule, and the output of the run. When a workflow starts another one, the values of all these runs follow it, because no step says which of them came from the other run.
+- What an action was called with stays to be seen by whoever approves it, and by operators, who have to find out what became of it. So the package decides with `with` what of such an answer leaves this circle.
+- Whoever has the role for the review of a decision about a person sees the values on which it rests. Without them nobody can look at it again.
+- When the package of the run cannot be opened any more, all that was read in the name of a person counts as read with their own access.
+
+The rule is in `apps/agent-runtime/src/runs/others-data.ts`. Whoever has the keys of the installation can read everything with the command `record export --with-personal-data`.
+
 ## When something is wrong
 
 Errors of the store have a code. Their text holds no address, no password and no value of a row.

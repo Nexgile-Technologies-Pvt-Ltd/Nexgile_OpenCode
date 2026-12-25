@@ -139,6 +139,17 @@ export async function placesOfReceipts(tx: AreaTx, runId: string, receipts: read
   )
 }
 
+/** The steps that decided by a rule, are over, and rest on none of these observations. */
+export async function rulesWithout(tx: AreaTx, runId: string, observationIds: readonly string[]): Promise<Set<string>> {
+  const rows = await sqlOf(tx)<{ step: string }>`
+    select r.details->>'step' as step
+    from run_events r join run_events f on f.area_id = r.area_id and f.run_id = r.run_id and f.type = 'step.finished' and f.details->>'step' = r.details->>'step'
+    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type = 'rule.decided'
+    group by r.details->>'step'
+    having not bool_or(jsonb_exists_any(f.details->'observationIds', array(select jsonb_array_elements_text(${JSON.stringify(observationIds)}::text::jsonb))))`
+  return new Set(rows.map(({ step }) => step))
+}
+
 /** The numbers of the events in which a person looked for this attempt and could not tell. */
 export async function placesOfLooks(tx: AreaTx, runId: string, attemptId: string): Promise<number[]> {
   const rows = await sqlOf(tx)<{ number: number }>`

@@ -37,7 +37,7 @@ One run (`runs/<run>`) has three depths, each with an address of its own:
 | Everything (`/events`) | Every event as it stands in the record: input, output, model, tokens |
 
 - **Live**: the page asks for new events every 1.5 seconds while the run goes on (`src/runs/follow.ts`), and every 30 seconds after its end, because a person can let a failed step go again.
-- **Who sees the values**: `operator` and `auditor`. For everybody else the Runtime leaves them out, and the page says so. After the personal data of a case was deleted, nobody sees them, and their place says that too.
+- **Who sees the values**: `operator` and `auditor`. For everybody else the Runtime leaves them out, and the page says so. An operator does not see what was read with the own access of another person ([the rule](database.md#who-reads-what-was-read)). After the personal data of a case was deleted, nobody sees them, and their place says that too.
 - **Check the record** reads every event again and says whether it is as it was written ([record.md](record.md)). **Save as a file** gives the whole record as JSON with this check. **For paper or PDF** opens everything on one page, checks the record, and prints.
 - **Decision record**: a run that decided about a person has a link to a page for that person, in English and in German ([telemetry.md](telemetry.md#the-decision-record)). It shows for whoever may read it.
 - **Times** are those of the person's own time zone. When the clocks change during a run, each time says how far it is from UTC.
@@ -68,7 +68,7 @@ An email links to `inbox/<id>`, an approval or a question.
 - **The page asks every 5 seconds what holds.** When somebody else was faster, or the time is over, or the run does not need it any more, it says so and has no buttons. When people said yes and a rule or a limit refused the action all the same, it says that nothing was done, and why.
 - **No answer to the click**: the page says that nobody knows whether it arrived, asks the Runtime, and takes no second click until it knows.
 
-**Who sees what.** Before the stand-in is asked, they see that something is coming, and no values. Data that was read with a person's own access is shown to that person, to operators and to auditors; for everybody else the page says whose access it was (`apps/agent-runtime/src/inbox/data-behind.ts`). The Runtime leaves out what is hidden, and does not send it.
+**Who sees what.** Before the stand-in is asked, they see that something is coming, and no values. Data that was read with a person's own access is shown to that person and to auditors; for everybody else, also for operators, the page says whose access it was ([the rule](database.md#who-reads-what-was-read)). The Runtime leaves out what is hidden, and does not send it.
 
 **Text from outside.** Values and texts stand in a box that says "From outside, shown as text". Nothing in it becomes a link, a button or a format, signs that nobody sees are written out (`[U+202E]`), and nothing reaches out of the box over the page. A new part of the inbox puts such values into `OutsideBox` or `Quote` (`src/inbox/pages/Values.tsx`).
 

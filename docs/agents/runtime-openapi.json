@@ -11065,6 +11065,7 @@
                             "enum": [
                               "shown",
                               "hidden",
+                              "other_person",
                               "deleted"
                             ]
                           }
@@ -11411,7 +11412,7 @@
         ],
         "responses": {
           "200": {
-            "description": "A file: `{ \"format\": \"nexgile.run-record/v1\", \"run\", \"check\", \"record\": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, these are left out, and the line says so"
+            "description": "A file: `{ \"format\": \"nexgile.run-record/v1\", \"run\", \"check\", \"record\": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, or some of them, these are left out, and the line says so"
           },
           "400": {
             "description": "bad_request",
@@ -11494,7 +11495,7 @@
     "/api/v1/areas/{area}/runs/{run}/decision": {
       "get": {
         "operationId": "runs.decision",
-        "summary": "The decision record of a run that is over, when its workflow decides about a person: what was decided, why, with which data, and how to ask for a review. For an operator, an auditor, and who has the role for the review.",
+        "summary": "The decision record of a run that is over, when its workflow decides about a person: what was decided, why, with which data, and how to ask for a review. For an operator, an auditor, and who has the role for the review. An operator reads none that rests on data that was read with the own access of a person.",
         "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
@@ -16563,6 +16564,7 @@
                             "enum": [
                               "shown",
                               "hidden",
+                              "other_person",
                               "deleted"
                             ]
                           }

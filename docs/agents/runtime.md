@@ -273,7 +273,7 @@ Everybody with a role of the Runtime in an area reads its runs. The routes below
 | `GET /runs/<run>/export` | The record as one JSON file with the result of the check and the digest of each event |
 | `GET /runs/<run>/decision` and `…/decision/page` | For a workflow that decides about a person: the decision with its reasons, as data and as a page to print ([The decision record](telemetry.md#the-decision-record)) |
 
-**Who sees the values of a case.** What came in, what went out, and what people wrote goes to `operator` and `auditor` only. For all others the server leaves these fields empty and says `"values": "hidden"`. They still see who did what, when, and by which rule. `"values": "deleted"` means that the personal data of the case was deleted: nobody can see it any more, and the check of the record still holds.
+**Who sees the values of a case.** What came in, what went out, and what people wrote goes to `operator` and `auditor` only, and what was read with the own access of a person to this person and to auditors (`"values": "other_person"` for an operator; [the rule](database.md#who-reads-what-was-read)). For all others the server leaves these fields empty and says `"values": "hidden"`. They still see who did what, when, and by which rule. `"values": "deleted"` means that the personal data of the case was deleted: nobody can see it any more, and the check of the record still holds.
 
 ## Starting runs
 

@@ -154,14 +154,14 @@ describe('one approval', () => {
     expect((await get(mia, `/approvals/${undo}`)).body.takesBack).toBe(true)
   })
 
-  test('data that was read in the name of a person: only they, operators and auditors see it, and the others read whose it is', async () => {
+  test('data that was read in the name of a person: only they and auditors see it, and the others read whose it is, also operators', async () => {
     const { role, mia } = await approver()
     const [ivan, olga] = [await person('Ivan', 'approver', role), await person('Olga', 'auditor')]
     const run = await openRun(program)
     const receipt = await readBefore(program, run, { salary: '4711.00' }, { forPerson: ivan.id, tool: 'get-salary' })
     const id = await askApproval(program, { run, role, observationIds: [receipt] })
     const seenBy = async (caller: TestCaller) => (await get(caller, `/approvals/${id}`)).body.seen[0]
-    expect(await seenBy(mia)).toEqual({ receipt, source: { kind: 'read', id: 'get-salary' }, at: expect.any(String), forPerson: 'Ivan', values: 'other_person', question: null, titles: {}, data: null })
+    for (const caller of [mia, await person('Otto', 'operator')]) expect(await seenBy(caller)).toEqual({ receipt, source: { kind: 'read', id: 'get-salary' }, at: expect.any(String), forPerson: 'Ivan', values: 'other_person', question: null, titles: {}, data: null })
     for (const caller of [ivan, olga]) expect(await seenBy(caller)).toMatchObject({ forPerson: 'Ivan', values: 'shown', data: { salary: '4711.00' } })
   })
 

@@ -38,7 +38,7 @@ function Event({ view, text, at }: { view: RunEventView; text: string; at: strin
           <p className="text-secondary">
             {t('runs.event.by', { actor: actor.kind === 'system' ? 'system' : `${actor.kind} ${actor.id}` })}
             {actor.kind === 'agent' && actor.calledBy !== undefined && ` · ${t('runs.event.askedBy', { agent: actor.calledBy })}`}
-            {values !== 'shown' && ` · ${t(values === 'hidden' ? 'runs.values.hidden' : 'runs.values.deleted')}`}
+            {values !== 'shown' && ` · ${t(`runs.values.${values}`)}`}
           </p>
           <pre tabIndex={0} aria-label={t('runs.event.whole')} className="mt-1 max-h-96 overflow-auto rounded-md bg-sunken p-3 font-mono text-mono-ui whitespace-pre-wrap">
             {JSON.stringify(event, null, 2)}

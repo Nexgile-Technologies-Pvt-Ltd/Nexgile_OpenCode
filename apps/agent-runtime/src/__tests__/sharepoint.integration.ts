@@ -187,6 +187,21 @@ test.skipIf(!hasOpenssl)('two people ask the same question, and each run gets wh
   expect(docs.server.seen.map(({ path }) => decodeURIComponent(path)).filter((path) => path.includes(other.id))).toEqual([])
 })
 
+test.skipIf(!hasOpenssl)('what a run has read for a person is for them and for auditors: another operator reads that it was read, and no word of it', async () => {
+  library.addFile('Salaries.md', '# Salaries\n\nMARKER-SALARY: the team lead gets 4711.')
+  library.permissions('Salaries.md', [{ person: docs.graphPeople.get(accounts.mia)! }])
+  const run = await start(people.mia, 'salaries')
+  await comesTo(people.mia, run, 'waiting')
+  await goOn(people.mia, run)
+  await comesTo(people.mia, run, 'done')
+  const olga = await addPerson(program, 'Olga', { finance: ['auditor'] })
+  const wholeFor = async (person: TestCaller) => JSON.stringify(await Promise.all(['', '/events', '/export'].map(async (path) => (await ask(person, 'GET', `/runs/${run}${path}`)).body)))
+  expect(await wholeFor(people.victor)).not.toContain('MARKER-SALARY')
+  const { events } = (await ask(people.victor, 'GET', `/runs/${run}/events`)).body
+  expect(events.flatMap(({ event, values }: any) => (event.type === 'action.done' ? [[values, event.output]] : []))).toEqual(Array(2).fill(['other_person', null]))
+  for (const person of [people.mia, olga]) expect(await wholeFor(person)).toContain('MARKER-SALARY')
+})
+
 test.skipIf(!hasOpenssl)('a right that ends in the middle of a run counts at the next read of the same run', async () => {
   library.addFile('Travel.md', '# Travel\n\nMARKER-TRAVEL: a hotel costs up to 120.')
   library.addFile('Travel for managers.md', '# Travel\n\nMARKER-FIRST: a manager travels in the first class.')

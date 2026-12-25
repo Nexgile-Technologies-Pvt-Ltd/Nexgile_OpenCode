@@ -3,7 +3,10 @@ import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { personalFieldsOf, withoutPersonal, type StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import type { Caller } from '../http/caller.ts'
 import type { Runtime } from '../runtime.ts'
+import { maySeeValues, readerOf } from './may-see.ts'
+import { othersDataOf } from './others-data.ts'
 
 const EventView = z.object({
   number: z.int(),
@@ -11,8 +14,14 @@ const EventView = z.object({
   actor: z.object({ kind: z.enum(['person', 'agent', 'workflow', 'schedule', 'system']), id: z.string().optional(), calledBy: z.string().optional() }),
   /** Its form is that of its `type` and `v`. */
   event: z.looseObject({ type: z.string(), v: z.int() }),
-  /** `hidden`: the caller has no right to the values of the case. `deleted`: the personal data of the case was deleted. The fields are empty then. */
-  values: z.enum(['shown', 'hidden', 'deleted']),
+  /**
+   * The fields are empty when they are not `shown`.
+   *
+   * - `hidden`: the caller has no right to the values of the case
+   * - `other_person`: they rest on what was read with the own access of a person, who is not the caller
+   * - `deleted`: the personal data of the case was deleted
+   */
+  values: z.enum(['shown', 'hidden', 'other_person', 'deleted']),
 })
 
 export const Told = z.object({
@@ -37,14 +46,17 @@ function idsIn(event: RunEvent): { people: string[]; keys: string[] } {
   return { people: people.filter((id) => id !== null), keys }
 }
 
-export async function toldOf({ store }: Pick<Runtime, 'store'>, area: string, kept: Awaited<ReturnType<StoredRunRecord['read']>>, seesValues: boolean): Promise<z.input<typeof Told>> {
+/** `kept`: events of this run, or a part of them. */
+export async function toldOf(runtime: Runtime, { area, runId }: { area: string; runId: string }, kept: Awaited<ReturnType<StoredRunRecord['read']>>, caller: Caller): Promise<z.input<typeof Told>> {
+  const seesValues = maySeeValues(caller, area)
+  const others = seesValues && kept.length > 0 ? await othersDataOf(runtime, area, runId, readerOf(caller, area)) : null
   const ids = kept.map(({ event }) => idsIn(event))
-  const names = await store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set(ids.flatMap(({ people }) => people))], keys: [...new Set(ids.flatMap(({ keys }) => keys))] }), 'runs.told')
+  const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set(ids.flatMap(({ people }) => people))], keys: [...new Set(ids.flatMap(({ keys }) => keys))] }), 'runs.told')
   return {
     events: kept.map(({ number, at, actor, event, personalDataDeleted }) => {
       const isPersonal = personalFieldsOf(event.type, event.v).length > 0
-      const values = personalDataDeleted ? 'deleted' : isPersonal && !seesValues ? 'hidden' : 'shown'
-      return { number, at, actor, event: { ...(values === 'hidden' ? withoutPersonal(event) : event) }, values } as const
+      const values = personalDataDeleted ? 'deleted' : !isPersonal ? 'shown' : !seesValues ? 'hidden' : others?.isIn(event) ? 'other_person' : 'shown'
+      return { number, at, actor, event: { ...(values === 'hidden' || values === 'other_person' ? withoutPersonal(event) : event) }, values } as const
     }),
     ...names,
   }

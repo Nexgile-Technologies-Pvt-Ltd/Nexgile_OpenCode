@@ -1322,7 +1322,7 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "deleted"
+        values: "shown" | "hidden" | "other_person" | "deleted"
       }>
       people: Record<string, string>
       keys: Record<string, string>
@@ -1360,7 +1360,7 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
-  /** The decision record of a run that is over, when its workflow decides about a person: what was decided, why, with which data, and how to ask for a review. For an operator, an auditor, and who has the role for the review. */
+  /** The decision record of a run that is over, when its workflow decides about a person: what was decided, why, with which data, and how to ask for a review. For an operator, an auditor, and who has the role for the review. An operator reads none that rests on data that was read with the own access of a person. */
   'runs.decision': {
     params: {
       area: string
@@ -2076,7 +2076,7 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "deleted"
+        values: "shown" | "hidden" | "other_person" | "deleted"
       }>
       people: Record<string, string>
       keys: Record<string, string>

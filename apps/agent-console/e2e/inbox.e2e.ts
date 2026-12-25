@@ -250,6 +250,23 @@ test('the connection breaks right after the click: the page asks what holds befo
   expect((await stateOf(page, bench, lost.id)).decisions).toMatchObject([{ answer: 'no', reason: 'It was paid before.' }])
 })
 
+test('what was read with the access of a person: an operator reads in the run that it is hidden, and an auditor reads it', async ({ browser, bench }) => {
+  const { id: ada } = await bench.tell('person', { name: 'Ada Adler', roles: { finance: ['builder'] } })
+  const { run } = await bench.tell('ask', { role: newRole(), reads: [{ tool: 'get-salary', forPerson: ada, output: { salary: '99999' } }] })
+  for (const [role, isHidden] of [['operator', true], ['auditor', false]] as const) {
+    const context = await browser.newContext()
+    await bench.signInAs(context, `Otto ${role}`, { finance: [role] })
+    const page = await context.newPage()
+    await page.goto(`${bench.address}/areas/finance/runs/${run}/events`)
+    const read = main(page).locator('details').filter({ hasText: 'action.done' })
+    await read.locator('summary').click()
+    if (isHidden) await expect(read).toContainText('Hidden from you: this rests on data that was read with the access of another person. Only this person and auditors see it.')
+    await expect(read.getByText('99999')).toHaveCount(isHidden ? 0 : 1)
+    await expectAccessible(page)
+    await context.close()
+  }
+})
+
 test('text from outside stands in a box that says so, is only text, and cannot reach out of it; hidden data says why', async ({ context, bench }) => {
   const role = newRole()
   const { id: ada } = await bench.tell('person', { name: 'Ada Adler', roles: { finance: ['builder'] } })

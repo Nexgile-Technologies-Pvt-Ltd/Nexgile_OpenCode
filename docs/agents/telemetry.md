@@ -145,7 +145,7 @@ A workflow that decides about a person says so in the package, with `decides_abo
 
 The page of the run in the [Console](console.md) has a link to it. The first sheet is for the person: what was decided and when, the reasons, who decided (a rule or a person), what an AI did, the data with where each value came from, who can look at the decision again, and how to ask for that. The second sheet is for the people who work here: the run, the release, the names of those who decided, and the last event of the record from which the document was made.
 
-- **Who can read it**: `operator`, `auditor`, and who has the role that the package names for the review (`decides_about.review.by`). Everybody else gets a no that is the same for every run.
+- **Who can read it**: `operator`, `auditor`, and who has the role that the package names for the review (`decides_about.review.by`). An operator does not read one that rests on data that was read with the own access of a person ([the rule](database.md#who-reads-what-was-read)). Everybody else gets a no that is the same for every run.
 - **Nobody sends it out.** A person gives it to the person about whom was decided. The words of an approval and the values of the case stand in it, so read it before it leaves the house.
 - **It is only as clear as the package.** The person reads the `message` of the `end` step, the title and the description of the rule, the words of its output, the titles of the fields and of the steps, and `review.how`. Write these for somebody outside. The texts of the package stay in its own language, also on the German page.
 - **There is none** while the run goes on (409), after the personal data of the case was deleted, and when the files of the release are gone (404, with the reason).

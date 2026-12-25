@@ -75,7 +75,7 @@ export function Values({ facts, state }: { facts: readonly Fact[]; state: ValueS
           ))}
         </dl>
       )}
-      {state !== 'shown' && <p className="ml-4 text-label text-secondary italic">{t(state === 'hidden' ? 'runs.values.hidden' : 'runs.values.deleted')}</p>}
+      {state !== 'shown' && <p className="ml-4 text-label text-secondary italic">{t(`runs.values.${state}`)}</p>}
     </>
   )
 }

@@ -8,7 +8,7 @@ Each read that goes through the [gateway](gateway.md) is an observation: what wa
 
 - The answer lies in the [object store](database.md#large-values-and-the-object-store), encrypted with the key of its case. When the personal data of the case is deleted, nobody can open it any more.
 - An area says how many days answers stay: [`observationDays`](runtime.md#settings), 90 without a setting. After them the digest is left. Then the same answer is still the same, and any other one is a change, because nobody can say any more what is different in it.
-- The [record](record.md) of the run has its own copy of what was read, for as long as the record stays. The days here are only for the comparison.
+- The [record](record.md) of the run has its own copy of what was read, for as long as the record stays. The days here are only for the comparison. [Who reads it](database.md#who-reads-what-was-read) depends on whose access it was read with.
 
 A step of a workflow and an answer of an agent remember all observations that they rest on, also through several steps. For an agent that is everything that its model saw in the step.
 
