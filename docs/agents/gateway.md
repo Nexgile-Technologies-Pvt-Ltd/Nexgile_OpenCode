@@ -11,6 +11,7 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 1. Stop | A [stop](stops.md) covers the run, the workflow, the agent, the release, the tool, the connection or the area. When a key is revoked, the open runs of its releases have such a stop | `stopped` |
 | 2. Who | The release is not here any more, the agent is not in it, or the person for whom it happens has no role in the area any more | `not_valid` |
 | 3. Tool | The file of the agent does not name the tool, or the agent only reads. A workflow may use the actions of its own steps | `not_named` |
+| 3. Access | The area does not let the agent or the workflow use the [connection](identities.md) of the tool | `no_access` |
 | 4. State | The action, its object, the read of its check or a rule that the agent decides with is not approved, is outdated, or does not hold today (in the time zone of the area) | `not_approved`, `outdated` |
 | 5. Input | It does not fit the schema, has a field too many, or a [check of the content](content-checks.md) refuses it | `bad_input`, `content` |
 | 6. [Policy](policies.md) | No policy allows it, or one of them has an error. For an agent that works for a person both are asked, so it can never do more than that person | `not_allowed` |

@@ -57,6 +57,7 @@ export const REFUSALS = {
   stopped: 'A stop covers it',
   not_valid: 'The agent, its release or the person behind it is not valid any more',
   not_named: 'The file of the agent does not name this tool',
+  no_access: 'The area does not let this agent or workflow use the connection of the tool',
   not_approved: 'The entry of the business map is not approved',
   outdated: 'The entry of the business map is outdated, or outside of its valid dates',
   bad_input: 'The input does not fit',
