@@ -9,10 +9,11 @@ import { edit, undo, type Change, type Command, type Edited, type EditProblem } 
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
-import { codeOf, statusOf } from '../../shell/errors'
+import { statusOf } from '../../shell/errors'
 import { textOf, type CodeSnapshot, type CodeStore } from '../code/code-store'
 import type { KeptDraft } from '../code/kept-drafts'
 import type { SecretLine } from '../code/secrets'
+import { isPassing } from '../studio-errors'
 
 export interface EditSnapshot {
   code: CodeSnapshot
@@ -54,12 +55,6 @@ const waitFor = (ms: number, wake: Promise<void>): Promise<void> => new Promise(
   })
 })
 
-/** The service was not there or had too much to do. The same save can work a moment later. */
-const isPassing = (error: unknown): boolean => {
-  const [code, status] = [codeOf(error), statusOf(error)]
-  return code === 'network' || code === 'timeout' || status === 429 || (status !== undefined && status !== null && status >= 500)
-}
-
 export type Refused = { ok: false; problem: EditProblem }
 export type TakenBack = 'done' | 'nothing' | 'changed_since'
 
@@ -76,6 +71,8 @@ export class EditStore {
   /** The person has seen these lines and wants them saved. */
   private allowed = new Set<string>()
   private isOpen = false
+  /** The files as the last command left them. */
+  private own: PackageFiles | null = null
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly deps: EditStoreDeps) {
@@ -92,6 +89,11 @@ export class EditStore {
 
   get files(): PackageFiles {
     return this.deps.code.getSnapshot().files
+  }
+
+  /** Whether these files are what this person has made of them, and not what somebody else has saved. */
+  isOwn(files: PackageFiles): boolean {
+    return files === this.own
   }
 
   async open(): Promise<void> {
@@ -159,6 +161,7 @@ export class EditStore {
   private put(files: PackageFiles, change: Change, words: string): void {
     const { code } = this.deps
     for (const [path, { after }] of change) code.change(path, after === null ? null : textOf(files, path)!)
+    this.own = this.files
     // Back to what the version says: there is nothing to tell of
     this.words = code.getSnapshot().changes.size === 0 ? [] : [...this.words, words]
     this.tell()

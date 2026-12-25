@@ -30,10 +30,12 @@ interface ViewOfProject {
   View: ComponentType<ProjectViewProps>
   /** Only for who may change the package: nobody else is shown the way to it. */
   forEditors?: true
+  /** What others save comes by itself while the page is open. Any other view has it as soon as the person comes back to the window. */
+  isLive?: true
 }
 
 export const VIEWS: Readonly<Record<ProjectView, ViewOfProject>> = {
-  picture: { label: 'studio.project.views.picture', icon: Workflow, View: lazy(() => import('../canvas/WorkflowsView')) },
+  picture: { label: 'studio.project.views.picture', icon: Workflow, View: lazy(() => import('../canvas/WorkflowsView')), isLive: true },
   code: { label: 'studio.project.views.code', icon: FileCode, View: lazy(() => import('../code/CodeView')) },
   map: { label: 'studio.project.views.map', icon: MapPinned, View: lazy(() => import('../ontology/MapView')) },
   tables: { label: 'studio.project.views.tables', icon: Table2, View: lazy(() => import('../tables/TablesView')) },

@@ -1,6 +1,7 @@
 /**
  * The page of a project, `/o/:orgSlug/studio/projects/:projectId` (STU-4): its title, its newest version, and the files in the view that
- * the address names (`views.ts`). When somebody saves a newer version, the page has it as soon as the person comes back to the window.
+ * the address names (`views.ts`). When somebody saves a newer version, the page has it as soon as the person comes back to the window, and
+ * a view that is live has it after a few seconds.
  */
 import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -92,6 +93,9 @@ export function DeletedProject({ error, orgSlug, onBringBack }: { error: unknown
   )
 }
 
+/** How often a live view looks for what others have saved. They should see each other's changes within five seconds. */
+const LOOK_MS = 3_000
+
 export default function ProjectPage({ projectId, view, client = platform }: { projectId: string; view: ProjectView; client?: StudioClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
@@ -109,6 +113,15 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       document.removeEventListener('visibilitychange', again)
     }
   }, [store])
+
+  const { isLive } = VIEWS[view]
+  useEffect(() => {
+    if (!isLive) return
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void store.look()
+    }, LOOK_MS)
+    return () => clearInterval(timer)
+  }, [store, isLive])
 
   const problem = error === null ? null : studioProblem(error)
   const switchedOff = problem?.switchedOff === true

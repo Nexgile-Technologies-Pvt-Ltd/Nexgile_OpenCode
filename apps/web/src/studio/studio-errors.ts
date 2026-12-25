@@ -24,6 +24,12 @@ const LIMITS: Readonly<Record<string, string>> = {
   comparison: 'studio.changes.note.tooLarge',
 }
 
+/** The service was not there or had too much to do. The same can work a moment later. */
+export const isPassing = (error: unknown): boolean => {
+  const [code, status] = [codeOf(error), statusOf(error)]
+  return code === 'network' || code === 'timeout' || status === 429 || (status !== undefined && status !== null && status >= 500)
+}
+
 export function studioProblem(error: unknown): StudioProblem {
   if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }
   const code = codeOf(error)

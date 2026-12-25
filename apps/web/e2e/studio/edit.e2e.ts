@@ -6,6 +6,7 @@
  * - The same with the keyboard alone.
  * - Undo and redo, a double click on "Add", what others use, and what cannot be done: a clear sentence and no broken file.
  * - A new action asks its four questions, a value of an earlier step is chosen from a list, and a step goes to another project.
+ * - Two people in the same workflow, and a network that is gone for a minute.
  * - The forms of a step, of an action and of the workflow in the light and in the dark theme, and on a phone (320 px).
  * - A viewer sees the picture as before.
  */
@@ -15,6 +16,7 @@ import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
 
@@ -482,4 +484,160 @@ test('a step is pasted into another project, with what is missing there', async 
   await step(page, 'invoice').focus()
   await page.keyboard.press('Control+v')
   await expect(page.locator('[data-step]')).toHaveCount(1)
+})
+
+test('two people in one workflow see what the other does within seconds, and nothing of either is overwritten', async ({ page, org, addMember, browser, signInAs, consoleGuard }) => {
+  // The browser itself writes the refusal of a save into its console, when both save at once
+  consoleGuard.allow(/status of 409/)
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await addMember(org, 'editor@acme.test', 'editor')
+  const context = await browser.newContext()
+  const theirs = await context.newPage()
+  const title = (whose: Page) => field(form(whose), 'title').getByRole('textbox')
+  /** One of them does something, and the other one sees it. */
+  const seenWithin = async (act: () => Promise<unknown>, seen: Locator, words: string) => {
+    await act()
+    const from = Date.now()
+    await expect(seen).toContainText(words, { timeout: 5_000 })
+    return Date.now() - from
+  }
+  try {
+    await signInAs(theirs, 'editor@acme.test', projectPath(org, project, { workflow: 'refund', step: 'book' }))
+    await page.goto(projectPath(org, project, { workflow: 'refund', step: 'invoice' }))
+    await expect(form(page, 'invoice')).toBeVisible()
+    await expect(form(theirs, 'book')).toBeVisible()
+    await title(page).fill('Find the invoice')
+    const there = await seenWithin(() => page.keyboard.press('Enter'), step(theirs, 'invoice'), 'Find the invoice')
+    await title(theirs).fill('Pay the money back')
+    const back = await seenWithin(() => theirs.keyboard.press('Enter'), step(page, 'book'), 'Pay the money back')
+    console.log(`[stu-5] a change of the other person is seen after ${there} and ${back} ms`)
+
+    // Both at the same moment, in different steps
+    await title(page).fill('My invoice')
+    await title(theirs).fill('Their refund')
+    await Promise.all([page.keyboard.press('Enter'), theirs.keyboard.press('Enter')])
+    for (const whose of [page, theirs]) {
+      await expect(step(whose, 'invoice')).toContainText('My invoice')
+      await expect(step(whose, 'book')).toContainText('Their refund')
+      await isSaved(whose)
+    }
+    const both = await filesOf(page, org, project)
+    expect(different(example('refund').find(({ path }) => path === FLOW)!.content, both.files.get(FLOW)!).sort()).toEqual(['+ title: My invoice', '+ title: Their refund', '- title: Book the refund', '- title: Look at the invoice'])
+
+    // Another step comes before the one in which somebody is just writing: the words stay, and go to the right step
+    await title(page).fill('Look it up')
+    await theirs.locator('[data-insert="in::steps"]').click()
+    await theirs.locator('[data-new-step]').getByText(en('studio.canvas.kind.wait'), { exact: true }).click()
+    await theirs.locator('[data-new-step-title]').fill('Wait a day')
+    await theirs.keyboard.press('Enter')
+    await expect(step(page, 'wait-a-day')).toBeVisible()
+    await expect(title(page)).toHaveValue('Look it up')
+    await expect(title(page)).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(step(page, 'invoice')).toContainText('Look it up')
+    await isSaved(page)
+    await expect(step(theirs, 'invoice')).toContainText('Look it up')
+
+    // Both write into the same field: nobody's words are lost before the person has chosen
+    await title(page).fill('Mine')
+    await step(theirs, 'invoice').click()
+    await title(theirs).fill('Theirs')
+    await theirs.keyboard.press('Enter')
+    const other = field(form(page), 'title').locator('[data-somebody-else]')
+    await expect(other).toContainText('Theirs')
+    await expect(title(page)).toHaveValue('Mine')
+    await expectAccessible(page)
+    await shot(page, 'both')
+    await page.keyboard.press('Tab')
+    await expect(other).toBeVisible()
+    await expect(step(page, 'invoice')).toContainText('Theirs')
+    await other.locator('[data-keep-mine]').click()
+    await expect(other).toHaveCount(0)
+    await expect(step(theirs, 'invoice')).toContainText('Mine')
+
+    // What somebody else has changed since is not taken back
+    await title(theirs).fill('Changed since')
+    await theirs.keyboard.press('Enter')
+    await expect(step(page, 'invoice')).toContainText('Changed since')
+    await page.locator('[data-undo]').click()
+    await expect(page.locator('[data-edit-refusal]')).toContainText(en('studio.edit.changedSince', { what: '' }).trim())
+    await expect(step(page, 'invoice')).toContainText('Changed since')
+
+    // The step that is open goes away, with a word about it
+    await form(theirs).locator('[data-step-do="remove"]').click()
+    await theirs.locator('[data-remove-anyway]').click()
+    const gone = page.locator('[data-gone]')
+    await expect(gone).toContainText(en('studio.edit.gone', { title: 'Changed since' }))
+    await expect(form(page)).toHaveCount(0)
+    await expect(step(page, 'invoice')).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+    await shot(page, 'gone')
+    // Whoever deleted it is told nothing
+    await expect(theirs.locator('[data-gone]')).toHaveCount(0)
+    expect(await theirs.locator('[data-to-decide]').count()).toBe(0)
+  } finally {
+    await context.close()
+  }
+})
+
+test('without a network for a minute the work goes on, and everything is saved when it is back', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|status of 409/)
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await page.clock.install()
+  await page.goto(projectPath(org, project, { workflow: 'refund', step: 'invoice' }))
+  await expect(form(page, 'invoice')).toBeVisible()
+  const cut = (route: { abort(why: string): Promise<void> }) => route.abort('internetdisconnected')
+  await page.route('**/api/**', cut)
+  await field(form(page), 'title').getByRole('textbox').fill('Find the invoice')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'waiting')
+  await expect(page.locator('[data-waiting]')).toContainText(en('studio.edit.waiting'))
+  await form(page).locator('[data-step-do="copy"]').click()
+  await expect(form(page, 'invoice-2')).toBeVisible()
+  await expectNoSeriousViolations(page)
+  // A minute passes
+  await page.clock.fastForward('01:00')
+  await form(page).locator('[data-step-do="down"]').click()
+  await expect.poll(async () => (await steps(page)).slice(0, 4)).toEqual(['read-letter', 'invoice', 'decide', 'invoice-2'])
+  await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'waiting')
+  await shot(page, 'waiting')
+  // Meanwhile somebody else saves another step
+  const flow = example('refund').find(({ path }) => path === FLOW)!.content
+  await colleagueSaves(page, org, project, 1, [{ path: FLOW, content: flow.replace('title: No refund', 'title: Not this time') }])
+  await page.unroute('**/api/**', cut)
+  await page.clock.fastForward('00:15')
+  await isSaved(page)
+  await expect(page.locator('[data-waiting]')).toHaveCount(0)
+  await expect(step(page, 'refused')).toContainText('Not this time')
+  const { files, version } = await filesOf(page, org, project)
+  // All that was done meanwhile is one version, behind the one of the other person
+  expect(version).toBe(3)
+  expect(files.get(FLOW)).toContain('title: Not this time')
+  expect(files.get(FLOW)!.match(/title: Find the invoice/g)).toHaveLength(2)
+  await page.reload()
+  await expect.poll(async () => (await steps(page)).slice(0, 4)).toEqual(['read-letter', 'invoice', 'decide', 'invoice-2'])
+  await expect(page.locator('[data-kept-draft]')).toHaveCount(0)
+
+  // Again, and this time both change the same place: the person chooses, and nothing is saved before
+  await page.route('**/api/**', cut)
+  await step(page, 'refused').click()
+  await field(form(page, 'refused'), 'title').getByRole('textbox').fill('No money back')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'waiting')
+  await colleagueSaves(page, org, project, 3, [{ path: FLOW, content: files.get(FLOW)!.replace('title: Not this time', 'title: Not allowed') }])
+  await page.unroute('**/api/**', cut)
+  await page.clock.fastForward('00:15')
+  const choice = page.locator('[data-to-decide="1"]')
+  await expect(choice).toContainText('No money back')
+  await expect(choice).toContainText('Not allowed')
+  await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'decide')
+  await expectAccessible(page)
+  await shot(page, 'decide')
+  expect((await filesOf(page, org, project)).version).toBe(4)
+  await choice.locator('[data-keep-mine]').click()
+  await expect(choice).toHaveCount(0)
+  await isSaved(page)
+  const decided = await filesOf(page, org, project)
+  expect(decided.version).toBe(5)
+  expect(decided.files.get(FLOW)).toContain('title: No money back')
 })

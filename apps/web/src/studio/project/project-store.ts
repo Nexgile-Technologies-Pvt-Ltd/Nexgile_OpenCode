@@ -1,10 +1,13 @@
 /**
  * A project with the files of its newest version (STU-2's routes). A version never changes, so its files are read once: reading again asks
  * for the project only, and for the files when somebody saved a newer version.
+ *
+ * `read` is for a person who waits: it says that it reads, and what went wrong. `look` is for a page that stays up to date by itself.
  */
 import type { StudioProject } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import type { StudioClient } from '../home-store'
+import { isPassing } from '../studio-errors'
 
 export interface OpenProject {
   project: StudioProject
@@ -17,9 +20,15 @@ export interface ProjectSnapshot {
   reading: boolean
 }
 
+/** A network that is away for a moment is nothing to tell. After so many looks in a row the page is not up to date, and says so. */
+const MISSED_LOOKS = 3
+
 export class ProjectStore {
   private snapshot: ProjectSnapshot = { open: null, error: null, reading: true }
-  private running: Promise<void> | null = null
+  private reading: Promise<void> | null = null
+  private looking: Promise<void> | null = null
+  /** Looks in a row that got no answer. */
+  private missed = 0
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly client: StudioClient, private readonly orgId: string, private readonly projectId: string) {}
@@ -32,26 +41,39 @@ export class ProjectStore {
   readonly getSnapshot = (): ProjectSnapshot => this.snapshot
 
   read(): Promise<void> {
-    if (this.running) return this.running
+    if (this.reading) return this.reading
     this.set({ ...this.snapshot, reading: true })
-    this.running = (async () => {
-      const params = { orgId: this.orgId, projectId: this.projectId }
-      try {
-        const project = await this.client.call('studio.projects.get', { params })
-        let { open } = this.snapshot
-        if (open?.version !== project.version) {
-          const { version, files } = await this.client.call('studio.versions.package', { params: { ...params, version: project.version } })
-          const encoder = new TextEncoder()
-          open = { project, version, files: new Map(files.map(({ path, content }) => [path, encoder.encode(content)])) }
-        }
-        this.set({ open: { ...open, project }, error: null, reading: false })
-      } catch (error) {
-        this.set({ ...this.snapshot, error, reading: false })
-      } finally {
-        this.running = null
+    // A look that is on its way may have been answered before the save that this is about
+    this.reading = (this.looking ?? Promise.resolve()).then(() => this.ask(true)).finally(() => { this.reading = null })
+    return this.reading
+  }
+
+  /** Asks without a word whether there is something newer. Nothing is drawn again when there is not. */
+  look(): Promise<void> {
+    if (this.reading) return this.reading
+    return this.looking ??= this.ask(false).finally(() => { this.looking = null })
+  }
+
+  private async ask(isAwaited: boolean): Promise<void> {
+    const params = { orgId: this.orgId, projectId: this.projectId }
+    /** Somebody waits for the read after this look. */
+    const still = () => ({ reading: !isAwaited && this.reading !== null })
+    try {
+      const project = await this.client.call('studio.projects.get', { params })
+      let { open } = this.snapshot
+      if (open?.version !== project.version) {
+        const { version, files } = await this.client.call('studio.versions.package', { params: { ...params, version: project.version } })
+        const encoder = new TextEncoder()
+        open = { project, version, files: new Map(files.map(({ path, content }) => [path, encoder.encode(content)])) }
       }
-    })()
-    return this.running
+      this.missed = 0
+      const { open: before, error } = this.snapshot
+      const isSame = !isAwaited && open === before && error === null && JSON.stringify(before.project) === JSON.stringify(project)
+      if (!isSame) this.set({ open: { ...open, project }, error: null, ...still() })
+    } catch (error) {
+      if (!isAwaited && isPassing(error) && ++this.missed < MISSED_LOOKS) return
+      this.set({ ...this.snapshot, error, ...still() })
+    }
   }
 
   private set(next: ProjectSnapshot): void {

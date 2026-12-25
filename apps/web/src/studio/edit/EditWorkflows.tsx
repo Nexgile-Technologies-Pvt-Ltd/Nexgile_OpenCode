@@ -132,6 +132,24 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const [question, setQuestion] = useState<Question | null>(null)
   const [moving, setMoving] = useState<{ step: string; problem: string | null } | null>(null)
   const [came, setCame] = useState<string | null>(null)
+  /** What the person had open when somebody else took it away. */
+  const [gone, setGone] = useState<string | null>(null)
+  const goneNote = useRef<HTMLDivElement>(null)
+  const open = useRef<{ workflow?: { id: string; title: string }; step?: { name: string; title: string } }>({})
+  const [stepTitle, wantedFlow] = [step && titleOf(step), query.get('workflow')]
+  useEffect(() => {
+    const before = open.current
+    const lost = store.isOwn(files) ? undefined
+      : before.workflow && before.workflow.id === wantedFlow && shownId !== wantedFlow ? before.workflow.title
+      : before.step && before.step.name === wantedStep && shownId === before.workflow?.id && stepTitle === null ? before.step.title : undefined
+    open.current = { ...(shown && { workflow: shown }), ...(wantedStep !== null && stepTitle !== null && { step: { name: wantedStep, title: stepTitle } }) }
+    if (lost === undefined) return
+    setGone(lost)
+    setPanel(null)
+    go({ workflow: shownId })
+  }, [files, store, wantedFlow, wantedStep, shown, shownId, stepTitle, go])
+  // Whoever was writing in its form has the keyboard nowhere now
+  useEffect(() => { if (gone !== null && document.activeElement === document.body) goneNote.current?.focus() }, [gone])
   const workflow = shownId ?? ''
   /** The step at this place of the file has another name after a change. */
   const nameAt = (at: readonly (string | number)[] | undefined): string | null => {
@@ -294,6 +312,14 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const notes = (
     <>
       <EditNotes editing={editing} projectId={project.id} onOpenStep={openStep} />
+      <div role="alert" className="min-w-0 empty:hidden">
+        {gone !== null && (
+          <div ref={goneNote} tabIndex={-1} className={`${LINE} items-start bg-fill-selected ${FOCUS}`} data-gone="">
+            <p dir="auto" className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.edit.gone', { title: gone })}</p>
+            <button type="button" onClick={() => setGone(null)} aria-label={t('common.close')} className={`grid size-8 place-items-center rounded-md hover:bg-fill-hover ${FOCUS}`}><X aria-hidden="true" className="size-4" /></button>
+          </div>
+        )}
+      </div>
       {came && (
         <div role="status" className={`${LINE} items-start bg-fill-selected`} data-pasted="">
           <p dir="auto" className="min-w-0 flex-1 basis-72 wrap-anywhere">{came}</p>

@@ -55,6 +55,8 @@ changes the lines that it is about, and comments, the order and fields that this
 
 Each finished change is saved by itself as a version of the project, with a sentence that says what it was. Beside undo stands whether
 everything is saved. Without a network the work goes on; what is not saved is kept in this browser and sent as soon as the service answers.
+What somebody else saves is on the page after about three seconds. When a person is just writing in a field that somebody else changes, their
+words stay, and the page asks whose text it is. When a step or a workflow goes away that is open, the page says so.
 When two people change the same place, the page shows both texts and asks, and nothing is saved before that. A key or a password that is new
 in a file is asked about before it is saved.
 
@@ -107,4 +109,5 @@ screen, and how even the picture moves.
 A view gets the files of the newest version, what they say, what is wrong with them and whether the person may change them
 (`ProjectViewProps` of `project/views.ts`). To add one: its name in `PROJECT_VIEWS` of `apps/web/src/studio/paths.ts`, and a line in `VIEWS` of
 `project/views.ts` with its word, its icon and its page. Its address is `/o/<organisation>/studio/projects/<project>/<view>`. After a save it
-calls `onReload`. When somebody else saves, the page has the newer version as soon as the person comes back to the window.
+calls `onReload`. When somebody else saves, the page has the newer version as soon as the person comes back to the window. A view with
+`isLive: true` has it after about three seconds (`ProjectStore.look`); it has to cope with other files at any moment.

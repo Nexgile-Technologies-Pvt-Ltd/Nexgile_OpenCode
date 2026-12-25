@@ -7,6 +7,8 @@ import { FOCUS } from '../changes/parts'
 
 export const CONTROL = `w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS} aria-invalid:border-destructive disabled:opacity-60`
 
+const DECIDE = `inline-flex min-h-7 items-center rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm font-medium hover:bg-fill-hover ${FOCUS}`
+
 export interface ControlProps {
   id: string
   /** Its name, where no label beside it says it. */
@@ -39,10 +41,17 @@ export interface TextInputProps extends ControlProps {
 
 /**
  * A text while somebody writes it. It is handed over when the person leaves the field, or with Enter in one line and Ctrl+Enter in several.
- * Escape takes back what was written since. When somebody else changes the field meanwhile, the words of this person stay in it.
+ * Escape takes back what was written since. When somebody else changes the field meanwhile, the words of this person stay in it, and nothing
+ * is handed over before the person has said whose text it is.
  */
 export function TextInput({ id, value, form, example = EXAMPLES[form], most, isLong: isWhole = false, label, describedBy, isWrong, disabled, onCommit }: TextInputProps) {
-  const [draft, setDraft] = useState<string | null>(null)
+  const { t } = useTranslation()
+  /** What was written, and what the field said when the person began. */
+  const [written, setWritten] = useState<{ text: string; from: string } | null>(null)
+  const draft = written?.text ?? null
+  const setDraft = (text: string | null) => setWritten(text === null ? null : { text, from: written?.from ?? value })
+  const isTheirs = written !== null && written.from !== value && written.text !== value
+  const theirs = useId()
   const area = useRef<HTMLTextAreaElement>(null)
   const isLong = isWhole || LONG.has(form)
   const shown = draft ?? value
@@ -55,6 +64,8 @@ export function TextInput({ id, value, form, example = EXAMPLES[form], most, isL
   }, [shown])
   const commit = () => {
     if (draft === null) return
+    // The field as it is now, for an answer that is refused
+    setWritten({ text: draft, from: value })
     const text = isWhole ? draft : form === 'lines' ? draft.replace(/\s+$/, '') : draft.trim()
     if (text !== value && onCommit(text) === false) return
     setDraft(null)
@@ -71,14 +82,29 @@ export function TextInput({ id, value, form, example = EXAMPLES[form], most, isL
     }
   }
   const shared = {
-    id: id || undefined, 'aria-label': label, value: shown, disabled, onKeyDown, onBlur: commit, spellCheck: AS_CODE.has(form) ? false : undefined, autoComplete: 'off', dir: AS_CODE.has(form) ? 'ltr' : 'auto', placeholder: example,
-    'aria-describedby': describedBy, 'aria-invalid': isWrong || undefined, 'data-written': draft !== null && draft !== value ? '' : undefined, maxLength: most,
+    id: id || undefined, 'aria-label': label, value: shown, disabled, onKeyDown, onBlur: () => { if (!isTheirs) commit() }, spellCheck: AS_CODE.has(form) ? false : undefined, autoComplete: 'off', dir: AS_CODE.has(form) ? 'ltr' : 'auto', placeholder: example,
+    'aria-describedby': `${describedBy ?? ''} ${isTheirs ? theirs : ''}`.trim() || undefined, 'aria-invalid': isWrong || undefined, 'data-written': draft !== null && draft !== value ? '' : undefined, maxLength: most,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
   } as const
   const look = `${CONTROL} ${AS_CODE.has(form) ? 'font-mono' : ''}`
-  if (isLong) return <textarea ref={area} rows={form === 'expression' ? 1 : 3} className={`${look} resize-y py-1.5`} {...shared} />
-  if (form === 'date' && (value === '' || /^\d{4}-\d\d-\d\d$/.test(value))) return <input type="date" className={`${look} h-9`} {...shared} />
-  return <input type="text" className={`${look} h-9`} {...shared} />
+  return (
+    <>
+      {isLong ? <textarea ref={area} rows={form === 'expression' ? 1 : 3} className={`${look} resize-y py-1.5`} {...shared} />
+        : form === 'date' && (value === '' || /^\d{4}-\d\d-\d\d$/.test(value)) ? <input type="date" className={`${look} h-9`} {...shared} />
+        : <input type="text" className={`${look} h-9`} {...shared} />}
+      <div role="status" className="min-w-0 empty:hidden">
+        {isTheirs && (
+          <div className="flex min-w-0 flex-col items-start gap-1.5 rounded-md bg-fill-selected p-2 text-label-sm" data-somebody-else="">
+            <p id={theirs} dir="auto" className="max-h-40 max-w-full overflow-auto whitespace-pre-line wrap-anywhere">{value === '' ? t('studio.form.theirs.emptied') : t('studio.form.theirs.wrote', { text: value })}</p>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" className={DECIDE} onClick={commit} data-keep-mine="">{t('studio.code.decide.keepMine')}</button>
+              <button type="button" className={DECIDE} onClick={() => setDraft(null)} data-take-theirs="">{t('studio.code.decide.takeTheirs')}</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  )
 }
 
 /** A whole number. What is none stays in the field, with a word about it. */

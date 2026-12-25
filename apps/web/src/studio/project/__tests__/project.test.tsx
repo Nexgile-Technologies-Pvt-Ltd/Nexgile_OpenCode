@@ -26,10 +26,10 @@ const pack = (version: number, content: string) => ({ version, files: [{ path: '
 const BASE = `/api/v1/orgs/${IDS.acme}/studio/projects/${IDS.created}`
 
 function setUp() {
-  const server = { project: { status: 200, body: project(1) } as Answer, packages: { 1: pack(1, 'größe') } as Record<number, unknown> }
+  const server = { project: { status: 200, body: project(1) } as Answer | (() => Promise<Answer>), packages: { 1: pack(1, 'größe') } as Record<number, unknown> }
   const { fetch, requests } = fakeFetch(({ path }) => {
     const version = /versions\/(\d+)\/package$/.exec(path)?.[1]
-    if (!version) return server.project
+    if (!version) return typeof server.project === 'function' ? server.project() : server.project
     return server.packages[Number(version)] ? { status: 200, body: server.packages[Number(version)] } : errorAnswer(500, 'internal')
   })
   const store = new ProjectStore(createWebPlatformClient({ onUnauthorized: () => {}, fetch }), IDS.acme, IDS.created)
@@ -71,6 +71,80 @@ describe('what the page reads', () => {
     server.packages[2] = pack(2, 'newer')
     await store.read()
     expect([store.getSnapshot().open?.version, text(), store.getSnapshot().error]).toEqual([2, 'newer', null])
+  })
+})
+
+describe('a page that looks for newer versions by itself', () => {
+  const watched = async () => {
+    const world = setUp()
+    await world.store.read()
+    world.asked()
+    let drawn = 0
+    world.store.subscribe(() => { drawn++ })
+    return { ...world, drawn: () => { const now = drawn; drawn = 0; return now } }
+  }
+  test('draws nothing again while there is nothing new, and has a newer version with its files', async () => {
+    const { server, store, asked, text, drawn } = await watched()
+    await store.look()
+    await store.look()
+    expect([asked(), drawn()]).toEqual([['GET ', 'GET '], 0])
+    server.project = { status: 200, body: project(1, 'Another title') }
+    await store.look()
+    expect([asked(), drawn(), store.getSnapshot().open!.project.title]).toEqual([['GET '], 1, 'Another title'])
+    server.project = { status: 200, body: project(2) }
+    server.packages[2] = pack(2, 'newer')
+    await store.look()
+    expect([asked(), drawn(), text(), store.getSnapshot().reading]).toEqual([['GET ', 'GET /versions/2/package'], 1, 'newer', false])
+  })
+  test('says nothing about a network that is away for a moment, and says it when it stays away', async () => {
+    const { server, store, drawn } = await watched()
+    const away = errorAnswer(500, 'internal')
+    server.project = away
+    await store.look()
+    await store.look()
+    expect([store.getSnapshot().error, drawn()]).toEqual([null, 0])
+    server.project = { status: 200, body: project(1) }
+    await store.look()
+    server.project = away
+    await store.look()
+    await store.look()
+    expect(store.getSnapshot().error).toBeNull()
+    await store.look()
+    expect(store.getSnapshot().error).not.toBeNull()
+    // The picture stays, and the word goes away by itself
+    expect(store.getSnapshot().open?.version).toBe(1)
+    server.project = { status: 200, body: project(1) }
+    await store.look()
+    expect(store.getSnapshot().error).toBeNull()
+  })
+  test('says at once that the project was deleted', async () => {
+    const { server, store } = await watched()
+    server.project = errorAnswer(404, 'not_found')
+    await store.look()
+    expect(store.getSnapshot().error).toMatchObject({ status: 404 })
+  })
+  test('a person who asks meanwhile gets an answer of their own, which may be newer', async () => {
+    const { server, store, asked, text } = await watched()
+    const [isAsked, answer] = [Promise.withResolvers<void>(), Promise.withResolvers<Answer>()]
+    server.project = () => (isAsked.resolve(), answer.promise)
+    const look = store.look()
+    await isAsked.promise
+    // Saved while the look was on its way, which still says what was there before
+    server.project = { status: 200, body: project(2) }
+    server.packages[2] = pack(2, 'saved by me')
+    const read = store.read()
+    expect(store.getSnapshot().reading).toBe(true)
+    // Whoever else asks waits for the same answer
+    expect([store.read() === read, store.look() === read]).toEqual([true, true])
+    // Not beside it: the older answer could come last and take the newer one away
+    await Bun.sleep(0)
+    expect(asked()).toEqual(['GET '])
+    answer.resolve({ status: 200, body: project(1, 'Another title') })
+    await look
+    expect([store.getSnapshot().reading, text(), store.getSnapshot().open?.project.title]).toEqual([true, 'größe', 'Another title'])
+    await read
+    expect(asked()).toEqual(['GET ', 'GET /versions/2/package'])
+    expect([text(), store.getSnapshot().reading]).toEqual(['saved by me', false])
   })
 })
 
