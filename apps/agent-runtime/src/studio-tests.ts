@@ -92,7 +92,7 @@ export function createStudioTests({ settings: { file, folder }, env, log, fileOf
         eachLine(child.stdout, (text) => {
           const line = JSON.parse(text) as TestLine
           if ('result' in line) runs++
-          else said = line
+          else if ('end' in line || 'problem' in line) said = line
         }),
         eachLine(child.stderr, (text) => passOn(log, id, text)),
       ])
