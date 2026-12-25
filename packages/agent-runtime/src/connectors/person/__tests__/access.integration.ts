@@ -1,12 +1,12 @@
 /** The access of people to Servicely with their own accounts (GTW-7), on a real PostgreSQL: agreed, renewed, ended, taken back. */
 import { createHash } from 'node:crypto'
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { DEV_SERVICELY, startFakeBusiness, type FakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
-import type { JsonObject, RunScope } from '../../../contracts/index.ts'
+import type { Clock, JsonObject, RunScope } from '../../../contracts/index.ts'
 import type { Fetch } from '../../../http/index.ts'
 import { peopleWorld, type PeopleWorld } from '../../../people/__tests__/world.ts'
 import type { RuntimeKeys } from '../../../record/index.ts'
-import { getSecret, openStore, putConnection, putSecret } from '../../../store/index.ts'
+import { getSecret, openStore, putConnection, putSecret, type Store, StoreError } from '../../../store/index.ts'
 import { callOf, object, text } from '../../http/__tests__/world.ts'
 import { connectorsOf } from '../../index.ts'
 import { PersonAccess, type PersonAccessDeps } from '../index.ts'
@@ -34,7 +34,7 @@ const send: Fetch = async (address, init) => {
 }
 const open = (more: Partial<PersonAccessDeps> = {}) =>
   new PersonAccess({
-    store: w.t.store, questions: w.questions, keys: KEY, secretOf: () => (secret === null ? Promise.reject(new Error('the place of the secret')) : Promise.resolve(secret)), fetch: send, clock: w.clock, redirectUri: REDIRECT,
+    store: w.t.store, questions: w.questions, keys: KEY, secretOf: () => (secret === null ? Promise.reject(new Error('the place of the secret')) : Promise.resolve(secret)), fetch: send, clock, redirectUri: REDIRECT,
     linkTo: (area, connection) => `http://127.0.0.1:4150/connect?area=${area}&connection=${connection}`, ...more,
   })
 const signIn = (more: JsonObject = {}): JsonObject => ({ authorize_url: `${desk.urls.servicely}${oauth.authorizePath}`, token_url: `${desk.urls.servicely}${oauth.tokenPath}`, client_id: oauth.clientId, scope: 'useraccount', client_in: 'body', ...more })
@@ -67,6 +67,20 @@ const stateOf = async (person: string) => (await access.list('finance', person))
 const toldOf = (questionId: string) => w.engine.told.filter(({ name }) => name === `question:${questionId}`).map(({ value }) => value)
 const scopeOf = async (): Promise<RunScope> => ({ areaId: 'finance', runId: await w.newRun(), caseId: 'case-1', releaseDigest: 'a'.repeat(64) })
 
+/** What happens while somebody waits, once. */
+let meanwhile: (() => Promise<unknown>) | null
+/** Whoever waits moves the clock. */
+const clock: Clock = {
+  now: () => w.clock.now(),
+  async waitUntil(time, signal) {
+    signal?.throwIfAborted()
+    const work = meanwhile
+    meanwhile = null
+    await work?.()
+    w.clock.at = Math.max(w.clock.at, time.getTime())
+  },
+}
+
 beforeAll(async () => {
   w = await peopleWorld()
   desk = await startFakeBusiness({ port: 0, now: () => w.clock.now() })
@@ -78,6 +92,7 @@ afterAll(async () => {
 beforeEach(async () => {
   asked = []
   instead = null
+  meanwhile = null
   secret = oauth.clientSecret
   desk.reset()
   await w.sql`delete from person_access`
@@ -255,6 +270,117 @@ test('the connection gets another secret while the access is renewed: nothing go
   expect(asked).toEqual(['authorization_code'])
   expect(await changes.tokenOf('finance', 'desk', 'sam')).toStartWith('made-up-servicely-access-')
   expect([read, asked]).toEqual([['client', 'client-2'], ['authorization_code', 'refresh_token']])
+})
+
+describe('the database breaks when the service has just given new tokens', () => {
+  /** A service that gives each refresh token once: whoever asks with an old one hears that the access is over. */
+  let tokens: number
+  let answered: () => void | Promise<void>
+  beforeEach(() => {
+    tokens = 0
+    answered = () => {}
+  })
+  const service = (more: Partial<PersonAccessDeps> = {}) =>
+    open({
+      fetch: async (_address, init) => {
+        const form = new URLSearchParams(String(init?.body))
+        asked.push(form.get('grant_type')!)
+        if (form.get('grant_type') === 'refresh_token' && form.get('refresh_token') !== `refresh-${tokens}`) return Response.json({ error: 'invalid_grant' }, { status: 400 })
+        tokens++
+        await answered()
+        return Response.json({ access_token: `access-${tokens}`, refresh_token: `refresh-${tokens}`, token_type: 'Bearer', expires_in: 3600 })
+      },
+      ...more,
+    })
+  /** The store of a program whose database is away for so long, from the answer of the service on. `isWritten`: only the word that it was written is lost. */
+  const breaking = (awayMs: number, { isWritten = false } = {}): Store => {
+    let until = 0
+    answered = () => {
+      if (until === 0) until = w.clock.at + awayMs
+    }
+    const gone = () => new StoreError('unreachable', 'The database does not answer (test).')
+    return new Proxy(w.t.store, {
+      get(store, name) {
+        if (name !== 'inArea') return Reflect.get(store, name, store) as unknown
+        return async (...args: Parameters<Store['inArea']>) => {
+          if (w.clock.at < until) throw gone()
+          const wasThere = until === 0
+          const [area, work, label] = args
+          const result = await store.inArea(area, async (tx) => {
+            const value = await work(tx)
+            if (wasThere && until > 0 && !isWritten) throw gone()
+            return value
+          }, label)
+          if (wasThere && until > 0) throw gone()
+          return result
+        }
+      },
+    })
+  }
+
+  test('away for two minutes: the call goes on with the new token, and the next renewal works', async () => {
+    const before = service()
+    expect(await agree('sam', 'olivia.owner', before)).toBe('connected')
+    w.clock.forward(DAY)
+    const from = w.clock.at
+    const breaks = service({ store: breaking(2 * MINUTE) })
+    expect(await breaks.tokenOf('finance', 'desk', 'sam')).toBe('access-2')
+    expect(w.clock.at - from).toBeGreaterThanOrEqual(2 * MINUTE)
+    expect(await stateOf('sam')).toBe('ready')
+    // another program, and nothing was asked twice
+    expect(await before.tokenOf('finance', 'desk', 'sam')).toBe('access-2')
+    w.clock.forward(DAY)
+    expect(await before.tokenOf('finance', 'desk', 'sam')).toBe('access-3')
+    expect(asked).toEqual(['authorization_code', 'refresh_token', 'refresh_token'])
+  })
+
+  test('PostgreSQL cuts every connection of the program: the same', async () => {
+    const before = service()
+    await agree('sam', 'olivia.owner', before)
+    w.clock.forward(DAY)
+    answered = async () => void (await w.sql`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()`)
+    expect(await before.tokenOf('finance', 'desk', 'sam')).toBe('access-2')
+    answered = () => {}
+    w.clock.forward(DAY)
+    // the program may still find a connection that was cut. Then the service was not asked, and the step is tried again
+    const next = (): Promise<string> => before.tokenOf('finance', 'desk', 'sam').catch((error: unknown) => (error instanceof StoreError ? next() : Promise.reject(error as Error)))
+    expect(await next()).toBe('access-3')
+  })
+
+  test('it was written, and only the word of it is lost: the same token, and nobody is asked again', async () => {
+    await agree('sam', 'olivia.owner', service())
+    w.clock.forward(DAY)
+    expect(await service({ store: breaking(MINUTE, { isWritten: true }) }).tokenOf('finance', 'desk', 'sam')).toBe('access-2')
+    expect(asked).toEqual(['authorization_code', 'refresh_token'])
+  })
+
+  test('the person takes the access back meanwhile: that holds, and it is heard at once', async () => {
+    await agree('sam', 'olivia.owner', service())
+    w.clock.forward(DAY)
+    const from = w.clock.at
+    const breaks = service({ store: breaking(MINUTE) })
+    meanwhile = () => access.takeBack('finance', 'desk', 'sam')
+    await expect(breaks.tokenOf('finance', 'desk', 'sam')).rejects.toMatchObject({ code: 'no_person_access', message: 'This person has taken back the access to "desk".' })
+    expect(await rowOf('sam')).toEqual({ state: 'taken_back', ciphertext: null, key_id: null })
+    expect(w.clock.at - from).toBeLessThan(MINUTE + 10_001)
+  })
+
+  test('the person agrees again meanwhile: the tokens of this stay', async () => {
+    const other = service()
+    await agree('sam', 'olivia.owner', other)
+    w.clock.forward(DAY)
+    const breaks = service({ store: breaking(MINUTE) })
+    meanwhile = () => agree('sam', 'olivia.owner', other)
+    expect(await breaks.tokenOf('finance', 'desk', 'sam')).toBe('access-3')
+    expect(await other.tokenOf('finance', 'desk', 'sam')).toBe('access-3')
+  })
+
+  test('the database does not come back: the call hears "not now"', async () => {
+    await agree('sam', 'olivia.owner', service())
+    w.clock.forward(DAY)
+    const breaks = service({ store: breaking(DAY) })
+    await expect(breaks.tokenOf('finance', 'desk', 'sam')).rejects.toMatchObject({ code: 'unreachable' })
+  })
 })
 
 test('near its end, and the secret of the client cannot be read: the old token still holds', async () => {

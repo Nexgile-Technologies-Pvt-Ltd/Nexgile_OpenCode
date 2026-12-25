@@ -7,13 +7,14 @@
  * person agreed: after a change of the address or the client in the settings, the person is asked again. (docs/agents/person-access.md)
  */
 import { createHash } from 'node:crypto'
-import type { RunScope } from '../../contracts/index.ts'
+import type { Clock, RunScope } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
+import { untilItAnswers } from '../../ledger/index.ts'
 import type { PostgresQuestions } from '../../people/index.ts'
 import { addAreaEvent, type RuntimeKeys } from '../../record/index.ts'
 import { openSecret, sealSecret, SecretUnreadable } from '../../secrets/index.ts'
 import {
-  addAccessQuestion, type AreaTx, changePersonAccess, type ConnectionRow, deleteAccessOfGone, getConnection, getPersonAccess, listAccessQuestions, listAccessQuestionsOfGone, listConnections, listPersonAccess, type PersonAccessRow,
+  addAccessQuestion, type AreaTx, changePersonAccess, type ConnectionRow, deleteAccessOfGone, getConnection, getPersonAccess, isAway, listAccessQuestions, listAccessQuestionsOfGone, listConnections, listPersonAccess, type PersonAccessRow,
   putPersonAccess, type Store,
 } from '../../store/index.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, whyNoSettings } from '../failure.ts'
@@ -38,7 +39,7 @@ export interface PersonAccessDeps {
   /** `AreaSecrets.read`: the secret of the client at the service. */
   secretOf(areaId: string, name: string): Promise<string>
   fetch: Fetch
-  clock: { now(): Date }
+  clock: Clock
   /** Where the service sends the browser back to. It has to be registered there. */
   redirectUri: string
   /** The page of this program that begins it, for the text of a question. */
@@ -83,6 +84,12 @@ class NoAccess extends CallFailure {
 /** What is encrypted. `of`: for which address and client the person agreed. */
 interface Kept extends GivenTokens {
   of: string
+}
+
+/** What the service gave for the token `before`. */
+interface Renewed {
+  before: string
+  now: Kept
 }
 
 interface Found {
@@ -256,6 +263,9 @@ export class PersonAccess {
    * The row is held until the answer is written: with a refresh token that holds only once, two questions at the same time would end the access.
    * The secret of the client is read before that, because it takes a connection to the database too: whoever waits for a second one while
    * holding the first can wait for others who do the same.
+   *
+   * When the database breaks before the answer is written, the service may have forgotten the old refresh token already. So the answer is
+   * kept here and written when the database is back.
    */
   private async renew(areaId: string, connection: string, personId: string, refused: string | null, { row }: Found): Promise<string> {
     const { store, clock } = this.deps
@@ -264,26 +274,60 @@ export class PersonAccess {
     })
     // a secret that cannot be read is no hindrance as long as the old token holds
     const secret = await this.clientSecret(areaId, row).then((value) => () => value, (error: unknown) => () => { throw error })
+    let asking: Promise<Renewed> | null = null
     const token = await store.inArea(areaId, async (tx): Promise<string | null> => {
       const { found, ...kept } = await this.keptIn(tx, connection, personId, { hold: true })
       if (this.holds(kept, refused)) return kept.access
       const stillHolds = kept.access !== refused && clock.now().getTime() < kept.endsAt
-      let given: GivenTokens | null = null
+      let news: Renewed | null = null
       try {
         if (kept.refresh !== null) {
           if (found.row.secret !== row.secret) throw new CallFailure('not_sent', SETTINGS_AWAY, `The settings of the connection "${connection}" have just changed.`, true)
-          given = await this.asked(found, secret(), { grant_type: 'refresh_token', refresh_token: kept.refresh })
+          asking = this.asked(found, secret(), { grant_type: 'refresh_token', refresh_token: kept.refresh })
+            .then((given) => ({ before: kept.access, now: { ...given, refresh: given.refresh ?? kept.refresh, of: kept.of } }))
+          news = await asking
         }
       } catch (error) {
         if (!(error instanceof TokenRefused && error.error === 'invalid_grant') && !stillHolds) throw error
       }
-      if (given) await changePersonAccess(tx, connection, personId, { sealed: this.sealed(areaId, connection, personId, { ...given, refresh: given.refresh ?? kept.refresh, of: kept.of }) }, clock.now())
-      if (given || stillHolds) return given?.access ?? kept.access
+      if (news) await this.write(tx, connection, personId, news)
+      if (news || stillHolds) return news?.now.access ?? kept.access
       await changePersonAccess(tx, connection, personId, { end: 'over' }, clock.now())
       return null
-    }, 'person_access.renew').finally(leave)
+    }, 'person_access.renew')
+      .catch(async (error: unknown) => {
+        // the transaction can be over before the service has answered
+        const news = isAway(error) && asking ? await asking.catch(() => null) : null
+        if (news === null) throw error
+        return this.writeLate(areaId, connection, personId, news)
+      })
+      .finally(leave)
     // thrown only here, because the end of the access has to be written
     if (token === null) throw new NoAccess('over', connection)
+    return token
+  }
+
+  private async write(tx: AreaTx, connection: string, personId: string, { now }: Renewed): Promise<void> {
+    await changePersonAccess(tx, connection, personId, { sealed: this.sealed(tx.area, connection, personId, now) }, this.deps.clock.now())
+  }
+
+  /** Writes the new tokens when the database is back, and gives the token that holds then. What happened to the access meanwhile comes first. */
+  private async writeLate(areaId: string, connection: string, personId: string, news: Renewed): Promise<string> {
+    const { store, clock } = this.deps
+    const token = await untilItAnswers({ clock, signal: new AbortController().signal }, () =>
+      store.inArea(areaId, async (tx) => {
+        const kept = await this.keptIn(tx, connection, personId, { hold: true }).catch((error: unknown) => {
+          if (error instanceof CallFailure) return error
+          throw error
+        })
+        // the person took it back, or it is not for this address any more
+        if (kept instanceof CallFailure) return kept
+        // another program was faster, or this was written and nobody heard so
+        if (kept.access !== news.before) return kept.access
+        await this.write(tx, connection, personId, news)
+        return news.now.access
+      }, 'person_access.renewed_late'))
+    if (token instanceof CallFailure) throw token
     return token
   }
 

@@ -71,6 +71,7 @@ What a person has connected:
 | What happens | Then |
 | --- | --- |
 | A token is near its end, or the system does not take it any more (401) | It is renewed by itself, also after days in which a run waited |
+| The database is away when the service has just renewed it | The Runtime keeps the new token and writes it down when the database is back, for 10 minutes at most. Nobody has to agree again |
 | The service does not renew it | The person is asked again, and the run waits |
 | The person takes it back | What was kept is deleted. The next call for them is refused with `no_access`, and they are not asked again until they connect it themselves |
 | The person is turned off, or has no role in the area any more | Their access is deleted within an hour. A call for them is refused at once, and what waited for them ends |
