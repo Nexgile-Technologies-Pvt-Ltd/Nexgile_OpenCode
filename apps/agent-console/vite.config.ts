@@ -7,7 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { sizeBudget } from './scripts/size-budget.ts'
-import { DEV_PORT } from './src/port.ts'
+import { DEV_PORT, OF_THE_RUNTIME } from './src/port.ts'
 
 /** The Runtime of `bun run agents:dev`. */
 const RUNTIME = process.env.RUNTIME_URL ?? 'http://127.0.0.1:4150'
@@ -31,6 +31,6 @@ export default defineConfig({
     port: DEV_PORT,
     strictPort: true,
     // What the Runtime answers itself. The address in its settings is that of this server (docs/agents/local-stack.md)
-    proxy: { '/api': RUNTIME, '/sign-in': RUNTIME, '/sign-out': RUNTIME },
+    proxy: Object.fromEntries(OF_THE_RUNTIME.map((path) => [path, RUNTIME])),
   },
 })

@@ -282,3 +282,31 @@ test('the list of 100,000 runs opens in under a second', async ({ page, context,
   expect(opened).toBeLessThan(1000)
   expect(found).toBeLessThan(1000)
 })
+
+test('names in every script and as long as can be, on a phone, in two tabs, and until the person signs out', async ({ page, context, bench }) => {
+  const mia = await bench.signInAs(context, 'ميا 王 🧾', { finance: ['auditor'], sales: ['auditor'] })
+  await page.setViewportSize({ width: 320, height: 640 })
+  for (const caseKey of ['فاتورة رقم ٤٧١١', '发票-4711-退款', '🧾👩🏽‍💼 4711', `${'Donaudampfschifffahrt'.repeat(9)}-1`, '<b>INV</b> & "4711" {{who}}']) {
+    const { id } = await bench.tell('run', { caseKey, events: [started(caseKey), finished] })
+    await page.goto(`${bench.address}/areas/finance/runs`)
+    await page.getByRole('searchbox').fill(caseKey.slice(0, 6))
+    await page.keyboard.press('Enter')
+    await noSideways(page)
+    await page.getByRole('link', { name: caseKey, exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: caseKey, exact: true })).toBeVisible()
+    await expect(page.locator('main ol')).toContainText(caseKey.slice(0, 40))
+    await noSideways(page)
+    expect(page.url()).toContain(id)
+  }
+  // each tab has its own area
+  const { id } = await bench.tell('run', { area: 'sales', caseKey: 'SALE-2' })
+  const second = await context.newPage()
+  await second.goto(`${bench.address}/areas/sales/runs/${id}`)
+  await expect(second.getByRole('heading', { level: 1, name: 'SALE-2' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: '<b>INV</b>' })).toBeVisible()
+  await bench.tell('endSessions', mia)
+  await second.reload()
+  await expect(second.getByRole('link', { name: /Sign in/ }).or(second.getByRole('button', { name: /Sign in/ }))).toBeVisible()
+  expect(await second.content()).not.toContain('SALE-2')
+})
