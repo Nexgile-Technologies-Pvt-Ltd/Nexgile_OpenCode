@@ -1340,6 +1340,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         await this.refuseSite(instance, route, request, site)
         return
       }
+      // The rules let it through now: what commits at this address is the page itself, and may be refused again later
+      if (instance.live?.blockedPage === url && request.frame() === instance.live.page.mainFrame()) instance.live.blockedPage = undefined
     }
     if (instance.offline) {
       await route.abort('internetdisconnected').catch(() => {})

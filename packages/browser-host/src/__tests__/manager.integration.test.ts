@@ -573,6 +573,13 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
       setSiteLists({ allowList: ['example.com'] })
       await manager.navigate(id, `${origin}/blocked/open`)
       expect(manager.getInstance(id)?.title).toBe('Blocked area')
+      // It is the page itself again, also after the look that the host takes at the title a moment later, and refusing it once more shows
+      await Bun.sleep(600)
+      expect(manager.getInstance(id)?.title).toBe('Blocked area')
+      setSiteLists({ blockList: ['127.0.0.1/blocked'] })
+      await manager.getAccessibilitySnapshot(id)
+      expect(manager.getInstance(id)?.title).toBe('Site blocked')
+      expect(await manager.evaluate(id, 'document.body.innerText')).not.toContain('inside')
     } finally {
       setSiteLists({})
     }
