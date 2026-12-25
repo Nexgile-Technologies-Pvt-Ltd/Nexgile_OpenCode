@@ -32,11 +32,12 @@ export interface ConsolePage {
 export const PAGES: readonly ConsolePage[] = [
   { path: 'overview', title: 'overview.title', needs: 'area.get', load: async () => (await import('./Overview.tsx')).Overview },
   { path: 'runs', title: 'runs.title', needs: 'runs.list', load: async () => (await import('./Runs.tsx')).Runs },
+  { path: 'tools', title: 'tools.title', needs: 'tools.list_changes', load: async () => (await import('./Tools.tsx')).Tools },
   { path: 'access', title: 'access.title', needs: 'people.list', load: async () => (await import('./Access.tsx')).Access },
 ]
 
 /** What the Console shows. What somebody may do, the Runtime decides with each request. */
 export function maySee(page: Pick<ConsolePage, 'needs'>, roles: readonly string[]): boolean {
   const needed = API_ROUTES[page.needs].roles
-  return needed === null || needed.some((role) => roles.includes(role))
+  return needed === null || needed.some((role) => (role === '*' ? roles.length > 0 : roles.includes(role)))
 }

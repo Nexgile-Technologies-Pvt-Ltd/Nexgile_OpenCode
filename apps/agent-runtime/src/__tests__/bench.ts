@@ -14,6 +14,7 @@ import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
+import { changedTool } from './changed-tool.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation } from './test-program.ts'
 
@@ -95,6 +96,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await program!.runtime.store.inArea('finance', (tx) =>
       addApproval(tx, { id: `approval of ${run}`, runId: run, requestKey: 'book/1', digest: 'x', rule: 'r', title: 'Pay back 300 EUR', effect: 'final', amount: null, request: { inline: {} }, role, standIn, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], askedAt: at, remindAt: until, deadlineAt: until, remindStandInAt: null, endsAt: until, lastStep: null, standInAskedAt: null }),
     )
+  },
+  /** `ToolOptions` of changed-tool.ts: a tool that its server has changed. */
+  async changedTool(options) {
+    await changedTool(program!, options)
   },
   /** So many runs that are over, in one statement. */
   async manyRuns({ area, count }) {

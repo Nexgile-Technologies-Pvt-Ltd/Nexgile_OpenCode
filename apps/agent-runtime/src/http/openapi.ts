@@ -64,7 +64,7 @@ export function openApi(routes: readonly Route[]): JsonSchema {
       ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(body, 'input') } } } } : {}),
       responses,
       security: who.kind === 'anyone' ? [] : who.people ? [{ session: [] }] : [{ session: [] }, { accessKey: [] }],
-      ...(who.kind === 'roles' ? { 'x-roles': who.roles } : {}),
+      ...(who.kind === 'roles' ? { 'x-roles': who.roles } : who.kind === 'any_role' ? { 'x-roles': ['*'] } : {}),
     }
   }
   return {

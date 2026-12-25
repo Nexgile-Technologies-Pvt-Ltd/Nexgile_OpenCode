@@ -40,7 +40,8 @@ test('each page has an address of its own, and shows for the roles that may ask 
   for (const page of PAGES) {
     expect(page.path).toMatch(/^[a-z]+(?:-[a-z]+)*$/)
     expect(typeof (await page.load())).toBe('function')
-    for (const role of ['builder', 'approver', 'operator', 'auditor', 'administrator']) expect([page.path, role, maySee(page, [role])]).toEqual([page.path, role, API_ROUTES[page.needs].roles!.includes(role)])
+    const roles = API_ROUTES[page.needs].roles!
+    for (const role of ['builder', 'approver', 'operator', 'auditor', 'administrator', 'finance-lead']) expect([page.path, role, maySee(page, [role])]).toEqual([page.path, role, roles.includes(role) || roles.includes('*')])
     expect(maySee(page, [])).toBe(false)
   }
 })

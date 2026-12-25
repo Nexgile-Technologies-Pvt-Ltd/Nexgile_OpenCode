@@ -113,7 +113,7 @@ ${types.join('\n')}
 
 export type RouteId = keyof ApiRoutes
 
-/** \`roles\`: who may call the route in an area; null for a route that is for every role, or of no area. The Runtime decides, and this is only what the Console shows. */
+/** \`roles\`: who may call the route in an area, '*' for every role; null for a route of no area. The Runtime decides, and this is only what the Console shows. */
 export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; roles: readonly string[] | null } } = {
 ${table.join('\n')}
 }

@@ -94,5 +94,5 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'tools.list_changes': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/tool-changes') },
   'tools.get_change': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedTool(program) }) },
   // whoever is not the owner is refused by the route itself: here every role that calls is one
-  'tools.confirm_change': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `${await changedTool(program, roles[0])}/confirm`, body: { digest: NEW_TOOL } }) },
+  'tools.confirm_change': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `${await changedTool(program, { owner: roles[0] })}/confirm`, body: { digest: NEW_TOOL } }) },
 }

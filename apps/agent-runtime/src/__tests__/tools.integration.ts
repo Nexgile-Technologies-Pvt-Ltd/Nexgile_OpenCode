@@ -22,7 +22,7 @@ const stateOf = async (path: string) => {
 test('the owner reads the old and the new text side by side and confirms it; the record names them', async () => {
   const lead = await addPerson(program, 'Lena', { finance: ['finance-lead'] })
   const auditor = await addPerson(program, 'Aron', { finance: ['auditor'] })
-  const path = await changedTool(program, 'finance-lead', 'pay-invoice')
+  const path = await changedTool(program, { id: 'pay-invoice' })
   const listed = { package: 'refunds', entry: { kind: 'action', id: 'pay-invoice' }, what: 'changed', connection: 'tools', tool: 'pay', owner: 'finance-lead', seenAt: expect.stringMatching(/Z$/) }
   expect((await call(program, lead, 'GET', '/api/v1/areas/finance/tool-changes')).body).toEqual({ changes: [{ ...listed, mayConfirm: true }], more: false })
   expect((await call(program, auditor, 'GET', path)).body).toEqual({
@@ -53,9 +53,9 @@ test('the owner reads the old and the new text side by side and confirms it; the
 
 test('a person who is named as the owner confirms it; one who has lost the role, a key and another area do not', async () => {
   const mia = await addPerson(program, 'Mia', { finance: ['auditor'] })
-  const path = await changedTool(program, `person:${mia.id}@acme.test`.toLowerCase())
+  const path = await changedTool(program, { owner: `person:${mia.id}@acme.test`.toLowerCase() })
   const lead = await addPerson(program, 'Lars', { finance: ['finance-lead', 'auditor'], sales: ['finance-lead'] })
-  const his = await changedTool(program, 'finance-lead')
+  const his = await changedTool(program)
   await program.runtime.store.inArea('finance', (tx) => takeRole(tx, { personId: lead.id, role: 'finance-lead' }))
   expect((await call(program, lead, 'POST', `${his}/confirm`, { digest: NEW_TOOL })).status).toBe(403)
   expect((await call(program, lead, 'POST', `${his.replace('finance', 'sales')}/confirm`, { digest: NEW_TOOL })).status).toBe(404)
