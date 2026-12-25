@@ -77,6 +77,13 @@ describe('the currency of a result', () => {
     for (const both of [`(${source}) < ${'${input.b}'}`, `${'${input.b}'} == (${source})`, `(${source}) + ${'${input.b}'}`]) expect(run(both, types, values)).toMatchObject({ ok: false, problem: { code: 'wrong_currency' } })
   })
 
+  test('a number beside an amount has its currency, whichever of the two is the smallest or the largest', () => {
+    const known: ExprTypes = { input: object({ a: { kind: 'money', currency: 'EUR' }, b: { kind: 'money', currency: null, currencyField: 'd' }, d: text }) }
+    const money = { type: { kind: 'money', currency: 'EUR' }, currency: 'EUR' }
+    for (const [source, value] of [['min(${input.a}, 5)', '5'], ['min(5, ${input.a})', '5'], ['max(${input.a}, 5)', '10.00'], ['max(${input.a}, 50, 7)', '50'], ['round(min(${input.a}, 5), 2)', '5.00']] as const) expect(run(source, known, values)).toEqual({ ok: true, value, ...money } as never)
+    for (const source of ['min(${input.a}, 5) + ${input.b}', 'min(${input.a}, 5, ${input.b})', 'max(50, ${input.a}, ${input.b})']) expect(run(source, known, values)).toMatchObject({ ok: false, problem: { code: 'wrong_currency' } })
+  })
+
   test('how many times an amount fits into another is a number, and so is the number of an amount', () => {
     for (const [source, value] of [['${input.a} / (${input.a} * 2)', '0.50'], ['decimal(${input.a})', '10.00']] as const) {
       const result = run(source, types, values)

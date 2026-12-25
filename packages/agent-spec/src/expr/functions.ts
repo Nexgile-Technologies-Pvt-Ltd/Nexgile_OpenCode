@@ -168,6 +168,9 @@ const extreme = (name: 'min' | 'max', help: string): ExprFunction => ({
       values = only.items.map((item) => itemOf(item, only.of, tools))
       if (values.length === 0) return tools.fail('missing', `The list is empty, so it has no ${name === 'min' ? 'smallest' : 'largest'} value. Ask with len(…) > 0 first.`)
     }
+    // a number beside an amount is an amount in the same currency: the result has it, and a third value in another one is refused
+    const amount = values.find((value) => value.kind === 'money')
+    if (amount) values = values.map((value) => (value.kind === 'number' ? { ...amount, number: value.number } : value))
     return values.reduce((best, value) => {
       const ordered = order(value, best)
       if (ordered === null) return tools.fail('wrong_currency', 'Amounts in two currencies cannot be compared.')
