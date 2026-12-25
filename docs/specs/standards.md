@@ -14,14 +14,14 @@ Specs, **Standards** (every member reads the page; an Owner or Admin of the orga
 
 1. Add a file with numbered rules to the organisation's [knowledge](knowledge.md), or write a note there. Its rules
    start with their number: `3. Every service keeps its data in PostgreSQL.` A nested number (`2.4`), `Rule 3:` and
-   numbered headings with their text work too. Where a file has numbered rules in its text, its numbered headings are
+   numbered headings with their text work too, and so do `3、`, `3．` and the articles of a policy (`第三条`) in Chinese and Japanese. Where a file has numbered rules in its text, its numbered headings are
    taken for chapters and are no rules. Everything else in the file is left out.
 2. **Mark a file as Standards**. Whoever marks it owns its rules until somebody else is named. An organisation has at
    most 10 such files with 200 rules each. The page says what was wrong with a file: no rule found, a number used twice
    (the first counts), rules that were cut at 2,000 characters, and numbered headings with words of their own beside rules in
    lists (the headings are chapters then, so a rule written as one is not used).
 3. For each rule, **Change** sets whether it is a **Must** or a **Should** (read from its words until somebody chooses:
-   "should", "prefer", "recommended" and the like make it a Should), the **kinds of project** it is for, and an owner of
+   "should", "prefer", "recommended", `建议`, `宜`, `【推荐】` and the like make it a Should), the **kinds of project** it is for, and an owner of
    its own.
 4. Under **Checks**, turn on **Check designs against the standards**. It is off until then, because each check costs
    money from the organisation's own AI connection. **Most to spend on checks in a day** is 5 USD at first (from 0.1 to

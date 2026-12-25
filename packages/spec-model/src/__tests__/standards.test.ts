@@ -59,6 +59,33 @@ describe('parseStandards', () => {
     expect(parseStandards('1. データは PostgreSQL に保存する 🐘\r\n2. Zürich のみ\r\n').rules.map((r) => r.text)).toEqual(['データは PostgreSQL に保存する 🐘', 'Zürich のみ']);
   });
 
+  test('Chinese and Japanese standards: 3、 and 3．, 第三条, no space behind the number, chapters with 一、', () => {
+    const read = (markdown: string) => parseStandards(markdown).rules.map((r) => [r.number, r.text, r.level]);
+    expect(read('1. 数据保存在 PostgreSQL 中。\n2.密码不得写入代码。\n3、金额用分保存。\n４．电话应当脱敏。\n5）建议使用网关。\n规则6：宜保存十年。')).toEqual([
+      ['1', '数据保存在 PostgreSQL 中。', 'must'],
+      ['2', '密码不得写入代码。', 'must'],
+      ['3', '金额用分保存。', 'must'],
+      ['4', '电话应当脱敏。', 'must'],
+      ['5', '建议使用网关。', 'should'],
+      ['6', '宜保存十年。', 'should'],
+    ]);
+    // articles of a policy, in Chinese numerals; its chapters and sub-items are no rules
+    expect(read('第一章 总则\n\n第一条 适用于全公司。\n第十二条：推荐使用网关。\n　　（一）内部\n\n第二十一条\u3000不得外传。\n第一百零三条 合适的便宜方案。')).toEqual([
+      ['1', '适用于全公司。', 'must'],
+      ['12', '推荐使用网关。\n（一）内部', 'should'],
+      ['21', '不得外传。', 'must'],
+      ['103', '合适的便宜方案。', 'must'],
+    ]);
+    expect(read('### 一、数据库\n\n1.【强制】避免使用复数。\n2.【推荐】字段名必须用小写。\n2024年的计划。')).toEqual([
+      ['1', '【强制】避免使用复数。', 'must'],
+      ['2', '【推荐】字段名必须用小写。\n2024年的计划。', 'should'],
+    ]);
+    expect(read('## 一、数据留在国内\n\n包括备份。\n\n## 二、金额用分')).toEqual([
+      ['1', '数据留在国内\n包括备份。', 'must'],
+      ['2', '金额用分', 'must'],
+    ]);
+  });
+
   test('the level: the words of the rule, a mark, and must when it says nothing', () => {
     expect(levelOfRule('A service should log in JSON.')).toBe('should');
     expect(levelOfRule('Prefer PostgreSQL.')).toBe('should');

@@ -57,16 +57,32 @@ export interface ParsedStandards {
   problems: StandardsProblem[];
 }
 
-const NUMBER = String.raw`(?:(?:rule|standard|regel|r[eè]gle)\s+)?(\d{1,4}(?:\.\d{1,3}){0,3})`;
-/** `3. text`, `3) text`, `**Rule 3:** text`, `2.4 text`; a converter may write `3\.`. */
-const LIST_RULE = new RegExp(String.raw`^ {0,3}(?:\*{2})?${NUMBER}(?:\\?[.):](?:\*{2})?\s+|(?<=\d\.\d{1,3})(?:\*{2})?\s+)(\S.*)$`, 'i');
+const DIGITS = '[0-9０-９]';
+const NUMBER = String.raw`(?:(?:rule|standard|regel|r[eè]gle)\s+|(?:规则|規則|规范|規範|标准|標準|ルール)\s*)?(${DIGITS}{1,4}(?:[.．]${DIGITS}{1,3}){0,3})`;
+const HAN_NUMBER = '[〇零一二三四五六七八九十百]{1,7}';
+/** What ends a number: `3.`, `3)`, `3:`, and in Chinese and Japanese `3、`, `3．`, `3）`, `3：`. */
+const WIDE_END = '[、．。）：]';
+/** `第3条 text`, `第三条：text`, with or without the space. */
+const ARTICLE = String.raw`第\s*(${DIGITS}{1,4}|${HAN_NUMBER})\s*[条條項项款]\s*[、.．。:：]?`;
+/**
+ * `3. text`, `3) text`, `**Rule 3:** text`, `2.4 text`; a converter may write `3\.`. In Chinese and Japanese also `3、text`,
+ * `3.text` and `第三条 text`: the words begin right behind the number there.
+ */
+const LIST_RULE = new RegExp(
+  String.raw`^ {0,3}(?:\*{2})?(?:${NUMBER}(?:\\?[.):](?:\*{2})?(?:\s+|(?=[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}【]))|${WIDE_END}(?:\*{2})?\s*|(?<=\d[.．]\d{1,3})(?:\*{2})?\s+)|${ARTICLE}(?:\*{2})?\s*)(\S.*)$`,
+  'iu',
+);
 const HEADING = /^ {0,3}(#{1,6})\s+(.*)$/;
-const HEADING_RULE = new RegExp(String.raw`^(?:\*{2})?${NUMBER}(?:\\?[.):]|(?=\s))\s*(.*)$`, 'i');
+const HEADING_RULE = new RegExp(String.raw`^(?:\*{2})?(?:${NUMBER}(?:\\?[.):]|${WIDE_END}|(?=\s))|(${HAN_NUMBER})、|${ARTICLE})\s*(.*)$`, 'iu');
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const SHOULD = /\b(?:should|recommended|recommend|prefer|preferred|preferably|avoid|ideally)\b/i;
 const MUST = /\b(?:must|shall|never|always|only|required|mandatory|not allowed|forbidden)\b/i;
-/** A level written as a mark: `[should]`, `(must)`. */
+/** The same in Chinese and Japanese, which have no edges between words. 应 and 应当 are a must, as in China's national standards. */
+const SHOULD_WIDE = /建议|建議|推荐|推薦|推奨|尽量|盡量|尽可能|盡可能|最好|优先|優先|避免|望ましい|(?<![适適便合相权權时時机機])宜/;
+const MUST_WIDE = /必须|必須|务必|務必|不得|禁止|严禁|嚴禁|不允许|不允許|不可|强制|強制|只能|なければならない/;
+/** A level written as a mark: `[should]`, `(must)`, `【推荐】`. */
 const LEVEL_MARK = /[[(]\s*(must|should)\s*[\])]/i;
+const LEVEL_MARK_WIDE = /【\s*(?:(强制|強制|必须|必須)|(?:推荐|推薦|推奨|建议|建議|参考|參考))\s*】/;
 
 const plain = (text: string): string =>
   text
@@ -80,7 +96,29 @@ const plain = (text: string): string =>
 export function levelOfRule(text: string): StandardLevel {
   const mark = LEVEL_MARK.exec(text)?.[1]?.toLowerCase();
   if (mark) return mark as StandardLevel;
-  return SHOULD.test(text) && !MUST.test(text) ? 'should' : 'must';
+  const wide = LEVEL_MARK_WIDE.exec(text);
+  if (wide) return wide[1] ? 'must' : 'should';
+  const says = (words: readonly RegExp[]) => words.some((word) => word.test(text));
+  return says([SHOULD, SHOULD_WIDE]) && !says([MUST, MUST_WIDE]) ? 'should' : 'must';
+}
+
+const HAN_DIGITS = '〇一二三四五六七八九';
+
+/** A rule's number in the digits the pages and the check use: `２．4` is `2.4`, `二十一` is `21`. */
+function numberOf(written: string): string {
+  if (!/^[〇零一二三四五六七八九十百]/.test(written)) return written.normalize('NFKC');
+  const digits = [...written.replaceAll('零', '〇')];
+  if (!/[十百]/.test(written)) return String(Number(digits.map((c) => HAN_DIGITS.indexOf(c)).join('')));
+  let sum = 0;
+  let last = 0;
+  for (const c of digits) {
+    const place = c === '百' ? 100 : c === '十' ? 10 : 0;
+    if (place) {
+      sum += (last || 1) * place;
+      last = 0;
+    } else last = HAN_DIGITS.indexOf(c);
+  }
+  return String(sum + last);
 }
 
 /** A rule's text compared with an earlier version of the file: case, spaces and Markdown's emphasis say nothing new. */
@@ -122,8 +160,9 @@ export function parseStandards(markdown: string): ParsedStandards {
       if (chapter) chapters.push(chapter);
       chapter = null;
       if (numbered) {
-        chapter = { number: numbered[1]!, words: false, rules: false };
-        add(inHeadings, numbered[1]!, numbered[2]!.trim());
+        const number = numberOf((numbered[1] ?? numbered[2] ?? numbered[3])!);
+        chapter = { number, words: false, rules: false };
+        add(inHeadings, number, numbered[4]!.trim());
         openHeading = { rule: inHeadings[inHeadings.length - 1]!, depth };
       } else if (openHeading && depth <= openHeading.depth) openHeading = null;
       else if (openHeading) openHeading.rule.text += `\n${title}`;
@@ -133,7 +172,7 @@ export function parseStandards(markdown: string): ParsedStandards {
     const rule = code ? null : LIST_RULE.exec(line);
     if (chapter && line.trim()) chapter[rule ? 'rules' : 'words'] = true;
     if (rule) {
-      add(inList, rule[1]!, rule[2]!.trim());
+      add(inList, numberOf((rule[1] ?? rule[2])!), rule[3]!.trim());
       open = inList[inList.length - 1]!;
       blank = false;
       continue;
