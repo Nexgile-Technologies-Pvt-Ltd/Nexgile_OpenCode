@@ -259,6 +259,15 @@ describe('filters and bulk decisions', () => {
     expect(authorOf(brought, t)).toBe(`${brought.authorName}, from Bob in Word`)
   })
 
+  test("what somebody changed on a published page is nobody's in the author filter, and is found by its source (SRC-18)", () => {
+    const own = record(1)
+    const there = record(2, { source: 'automation', sourceRef: { automationName: 'Confluence', publishedPage: true }, authorUserId: own.authorUserId, authorName: own.authorName })
+    expect(filterOptions([there], t)).toEqual({ authors: [], sources: ['automation'] })
+    expect(filterOptions([there, own], t).authors).toEqual([{ id: own.authorUserId!, name: own.authorName! }])
+    expect([own, there].filter((r) => matches(r, { author: own.authorUserId, source: null }))).toEqual([own])
+    expect([own, there].filter((r) => matches(r, { author: null, source: 'automation' }))).toEqual([there])
+  })
+
   test('"Accept all from" the spec agent sends source agent; an author sends authorUserId; no filter decides every pending one (AC8)', () => {
     const agent: PanelFilter = { author: null, source: 'agent' }
     expect(EVERY_SOURCE.filter((r) => matches(r, agent)).map((r) => r.id)).toEqual([id(2)])

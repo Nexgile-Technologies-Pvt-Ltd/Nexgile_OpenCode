@@ -1263,7 +1263,8 @@ export interface BulkResult {
 
 /**
  * The suggestions a bulk decision is about, locked (`for update`): with `ids`, those of this document whatever their
- * status (an id of another document is 404); else the pending ones of the author and source given.
+ * status (an id of another document is 404); else the pending ones of the author and source given. What somebody changed on
+ * a published page (SRC-18) is no author's: the person of its record only stands in for whoever it was.
  */
 async function lockBulk(tx: OrgTx, documentId: string, input: BulkDecision): Promise<SuggestionRow[]> {
   const ids = input.ids ? uuidArray([...new Set(input.ids)]) : null
@@ -1273,7 +1274,7 @@ async function lockBulk(tx: OrgTx, documentId: string, input: BulkDecision): Pro
     where s.org_id = ${tx.orgId} and s.document_id = ${documentId}
       and (${ids}::uuid[] is null or s.id = any(${ids}::uuid[]))
       and (${ids}::uuid[] is not null or s.status = 'pending')
-      and (${input.authorUserId ?? null}::uuid is null or s.author_user_id = ${input.authorUserId ?? null}::uuid)
+      and (${input.authorUserId ?? null}::uuid is null or (s.author_user_id = ${input.authorUserId ?? null}::uuid and not (s.source = 'automation' and s.source_ref @> '{"publishedPage": true}')))
       and (${input.source ?? null}::text is null or s.source = ${input.source ?? null}::text)
       and (${input.agentChatId ?? null}::text is null or (s.source = 'agent' and s.source_ref->>'agentChatId' = ${input.agentChatId ?? null}::text))
     order by s.created_at, s.id
@@ -1491,7 +1492,7 @@ async function checkLockedDocument(env: SuggestionsEnv, actor: SuggestionActor, 
         select id from spec_suggestions
         where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'
           and (${ids}::uuid[] is null or id = any(${ids}::uuid[]))
-          and (${input.authorUserId ?? null}::uuid is null or author_user_id = ${input.authorUserId ?? null}::uuid)
+          and (${input.authorUserId ?? null}::uuid is null or (author_user_id = ${input.authorUserId ?? null}::uuid and not (source = 'automation' and source_ref @> '{"publishedPage": true}')))
           and (${input.source ?? null}::text is null or source = ${input.source ?? null}::text)
           and (${input.agentChatId ?? null}::text is null or (source = 'agent' and source_ref->>'agentChatId' = ${input.agentChatId ?? null}::text))
         order by created_at, id limit ${SUGGESTION_LIMITS.bulkMax + 1}`

@@ -85,12 +85,15 @@ export interface FilterOptions {
   sources: SuggestionSource[]
 }
 
-/** The authors and sources of the pending suggestions, for the filters (authors by name). */
+/**
+ * The authors and sources of the pending suggestions, for the filters (authors by name). What somebody changed on a
+ * published page (SRC-18) is no author's: the person of its record only stands in for whoever it was.
+ */
 export function filterOptions(records: readonly Suggestion[], t: Translate): FilterOptions {
   const authors = new Map<string, string>()
   const sources = new Set<SuggestionSource>()
   for (const r of records) {
-    if (r.authorUserId && !authors.has(r.authorUserId)) authors.set(r.authorUserId, personOf(r, t))
+    if (r.authorUserId && !isFromPage(r) && !authors.has(r.authorUserId)) authors.set(r.authorUserId, personOf(r, t))
     sources.add(r.source)
   }
   return {
@@ -99,8 +102,8 @@ export function filterOptions(records: readonly Suggestion[], t: Translate): Fil
   }
 }
 
-export function matches(record: Pick<Suggestion, 'authorUserId' | 'source'>, filter: PanelFilter): boolean {
-  return (filter.author === null || record.authorUserId === filter.author) && (filter.source === null || record.source === filter.source)
+export function matches(record: Pick<Suggestion, 'authorUserId' | 'source' | 'sourceRef'>, filter: PanelFilter): boolean {
+  return (filter.author === null || (record.authorUserId === filter.author && !isFromPage(record))) && (filter.source === null || record.source === filter.source)
 }
 
 /** "Drift check on #12" for a drift check's suggestion (SAG-06's `sourceRef`), else null. */

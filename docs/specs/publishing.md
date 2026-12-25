@@ -87,7 +87,8 @@ A page says "Do not edit here", and people do it all the same: they mend a numbe
 back to the document, where it can be decided (SRC-18). It looks before each publication and once a day.
 
 - **A change is a suggestion** at its paragraph, line of a list or cell of a table, with the note "Edited in Confluence, by someone in
-  Confluence" and a link to the page. Confluence knows who it was; Nexgile does not take the name over.
+  Confluence" and a link to the page. Confluence knows who it was; Nexgile does not take the name over. The filter by author does
+  not have them: choose the source **Automation**.
 - **In an approved document it is a comment** at the paragraph, because people agreed to that text. It says what the page said and what
   it says now. Open the phase again, and the comment becomes a suggestion within a minute. Or resolve it, and the approved text stays.
 - **What has no place in the document is one comment on it** that quotes the changes: the paragraph is gone from the document, or somebody

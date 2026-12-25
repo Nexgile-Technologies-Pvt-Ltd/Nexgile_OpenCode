@@ -262,7 +262,10 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // A role change or a lock is said aloud as well as shown
   const lastReason = useRef<string | null>(null)
   useEffect(() => {
-    if (shownReason && shownReason !== lastReason.current) announce(t(shownReason))
+    const last = lastReason.current
+    if (shownReason && shownReason !== last) announce(t(shownReason))
+    // it is over: who reads through the page must not find the sentence there any more
+    else if (!shownReason && last) setAnnouncement((said) => (said === t(last) ? '' : said))
     lastReason.current = shownReason
   }, [announce, shownReason, t])
 

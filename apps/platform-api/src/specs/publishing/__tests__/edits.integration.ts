@@ -217,6 +217,17 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
   })
 })
 
+test("a decision on everything one person suggested leaves out what came from the page, though that person's record holds it", async () => {
+  const { spec, id } = await published()
+  await changes('confluence_cloud', id, [['within 30 days', 'within 45 days']])
+  expect(await tomorrow()).toEqual({ edited: 1 })
+  const [made] = await suggestions(spec)
+  const decideAll = async (body: Record<string, unknown>) => good(await w.call(P.editor, 'POST', orgPath(`/documents/${spec.docs.requirements}/suggestions/decide`), { decision: 'reject', ...body })).body
+  expect(await decideAll({ authorUserId: made!.authorUserId })).toEqual({ decided: [], skipped: [] })
+  expect((await suggestions(spec)).map((s) => s.id)).toEqual([made!.id])
+  expect((await decideAll({ source: 'automation' })).decided).toHaveLength(1)
+})
+
 test('a change of layout only makes nothing, and the next approval writes over it', async () => {
   const { spec, id } = await published()
   const before = await bodyOf('confluence_cloud', id)
