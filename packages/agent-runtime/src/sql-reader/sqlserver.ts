@@ -7,6 +7,7 @@
  */
 import type { Connection, ConnectionConfiguration, Request } from 'tedious'
 import { ConnectionLost, SqlFailed, sqlServerAddress, sqlServerBatch, sqlServerFailure as failure, sqlServerReader, WrongAddress, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { sqlServerRows } from '@nexgile/agent-ontology/checks'
 import type { OpenDatabaseOptions, OpenedDatabase } from './open.ts'
 
 const TIMEOUT_MS = 10_000
@@ -18,7 +19,7 @@ export function openSqlServer(options: OpenDatabaseOptions): OpenedDatabase {
   const config = configOf(options)
   const pool = new Pool(config, options.connections ?? 2)
   const connection: SqlConnection = { query: (text, values) => pool.use((one) => run(one, text, values)) }
-  return { reader: sqlServerReader(connection, options.name), connection, close: () => pool.close() }
+  return { reader: sqlServerReader(connection, options.name), rows: sqlServerRows(connection), connection, close: () => pool.close() }
 }
 
 function configOf({ url, timeoutMs = TIMEOUT_MS }: OpenDatabaseOptions): ConnectionConfiguration {

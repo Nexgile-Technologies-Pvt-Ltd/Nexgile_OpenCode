@@ -14,12 +14,13 @@ export function kindOfType(type: string, scale: number | null = null): ColumnKin
 }
 
 /** A name as it is written in a query. */
-const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
-const table = (name: TableName): string => `${quoted(name.schema)}.${quoted(name.name)}`
+export const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
+export const tableName = (name: TableName): string => `${quoted(name.schema)}.${quoted(name.name)}`
+const table = tableName
 
 /** The server has no room or no time for anybody, which says nothing about a table. */
 const inTrouble = (code: string): boolean => /^(?:53|57)/.test(code)
-const whyOf: WhyOf = ({ code }) => {
+export const whyOf: WhyOf = ({ code }) => {
   if (code === '42501') return 'no_right'
   if (code === '57014' || code === '55P03') return 'too_slow'
   if (['42P01', '42703', '3F000'].includes(code)) return 'gone'
@@ -35,7 +36,7 @@ const brokenView = (error: SqlFailed): string | null => {
 }
 
 /** No operator for these two types, or two texts with different orders of letters. */
-const differentTexts = (error: unknown): boolean => error instanceof SqlFailed && ['42883', '42P22', '42P21'].includes(error.code)
+export const differentTexts = (error: unknown): boolean => error instanceof SqlFailed && ['42883', '42P22', '42P21'].includes(error.code)
 
 /** A value that says by itself where it belongs (`TELLING`). */
 const telling = (value: string): string => `(length(${value}::text) > 3 and ${value}::text ~ '[0-9]' and ${value}::text ~ '[[:alpha:]]' or ${value}::text ~ '.@.')`

@@ -6,6 +6,7 @@
  */
 import { SQL } from 'bun'
 import { ConnectionLost, SqlFailed, postgresLimits, postgresReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { postgresRows } from '@nexgile/agent-ontology/checks'
 import { isConnectionError, sqlState } from '@nexgile/db/src/errors.ts'
 import type { OpenDatabaseOptions, OpenedDatabase } from './open.ts'
 
@@ -28,7 +29,7 @@ export function openPostgres(options: OpenDatabaseOptions): OpenedDatabase {
       }
     },
   }
-  return { reader: postgresReader(connection, options.name), connection, close: () => sql.close({ timeout: 1 }) }
+  return { reader: postgresReader(connection, options.name), rows: postgresRows(connection), connection, close: () => sql.close({ timeout: 1 }) }
 }
 
 /** One command and no more: the texts come from the reader, and PostgreSQL refuses a second command in a template. */

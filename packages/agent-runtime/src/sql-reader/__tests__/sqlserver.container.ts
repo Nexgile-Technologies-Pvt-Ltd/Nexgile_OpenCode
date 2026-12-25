@@ -14,6 +14,7 @@ const opened: OpenedDatabase[] = []
 let server: TestSqlServer
 let reader: DatabaseReader
 let connection: OpenedDatabase['connection']
+let rows: OpenedDatabase['rows']
 const urlOf = (user: string): string => server.urlOf(database, { user, password })
 const open = (url: string, more: { timeoutMs?: number } = {}): OpenedDatabase => { const one = openSqlServer({ url, name: 'odd', ...more }); opened.push(one); return one }
 
@@ -29,7 +30,7 @@ beforeAll(async () => {
     insert into sales.big (big_id, customer_no, rare_no) select n, concat('C-', 1001 + n % 200), case when n = 77 then 'C-1005' end from dbo.numbers(230000);
     create table sales.imports (line varchar(20), person varchar(20), ticket varchar(36)); insert into sales.imports select n, n, 'x' from dbo.numbers(20); insert into sales.imports values ('none', 'none', 'none');
     grant select, insert, delete on schema::sales to [${writes}]; grant execute on sales.close_order to [${writes}]; grant create table to [${writes}]`)
-  ;({ reader, connection } = open(urlOf(reads)))
+  ;({ reader, connection, rows } = open(urlOf(reads)))
 }, 180_000)
 
 afterAll(async () => {
@@ -164,6 +165,42 @@ describe('counting values', () => {
   test('example values come as texts, and none when there are too many', async () => {
     expect(await reader.examples({ schema: 'sales', name: 'order' }, 'status', 5)).toEqual(['closed', 'open', 'shipped'])
     expect(await reader.examples({ schema: 'sales', name: 'order' }, 'order_no', 5)).toBeNull()
+  })
+})
+
+describe('the questions of the checks', () => {
+  const orders = ['order_no', 'customer_no', 'billing_customer_id', 'channel', 'parent_order_no', 'partner_id', 'partner_type']
+  const at = async (...names: [string, string][]) => { const { tables } = await reader.describe(names.map(([schema, name]) => ({ schema, name }))); return names.map(([schema, name]) => tables.find((one) => one.schema === schema && one.name === name)!) }
+
+  test('count empty values, find two columns that say the same, and the newest day', async () => {
+    const [order, customer, delivery, none] = await at(['sales', 'order'], ['archive', 'customers'], ['Lager 2', 'Lieferungen'], ['sales', 'no_rows'])
+    expect(await rows.fill({ table: order!, columns: orders, times: [], today: '2026-12-25' })).toEqual({ ok: true, value: { rows: 500, all: true, empty: [0, 0, 0, 0, 430, 0, 0], same: [], newest: [] } })
+    expect(await rows.fill({ table: delivery!, columns: ['Lieferung Nr', 'order_no', 'line_no'], times: ['Geliefert am'], today: '2026-06-01' })).toEqual({ ok: true, value: { rows: 300, all: true, empty: [0, 0, 0], same: [['Lieferung Nr', 'order_no']], newest: ['2026-06-02'] } })
+    expect(await rows.fill({ table: customer!, columns: ['id', 'customer_no', 'name'], times: [], today: '2026-12-25' })).toMatchObject({ value: { rows: 200, same: [] } })
+    expect(await rows.fill({ table: none!, columns: ['id', 'note'], times: [], today: '2026-12-25' })).toMatchObject({ value: { rows: 0, all: true, empty: [0, 0], same: [] } })
+  })
+
+  test('find values that are there twice, and rows without a partner, with a few of them as examples', async () => {
+    const [order, customer, line, article, person, old] = await at(['sales', 'order'], ['sales', 'customers'], ['sales', 'order_lines'], ['Lager 2', 'Artikel'], ['sales', 'persons'], ['archive', 'customers'])
+    expect(await rows.twice({ table: order!, columns: ['order_no'], show: ['order_no'] })).toEqual({ ok: true, value: { rows: 500, all: true, twice: 0, empty: 0, examples: [] } })
+    expect(await rows.twice({ table: order!, columns: ['partner_type', 'partner_id'], when: { column: 'partner_type', equals: '2' }, show: ['partner_id'] })).toEqual({ ok: true, value: { rows: 250, all: true, twice: 250, empty: 0, examples: [['1'], ['11'], ['13'], ['15'], ['17']] } })
+    expect(await rows.partners({ from: { table: order!, columns: ['customer_no'] }, to: { table: customer!, columns: ['customer_no'] }, show: ['order_no', 'customer_no'] })).toEqual({ ok: true, value: { rows: 500, all: true, found: 490, several: 0, without: [['100', 'C-9100'], ['150', 'C-9150'], ['200', 'C-9200'], ['250', 'C-9250'], ['300', 'C-9300']], withSeveral: [] } })
+    expect(await rows.partners({ from: { table: order!, columns: ['partner_id'] }, to: { table: person!, columns: ['person_no'] }, when: { column: 'partner_type', equals: '1' }, show: [] })).toEqual({ ok: true, value: { rows: 250, all: true, found: 250, several: 0, without: [], withSeveral: [] } })
+    expect(await rows.partners({ from: { table: article!, columns: ['Artikel-Nr'] }, to: { table: line!, columns: ['article'] }, show: ['Artikel-Nr'] })).toMatchObject({ value: { rows: 90, found: 90, several: 90, withSeveral: [['A-100'], ['A-101'], ['A-102'], ['A-103'], ['A-104']] } })
+    // a number beside a text, and a long text
+    expect(await rows.partners({ from: { table: person!, columns: ['person_no'] }, to: { table: old!, columns: ['customer_no'] }, show: ['person_no'] })).toMatchObject({ value: { rows: 80, found: 0, without: [['1'], ['10'], ['11'], ['12'], ['13']] } })
+    expect(await rows.partners({ from: { table: article!, columns: ['Bezeichnung'] }, to: { table: person!, columns: ['last_name'] }, show: [] })).toMatchObject({ value: { rows: 90, found: 0, without: [[], [], [], [], []] } })
+  })
+
+  test('are answered with the reason when the account may not read, and a large table is looked at in part', async () => {
+    const [big, order, customer] = await at(['sales', 'big'], ['sales', 'order'], ['sales', 'customers'])
+    const secret = { ...order!, name: 'secret', columns: [{ name: 'id', type: 'integer', kind: 'integer' as const, nullable: false }] }
+    expect(await rows.fill({ table: secret, columns: ['id'], times: [], today: '2026-12-25' })).toEqual({ ok: false, why: 'no_right' })
+    expect(await rows.twice({ table: secret, columns: ['id'], show: [] })).toEqual({ ok: false, why: 'no_right' })
+    expect(await rows.partners({ from: { table: order!, columns: ['order_no'] }, to: { table: secret, columns: ['id'] }, show: [] })).toEqual({ ok: false, why: 'no_right' })
+    expect(await rows.twice({ table: { ...secret, name: 'never' }, columns: ['id'], show: [] })).toEqual({ ok: false, why: 'gone' })
+    expect(await rows.partners({ from: { table: big!, columns: ['customer_no'] }, to: { table: customer!, columns: ['customer_no'] }, show: [] })).toMatchObject({ value: { all: false, several: 0, without: [] } })
+    expect(await rows.partners({ from: { table: big!, columns: ['rare_no'] }, to: { table: customer!, columns: ['customer_no'] }, show: ['big_id'] })).toMatchObject({ value: { rows: 1, found: 1 } })
   })
 })
 

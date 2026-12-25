@@ -13,14 +13,15 @@ const KINDS: Record<string, ColumnKind> = {
 const LONG_TEXTS = new Set(['text', 'ntext', 'xml'])
 
 /** A name as it is written in a query. */
-const quoted = (name: string): string => `[${name.replaceAll(']', ']]')}]`
-const table = (name: TableName): string => `${quoted(name.schema)}.${quoted(name.name)}`
+export const quoted = (name: string): string => `[${name.replaceAll(']', ']]')}]`
+export const tableName = (name: TableName): string => `${quoted(name.schema)}.${quoted(name.name)}`
+const table = tableName
 
 /** The code of a query that took longer than its time. The driver ends it at the server, and SQL Server has no number for it. */
 export const SQLSERVER_TIMEOUT = 'timeout'
 /** What a row, a view or another server under it can answer with: a division by zero, a text that is no number, a view whose tables changed. */
 const BY_A_ROW = new Set(['220', '232', '241', '242', '244', '245', '248', '295', '512', '530', '3930', '4413', '4502', '8114', '8115', '8134', '8152', '9100'])
-const whyOf: WhyOf = ({ code }) => {
+export const whyOf: WhyOf = ({ code }) => {
   if (['229', '230', '300', '916'].includes(code)) return 'no_right'
   // 1222: somebody else holds the rows. 601: they moved while they were read
   if ([SQLSERVER_TIMEOUT, '1222', '601'].includes(code)) return 'too_slow'

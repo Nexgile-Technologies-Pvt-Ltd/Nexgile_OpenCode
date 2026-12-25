@@ -126,6 +126,10 @@ The OpenAPI file of a service gives objects, reads and actions, each with its gu
 
 Handbooks and policies give rules, each with the sentence that it comes from, its gaps and what contradicts it. A model reads them, and code checks every sentence and every number: [drafts-from-documents.md](drafts-from-documents.md).
 
+## The checks against the data
+
+Before a person reads a draft, its objects and links are held against the rows themselves: is the key different in each row, does a link find its other side? A draft that passes everything is `tested`: [map-checks.md](map-checks.md).
+
 ## Owners who left
 
 `withoutOwner(map, people)` names the entries that nobody can decide about. What they approved stays in use, because they had the right when they signed. The new owner is a change of the entry, so the new owner approves it again.

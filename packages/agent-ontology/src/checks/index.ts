@@ -1,0 +1,10 @@
+/** Checks the business map with real rows, before a person reads it (ONT-5, docs/agents/map-checks.md). */
+export { HOLDS, type LinkNumbers } from './links.ts'
+export * from './look.ts'
+export { OLD_DAYS, type ObjectNumbers } from './objects.ts'
+export { databasesOf, type DatabaseToCheck } from './places.ts'
+export { postgresRows } from './postgres.ts'
+export * from './rows.ts'
+export * from './run.ts'
+export { sqlServerRows } from './sqlserver.ts'
+export { daysBetween, timeColumns } from './time.ts'

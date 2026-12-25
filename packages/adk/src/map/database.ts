@@ -4,10 +4,13 @@ import {
   ConnectionLost, postgresLimits, postgresReader, SqlFailed, sqlServerAddress, sqlServerBatch, sqlServerFailure, sqlServerReader,
   type DatabaseReader, type SqlConnection,
 } from '@nexgile/agent-ontology/from-sql'
+import { postgresRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
 import { whyNoAnswer } from '../why-no-answer.ts'
 
 export interface OpenedDatabase {
   reader: DatabaseReader
+  /** For the checks of the map. */
+  rows: RowQuestions
   close(): Promise<void>
 }
 
@@ -56,7 +59,7 @@ async function openPostgres(url: string, name: string): Promise<OpenedDatabase> 
       }
     },
   }
-  return { reader: postgresReader(connection, name), close: () => pool.end() }
+  return { reader: postgresReader(connection, name), rows: postgresRows(connection), close: () => pool.end() }
 }
 
 /** A code of PostgreSQL. EPIPE and its like are of the system. */
@@ -116,5 +119,5 @@ function openSqlServer(url: string, name: string): OpenedDatabase {
       return next
     },
   }
-  return { reader: sqlServerReader(connection, name), close: async () => open?.close() }
+  return { reader: sqlServerReader(connection, name), rows: sqlServerRows(connection), close: async () => open?.close() }
 }

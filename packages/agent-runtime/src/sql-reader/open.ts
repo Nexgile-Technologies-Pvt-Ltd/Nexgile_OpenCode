@@ -1,4 +1,5 @@
 /** Opens a customer's database by its address, whatever engine it is. */
+import type { RowQuestions } from '@nexgile/agent-ontology/checks'
 import type { DatabaseReader, SqlConnection } from '@nexgile/agent-ontology/from-sql'
 import { openPostgres } from './postgres.ts'
 import { openSqlServer } from './sqlserver.ts'
@@ -16,6 +17,8 @@ export interface OpenDatabaseOptions {
 
 export interface OpenedDatabase {
   reader: DatabaseReader
+  /** For the checks of the map. */
+  rows: RowQuestions
   connection: SqlConnection
   close(): Promise<void>
 }
