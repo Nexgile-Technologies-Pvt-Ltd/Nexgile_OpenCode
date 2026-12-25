@@ -544,11 +544,24 @@ export async function putInstallation(tx: AdminTx, { life, known, beat, beatAt, 
       other_life = ${other?.life ?? null}, other_beat = ${other?.beat ?? null}, other_since = ${other?.since ?? null}, other_moved_at = ${other?.movedAt ?? null}, other_looked_at = ${other?.lookedAt ?? null}`
 }
 
-/** After a restore, the actions of every area wait, also in one that is closed. Gives the areas in which they did not wait already. */
+const RESTORED_AGAIN = 'server:restored-again'
+
+/**
+ * After a restore, the actions of every area wait, also in one that is closed. Gives the areas. Where they waited already, that recovery is
+ * over: what people said for it was said about another state of the business systems. Nobody has compared the time since its backup yet, so
+ * the new one goes back as far.
+ */
 export async function beginRecoveries(tx: AdminTx, recovery: { id: string; why: 'older' | 'other' | 'missing' | 'by_hand'; at: Date; backTo: Date | null }): Promise<string[]> {
-  const rows = await sqlOf(tx)<{ area: string }>`
+  const sql = sqlOf(tx)
+  // the operators hear of the new one, and what lists it lost is looked up for both
+  await sql`
+    update recoveries set opened_at = ${recovery.at}, opened_by = ${RESTORED_AGAIN}, reason = 'The database came back from a backup once more.', look_until = ${recovery.at},
+      told_at = coalesce(told_at, ${recovery.at}) where opened_at is null`
+  const rows = await sql<{ area: string }>`
     insert into recoveries (area_id, id, why, began_at, back_to)
-    select id, ${recovery.id}, ${recovery.why}, ${recovery.at}, ${recovery.backTo} from areas on conflict (area_id) where opened_at is null do nothing returning area_id as area`
+    select a.id, ${recovery.id}, ${recovery.why}, ${recovery.at},
+      case when w.id is null then ${recovery.backTo}::timestamptz when w.back_to is not null then least(w.back_to, ${recovery.backTo}::timestamptz) end
+    from areas a left join recoveries w on w.area_id = a.id and w.opened_at = ${recovery.at} and w.opened_by = ${RESTORED_AGAIN} returning area_id as area`
   return rows.map(({ area }) => area).sort()
 }
 
@@ -571,13 +584,14 @@ export async function endActionsOfWorkers(tx: AdminTx, at: Date): Promise<number
   ).length
 }
 
-/** The areas with something to do after a restore: the operators are not told yet, or runs wait in an area that is open again. */
+/** The areas with something to do after a restore: the operators are not told yet, or runs wait for a question that is over (`isOver` of `listWaitingActions`). */
 export async function areasToTellOfRecovery(tx: AdminTx): Promise<string[]> {
   const rows = await sqlOf(tx)<{ area: string }>`
     select distinct r.area_id as area from recoveries r
     where (r.opened_at is null and r.told_at is null) or (r.opened_at is not null and exists (
       select 1 from recovery_questions w join questions q on q.area_id = w.area_id and q.id = w.question_id
-      where w.area_id = r.area_id and w.recovery_id = r.id and w.saw = 'not_there' and q.state = 'open'))
+      where w.area_id = r.area_id and w.recovery_id = r.id and q.state = 'open'
+        and (w.saw = 'not_there' or exists (select 1 from recoveries n where n.area_id = r.area_id and n.began_at > r.began_at))))
     order by 1`
   return rows.map(({ area }) => area)
 }

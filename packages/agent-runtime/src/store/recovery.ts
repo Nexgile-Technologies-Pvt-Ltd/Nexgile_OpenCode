@@ -90,13 +90,17 @@ export interface WaitingAction extends RecoveryQuestion {
   askedAt: Date
 }
 
-/** The actions that wait for an operator now, the oldest first. */
-export async function listWaitingActions(tx: AreaTx, which: { saw?: LookedFor; ofOpened?: boolean } = {}, limit?: number): Promise<WaitingAction[]> {
+/**
+ * The actions that wait for an operator now, the oldest first. `isOver`: only those whose question holds nobody any more. The area was opened
+ * and the action was not there, or there was another restore since, which asks anew.
+ */
+export async function listWaitingActions(tx: AreaTx, { isOver = false }: { isOver?: boolean } = {}, limit?: number): Promise<WaitingAction[]> {
   return all(
     await sqlOf(tx)<WaitingAction>`
       select r.question_id as "questionId", r.recovery_id as "recoveryId", r.saw, r.action, q.run_id as "runId", q.title, q.created_at as "askedAt"
       from recovery_questions r join questions q on q.area_id = r.area_id and q.id = r.question_id join recoveries x on x.area_id = r.area_id and x.id = r.recovery_id
-      where r.area_id = ${tx.area} and q.state = 'open' and r.saw = coalesce(${which.saw ?? null}::text, r.saw) and (${which.ofOpened ?? false} = false or x.opened_at is not null)
+      where r.area_id = ${tx.area} and q.state = 'open' and (not ${isOver} or (x.opened_at is not null
+        and (r.saw = 'not_there' or exists (select 1 from recoveries n where n.area_id = x.area_id and n.began_at > x.began_at))))
       order by q.created_at, q.id limit ${pageSize(limit)}`,
   )
 }

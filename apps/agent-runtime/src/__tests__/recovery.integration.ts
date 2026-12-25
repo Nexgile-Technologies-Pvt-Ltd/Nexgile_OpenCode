@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import { verifyArea } from '@nexgile/agent-runtime/record'
 import { SILENT_AFTER_MS } from '@nexgile/agent-runtime/recovery'
 import { listAreaEvents, listTroubles, startStep } from '@nexgile/agent-runtime/store'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
@@ -92,6 +93,30 @@ describe('a database from a backup', () => {
     expect(events()).toContain('actions_wait_after_restore')
     expect((await next.runtime.store.inArea('finance', (tx) => listTroubles(tx))).filter(({ code }) => code === 'area.recovering')).toMatchObject([{ times: 1 }])
   }, 60_000)
+
+  test('and once more from a backup that was made while the areas waited: the operators and the record hear of both', async () => {
+    const first = await restored()
+    await beats(first)
+    await first.stop()
+    const restore = await backup()
+    const second = await start()
+    await beats(second, 2)
+    await second.stop()
+    restore()
+    t.lines.length = 0
+    const program = await start()
+    expect(t.lines.find(({ event }) => event === 'database_came_back')).toMatchObject({ level: 'error', why: 'older', areas: 'finance, sales' })
+    const { store } = program.runtime
+    expect((await store.inArea('finance', (tx) => listTroubles(tx))).filter(({ code }) => code === 'area.recovering')).toMatchObject([{ times: 2 }])
+    expect(await store.inArea('finance', (tx) => listAreaEvents(tx, { types: ['area.recovering'], limit: 5 }))).toHaveLength(2)
+    const ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
+    expect(await get(program, ada)).toMatchObject({ recovery: { why: 'older', openedAt: null } })
+    expect(await verifyArea({ store }, 'finance')).toMatchObject({ problems: [] })
+    await program.stop()
+    t.lines.length = 0
+    await start()
+    expect(events()).not.toContain('database_came_back')
+  }, 90_000)
 
   test('an operator opens an area when the other Runtime is silent: not an access key, not another role, and not without a reason', async () => {
     const program = await restored()

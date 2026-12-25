@@ -122,15 +122,15 @@ export class Recoveries {
     }
   }
 
-  /** The runs of an area that is open again go on. */
+  /** The runs of an area that is open again go on, and those that wait for a question from before another restore ask anew. */
   async wake(areaId: string): Promise<void> {
     const { store, questions } = this.deps
     for (;;) {
-      const waiting = await store.inArea(areaId, (tx) => listWaitingActions(tx, { saw: 'not_there', ofOpened: true }, 200), 'recovery.waiting')
+      const waiting = await store.inArea(areaId, (tx) => listWaitingActions(tx, { isOver: true }, 200), 'recovery.waiting')
       if (waiting.length === 0) return
       await Promise.all(
         Array.from({ length: AT_ONCE }, async () => {
-          for (let one = waiting.shift(); one !== undefined; one = waiting.shift()) await questions.end({ areaId, questionId: one.questionId, reason: 'The area was opened again.' })
+          for (let one = waiting.shift(); one !== undefined; one = waiting.shift()) await questions.end({ areaId, questionId: one.questionId, reason: 'The area was opened again, or the database came back from a backup once more.' })
         }),
       )
     }

@@ -36,6 +36,15 @@ describe('the mark in the object store', () => {
     expect(JSON.parse(new TextDecoder().decode(kept.get('installation/mark.json')))).toEqual({ life: 'a', known: ['b'], beat: 3 })
   })
 
+  test('a life in which no area was opened yet counts in an object of its own', async () => {
+    await writeMark(objects, mark('c', 5, ['a']), { isWaiting: true })
+    await writeMark(objects, mark('d', 6, ['a']), { isWaiting: true })
+    expect(await readMark(objects, 'c')).toEqual(mark('c', 5, ['a']))
+    expect(await readMark(objects, 'd')).toEqual(mark('d', 6, ['a']))
+    expect(await readMark(objects, 'a')).toBeNull()
+    expect(await readMark(objects)).toEqual(mark('a', 3, ['b']))
+  })
+
   test.each(['', 'null', '[]', '{', '{"life":7,"known":[],"beat":1}', '{"life":"a","beat":1}', '{"life":"a","known":[],"beat":"many"}'])('one that nobody can read counts as none: %s', async (text) => {
     kept.set('installation/mark.json', new TextEncoder().encode(text))
     expect(await readMark(objects)).toBeNull()

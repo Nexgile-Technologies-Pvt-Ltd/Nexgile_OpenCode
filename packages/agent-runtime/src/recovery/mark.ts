@@ -12,10 +12,15 @@ export interface Mark {
 }
 
 const MARK_KEY = 'installation/mark.json'
+/**
+ * Where a life counts in which no area was opened yet. The mark stays that of the one before it, which shows whether that one still runs.
+ * Each life has its own, so that the same backup is noticed as often as it comes back.
+ */
+const waitingKey = (life: string) => `installation/waiting/${life}.json`
 
-/** Null: there is none, or one that nobody can read. */
-export async function readMark(objects: ObjectStore): Promise<Mark | null> {
-  const bytes = await objects.get(MARK_KEY)
+/** Null: there is none, or one that nobody can read. `ofWaiting`: that of a life in which no area was opened yet. */
+export async function readMark(objects: ObjectStore, ofWaiting?: string): Promise<Mark | null> {
+  const bytes = await objects.get(ofWaiting === undefined ? MARK_KEY : waitingKey(ofWaiting))
   if (bytes === null) return null
   let mark: Partial<Mark> | null
   try {
@@ -27,8 +32,8 @@ export async function readMark(objects: ObjectStore): Promise<Mark | null> {
   return typeof life === 'string' && Array.isArray(known) && Number.isSafeInteger(beat) ? { life, known, beat: beat! } : null
 }
 
-export async function writeMark(objects: ObjectStore, { life, known, beat }: Mark): Promise<void> {
-  await objects.put(MARK_KEY, new TextEncoder().encode(JSON.stringify({ life, known, beat } satisfies Mark)))
+export async function writeMark(objects: ObjectStore, { life, known, beat }: Mark, { isWaiting = false } = {}): Promise<void> {
+  await objects.put(isWaiting ? waitingKey(life) : MARK_KEY, new TextEncoder().encode(JSON.stringify({ life, known, beat } satisfies Mark)))
 }
 
 /**

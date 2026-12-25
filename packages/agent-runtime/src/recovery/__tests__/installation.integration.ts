@@ -23,11 +23,13 @@ afterEach(async () => {
 
 const installation = (store: Store = t.store) => new Installation({ store, clock })
 /** The table as it is now, to put it back later: what a restore does. */
-async function backup(): Promise<() => Promise<void>> {
+async function backup({ withRecoveries = false } = {}): Promise<() => Promise<void>> {
   const [row] = await sql`select to_jsonb(installation)::text as row from installation`
+  const kept = withRecoveries ? ((await sql`select to_jsonb(r)::text as row from recoveries r`) as Array<{ row: string }>) : []
   return async () => {
     await sql`delete from recovery_questions`
     await sql`delete from recoveries`
+    for (const { row } of kept) await sql`insert into recoveries select * from jsonb_populate_record(null::recoveries, ${row}::text::jsonb)`
     await sql`delete from installation`
     await sql`insert into installation select * from jsonb_populate_record(null::installation, ${row.row}::text::jsonb)`
   }
@@ -129,9 +131,122 @@ test('it leaves its own mark only when an area is opened, and not before it is k
   await after.beat()
   expect(await after.otherRuns()).toBe('no')
   expect(await after.takeOver()).toBe('no')
-  expect(await readMark(t.store.objects)).toEqual({ life: await life(), known: [first], beat: 3 })
+  expect(await readMark(t.store.objects)).toEqual({ life: await life(), known: [first], beat: 4 })
   await beats(after, 2)
   expect(await recoveries()).toHaveLength(1)
+})
+
+/** The other one counts as silent after that. */
+async function waits(one: Installation, times: number): Promise<void> {
+  for (let n = 0; n < times; n++) {
+    pass(10_000)
+    expect(await one.beat()).toMatchObject({ began: null, waits: true })
+  }
+}
+
+test('it comes back once more to a moment in which no area was open: noticed each time, and once each time', async () => {
+  const one = installation()
+  await beats(one, 2)
+  const [backedUpAt, first] = [new Date(at), await backup()]
+  await beats(one, 1)
+  await first()
+  expect(await one.beat()).toMatchObject({ began: { why: 'older', backTo: backedUpAt } })
+  await waits(one, 1)
+  const second = await backup({ withRecoveries: true })
+  await waits(one, 1)
+  // the same backup three times: also after somebody else went on from it, and in a program that starts then
+  for (let n = 0; n < 3; n++) {
+    await second()
+    pass(60_000)
+    const { began } = await installation().beat()
+    // nobody has compared the time since the first backup
+    expect(began).toMatchObject({ why: 'older', areas: ['finance', 'sales'] })
+    expect(await recoveries()).toMatchObject([{ why: 'older', beganAt: new Date(at), backTo: backedUpAt, openedAt: null }, { openedAt: new Date(at), openedBy: 'server:restored-again' }])
+    await waits(one, 5)
+  }
+  expect(await one.takeOver()).toBe('no')
+  await beats(one, 3)
+  // and once more, now that an area was opened
+  await second()
+  expect(await one.beat()).toMatchObject({ began: { why: 'older' }, waits: true })
+  await waits(one, 5)
+  expect(await one.takeOver()).toBe('no')
+  await beats(one, 2)
+  expect(await recoveries()).toHaveLength(2)
+})
+
+test('it comes back to the moment right before the first area was opened, and to one in which some were open', async () => {
+  const one = installation()
+  await beats(one, 2)
+  const first = await backup()
+  await beats(one, 1)
+  await first()
+  await one.beat()
+  await waits(one, 5)
+  const closed = await backup({ withRecoveries: true })
+  expect(await one.takeOver()).toBe('no')
+  await beats(one, 1)
+  const open = await backup({ withRecoveries: true })
+  await beats(one, 1)
+  await closed()
+  expect(await one.beat()).toMatchObject({ began: { why: 'older' }, waits: true })
+  await waits(one, 5)
+  await open()
+  expect(await one.beat()).toMatchObject({ began: { why: 'older' }, waits: true })
+})
+
+test('two copies of one backup that both wait: each counts for itself, and the one that is opened first stops the other', async () => {
+  const second = await createTestStore()
+  const secondSql = new SQL(second.ownerUrl, { max: 1 })
+  try {
+    const shared: Store = Object.assign(Object.create(second.store) as Store, { objects: t.store.objects })
+    const old = installation()
+    await beats(old, 2)
+    const restore = await backup()
+    await beats(old, 1)
+    await restore()
+    await old.beat()
+    await waits(old, 1)
+    const [row] = await sql`select to_jsonb(installation)::text as row from installation`
+    await secondSql`insert into installation select * from jsonb_populate_record(null::installation, ${row.row}::text::jsonb)`
+    await waits(old, 1)
+    const copy = installation(shared)
+    expect(await copy.beat()).toMatchObject({ began: { why: 'older' }, waits: true })
+    for (let n = 0; n < 5; n++) {
+      await waits(old, 1)
+      expect(await copy.beat()).toMatchObject({ began: null, waits: true })
+    }
+    expect(await copy.takeOver()).toBe('no')
+    await copy.beat()
+    // the other one has done things since, so the first one begins anew
+    expect(await old.beat()).toMatchObject({ began: { why: 'other' }, waits: true })
+    for (let n = 0; n < 4; n++) {
+      pass(10_000)
+      expect(await copy.beat()).toMatchObject({ began: null, waits: false })
+      expect(await old.beat()).toMatchObject({ began: null, waits: true })
+    }
+    expect(await old.takeOver()).toBe('yes')
+  } finally {
+    await secondSql.close()
+    await second.drop()
+  }
+})
+
+test('many programs notice another restore at the same time: one of them begins', async () => {
+  const one = installation()
+  await beats(one, 1)
+  const first = await backup()
+  await beats(one, 1)
+  await first()
+  await one.beat()
+  await waits(one, 1)
+  const second = await backup({ withRecoveries: true })
+  await waits(one, 1)
+  await second()
+  const all = await Promise.all(Array.from({ length: 12 }, () => installation().beat()))
+  expect(all.filter(({ began }) => began !== null)).toHaveLength(1)
+  expect(all.every((beat) => beat.waits)).toBe(true)
+  expect(await recoveries()).toHaveLength(2)
 })
 
 test('a restore on another machine while the old one still runs: the second one says so and cannot be opened', async () => {
@@ -227,4 +342,14 @@ test('an object store that does not answer: the beat fails, nothing is decided, 
   isAway = null
   await beats(one, 1)
   expect(await recoveries()).toEqual([])
+  // what has begun is told also when nothing can be written in that moment
+  const restore = await backup()
+  await beats(one, 1)
+  await restore()
+  isAway = 'put'
+  expect(await one.beat()).toMatchObject({ began: { why: 'older' }, waits: true })
+  await expect(one.beat()).rejects.toThrow('away')
+  isAway = null
+  expect(await one.beat()).toMatchObject({ began: null, waits: true })
+  expect(await recoveries()).toHaveLength(1)
 })

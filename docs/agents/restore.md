@@ -96,6 +96,11 @@ In each case **no action leaves any area** until an operator has opened the area
 
 After the area was opened, each action is still looked for first, for 60 days: an approval from before the restore can come late.
 
+**It can come back more than once**, for example because the first copy was the wrong one. While no area is open, the Runtime counts in an object of its own under `installation/waiting/`, so it notices that too. Each restore begins anew, also for an area that still waits:
+
+- What operators answered for the restore before it does not count any more, because the business systems may have gone on since. Questions that are still open end, and the runs ask again.
+- `backTo` stays the time of the oldest copy since the area was open: nobody has compared the time after it yet.
+
 The look is as good as the `check` of the action. When the read of the check fails, nobody can tell, and the action waits for an answer of its own. When a check overlooks what was done, the action looks as if it had not happened: that is why an operator compares before anything leaves. This can be so for a system in which the work is found only by [the number of its attempt](gateway.md#the-same-work-is-done-once), because the numbers since the copy are gone.
 
 ## What an operator does

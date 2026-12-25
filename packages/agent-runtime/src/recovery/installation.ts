@@ -37,28 +37,35 @@ export class Installation {
 
   /** One comparison and one beat. Rejects when the database or the object store does not answer. */
   async beat(): Promise<Beat> {
+    for (;;) {
+      const beat = await this.tryBeat()
+      if (beat) return beat
+    }
+  }
+
+  /** Null: another life began, or an area was opened, while the marks were read. */
+  private async tryBeat(): Promise<Beat | null> {
     const { store, clock } = this.deps
-    const mark = await readMark(store.objects)
-    const { row, ...beat } = await store.asAdministrator(async (tx) => {
-      const now = clock.now()
-      const row = await holdInstallation(tx, { life: crypto.randomUUID(), at: now })
-      const { beatAt: lastBeatAt } = row
-      if (row.waits) {
-        const next = { ...row, beatAt: now, other: watched(row.other, mark, now) }
-        await putInstallation(tx, next)
-        return { row: next, began: null, lastBeatAt, waits: true }
-      }
-      const says = whatMarkSays(row, mark)
-      if (says === 'ours') {
-        const next = { ...row, beat: row.beat + 1, beatAt: now, isMarked: row.isMarked || mark?.life === row.life }
-        await putInstallation(tx, next)
-        return { row: next, began: null, lastBeatAt, waits: false }
-      }
-      const began = await this.begin(tx, row, mark, { why: says, at: now, backTo: row.beat === 0 ? null : row.beatAt })
-      return { ...began, lastBeatAt, waits: true }
+    const hold = (tx: AdminTx) => holdInstallation(tx, { life: crypto.randomUUID(), at: clock.now() })
+    const seen = await store.asAdministrator(hold, 'installation.read')
+    // both before the row that is compared: see `whatMarkSays`
+    const [mark, own] = await Promise.all([readMark(store.objects), seen.waits ? readMark(store.objects, seen.life) : null])
+    const done = await store.asAdministrator(async (tx) => {
+      const row = await hold(tx)
+      if (row.life !== seen.life || row.waits !== seen.waits) return null
+      const [now, lastBeatAt] = [clock.now(), row.beatAt]
+      const says = own !== null && own.beat > row.beat ? 'older' : whatMarkSays(row, mark)
+      if (says !== 'ours') return { ...(await this.begin(tx, row, mark, { why: says, at: now, backTo: row.beat === 0 ? null : lastBeatAt })), lastBeatAt }
+      const counted = { ...row, beat: row.beat + 1, beatAt: now }
+      const next = row.waits ? { ...counted, other: watched(row.other, mark, now) } : { ...counted, isMarked: row.isMarked || mark?.life === row.life }
+      await putInstallation(tx, next)
+      return { row: next, began: null, lastBeatAt }
     }, 'installation.beat')
-    if (!beat.waits) await writeMark(store.objects, row)
-    return beat
+    if (done === null) return null
+    const { row, began, lastBeatAt } = done
+    // the first mark of a new life comes with its next beat: what has begun is told also when the object store goes away now
+    if (began === null) await writeMark(store.objects, row, { isWaiting: row.waits })
+    return { began, lastBeatAt, waits: row.waits }
   }
 
   /** Somebody says that this database came back from a backup, where the Runtime cannot know it: the object store came back too. */

@@ -256,6 +256,56 @@ describe('when the area is open again', () => {
   })
 })
 
+describe('another restore while the area still waits', () => {
+  /** To a moment in which people had answered already. */
+  async function again(): Promise<void> {
+    w.people.clock.forward(60_000)
+    await w.people.t.store.asAdministrator((tx) => beginRecoveries(tx, { id: 'again', why: 'older', at: w.people.clock.now(), backTo: w.people.clock.now() }))
+  }
+
+  test.each(['do_it', 'it_happened', 'leave_it'] as const)('"%s" was said for the restore before it: the operators are asked once more', async (said) => {
+    const request = book(scope)
+    const first = await asked(request)
+    await answer(first, said)
+    await again()
+    const second = await asked(request)
+    expect(second).not.toBe(first)
+    expect(w.finance.writes).toEqual([])
+    expect(await asked(request)).toBe(second)
+    await answer(second, 'do_it')
+    expect((await act(request)).kind).toBe('done')
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('an open question from before it ends, the run asks anew, and only the new question waits', async () => {
+    const request = book(scope)
+    const first = await asked(request)
+    await again()
+    await recoveries.round()
+    expect(await w.people.questions.get('finance', first)).toMatchObject({ state: 'over' })
+    expect(await waiting()).toEqual([])
+    const second = await asked(request)
+    // no round takes that one away
+    await recoveries.round()
+    expect(await waiting()).toMatchObject([{ questionId: second }])
+    await open()
+    expect((await act(request)).kind).toBe('done')
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('so does a question of which nobody could tell, also when the area was opened in between', async () => {
+    w.finance.readsFail = { kind: 'refused', code: 'no_permission', message: 'Not allowed.' }
+    const request = book(scope)
+    const first = await asked(request)
+    await open()
+    expect(await waiting()).toMatchObject([{ questionId: first, saw: 'unclear' }])
+    await again()
+    await recoveries.round()
+    expect(await waiting()).toEqual([])
+    expect(await asked(request)).not.toBe(first)
+  })
+})
+
 describe('what was at work when the backup was made', () => {
   /** An attempt that the database knows as claimed. The program went on after the backup. */
   async function claimed(request: ActionRequest): Promise<string> {

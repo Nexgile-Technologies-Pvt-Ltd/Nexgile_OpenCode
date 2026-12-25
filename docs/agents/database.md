@@ -139,6 +139,7 @@ The names of the objects say with what they are deleted:
 | `<area>/runs/<run>/observations/…` | What was read, encrypted | As above, and at the latest after the `observationDays` of the area |
 | `<area>/records/<run>/…` | Large details of events that are not personal | With the record |
 | `installation/mark.json` | How far the database has counted ([restore.md](restore.md#what-the-runtime-does)) | Never. When it is gone, the actions of all areas wait |
+| `installation/waiting/<life>.json` | The same for a database that came back from a backup, until its first area is opened ([restore.md](restore.md#what-the-runtime-does)) | Never. They are small, one for each restore |
 
 Bytes are written before the row that names them. When the row then fails, they stay until their run is deleted. Copy the object store after the database, so that no row of the copy names bytes that the copy lacks.
 
