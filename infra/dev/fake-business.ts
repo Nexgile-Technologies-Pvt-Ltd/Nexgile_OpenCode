@@ -1,0 +1,356 @@
+#!/usr/bin/env bun
+/**
+ * The made-up business systems of the agent stack (AFD-5, #1357; port 4151). Development and tests only: with
+ * NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nothing.
+ *
+ *   /ledgerly    a made-up finance system: REST, described by OpenAPI 3.1 at /ledgerly/openapi.json (`fake-business/ledgerly.ts`)
+ *
+ * No real system answers late, twice or not at all on request. These do. A test orders a fault for the next calls and
+ * then compares what the agent said with what was really done:
+ *
+ *   POST   /_dev/faults         { "fault": "lost_answer", "times": 1, "system"?, "method"?, "path"? } orders a fault (`FAULTS` in fake-business/core.ts)
+ *   GET    /_dev/faults         the orders that still wait
+ *   DELETE /_dev/faults         takes every order back
+ *   GET    /_dev/state          the true state: everything that is in the systems now, and what still waits
+ *   GET    /_dev/calls          the last 500 calls: what was asked, the fault, how often the work was done, the status (0: no answer)
+ *   POST   /_dev/settle         does the work of every `late` call now, so that a test need not wait
+ *   POST   /_dev/expire_tokens  every access token of Ledgerly ends now
+ *   POST   /_dev/reset          back to what it starts with
+ *   GET    /_dev                all of this, the sign-ins and the faults, as JSON
+ *
+ * Usage: bun infra/dev/fake-business.ts [--port 4151] [--host 127.0.0.1] [--json]
+ * With `--json` the first line it prints is `{"url":"http://127.0.0.1:<port>","pid":<pid>}`, for a test that starts it
+ * with `--port 0`. A test in this repository's own process uses `startFakeBusiness({ port: 0 })`.
+ */
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { BadOrder, FAULTS, FaultQueue, isRecord, jsonOf, SYSTEM_NAMES, toJson, wrongShape, type Answer, type Call, type FaultKind, type FaultOrder, type MadeUpSystem, type SystemName } from './fake-business/core.ts'
+import { createLedgerly, DEV_LEDGERLY, type Ledgerly } from './fake-business/ledgerly.ts'
+import { refuseOutsideDevelopment } from './guard.ts'
+
+export { FAULT_KINDS, FAULTS, LATE_AFTER_MS, RETRY_AFTER_SECONDS, type FaultKind, type FaultOrder, type SystemName } from './fake-business/core.ts'
+export { DEV_LEDGERLY, OPERATIONS as LEDGERLY_OPERATIONS } from './fake-business/ledgerly.ts'
+
+export const FAKE_BUSINESS_PORT = 4151
+export const FAKE_BUSINESS_PORT_VARIABLE = 'NEXGILE_DEV_BUSINESS_PORT'
+
+const CALLS_KEPT = 20_000
+const CALLS_SHOWN = 500
+const LARGEST_BODY = 1024 * 1024
+
+/** One call to a system, as `GET /_dev/calls` shows it. It never holds a credential. */
+export interface SeenCall {
+  seq: number
+  at: string
+  system: SystemName
+  method: string
+  /** The path below the system's own, with the query. */
+  path: string
+  /** How the call signed in. */
+  signIn: 'bearer' | 'basic' | 'key' | 'none'
+  /** The `Idempotency-Key` it carried, which is no secret. */
+  key: string | null
+  /** The fault that was used on it. */
+  fault: FaultKind | null
+  /** How often the system did the work of this call: 0, 1, or 2 for the fault `twice`. A `late` call counts when its work is done. */
+  worked: number
+  /** The status that was sent. 0: the connection was closed without an answer. */
+  status: number
+}
+
+export interface BusinessState {
+  ledgerly: unknown
+  calls: { total: number; worked: number }
+  waiting: { faults: FaultOrder[]; late: number }
+}
+
+export interface FakeBusiness {
+  readonly port: number
+  /** `http://127.0.0.1:<port>`. */
+  readonly url: string
+  /** Where each system is reached: `http://127.0.0.1:<port>/ledgerly`. */
+  readonly urls: Readonly<Record<SystemName, string>>
+  /** The last 20,000 calls to the systems, in order. */
+  readonly calls: SeenCall[]
+  /** Orders a fault, as `POST /_dev/faults` does. Throws `BadOrder` for a body that is not one. */
+  fault(order: { fault: FaultKind; times?: number; system?: SystemName; method?: string; path?: string; ms?: number; after_ms?: number; retry_after?: number; as?: 'json' | 'text' | 'broken_json' }): FaultOrder
+  clearFaults(): number
+  state(): BusinessState
+  /** Does the work of every `late` call now; the answer is how many there were. */
+  settle(): number
+  expireTokens(): number
+  reset(): void
+  stop(): Promise<void>
+}
+
+export interface FakeBusinessOptions {
+  /** 4151 when it is not given; 0 for a free one. */
+  port?: number
+  hostname?: string
+  now?: () => Date
+  log?: (line: string) => void
+}
+
+const signInOf = (headers: Record<string, string>): SeenCall['signIn'] => (/^bearer /i.test(headers.authorization ?? '') ? 'bearer' : /^basic /i.test(headers.authorization ?? '') ? 'basic' : headers['x-api-key'] !== undefined ? 'key' : 'none')
+
+async function bodyOf(request: IncomingMessage): Promise<Uint8Array | null> {
+  const parts: Buffer[] = []
+  let size = 0
+  for await (const part of request) {
+    size += (part as Buffer).byteLength
+    if (size > LARGEST_BODY) return null
+    parts.push(part as Buffer)
+  }
+  return Buffer.concat(parts)
+}
+
+export async function startFakeBusiness(options: FakeBusinessOptions = {}): Promise<FakeBusiness> {
+  const now = options.now ?? (() => new Date())
+  const ledgerly: Ledgerly = createLedgerly()
+  const systems: Record<SystemName, MadeUpSystem> = { ledgerly }
+  const faults = new FaultQueue()
+  const calls: SeenCall[] = []
+  let total = 0
+  let worked = 0
+  const late = new Set<{ timer: ReturnType<typeof setTimeout>; run(): void }>()
+  let origin = ''
+
+  function send(response: ServerResponse, answer: Answer, head = false): void {
+    const isText = typeof answer.body === 'string'
+    const bytes = Buffer.from(answer.body === undefined ? '' : isText ? (answer.body as string) : toJson(answer.body))
+    // A connection of its own for each call: a client sends a call again by itself when a connection that it used before is cut
+    const headers: Record<string, string> = { connection: 'close', ...(answer.body === undefined ? {} : { 'content-type': isText ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8' }), ...answer.headers }
+    if (answer.status !== 204 && answer.status !== 304) headers['content-length'] = String(bytes.byteLength)
+    response.writeHead(answer.status, headers)
+    response.end(head ? undefined : bytes)
+  }
+
+  function settle(): number {
+    const waiting = [...late]
+    late.clear()
+    for (const entry of waiting) {
+      clearTimeout(entry.timer)
+      entry.run()
+    }
+    return waiting.length
+  }
+
+  function reset(): void {
+    for (const entry of late) clearTimeout(entry.timer)
+    late.clear()
+    faults.clear()
+    for (const system of Object.values(systems)) system.reset()
+    calls.length = 0
+    total = 0
+    worked = 0
+  }
+
+  const state = (): BusinessState => ({ ledgerly: ledgerly.state(), calls: { total, worked }, waiting: { faults: faults.waiting(), late: late.size } })
+
+  const help = () => ({
+    what: 'Made-up business systems for tests of agents. Nothing here is a real company, person or account.',
+    systems: {
+      ledgerly: { url: `${origin}/ledgerly`, description: `${origin}/ledgerly/openapi.json`, signIn: { 'X-Api-Key': DEV_LEDGERLY.apiKeys, basic: DEV_LEDGERLY.basic, oauthClientCredentials: { ...DEV_LEDGERLY.oauth, tokenUrl: `${origin}/ledgerly${DEV_LEDGERLY.oauth.tokenPath}` } } },
+    },
+    faults: FAULTS,
+    commands: {
+      'POST /_dev/faults': '{ fault, times?, system?, method?, path?, ms?, after_ms?, retry_after?, as? } orders a fault for the next `times` calls (1 when it is not given) to a system that match',
+      'GET /_dev/faults': 'the orders that still wait',
+      'DELETE /_dev/faults': 'takes every order back',
+      'GET /_dev/state': 'the true state: everything that is in the systems now, and what still waits',
+      'GET /_dev/calls': `the last ${CALLS_SHOWN} calls to the systems`,
+      'POST /_dev/settle': 'does the work of every late call now',
+      'POST /_dev/expire_tokens': 'every access token of Ledgerly ends now',
+      'POST /_dev/reset': 'back to what it starts with',
+    },
+  })
+
+  /** The pages under the server's own name; null for another path. */
+  function dev(method: string, path: string, body: Uint8Array): Answer | null {
+    if (path === '/healthz') return { status: 200, body: { ok: true, name: 'fake-business', pid: process.pid } }
+    if (path !== '/_dev' && !path.startsWith('/_dev/')) return null
+    const takes = (allowed: string[], run: () => Answer): Answer => (allowed.includes(method) ? run() : { status: 405, headers: { allow: allowed.join(', ') }, body: { error: `${path} takes ${allowed.join(', ')}` } })
+    switch (path) {
+      case '/_dev':
+        return takes(['GET'], () => ({ status: 200, body: help() }))
+      case '/_dev/state':
+        return takes(['GET'], () => ({ status: 200, body: state() }))
+      case '/_dev/calls':
+        return takes(['GET'], () => ({ status: 200, body: { total, calls: calls.slice(-CALLS_SHOWN) } }))
+      case '/_dev/faults':
+        return takes(['GET', 'POST', 'DELETE'], () => {
+          if (method === 'GET') return { status: 200, body: { waiting: faults.waiting() } }
+          if (method === 'DELETE') return { status: 200, body: { cleared: faults.clear() } }
+          const input = jsonOf(body)
+          try {
+            const ordered = faults.order(input === undefined ? 'not JSON' : input)
+            return { status: 201, body: { ordered, waiting: faults.waiting() } }
+          } catch (error) {
+            if (!(error instanceof BadOrder)) throw error
+            return { status: 400, body: { error: error.message, faults: FAULTS } }
+          }
+        })
+      case '/_dev/settle':
+        return takes(['POST'], () => ({ status: 200, body: { done: settle() } }))
+      case '/_dev/expire_tokens':
+        return takes(['POST'], () => ({ status: 200, body: { ended: ledgerly.expireTokens() } }))
+      case '/_dev/reset':
+        return takes(['POST'], () => {
+          reset()
+          return { status: 200, body: { ok: true } }
+        })
+      default:
+        return { status: 404, body: { error: `not here: GET ${origin}/_dev lists the commands` } }
+    }
+  }
+
+  async function answer(incoming: IncomingMessage, response: ServerResponse): Promise<void> {
+    const method = (incoming.method ?? 'GET').toUpperCase()
+    // The path as it was sent: `..` is not resolved, so a call cannot leave the system that it names
+    const raw = incoming.url ?? '/'
+    const mark = raw.indexOf('?')
+    const path = mark < 0 ? raw : raw.slice(0, mark)
+    const search = mark < 0 ? '' : raw.slice(mark + 1)
+    const body = await bodyOf(incoming)
+    if (body === null) return send(response, { status: 413, body: { error: `a body has at most ${LARGEST_BODY} bytes` } })
+
+    const own = dev(method, path, body)
+    if (own) return send(response, own, method === 'HEAD')
+
+    const name = SYSTEM_NAMES.find(n => path === `/${n}` || path.startsWith(`/${n}/`))
+    if (!name) return send(response, { status: 404, body: { error: `no system answers at ${path.slice(0, 120)}: there is ${SYSTEM_NAMES.map(n => `/${n}`).join(', ')}, and GET ${origin}/_dev says more` } })
+    const system = systems[name]
+    const headers: Record<string, string> = {}
+    for (const [key, value] of Object.entries(incoming.headers)) headers[key] = Array.isArray(value) ? value.join(', ') : (value ?? '')
+    const call: Call = { system: name, method, path: path.slice(name.length + 1) || '/', query: new URLSearchParams(search), headers, body, now: now(), base: `${origin}/${name}` }
+    const entry: SeenCall = { seq: ++total, at: call.now.toISOString(), system: name, method, path: call.path + (search ? `?${search}` : ''), signIn: signInOf(headers), key: headers['idempotency-key'] ?? null, fault: null, worked: 0, status: 0 }
+    calls.push(entry)
+    if (calls.length > CALLS_KEPT) calls.splice(0, calls.length - CALLS_KEPT)
+
+    const work = (at: Date = call.now): Answer => {
+      entry.worked++
+      worked++
+      return system.handle({ ...call, now: at })
+    }
+    const reply = (result: Answer): void => {
+      if (response.destroyed) return
+      entry.status = result.status
+      send(response, result, method === 'HEAD')
+    }
+
+    const fault = faults.take(call)
+    entry.fault = fault?.fault ?? null
+    if (fault) options.log?.(`[fake-business] ${fault.fault} on ${method} /${name}${call.path}`)
+    switch (fault?.fault) {
+      case 'error_500':
+        return reply(system.failure(500, 'The system failed (the ordered fault error_500). The work was not done.'))
+      case 'limit_429':
+        return reply({ ...system.failure(429, 'Too many calls (the ordered fault limit_429). The work was not done.'), headers: { 'retry-after': String(fault.retry_after) } })
+      case 'late': {
+        const pending = {
+          timer: setTimeout(() => {
+            late.delete(pending)
+            pending.run()
+          }, fault.after_ms),
+          run: () => void work(now()),
+        }
+        late.add(pending)
+        return reply(system.failure(504, 'No answer in time (the ordered fault late). The work is done later.'))
+      }
+      case 'lost_answer':
+        work()
+        return void incoming.socket.destroy()
+      case 'twice': {
+        const first = work()
+        work()
+        return reply(first)
+      }
+      case 'slow': {
+        const result = work()
+        await new Promise(resolve => setTimeout(resolve, fault.ms))
+        return reply(result)
+      }
+      case 'wrong_shape': {
+        work()
+        const odd = wrongShape(fault.as ?? 'json')
+        return reply({ status: 200, headers: { 'content-type': odd.contentType }, body: odd.body })
+      }
+      default:
+        return reply(work())
+    }
+  }
+
+  const server = createServer((incoming, response) => {
+    answer(incoming, response).catch((error: unknown) => {
+      if (response.destroyed) return
+      options.log?.(`[fake-business] failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
+      if (!response.headersSent) response.writeHead(500, { 'content-type': 'application/json; charset=utf-8', connection: 'close' })
+      response.end(JSON.stringify({ error: `the made-up system itself failed: ${error instanceof Error ? error.message : String(error)}` }))
+    })
+  })
+  const hostname = options.hostname ?? '127.0.0.1'
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(options.port ?? FAKE_BUSINESS_PORT, hostname, () => resolve())
+  })
+  const port = (server.address() as AddressInfo).port
+  origin = `http://${hostname.includes(':') ? `[${hostname}]` : hostname}:${port}`
+
+  return {
+    port,
+    url: origin,
+    urls: { ledgerly: `${origin}/ledgerly` },
+    calls,
+    fault: order => faults.order(order),
+    clearFaults: () => faults.clear(),
+    state,
+    settle,
+    expireTokens: () => ledgerly.expireTokens(),
+    reset,
+    async stop() {
+      for (const entry of late) clearTimeout(entry.timer)
+      late.clear()
+      server.closeAllConnections()
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    },
+  }
+}
+
+export interface FakeBusinessArgs { port: number; hostname: string; json: boolean }
+
+/** `--port`, else the variable's, else 4151. */
+export function parseArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): FakeBusinessArgs {
+  const args: FakeBusinessArgs = { port: Number(env[FAKE_BUSINESS_PORT_VARIABLE] || FAKE_BUSINESS_PORT), hostname: '127.0.0.1', json: false }
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg === '--json') args.json = true
+    else if (arg === '--port') args.port = Number(argv[++i])
+    else if (arg === '--host') args.hostname = String(argv[++i])
+    else throw new Error(`unknown option ${String(arg).slice(0, 40)}: the options are --port, --host and --json`)
+  }
+  if (!Number.isInteger(args.port) || args.port < 0 || args.port > 65535) throw new Error(`--port ${args.port} is not a port number`)
+  if (!['127.0.0.1', '::1', 'localhost'].includes(args.hostname)) throw new Error(`--host ${args.hostname.slice(0, 60)} is not this machine: the made-up systems listen on 127.0.0.1 or ::1 only`)
+  return args
+}
+
+if (import.meta.main) {
+  const main = async () => {
+    refuseOutsideDevelopment('fake-business')
+    const args = parseArgs(process.argv.slice(2))
+    const business = await startFakeBusiness({ port: args.port, hostname: args.hostname, log: line => console.log(line) })
+    if (args.json) console.log(JSON.stringify({ url: business.url, pid: process.pid }))
+    console.log(`[fake-business] listening on ${business.url}: Ledgerly at /ledgerly; the sign-ins, the faults and the commands: ${business.url}/_dev`)
+    const stop = async () => {
+      await business.stop()
+      process.exit(0)
+    }
+    // (the cast: the type settings that check this file know no signal names)
+    const signals = process as unknown as { on(event: 'SIGINT' | 'SIGTERM', listener: () => void): void }
+    signals.on('SIGINT', () => void stop())
+    signals.on('SIGTERM', () => void stop())
+  }
+  main().catch((error) => {
+    console.error(`[fake-business] ${error instanceof Error ? error.message : String(error)}`)
+    process.exit(1)
+  })
+}
