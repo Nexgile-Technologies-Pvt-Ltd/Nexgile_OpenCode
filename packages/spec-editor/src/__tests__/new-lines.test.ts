@@ -165,6 +165,10 @@ describe('a text with lines of its own beside a quote', () => {
     test('with another number of lines is refused in a list; whole paragraphs become what the text says; one line joins them', () => {
       expect(place(list, 'replace', 'Inputs: the call.\nOutput: ok.', 'Inputs: a.\nMore: b.\nOutput: ok.', 'design')).toEqual({ refused: 'lines_replaced', quoted: 2, given: 3 })
       expect(place(list, 'replace', 'Inputs: the call.\nOutput: ok.', 'Inputs and output', 'design')).toBe('inline')
+      // one item of two lines does not become two items inside it
+      const one = '# Design\n\n- Inputs: the call.\n  Output: ok.\n- Else\n'
+      expect(place(one, 'replace', 'Inputs: the call.\nOutput: ok.', '- Inputs: a.\n- Output: b.', 'design')).toEqual({ refused: 'part_replaced' })
+      expect(place(one, 'replace', 'Inputs: the call.\nOutput: ok.', 'Inputs: a.\nOutput: b.', 'design')).toBe('inline')
       const paragraphs = '# Design\n\nOne.\n\nTwo.\n\nThree.\n'
       expect(accepted(paragraphs, [['replace', 'One.\nTwo.', 'First.\n\n- a\n- b\n\nSecond.']], 'design')).toBe('# Design\n\nFirst.\n\n- a\n- b\n\nSecond.\n\nThree.\n')
     })

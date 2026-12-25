@@ -198,8 +198,10 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
   if (!isList && !TEXTS.includes(block.type.name)) return 'inline'
 
   if (input.kind === 'replace') {
-    // the lines of one paragraph are replaced by what the program wrote for all of them
-    if (!hasMoreBlocks(input.text) || doc.textBetween(input.from, input.to, '\n', '\n').includes('\n')) return 'inline'
+    if (!hasMoreBlocks(input.text)) return 'inline'
+    // the lines of one paragraph are replaced by what the program wrote for all of them; an item of a list stays one
+    const items = input.text.trim().split('\n').slice(1).some((line) => indentOf(line) < 2 && listMarker(line) !== undefined)
+    if (doc.textBetween(input.from, input.to, '\n', '\n').includes('\n') && !(isList && items)) return 'inline'
     if (isList || input.from !== start + 1 || input.to !== start + block.nodeSize - 1) return { refused: 'part_replaced' }
     // the words of a heading, quoted without its marks, stay a heading
     const marks = block.type.name === N.heading && !input.text.split('\n').some((line) => atxHeading(line) !== undefined) ? `${'#'.repeat(Number(block.attrs.level ?? 1))} ` : ''
