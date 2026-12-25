@@ -2504,6 +2504,10 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | What people say to a try while it runs, and one answer | try | 100 and 1 MiB | — | 422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`) | STU-10 |
 | Steps that are kept, and their size together | try | 2,000 and 64 MiB | — | the run goes on; later steps are not kept, or without their input and output, and the page says so | STU-10 |
 | Steps in one answer | answer | 4 MiB | — | the page asks for the rest at once | STU-10 |
+| Tries in the test Runtime of ours that did not end | organisation | 4 | — | 422 `limit_reached` (`details.limit`: `studio_test_runtime_open`) | STU-10 |
+| Tries in the test Runtime of ours | organisation | 40 | 24 hours | 422 `limit_reached` (`details.limit`: `studio_test_runtime_day`) | STU-10 |
+| How long a try in the test Runtime of ours may take | try | 1 hour | — | it is stopped | STU-10 |
+| Requests of the test Runtime of ours | Runtime | 6,000 | 1 minute | 429 `rate_limited` with `Retry-After`; the Runtime goes on after it | STU-10 |
 | Runtimes | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `studio_runtimes_per_org`) | STU-12 |
 | A code that pairs a Runtime | Runtime | 1 | 15 min | a new one takes its place; it works once | STU-12 |
 | Requests of one Runtime | Runtime | 600 | 1 minute | 429 `rate_limited` with `Retry-After`; the Runtime goes on after it | STU-12 |

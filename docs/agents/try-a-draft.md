@@ -82,6 +82,59 @@ It is the same setting as for the [tests of a package](tests.md#business-systems
   go on from the same try.
 - A day after the last try in it, the system is taken away. After that, nobody can go on from a try that was in it.
 
+## Without a Runtime of your own
+
+Somebody who begins has no Runtime yet. For them there can be **a test Runtime of ours**: an ordinary Runtime, run by the operators of the
+platform beside platform-api, in which every organisation may try its drafts. The page offers it after the Runtimes of the organisation.
+
+- It has an area for tests and nothing else, and knows only the made-up business systems. A draft reaches no real system there, and one that
+  needs another connection fails at that step.
+- What a person types goes to us and to the models that we use. The page says so before the start, and asks not to type the data of real people
+  or of the business.
+- Its models cost us money, and one program works for everybody. So an organisation has four tries there at the same time and 40 in 24 hours,
+  and a try is stopped after 60 minutes ([limits](../cloud/limits.md)).
+- The tries stay in the organisation, encrypted with its key, as those in a Runtime of its own do. In the Runtime they are deleted after 30 days
+  as well. Our operators could see them there until then.
+- Nobody but an operator can mark it, and it can be taken out of use at any time. Tries that run there then end within five minutes.
+
+### Set it up
+
+For operators. It is a Runtime of its own, for nothing else, with a database of its own.
+
+1. Run the made-up business systems where only this Runtime reaches them: `bun infra/dev/fake-business.ts --port 4151`. They hold nothing real,
+   forget everything at a restart, and refuse to start in a process with `NEXGILE_ENV` set to `staging` or `production`.
+2. Give the Runtime [settings](runtime.md) with one area. `studio.orders` names `try` alone:
+
+   ```yaml
+   studio:
+     address: https://app.example.com
+     orders: [try]
+   areas:
+     try-out:
+       name: Try out
+       timeZone: Europe/Berlin
+       forTests: true
+       roles: { administrator: { people: [operator@example.com] } }
+       connections:
+         ledgerly:
+           kind: http
+           settings: { url: http://127.0.0.1:4151/ledgerly, sign_in: { header: X-Api-Key } }
+           secret: { env: LEDGERLY_KEY }
+           test: { worlds: "http://127.0.0.1:4151/_dev/worlds", system: ledgerly }   # each try has a system of its own
+   ```
+
+   With `test: true` in place of `worlds`, the tries of all organisations would be in one system and see what the others did. Give the
+   [models](models.md) of the area a key of its own, with a limit of money at the vendor: the budget of an agent stands in the draft, and whoever
+   writes the draft sets it.
+3. [Connect it](connect-studio.md) with an organisation of ours.
+4. Mark it. The command refuses a Runtime with an area for real work. Look at its settings again whenever they change:
+
+   ```sh
+   bun run admin studio test-runtime --org <slug>        # the Runtimes of this organisation with their ids, and the one that is marked
+   bun run admin studio test-runtime --runtime <id> --reason "<text>" --operator <email>
+   bun run admin studio test-runtime --off --reason "<text>" --operator <email>
+   ```
+
 ## Begin in the middle
 
 A try can go on from a step of an earlier one, with the same input for this step or another. The steps before it are not done again: they
@@ -119,6 +172,8 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
 - **The id of the order is the id of the run.** A Runtime that stops in the middle goes on with the same run at its next start, or another
   program of the same Runtime does.
 - **People.** Approvals and questions of a try go to the role `try:tester`, which no settings can give to anybody.
+- **The test Runtime of ours** is `apps/platform-api/src/studio/runtimes/ours.ts`. An order stays in the organisation of the person, with a row in
+  `studio_runtimes` that stands for the Runtime (`stands_for`). Only the Runtime that is marked (`is_ours`) gets orders through such rows.
 
 ```sh
 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres bun test apps/agent-runtime/src/__tests__/tries.integration.ts

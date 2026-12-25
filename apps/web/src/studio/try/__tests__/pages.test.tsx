@@ -19,7 +19,7 @@ import { TryColumn } from '../TryColumn'
 import { groupsOf, TryList } from '../TryList'
 import { TryStore } from '../try-store'
 import { tookWords, tryProblem } from '../words'
-import { approval, area, AT, DONE, EVERYTHING, INPUT, look, MODEL, OTHER, question, result, runtime, said, START, step, tried, TRY } from './made-up'
+import { approval, area, AT, DONE, EVERYTHING, INPUT, look, MODEL, OTHER, ours, question, result, runtime, said, START, step, tried, TRY } from './made-up'
 
 setupI18n()
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
@@ -37,7 +37,7 @@ const nothing = () => {}
 
 describe('the start', () => {
   const show = (more: Partial<ComponentProps<typeof StartForm>> = {}) =>
-    whole(html(<StartForm client={client} params={params} orgSlug="acme-dev" model={MODEL} version={3} runtimes={{ runtimes: [runtime()], limit: 5 }} before={null} mayManageRuntimes onStarted={nothing} onRefused={nothing} {...more} />))
+    whole(html(<StartForm client={client} params={params} orgSlug="acme-dev" model={MODEL} version={3} runtimes={{ runtimes: [runtime()], limit: 5, ours: null }} before={null} mayManageRuntimes onStarted={nothing} onRefused={nothing} {...more} />))
   const before = (more: Partial<Before> = {}): Before => ({ one: tried(DONE), input: INPUT, step: null, isStepGone: false, ...more })
 
   test('asks what, where, with which input and which models, and says that only tests are reached and when all of it is deleted', () => {
@@ -50,7 +50,7 @@ describe('the start', () => {
     expect(page).not.toContain('data-not-ready')
   })
   test('without a Runtime: what to do, for somebody who may connect one and for somebody who may not', () => {
-    const none = { runtimes: [], limit: 5 }
+    const none = { runtimes: [], limit: 5, ours: null }
     expect(words(show({ runtimes: none }))).toContain('Connect one first.')
     expect(words(show({ runtimes: none, mayManageRuntimes: false }))).toContain('Ask an Owner or an Admin to connect one.')
     expect(show({ runtimes: none })).toContain('href="/o/acme-dev/studio/runtimes"')
@@ -58,16 +58,31 @@ describe('the start', () => {
   })
   test('with Runtimes that cannot: each with its reason, also next to one that can', () => {
     const others = [runtime({ id: IDS.acme, name: 'Old <b>', takes: ['releases'] }), runtime({ id: IDS.beta, name: 'Away', state: 'silent' }), runtime({ id: IDS.user, name: 'Real', areas: [area({ isTest: false })] })]
-    const page = show({ runtimes: { runtimes: others, limit: 5 } })
+    const page = show({ runtimes: { runtimes: others, limit: 5, ours: null } })
     expect(page).toContain('data-no-area="3"')
     for (const part of ['Nothing can be tried now', 'Old <b> takes no tries.', 'Nothing is heard of Away.', 'Real has no area for tests.']) expect(words(page), part).toContain(part)
     expect(page).not.toContain('Old <b>')
-    const both = show({ runtimes: { runtimes: [runtime(), ...others], limit: 5 } })
+    const both = show({ runtimes: { runtimes: [runtime(), ...others], limit: 5, ours: null } })
     expect(both).toContain('data-not-ready="3"')
     expect(both).toContain('data-start-try')
   })
+  test('without a Runtime of its own, in the test Runtime of Nexgile: what it is, what not to type and its limits, before the input', () => {
+    const page = show({ runtimes: { runtimes: [], limit: 5, ours: ours() } })
+    for (const part of ['Test Runtime of Nexgile, area try-out', 'only business systems that are made up', 'What you type goes to Nexgile and to the models that it uses.', 'At most 4 tries at the same time and 40 in 24 hours', 'stopped after 60 minutes', 'Connect a Runtime of your own']) expect(words(page), part).toContain(part)
+    expect(page.indexOf('data-in-ours')).toBeLessThan(page.indexOf('data-input-field'))
+    expect(page).toContain('data-start-try')
+    expect(page).not.toContain('data-no-area')
+    expect(words(show({ mayManageRuntimes: false, runtimes: { runtimes: [], limit: 5, ours: ours() } }))).not.toContain('Connect a Runtime of your own')
+    // out of use, it is the reason why nothing can be tried
+    expect(words(show({ runtimes: { runtimes: [], limit: 5, ours: ours({ state: 'silent' }) } }))).toContain('Nexgile’s test Runtime takes no tries now.')
+  })
+  test('with a Runtime of its own, that one is taken, and the one of Nexgile is the last to choose from', () => {
+    const page = show({ runtimes: { runtimes: [runtime()], limit: 5, ours: ours() } })
+    expect(page).not.toContain('data-in-ours')
+    expect([...page.split('data-try-where')[1]!.split('</select>')[0]!.matchAll(/<option[^>]*>([^<]*)</g)].map(([, text]) => text)).toEqual(['Berlin, area try-out', 'Test Runtime of Nexgile, area try-out'])
+  })
   test('of an area without models of its own offers none', () => {
-    expect(show({ runtimes: { runtimes: [runtime({ areas: [area({ models: [] })] })], limit: 5 } })).not.toContain('data-try-models')
+    expect(show({ runtimes: { runtimes: [runtime({ areas: [area({ models: [] })] })], limit: 5, ours: null } })).not.toContain('data-try-models')
   })
   test('again with the input and the model of the try before it', () => {
     const page = show({ before: before({ one: tried({ ...DONE, model: 'small' }) }) })
@@ -87,7 +102,7 @@ describe('the start', () => {
     expect(words(without)).toContain('This step gets no input of its own.')
     expect(without).not.toContain('data-try-input')
     // only this area knows what the steps before gave
-    const elsewhere = show({ before: before({ step: { step: decide, input: {} } }), runtimes: { runtimes: [runtime({ areas: [area({ id: 'try-two' })] })], limit: 5 } })
+    const elsewhere = show({ before: before({ step: { step: decide, input: {} } }), runtimes: { runtimes: [runtime({ areas: [area({ id: 'try-two' })] })], limit: 5, ours: null } })
     expect(elsewhere).toContain('data-no-area="elsewhere"')
     expect(words(elsewhere)).toContain('Only Berlin knows what the steps of the earlier try gave, in its area try-out')
   })
@@ -331,7 +346,7 @@ describe('what the service refuses', () => {
   test('is said with what to do about it', () => {
     for (const [given, part] of [
       [error(409, 'conflict', { reason: 'runtime_silent' }), 'Nothing is heard of this Runtime now.'], [error(409, 'conflict', { reason: 'area_not_for_tests' }), 'This area is for real work.'], [error(409, 'conflict', { reason: 'too_many_orders' }), 'has too much to do'],
-      [error(409, 'conflict', { reason: 'try_not_over' }), 'still runs'], [error(422, 'limit_reached', { limit: 'studio_try_answers', max: 1_000 }), 'at most 1000 answers'], [error(413, 'payload_too_large'), 'at most 8 MB'],
+      [error(409, 'conflict', { reason: 'try_not_over' }), 'still runs'], [error(422, 'limit_reached', { limit: 'studio_try_answers', max: 1_000 }), 'at most 1000 answers'], [error(422, 'limit_reached', { limit: 'studio_test_runtime_open', max: 4 }), 'at most 4 tries for you at the same time'], [error(422, 'limit_reached', { limit: 'studio_test_runtime_day', max: 40 }), 'at most 40 tries for you in 24 hours'], [error(413, 'payload_too_large'), 'at most 8 MB'],
     ] as const) {
       const problem = tryProblem(t, given)
       expect('text' in problem && problem.text, JSON.stringify(given)).toContain(part)

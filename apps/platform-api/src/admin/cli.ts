@@ -24,6 +24,7 @@
  *   bun run admin oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
  *   bun run admin oauth enable-client --client <client id> --reason "<text>" --operator <email>
  *   bun run admin knowledge reconvert --org <slug> | --all [--yes]
+ *   bun run admin studio test-runtime [--org <slug>] | --runtime <id> | --off --reason "<text>" --operator <email>
  *   bun run admin subprocessors list
  *   bun run admin subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]
  *
@@ -48,7 +49,9 @@
  * turns it back on. Both need `--reason` and `--operator` and write `oauth.client_changed` (and `oauth.grant_revoked`
  * per grant). `knowledge reconvert` (DRD-1, knowledge/reconvert.ts, docs/runbooks/specs-knowledge.md) prints how many
  * knowledge files an older converter read, then queues the job that reads them again in the organisation; with `--all`
- * it only counts, until `--yes` is there too. `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
+ * it only counts, until `--yes` is there too. `studio test-runtime` (STU-10, studio/runtimes/ours.ts, docs/agents/try-a-draft.md) prints which
+ * Runtime of ours every organisation may try its drafts in, and with `--org` the ids of the Runtimes there; with `--runtime` it is this one, which has to be paired and have areas for tests only,
+ * and with `--off` none. Both write `admin.studio_test_runtime_changed`. `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
  * confirmed addresses of the subprocessor-change list that a new provider starts processing customer data on
  * `--starts`, which must be at least 30 days away; without `--send` it only says how many addresses would be told. It
  * writes `legal.subprocessor_notice_sent`, and the same provider and date are never sent twice. `subprocessors list`
@@ -87,6 +90,7 @@ import { BREACH_DATA_KINDS, BreachNoticeOrgNotFound, INCIDENT_REFERENCE, sendBre
 import { KNOWLEDGE_CONVERTER_VERSION } from '../knowledge/reading-report.ts'
 import { planReconvert, RECONVERT_BATCH, ReconvertOrgNotFound, startReconvert } from '../knowledge/reconvert.ts'
 import { changeClient } from '../modules/oauth/grants.ts'
+import { markedRuntimes, setTestRuntime, TestRuntimeError } from '../studio/runtimes/ours.ts'
 import { checkStartDate, describeList, sendNotice, SubprocessorNoticeError } from '../legal/subprocessor-list.ts'
 
 /** Longest `--reason` of the oauth commands (it is kept in the audit row's details). */
@@ -114,6 +118,7 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
   oauth enable-client --client <client id> --reason "<text>" --operator <email>
   knowledge reconvert --org <slug> | --all [--yes]
+  studio test-runtime [--org <slug>] | --runtime <id> | --off --reason "<text>" --operator <email>
   subprocessors list
   subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]`
 
@@ -152,6 +157,7 @@ export type AdminCommand =
   | { kind: 'oauth.revoke-client'; clientId: string; disable: boolean; reason: string; operator: string }
   | { kind: 'oauth.enable-client'; clientId: string; reason: string; operator: string }
   | { kind: 'knowledge.reconvert'; org: string | null; yes: boolean }
+  | { kind: 'studio.test-runtime'; org: string | null; change: { runtimeId: string | null; reason: string; operator: string } | null }
   | { kind: 'subprocessors.list' }
   | { kind: 'subprocessors.notify'; provider: string; purpose: string; startsOn: string; operator: string; send: boolean }
 
@@ -421,6 +427,17 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
     const operator = requireOperator(o.one)
     return command === 'revoke-client' ? { kind: 'oauth.revoke-client', clientId, disable: o.flags.has('disable'), reason, operator } : { kind: 'oauth.enable-client', clientId, reason, operator }
   }
+  if (area === 'studio') {
+    if (command !== 'test-runtime') throw new AdminUsageError(command ? `unknown studio command "${command.slice(0, 40)}"` : 'name a studio command (test-runtime)')
+    const o = readOptions(rest, { org: 'one', runtime: 'one', off: 'flag', reason: 'one', operator: 'one' })
+    if (o.positional.length > 0) throw new AdminUsageError('studio test-runtime takes options only')
+    const org = o.one.get('org')?.trim().toLowerCase() ?? null
+    if (o.one.size === (org === null ? 0 : 1) && !o.flags.has('off')) return { kind: 'studio.test-runtime', org, change: null }
+    const id = o.one.get('runtime')?.trim().toLowerCase()
+    if (org !== null || (id === undefined) !== o.flags.has('off')) throw new AdminUsageError('studio test-runtime needs one of --runtime <id> and --off for a change, or --org <slug> to look')
+    if (id !== undefined && !UUID.test(id)) throw new AdminUsageError('--runtime is the id of a Runtime (studio test-runtime --org <slug> shows them)')
+    return { kind: 'studio.test-runtime', org, change: { runtimeId: id ?? null, reason: requireReason(o.one, 'studio test-runtime', 200), operator: requireOperator(o.one) } }
+  }
   if (area === 'abuse') {
     if (command !== 'list') throw new AdminUsageError(command ? `unknown abuse command "${command.slice(0, 40)}"` : 'name an abuse command (list)')
     const o = readOptions(rest, { org: 'one', since: 'one', limit: 'one' })
@@ -434,7 +451,7 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
     if (org !== undefined && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(org.trim().toLowerCase())) throw new AdminUsageError('--org is an organisation slug')
     return { kind: 'abuse.list', org: org === undefined ? null : org.trim().toLowerCase(), since, limit: limit ? Number(limit) : ABUSE_LIST_DEFAULT_LIMIT }
   }
-  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge or oauth)` : 'name an area: flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge or oauth')
+  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge, oauth or studio)` : 'name an area: flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge, oauth or studio')
 }
 
 /** The rules after a `flags set`: the stored ones (or `{ enabled: true }`) with the changes applied. */
@@ -585,7 +602,7 @@ export async function runAdmin(argv: readonly string[], env: Record<string, stri
   try {
     return await execute(cmd, db, config, logger, io, options.now)
   } catch (e) {
-    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound || e instanceof SubprocessorNoticeError) {
+    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound || e instanceof SubprocessorNoticeError || e instanceof TestRuntimeError) {
       io.err(`admin: ${e.message}; nothing was changed`)
       return 1
     }
@@ -826,6 +843,20 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       logger.info('Reading knowledge files again was started', { event: 'knowledge.reconvert_started', files: plan.files, organisations: r.started })
       if (r.already > 0) io.out(`${r.already === 1 ? 'one organisation has' : `${r.already} organisations have`} a job for this already; it goes on`)
       if (r.started > 0) io.out(`started: the worker reads them again, ${RECONVERT_BATCH} files a run (knowledge.reconvert); search finds their old text until then`)
+      return 0
+    }
+    case 'studio.test-runtime': {
+      if (!cmd.change) {
+        const found = await markedRuntimes(db, cmd.org)
+        for (const r of found) io.out(`${r.id}\t${r.organization}\t${r.name}\t${!r.isPaired ? 'not paired' : r.lastSeenAt ? `heard ${r.lastSeenAt.toISOString()}` : 'never heard'}${r.isOurs ? '\tfor every organisation' : ''}`)
+        if (!found.some(({ isOurs }) => isOurs)) io.out('no Runtime is for every organisation')
+        return 0
+      }
+      const { runtimeId, reason, operator } = cmd.change
+      const r = await setTestRuntime(db, runtimeId, { audit, reason, operator })
+      if (r.isChanged) logger.info('The test Runtime for every organisation was changed', { event: 'studio.test_runtime_changed', runtime_id: runtimeId })
+      if (!r.isChanged) io.out(runtimeId ? `Runtime ${runtimeId} is marked already; nothing was changed` : 'no Runtime is marked; nothing was changed')
+      else io.out(runtimeId ? `every organisation may try its drafts in "${r.name}" of ${r.organization} now` : 'no organisation can try drafts in our Runtime any more; tries that run there end within five minutes')
       return 0
     }
     case 'subprocessors.list': {

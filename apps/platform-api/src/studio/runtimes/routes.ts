@@ -10,7 +10,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { actorOf } from '../projects/routes.ts'
 import type { StudioEnv } from '../projects/service.ts'
 import { createRuntime, deleteRuntime, newCode, oneRuntime, renameRuntime, takeKeyBack } from './service.ts'
-import { listRuntimes, readNumbers, runtimeJson } from './store.ts'
+import { listRuntimes, readNumbers, runtimeJson, testRuntime, testRuntimeJson } from './store.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
@@ -28,7 +28,13 @@ export function studioRuntimeHandlers(deps: AppDeps): Handlers<typeof STUDIO_RUN
       authz: VIEW,
       rateLimit: READS,
       audit: null,
-      handle: async (ctx) => ({ runtimes: (await listRuntimes(orgScope(ctx).tx)).map((row) => runtimeJson(row, deps.now())), limit: L.runtimes }),
+      async handle(ctx) {
+        const { tx } = orgScope(ctx)
+        const own = await listRuntimes(tx)
+        const ours = await testRuntime(tx)
+        // in the organisation that has connected it, it is one of its own
+        return { runtimes: own.map((row) => runtimeJson(row, deps.now())), limit: L.runtimes, ours: ours && !own.some(({ id }) => id === ours.id) ? testRuntimeJson(ours, deps.now()) : null }
+      },
     },
     'studio.runtimes.create': {
       authz: MANAGE,

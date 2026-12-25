@@ -1,7 +1,8 @@
 /**
  * The routes that a Runtime in a customer's network calls (STU-12, `STUDIO_LINK_ROUTES`). Nobody is signed in: the first takes a one-time
  * code, and each of the others is signed with the Runtime's own key, which `StudioLinkService.signedIn` checks before a body is read. What
- * a Runtime may do ends at itself: it hears of its own orders and of the releases of its organisation, and of nothing else.
+ * a Runtime may do ends at itself: it hears of its own orders and of the releases of its organisation, and of nothing else. Only the test
+ * Runtime of ours, which an operator marks as such, gets the drafts that other organisations try in it (ours.ts).
  *
  * How often one may call is counted for its address before the signature is looked at, and for the Runtime after it.
  */
@@ -35,7 +36,7 @@ export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_R
 
   async function signedIn(ctx: RequestContext, method: string, path: string): Promise<SignedIn> {
     const me = await link.signedIn(ctx.headers, method, `${PATH}${path}`)
-    const hit = await deps.rateLimitStore.hit(`studio_link.requests:${me.runtimeId}`, LINK_REQUESTS_PER_MINUTE, 60)
+    const hit = await deps.rateLimitStore.hit(`studio_link.requests:${me.runtimeId}`, me.isOurs ? LINK_REQUESTS_PER_ADDRESS_MINUTE : LINK_REQUESTS_PER_MINUTE, 60)
     if (hit.allowed) return me
     const retryAfter = Math.max(1, Math.ceil((hit.resetAt - deps.now()) / 1000))
     deps.metrics.rateLimitRefusals.inc({ route: 'studio_link' })

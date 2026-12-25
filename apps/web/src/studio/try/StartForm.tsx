@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntimeList, type StudioTry } from '@nexgile/platform-client'
+import { createIdempotencyKey, STUDIO_TEST_RUNTIME_LIMITS, STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntimeList, type StudioTry } from '@nexgile/platform-client'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import type { ObjectData, Step } from '@nexgile/agent-spec/schema'
@@ -19,7 +19,7 @@ import { FIELD, LABEL } from '../tests/parts'
 import { draftOf, readInput, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Section } from './parts'
-import { areasFor, inputOfStep, NOTHING, thingsOf, type Thing, type TryArea } from './start'
+import { areasFor, inputOfStep, NOTHING, thingsOf, type OutOfUse, type Thing, type TryArea } from './start'
 import { NOT_READY } from './words'
 
 /** The try before the new one, with its input and, when the new one begins at a step, what this step got. */
@@ -55,7 +55,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
   const { t } = useTranslation()
   const id = useId()
   const things = useMemo(() => thingsOf(model), [model])
-  const { ready, notReady } = useMemo(() => areasFor(runtimes.runtimes), [runtimes])
+  const { ready, notReady } = useMemo(() => areasFor(runtimes), [runtimes])
   const [chosen, setChosen] = useState(() => (before ? keyOf(before.one.start) : ''))
   const begin = before?.step ?? null
   const thing = things.find((one) => keyOf(one) === chosen) ?? (before ? undefined : things[0])
@@ -147,10 +147,11 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor={`${id}-where`} className={LABEL}>{t('studio.try.start.where')}</label>
               <select id={`${id}-where`} value={placeKey(area)} disabled={busy || begin !== null} onChange={(event) => { setPlace(event.target.value); setError(null) }} className={`${FIELD} h-9 w-full`} data-try-where="">
-                {areas.map((one) => <option key={placeKey(one)} value={placeKey(one)}>{t('studio.try.start.place', { runtime: one.runtime, area: one.area })}</option>)}
+                {areas.map((one) => <option key={placeKey(one)} value={placeKey(one)}>{t(one.isOurs ? 'studio.try.start.placeOfOurs' : 'studio.try.start.place', { runtime: one.runtime, area: one.area })}</option>)}
               </select>
             </div>
           </div>
+          {area.isOurs && <Ours hasOwn={ready.some(({ isOurs }) => !isOurs)} orgSlug={orgSlug} mayManage={mayManageRuntimes} />}
           <fieldset className="flex min-w-0 flex-col gap-3">
             <legend className="mb-2 font-medium">{begin ? t('studio.try.start.inputOfStep', { step: begin.step.title }) : t('studio.try.start.input')}</legend>
             {begin && <p className="text-secondary" data-step-input="">{t(!schema ? 'studio.try.start.stepHasNoInput' : begin.input === undefined ? 'studio.try.start.stepInputUnknown' : 'studio.try.start.stepInput')}</p>}
@@ -177,7 +178,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
   )
 }
 
-function Reasons({ notReady }: { notReady: ReturnType<typeof areasFor>['notReady'] }) {
+function Reasons({ notReady }: { notReady: readonly OutOfUse[] }) {
   const { t } = useTranslation()
   return (
     <ul className="mt-1 flex list-disc flex-col gap-1 ps-5">
@@ -186,8 +187,22 @@ function Reasons({ notReady }: { notReady: ReturnType<typeof areasFor>['notReady
   )
 }
 
+/** What is different in our test Runtime, before somebody types something in. */
+function Ours({ hasOwn, orgSlug, mayManage }: { hasOwn: boolean; orgSlug: string; mayManage: boolean }) {
+  const { t } = useTranslation()
+  const { open, perDay, minutes } = STUDIO_TEST_RUNTIME_LIMITS
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3" data-in-ours="">
+      <p>{t('studio.try.ours.about')}</p>
+      <p className="font-medium">{t('studio.try.ours.data')}</p>
+      <p className="text-secondary">{t('studio.try.ours.limits', { open: formatNumber(open), perDay: formatNumber(perDay), minutes: formatNumber(minutes) })}</p>
+      {!hasOwn && mayManage && <p><ShellLink href={studioRuntimesPath(orgSlug)} className={LINK} data-to-runtimes="">{t('studio.try.ours.connect')}</ShellLink></p>}
+    </div>
+  )
+}
+
 /** Why nothing can be started now, and what to do about it. */
-function NoArea({ notReady, before, orgSlug, mayManage }: { notReady: ReturnType<typeof areasFor>['notReady']; before: Before | null; orgSlug: string; mayManage: boolean }) {
+function NoArea({ notReady, before, orgSlug, mayManage }: { notReady: readonly OutOfUse[]; before: Before | null; orgSlug: string; mayManage: boolean }) {
   const { t } = useTranslation()
   const isElsewhere = before?.step != null
   return (

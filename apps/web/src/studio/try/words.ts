@@ -28,7 +28,7 @@ export const ASK_STATES: Readonly<Record<TryAsk['state'], string>> = {
 /** What stands in the way of a Runtime, and what to do about it. */
 export const NOT_READY: Readonly<Record<NotReady, string>> = {
   waiting: 'studio.try.where.notReady.waiting', silent: 'studio.try.where.notReady.silent', taken_back: 'studio.try.where.notReady.takenBack',
-  takes_no_tries: 'studio.try.where.notReady.takesNoTries', no_test_area: 'studio.try.where.notReady.noTestArea',
+  takes_no_tries: 'studio.try.where.notReady.takesNoTries', no_test_area: 'studio.try.where.notReady.noTestArea', ours_is_away: 'studio.try.where.notReady.oursIsAway',
 }
 
 /** "Look up the invoice (2.1)": the second round, and there the first item. */
@@ -56,7 +56,10 @@ const REASONS: Readonly<Record<string, string>> = {
   try_not_over: 'studio.try.refused.notOver', nothing_to_go_on_from: 'studio.try.refused.nothingBefore', other_place: 'studio.try.refused.otherPlace', other_start: 'studio.try.refused.otherStart',
   try_not_running: 'studio.try.refused.notRunning', try_over: 'studio.try.refused.over',
 }
-const LIMITS: Readonly<Record<string, string>> = { studio_order_bytes: 'studio.try.refused.tooLarge', studio_try_answers: 'studio.try.refused.mostAnswers', studio_try_answer_bytes: 'studio.try.refused.answerTooLarge' }
+const LIMITS: Readonly<Record<string, string>> = {
+  studio_order_bytes: 'studio.try.refused.tooLarge', studio_try_answers: 'studio.try.refused.mostAnswers', studio_try_answer_bytes: 'studio.try.refused.answerTooLarge',
+  studio_test_runtime_open: 'studio.try.refused.oursOpen', studio_test_runtime_day: 'studio.try.refused.oursDay',
+}
 
 export function tryProblem(t: TFunction, error: unknown): StudioProblem | { text: string } {
   const key = REASONS[reasonOf(error) ?? ''] ?? (codeOf(error) === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined)
@@ -79,10 +82,11 @@ const LONGEST_LINE = 160
 const shorten = (text: string): string => (text.length > LONGEST_LINE ? `${text.slice(0, LONGEST_LINE - 1)}…` : text)
 const isGroup = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** A value in one line: "Status: paid, Total: 1,500.00". */
+/** A value in one line: "Status: paid, Total: 1,500.00". Empty for a group without a field, such as what a wait gives. */
 export function lineOf(t: TFunction, value: TryValue, fields: readonly Field[]): string {
   if ('cut' in value) return t('studio.try.value.large', { size: formatBytes(value.bytes) })
-  return shorten(isGroup(value.value) && Object.keys(value.value).length > 0 ? decisionWords(t, value.value, fields) : valueWords(t, value.value, undefined))
+  if (!isGroup(value.value)) return shorten(valueWords(t, value.value, undefined))
+  return Object.keys(value.value).length > 0 ? shorten(decisionWords(t, value.value, fields)) : ''
 }
 
 /** The day after which nothing of a try is there any more. */

@@ -1544,6 +1544,11 @@ The base tables:
   belongs to a try beside its order: what it starts, with which model, and from which step of an earlier try. `studio_try_steps`: each step as
   the Runtime told it last, encrypted. `studio_try_said`: what people said to it while it ran, encrypted. All of it goes with the order after
   30 days. Expand only.
+- `0368_studio_test_runtime.sql` (STU-10, [a Runtime of ours](../agents/try-a-draft.md#without-a-runtime-of-your-own)) adds two columns to
+  `studio_runtimes`. `is_ours`: every organisation may try its drafts in this Runtime; there is one at most. `stands_for`: the row is no Runtime,
+  but holds the place of that one in an organisation that has used it, so that the orders of the organisation stay in it. An organisation reads
+  how the Runtime is with `studio_test_runtime()` (`security definer`, fixed search path), because the row belongs to an organisation of ours.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

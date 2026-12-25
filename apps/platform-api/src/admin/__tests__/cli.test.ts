@@ -164,9 +164,27 @@ describe('parseAdminArgs', () => {
     expect(usage(['knowledge', 'purge'])).toBe('unknown knowledge command "purge"')
   })
 
+  test('studio test-runtime (STU-10): looks, or one of --runtime and --off with --reason and --operator', () => {
+    const id = '01a2273d-97a2-7000-9e62-918f72541c91'
+    const op = 'ops@nexgile.test'
+    const look = { kind: 'studio.test-runtime' as const, change: null }
+    expect(parseAdminArgs(['studio', 'test-runtime'])).toEqual({ ...look, org: null })
+    expect(parseAdminArgs(['studio', 'test-runtime', '--org', ' Acme '])).toEqual({ ...look, org: 'acme' })
+    expect(parseAdminArgs(['studio', 'test-runtime', '--runtime', id.toUpperCase(), ...WHY, ...OP])).toEqual({ kind: 'studio.test-runtime', org: null, change: { runtimeId: id, reason: 'incident 42', operator: op } })
+    expect(parseAdminArgs(['studio', 'test-runtime', '--off', ...WHY, ...OP])).toEqual({ kind: 'studio.test-runtime', org: null, change: { runtimeId: null, reason: 'incident 42', operator: op } })
+    const one = 'studio test-runtime needs one of --runtime <id> and --off for a change, or --org <slug> to look'
+    for (const wrong of [['--runtime', id, '--off', ...WHY, ...OP], [...WHY, ...OP], ['--org', 'acme', '--off', ...WHY, ...OP], ['--org', 'acme', '--runtime', id, ...WHY, ...OP]]) expect(usage(['studio', 'test-runtime', ...wrong])).toBe(one)
+    expect(usage(['studio', 'test-runtime', '--runtime', 'Test Runtime', ...WHY, ...OP])).toBe('--runtime is the id of a Runtime (studio test-runtime --org <slug> shows them)')
+    expect(usage(['studio', 'test-runtime', '--off', ...OP])).toBe('studio test-runtime needs --reason "<text>"')
+    expect(usage(['studio', 'test-runtime', '--runtime', id, ...WHY])).toBe('a change needs --operator <email>')
+    expect(usage(['studio', 'test-runtime', id])).toBe('studio test-runtime takes options only')
+    expect(usage(['studio'])).toBe('name a studio command (test-runtime)')
+    expect(usage(['studio', 'runtimes'])).toBe('unknown studio command "runtimes"')
+  })
+
   test('mistakes are named: unknown key, area, command and option; bad values; a value missing; an option twice', () => {
-    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge or oauth')
-    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge or oauth)')
+    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge, oauth or studio')
+    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge, oauth or studio)')
     expect(usage(['flags'])).toBe('name a flags command (list, set, kill, history)')
     expect(usage(['flags', 'remove'])).toBe('unknown flags command "remove"')
     expect(usage(['flags', 'kill', 'cloud.nope', ...WHY, ...OP])).toBe('unknown flag "cloud.nope" (bun run admin flags list shows them)')

@@ -7,6 +7,7 @@
  * - A question of the package, a no with its reason, and another start from a step with another input.
  * - Up to four models side by side. Stopped from the page. An input of 5 MB. A newer version while it runs.
  * - No Runtime, one that is too old or away, one that refuses; two people with one try; a viewer; another organisation.
+ * - Somebody without a Runtime, in the test Runtime of ours: the real program, a scripted model and a made-up finance system.
  * - A phone (320 px), the keyboard, axe in both themes, reload and back.
  */
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
@@ -16,8 +17,9 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { example, makeProject } from './support/projects.ts'
+import { example, makeProject, runnableExample } from './support/projects.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
+import { startTestRuntime } from './support/test-runtime.ts'
 import { ASK, BOOK, BOOKED, column, DECIDE, FOUR_MODELS, INVOICE, LETTER, READ_LETTER, REAL_AREA, refundWithPause, REST, stepOf, triesPath, tryArea, TryRuntime, value } from './support/tries.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -414,6 +416,78 @@ test('no Runtime, one that cannot, one that refuses, and one that is lost', asyn
   await page.unroute(address)
   await expect(stepOf(page, 'invoice')).toBeVisible()
   await expect(page.locator('[data-no-answer]')).toHaveCount(0)
+})
+
+test('somebody without a Runtime tries a draft in ours: the real program, from the letter to the refund', async ({ page, org, consoleGuard }) => {
+  test.slow()
+  // with a pause before the money goes back
+  const files = runnableExample('refund').map((file) => (file.path === 'workflows/refund.yaml' ? { ...file, content: file.content.replace(/\n( *)- id: allowed\n/, '\n$1- { id: rest, title: Wait two days, kind: wait, for: 48h }\n$&') } : file))
+  const project = await makeProject(page.request, org, 'Refund a customer', files)
+  const operator = await signedInRequestContext('owner@globex.test')
+  const ours = await startTestRuntime(operator.request, 'Test Runtime')
+  try {
+    await page.goto(triesPath(org, project))
+    await expect(page.locator('[data-try-where] option')).toHaveText(['Test Runtime of Nexgile, area try-out'])
+    await expect(page.locator('[data-in-ours]')).toContainText('Do not type the data of real people or of your business.')
+    await expect(page.locator('[data-in-ours]')).toContainText('At most 4 tries at the same time and 40 in 24 hours')
+    await expectAccessible(page)
+    await shot(page, 'ours')
+    await page.setViewportSize({ width: 320, height: 800 })
+    await expectNoSidewaysScroll(page, 'the start in ours at 320 px')
+    await page.setViewportSize({ width: 1280, height: 800 })
+
+    await page.locator('[data-try-what]').selectOption({ label: 'Refund a customer' })
+    await field(page, 'letterId').fill('letter-1')
+    await field(page, 'customerId').fill('cus-1004')
+    await field(page, 'letter').fill('The lamp of inv-1012 arrived broken, pay back 500.01 euros. 💶')
+    const began = Date.now()
+    await startButton(page).click()
+    await expect(page.locator('[data-try-step]').first()).toBeVisible({ timeout: 5_000 })
+    test.info().annotations.push({ type: 'first step', description: `${Date.now() - began} ms` })
+    expect(Date.now() - began).toBeLessThan(5_000)
+
+    // two days are over when the person says so, and the approval is asked on the same page
+    await stepOf(page, 'rest').locator('[data-go-on]').click()
+    const ask = page.locator('[data-try-ask]')
+    await expect(ask.locator('[data-marked-test]')).toHaveText(en('studio.try.ask.test'))
+    await expect(ask).toContainText('EUR 500.01')
+    await expect(stepOf(page, 'read-letter')).toHaveAttribute('data-step-state', 'done')
+    await shot(page, 'ours-asks')
+    await ask.locator('[data-say-yes]').click()
+    await expect(page.locator('[data-try-result="done"]')).toContainText(/refundIdref-\d+/, { timeout: 15_000 })
+    await expect(stepOf(page, 'booked').locator('[data-step-line]')).toContainText('You get 500.01 euros back for the invoice inv-1012.')
+    // a wait gives nothing, and its line says nothing
+    await expect(stepOf(page, 'rest').locator('[data-step-line]')).toHaveCount(0)
+    await expectAccessible(page)
+    await shot(page, 'ours-done')
+
+    // The same again: it has a finance system of its own, in which nothing was paid back yet
+    const [first] = (await platformClient(page.request).call('studio.tries.list', { params: { orgId: org.id, projectId: project.id } })).tries
+    const start = (more: object = {}) => platformClient(page.request).call('studio.tries.start', { params: { orgId: org.id, projectId: project.id }, body: { runtimeId: first!.runtime.id, area: 'try-out', version: 1, start: { kind: 'workflow', id: 'refund' }, models: [null], input: { letterId: 'letter-1', customerId: 'cus-1004', letter: 'The lamp of inv-1012 arrived broken, pay back 100.00 euros.' }, ...more } })
+    const [again] = (await start()).tries
+    await page.goto(triesPath(org, project, { open: again!.id }))
+    await stepOf(page, 'rest').locator('[data-go-on]').click()
+    await expect(stepOf(page, 'booked').locator('[data-step-line]')).toContainText('You get 100.00 euros back', { timeout: 15_000 })
+
+    // four that wait, and the fifth is refused with a sentence
+    for (let i = 0; i < 2; i++) await start({ models: [null, 'small'] })
+    await page.goto(triesPath(org, project))
+    await page.locator('[data-try-what]').selectOption({ label: 'Refund a customer' })
+    for (const id of ['letterId', 'customerId', 'letter']) await field(page, id).fill('one more')
+    consoleGuard.allow(/status of 422/)
+    await startButton(page).click()
+    await expect(page.locator('[data-try-part="start"] [role="alert"]')).toContainText('at most 4 tries for you at the same time')
+    // Stopped from the page
+    await page.locator('[data-try-line] a').first().click()
+    await page.locator('[data-stop-try]').first().click()
+    await expect(page.locator('[data-try-state="stopped"]').first()).toBeVisible()
+  } finally {
+    await ours.close()
+    await operator.request.dispose()
+  }
+  // nobody lends one any more
+  await page.goto(triesPath(org, project))
+  await expect(page.locator('[data-no-area="0"]')).toContainText('Connect one first.')
 })
 
 test('a viewer looks and starts nothing, and another organisation sees nothing', async ({ page, org, addMember, browser }) => {

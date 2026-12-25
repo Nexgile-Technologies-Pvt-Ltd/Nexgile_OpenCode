@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { TryResult, TrySaid, TryStep, type TryAsk } from '@nexgile/agent-spec/studio-link'
-import { StudioRuntime, StudioTry, StudioTryLook } from '@nexgile/platform-client'
+import { StudioRuntime, StudioTestRuntime, StudioTry, StudioTryLook } from '@nexgile/platform-client'
 import { IDS } from '../../../shell/__tests__/fake-fetch'
 import type { SaidToTry, SeenTry } from '../try-store'
 
@@ -26,6 +26,7 @@ export const START = { kind: 'workflow', id: 'refund' } as const
 export const INPUT = { invoiceId: 'INV-7', letter: 'The lamp arrived broken.' }
 
 export const area = (more: object = {}) => ({ id: 'try-out', isTest: true, open: 0, active: [], models: [{ role: 'main', model: 'careful-1' }, { role: 'small', model: 'quick-2' }], ...more })
+export const ours = (more: object = {}): StudioTestRuntime => StudioTestRuntime.parse({ id: OTHER, name: 'Test Runtime', state: 'connected', takes: ['try'], areas: [{ id: 'try-out', isTest: true, models: [{ role: 'main', model: 'careful-1' }] }], ...more })
 export const runtime = (more: object = {}): StudioRuntime => StudioRuntime.parse({
   id: RUNTIME, name: 'Berlin', state: 'connected', createdAt: AT, createdBy: OLIVIA, codeExpiresAt: null, pairedAt: AT, takenBackAt: null, lastSeenAt: AT, version: '1.2.0', clockBehindMs: null, takes: ['releases', 'try'], health: null, areas: [area()], ...more,
 })

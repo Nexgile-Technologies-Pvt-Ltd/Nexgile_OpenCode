@@ -1175,6 +1175,18 @@ export const AUDIT_ACTIONS = {
     description: "An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, and the reason.",
     sample: { flag: 'cloud.tasks.start', change_id: '01a2273d-97a2-7000-9e62-918f72541c90', kill_switch: true, enabled: false, changed_fields: ['enabled'], deny_orgs: 0, allow_orgs: 0, allow_users: 0, reason: 'runaway agent cost, incident 42' },
   },
+  'admin.studio_test_runtime_changed': {
+    targetType: 'studio_runtime',
+    details: z.strictObject({
+      /** Every organisation may try its drafts in the Runtime from now on, or no longer. */
+      lent: z.boolean(),
+      /** The Runtime that was marked before. */
+      before: Uuid.nullable(),
+      reason: z.string().max(200),
+    }),
+    description: 'An operator said which Runtime of Nexgile every organisation may try drafts in (STU-10), or that none is: the Runtime, the one before it, and the reason.',
+    sample: { lent: true, before: null, reason: 'the first test Runtime' },
+  },
   'admin.beta_allowlist_changed': {
     targetType: 'beta_allowlist_entry',
     details: z.strictObject({

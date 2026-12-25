@@ -9,7 +9,7 @@ import { asJson, draftOf, LONGEST_TYPED, readInput, type InputDraft } from '../i
 import { placeOf, queryOf } from '../place'
 import { areasFor, inputOfStep, stepToBeginAt, thingOf, thingsOf } from '../start'
 import { fieldsOfStep, isOfInterest, namesOf, needsSomebody, tookMs, wordsOfTool } from '../steps'
-import { approval, area, AT, DONE, EVERYTHING, INPUT, LATER, MODEL, OTHER, question, REFUND, runtime, said, seen, START, step, tried, TRY } from './made-up'
+import { approval, area, AT, DONE, EVERYTHING, INPUT, LATER, MODEL, OTHER, ours, question, REFUND, runtime, said, seen, START, step, tried, TRY } from './made-up'
 
 describe('the address', () => {
   test('names the open try, or the one before the next with the step at which that begins', () => {
@@ -53,11 +53,19 @@ describe('what can be tried, and where', () => {
   })
   test('only areas for tests of a connected Runtime that takes tries; every other Runtime with its reason', () => {
     const real = area({ id: 'finance', isTest: false, models: [] })
-    const { ready, notReady } = areasFor([
+    const { ready, notReady } = areasFor({ ours: null, runtimes: [
       runtime({ areas: [real, area(), area({ id: 'try-two' })] }), runtime({ name: 'Old', takes: ['releases'] }), runtime({ name: 'Real', areas: [real] }), runtime({ name: 'Away', state: 'silent' }), runtime({ name: 'New', state: 'waiting', areas: [], takes: [] }), runtime({ name: 'Gone', state: 'taken_back' }),
-    ])
+    ] })
     expect(ready.map(({ runtime, area }) => [runtime, area])).toEqual([['Berlin', 'try-out'], ['Berlin', 'try-two']])
     expect(notReady.map(({ runtime, why }) => [runtime.name, why])).toEqual([['Old', 'takes_no_tries'], ['Real', 'no_test_area'], ['Away', 'silent'], ['New', 'waiting'], ['Gone', 'taken_back']])
+  })
+  test('the test Runtime of Nexgile is the last place; out of use it is worth a word only to somebody who has nothing else', () => {
+    const places = (more: Parameters<typeof areasFor>[0]) => { const { ready, notReady } = areasFor(more); return [ready.map(({ runtime, isOurs }) => [runtime, isOurs]), notReady.map(({ runtime, why }) => [runtime.name, why])] }
+    const old = runtime({ name: 'Old', takes: ['releases'] })
+    expect(places({ runtimes: [runtime()], ours: ours() })).toEqual([[['Berlin', false], ['Test Runtime', true]], []])
+    expect(places({ runtimes: [old], ours: ours() })).toEqual([[['Test Runtime', true]], [['Old', 'takes_no_tries']]])
+    expect(places({ runtimes: [runtime(), old], ours: ours({ state: 'silent' }) })).toEqual([[['Berlin', false]], [['Old', 'takes_no_tries']]])
+    expect(places({ runtimes: [old], ours: ours({ state: 'taken_back' }) })).toEqual([[], [['Old', 'takes_no_tries'], ['Test Runtime', 'ours_is_away']]])
   })
 })
 

@@ -34,6 +34,16 @@ export const STUDIO_RUNTIME_LIMITS = {
 } as const
 const L = STUDIO_RUNTIME_LIMITS
 
+/** The test Runtime of ours, in which an organisation without one of its own tries its drafts (STU-10). One program works for all of them. */
+export const STUDIO_TEST_RUNTIME_LIMITS = {
+  /** Tries of an organisation that did not end. */
+  open: 4,
+  /** Tries of an organisation in 24 hours. */
+  perDay: 40,
+  /** After so long a try is stopped. */
+  minutes: 60,
+} as const
+
 const Count = z.number().int().min(0)
 /** An id that the customer's settings or a package gave. */
 const Ref = z.string().max(100)
@@ -100,7 +110,19 @@ export const StudioRuntime = z.strictObject({
 })
 export type StudioRuntime = z.infer<typeof StudioRuntime>
 
-export const StudioRuntimeList = z.strictObject({ runtimes: z.array(StudioRuntime).max(L.runtimes), limit: Count })
+/** The test Runtime of ours, with made-up business systems: every organisation may try its drafts there (`STUDIO_TEST_RUNTIME_LIMITS`). What it does for others is in no answer. */
+export const StudioTestRuntime = z.strictObject({
+  ...StudioRuntime.pick({ id: true, name: true, state: true, takes: true }).shape,
+  areas: z.array(StudioRuntimeArea.pick({ id: true, isTest: true, models: true })).max(200),
+})
+export type StudioTestRuntime = z.infer<typeof StudioTestRuntime>
+
+export const StudioRuntimeList = z.strictObject({
+  runtimes: z.array(StudioRuntime).max(L.runtimes),
+  limit: Count,
+  /** Null: there is none now, or it is one of the organisation's own. */
+  ours: StudioTestRuntime.nullable(),
+})
 export type StudioRuntimeList = z.infer<typeof StudioRuntimeList>
 
 /** The code is told once and works once: with the command `studio pair` of the Runtime. */

@@ -9,6 +9,7 @@
  * What the person typed in and what came back are encrypted with the organisation's key, and go after 30 days (jobs.ts).
  */
 import type { OrgTx } from '@nexgile/db'
+import { STUDIO_TEST_RUNTIME_LIMITS as OURS } from '@nexgile/platform-client'
 import { STUDIO_LINK_LIMITS, StudioLinkOrder, type StudioLinkAnswer, type StudioLinkFailure, type StudioLinkOrderKind } from '@nexgile/agent-spec/studio-link'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -16,7 +17,7 @@ import { textArray } from '../../modules/oauth/clients.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { StudioActor } from '../projects/service.ts'
 import { knownVersion, openProject } from '../projects/service.ts'
-import { findRuntime, stateOf } from './store.ts'
+import { standIn, stateOf, usableRuntime } from './store.ts'
 
 /** Payload: the id of a Runtime. There is something new for it. */
 export const STUDIO_LINK_CHANNEL = 'studio_link'
@@ -31,6 +32,7 @@ export const TRIES = 3
 export const WAITS_MS = 15 * 60_000
 /** Orders of one Runtime that did not end. */
 export const OPEN_ORDERS = 50
+const DAY_MS = 86_400_000
 /** What a person typed into a try is gone after these days, and what came of it too. */
 export const ORDER_DAYS = 30
 
@@ -56,12 +58,19 @@ const refuse = (reason: string, message: string): never => {
   throw new ApiError('conflict', message, { details: { reason } })
 }
 
+/** The models of our Runtime cost us money, and it has room for so many tries at a time. */
+function checkOurs({ open, today }: { open: number; today: number }): void {
+  const over = (limit: string, max: number, message: string) => new ApiError('limit_reached', message, { details: { limit, max } })
+  if (open >= OURS.open) throw over('studio_test_runtime_open', OURS.open, `Our test Runtime does at most ${OURS.open} tries of an organisation at the same time. Wait for one of them, or stop one.`)
+  if (today >= OURS.perDay) throw over('studio_test_runtime_day', OURS.perDay, `Our test Runtime does at most ${OURS.perDay} tries of an organisation in 24 hours. Go on tomorrow, or connect a Runtime of your own.`)
+}
+
 /** Writes the order down. 409 when the Runtime would not take it, with a sentence that says what to do. */
 export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, order: NewOrder): Promise<{ orderId: string }> {
   const { runtimeId, projectId, version, ...work } = order
   await openProject(tx, projectId)
   await knownVersion(tx, projectId, version)
-  const runtime = await findRuntime(tx, runtimeId)
+  const runtime = await usableRuntime(tx, runtimeId)
   if (!runtime) throw new ApiError('not_found', 'There is no such Runtime.')
   const state = stateOf(runtime, env.now())
   if (state === 'waiting' || state === 'taken_back') refuse('runtime_not_connected', 'This Runtime is not connected. Pair it first.')
@@ -72,8 +81,13 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   const area = said.areas.find(({ id }) => id === work.area)
   if (!area) refuse('area_unknown', 'This Runtime has no such area.')
   if (!area!.isTest) refuse('area_not_for_tests', 'A draft runs only in an area that is marked for tests, and this one is for real work.')
-  const [open] = await tx.named('studio.orders.open')<{ n: number }>`select count(*)::int as n from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and state in ('waiting', 'taken')`
-  if (open!.n >= OPEN_ORDERS) refuse('too_many_orders', `This Runtime has ${OPEN_ORDERS} orders that did not end. Wait for one of them, or stop one.`)
+  const at = new Date(env.now())
+  const rowId = runtime.isLent ? await standIn(tx, runtime, at) : runtimeId
+  const [count] = await tx.named('studio.orders.count')<{ open: number; today: number }>`
+    select count(*) filter (where state in ('waiting', 'taken'))::int as open, count(*) filter (where created_at > ${new Date(at.getTime() - DAY_MS)})::int as today
+    from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${rowId} and (${runtime.isLent} or state in ('waiting', 'taken'))`
+  if (runtime.isLent) checkOurs(count!)
+  else if (count!.open >= OPEN_ORDERS) refuse('too_many_orders', `This Runtime has ${OPEN_ORDERS} orders that did not end. Wait for one of them, or stop one.`)
 
   const orderId = Bun.randomUUIDv7()
   const text = JSON.stringify(StudioLinkOrder.parse({ ...work, id: orderId, link: LINK_OF[work.do] }))
@@ -81,10 +95,9 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
     throw new ApiError('limit_reached', `The input is too large: a try can have at most ${STUDIO_LINK_LIMITS.orderBytes / 1024 / 1024} MB.`, { details: { limit: 'studio_order_bytes', max: STUDIO_LINK_LIMITS.orderBytes } })
   }
   const encrypted = packEncrypted(await env.encryptForOrg(tx, { label: ORDER_LABEL, id: orderId }, text))
-  const at = new Date(env.now())
   await tx.named('studio.orders.insert')`
     insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, created_at, expires_at)
-    values (${orderId}, ${tx.orgId}, ${runtimeId}, ${work.do}, ${LINK_OF[work.do]}, ${work.area}, ${projectId}, ${version}, ${encrypted}, ${actor.userId}, ${at}, ${new Date(at.getTime() + WAITS_MS)})`
+    values (${orderId}, ${tx.orgId}, ${rowId}, ${work.do}, ${LINK_OF[work.do]}, ${work.area}, ${projectId}, ${version}, ${encrypted}, ${actor.userId}, ${at}, ${new Date(at.getTime() + WAITS_MS)})`
   await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.runtime.ordered', target: { type: 'studio_runtime', id: runtimeId }, outcome: 'success', ...actor.meta, details: { kind: work.do, orderId, projectId, version } }, tx)
   await tellRuntime(tx, runtimeId)
   return { orderId }
@@ -106,8 +119,10 @@ export interface OrderState {
   failed: OrderFailure | null
 }
 
+/** The Runtime of an order, for whoever tells it something: for a row that stands for ours, ours. */
+const RUNTIME = (tx: OrgTx) => tx.fragment`(select coalesce(r.stands_for, r.id) from studio_runtimes r where r.org_id = studio_runtime_orders.org_id and r.id = studio_runtime_orders.runtime_id)`
 const COLUMNS = (tx: OrgTx) => tx.fragment`
-  id, runtime_id as "runtimeId", kind, area, project_id as "projectId", project_version as version, created_by as "createdBy", created_at as "createdAt", state, taken_at as "takenAt", ended_at as "endedAt", failed`
+  id, ${RUNTIME(tx)} as "runtimeId", kind, area, project_id as "projectId", project_version as version, created_by as "createdBy", created_at as "createdAt", state, taken_at as "takenAt", ended_at as "endedAt", failed`
 
 /** How far an order is, and what came back: the result, or the sentence that says why there is none. */
 export async function readOrder(decryptForOrg: DecryptForOrg, tx: OrgTx, orderId: string): Promise<{ order: OrderState; answer: StudioLinkAnswer | null } | null> {
@@ -120,7 +135,7 @@ export async function readOrder(decryptForOrg: DecryptForOrg, tx: OrgTx, orderId
 /** Nobody waits for it any more: a Runtime that works on it hears so with its next question, and what it answers is not kept. */
 export async function stopOrder(env: Pick<OrderEnv, 'audit' | 'now'>, tx: OrgTx, actor: StudioActor, orderId: string): Promise<void> {
   const [row] = await tx.named('studio.orders.stop')<{ runtimeId: string; kind: StudioLinkOrderKind }>`
-    update studio_runtime_orders set state = 'stopped', taken_until = null, ended_at = ${new Date(env.now())} where org_id = ${tx.orgId} and id = ${orderId} and state in ('waiting', 'taken') returning runtime_id as "runtimeId", kind`
+    update studio_runtime_orders set state = 'stopped', taken_until = null, ended_at = ${new Date(env.now())} where org_id = ${tx.orgId} and id = ${orderId} and state in ('waiting', 'taken') returning ${RUNTIME(tx)} as "runtimeId", kind`
   // a second click, or it ended meanwhile
   if (!row) return
   await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.runtime.order_stopped', target: { type: 'studio_runtime', id: row.runtimeId }, outcome: 'success', ...actor.meta, details: { kind: row.kind, orderId } }, tx)

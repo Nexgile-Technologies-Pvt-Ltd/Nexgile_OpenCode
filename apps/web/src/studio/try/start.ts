@@ -1,7 +1,7 @@
 /** What can be tried, and where (STU-10): the workflows and agents of the package, and the areas for tests of the connected Runtimes. */
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import type { ObjectData, Step } from '@nexgile/agent-spec/schema'
-import type { StudioRuntime, StudioTryStart } from '@nexgile/platform-client'
+import type { StudioRuntime, StudioRuntimeList, StudioTestRuntime, StudioTryStart } from '@nexgile/platform-client'
 
 export interface Thing extends StudioTryStart {
   title: string
@@ -39,18 +39,32 @@ export interface TryArea {
   runtime: string
   area: string
   models: StudioRuntime['areas'][number]['models']
+  /** In our test Runtime, with made-up business systems. */
+  isOurs: boolean
 }
 /** Why nobody can try something in a Runtime now. */
-export type NotReady = Exclude<StudioRuntime['state'], 'connected'> | 'takes_no_tries' | 'no_test_area'
+export type NotReady = Exclude<StudioRuntime['state'], 'connected'> | 'takes_no_tries' | 'no_test_area' | 'ours_is_away'
 
-export function areasFor(runtimes: readonly StudioRuntime[]): { ready: TryArea[]; notReady: { runtime: StudioRuntime; why: NotReady }[] } {
+export interface OutOfUse {
+  runtime: Pick<StudioRuntime, 'id' | 'name'>
+  why: NotReady
+}
+
+/** The own ones first. Ours is the last place, and out of use it is worth a word only to somebody who has nothing else. */
+export function areasFor({ runtimes, ours }: Pick<StudioRuntimeList, 'runtimes' | 'ours'>): { ready: TryArea[]; notReady: OutOfUse[] } {
+  const own = placesOf(runtimes, false)
+  const lent = placesOf(ours ? [ours] : [], true)
+  return { ready: [...own.ready, ...lent.ready], notReady: own.ready.length > 0 ? own.notReady : [...own.notReady, ...lent.notReady.map(({ runtime }): OutOfUse => ({ runtime, why: 'ours_is_away' }))] }
+}
+
+function placesOf(runtimes: readonly (StudioRuntime | StudioTestRuntime)[], isOurs: boolean): { ready: TryArea[]; notReady: OutOfUse[] } {
   const ready: TryArea[] = []
-  const notReady: { runtime: StudioRuntime; why: NotReady }[] = []
+  const notReady: OutOfUse[] = []
   for (const runtime of runtimes) {
     const areas = runtime.areas.filter(({ isTest }) => isTest)
     const why: NotReady | null = runtime.state !== 'connected' ? runtime.state : !runtime.takes.includes('try') ? 'takes_no_tries' : areas.length === 0 ? 'no_test_area' : null
     if (why) notReady.push({ runtime, why })
-    else ready.push(...areas.map(({ id, models }): TryArea => ({ runtimeId: runtime.id, runtime: runtime.name, area: id, models })))
+    else ready.push(...areas.map(({ id, models }): TryArea => ({ runtimeId: runtime.id, runtime: runtime.name, area: id, models, isOurs })))
   }
   return { ready, notReady }
 }

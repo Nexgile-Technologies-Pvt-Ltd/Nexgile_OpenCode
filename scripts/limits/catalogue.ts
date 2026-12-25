@@ -180,6 +180,7 @@ import {
   STUDIO_PROJECT_LIMITS,
   STUDIO_RELEASE_LIMITS,
   STUDIO_RUNTIME_LIMITS,
+  STUDIO_TEST_RUNTIME_LIMITS,
   FIGMA_LIMITS,
   PUBLISHING_LIMITS,
   TRACKER_SENDING_LIMITS,
@@ -249,7 +250,7 @@ import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '.
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
 import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordings/job.ts'
 import { RELAY_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/relay/routes.ts'
-import { LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
+import { LINK_REQUESTS_PER_ADDRESS_MINUTE, LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
 import { OPEN_ORDERS, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
 import { STUDIO_LINK_LIMITS, TRY_LIMITS } from '../../packages/agent-spec/src/studio-link/index.ts'
 import { GIT_RELAY_API_BODY_BYTES, GIT_RELAY_PER_ADDRESS_MINUTE, GIT_RELAY_PER_WORKSPACE_MINUTE } from '../../apps/platform-api/src/relay/workspace-git.ts'
@@ -1764,6 +1765,7 @@ function runtimeRows(): Limit[] {
 /** STU-10: tries of a draft. */
 function tryRows(): Limit[] {
   const l = STUDIO_TRY_LIMITS
+  const o = STUDIO_TEST_RUNTIME_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-10' })
   return [
     row('Models that work on the same input side by side', 'request', num(l.models), '400 `validation_failed`'),
@@ -1771,6 +1773,10 @@ function tryRows(): Limit[] {
     row('What people say to a try while it runs, and one answer', 'try', `${num(TRY_LIMITS.said)} and ${bytes(l.sayBytes)}`, '422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`)'),
     row('Steps that are kept, and their size together', 'try', `${num(l.steps)} and ${bytes(l.storedBytes)}`, 'the run goes on; later steps are not kept, or without their input and output, and the page says so'),
     row('Steps in one answer', 'answer', bytes(l.lookBytes), 'the page asks for the rest at once'),
+    row('Tries in the test Runtime of ours that did not end', 'organisation', num(o.open), '422 `limit_reached` (`details.limit`: `studio_test_runtime_open`)'),
+    { ...row('Tries in the test Runtime of ours', 'organisation', num(o.perDay), '422 `limit_reached` (`details.limit`: `studio_test_runtime_day`)'), window: '24 hours' },
+    row('How long a try in the test Runtime of ours may take', 'try', duration(o.minutes * 60), 'it is stopped'),
+    { ...row('Requests of the test Runtime of ours', 'Runtime', num(LINK_REQUESTS_PER_ADDRESS_MINUTE), '429 `rate_limited` with `Retry-After`; the Runtime goes on after it'), window: '1 minute' },
   ]
 }
 

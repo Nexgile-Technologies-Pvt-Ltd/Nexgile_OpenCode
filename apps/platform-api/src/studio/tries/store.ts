@@ -63,7 +63,7 @@ export const tryJson = (row: TryRow): StudioTry => ({
 })
 
 const triesWith = (tx: OrgTx) => tx.fragment`
-  t.id, t.group_id as "groupId", o.project_version as version, t.start_kind as "startKind", t.start_id as "startId", t.model, o.runtime_id as "runtimeId", r.name as "runtimeName", o.area,
+  t.id, t.group_id as "groupId", o.project_version as version, t.start_kind as "startKind", t.start_id as "startId", t.model, coalesce(r.stands_for, r.id) as "runtimeId", r.name as "runtimeName", o.area,
   t.from_try as "fromTry", t.from_step as "fromStep", o.created_by as "createdBy", u.display_name as "createdByName", o.created_at as "createdAt", o.taken_at as "takenAt", o.ended_at as "endedAt",
   o.state as "order", o.failed, t.ended, trim_scale(t.cost_usd)::text as "costUsd", t.changes, t.is_cut as "isCut"
   from studio_tries t join studio_runtime_orders o on o.org_id = t.org_id and o.id = t.id join studio_runtimes r on r.org_id = o.org_id and r.id = o.runtime_id left join users u on u.id = o.created_by`

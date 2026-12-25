@@ -4,7 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_LINK_LIMITS, type StudioLinkAsk, type StudioLinkDay } from '@nexgile/agent-spec/studio-link'
-import { STUDIO_RUNTIME_LIMITS as L, type StudioRuntime, type StudioRuntimeNumbers, type StudioRuntimeState } from '@nexgile/platform-client'
+import { STUDIO_RUNTIME_LIMITS as L, type StudioTestRuntime, type StudioRuntime, type StudioRuntimeNumbers, type StudioRuntimeState } from '@nexgile/platform-client'
 
 /** A clock that is wrong by less than this is not worth a word: nothing of ours needs it. */
 const CLOCK_SHOWN_MS = 60_000
@@ -28,6 +28,8 @@ export interface RuntimeRow {
   said: Said | Record<string, never>
   clockBehindMs: number
   clockWrongAt: Date | null
+  /** The test Runtime of ours, which every organisation may use (ours.ts). It is no row of this organisation. */
+  isLent: boolean
 }
 
 export function stateOf(r: Pick<RuntimeRow, 'publicKey' | 'takenBackAt' | 'lastSeenAt' | 'pairedAt'>, now: number): StudioRuntimeState {
@@ -55,30 +57,61 @@ export function runtimeJson(r: RuntimeRow, now: number): StudioRuntime {
   }
 }
 
+/** Ours, as other organisations see it. */
+export function testRuntimeJson(r: RuntimeRow, now: number): StudioTestRuntime {
+  const { id, name, state, takes, areas } = runtimeJson(r, now)
+  return { id, name, state, takes, areas: areas.map(({ id: area, isTest, models }) => ({ id: area, isTest, models })) }
+}
+
 const runtimesWith = (tx: OrgTx) => tx.fragment`
   r.id, r.name, r.created_at as "createdAt", r.created_by as "createdBy", u.display_name as "createdByName", r.code_expires_at as "codeExpiresAt", r.public_key as "publicKey",
-  r.paired_at as "pairedAt", r.taken_back_at as "takenBackAt", r.version, r.link, r.last_seen_at as "lastSeenAt", r.said, r.clock_behind_ms::float8 as "clockBehindMs", r.clock_wrong_at as "clockWrongAt"
+  r.paired_at as "pairedAt", r.taken_back_at as "takenBackAt", r.version, r.link, r.last_seen_at as "lastSeenAt", r.said, r.clock_behind_ms::float8 as "clockBehindMs", r.clock_wrong_at as "clockWrongAt", false as "isLent"
   from studio_runtimes r left join users u on u.id = r.created_by`
 
 export function listRuntimes(tx: OrgTx): Promise<RuntimeRow[]> {
-  return tx.named('studio.runtimes.list')<RuntimeRow>`select ${runtimesWith(tx)} where r.org_id = ${tx.orgId} order by lower(r.name), r.id limit ${L.runtimes}`
+  return tx.named('studio.runtimes.list')<RuntimeRow>`select ${runtimesWith(tx)} where r.org_id = ${tx.orgId} and r.stands_for is null order by lower(r.name), r.id limit ${L.runtimes}`
 }
 
+/** One of the organisation. */
 export async function findRuntime(tx: OrgTx, id: string): Promise<RuntimeRow | null> {
-  const [row] = await tx.named('studio.runtimes.get')<RuntimeRow>`select ${runtimesWith(tx)} where r.org_id = ${tx.orgId} and r.id = ${id}`
+  const [row] = await tx.named('studio.runtimes.get')<RuntimeRow>`select ${runtimesWith(tx)} where r.org_id = ${tx.orgId} and r.id = ${id} and r.stands_for is null`
   return row ?? null
+}
+
+/** The test Runtime of ours. Null: there is none now. */
+export async function testRuntime(tx: OrgTx): Promise<RuntimeRow | null> {
+  const [row] = await tx.named('studio.runtimes.ours')<RuntimeRow>`
+    select id, name, created_at as "createdAt", null as "createdBy", null as "createdByName", null as "codeExpiresAt", public_key as "publicKey", paired_at as "pairedAt", taken_back_at as "takenBackAt",
+      version, link, last_seen_at as "lastSeenAt", said, clock_behind_ms::float8 as "clockBehindMs", clock_wrong_at as "clockWrongAt", true as "isLent" from public.studio_test_runtime()`
+  return row ?? null
+}
+
+/** One in which the organisation can order something: its own, or ours. */
+export async function usableRuntime(tx: OrgTx, id: string): Promise<RuntimeRow | null> {
+  const own = await findRuntime(tx, id)
+  if (own) return own
+  const ours = await testRuntime(tx)
+  return ours?.id === id ? ours : null
+}
+
+/** The row that stands for our Runtime in this organisation, made with the first order. It is held until the end of the transaction. */
+export async function standIn(tx: OrgTx, { id, name }: Pick<RuntimeRow, 'id' | 'name'>, at: Date): Promise<string> {
+  const [row] = await tx.named('studio.runtimes.stand_in')<{ id: string }>`
+    insert into studio_runtimes (id, org_id, name, created_at, stands_for) values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${name}, ${at}, ${id})
+    on conflict (org_id, stands_for) where stands_for is not null do update set name = excluded.name returning id`
+  return row!.id
 }
 
 /** Holds the row until the end of the transaction, then reads it. */
 export async function lockRuntime(tx: OrgTx, id: string): Promise<RuntimeRow | null> {
-  const [held] = await tx.named('studio.runtimes.lock')`select 1 from studio_runtimes where org_id = ${tx.orgId} and id = ${id} for no key update`
+  const [held] = await tx.named('studio.runtimes.lock')`select 1 from studio_runtimes where org_id = ${tx.orgId} and id = ${id} and stands_for is null for no key update`
   return held ? findRuntime(tx, id) : null
 }
 
 /** How many count for the limit. One new Runtime at a time in an organisation, so that two of them cannot both be the last. */
 export async function countRuntimes(tx: OrgTx): Promise<number> {
   await tx.named('studio.runtimes.count_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-runtimes:${tx.orgId}`}, 0))`
-  const [row] = await tx.named('studio.runtimes.count')<{ n: number }>`select count(*)::int as n from studio_runtimes where org_id = ${tx.orgId}`
+  const [row] = await tx.named('studio.runtimes.count')<{ n: number }>`select count(*)::int as n from studio_runtimes where org_id = ${tx.orgId} and stands_for is null`
   return row!.n
 }
 

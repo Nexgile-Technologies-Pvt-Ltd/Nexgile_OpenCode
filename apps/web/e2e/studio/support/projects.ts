@@ -14,8 +14,12 @@ export interface TextFile {
 }
 
 /** The files of an example of the package format (packages/agent-spec/fixtures/v1). */
-export function example(name: 'refund' | 'everything'): TextFile[] {
-  const folder = join(REPO_ROOT, 'packages/agent-spec/fixtures/v1', name)
+export const example = (name: 'refund' | 'everything'): TextFile[] => filesOf('packages/agent-spec/fixtures/v1', name)
+/** A package that a real Runtime can run on the made-up business systems. */
+export const runnableExample = (name: 'refund'): TextFile[] => filesOf('packages/agent-runtime/examples', name)
+
+function filesOf(...place: string[]): TextFile[] {
+  const folder = join(REPO_ROOT, ...place)
   return readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map((entry) => {
     const path = join(entry.parentPath, entry.name)
     return { path: relative(folder, path).split(sep).join('/'), content: readFileSync(path, 'utf8') }

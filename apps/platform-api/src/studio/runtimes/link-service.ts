@@ -11,6 +11,8 @@
  *   try, or another list of releases. Each look reads the key again, so a key that is taken back ends a question that is open.
  * - **Numbers** take the place of those of the same day, so a Runtime that was away for days sends all of them, as often as it likes.
  *
+ * - **The test Runtime of ours** (ours.ts, STU-10) hears in the same way of the drafts that other organisations try in it, and answers them.
+ *
  * The flag `studio.enabled` is asked for the Runtime's organisation. Off, a Runtime hears `feature_disabled` and comes back later. It goes
  * on working all the time.
  */
@@ -19,7 +21,7 @@ import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, StudioLinkOrder, studioLinkSignedText,
   type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkTold, type TryProgress,
 } from '@nexgile/agent-spec/studio-link'
-import { STUDIO_RUNTIME_LIMITS } from '@nexgile/platform-client'
+import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
@@ -31,6 +33,7 @@ import { LinkSignals } from '../../signed-link/signals.ts'
 import { readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
+import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
 import { ANSWER_LABEL, failOpenOrders, LEASE_MS, ORDER_LABEL, STUDIO_LINK_CHANNEL, tellRuntime, tellWaiting, TRIES } from './orders.ts'
 import { digestOfList, NO_RELEASES, type ReleaseList } from './releases.ts'
 import { storeNumbers, storeSaid } from './store.ts'
@@ -43,6 +46,8 @@ const LOOK_MS = 2_000
 const NONCE_LIVES_MS = 2 * L.clockMs
 /** A Runtime that works asks at least twice in this time. */
 const HEARD_MS = 60_000
+/** Orders of one answer: a Runtime reads at most 48 MB, and an order can have 8. It asks again at once, and gets the next ones. */
+const ORDERS_OF_NEWS = 4
 const DAY_MS = 86_400_000
 
 export interface StudioLinkDeps {
@@ -64,6 +69,8 @@ export interface SignedIn {
   publicKey: string
   /** What the request says is the SHA-256 of its body. */
   digest: string
+  /** It is the test Runtime of ours, and works for other organisations too. */
+  isOurs: boolean
 }
 
 export class StudioLinkService {
@@ -100,6 +107,7 @@ export class StudioLinkService {
           update studio_runtimes set code_hash = null, code_expires_at = null, public_key = ${body.publicKey}, paired_at = ${at}, taken_back_at = null, version = ${body.version},
             link = null, last_seen_at = null, said = '{}', clock_behind_ms = 0, clock_wrong_at = null
           where org_id = ${found.orgId} and id = ${found.id}`
+        await failLent(tx, found.id, at)
         await this.deps.auditSink.record(
           { action: 'studio.runtime.paired', orgId: found.orgId, actor: { type: 'system', id: 'studio-link' }, target: { type: 'studio_runtime', id: found.id }, outcome: 'success', details: { version: body.version, again: found.again }, ip },
           tx,
@@ -140,8 +148,8 @@ export class StudioLinkService {
     if (!signed) throw this.refuse('signature_invalid', 'This request is not signed by a Runtime.')
     const [runtime] = await db.system(
       'studio.runtimes',
-      (tx) => tx.named('studio.link.by_id')<{ orgId: string; publicKey: string | null }>`
-        select r.org_id as "orgId", r.public_key as "publicKey" from studio_runtimes r join organizations o on o.id = r.org_id
+      (tx) => tx.named('studio.link.by_id')<{ orgId: string; publicKey: string | null; isOurs: boolean }>`
+        select r.org_id as "orgId", r.public_key as "publicKey", r.is_ours as "isOurs" from studio_runtimes r join organizations o on o.id = r.org_id
         where r.id = ${signed.id} and o.deleted_at is null and o.suspended_at is null`,
       { name: 'studio.link.by_id' },
     )
@@ -170,7 +178,7 @@ export class StudioLinkService {
       { name: 'studio.link.nonce' },
     )
     if (fresh.length === 0) throw this.refuse('replayed', 'This request was sent before.')
-    return { orgId: runtime.orgId, runtimeId: signed.id, publicKey: runtime.publicKey, digest: signed.digest }
+    return { orgId: runtime.orgId, runtimeId: signed.id, publicKey: runtime.publicKey, digest: signed.digest, isOurs: runtime.isOurs }
   }
 
   /** The body that came is another one than was signed. */
@@ -197,6 +205,7 @@ export class StudioLinkService {
       },
       { name: 'studio.link.said' },
     )
+    if (me.isOurs) await keepLent(this.deps.db, me, ask.busy, at)
     const until = performance.now() + (ask.wait ? L.waitMs : 0)
     for (;;) {
       const woken = this.signals.next(me.runtimeId, Math.max(0, Math.min(LOOK_MS, until - performance.now())), signal)
@@ -214,20 +223,33 @@ export class StudioLinkService {
     }
   }
 
-  /** While a question is open, the key may be taken back, another Runtime paired, or the organisation deleted. */
-  private async requireKey(tx: OrgTx, me: SignedIn): Promise<void> {
-    const [row] = await tx.named('studio.link.key')`
-      select 1 from studio_runtimes r join organizations o on o.id = r.org_id
+  /** While a question is open, the key may be taken back, another Runtime paired, or the organisation deleted. Answers whether it is ours now. */
+  private async requireKey(tx: OrgTx, me: SignedIn): Promise<boolean> {
+    const [row] = await tx.named('studio.link.key')<{ isOurs: boolean }>`
+      select r.is_ours as "isOurs" from studio_runtimes r join organizations o on o.id = r.org_id
       where r.org_id = ${tx.orgId} and r.id = ${me.runtimeId} and r.public_key = ${me.publicKey} and o.deleted_at is null and o.suspended_at is null`
     if (!row) throw this.refuse('runtime_unknown', 'Studio does not know this Runtime any more. Its key was taken back, or it was removed. Pair it again.')
+    return row.isOurs
   }
 
-  private look(me: SignedIn, ask: StudioLinkAsk): Promise<StudioLinkNews> {
+  private async look(me: SignedIn, asked: StudioLinkAsk): Promise<StudioLinkNews> {
     this.requireOn(me.orgId)
+    // an order of an organisation that Studio is turned off for counts as stopped
+    const lent = me.isOurs ? (await lentOrders(this.deps.db, me, asked.busy, asked.heard)).filter(({ orgId }) => this.deps.enabled(orgId)) : []
+    const ask = { ...asked, busy: asked.busy.filter((id) => !lent.some((order) => order.id === id)) }
+    const news = await this.lookAtHome(me, ask)
+    if (!me.isOurs) return news
+    const orders = [...news.orders, ...(await this.takeLent(me, asked, Math.min(asked.free, ORDERS_OF_NEWS) - news.orders.length))]
+    return { ...news, orders, ...(news.said && { said: [...news.said, ...(await this.saidToLent(lent, asked))] }) }
+  }
+
+  /** What is new for a Runtime in its own organisation. */
+  private lookAtHome(me: SignedIn, ask: StudioLinkAsk): Promise<StudioLinkNews> {
     return this.deps.db.withOrg(
       me.orgId,
       async (tx) => {
-        await this.requireKey(tx, me)
+        // an operator may say so while the question is open
+        me.isOurs = await this.requireKey(tx, me)
         const stopped =
           ask.busy.length === 0
             ? []
@@ -250,17 +272,64 @@ export class StudioLinkService {
         select id from studio_runtime_orders
         where org_id = ${tx.orgId} and runtime_id = ${me.runtimeId} and kind = any(${textArray(kinds)}::text[]) and link <= ${ask.link} and tries < ${TRIES} and id <> all(${textArray(ask.busy)}::uuid[])
           and ((state = 'waiting' and expires_at > ${at}) or (state = 'taken' and taken_until < ${at}))
-        order by created_at, id limit ${ask.free} for update skip locked)
+        order by created_at, id limit ${Math.min(ask.free, ORDERS_OF_NEWS)} for update skip locked)
       update studio_runtime_orders o set state = 'taken', tries = o.tries + 1, taken_until = ${new Date(at.getTime() + LEASE_MS)}, taken_at = coalesce(o.taken_at, ${at})
       where o.org_id = ${tx.orgId} and o.id in (select id from next) returning o.id, o.order_encrypted as "order"`
     // an update answers in any order, and the first that was asked for is the first to run
     rows.sort((a, b) => (a.id < b.id ? -1 : 1))
     const orders: StudioLinkOrder[] = []
-    for (const row of rows) {
-      const text = new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: ORDER_LABEL, id: row.id }, unpackEncrypted(new Uint8Array(row.order))))
-      orders.push(StudioLinkOrder.parse(JSON.parse(text)))
+    for (const row of rows) orders.push(await this.readable(tx, row))
+    return orders
+  }
+
+  private async readable(tx: OrgTx, row: { id: string; order: Uint8Array }): Promise<StudioLinkOrder> {
+    const text = new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: ORDER_LABEL, id: row.id }, unpackEncrypted(new Uint8Array(row.order))))
+    return StudioLinkOrder.parse(JSON.parse(text))
+  }
+
+  // ── what other organisations try in the test Runtime of ours ───────────────
+
+  private async takeLent(me: SignedIn, ask: StudioLinkAsk, most: number): Promise<StudioLinkOrder[]> {
+    const kinds = ask.takes.filter((kind) => kind !== 'releases')
+    if (most <= 0 || kinds.length === 0) return []
+    const orders: StudioLinkOrder[] = []
+    for (const row of await takeLent(this.deps.db, me, ask, kinds, most, new Date(this.deps.now()))) {
+      if (!this.deps.enabled(row.orgId)) continue
+      try {
+        orders.push(await this.deps.db.withOrg(row.orgId, (tx) => this.readable(tx, row), { name: 'studio.ours.read' }))
+      } catch (err) {
+        // the trouble of one organisation keeps nobody else waiting. The order is given out again, and fails after the last time
+        this.deps.logger.error('An order for the test Runtime cannot be read', { event: 'studio.ours.order_unreadable', org_id: row.orgId, order_id: row.id, err })
+      }
     }
     return orders
+  }
+
+  /** As much as one answer has room for. The Runtime asks again at once, and hears the rest. */
+  private async saidToLent(lent: readonly LentOrder[], ask: StudioLinkAsk): Promise<NonNullable<StudioLinkNews['said']>> {
+    const said: NonNullable<StudioLinkNews['said']> = []
+    for (const { id, orgId, runtimeId } of lent.filter(({ hasNews }) => hasNews)) {
+      if (Buffer.byteLength(JSON.stringify(said)) > STUDIO_TRY_LIMITS.lookBytes) break
+      said.push(...(await this.deps.db.withOrg(orgId, (tx) => saidTo(this.deps, tx, runtimeId, { ...ask, busy: [id] }), { name: 'studio.ours.said' })))
+    }
+    return said
+  }
+
+  /**
+   * For what a Runtime asks or tells about one order: `work` runs in the transaction of the organisation that the order belongs to, with the
+   * row that the order names. That is its own, or for the test Runtime of ours the one of whoever tries a draft there.
+   */
+  private async withOrderOf<T>(me: SignedIn, orderId: string, name: string, work: (tx: OrgTx, runtimeId: string) => Promise<T>): Promise<T> {
+    const lent = me.isOurs ? await homeOf(this.deps.db, me, orderId) : null
+    if (lent) return this.deps.db.withOrg(lent.orgId, (tx) => work(tx, lent.runtimeId), { name })
+    return this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return work(tx, me.runtimeId)
+      },
+      { name },
+    )
   }
 
   /** The list of releases, when the Runtime takes it and has another one. A Runtime without a list knows an empty one already. */
@@ -295,16 +364,11 @@ export class StudioLinkService {
 
   /** The draft that an order is about, as an archive without a signature. 404 when nobody waits for the order any more. */
   async package(me: SignedIn, orderId: string): Promise<Uint8Array> {
-    const files = await this.deps.db.withOrg(
-      me.orgId,
-      async (tx) => {
-        await this.requireKey(tx, me)
-        const [order] = await tx.named('studio.link.package')<{ projectId: string; version: number }>`
-          select project_id as "projectId", project_version as version from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${me.runtimeId} and id = ${orderId} and state = 'taken'`
-        return order ? readFiles(tx, order.projectId, order.version) : null
-      },
-      { name: 'studio.link.package' },
-    )
+    const files = await this.withOrderOf(me, orderId, 'studio.link.package', async (tx, runtimeId) => {
+      const [order] = await tx.named('studio.link.package')<{ projectId: string; version: number }>`
+        select project_id as "projectId", project_version as version from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and id = ${orderId} and state = 'taken'`
+      return order ? readFiles(tx, order.projectId, order.version) : null
+    })
     if (!files) throw new ApiError('not_found', 'Nobody waits for this order any more.')
     return packageReading().pack(files)
   }
@@ -325,37 +389,25 @@ export class StudioLinkService {
 
   /** How far a try is. Of an order that nobody waits for any more, nothing is kept, and the Runtime hears of it with its next question. */
   async progress(me: SignedIn, orderId: string, progress: TryProgress): Promise<void> {
-    await this.deps.db.withOrg(
-      me.orgId,
-      async (tx) => {
-        await this.requireKey(tx, me)
-        await storeProgress(this.deps, tx, me.runtimeId, orderId, progress, new Date(this.deps.now()))
-      },
-      { name: 'studio.link.progress' },
-    )
+    await this.withOrderOf(me, orderId, 'studio.link.progress', (tx, runtimeId) => storeProgress(this.deps, tx, runtimeId, orderId, progress, new Date(this.deps.now())))
   }
 
   /** What came of an order. A second answer changes nothing, and neither does one for an order that was stopped. */
   async answer(me: SignedIn, orderId: string, answer: StudioLinkAnswer): Promise<void> {
-    const { db, now, encryptForOrg } = this.deps
+    const { now, encryptForOrg } = this.deps
     const failed = 'failed' in answer ? answer.failed : null
-    const kind = await db.withOrg(
-      me.orgId,
-      async (tx) => {
-        await this.requireKey(tx, me)
-        const [order] = await tx.named('studio.link.answered')<{ kind: string; state: string }>`
-          select kind, state from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${me.runtimeId} and id = ${orderId} for update`
-        if (!order) throw new ApiError('not_found', 'There is no such order.')
-        if (order.state !== 'taken') return null
-        const encrypted = packEncrypted(await encryptForOrg(tx, { label: ANSWER_LABEL, id: orderId }, JSON.stringify(answer)))
-        await tx.named('studio.link.answer')`
-          update studio_runtime_orders set state = ${failed ? 'failed' : 'done'}, failed = ${failed}, answer_encrypted = ${encrypted}, taken_until = null, ended_at = ${new Date(now())} where org_id = ${tx.orgId} and id = ${orderId}`
-        if (order.kind === 'try') await endTry(tx, orderId, answer)
-        await tellWaiting(tx, [orderId])
-        return order.kind
-      },
-      { name: 'studio.link.answer' },
-    )
+    const kind = await this.withOrderOf(me, orderId, 'studio.link.answer', async (tx, runtimeId) => {
+      const [order] = await tx.named('studio.link.answered')<{ kind: string; state: string }>`
+        select kind, state from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and id = ${orderId} for update`
+      if (!order) throw new ApiError('not_found', 'There is no such order.')
+      if (order.state !== 'taken') return null
+      const encrypted = packEncrypted(await encryptForOrg(tx, { label: ANSWER_LABEL, id: orderId }, JSON.stringify(answer)))
+      await tx.named('studio.link.answer')`
+        update studio_runtime_orders set state = ${failed ? 'failed' : 'done'}, failed = ${failed}, answer_encrypted = ${encrypted}, taken_until = null, ended_at = ${new Date(now())} where org_id = ${tx.orgId} and id = ${orderId}`
+      if (order.kind === 'try') await endTry(tx, orderId, answer)
+      await tellWaiting(tx, [orderId])
+      return order.kind
+    })
     if (kind) this.deps.metrics?.answered(kind, failed ?? 'done')
   }
 }

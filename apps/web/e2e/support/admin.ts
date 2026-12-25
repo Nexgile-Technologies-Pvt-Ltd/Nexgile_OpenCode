@@ -30,7 +30,7 @@ export function setFlag(key: string, ...options: string[]): Promise<string> {
 }
 
 /** The value `key` has in `infra/.env.local` (the stack's settings and generated secrets), or undefined. */
-function stackSetting(key: string): string | undefined {
+export function stackSetting(key: string): string | undefined {
   const line = readFileSync(join(REPO_ROOT, 'infra', '.env.local'), 'utf8').split('\n').find(l => l.startsWith(`${key}=`))
   const value = line?.slice(key.length + 1).trim().replace(/^(['"])(.*)\1$/, '$2')
   return value || undefined

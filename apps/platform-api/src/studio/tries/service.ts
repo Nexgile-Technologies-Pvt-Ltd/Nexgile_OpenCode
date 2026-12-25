@@ -15,7 +15,7 @@ import { packEncrypted, unpackEncrypted, type DecryptForOrg } from '../../notifi
 import { openProject, type StudioActor } from '../projects/service.ts'
 import { person } from '../projects/store.ts'
 import { makeOrder, ORDER_LABEL, readOrder, stopOrder, tellRuntime, type OrderEnv } from '../runtimes/orders.ts'
-import { findRuntime } from '../runtimes/store.ts'
+import { usableRuntime } from '../runtimes/store.ts'
 import { findTry, insertTry, isOver, listSaid, listTogether, listTries, SAID_LABEL, SAID_PROBLEM_LABEL, stateOfTry, STEP_LABEL, stepsAfter, tryJson, type TryRow } from './store.ts'
 
 export interface TryEnv extends OrderEnv {
@@ -54,7 +54,7 @@ export async function startTries(env: TryEnv, tx: OrgTx, actor: StudioActor, pro
   if ((input === undefined) === (from === undefined)) {
     throw new ApiError('validation_failed', undefined, { details: [{ path: 'input', message: from ? 'has to be left out: the try goes on with the input of the one before it' : 'is missing' }] })
   }
-  const runtime = await findRuntime(tx, runtimeId)
+  const runtime = await usableRuntime(tx, runtimeId)
   const said = runtime && 'areas' in runtime.said ? runtime.said.areas.find(({ id }) => id === area) : undefined
   if (from) {
     await openProject(tx, projectId)

@@ -35,7 +35,7 @@ const CONNECTED: StudioRuntime = {
 }
 const nothing = () => {}
 const page = (runtimes: StudioRuntime[] | null, over: Partial<RuntimesViewProps> = {}) =>
-  html(<RuntimesView list={runtimes && { runtimes, limit: 50 }} error={null} client={{ call: () => { throw new Error('not asked') } } as never} orgId={IDS.acme} orgSlug="acme-dev" mayManage now={NOW} onRetry={nothing} onConnect={nothing} onAction={nothing} {...over} />)
+  html(<RuntimesView list={runtimes && { runtimes, limit: 50, ours: null }} error={null} client={{ call: () => { throw new Error('not asked') } } as never} orgId={IDS.acme} orgSlug="acme-dev" mayManage now={NOW} onRetry={nothing} onConnect={nothing} onAction={nothing} {...over} />)
 const actions = (markup: string) => [...markup.matchAll(/data-runtime-action="(\w+)"/g)].map(([, action]) => action)
 
 describe('the page', () => {
