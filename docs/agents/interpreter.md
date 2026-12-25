@@ -96,7 +96,8 @@ A cancel ends the run at once: no step begins, open questions and approvals disa
 - The rows of the steps and the events of the [record](record.md) are written in the same transaction: `step.started`, `step.finished` with `done`, `failed`, `skipped` or `canceled`, and `rule.decided` with the row that decided.
 - A run is `paused` while it waits at a [stop](stops.md) of a person.
 - A run is `waiting` when every open step waits for a person, an event, a time, an action worker or another run. An agent that waits for an approval of its own action, or for a worker, does not count as waiting.
-- What agents cost is counted for their step and the run. The cost of a run inside a run is with that one. A `budget` of the workflow counts for both ([teams](teams.md#one-budget)).
+- When a person lets a failed step go again, it and the steps around it are at work once more, with a row and a `step.started` of their own for this attempt. So the run is `waiting` again when a question is asked anew.
+- What agents cost is added to their step and to the run in the transaction that writes the call into the record, and nowhere else. So a run shows what it has cost so far while its agent works, a canceled one shows what it cost until then, and all pages have the sum of the record, to the last digit. The cost of a run inside a run is with that one. A `budget` of the workflow counts for both ([teams](teams.md#one-budget)).
 
 ## When a person stops something
 

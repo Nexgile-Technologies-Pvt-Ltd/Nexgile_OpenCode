@@ -17,7 +17,6 @@ export interface MemoryStep extends StepName {
   /** The time for which it waited, when it waited for one. */
   until?: Date
   output: Json
-  costUsd: string
 }
 
 /** The journal of the interpreter in memory: the events in a `MemoryRecord`, and the rows of the runs and their steps. */
@@ -61,7 +60,7 @@ export class MemoryJournal implements Journal {
   async stepBegins(scope: RunScope, step: StepName & { input: Json }): Promise<void> {
     this.mustBeOpen(scope)
     const name = rowOf(scope, step)
-    if (!this.steps.has(name)) this.steps.set(name, { runId: scope.runId, key: step.key, id: step.id, kind: step.kind, retries: step.retries, input: structuredClone(step.input), state: 'running', output: null, costUsd: '0' })
+    if (!this.steps.has(name)) this.steps.set(name, { runId: scope.runId, key: step.key, id: step.id, kind: step.kind, retries: step.retries, input: structuredClone(step.input), state: 'running', output: null })
     await this.record.append({ scope, eventKey: `step.started:${step.key}:${step.retries}`, actor: this.workflow(this.runs.get(scope.runId)!), event: { type: 'step.started', v: 1, step: step.key, kind: step.kind } })
   }
 
@@ -70,7 +69,7 @@ export class MemoryJournal implements Journal {
     if (row?.state === 'running') Object.assign(row, { state: 'waiting', ...(until && { until }) })
   }
 
-  async stepEnds(scope: RunScope, { result, output, problem, observationIds, costUsd, ...step }: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>> {
+  async stepEnds(scope: RunScope, { result, output, problem, observationIds, ...step }: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>> {
     const name = rowOf(scope, step)
     const before = this.steps.get(name)
     if (!before || before.state === 'running' || before.state === 'waiting') this.mustBeOpen(scope)
@@ -80,8 +79,8 @@ export class MemoryJournal implements Journal {
     })
     const kept = event as Extract<typeof event, { type: 'step.finished' }>
     const { key, id, kind, retries } = step
-    const row = before ?? { runId: scope.runId, key, id, kind, retries, input: null, state: 'running' as const, output: null, costUsd: '0' }
-    if (row.state === 'running' || row.state === 'waiting') this.steps.set(name, { ...row, state: kept.result, output: kept.output, costUsd })
+    const row = before ?? { runId: scope.runId, key, id, kind, retries, input: null, state: 'running' as const, output: null }
+    if (row.state === 'running' || row.state === 'waiting') this.steps.set(name, { ...row, state: kept.result, output: kept.output })
     return { output: kept.output, observationIds: kept.observationIds }
   }
 
@@ -96,7 +95,7 @@ export class MemoryJournal implements Journal {
   }
 
   private costOf(runId: string): string {
-    return sum([...this.steps.values()].filter(step => step.runId === runId).map(({ costUsd }) => costUsd))
+    return sum(this.record.of(runId, 'model.called').map(({ costUsd }) => costUsd ?? '0'))
   }
 
   private workflow(run: MemoryRun) {

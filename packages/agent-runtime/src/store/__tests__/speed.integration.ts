@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { PROGRAM_ROLE } from '../open.ts'
-import { addRun, endStep, listRuns, moveRun, startStep, takeCase } from '../index.ts'
+import { addCost, addRun, endStep, listRuns, moveRun, startStep, takeCase } from '../index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
 
 const RUNS = 1000
@@ -34,7 +34,10 @@ test('1,000 runs with 20 steps each are written as a run writes them', async () 
         })
         for (let s = 0; s < STEPS; s++) {
           await t.store.inArea(area, (tx) => startStep(tx, { runId, key: `step-${s}`, step: `step-${s}`, kind: 'agent', input, at }))
-          await t.store.inArea(area, (tx) => endStep(tx, { runId, key: `step-${s}`, state: 'done', output: input, costUsd: '0.0001', at }))
+          await t.store.inArea(area, async (tx) => {
+            await addCost(tx, { runId, step: `step-${s}`, usd: '0.0001' })
+            await endStep(tx, { runId, key: `step-${s}`, state: 'done', output: input, at })
+          })
         }
         await t.store.inArea(area, (tx) => moveRun(tx, runId, { from: ['running'], to: 'done', output: input, at }))
       }

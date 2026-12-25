@@ -120,7 +120,7 @@ export class WorkflowRun {
       const taken = before.filter(({ id }) => isTaken(id)).flatMap(({ id }) => inside.get(id)!).flatMap(({ id, kind }) => (byId.has(id) ? [{ ...byId.get(id)!, kind }] : []))
       for (const { id, kind, result } of taken) {
         const output = 'output' in result ? (result.output as Json) : null
-        await journal.stepEnds(this.scope, { key: id, id, kind, retries: 0, result: 'output' in result ? 'done' : 'failed' in result ? 'failed' : 'skipped', output, problem: null, observationIds: [], costUsd: '0' })
+        await journal.stepEnds(this.scope, { key: id, id, kind, retries: 0, result: 'output' in result ? 'done' : 'failed' in result ? 'failed' : 'skipped', output, problem: null, observationIds: [] })
       }
       return taken as unknown as Json[]
     })
@@ -281,7 +281,7 @@ export class WorkflowRun {
     const key = times === 0 ? place : `${place}/back-${times}`
     const name: StepName = { key, id: step.id, kind: step.kind, retries: this.ctx.retries }
     const when = step.when === undefined ? ({ value: true, rests: [] } as const) : await this.condition(`${key}@when`, step, around, 'when')
-    const work: Work = { step, name, costUsd: '0', frame: 'value' in when && when.rests.length > 0 ? { ...around, because: together(around.because, when.rests) } : around }
+    const work: Work = { step, name, frame: 'value' in when && when.rests.length > 0 ? { ...around, because: together(around.because, when.rests) } : around }
     try {
       const done = 'problem' in when ? await this.refuse(work, when.problem) : when.value ? await doStep(this, work) : await this.skip(work)
       if (done.kind === 'skipped') {
@@ -291,7 +291,7 @@ export class WorkflowRun {
       }
       if (done.kind === 'overdue' || done.kind === 'back') {
         const problem = done.kind === 'back' ? done.problem : { code: 'overdue', message: 'The time of the run was over.' }
-        await this.durable(`${key}@canceled`, () => this.services.journal.stepEnds(this.scope, { ...name, result: 'canceled', output: null, problem, observationIds: [], costUsd: work.costUsd }))
+        await this.durable(`${key}@canceled`, () => this.services.journal.stepEnds(this.scope, { ...name, result: 'canceled', output: null, problem, observationIds: [] }))
         return done
       }
       if (done.kind === 'done') {
@@ -311,7 +311,7 @@ export class WorkflowRun {
       const { own: problem, report: output } = inside
       if (step.kind === 'action' && problem.code === 'action_unknown') hasActed(step.id, stretch)
       const ofInner = await this.durable(`${key}@failed`, async () => {
-        await this.services.journal.stepEnds(this.scope, { ...name, result: 'failed', output, problem, observationIds: [], costUsd: work.costUsd })
+        await this.services.journal.stepEnds(this.scope, { ...name, result: 'failed', output, problem, observationIds: [] })
         return work.innerRun === undefined ? [] : this.whyItFailed(work.innerRun)
       })
       const own = together(this.restsOfAll(step, work.frame), work.why ?? [])
@@ -333,7 +333,7 @@ export class WorkflowRun {
   private async skip(work: Work): Promise<{ kind: 'skipped' } | Overdue> {
     const kept = await this.durable(work.name.key, async () => {
       if (this.isOver(work.frame)) return { overdue: true }
-      await this.services.journal.stepEnds(this.scope, { ...work.name, result: 'skipped', output: null, problem: null, observationIds: [], costUsd: '0' })
+      await this.services.journal.stepEnds(this.scope, { ...work.name, result: 'skipped', output: null, problem: null, observationIds: [] })
       return { overdue: false }
     })
     if (kept.overdue) return OVERDUE
@@ -455,7 +455,7 @@ export class WorkflowRun {
 
   /** Writes that the step is done. What the record keeps is the output, also when the step was done twice because of a stop. */
   async writeDone(work: Work, output: Json, rests: readonly string[]): Promise<{ output: Json; rests: string[] }> {
-    const kept = await this.services.journal.stepEnds(this.scope, { ...work.name, result: 'done', output, problem: null, observationIds: together(work.frame.because, rests), costUsd: work.costUsd })
+    const kept = await this.services.journal.stepEnds(this.scope, { ...work.name, result: 'done', output, problem: null, observationIds: together(work.frame.because, rests) })
     return { output: kept.output, rests: kept.observationIds }
   }
 

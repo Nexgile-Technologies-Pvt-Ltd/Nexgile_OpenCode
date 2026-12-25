@@ -161,7 +161,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countOpenRuns: { call: (tx, ids) => store.countOpenRuns(tx, ids.releaseId), answer: 0 },
   startStep: { call: (tx, ids) => store.startStep(tx, { runId: ids.runId, key: 'new', step: 'new', kind: 'agent', at }), answer: 'refused' },
   moveStep: { call: (tx, ids) => store.moveStep(tx, { runId: ids.runId, key: 'read', to: 'waiting' }), answer: false },
-  endStep: { call: (tx, ids) => store.endStep(tx, { runId: ids.runId, key: 'read', state: 'done', costUsd: '0.5', at }), answer: false },
+  endStep: { call: (tx, ids) => store.endStep(tx, { runId: ids.runId, key: 'read', state: 'done', at }), answer: false },
+  startStepsAgain: { call: (tx, ids) => store.startStepsAgain(tx, { runId: ids.runId, keys: ['read'], attempt: 2, at }), answer: [] },
+  addCost: { call: (tx, ids) => store.addCost(tx, { runId: ids.runId, step: 'read', usd: '0.5' }), answer: undefined },
   listSteps: { call: (tx, ids) => store.listSteps(tx, ids.runId), answer: [] },
   // run-search.ts
   searchRuns: { call: (tx, ids) => Promise.all([store.searchRuns(tx, { text: `case of ${ids.runId}` }), store.searchRuns(tx, { text: ids.runId }), store.searchRuns(tx, { text: 'receipt-of-sales' })]), answer: [[], [], []] },

@@ -526,12 +526,13 @@ export class PostgresEngine implements DurableEngine {
   }
 
   /** Only the last one can be missing in the record: the run did not go on without it. */
-  private async recordRetry(runId: string, retries: Retry[]): Promise<void> {
+  private async recordRetry(runId: string, retries: Retry[], records: HistoryRecord[]): Promise<void> {
     const last = retries.at(-1)
     if (!last || last.reason === null) return
     const { stepKey: step, by, reason } = last
+    const again = undoneBy(last, records).map(({ name }) => stepKeyOf(name)).filter((key) => key !== null)
     try {
-      await this.patiently(() => this.settings.onRetry({ runId, step, by, reason, number: retries.length }))
+      await this.patiently(() => this.settings.onRetry({ runId, step, by, reason, number: retries.length, again }))
     } catch (err) {
       if (this.closes(err)) throw err
       throw new RunFailed(new StepFailed(step, 'error', `The record of the run did not take that somebody lets it run again: ${errorText(err)}`, 0))
@@ -544,7 +545,7 @@ export class PostgresEngine implements DurableEngine {
     if (await this.patiently(() => this.tables.isCanceled(runId))) await this.outside(() => DBOS.cancelWorkflow(runId))
     const program = await this.program(runId, input.program)
     const [records, retries] = await Promise.all([this.patiently(() => this.records(runId)), this.tables.retries(runId)])
-    await this.recordRetry(runId, retries)
+    await this.recordRetry(runId, retries, records)
     const history = new History(records, retries)
     // New steps get the numbers after the last one that is written down
     for (let id = 0; id < history.nextId; id++) DBOS.reserveStep()

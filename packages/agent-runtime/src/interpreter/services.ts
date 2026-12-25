@@ -5,7 +5,7 @@ import type { AgentRequestInput, AgentStepRequest, BudgetLimits, Budgets, RulesI
 import type { SourceAnswers } from '../knowledge/index.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import type {
-  ActionGateway, Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
+  ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
 } from '../contracts/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 
@@ -192,8 +192,6 @@ export interface StepEnding extends StepName {
   output: Json
   problem: Problem | null
   observationIds: string[]
-  /** What its models cost. */
-  costUsd: Decimal
 }
 
 export interface RunEnding {

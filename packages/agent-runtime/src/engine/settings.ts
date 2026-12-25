@@ -42,9 +42,9 @@ export interface EngineSettings {
   onNotice?: (notice: EngineNotice) => void
   /**
    * Writes into the record of the run that a person let a step run again. The run goes on only after that. It can be called twice for the
-   * same retry. When it rejects, the run has failed at this step again.
+   * same retry. When it rejects, the run has failed at this step again. `again`: the keys of all steps that are done anew with it.
    */
-  onRetry?: (retry: { runId: string; step: string; by: string; reason: string; number: number }) => Promise<void>
+  onRetry?: (retry: { runId: string; step: string; by: string; reason: string; number: number; again: string[] }) => Promise<void>
 }
 
 export type CompleteSettings = Required<EngineSettings>

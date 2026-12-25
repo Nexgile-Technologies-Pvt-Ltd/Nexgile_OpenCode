@@ -95,7 +95,7 @@ async function fullCase(): Promise<{ scope: RunScope; canceled: string; digests:
   // the steps, and the message of the end step
   const step = { key: 'decide', id: 'decide', kind: 'agent', retries: 0 } as const
   await journal().stepBegins(scope, { ...step, input: { customer: ADA } })
-  await journal().stepEnds(scope, { ...step, result: 'failed', output: null, problem: { code: 'rejected', message: `${ADA} asked twice`, details: { step: 'decide', customer: ADA } }, observationIds: [seen.receipt], costUsd: '0' })
+  await journal().stepEnds(scope, { ...step, result: 'failed', output: null, problem: { code: 'rejected', message: `${ADA} asked twice`, details: { step: 'decide', customer: ADA } }, observationIds: [seen.receipt] })
   await journal().runEnds(scope, { result: 'failed', output: null, problem: { code: 'rejected', message: `The order of ${ADA} cannot be paid`, details: { step: 'decide', customer: ADA } }, observationIds: [], retries: 0 })
 
   // a second run of the case, which a person cancels while a step is open

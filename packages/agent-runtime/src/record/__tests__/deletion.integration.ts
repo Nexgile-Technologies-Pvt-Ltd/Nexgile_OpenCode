@@ -485,7 +485,8 @@ describe('the time that records stay', () => {
     const rows = await rowsOf(old)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
     expect(left.sort()).toEqual(['action_attempts', 'case_signs', 'cases', 'record_list_runs', 'runs', 'source_answers', 'starts'])
-    expect(JSON.stringify(rows)).not.toMatch(/ada/i)
+    // an id or a digest can have these three letters by chance
+    expect(JSON.stringify(rows).replaceAll(/[0-9a-f-]{32,}/g, '')).not.toMatch(/ada/i)
     expect(JSON.parse(rows.cases![0]!)).toMatchObject({ data_key: null, key: `case of ${old.runId}` })
     expect(forgotten).toEqual([old.runId])
     for (const folder of ['runs', 'records']) expect((await readdir(join(w.t.folder, 'finance', folder))).filter((name) => name.includes(old.runId))).toEqual([])

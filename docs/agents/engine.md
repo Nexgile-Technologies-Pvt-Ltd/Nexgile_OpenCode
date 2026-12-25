@@ -56,7 +56,7 @@ A run keeps the name of its program, such as `workflow@2`. The part after `@` is
 | --- | --- | --- |
 | Which runs are open, and which of them hang? | `openRuns({ onlyTrouble })` | Each run with its steps at work, its waits and its `trouble` |
 | Which runs failed, and where? | `failedRuns()` | The step and the message |
-| Can this step be tried again? | `retryStep({ runId, step, by, reason })` | The step gets its attempts once more, and the run goes on after it. Before that the run writes the person and the reason into its record as `step.retried` (`onRetry`), and the engine keeps the reason no longer. When the record does not take it, nothing runs again and the run has failed at this step once more |
+| Can this step be tried again? | `retryStep({ runId, step, by, reason })` | The step gets its attempts once more, and the run goes on after it. Before that the run writes the person and the reason into its record as `step.retried`, and that the step and those around it are at work again (`onRetry`), and the engine keeps the reason no longer. When the record does not take it, nothing runs again and the run has failed at this step once more |
 
 Over HTTP, for one area each: `GET /api/v1/areas/{area}/runs/in-trouble`, and `POST /api/v1/areas/{area}/runs/{run}/retry-step` with `{ step, reason }` for a person with the role operator.
 

@@ -180,7 +180,7 @@ describe('a person lets a failed step go again', () => {
     // "beside" ends before or after "bad", as it happens
     expect(events.slice(events.indexOf('step.finished bad failed')).filter(event => !event.includes(' beside'))).toEqual([
       'step.finished bad failed', 'step.finished all failed', 'run.finished failed',
-      'step.retried bad', 'step.started bad', 'step.finished bad done', 'step.finished all done', 'step.started after', 'step.finished after done', 'run.finished done',
+      'step.retried bad', 'step.started all', 'step.started bad', 'step.finished bad done', 'step.finished all done', 'step.started after', 'step.finished after done', 'run.finished done',
     ])
     expect(events.filter(event => event.includes(' beside'))).toEqual(['step.started beside', 'step.finished beside done'])
   }, 30_000)

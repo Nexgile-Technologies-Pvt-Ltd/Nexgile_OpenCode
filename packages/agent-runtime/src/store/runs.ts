@@ -206,7 +206,7 @@ export async function getRun(tx: AreaTx, runId: string): Promise<RunRow | null> 
   const row = one(
     await sqlOf(tx)<Raw>`
       select r.id, r.case_id, c.key as case_key, r.subject, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
-        trim_scale(r.cost_usd)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at,
+        trim_scale(r.cost_usd + r.cost_rest)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at,
         r.input::text as input, r.input_digest, r.input_size, r.output::text as output, r.output_digest, r.output_size
       from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
       where r.area_id = ${tx.area} and r.id = ${runId}`,
@@ -235,7 +235,7 @@ export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunS
   const ids = filter.ids ? JSON.stringify(filter.ids) : null
   const rows = await sql<RawRun>`
     select r.id, r.case_id, c.key as case_key, r.subject, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
-      trim_scale(r.cost_usd)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at
+      trim_scale(r.cost_usd + r.cost_rest)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area}
       and (${ids}::text is null or r.id = any(array(select jsonb_array_elements_text(${ids ?? '[]'}::text::jsonb))))
@@ -347,22 +347,52 @@ export async function moveStep(tx: AreaTx, step: { runId: string; key: string; a
   return rows.length > 0
 }
 
-/** Writes the end of a step, and adds its cost to the run. False: it had ended before, and nothing changed. */
+/** Writes the end of a step. False: it had ended before, and nothing changed. */
 export async function endStep(
   tx: AreaTx,
-  step: { runId: string; key: string; attempt?: number; state: 'done' | 'failed' | 'skipped' | 'canceled'; output?: Kept; error?: RunError; costUsd?: Decimal; at: Date },
+  step: { runId: string; key: string; attempt?: number; state: 'done' | 'failed' | 'skipped' | 'canceled'; output?: Kept; error?: RunError; at: Date },
 ): Promise<boolean> {
-  const sql = sqlOf(tx)
   const output = toColumns(step.output, `runs/${step.runId}`)
-  const cost = step.costUsd ?? '0'
-  const rows = await sql`
+  const rows = await sqlOf(tx)`
     update run_steps set state = ${step.state}, output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
-      error = ${step.error ? JSON.stringify(step.error) : null}::text::jsonb, cost_usd = cost_usd + ${cost}::numeric, waits_until = null, ended_at = ${step.at}
+      error = ${step.error ? JSON.stringify(step.error) : null}::text::jsonb, waits_until = null, ended_at = ${step.at}
     where area_id = ${tx.area} and run_id = ${step.runId} and key = ${step.key} and attempt = ${step.attempt ?? 1} and ended_at is null returning key`
-  if (rows.length === 0) return false
+  return rows.length > 0
+}
+
+/**
+ * Starts the steps with these keys once more that had failed the last time, with the input that they had. The kind of each that began, the
+ * one that began first before those inside of it; a step that did not fail, or whose attempt is there already, is not among them.
+ */
+export async function startStepsAgain(tx: AreaTx, again: { runId: string; keys: readonly string[]; attempt: number; at: Date }): Promise<Array<{ key: string; kind: string }>> {
+  return all(await sqlOf(tx)<{ key: string; kind: string }>`
+    with last as (
+      select distinct on (key) key, step, kind, state, input, input_digest, input_size, started_at from run_steps
+      where area_id = ${tx.area} and run_id = ${again.runId} and key in (select jsonb_array_elements_text(${JSON.stringify(again.keys)}::text::jsonb)) order by key, attempt desc
+    ), begun as (
+      insert into run_steps (area_id, run_id, key, attempt, step, kind, state, input, input_digest, input_size, started_at)
+      select ${tx.area}, ${again.runId}, key, ${again.attempt}, step, kind, 'running', input, input_digest, input_size, ${again.at} from last where state = 'failed'
+      on conflict (area_id, run_id, key, attempt) do nothing returning key
+    )
+    select key, kind from last join begun using (key) order by started_at, key`)
+}
+
+/**
+ * Adds what a call of a model cost to its run and to the step in which it was made, in the transaction that writes the call into the record.
+ * So nobody else adds up what a run costs. `step`: the key of the step, or of what goes on inside of it, such as `assess/2/attempt-2/clerk/1`.
+ */
+export async function addCost(tx: AreaTx, { runId, step, usd }: { runId: string; step: string; usd: Decimal }): Promise<void> {
   // a run with many branches is one row: it is not touched for nothing
-  if (Number(cost) !== 0) await sql`update runs set cost_usd = cost_usd + ${cost}::numeric where area_id = ${tx.area} and id = ${step.runId}`
-  return true
+  if (Number(usd) === 0) return
+  const parts = step.split('/')
+  const around = parts.map((_, at) => parts.slice(0, at + 1).join('/'))
+  await sqlOf(tx)`
+    with the_step as (
+      update run_steps set cost_usd = cost_usd + round(${usd}::numeric, 6), cost_rest = cost_rest + ${usd}::numeric - round(${usd}::numeric, 6) where area_id = ${tx.area} and run_id = ${runId} and (key, attempt) = (
+        select key, attempt from run_steps where area_id = ${tx.area} and run_id = ${runId} and key in (select jsonb_array_elements_text(${JSON.stringify(around)}::text::jsonb))
+        order by length(key) desc, attempt desc limit 1)
+    )
+    update runs set cost_usd = cost_usd + round(${usd}::numeric, 6), cost_rest = cost_rest + ${usd}::numeric - round(${usd}::numeric, 6) where area_id = ${tx.area} and id = ${runId}`
 }
 
 export interface OpenStep {
@@ -411,7 +441,7 @@ export async function listSteps(tx: AreaTx, runId: string, keys?: readonly strin
   }
   const only = keys ? JSON.stringify(keys) : null
   const rows = await sqlOf(tx)<Raw>`
-    select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, trim_scale(cost_usd)::text as cost_usd, started_at, ended_at
+    select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, trim_scale(cost_usd + cost_rest)::text as cost_usd, started_at, ended_at
     from run_steps where area_id = ${tx.area} and run_id = ${runId}
       and (${only}::text is null or key in (select jsonb_array_elements_text(${only ?? '[]'}::text::jsonb)))
     order by started_at, key, attempt`

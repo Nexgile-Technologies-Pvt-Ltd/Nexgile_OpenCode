@@ -8,7 +8,7 @@
  */
 
 import type { Actor, Clock, JsonObject, KeptEvent, RunEvent, RunRecord, RunScope } from '../contracts/index.ts'
-import { appendRunEvent, type AreaTx, getCaseKey, getRun, holdRunRecord, type Kept, listRunEvents, listRunEventsOf, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
+import { addCost, appendRunEvent, type AreaTx, getCaseKey, getRun, holdRunRecord, type Kept, listRunEvents, listRunEventsOf, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
 import { newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from './case-keys.ts'
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
 import { checkEvent, joinPersonal, personalFieldsOf, splitPersonal } from './event-schemas.ts'
@@ -91,6 +91,7 @@ export class StoredRunRecord implements RunRecord {
       return { at, type: event.type, v: event.v, actor, releaseDigest: scope.releaseDigest, details, ...(hidden ? { private: hidden } : {}), digest }
     })
     if (!added) throw new NotRecorded(`There is no run ${JSON.stringify(scope.runId)} in the area ${JSON.stringify(scope.areaId)}`)
+    if (added.isNew && event.type === 'model.called' && event.costUsd !== null) await addCost(tx, { runId: scope.runId, step: event.step, usd: event.costUsd })
     return added.event
   }
 

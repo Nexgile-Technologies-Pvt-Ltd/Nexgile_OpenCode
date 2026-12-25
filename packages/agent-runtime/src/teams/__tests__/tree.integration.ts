@@ -235,7 +235,7 @@ describe('the tree of a record', () => {
     await c.w.t.store.inArea('finance', async (tx) => {
       const at = c.w.clock.now()
       await startStep(tx, { runId, key: 'one', attempt: 1, step: 'one', kind: 'agent', at })
-      await endStep(tx, { runId, key: 'one', attempt: 1, state: 'failed', costUsd: '0', at, error: { code: 'x', message: 'x' } })
+      await endStep(tx, { runId, key: 'one', attempt: 1, state: 'failed', at, error: { code: 'x', message: 'x' } })
     })
     await ends('one', 'failed', Array.from({ length: 3_000 }, (_, at) => `observation-${at}-of-a-long-list`))
     expect(await c.w.sql`select 1 from run_events where run_id = ${runId} and details is null and details_digest is not null`).toHaveLength(1)

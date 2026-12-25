@@ -109,7 +109,7 @@ export class StoredJournal implements Journal {
     })
   }
 
-  async stepEnds(scope: RunScope, { key, id, kind, retries, result, output, problem, observationIds, costUsd }: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>> {
+  async stepEnds(scope: RunScope, { key, id, kind, retries, result, output, problem, observationIds }: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>> {
     const { runId, areaId } = scope
     const attempt = attemptOf(retries)
     const kept = await this.keep(scope, output)
@@ -124,7 +124,7 @@ export class StoredJournal implements Journal {
       if (!before) await startStep(tx, { runId, key, attempt, step: id, kind, at })
       // The time of the run was over while a stop held the step
       if (result === 'canceled' || result === 'failed') await deleteStoppedRuns(tx, runId, key)
-      await endStep(tx, { runId, key, attempt, state: result, output: kept, ...(problem && { error: errorOf(problem) }), costUsd, at })
+      await endStep(tx, { runId, key, attempt, state: result, output: kept, ...(problem && { error: errorOf(problem) }), at })
       await settleRunState(tx, runId)
       await this.tell(tx, scope, `step.finished:${key}:${retries}`, workflowOf(run), { type: 'step.finished', v: 2, step: key, result, output, problem: recordedProblem(problem), observationIds: [...observationIds] })
       return null

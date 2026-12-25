@@ -2,7 +2,6 @@
 import type { StepResult } from '@nexgile/agent-spec/expr'
 import { listsInside, type Step } from '@nexgile/agent-spec/schema'
 import type { Json, Problem, StepFailed } from '../contracts/index.ts'
-import { sum } from '../models/decimal.ts'
 import { problemOf, type StepProblem } from './problems.ts'
 import type { StepName } from './services.ts'
 
@@ -70,8 +69,6 @@ export interface Work<S extends Step = Step> {
   step: S
   name: StepName
   frame: Frame
-  /** What its models cost so far. */
-  costUsd: string
   /** The observations for which it fails when it fails now, beside those of what it takes from the file. */
   why?: readonly string[]
   /** The run that it has started. */
@@ -143,11 +140,6 @@ export function leftOut(steps: readonly Step[], frame: Frame, rests: readonly st
 
 /** The observations for which the run goes on after these steps. */
 export const passedIn = (steps: readonly Step[], { passed }: Frame): string[] => together(...steps.map(({ id }) => passed.get(id) ?? []))
-
-/** What an attempt of an agent cost, also when it failed. */
-export const addCost = (work: Work, usd: string): void => {
-  work.costUsd = sum([work.costUsd, usd])
-}
 
 // --- Going back ---------------------------------------------------------------------------------------------------------------------------
 

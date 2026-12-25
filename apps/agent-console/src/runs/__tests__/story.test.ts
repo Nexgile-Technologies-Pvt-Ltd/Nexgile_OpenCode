@@ -1,7 +1,7 @@
 /** The story of whole runs: what is told, what stands together, and what a person reads while a run goes on, waits, hangs or was stopped. */
 import { describe, expect, test } from 'bun:test'
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
-import { decimalOf, indexRun, micros } from '../run-index.ts'
+import { decimalOf, indexRun, unitsOf } from '../run-index.ts'
 import { stepLines } from '../steps.ts'
 import { storyOf } from '../story.ts'
 import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
@@ -296,6 +296,19 @@ describe('a run that does not just go on', () => {
     expect(stepLines(after, wordsFor('en', after))[0]).toMatchObject({ state: 'done', retries: 1 })
   })
 
+  test('failed inside of others, and a person let it go on: they are under way too, also when the package is gone', () => {
+    const again = (events: readonly RunEvent[], names: RunNames) => stepLines(views(events), wordsFor('en', views(events), names)).map(({ key, depth, state }) => `${depth} ${key} ${state}`)
+    const failure = { ...finished, result: 'failed', problem: { code: 'step_failed', message: 'A step failed.' } } as RunEvent
+    const before: RunEvent[] = [started, begin('orders', 'each'), begin('check/1', 'read'), end('check/1', 'failed'), end('orders', 'failed'), failure]
+    const retried: RunEvent[] = [...before, { type: 'step.retried', v: 1, step: 'check/1@end', person: 'person-2', reason: 'Once more.' }, begin('orders', 'each'), begin('check/1', 'read')]
+    for (const names of [NAMES, NO_NAMES]) {
+      expect(again(before, names)).toEqual(['0 orders failed', '1 check/1 failed'])
+      expect(again(retried, names)).toEqual(['0 orders open', '1 check/1 open'])
+      // the second item is found in its loop, which goes on
+      expect(again([...retried, end('check/1'), begin('check/2', 'read'), end('check/2'), end('orders'), finished], names)).toEqual(['0 orders done', '1 check/1 done', '1 check/2 done'])
+    }
+  })
+
   test('the record names the part of the step that the engine let run again, and the page names the step', () => {
     for (const [step, says] of [['read-letter@end', '“Read the letter”'], ['read-letter/attempt-2@end', '“Read the letter”'], ['@output', '“The run itself”']] as const) {
       const events = views([started, begin('read-letter', 'agent'), end('read-letter', 'failed'), { type: 'step.retried', v: 1, step, person: 'person-2', reason: 'Once more.' }])
@@ -352,9 +365,9 @@ describe('times', () => {
 })
 
 test('money is added without losing a part, and a tiny amount is not nothing', () => {
-  expect(['0', '1', '0.1', '12.345678', '0.0000001', '3.5000'].map((amount) => decimalOf(micros(amount)))).toEqual(['0.00', '1.00', '0.10', '12.345678', '0.000001', '3.50'])
+  expect(['0', '1', '0.1', '12.345678', '0.0000001', '3.5000'].map((amount) => decimalOf(unitsOf(amount)))).toEqual(['0.00', '1.00', '0.10', '12.345678', '0.0000001', '3.50'])
   const events = views([started, begin('read-letter', 'agent'), ...Array.from({ length: 10 }, () => model('read-letter', '0.1')), model('read-letter', null)])
-  expect(decimalOf(indexRun(events, NAMES).steps.get('read-letter')!.costMicros)).toBe('1.00')
+  expect(decimalOf(indexRun(events, NAMES).steps.get('read-letter')!.costUnits)).toBe('1.00')
 })
 
 test('a run of 2,000 steps and one of 10,000 items are told in a moment', () => {

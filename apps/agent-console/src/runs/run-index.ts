@@ -24,8 +24,8 @@ export interface StepState {
   /** The key of the step that holds it, or null at the top. */
   holder: string | null
   modelCalls: number
-  /** In the unit of six places behind the point, so that nothing is lost by adding. */
-  costMicros: bigint
+  /** As `unitsOf` counts, so that nothing is lost by adding. */
+  costUnits: bigint
 }
 
 export interface RunIndex {
@@ -47,16 +47,18 @@ export interface RunIndex {
 /** Steps that hold others. Which steps they hold says the package; without it, only the loops can be found again. */
 const LOOPS = new Set(['each', 'repeat'])
 
-/** `0.004210` as 4210. An amount that is smaller than a millionth is rounded up: it was not free. */
-export function micros(amount: string): bigint {
+/** Digits after the point. A price for a million tokens with six of them needs twelve for one token. */
+const PLACES = 18
+
+/** An amount as a whole number of the smallest unit, so that adding a thousand small calls gives what the record adds up to. */
+export function unitsOf(amount: string): bigint {
   const [whole = '0', rest = ''] = amount.split('.')
-  const kept = BigInt(whole) * 1_000_000n + BigInt(rest.slice(0, 6).padEnd(6, '0'))
-  return /[1-9]/.test(rest.slice(6)) ? kept + 1n : kept
+  return BigInt(whole + rest.slice(0, PLACES).padEnd(PLACES, '0'))
 }
 
 export function decimalOf(value: bigint): string {
-  const text = value.toString().padStart(7, '0')
-  return `${text.slice(0, -6)}.${text.slice(-6)}`.replace(/(\.\d\d\d*?)0+$/, '$1')
+  const text = value.toString().padStart(PLACES + 1, '0')
+  return `${text.slice(0, -PLACES)}.${text.slice(-PLACES)}`.replace(/(\.\d\d\d*?)0+$/, '$1')
 }
 
 /** Whether the run left this step because it had to read something again. */
@@ -92,7 +94,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   function begin(key: string, kind: string, at: RunEventView): StepState {
     const there = steps.get(key)
     if (there) return there
-    const step: StepState = { key, kind, first: at.number, startedAt: at.at, endedAt: null, result: null, isPast: false, retries: 0, last: null, holder: holderOf(key), modelCalls: 0, costMicros: 0n }
+    const step: StepState = { key, kind, first: at.number, startedAt: at.at, endedAt: null, result: null, isPast: false, retries: 0, last: null, holder: holderOf(key), modelCalls: 0, costUnits: 0n }
     steps.set(key, step)
     const before = newest.get(everyTime(key))
     if (before?.holder === step.holder) before!.isPast = true
@@ -110,14 +112,17 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       case 'step.started': {
         const step = begin(event.step, event.kind, view)
         // a step that goes again after its end is under way
-        if (step.result !== null) Object.assign(step, { result: null, endedAt: null, last: null })
+        if (step.result !== null) {
+          Object.assign(step, { result: null, endedAt: null, last: null })
+          if (LOOPS.has(event.kind) && !openLoops.includes(step)) openLoops.push(step)
+        }
         break
       }
       case 'step.finished': {
         const step = begin(event.step, nameIn(names.steps, placeOf(event.step).id)?.kind ?? '', view)
         Object.assign(step, { result: event.result, endedAt: view.at, last: view.number })
         if (goesBack(event)) step.isPast = true
-        if (LOOPS.has(step.kind)) openLoops.splice(openLoops.indexOf(step), 1)
+        if (openLoops.includes(step)) openLoops.splice(openLoops.indexOf(step), 1)
         break
       }
       case 'step.retried': {
@@ -130,7 +135,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
         const step = steps.get(stepOfKey(event.step))
         if (step) {
           step.modelCalls++
-          if (event.costUsd !== null) step.costMicros += micros(event.costUsd)
+          if (event.costUsd !== null) step.costUnits += unitsOf(event.costUsd)
         }
         break
       }

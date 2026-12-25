@@ -20,7 +20,7 @@ import { stopThatCounts } from './next.ts'
 import { placeOf, StepProblem } from './problems.ts'
 import { eventSignal, goOnSignal, runSignal } from './services.ts'
 import {
-  addCost, type Back, type Done, type Failed, type Frame, hasActed, InsideFailed, ITEM, leftOut, type ListEnd, newStretch, OVERDUE, passedIn, type Read, together, type Tries,
+  type Back, type Done, type Failed, type Frame, hasActed, InsideFailed, ITEM, leftOut, type ListEnd, newStretch, OVERDUE, passedIn, type Read, together, type Tries,
   type Work,
 } from './work.ts'
 import { lookedAtEvent } from './told-event.ts'
@@ -227,7 +227,6 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
     const result = await runAgentStep({ ...request, budgets, until: frame.deadline, waitsForModel, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
-    addCost(work, result.costUsd)
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++

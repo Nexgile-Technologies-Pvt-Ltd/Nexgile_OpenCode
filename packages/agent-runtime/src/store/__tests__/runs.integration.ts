@@ -3,7 +3,7 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import type { Json } from '../../contracts/json.ts'
-import { addRun, countOpenRuns, endStep, getCase, getRun, INLINE_BYTES, listRuns, listSteps, moveRun, moveStep, openStore, startStep, StoreError, takeCase, type Store } from '../index.ts'
+import { addCost, addRun, countOpenRuns, endStep, getCase, getRun, INLINE_BYTES, listRuns, listSteps, moveRun, moveStep, openStore, startStep, StoreError, takeCase, type Store } from '../index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 let t: TestStore
@@ -138,24 +138,29 @@ describe('a case and its runs', () => {
     await owner.close()
   })
 
-  test('steps: a start and an end count once, the cost goes to the run, and attempts stand beside each other', async () => {
+  test('steps: a start and an end count once, what a call cost goes to the run and to the newest attempt of the step around it, and attempts stand beside each other', async () => {
     const runId = await addTestRun(t.store, 'finance', { releaseId })
     await t.store.inArea('finance', async (tx) => {
       expect(await startStep(tx, { runId, key: 'ask', step: 'ask', kind: 'agent', at: at(1) })).toBe(true)
       expect(await startStep(tx, { runId, key: 'ask', step: 'ask', kind: 'agent', at: at(9) })).toBe(false)
+      await addCost(tx, { runId, step: 'ask', usd: '0.0015' })
       expect(await moveStep(tx, { runId, key: 'ask', to: 'waiting' })).toBe(true)
-      expect(await endStep(tx, { runId, key: 'ask', state: 'failed', error: { code: 'too_many_calls', message: 'The agent called tools without an end.' }, costUsd: '0.0015', at: at(2) })).toBe(true)
-      expect(await endStep(tx, { runId, key: 'ask', state: 'done', costUsd: '0.0015', at: at(3) })).toBe(false)
+      expect(await endStep(tx, { runId, key: 'ask', state: 'failed', error: { code: 'too_many_calls', message: 'The agent called tools without an end.' }, at: at(2) })).toBe(true)
+      expect(await endStep(tx, { runId, key: 'ask', state: 'done', at: at(3) })).toBe(false)
       expect(await moveStep(tx, { runId, key: 'ask', to: 'running' })).toBe(false)
       expect(await startStep(tx, { runId, key: 'ask', attempt: 2, step: 'ask', kind: 'agent', at: at(4) })).toBe(true)
-      expect(await endStep(tx, { runId, key: 'ask', attempt: 2, state: 'done', costUsd: '0.00025', at: at(5) })).toBe(true)
+      expect(await startStep(tx, { runId, key: 'ask/2', step: 'ask', kind: 'agent', at: at(4) })).toBe(true)
+      // a helper of the agent, in its second try; then the agent of the second item; then names that only begin alike or are no step
+      for (const [step, usd] of [['ask/attempt-2/clerk/1', '0.00025'], ['ask/2/clerk/1', '0.0000000004'], ['ask/2', '0.0000000001'], ['asked', '1'], ['', '1'], ['ask/2', '0']] as const) await addCost(tx, { runId, step, usd })
+      expect(await endStep(tx, { runId, key: 'ask', attempt: 2, state: 'done', at: at(5) })).toBe(true)
       expect((await listSteps(tx, runId)).map((s) => [s.key, s.attempt, s.state, s.costUsd, s.error?.code])).toEqual([
         ['ask', 1, 'failed', '0.0015', 'too_many_calls'],
         ['ask', 2, 'done', '0.00025', undefined],
+        ['ask/2', 1, 'running', '0.0000000005', undefined],
       ])
       expect((await listSteps(tx, runId, ['other, "key"'])).length).toBe(0)
       expect((await listSteps(tx, runId, ['ask'])).length).toBe(2)
-      expect((await getRun(tx, runId))?.costUsd).toBe('0.00175')
+      expect((await getRun(tx, runId))?.costUsd).toBe('2.0017500005')
     })
   })
 
@@ -202,7 +207,12 @@ describe('when something is wrong with the database', () => {
   test('the disk is full while a step ends: a clear error, the step is still open, and its end works once there is room', async () => {
     const runId = await addTestRun(t.store, 'finance', { releaseId })
     await t.store.inArea('finance', (tx) => startStep(tx, { runId, key: 'pay', step: 'pay', kind: 'action', at: at(1) }))
-    const end = () => t.store.inArea('finance', (tx) => endStep(tx, { runId, key: 'pay', state: 'done', costUsd: '0.00001', output: { inline: 'paid' }, at: at(2) }))
+    const end = () =>
+      t.store.inArea('finance', async (tx) => {
+        const isNew = await endStep(tx, { runId, key: 'pay', state: 'done', output: { inline: 'paid' }, at: at(2) })
+        await addCost(tx, { runId, step: 'pay', usd: '0.00001' })
+        return isNew
+      })
     const owner = new SQL(t.ownerUrl, { max: 1 })
     // what PostgreSQL answers when it cannot make a file longer: the second statement of the end fails, after the first one was done
     await owner.unsafe(`create function disk_is_full() returns trigger language plpgsql as $$ begin raise exception 'could not extend file "base/16384/16385": No space left on device' using errcode = 'disk_full'; end $$`)

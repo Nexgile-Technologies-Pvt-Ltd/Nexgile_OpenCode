@@ -49,7 +49,7 @@ export function stepLines(events: readonly RunEventView[], words: Words): StepLi
         endedAt: step.endedAt,
         retries: step.retries,
         modelCalls: step.modelCalls,
-        costUsd: decimalOf(step.costMicros),
+        costUsd: decimalOf(step.costUnits),
         number: step.last ?? step.first,
       })
       add(step.key, depth + 1)

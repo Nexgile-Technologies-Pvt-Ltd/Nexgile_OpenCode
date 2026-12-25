@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { DurableContext, StepOptions } from '../../contracts/index.ts'
 import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
-import { getRun, moveRun, StoreError } from '../../store/index.ts'
+import { endStep, getRun, listSteps, moveRun, startStep, StoreError } from '../../store/index.ts'
 import { NotRecorded, recordRetry, type StepRetry, verifyRecord } from '../index.ts'
 import { type RecordWorld, recordWorld } from './db.ts'
 
@@ -98,13 +98,43 @@ test('the record names the person and the reason before the step runs again, and
 
 test('the same retry a second time writes nothing and moves nothing', async () => {
   const runId = await failedRun()
-  const retry: StepRetry = { runId, step: 'book', by: 'mia', reason: REASON, number: 1 }
+  const retry: StepRetry = { runId, step: 'book', by: 'mia', reason: REASON, number: 1, again: ['book', 'book@failed'] }
   await write(retry)
   await write({ ...retry, reason: 'another text' })
   expect((await read(runId)).map(({ event }) => event)).toMatchObject([{ reason: REASON }])
   await w.t.store.inArea('finance', (tx) => moveRun(tx, runId, { from: ['running'], to: 'canceled', at: w.clock.now() }))
   await write(retry)
   expect((await row(runId))!.state).toBe('canceled')
+})
+
+test('the step and those around it are at work again, with what they had been given; what did not fail stays as it is', async () => {
+  const runId = await failedRun()
+  const at = w.clock.now()
+  await w.t.store.inArea('finance', async (tx) => {
+    for (const [key, state] of [['all', 'failed'], ['book/2', 'failed'], ['look/2', 'done'], ['book/1', 'failed']] as const) {
+      await startStep(tx, { runId, key, step: key.split('/')[0]!, kind: key === 'all' ? 'each' : 'action', input: { inline: { of: key } }, at })
+      await endStep(tx, { runId, key, state, ...(state === 'failed' && { error: { code: 'x', message: 'x' } }), at })
+    }
+  })
+  w.clock.at += 60_000
+  // the first item had failed too, and a person let only the second one go again
+  const retry: StepRetry = { runId, step: 'book/2@end', by: 'mia', reason: REASON, number: 1, again: ['book/2@end', 'book/2@failed', 'all@end', 'all@failed', 'look/2@failed', 'nobody@failed'] }
+  await write(retry)
+  await write(retry)
+  const rows = await w.t.store.inArea('finance', (tx) => listSteps(tx, runId))
+  expect(rows.map(({ key, attempt, state, input, startedAt }) => [`${key} ${attempt} ${state}`, input, startedAt.getTime() - at.getTime()])).toEqual([
+    ['all 1 failed', { inline: { of: 'all' } }, 0], ['book/1 1 failed', { inline: { of: 'book/1' } }, 0], ['book/2 1 failed', { inline: { of: 'book/2' } }, 0], ['look/2 1 done', { inline: { of: 'look/2' } }, 0],
+    ['all 2 running', { inline: { of: 'all' } }, 60_000], ['book/2 2 running', { inline: { of: 'book/2' } }, 60_000],
+  ])
+  expect((await read(runId)).map(({ event }) => event)).toMatchObject([{ type: 'step.retried' }, { type: 'step.started', step: 'all', kind: 'each' }, { type: 'step.started', step: 'book/2', kind: 'action' }])
+
+  // the run is over in the meantime: nothing begins in it any more
+  await w.t.store.inArea('finance', async (tx) => {
+    for (const key of ['all', 'book/2']) await endStep(tx, { runId, key, attempt: 2, state: 'failed', at })
+    await moveRun(tx, runId, { from: ['running'], to: 'canceled', at })
+  })
+  await write({ ...retry, number: 2 })
+  expect(await w.t.store.inArea('finance', (tx) => listSteps(tx, runId))).toHaveLength(6)
 })
 
 test('nothing runs again without the record: the run fails at the same step, says why, and can be tried again', async () => {
@@ -161,5 +191,5 @@ test('the program stops while the record cannot be reached: the run did not fail
 }, 30_000)
 
 test('a run that the store does not know is refused', async () => {
-  expect(write({ runId: 'nobody', step: 'book', by: 'mia', reason: 'x', number: 1 })).rejects.toBeInstanceOf(NotRecorded)
+  expect(write({ runId: 'nobody', step: 'book', by: 'mia', reason: 'x', number: 1, again: [] })).rejects.toBeInstanceOf(NotRecorded)
 })
