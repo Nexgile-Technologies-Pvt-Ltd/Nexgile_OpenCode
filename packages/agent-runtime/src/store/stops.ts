@@ -1,6 +1,8 @@
-/** The stop switches (RTM-10). A stop of the whole Runtime is set in `admin.ts` and seen in every area. */
+/**
+ * The stop switches (RTM-10), and the runs that wait at them. A stop of the whole Runtime is set in `admin.ts` and seen in every area.
+ */
 import type { Stop } from '../contracts/stops.ts'
-import { all, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 
 export interface StopRow {
   id: string
@@ -8,7 +10,10 @@ export interface StopRow {
   /** The id of the run, agent, workflow, tool, connection or model; empty for the area and the whole Runtime. */
   target: string
   form: Stop['form']
+  /** Of a model or a connection: the reserve model may answer in its place. */
+  allowsReserve: boolean
   reason: string
+  /** The id of a person, or `key:<id>` of an access key, or `server:<name>` of whoever used the command on the server. */
   setBy: string
   setAt: Date
   remindedAt: Date | null
@@ -17,19 +22,26 @@ export interface StopRow {
   endReason: string | null
 }
 
-export type NewStop = { id: string; form: Stop['form']; reason: string; by: string; at: Date } & ({ covers: Exclude<Stop['covers'], 'area' | 'runtime'>; target: string } | { covers: 'area' })
+export type NewStop = { id: string; form: Stop['form']; allowsReserve?: boolean; reason: string; by: string; at: Date } & ({ covers: Exclude<Stop['covers'], 'area' | 'runtime'>; target: string } | { covers: 'area' })
 
 export async function addStop(tx: AreaTx, stop: NewStop): Promise<void> {
   await sqlOf(tx)`
-    insert into stops (id, area_id, covers, target, form, reason, set_by, set_at)
-    values (${stop.id}, ${tx.area}, ${stop.covers}, ${stop.covers === 'area' ? '' : stop.target}, ${stop.form}, ${stop.reason}, ${stop.by}, ${stop.at})`
+    insert into stops (id, area_id, covers, target, form, allows_reserve, reason, set_by, set_at)
+    values (${stop.id}, ${tx.area}, ${stop.covers}, ${stop.covers === 'area' ? '' : stop.target}, ${stop.form}, ${stop.allowsReserve ?? false}, ${stop.reason}, ${stop.by}, ${stop.at})`
 }
 
 /** Every stop that holds now for this area, those of the whole Runtime too, the oldest first. The question before each action: one read of an index. */
 export async function listOpenStops(tx: AreaTx): Promise<StopRow[]> {
   return all(await sqlOf(tx)<StopRow>`
-    select id, covers, target, form, reason, set_by as "setBy", set_at as "setAt", reminded_at as "remindedAt", ended_by as "endedBy", ended_at as "endedAt", end_reason as "endReason"
+    select id, covers, target, form, allows_reserve as "allowsReserve", reason, set_by as "setBy", set_at as "setAt", reminded_at as "remindedAt", ended_by as "endedBy", ended_at as "endedAt", end_reason as "endReason"
     from stops where ended_at is null and (area_id = ${tx.area} or area_id is null) order by set_at, id`)
+}
+
+/** A stop of the area or of the whole Runtime, whether it holds or not. */
+export async function getStop(tx: AreaTx, stopId: string): Promise<StopRow | null> {
+  return one(await sqlOf(tx)<StopRow>`
+    select id, covers, target, form, allows_reserve as "allowsReserve", reason, set_by as "setBy", set_at as "setAt", reminded_at as "remindedAt", ended_by as "endedBy", ended_at as "endedAt", end_reason as "endReason"
+    from stops where id = ${stopId} and (area_id = ${tx.area} or area_id is null)`)
 }
 
 /** Ends one stop of the area. Another one that covers the same stays. */
@@ -39,4 +51,102 @@ export async function endStop(tx: AreaTx, stopId: string, end: { by: string; rea
 
 export async function remindStop(tx: AreaTx, stopId: string, at: Date): Promise<boolean> {
   return (await sqlOf(tx)`update stops set reminded_at = ${at} where area_id = ${tx.area} and id = ${stopId} and ended_at is null and reminded_at is null returning id`).length > 0
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Runs that a stop covers
+
+/** A run, the one whose step started it, and so on outwards. A stop of an outer one covers the inner ones. */
+export async function listRunsAround(tx: AreaTx, runId: string): Promise<Array<{ runId: string; workflow: string }>> {
+  return all(await sqlOf(tx)<{ runId: string; workflow: string }>`
+    with recursive around as (
+      select id, workflow, parent_run_id, 1 as level from runs where area_id = ${tx.area} and id = ${runId}
+      union all
+      select r.id, r.workflow, r.parent_run_id, a.level + 1 from runs r join around a on r.area_id = ${tx.area} and r.id = a.parent_run_id where a.level < 100
+    )
+    select id as "runId", workflow from around order by level`)
+}
+
+export interface CoveredRun {
+  runId: string
+  parentRunId: string | null
+}
+
+/**
+ * Open runs that a stop covers: those of the run, the workflow or the area, and for an agent those that have come to it and wait. Without the
+ * inner runs of one that is here too, because they end with it. `after` is the last one of the page before.
+ */
+export async function listCoveredRuns(tx: AreaTx, stop: Pick<StopRow, 'id' | 'covers' | 'target'>, page: { after?: string; limit?: number } = {}): Promise<CoveredRun[]> {
+  const { covers, target } = stop
+  return all(await sqlOf(tx)<CoveredRun>`
+    select id as "runId", parent_run_id as "parentRunId" from runs r
+    where area_id = ${tx.area} and ended_at is null and id > ${page.after ?? ''}
+      and case ${covers}
+        when 'run' then id = ${target}
+        when 'workflow' then workflow = ${target}
+        when 'area' then true
+        when 'runtime' then true
+        else exists (select 1 from stopped_runs w where w.area_id = r.area_id and w.run_id = r.id and w.stop_id = ${stop.id})
+      end
+      and not exists (select 1 from runs p where p.area_id = r.area_id and p.id = r.parent_run_id and p.ended_at is null
+        and (${covers} in ('area', 'runtime') or (${covers} = 'workflow' and p.workflow = ${target})))
+    order by id limit ${pageSize(page.limit)}`)
+}
+
+/** How many open runs a stop covers, and how many wait at it. */
+export async function countStoppedRuns(tx: AreaTx, stop: Pick<StopRow, 'id' | 'covers' | 'target'>): Promise<{ open: number | null; waiting: number }> {
+  const { covers, target } = stop
+  const [row] = await sqlOf(tx)<{ open: number | null; waiting: number }>`
+    select case when ${covers} in ('run', 'workflow', 'area', 'runtime') then
+        (select count(*)::int from runs where area_id = ${tx.area} and ended_at is null
+          and case ${covers} when 'run' then id = ${target} when 'workflow' then workflow = ${target} else true end)
+      end as open,
+      (select count(distinct run_id)::int from stopped_runs where area_id = ${tx.area} and stop_id = ${stop.id}) as waiting`
+  return row!
+}
+
+export interface StoppedPlace {
+  runId: string
+  /** The key of the step, or of the part of it, that wants to begin. */
+  step: string
+  stopId: string
+}
+
+/** A run waits at a stop. Again at the same place: the other stop counts. */
+export async function putStoppedRun(tx: AreaTx, wait: StoppedPlace & { at: Date }): Promise<void> {
+  await sqlOf(tx)`
+    insert into stopped_runs (area_id, run_id, step, stop_id, since) values (${tx.area}, ${wait.runId}, ${wait.step}, ${wait.stopId}, ${wait.at})
+    on conflict (area_id, run_id, step) do update set stop_id = excluded.stop_id, told_at = null, since = excluded.since where stopped_runs.stop_id <> excluded.stop_id`
+}
+
+/** The stop at which a run waits at this place, or null. */
+export async function getStoppedRun(tx: AreaTx, runId: string, step: string): Promise<string | null> {
+  return one(await sqlOf(tx)<{ stopId: string }>`select stop_id as "stopId" from stopped_runs where area_id = ${tx.area} and run_id = ${runId} and step = ${step}`)?.stopId ?? null
+}
+
+/** The run waits no longer: not in this step nor in a part of it, or without `step` nowhere. */
+export async function deleteStoppedRuns(tx: AreaTx, runId: string, step?: string): Promise<void> {
+  await sqlOf(tx)`
+    delete from stopped_runs where area_id = ${tx.area} and run_id = ${runId}
+      and (${step ?? null}::text is null or step = ${step ?? null} or starts_with(step, ${step ?? ''} || '/'))`
+}
+
+/** Runs that wait at a stop that is over, and have not heard it. */
+export async function listUntoldRuns(tx: AreaTx, page: { after?: StoppedPlace; limit?: number } = {}): Promise<StoppedPlace[]> {
+  const { runId = '', step = '' } = page.after ?? {}
+  return all(await sqlOf(tx)<StoppedPlace>`
+    select w.run_id as "runId", w.step, w.stop_id as "stopId" from stopped_runs w join stops s on s.id = w.stop_id
+    where w.area_id = ${tx.area} and w.told_at is null and s.ended_at is not null and (w.run_id, w.step) > (${runId}, ${step})
+    order by w.run_id, w.step limit ${pageSize(page.limit)}`)
+}
+
+export async function markToldRun(tx: AreaTx, { runId, step, stopId }: StoppedPlace, at: Date): Promise<void> {
+  await sqlOf(tx)`update stopped_runs set told_at = ${at} where area_id = ${tx.area} and run_id = ${runId} and step = ${step} and stop_id = ${stopId} and told_at is null`
+}
+
+/** Stops of one run that hold although the run is over: they stop nothing any more. */
+export async function listStopsOfEndedRuns(tx: AreaTx): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`
+    select s.id from stops s join runs r on r.area_id = s.area_id and r.id = s.target
+    where s.area_id = ${tx.area} and s.covers = 'run' and s.ended_at is null and r.ended_at is not null order by s.set_at, s.id`).map((row) => row.id)
 }

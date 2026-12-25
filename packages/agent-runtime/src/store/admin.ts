@@ -217,8 +217,24 @@ export async function endRuntimeStop(tx: AdminTx, stopId: string, end: { by: str
 
 export async function listRuntimeStops(tx: AdminTx): Promise<StopRow[]> {
   return all(await sqlOf(tx)<StopRow>`
-    select id, covers, target, form, reason, set_by as "setBy", set_at as "setAt", reminded_at as "remindedAt", ended_by as "endedBy", ended_at as "endedAt", end_reason as "endReason"
+    select id, covers, target, form, allows_reserve as "allowsReserve", reason, set_by as "setBy", set_at as "setAt", reminded_at as "remindedAt", ended_by as "endedBy", ended_at as "endedAt", end_reason as "endReason"
     from stops where area_id is null and ended_at is null order by set_at, id`)
+}
+
+export async function remindRuntimeStop(tx: AdminTx, stopId: string, at: Date): Promise<boolean> {
+  return (await sqlOf(tx)`update stops set reminded_at = ${at} where area_id is null and id = ${stopId} and ended_at is null and reminded_at is null returning id`).length > 0
+}
+
+/**
+ * The areas in which a stop has something to do now, so that the program looks only at those: runs to end, runs that have to hear that a stop
+ * is over, a stop whose run is over, and a stop that nobody was reminded of since `remindBefore`.
+ */
+export async function areasWithStops(tx: AdminTx, remindBefore: Date): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`
+    select a.id from areas a
+    where exists (select 1 from stops s where (s.area_id = a.id or s.area_id is null) and s.ended_at is null and (s.form = 'end' or s.covers = 'run' or (s.reminded_at is null and s.set_at <= ${remindBefore})))
+      or exists (select 1 from stopped_runs w join stops s on s.id = w.stop_id where w.area_id = a.id and w.told_at is null and s.ended_at is not null)
+    order by a.id`).map((row) => row.id)
 }
 
 /** The areas that have a schedule or an event to start now, so that the program looks only at those. */

@@ -1,0 +1,228 @@
+/**
+ * Carries out what a stop means for the runs: it cancels those that a stop of the form `end` covers, tells the waiting ones when their stop is
+ * over, and reminds of a stop that somebody forgot.
+ *
+ * That nothing new begins does not depend on it: whoever begins something asks the database. So it does not matter how many programs run it,
+ * or whether one stops in the middle, or whether the stop was set by another program: the next round goes on.
+ */
+import { type Clock, type DurableEngine, type Stop, UnknownRun, continueSignal } from '../contracts/index.ts'
+import { addAreaEvent, type StoredRunRecord } from '../record/index.ts'
+import {
+  addNotices, areasWithStops, type AreaTx, type CoveredRun, deleteStoppedRuns, endStop, FINAL_RUN_STATES, getPersonInArea, holdRun, listAccessKeys, listAreas, listCoveredRuns, listOpenStops,
+  listPeopleFor, listRuntimeStops, listStopsOfEndedRuns, listUntoldRuns, markToldRun, remindRuntimeStop, remindStop, type RunState, type StoppedPlace, type StopRow, type Store,
+} from '../store/index.ts'
+import { stoppedEvent, toStop } from './stored-stops.ts'
+import { readName } from './switches.ts'
+
+const PAUSE_MS = 2_000
+const REMIND_AFTER_MS = 24 * 3_600_000
+const PAGE = 200
+/** Runs that are canceled at the same time. */
+const AT_ONCE = 10
+/** With so many failures in a row, the other side does not answer, and the next round tries again. */
+const MOST_FAILURES = 3
+const OPERATOR = 'operator'
+
+export interface StopKeeperOptions {
+  store: Store
+  record: Pick<StoredRunRecord, 'appendIn'>
+  engine: Pick<DurableEngine, 'signal'>
+  clock: Clock
+  /** Ends an open run with everything that belongs to it. */
+  cancel(run: { areaId: string; runId: string; parentRunId: string | null; reason: string }): Promise<boolean>
+  log: { warn(event: string, details: Record<string, string | number | null>): void }
+  /** Between two rounds. A stop that this program has set is carried out at once. */
+  pauseMs?: number
+}
+
+export interface StopRound {
+  /** Runs that were canceled. */
+  ended: number
+  /** Places of runs that heard that their stop is over. */
+  told: number
+  reminded: number
+}
+
+export class StopKeeper {
+  private woken = new AbortController()
+
+  constructor(private readonly options: StopKeeperOptions) {}
+
+  /** Works until `signal` is aborted. A round that fails is logged, and the next one begins after the pause. */
+  async run(signal: AbortSignal): Promise<void> {
+    const { clock, log, pauseMs = PAUSE_MS } = this.options
+    while (!signal.aborted) {
+      this.woken = new AbortController()
+      try {
+        await this.round(signal)
+      } catch (error) {
+        log.warn('stops.round_failed', { error: nameOfError(error) })
+      }
+      await clock.waitUntil(new Date(clock.now().getTime() + pauseMs), AbortSignal.any([signal, this.woken.signal])).catch(() => {})
+    }
+  }
+
+  /** Somebody set a stop or took one away: the next round begins now. */
+  wake(): void {
+    this.woken.abort()
+  }
+
+  async round(signal?: AbortSignal): Promise<StopRound> {
+    const { store, clock, log } = this.options
+    const done: StopRound = { ended: 0, told: 0, reminded: 0 }
+    const remindBefore = new Date(clock.now().getTime() - REMIND_AFTER_MS)
+    for (const areaId of await store.asAdministrator((tx) => areasWithStops(tx, remindBefore), 'stops.areas')) {
+      if (signal?.aborted) return done
+      // What goes wrong in one area does not stop the others
+      try {
+        done.ended += await this.end(areaId, signal)
+        done.told += await this.tell(areaId, signal)
+        done.reminded += await this.remind(areaId, remindBefore)
+      } catch (error) {
+        log.warn('stops.area_failed', { area: areaId, error: nameOfError(error) })
+      }
+    }
+    done.reminded += await this.remindOfRuntime(remindBefore)
+    return done
+  }
+
+  // --- Runs that end ----------------------------------------------------------------------------------------------------------------------
+
+  private async end(areaId: string, signal?: AbortSignal): Promise<number> {
+    const { store } = this.options
+    const stops = await store.inArea(areaId, listOpenStops, 'stops.open')
+    let ended = 0
+    for (const row of stops) {
+      if (row.form !== 'end') continue
+      let failures = 0
+      for (let after = ''; !signal?.aborted && failures < MOST_FAILURES; ) {
+        const runs = await store.inArea(areaId, (tx) => listCoveredRuns(tx, row, { after, limit: PAGE }), 'stops.covered')
+        for (let at = 0; at < runs.length && failures < MOST_FAILURES; at += AT_ONCE) {
+          const results = await Promise.all(runs.slice(at, at + AT_ONCE).map((run) => this.endOne(areaId, run, toStop(row))))
+          ended += results.filter((result) => result === 'ended').length
+          failures = results.every((result) => result === 'failed') ? failures + 1 : 0
+        }
+        if (runs.length < PAGE) break
+        after = runs.at(-1)!.runId
+      }
+    }
+    for (const stopId of await store.inArea(areaId, listStopsOfEndedRuns, 'stops.of-ended-runs')) {
+      await store.inArea(areaId, (tx) => this.close(tx, stopId), 'stops.close')
+    }
+    return ended
+  }
+
+  private async endOne(areaId: string, { runId, parentRunId }: CoveredRun, stop: Stop): Promise<'ended' | 'over' | 'failed'> {
+    const { store, record, cancel, log } = this.options
+    try {
+      await store.inArea(
+        areaId,
+        async (tx) => {
+          const run = await holdRun(tx, runId)
+          if (!run || (FINAL_RUN_STATES as readonly RunState[]).includes(run.state)) return
+          await record.appendIn(tx, {
+            scope: { areaId, runId, caseId: run.caseId, releaseDigest: run.releaseDigest }, eventKey: `run.stopped:${stop.stopId}`, actor: { kind: 'system' }, event: stoppedEvent(stop),
+          })
+        },
+        'stops.run-ends',
+      )
+      return (await cancel({ areaId, runId, parentRunId, reason: `A person stopped it: ${stop.reason}` })) ? 'ended' : 'over'
+    } catch (error) {
+      log.warn('stops.run_not_ended', { run: runId, stop: stop.stopId, error: nameOfError(error) })
+      return 'failed'
+    }
+  }
+
+  /** A stop of one run stops nothing any more when the run is over. */
+  private async close(tx: AreaTx, stopId: string): Promise<void> {
+    const { clock } = this.options
+    const reason = 'The run is over.'
+    if (await endStop(tx, stopId, { by: 'system', reason, at: clock.now() })) await addAreaEvent(tx, clock, { type: 'stop.lifted', v: 1, actor: { kind: 'system' }, details: { stopId, covers: 'run', why: reason } })
+  }
+
+  // --- Runs that go on --------------------------------------------------------------------------------------------------------------------
+
+  private async tell(areaId: string, signal?: AbortSignal): Promise<number> {
+    const { store } = this.options
+    let told = 0
+    for (let after: StoppedPlace | undefined, failures = 0; !signal?.aborted && failures < MOST_FAILURES; ) {
+      const places = await store.inArea(areaId, (tx) => listUntoldRuns(tx, { ...(after && { after }), limit: PAGE }), 'stops.untold')
+      for (const place of places) {
+        if (failures >= MOST_FAILURES) break
+        const isTold = await this.tellOne(areaId, place)
+        failures = isTold ? 0 : failures + 1
+        if (isTold) told++
+      }
+      if (places.length < PAGE) break
+      after = places.at(-1)
+    }
+    return told
+  }
+
+  private async tellOne(areaId: string, place: StoppedPlace): Promise<boolean> {
+    const { store, engine, clock, log } = this.options
+    const { runId, step, stopId } = place
+    const name = continueSignal(stopId, step)
+    try {
+      await engine.signal({ runId, name, signalId: name, value: null })
+      await store.inArea(areaId, (tx) => markToldRun(tx, place, clock.now()), 'stops.told')
+      return true
+    } catch (error) {
+      if (error instanceof UnknownRun) {
+        await store.inArea(areaId, (tx) => deleteStoppedRuns(tx, runId), 'stops.forget')
+        return true
+      }
+      log.warn('stops.run_not_told', { run: runId, stop: stopId, error: nameOfError(error) })
+      return false
+    }
+  }
+
+  // --- A stop that somebody forgot ---------------------------------------------------------------------------------------------------------
+
+  private async remind(areaId: string, before: Date): Promise<number> {
+    const { store, clock } = this.options
+    return await store.inArea(
+      areaId,
+      async (tx) => {
+        let reminded = 0
+        for (const stop of await listOpenStops(tx)) {
+          if (stop.covers === 'runtime' || stop.remindedAt !== null || stop.setAt > before) continue
+          if (!(await remindStop(tx, stop.id, clock.now()))) continue
+          await addNotices(tx, { about: 'stop', id: stop.id }, 'still_stopped', await whoIsReminded(tx, stop), clock.now())
+          reminded++
+        }
+        return reminded
+      },
+      'stops.remind',
+    )
+  }
+
+  private async remindOfRuntime(before: Date): Promise<number> {
+    const { store, clock } = this.options
+    const due = (await store.asAdministrator(listRuntimeStops, 'stops.runtime')).filter((stop) => stop.remindedAt === null && stop.setAt <= before)
+    if (due.length === 0) return 0
+    for (const { id, closedAt } of await store.asAdministrator(listAreas, 'stops.areas')) {
+      if (closedAt !== null) continue
+      await store.inArea(id, async (tx) => {
+        for (const stop of due) await addNotices(tx, { about: 'stop', id: stop.id }, 'still_stopped', await whoIsReminded(tx, stop), clock.now())
+      }, 'stops.remind')
+    }
+    for (const stop of due) await store.asAdministrator((tx) => remindRuntimeStop(tx, stop.id, clock.now()), 'stops.reminded')
+    return due.length
+  }
+}
+
+/** The author, or whoever made the access key. When they can do nothing about it any more, or it came from the server, all operators. */
+async function whoIsReminded(tx: AreaTx, { setBy }: Pick<StopRow, 'setBy'>): Promise<string[]> {
+  const who = readName(setBy)
+  const author = who.kind === 'person' ? who.id : who.kind === 'access_key' ? (await listAccessKeys(tx)).find(({ id }) => id === who.id)?.createdBy : undefined
+  const person = author === undefined ? null : await getPersonInArea(tx, author)
+  if (person?.active && person.email !== null && person.roles.includes(OPERATOR)) return [person.id]
+  return (await listPeopleFor(tx, { roles: [OPERATOR], people: [] })).map(({ id }) => id)
+}
+
+/** Never the text of an error: it can hold anything. */
+const nameOfError = (error: unknown): string => {
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === 'string' && /^\w{1,60}$/.test(code) ? code : error instanceof Error ? error.name : 'unknown'
+}

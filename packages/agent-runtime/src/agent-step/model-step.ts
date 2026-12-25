@@ -3,7 +3,8 @@
  * step as the call, right before it. What is saved is the answer with its cost, so a restart never pays for it again.
  */
 
-import type { DurableContext, Json, ModelAnswer, ModelClient, ModelRequest, Stops } from '../contracts/index.ts'
+import type { DurableContext, Json, ModelAnswer, ModelClient, ModelRequest, RunScope, StopQuestion, Stops } from '../contracts/index.ts'
+import { untilContinued } from '../stops/index.ts'
 import type { CheckedRequest, ContentNote } from './content-step.ts'
 import { type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
 import { modelOptions } from './steps.ts'
@@ -17,8 +18,6 @@ const RETRY_AFTER_MS = [10_000, 60_000, 300_000]
 const LONGEST_WAIT_MS = 3_600_000
 /** Failures that can be over in a minute. Every other one gives the same answer again. */
 const RETRIED = new Set(['no_connection', 'rate_limited', 'server_error', 'broken_answer'])
-/** After this time a stopped step looks again, also when nobody has told it that the stop is over. */
-const LOOK_AGAIN_MS = 600_000
 
 type Answered = Extract<ModelAnswer, { kind: 'answer' }>
 type Failed = Extract<ModelAnswer, { kind: 'failed' }>
@@ -42,7 +41,8 @@ export interface ModelStepInput {
   models: ModelClient
   stops: Stops
   key: string
-  who: { runId: string; agentId: string; workflowId: string }
+  scope: RunScope
+  who: { agentId: string; workflowId: string }
   request: ModelRequest
   /** The request as the model may get it, by the rules of the area. Only this one leaves the step. */
   check: (request: ModelRequest, signal: AbortSignal) => Promise<CheckedRequest>
@@ -73,14 +73,18 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
   const { ctx, use, report, until } = input
   const latest = (time: Date) => (until !== null && until < time ? until : time)
   let retries = 0
+  let hasWaited = false
+  // Which model a role means, only the client knows. When it says that this one is stopped, the next question names it
+  let stopped: Pick<StopQuestion, 'model' | 'connection'> = {}
   for (let round = 1; ; round++) {
     if (until !== null && ctx.now() >= until) return { kind: 'overdue' }
     const key = round === 1 ? input.key : `${input.key}/again-${round}`
-    const saved = await oneCall(input, key)
+    const saved = await oneCall(input, key, stopped, hasWaited)
     addUse(use, saved)
     if (saved.kind === 'limit') return saved
     if (saved.kind === 'stopped') {
-      await ctx.waitFor(`continue:${saved.stopId}`, { until: latest(later(ctx.now(), LOOK_AGAIN_MS)) })
+      await untilContinued(ctx, saved.stopId, input.key, until)
+      hasWaited = true
       continue
     }
     if (saved.kind === 'held') {
@@ -89,10 +93,13 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
       return { kind: 'held', note: saved.note }
     }
     const { answer } = saved
+    hasWaited = false
     await report(key, answer, saved.note)
     if (answer.kind === 'answer') return { kind: 'answered', answer }
     if (answer.code === 'stopped') {
-      await ctx.sleepUntil(latest(later(ctx.now(), LOOK_AGAIN_MS)))
+      // The next question names the model and finds the stop. When it finds none, the client could not ask, and may ask again after a while
+      if (stopped.model !== undefined || answer.model === null) await ctx.sleepUntil(latest(later(ctx.now(), RETRY_AFTER_MS[0]!)))
+      stopped = answer.model ? { model: answer.model.model, connection: answer.model.connection } : {}
       continue
     }
     if (!RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
@@ -102,14 +109,14 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
   }
 }
 
-async function oneCall(input: ModelStepInput, key: string): Promise<SavedCall> {
-  const { ctx, models, stops, limits, use, who } = input
+async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQuestion, 'model' | 'connection'>, again: boolean): Promise<SavedCall> {
+  const { ctx, models, stops, limits, use, scope, who } = input
   const leftMs = Math.max(0, limits.activeMs - use.activeMs)
   const lost = { calls: 0, cost: 0, tokens: 0 }
   const saved = await ctx.step(
     key,
     async (_attempt, stepSignal): Promise<Json> => {
-      const stop = await stops.covering({ areaId: input.request.areaId, ...who })
+      const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, ...who, ...stopped }, { scope, step: input.key, again })
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms: 0, lost }
       const { request, note } = await input.check(input.request, stepSignal)
       if (note.verdict !== 'pass') return { kind: 'held', note: note as unknown as Json, ms: 0, lost }

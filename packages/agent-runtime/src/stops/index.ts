@@ -1,3 +1,6 @@
-/** The switches that stop runs, agents and tools (RTM-10). */
-export { covers, coveringStop } from './covering.ts'
-export { StoredStops, toStop } from './stored-stops.ts'
+/** The switches that stop runs, agents and tools (RTM-10). docs/agents/stops.md says what each of them does. */
+export { covers, coveringStop, type RunsAround } from './covering.ts'
+export { StopKeeper, type StopKeeperOptions, type StopRound } from './keeper.ts'
+export { stopIn, StoredStops, type StoredStopsOptions, stoppedEvent, toStop } from './stored-stops.ts'
+export { type NewStop, nameOf, type NoStop, type OpenStop, readName, type StoppedBy, StopSwitches } from './switches.ts'
+export { untilContinued } from './waiting.ts'

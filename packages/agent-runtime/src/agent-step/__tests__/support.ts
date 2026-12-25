@@ -18,6 +18,8 @@ import {
   type RunRecord,
   type StepOptions,
   type Stop,
+  type StopPlace,
+  type StopQuestion,
   type Stops,
 } from '../../contracts/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues } from '../../content-checks/index.ts'
@@ -249,8 +251,11 @@ export class KeptRecord implements RunRecord {
 }
 
 export class PlayedStops implements Stops {
+  /** What was asked, with the place at which the run waits then. */
+  readonly asked: Array<{ question: StopQuestion; step: string | undefined; again: boolean | undefined }> = []
   constructor(readonly list: Array<Stop | null> = []) {}
-  async covering(): Promise<Stop | null> {
+  async covering(question: StopQuestion, place?: StopPlace): Promise<Stop | null> {
+    this.asked.push({ question, step: place?.step, again: place?.again })
     return this.list.shift() ?? null
   }
 }

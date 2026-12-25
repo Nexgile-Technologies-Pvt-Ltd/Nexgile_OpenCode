@@ -3,6 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileMailer, inboxLink, MailDelayed, MailRefused, smtpMailer } from '../index.ts'
+import { stopsLink } from '../mail/outbox.ts'
 import { mailText, type Line } from '../mail/texts.ts'
 import { startMailServer, type TestMailServer } from '../testing/index.ts'
 
@@ -33,6 +34,14 @@ describe('the words', () => {
     expect(subject).toBe('Sales Bcc: x: 6 things wait')
     expect(new Set(text.split('\n\n').slice(0, 6).map(part => part.split('\n')[0])).size).toBe(6)
     expect(text).toContain('Until Wednesday, 6 January 2027 at 04:00 GMT-5')
+  })
+
+  test('a stop that somebody forgot has no end of its own', () => {
+    const stop = line({ about: 'stop', kind: 'still_stopped', until: null, link: stopsLink('https://agents.example.com/', 'finance') })
+    const { subject, text } = mailText({ area, lines: [stop], hasMore: false, inbox })
+    expect(subject).toBe('Finance: a stop still holds')
+    expect(text.split('\n').slice(0, 3)).toEqual(['A stop still holds after one day. Let it go on, or leave it as it is.', 'https://agents.example.com/areas/finance/stops', ''])
+    expect(mailText({ area, lines: [stop, line()], hasMore: false, inbox }).subject).toBe('Finance: 2 things wait')
   })
 
   test('the link of an entry holds its id as one part of the path', () => {

@@ -649,6 +649,34 @@ describe('a release that cannot be run', () => {
     const workflows = make(`- ${read('one')}`)
     expect(await workflows.play(await workflows.start('flow', {}, more))).toMatchObject({ result: 'failed', problem: { code: 'cannot_run', message } })
   })
+
+  test('one that cannot be read for a moment is read again; the run begins late and ends well', async () => {
+    let failures = 0
+    const workflows = make(`- ${read('one')}`, undefined, {
+      onOpen: () => {
+        if (failures < 5 && ++failures) throw new Error('The object store does not answer')
+      },
+    })
+    const begin = workflows.clock.now().getTime()
+    expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+    expect(failures).toBe(5)
+    expect(workflows.clock.now().getTime() - begin).toBe(30_000)
+  })
+
+  test('one that cannot be read for more than a minute fails, with words for the operator only', async () => {
+    let reads = 0
+    const workflows = make(`- ${read('one')}`, undefined, {
+      onOpen: () => {
+        reads++
+        throw new Error('secret words of the driver')
+      },
+    })
+    const ended = await workflows.play(await workflows.start('flow'))
+    expect(ended).toMatchObject({ result: 'failed' })
+    expect(JSON.stringify(ended.problem)).not.toContain('secret')
+    expect(reads).toBe(7)
+    expect((workflows.gateway as MemoryGateway).calls).toEqual([])
+  })
 })
 
 test.each([

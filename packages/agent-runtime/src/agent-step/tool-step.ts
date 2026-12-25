@@ -1,6 +1,9 @@
 /**
  * One tool call of an answer (RTM-4). It goes to the gateway and nowhere else, and its result is saved as a durable
  * step. When the gateway waits for a person, the run waits in the engine.
+ *
+ * A stop of the run, of its agent or of all of them holds the call back until the stop is over: the model hears nothing of it. A stop
+ * of the tool or of its connection is a refusal that the model reads, because it can go on with other tools.
  */
 
 import {
@@ -10,7 +13,9 @@ import {
   approvalSignal,
   type DurableContext,
   type Json,
+  type Stops,
 } from '../contracts/index.ts'
+import { untilContinued } from '../stops/index.ts'
 import { markAsData, shorten } from './data-text.ts'
 import { TOOL_OPTIONS } from './steps.ts'
 
@@ -22,23 +27,34 @@ export type ToolOutcome =
   | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number }
   | { kind: 'unknown'; attemptId: string; ms: number }
 
-type SavedAct = ToolOutcome | { kind: 'waiting'; approvalId: string; ms: number }
+type SavedAct = ToolOutcome | { kind: 'waiting'; approvalId: string; ms: number } | { kind: 'stopped'; stopId: string; ms: number }
 
 export interface ToolStepInput {
   ctx: DurableContext
   gateway: ActionGateway
+  stops: Stops
+  workflowId: string
   /** `requestKey` is also the key of the durable step. */
   request: ActionRequest
   /** When the time of the run is over: a person is not waited for any longer. */
   until?: Date | null
 }
 
-export async function callTool({ ctx, gateway, request, until }: ToolStepInput): Promise<ToolOutcome> {
+export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
+  const { ctx, request, until = null } = input
+  const key = request.requestKey
   let asked = request
   let ms = 0
   for (let round = 0; round <= MOST_APPROVALS; round++) {
-    const saved = await act(ctx, gateway, asked, round)
+    const roundKey = round === 0 ? key : `${key}/approval-${round}`
+    let saved = await act(input, asked, roundKey, false)
     ms += saved.ms
+    for (let wait = 1; saved.kind === 'stopped'; wait++) {
+      await untilContinued(ctx, saved.stopId, key, until)
+      if (until !== null && ctx.now() >= until) return { kind: 'told', text: 'The time of the run was over while a person had stopped it. Nothing happened.', isError: true, receipt: null, ms }
+      saved = await act(input, asked, `${roundKey}/after-stop-${wait}`, true)
+      ms += saved.ms
+    }
     if (saved.kind !== 'waiting') return { ...saved, ms }
     // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow.
     const decided = await ctx.waitFor(approvalSignal(saved.approvalId), until ? { until } : {})
@@ -49,13 +65,21 @@ export async function callTool({ ctx, gateway, request, until }: ToolStepInput):
   return { kind: 'told', text, isError: true, receipt: null, ms }
 }
 
-async function act(ctx: DurableContext, gateway: ActionGateway, request: ActionRequest, round: number): Promise<SavedAct> {
+/** `again`: the call was held back here, and the stop may be over. */
+async function act({ ctx, gateway, stops, workflowId }: ToolStepInput, request: ActionRequest, key: string, again: boolean): Promise<SavedAct> {
+  const { scope, requestKey, agentId } = request
+  // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call
+  const holding = () => stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...(agentId !== null && { agentId }) }, { scope, step: requestKey, again })
   const saved = await ctx.step(
-    round === 0 ? request.requestKey : `${request.requestKey}/approval-${round}`,
+    key,
     async (_attempt, signal): Promise<Json> => {
+      const before = again ? await holding() : null
+      if (before) return { kind: 'stopped', stopId: before.stopId, ms: 0 }
       const started = performance.now()
       const result = await gateway.act(request, signal)
       const ms = Math.round(performance.now() - started)
+      const stop = result.kind === 'refused' && result.code === 'stopped' ? await holding() : null
+      if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
       if (result.kind === 'unknown' || result.kind === 'waiting') return { ...result, ms }
       const receipt = result.kind === 'done' ? result.receipt : null
       return { kind: 'told', text: tell(result, request), isError: result.kind !== 'done', receipt, ms }

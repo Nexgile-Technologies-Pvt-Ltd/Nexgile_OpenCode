@@ -91,27 +91,29 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
     const tries: ModelTry[] = []
     const first = await withRepeats(request, main, tries, signal)
-    if (first.kind === 'answer' || !MAY_PASS.has(first.code)) return first
-
+    if (!first.goesOn) return first.answer
     const reserve = await reserveFor(request, main)
-    if (!reserve) return first
+    if (!reserve) return first.answer
     const second = await withRepeats(request, reserve, tries, signal)
-    // Both are down: the first one says when to come back, because the next call begins with it again
-    return second.kind === 'answer' ? second : MAY_PASS.has(second.code) ? { ...first, tries } : second
+    // Neither answers now: the first one says when to come back, because the next call begins with it again
+    return second.goesOn || second.isStopped ? { ...first.answer, tries } : second.answer
   }
 
-  async function withRepeats(request: ModelRequest, chosen: Chosen, tries: ModelTry[], signal?: AbortSignal): Promise<ModelAnswer> {
+  /** `goesOn`: the reserve model may answer in its place. */
+  async function withRepeats(request: ModelRequest, chosen: Chosen, tries: ModelTry[], signal?: AbortSignal): Promise<{ answer: ModelAnswer; goesOn: boolean; isStopped?: true }> {
     for (let count = 1; ; count++) {
       try {
         const stop = await parts.stops.covering({ areaId: request.areaId, connection: chosen.connectionId, model: chosen.choice.model })
-        if (stop) return failed('stopped', chosen, `${stop.by} wrote: ${stop.reason}`, tries)
+        // A person who stops a model can say that the reserve goes on
+        if (stop) return { answer: failed('stopped', chosen, `${stop.by} wrote: ${stop.reason}`, tries), goesOn: stop.allowsReserve, isStopped: true }
       } catch {
-        return failed('stopped', chosen, 'Nobody can say now whether it is allowed, so nothing was sent.', tries)
+        return { answer: failed('stopped', chosen, 'Nobody can say now whether it is allowed, so nothing was sent.', tries), goesOn: false, isStopped: true }
       }
       const answer = await once(request, chosen, tries, signal)
-      if (answer.kind === 'answer' || !MAY_PASS.has(answer.code) || count >= MOST_TRIES) return answer
+      const isAway = answer.kind === 'failed' && MAY_PASS.has(answer.code)
+      if (!isAway || count >= MOST_TRIES) return { answer, goesOn: isAway }
       const wait = answer.retryAfterMs ?? WAITS_MS[count - 1]! * (0.75 + random() * 0.5)
-      if (wait > LONGEST_WAIT_MS) return answer
+      if (wait > LONGEST_WAIT_MS) return { answer, goesOn: true }
       await parts.clock.waitUntil(new Date(parts.clock.now().getTime() + wait), signal)
     }
   }

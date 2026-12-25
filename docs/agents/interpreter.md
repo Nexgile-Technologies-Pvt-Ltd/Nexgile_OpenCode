@@ -53,8 +53,13 @@ A cancel ends the run at once: no step begins, open questions and approvals disa
 
 - Each step has a key: its id, and in a loop the number of the item or the round. `book/3/2` is the step `book` in the second round of the third item.
 - The rows of the steps and the events of the [record](record.md) are written in the same transaction: `step.started`, `step.finished` with `done`, `failed`, `skipped` or `canceled`, and `rule.decided` with the row that decided.
+- A run is `paused` while it waits at a [stop](stops.md) of a person.
 - A run is `waiting` when every open step waits for a person, an event, a time or another run. An agent that waits for an approval of its own action does not count as waiting.
 - What agents cost is counted for their step and the run. The cost of a run inside a run is with that one.
+
+## When a person stops something
+
+Before a step begins, and before each new attempt of an approved action, the run asks whether a person has stopped it, its workflow, its agent, its tool or the area. If so, it waits there and begins nothing, and goes on by itself when the stop is taken away. [stops.md](stops.md) has the rest.
 
 ## Stops of the process
 
@@ -70,6 +75,7 @@ import { MemoryWorkflows } from '@nexgile/agent-runtime/testing'
 
 - `next.ts` decides which steps begin. It has no clock, no input and no output, and the scope test keeps it so.
 - The program connects the parts in `apps/agent-runtime/src/interpreter-part.ts`: `runtime.workflows.events.tell(…)` brings an event to the runs that wait for it, and `runtime.workflows.cancel(…)` ends a run.
+- A release that cannot be read at the moment is read again for about a minute, then the run fails. One that is not there or does not fit fails at once (`cannot_run`).
 - To start a run, write its row in the state `queued` first, with `deadline_at`, then `engine.start({ runId, program: PROGRAM, input })`, with a `RunStart` as the input.
 - `MemoryWorkflows` plays a workflow with everything in memory and a clock that jumps, for tests of packages and of this folder.
 - A change that gives an open run other steps, another order of waits or another meaning of a result needs `workflow@2` beside `workflow@1`. A step more, with a key of its own, does not.

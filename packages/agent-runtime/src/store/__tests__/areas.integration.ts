@@ -42,6 +42,8 @@ const OVER_ALL_AREAS: Record<string, string> = {
   addRuntimeStop: 'stops every area',
   endRuntimeStop: 'as addRuntimeStop',
   listRuntimeStops: 'as addRuntimeStop',
+  remindRuntimeStop: 'as addRuntimeStop',
+  areasWithStops: 'says in which areas a stop has to be carried out',
   putReceivers: 'the settings of the installation name the systems that hear of events, for all areas',
   takeReceiver: 'as putReceivers',
   leaveReceiver: 'as putReceivers',
@@ -180,6 +182,16 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listOpenStops: { call: (tx) => store.listOpenStops(tx), answer: [] },
   endStop: { call: (tx) => store.endStop(tx, 'stop-of-sales', { by: 'p', reason: 'r', at }), answer: false },
   remindStop: { call: (tx) => store.remindStop(tx, 'stop-of-sales', at), answer: false },
+  getStop: { call: (tx) => store.getStop(tx, 'stop-of-sales'), answer: null },
+  listRunsAround: { call: (tx, ids) => store.listRunsAround(tx, ids.runId), answer: [] },
+  listCoveredRuns: { call: (tx, ids) => store.listCoveredRuns(tx, { id: 'over', covers: 'run', target: ids.runId }), answer: [] },
+  countStoppedRuns: { call: (tx) => store.countStoppedRuns(tx, { id: 'over', covers: 'area', target: '' }), answer: { open: 0, waiting: 0 } },
+  putStoppedRun: { call: (tx, ids) => store.putStoppedRun(tx, { runId: ids.runId, step: 'new', stopId: 'over', at }), answer: 'refused' },
+  getStoppedRun: { call: (tx, ids) => store.getStoppedRun(tx, ids.runId, 'book'), answer: null },
+  deleteStoppedRuns: { call: (tx, ids) => store.deleteStoppedRuns(tx, ids.runId), answer: undefined },
+  listUntoldRuns: { call: (tx) => store.listUntoldRuns(tx), answer: [] },
+  markToldRun: { call: (tx, ids) => store.markToldRun(tx, { runId: ids.runId, step: 'book', stopId: 'over' }, at), answer: undefined },
+  listStopsOfEndedRuns: { call: (tx) => store.listStopsOfEndedRuns(tx), answer: [] },
   // troubles.ts: the same trouble is another one in another area
   addTrouble: { call: (tx) => store.addTrouble(tx, TROUBLE).then((x) => x.times), answer: 1 },
   listTroubles: { call: (tx) => store.listTroubles(tx, { withNoted: true }), answer: [] },
@@ -362,6 +374,9 @@ beforeAll(async () => {
     await store.confirmToolChange(tx, { package: 'refunds', entry: 'refund', seenDigest: TOOL.new, by: 'p', at })
     await store.endToolLook(tx, 'service-desk', { ok: false, at })
     await store.addStop(tx, { id: 'stop-of-sales', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'r', by: 'p', at })
+    await store.addStop(tx, { id: 'over', covers: 'area', form: 'pause', reason: 'r', by: 'p', at })
+    await store.putStoppedRun(tx, { runId, step: 'book', stopId: 'over', at })
+    await store.endStop(tx, 'over', { by: 'p', reason: 'r', at })
     await store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { cron: '0 6 * * *' }, secret: null, nextAt: at, at })
     await store.addRecordList(tx, listWith(2), [{ runId, number: 1, digest: 'a'.repeat(64) }, { runId: 'lost', number: 1, digest: 'b'.repeat(64) }])
     await store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, secret: null, nextAt: null, at })
@@ -421,7 +436,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['event_counts', 'tool_changes', 'tool_looks', 'tool_versions', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['event_counts', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 

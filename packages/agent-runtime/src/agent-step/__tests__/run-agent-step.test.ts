@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { RunCanceled } from '../../contracts/index.ts'
+import { type ModelAnswer, RunCanceled } from '../../contracts/index.ts'
 import { asMoney, moneyToBillionths, runAgentStep } from '../index.ts'
 import {
   bookRefund,
@@ -581,9 +581,59 @@ describe('a stop and a cancel', () => {
     const parts = services(model, undefined, { stops: new PlayedStops([stop, stop, null]) })
     const result = await runAgentStep(stepRequest(), parts)
     expect(result.kind).toBe('done')
-    expect(parts.ctx.waits).toEqual(['continue:s-1', 'continue:s-1'])
+    expect(parts.ctx.waits).toEqual(['continue:s-1:check/model-1', 'continue:s-1:check/model-1'])
     expect(model.requests).toHaveLength(1)
     expect(result.use.modelCalls).toBe(1)
+  })
+
+  const refused = () => ({ kind: 'refused' as const, code: 'stopped' as const, message: 'A person stopped this. Do not try it another way.' })
+  const oneCall = () => new PlayedModel([says('', calls(['get-invoice', { number: 'A' }])), says(GOOD)])
+
+  test('a stop of the run holds a call of a tool back until it is over, and the model hears nothing of it', async () => {
+    const answers = [refused, refused, () => ({ kind: 'done' as const, output: { open: '90.00' }, receipt: 'seen-A' })]
+    const gateway = new PlayedGateway({ 'get-invoice': () => answers.shift()!() })
+    const model = oneCall()
+    // Before the model, after each refusal, and before each new attempt
+    const stops = new PlayedStops([null, stop, stop, null, stop, null])
+    const parts = services(model, gateway, { stops })
+    expect(await runAgentStep(stepRequest(), parts)).toMatchObject({ kind: 'done', use: { modelCalls: 2, toolCalls: 1 } })
+    expect(parts.ctx.waits).toEqual(Array(3).fill('continue:s-1:check/tool-1'))
+    expect(stops.asked.slice(1, 6)).toEqual([false, true, true, true, true].map((again) => ({ question: { areaId: 'finance', runId: expect.any(String), workflowId: expect.any(String), agentId: 'refund-agent' }, step: 'check/tool-1', again })))
+    expect(gateway.requests).toHaveLength(3)
+    expect(JSON.stringify(model.requests)).not.toContain('stopped')
+  })
+
+  test('a stop of the tool alone is an answer, and nobody waits', async () => {
+    const model = oneCall()
+    const parts = services(model, new PlayedGateway({ 'get-invoice': refused }), { stops: new PlayedStops() })
+    expect((await runAgentStep(stepRequest(), parts)).kind).toBe('done')
+    expect(parts.ctx.waits).toEqual([])
+    expect(model.requests[1]!.messages.at(-1)).toMatchObject({ role: 'tool', isError: true, text: expect.stringContaining('A person stopped this.') })
+  })
+
+  test('the process ends while a call is held back: it is not asked for again, and waits at the same place', async () => {
+    const kept = nothingKept()
+    const gateway = new PlayedGateway({ 'get-invoice': refused })
+    const model = oneCall()
+    const first = services(model, gateway, { ctx: new TestContext(kept, { after: 3, result: 'kept' }), stops: new PlayedStops([null, stop]) })
+    await expect(runAgentStep(stepRequest(), first)).rejects.toBeInstanceOf(ProcessStopped)
+    const done = new PlayedGateway({ 'get-invoice': () => ({ kind: 'done', output: '90.00', receipt: 'seen-A' }) })
+    const next = services(model, done, { ctx: new TestContext(kept), stops: new PlayedStops([null]) })
+    expect((await runAgentStep(stepRequest(), next)).kind).toBe('done')
+    expect(next.ctx.waits).toEqual(['continue:s-1:check/tool-1'])
+    expect([gateway.requests.length, done.requests.length, model.requests.length]).toEqual([1, 1, 2])
+  })
+
+  test('a stop of the model alone: the client says which one it is, and the step waits for that stop', async () => {
+    const answers = [{ ...fails('stopped'), model: { connection: 'main', model: 'glm-4', version: null } } as ModelAnswer, says(GOOD)]
+    const model = new PlayedModel([async () => answers.shift()!])
+    const ofModel = { ...stop, stopId: 's-2', covers: 'model' as const, id: 'glm-4' }
+    const stops = new PlayedStops([null, ofModel, null])
+    const parts = services(model, undefined, { stops })
+    expect(await runAgentStep(stepRequest(), parts)).toMatchObject({ kind: 'done' })
+    expect(stops.asked.map(({ question }) => [question.connection, question.model])).toEqual([[undefined, undefined], ['main', 'glm-4'], ['main', 'glm-4']])
+    expect(parts.ctx.waits).toEqual(['continue:s-2:check/model-1'])
+    expect(model.requests).toHaveLength(2)
   })
 
   test('when nobody can say whether there is a stop, no model is called', async () => {
@@ -654,6 +704,16 @@ describe('the time of the run', () => {
     expect(await runAgentStep(inOneHour, parts)).toMatchObject(overdue)
     expect(parts.ctx.now().getTime()).toBe(begin + HOUR)
     expect(model.requests).toHaveLength(0)
+  })
+
+  test('is over while a stop holds a call of a tool: it does not happen, and the model is not asked again', async () => {
+    const model = new PlayedModel([says('', calls(['get-invoice', { number: 'A' }])), says(GOOD)])
+    const gateway = new PlayedGateway({ 'get-invoice': () => ({ kind: 'refused', code: 'stopped', message: 'A person stopped this.' }) })
+    let asked = 0
+    const parts = services(model, gateway, { stops: { covering: async () => (asked++ === 0 ? null : stop) } })
+    expect(await runAgentStep(inOneHour, parts)).toMatchObject(overdue)
+    expect(parts.ctx.now().getTime()).toBe(begin + HOUR)
+    expect([model.requests.length, gateway.requests.length]).toEqual([1, 1])
   })
 
   test('is over while the provider is away: what was used is counted', async () => {

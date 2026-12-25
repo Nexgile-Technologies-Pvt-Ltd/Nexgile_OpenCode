@@ -12,6 +12,7 @@ import {
 } from '../../interpreter/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../../people/index.ts'
 import { recordRetry, StoredRunRecord } from '../../record/index.ts'
+import { StopKeeper, StopSwitches, StoredStops } from '../../stops/index.ts'
 import { addRun, getRun, listSteps, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { MemoryGateway, ScriptedModel } from '../../testing/index.ts'
@@ -56,6 +57,11 @@ export class RunsWorld {
   inner!: StoredInnerRuns
   approvals!: PostgresApprovals
   questions!: PostgresQuestions
+  readonly stops: StoredStops
+  readonly switches: StopSwitches
+  keeper!: StopKeeper
+  /** What the keeper of the stops has warned of. */
+  readonly warnings: string[] = []
   private clockwork!: InboxClockwork
 
   private constructor(
@@ -64,6 +70,8 @@ export class RunsWorld {
   ) {
     this.record = new StoredRunRecord({ store: t.store, clock: this.clock, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) } })
     this.journal = new StoredJournal({ store: t.store, record: this.record, clock: this.clock })
+    this.stops = new StoredStops({ store: t.store, record: this.record, clock: this.clock })
+    this.switches = new StopSwitches({ store: t.store, clock: this.clock })
   }
 
   static async open(): Promise<RunsWorld> {
@@ -100,12 +108,13 @@ export class RunsWorld {
     }
     this.inner = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals: this.approvals })
     this.services = {
-      releases, record, journal, engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: { covering: async () => null },
+      releases, record, journal, engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
       content: { check: (...args) => this.outside.content(...args), reveal: async ({ value }) => ({ value: value as never, revealed: [], unknown: [] }) },
     }
+    this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)
     await engine.open()
   }

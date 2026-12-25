@@ -12,8 +12,9 @@ import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, writeInto
 import type { DataSchema, Step } from '@nexgile/agent-spec/schema'
 import { type ContentNote, saysSomething } from '../agent-step/content-step.ts'
 import {
-  type Actor, type DurableContext, type Json, type JsonObject, NothingHappened, type Problem, StepFailed,
+  type Actor, type DurableContext, type Json, type JsonObject, NothingHappened, type Problem, StepFailed, type StopQuestion,
 } from '../contracts/index.ts'
+import { untilContinued } from '../stops/index.ts'
 import type { CheckedWorkflow, Part } from './checked.ts'
 import { doStep } from './kinds.ts'
 import { nextSteps, type Standing, stopThatCounts } from './next.ts'
@@ -188,21 +189,59 @@ export class WorkflowRun {
   }
 
   /**
-   * The first durable step of a step: it writes that the step begins and does `act`. When the time of the run is over, nothing begins, and it
-   * gives null. The clock is asked in here and nowhere else, so a restart finds the same answer.
+   * A durable step that lets something begin. While a person has stopped it, the run waits here and begins nothing; whoever lets it go on, lets
+   * it go on from here (RTM-10). When the time of the run is over, nothing begins, and it gives null. The clock and the stops are asked in here
+   * and nowhere else, so a restart finds the same answers.
    */
-  async first<T extends Json>(work: Work, input: Read<Json>, act: (signal: AbortSignal) => Promise<T>, tries?: Tries): Promise<{ value: T } | null> {
-    const kept = await this.durable(
+  async begin<T extends Json>(work: Work, key: string, act: (signal: AbortSignal) => Promise<T>, tries?: Tries): Promise<{ value: T } | null> {
+    const { frame, name } = work
+    for (let waited = 0; ; waited++) {
+      const kept = await this.durable(
+        waited === 0 ? key : `${key}@after-stop-${waited}`,
+        async (signal): Promise<{ value: T } | { overdue: true } | { stopId: string }> => {
+          if (this.isOver(frame)) return { overdue: true }
+          const stop = await this.services.stops.covering(this.stopQuestion(work), { scope: this.scope, step: name.key, again: waited > 0 })
+          return stop ? { stopId: stop.stopId } : { value: await act(signal) }
+        },
+        tries,
+      )
+      if ('value' in kept) return kept
+      if ('overdue' in kept) return null
+      await untilContinued(this.ctx, kept.stopId, name.key, frame.deadline)
+    }
+  }
+
+  /** The first durable step of a step: it writes that the step begins, and does `act`. Null: the time of the run is over. */
+  first<T extends Json>(work: Work, input: Read<Json>, act: (signal: AbortSignal) => Promise<T>, tries?: Tries): Promise<{ value: T } | null> {
+    return this.begin(
+      work,
       work.name.key,
-      async (signal): Promise<{ value: T } | { overdue: true }> => {
-        if (this.isOver(work.frame)) return { overdue: true }
+      async signal => {
         await this.services.journal.stepBegins(this.scope, { ...work.name, input: 'value' in input ? input.value : null })
         if ('problem' in input) throw input.problem
-        return { value: await act(signal) }
+        return act(signal)
       },
       tries,
     )
-    return 'value' in kept ? kept : null
+  }
+
+  /** What a stop of this step can name. */
+  private stopQuestion({ step }: Work): StopQuestion {
+    const { pkg } = this.checked
+    const { areaId, runId } = this.scope
+    const question = { areaId, runId, workflowId: this.start.workflow }
+    switch (step.kind) {
+      case 'read':
+        return { ...question, toolId: step.read, connection: pkg.reads[step.read]!.connection }
+      case 'action':
+        return { ...question, toolId: step.action, connection: pkg.actions[step.action]!.connection }
+      case 'code':
+        return { ...question, connection: step.connection }
+      case 'agent':
+        return { ...question, agentId: step.agent }
+      default:
+        return question
+    }
   }
 
   /** The step begins and fails at once. */

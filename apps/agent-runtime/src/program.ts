@@ -29,6 +29,7 @@ import { SessionChecks } from './sign-in/checks.ts'
 import { SignInService, type Fetch } from './sign-in/service.ts'
 import { sessionCaller } from './sign-in/session.ts'
 import { SettingsError, type ObjectSettings, type Settings } from './settings.ts'
+import { createSwitches } from './stops-part.ts'
 import { telemetryPart } from './telemetry-part.ts'
 import { VERSION } from './version.ts'
 
@@ -56,12 +57,13 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
   inbox: Part
   recordKeeper: Part
   actions: Part
+  stopKeeper: Part
   /** Which of several programs with one database this is. */
   programId: string
 }
 
 /** What works by itself, in the order in which it starts. The systems that hear of events come before anything that makes one. */
-const partsOf = (base: PartsBase): Part[] => [telemetryPart(base), base.actions, enginePart(base.engine, base.clock), base.inbox, base.recordKeeper, cleaning(base)]
+const partsOf = (base: PartsBase): Part[] => [telemetryPart(base), base.actions, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.recordKeeper, cleaning(base)]
 
 export interface Program {
   readonly runtime: Runtime
@@ -136,18 +138,19 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, log, clock })
     const policies = new Map(settings.areas.map(({ id, content }) => [id, content]))
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys }), policyOf: (area) => policies.get(area) ?? DEFAULT_CONTENT_POLICY })
-    const stops = new StoredStops(store)
+    const stops = new StoredStops({ store, record, clock })
     const models = await createModels({ settings, env, network, store, stops, clock, log })
     const { part: actions, gateway, ledger } = createGateway({ store, record, approvals, content, stops, log, clock })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, clock })
+    const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const { origin, path } = settings.address
     const service = new SignInService(settings.signIn, { clock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })
     const checks = new SessionChecks({ settings, store, clock, log, service })
     const copies = settings.record.copies && objectsOf(settings.record.copies)
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, network, models, workflows, inbox, recordKeeper, actions, programId, log, clock }), checks]
-    const runtime: Runtime = { settings, store, record, recordCheck, engine, gateway, ledger, approvals, questions, content, stops, network, models, workflows, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, network, models, workflows, inbox, recordKeeper, actions, stopKeeper, programId, log, clock }), checks]
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, gateway, ledger, approvals, questions, content, stops, switches, network, models, workflows, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

@@ -28,3 +28,20 @@ test('of several, the one that ends runs comes first, then the oldest', () => {
   expect(coveringStop([old, newer, laterEnd], { areaId: 'finance', runId: 'r' })).toBe(old)
   expect(coveringStop([], everything)).toBeNull()
 })
+
+test('the reserve model answers only when every stop allows it, and one that ends runs comes before both', () => {
+  const [allows, forbids, end] = [stop('model', 'm', { allowsReserve: true }), stop('connection', 'c'), stop('area', null, { form: 'end' })]
+  expect(coveringStop([allows], everything)).toBe(allows)
+  expect(coveringStop([allows, forbids], everything)).toBe(forbids)
+  expect(coveringStop([allows, forbids, end], everything)).toBe(end)
+})
+
+test('a stop of a run or a workflow covers what its steps have started, at any depth, and no neighbour', () => {
+  const inner: StopQuestion = { areaId: 'finance', runId: 'inner', workflowId: 'one-invoice' }
+  const around = [{ runId: 'inner', workflow: 'one-invoice' }, { runId: 'middle', workflow: 'collect' }, { runId: 'outer', workflow: 'month-end' }]
+  for (const id of ['inner', 'middle', 'outer']) expect(coveringStop([stop('run', id)], inner, around)).not.toBeNull()
+  for (const id of ['one-invoice', 'collect', 'month-end']) expect(coveringStop([stop('workflow', id)], inner, around)).not.toBeNull()
+  for (const one of [stop('run', 'another'), stop('workflow', 'another'), stop('agent', 'middle'), stop('workflow', 'middle'), stop('run', 'collect')]) expect(coveringStop([one], inner, around)).toBeNull()
+  // Whoever knows only the run
+  expect(coveringStop([stop('workflow', 'one-invoice')], { areaId: 'finance', runId: 'inner' }, around)).not.toBeNull()
+})

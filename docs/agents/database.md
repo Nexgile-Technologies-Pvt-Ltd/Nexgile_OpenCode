@@ -74,7 +74,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `limit_counters`, `limit_reservations` | What each limit has reserved and spent in each window | Gateway | With the attempts |
 | `approvals`, `questions` | What waits for a person, and until when; how it ended; whether the run has heard it | Gateway, interpreter, inbox | With their run |
 | `question_files` | Files in an answer: name, type, digest, who gave them. The bytes lie in the object store | Inbox | With their run |
-| `notices` | Who still has to hear by email that something waits. No text and no amount | Inbox | 30 days after the email |
+| `notices` | Who still has to hear by email that something waits, or that a stop still holds. No text and no amount | Inbox | 30 days after the email |
 | `decisions` | What a person answered, in which role, and the text that they saw | Inbox, **only added** | With their run |
 | `observations` | What an agent read: the question, the digest of the answer, where the encrypted answer lies | Gateway | The row with its run, the answer as long as the area says |
 | `case_signs` | The letters and the last numbers of the signs that stand in place of hidden values in a case ([content checks](content-checks.md)) | Content checks | Always, so that no value gets the sign of an older one |
@@ -83,7 +83,8 @@ An area is a part of the company with its own agents, people, connections and li
 | `tool_versions` | What a server said about each of its tools that a package uses, once for each digest | Watch, gateway | Always, so that the old and the new text can be compared |
 | `tool_changes` | The entries whose tool has changed, and who confirmed the new one | Watch, owners of entries | An open one until the tool is right again. A confirmed one stays |
 | `tool_looks` | When the tools of a connection were looked at, and how often in a row that failed | Watch | One row for each connection |
-| `stops` | Stop switches: what they cover, who set and who ended them. A stop of the whole Runtime has no area and is seen in all | Operators | Always |
+| `stops` | [Stop switches](stops.md): what they cover, who set and who ended them. A stop of the whole Runtime has no area and is seen in all | Operators | Always |
+| `stopped_runs` | The places at which runs wait while a stop holds, and whether they have heard that it is over | Program | Until the run goes on there, or is over |
 | `troubles` | What an operator has to repair and no run says alone, such as a model that its vendor took away: one row for each, with how often it happened | Model client | Until 90 days after an operator took note |
 | `schema_migrations`, `program_versions` | What ran, and which version brought it | Migrations | Always |
 

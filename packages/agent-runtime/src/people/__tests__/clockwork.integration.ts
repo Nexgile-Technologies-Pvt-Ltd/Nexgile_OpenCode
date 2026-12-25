@@ -1,6 +1,7 @@
 /** The clockwork on a real PostgreSQL (GTW-4): reminders, stand-ins and last ends at their time, once, over a restart and with two programs. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ApprovalRequest } from '../../contracts/index.ts'
+import { addNotices, addStop, endStop } from '../../store/index.ts'
 import { COLLECT_MS, InboxClockwork, MailDelayed, MailRefused, MOST_TRIES, type Mail, type Mailer } from '../index.ts'
 import { digestOfText, HOUR, MINUTE, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
@@ -239,6 +240,22 @@ describe('emails', () => {
     expect(mails[0]!.text).toContain(b.id)
     const rows = (await w.sql`select person_id, about_id, result from notices order by 1, 2`) as Array<{ person_id: string; about_id: string; result: string }>
     expect(rows.map(r => `${r.person_id} ${r.about_id === a.id ? 'a' : 'b'} ${r.result}`).sort()).toEqual(['ada a not_needed', 'ada b sent', 'ben a not_needed', 'ben b not_needed'])
+  })
+
+  test('a stop that still holds goes to an operator with the page where stops are taken away; once it is gone, nobody hears of it', async () => {
+    const at = w.clock.now()
+    await w.deps.store.inArea('finance', async tx => {
+      for (const id of ['holds', 'gone']) {
+        await addStop(tx, { id, covers: 'tool', target: 'book-refund', form: 'pause', reason: 'Odd amounts of INV-4711.', by: 'otto', at })
+        await addNotices(tx, { about: 'stop', id }, 'still_stopped', ['otto', 'ada'], at)
+      }
+      await endStop(tx, 'gone', { by: 'otto', reason: 'Repaired.', at })
+    })
+    await newClockwork().round()
+    expect(mails.map(({ to, subject }) => `${to} ${subject}`)).toEqual(['otto@acme.test Finance: a stop still holds'])
+    expect(mails[0]!.text).toContain('\nhttps://agents.example.com/areas/finance/stops\n')
+    for (const secret of ['Odd', 'INV-4711', 'book-refund']) expect(mails[0]!.text).not.toContain(secret)
+    await w.deps.store.inArea('finance', tx => endStop(tx, 'holds', { by: 'otto', reason: 'Repaired.', at }))
   })
 
   test('a mail server that does not answer: tried again later, eight times in all, then given up', async () => {

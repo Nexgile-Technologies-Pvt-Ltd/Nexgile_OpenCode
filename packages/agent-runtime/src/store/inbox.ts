@@ -503,11 +503,13 @@ export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' |
 // ---------------------------------------------------------------------------------------------------------------------
 // The outbox of the emails
 
-export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else'
+export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped'
+/** What an email is about: what waits in the inbox, or a stop that still holds. */
+export type NoticeAbout = InboxKind | 'stop'
 export type NoticeResult = 'sent' | 'not_needed' | 'no_address' | 'refused' | 'given_up'
 
 /** One notice of a kind for a person and a thing, however often it is asked for. */
-export async function addNotices(tx: AreaTx, on: { about: InboxKind; id: string }, kind: NoticeKind, people: ReadonlyArray<string>, at: Date): Promise<void> {
+export async function addNotices(tx: AreaTx, on: { about: NoticeAbout; id: string }, kind: NoticeKind, people: ReadonlyArray<string>, at: Date): Promise<void> {
   const rows = [...new Set(people)].map(person => ({ area_id: tx.area, id: Bun.randomUUIDv7(), person_id: person, about: on.about, about_id: on.id, kind, created_at: at, next_at: at }))
   if (rows.length === 0) return
   const sql = sqlOf(tx)
@@ -517,7 +519,7 @@ export async function addNotices(tx: AreaTx, on: { about: InboxKind; id: string 
 export interface NoticeRow {
   id: string
   person: string
-  about: InboxKind
+  about: NoticeAbout
   aboutId: string
   kind: NoticeKind
   createdAt: Date

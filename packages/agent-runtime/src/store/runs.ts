@@ -244,13 +244,20 @@ export async function listOpenInnerRuns(tx: AreaTx, parentRunId: string): Promis
 /** Steps whose rows say that they are at work, while only the steps inside them are. */
 const AROUND = 'choose,parallel,each,repeat'
 
-/** An open run is `waiting` while each of its open steps waits for somebody or something, and `running` otherwise. Hold the run before. */
+/**
+ * An open run is `running` while one of its steps works, `paused` when nothing works and a stop holds it back, and `waiting` when each of its open
+ * steps waits for somebody or something. What an agent does has no row of its own: a stop inside of it counts for its step. Hold the run before.
+ */
 export async function settleRunState(tx: AreaTx, runId: string): Promise<void> {
   await sqlOf(tx)`
     update runs r set state = s.state
-    from (select case when count(*) filter (where state = 'waiting') > 0 and count(*) filter (where state = 'running' and kind <> all(string_to_array(${AROUND}, ','))) = 0 then 'waiting' else 'running' end as state
-      from run_steps where area_id = ${tx.area} and run_id = ${runId} and ended_at is null) s
-    where r.area_id = ${tx.area} and r.id = ${runId} and r.state in ('running', 'waiting') and r.state <> s.state`
+    from (select case
+          when count(*) filter (where t.state = 'running' and t.kind <> all(string_to_array(${AROUND}, ','))
+            and not exists (select 1 from stopped_runs w where w.area_id = t.area_id and w.run_id = t.run_id and (w.step = t.key or starts_with(w.step, t.key || '/')))) > 0 then 'running'
+          when exists (select 1 from stopped_runs where area_id = ${tx.area} and run_id = ${runId}) then 'paused'
+          when count(*) filter (where t.state = 'waiting') > 0 then 'waiting' else 'running' end as state
+      from run_steps t where t.area_id = ${tx.area} and t.run_id = ${runId} and t.ended_at is null) s
+    where r.area_id = ${tx.area} and r.id = ${runId} and r.state in ('running', 'waiting', 'paused') and r.state <> s.state`
 }
 
 export type StepState = 'running' | 'waiting' | 'done' | 'failed' | 'skipped' | 'canceled'

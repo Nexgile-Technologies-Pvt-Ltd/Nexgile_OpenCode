@@ -1,0 +1,69 @@
+# The stop switches
+
+An operator can stop one run, one agent, one workflow, one tool, one connection, one model or a whole area, and who may use the server can stop everything. This page says what each of them does. The code is `packages/agent-runtime/src/stops`.
+
+## Two forms
+
+| Form | What happens |
+| --- | --- |
+| `pause` | Nothing new begins. A run waits at the place where it is, and goes on by itself when the stop is taken away |
+| `end` | The same, and the runs that the stop covers are canceled, with the reason in their record. For this the stop has to name a run, a workflow, an agent, the area or the whole Runtime. A tool, a connection and a model can only be paused |
+
+An action that is at the business system when the stop comes is not cut off, because then nobody would know whether it happened. It comes to its end there, and is written down as done, failed or unknown. Nothing comes after it.
+
+A stop holds from the moment its row is in the database. The Runtime asks for it **before each step, each call of a tool and each call of a model**, and keeps no answer. When the database does not answer, nothing begins: silence is never a yes.
+
+## What each one covers
+
+| Stop of | Covers |
+| --- | --- |
+| a run | The run, and the runs that its steps have started |
+| a workflow | Every run of it, the runs inside them, and those that start later |
+| an agent | Its steps. Steps of others in the same run go on |
+| a tool, a connection | Steps that use it wait. For an agent it is a refusal that it reads, because it may go on without the tool |
+| a model | Calls of this model wait. With `allowsReserve`, the [reserve model](models.md) answers in its place, if the role has one |
+| the area | Every run of the area |
+| the whole Runtime | Every run of every area. Only the command on the server does this |
+
+- An agent does not hear that its run is stopped. Its calls wait, so the stop costs nothing and does not change what it does.
+- Ids of workflows, agents and tools are those of the packages. When two packages of an area use the same id, the stop covers both.
+- **Several stops** hold side by side, and each has to be taken away. `end` counts before `pause`. The reserve model answers only when every stop that covers the model allows it.
+- **New runs** are taken during a stop, and wait before their first step. So no event from outside is lost.
+
+## Time goes on
+
+A stop does not hold the clock. The deadline of a run and those of its approvals count on, and a run whose time is over during a stop ends as `overdue`; the steps of its `on_failure` wait for the stop too. When an approval was over in the meantime, an operator lets the step go again, and people are asked anew.
+
+## Approvals and questions
+
+Somebody who says yes to an action of something that is stopped (its run, its workflow, its tool or the area) gets the reason of the stop, and can say yes when it is over. A no, and the answer to a question, are taken at any time, because they change nothing outside. A yes that was given before stays good; the action waits.
+
+## What the record says
+
+- In the record of a run: `run.stopped` with the form, the person and the reason, when the run comes to the stop, and `run.continued` when it goes on, with who took the stop away and why. A run that never came to the stop has neither.
+- In the record of the area: `stop.set` and `stop.lifted`, with who and why. A stop of the whole Runtime is in the record of every area.
+- A run that waits at a stop has the state `paused`.
+
+A stop of one run ends itself when the run is over.
+
+## A stop that somebody forgot
+
+After 24 hours, who set the stop gets an email, once. When that person is no operator any more, or the stop came from the server, all operators of the area get it. For a stop that was set with an access key, it goes to the person who made the key. The email names no run and no reason, only the page where stops are taken away. The stop itself stays: only a person takes it away.
+
+## For developers
+
+```ts
+import { StopKeeper, StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
+```
+
+- `StoredStops.covering(question, place)` answers whether something may begin. With a place it also writes down that the run waits there (`stopped_runs`) and that it goes on. Whoever gets a stop back waits with `untilContinued` and asks again with `again: true`.
+- `StopSwitches` sets a stop, takes it away and lists them. The routes and the command use nothing else.
+- `StopKeeper` runs in every program: it cancels runs under a stop of the form `end`, tells waiting runs that their stop is over, and sends the reminder. That nothing new begins does not depend on it. It is woken when this program changes a stop, and looks every 2 seconds for those of other programs.
+- Each place of a run waits for a signal of its own (`continueSignal`), because two branches of a run cannot wait for the same one. A place that nobody has told looks again by itself after 10 minutes.
+
+| Tests in `src/stops/__tests__` | What they show |
+| --- | --- |
+| `covering.test.ts` | Which stop counts, without a database |
+| `stored-stops.integration.ts` | Setting, taking away, the list, the record, and that a database that is away allows nothing |
+| `stopped-runs.integration.ts` | Runs on the real engine: every kind of stop, two at once, a restart in the middle, deadlines, approvals, agents |
+| `keeper.integration.ts` | The engine or the database away, hundreds of runs, the reminder |

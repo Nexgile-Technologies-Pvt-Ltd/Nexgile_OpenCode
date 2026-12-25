@@ -9,7 +9,7 @@ import type { Actor, Clock, Json, JsonObject, Problem, RunEvent, RunScope } from
 import type { Journal, RunEnding, RunResult, RunStart, StepEnding, StepName } from '../interpreter/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import {
-  type AreaTx, deleteEventWaits, endStep, FINAL_RUN_STATES, getRun, getRunEvent, type HeldRun, holdRun, type Kept, listOpenSteps, listSteps, moveRun, moveStep, type RunError, type RunState, settleRunState, startStep,
+  type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, type HeldRun, holdRun, type Kept, listOpenSteps, listSteps, moveRun, moveStep, type RunError, type RunState, settleRunState, startStep,
   type Store,
 } from '../store/index.ts'
 
@@ -54,7 +54,7 @@ export class StoredJournal implements Journal {
       const run = await this.hold(tx, scope.runId)
       if (isOver(run.state)) return false
       await moveRun(tx, scope.runId, { from: OPEN, to: result, at: this.now(), ...(result === 'done' && { output: kept }), ...(problem && { error: errorOf(problem) }) })
-      await deleteEventWaits(tx, scope.runId)
+      await this.waitsNoMore(tx, scope.runId)
       await this.tell(tx, scope, `run.finished:${retries}`, workflowOf(run), { type: 'run.finished', v: 1, result, output, problem, costUsd: await this.costOf(tx, scope.runId) })
       return true
     })
@@ -73,7 +73,7 @@ export class StoredJournal implements Journal {
         await this.tell(tx, scope, `step.finished:${key}:${attempt - 1}`, workflowOf(run), { type: 'step.finished', v: 1, step: key, result: 'canceled', output: null, problem, observationIds: [] })
       }
       await moveRun(tx, runId, { from: OPEN, to: 'canceled', at, error: errorOf(problem) })
-      await deleteEventWaits(tx, runId)
+      await this.waitsNoMore(tx, runId)
       await this.tell(tx, scope, 'run.finished:canceled', SYSTEM, { type: 'run.finished', v: 1, result: 'canceled', output: null, problem, costUsd: await this.costOf(tx, runId) })
       return true
     })
@@ -96,7 +96,7 @@ export class StoredJournal implements Journal {
     await this.write(scope, 'step-begin', async (tx, run) => {
       const { runId } = scope
       await startStep(tx, { runId, key, attempt: attemptOf(retries), step: id, kind, ...(kept && { input: kept }), at: this.now() })
-      if (run.state === 'waiting') await settleRunState(tx, runId)
+      if (run.state !== 'running') await settleRunState(tx, runId)
       await this.tell(tx, scope, `step.started:${key}:${retries}`, workflowOf(run), { type: 'step.started', v: 1, step: key, kind })
     })
   }
@@ -121,6 +121,8 @@ export class StoredJournal implements Journal {
       const at = this.now()
       // Without a start when it is skipped, and when a person let the run go on in the middle of the step
       if (!before) await startStep(tx, { runId, key, attempt, step: id, kind, at })
+      // The time of the run was over while a stop held the step
+      if (result === 'canceled' || result === 'failed') await deleteStoppedRuns(tx, runId, key)
       await endStep(tx, { runId, key, attempt, state: result, output: kept, ...(problem && { error: errorOf(problem) }), costUsd, at })
       await settleRunState(tx, runId)
       await this.tell(tx, scope, `step.finished:${key}:${retries}`, workflowOf(run), { type: 'step.finished', v: 1, step: key, result, output, problem, observationIds: [...observationIds] })
@@ -140,6 +142,11 @@ export class StoredJournal implements Journal {
 
   private inArea<T>(areaId: string, name: string, work: (tx: AreaTx) => Promise<T>): Promise<T> {
     return this.options.store.inArea(areaId, work, `journal.${name}`)
+  }
+
+  private async waitsNoMore(tx: AreaTx, runId: string): Promise<void> {
+    await deleteEventWaits(tx, runId)
+    await deleteStoppedRuns(tx, runId)
   }
 
   /** One transaction about an open run. */

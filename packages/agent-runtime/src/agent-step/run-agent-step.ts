@@ -180,7 +180,8 @@ class AgentStep {
       models,
       stops,
       key: `${key}/model-${++this.modelCalls}`,
-      who: { runId: scope.runId, agentId: agent.id, workflowId },
+      scope,
+      who: { agentId: agent.id, workflowId },
       request: this.modelRequest(),
       check: (request, signal) => checkForModel(content, scope, request, this.allowed, signal),
       ask: async (callKey, note) => {
@@ -239,15 +240,15 @@ class AgentStep {
   }
 
   private gatewayTool({ ref, name, description, input }: StepTool): Omit<Offered, 'check'> {
-    const { ctx, gateway } = this.services
-    const { agent, scope, forPerson, until } = this.request
+    const { ctx, gateway, stops } = this.services
+    const { agent, scope, workflowId, forPerson, until } = this.request
     return {
       ref,
       name,
       description,
       input,
       call: (requestKey, given, observationIds) =>
-        callTool({ ctx, gateway, until, request: { scope, requestKey, tool: ref, input: given, agentId: agent.id, forPerson, observationIds } }),
+        callTool({ ctx, gateway, stops, workflowId, until, request: { scope, requestKey, tool: ref, input: given, agentId: agent.id, forPerson, observationIds } }),
     }
   }
 

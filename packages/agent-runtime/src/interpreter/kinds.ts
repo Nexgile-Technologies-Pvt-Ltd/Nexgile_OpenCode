@@ -68,8 +68,9 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
         case 'refused':
           // Somebody said no, and an operator lets the step go again: people are asked once more
           if (result.code === 'approval_refused' && approval && run.ctx.retries > approval.retries) return { anew: true }
-          // A check could not be made, such as a database that is away: that is no answer about this action
-          if (result.code === 'unavailable') throw new Error(`[unavailable] ${result.message}`)
+          // A check could not be made, such as a database that is away: that is no answer about this action. And a stop that came between our
+          // question and the gateway's is found when we ask again
+          if (result.code === 'unavailable' || result.code === 'stopped') throw new Error(`[${result.code}] ${result.message}`)
           throw new StepProblem(result.code, result.message)
         case 'failed':
           throw new StepProblem(result.code, result.message, true)
@@ -77,7 +78,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
           throw new StepProblem('action_unknown', `Nobody knows whether it happened. A person has to look (attempt ${result.attemptId}).`)
       }
     }
-    const begun = round === 0 ? await run.first(work, input, act, tries) : { value: await run.durable(`${name.key}@approval-${round}`, act, tries) }
+    const begun = round === 0 ? await run.first(work, input, act, tries) : await run.begin(work, `${name.key}@approval-${round}`, act, tries)
     if (begun === null) return OVERDUE
     if ('output' in begun.value) return { kind: 'done', ...begun.value }
     approval = 'waiting' in begun.value ? begun.value : null

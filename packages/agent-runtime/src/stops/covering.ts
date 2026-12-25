@@ -2,21 +2,35 @@
 import type { Stop, StopQuestion } from '../contracts/index.ts'
 
 const FIELD = {
-  run: 'runId',
   agent: 'agentId',
-  workflow: 'workflowId',
   tool: 'toolId',
   connection: 'connection',
   model: 'model',
 } as const satisfies Partial<Record<Stop['covers'], keyof StopQuestion>>
 
-export function covers(stop: Pick<Stop, 'covers' | 'id'>, question: StopQuestion): boolean {
-  if (stop.covers === 'area' || stop.covers === 'runtime') return true
-  return stop.id !== null && question[FIELD[stop.covers]] === stop.id
+/** The run itself, the one whose step started it, and so on outwards. */
+export type RunsAround = ReadonlyArray<{ runId: string; workflow: string }>
+
+/** `around`: a stop of an outer run or of its workflow covers what its steps have started too. */
+export function covers(stop: Pick<Stop, 'covers' | 'id'>, question: StopQuestion, around: RunsAround = []): boolean {
+  switch (stop.covers) {
+    case 'area':
+    case 'runtime':
+      return true
+    case 'run':
+      return stop.id !== null && (question.runId === stop.id || around.some(({ runId }) => runId === stop.id))
+    case 'workflow':
+      return stop.id !== null && (question.workflowId === stop.id || around.some(({ workflow }) => workflow === stop.id))
+    default:
+      return stop.id !== null && question[FIELD[stop.covers]] === stop.id
+  }
 }
 
-/** `end` comes before `pause`, then the oldest. `stops` has the oldest first. */
-export function coveringStop(stops: readonly Stop[], question: StopQuestion): Stop | null {
-  const found = stops.filter((stop) => covers(stop, question))
-  return found.find(({ form }) => form === 'end') ?? found[0] ?? null
+/** What an answer tells the asker to do, the hardest first. A reserve model answers only when every stop allows it. */
+const rankOf = ({ form, allowsReserve }: Stop): number => (form === 'end' ? 0 : allowsReserve ? 2 : 1)
+
+/** `end` comes before `pause`, one that allows the reserve model comes last, then the oldest. `stops` has the oldest first. */
+export function coveringStop(stops: readonly Stop[], question: StopQuestion, around?: RunsAround): Stop | null {
+  const found = stops.filter((stop) => covers(stop, question, around))
+  return found.length === 0 ? null : found.reduce((first, next) => (rankOf(next) < rankOf(first) ? next : first))
 }

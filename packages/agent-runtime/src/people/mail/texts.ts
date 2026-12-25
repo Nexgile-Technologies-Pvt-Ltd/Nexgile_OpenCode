@@ -2,20 +2,20 @@
  * All words of the emails. An email says that something waits, until when, and where. It never says what: no title, no amount, no name, and
  * no button that decides. Whoever reads a mailbox learns nothing about the case.
  */
-import type { InboxKind, NoticeKind } from '../../store/index.ts'
+import type { NoticeAbout, NoticeKind } from '../../store/index.ts'
 
 export interface Line {
-  about: InboxKind
+  about: NoticeAbout
   kind: NoticeKind
-  /** When it is over, or when the stand-in is asked. */
-  until: Date
+  /** When it is over, or when the stand-in is asked. Null: it does not end by itself. */
+  until: Date | null
   link: string
 }
 
 /** An email with hundreds of links is read by nobody. */
 export const MOST_LINES = 20
 
-const THING: Record<InboxKind, string> = { approval: 'an approval', question: 'a question' }
+const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop' }
 const upper = (text: string): string => text[0]!.toUpperCase() + text.slice(1)
 
 const WORDS: Record<NoticeKind, (thing: string) => string> = {
@@ -24,6 +24,7 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
   stand_in: thing => `${upper(thing)} waits for you as a stand-in.`,
   answered: () => 'Your question was answered. The approval still waits for you.',
   nobody: thing => `${upper(thing)} waits, and too few people can answer it. Give somebody the role, or it ends without an answer.`,
+  still_stopped: () => 'A stop still holds after one day. Let it go on, or leave it as it is.',
   nobody_else: thing => `${upper(thing)} was not answered in time, and no other person stands in. Give somebody the role, or it ends without an answer.`,
 }
 
@@ -33,8 +34,8 @@ export function mailText(input: { area: { name: string; timeZone: string }; line
   const sentence = (line: Line) => WORDS[line.kind](THING[line.about])
   // the name of an area is one that an administrator wrote, and a subject is one line
   const name = area.name.replace(/\s+/g, ' ').trim()
-  const subject = hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? `${name}: ${THING[lines[0]!.about]} waits` : `${name}: ${lines.length} things wait`
-  const shown = lines.map(line => `${sentence(line)}\nUntil ${when.format(line.until)}\n${line.link}`)
+  const subject = hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? `${name}: ${THING[lines[0]!.about]} ${lines[0]!.about === 'stop' ? 'still holds' : 'waits'}` : `${name}: ${lines.length} things wait`
+  const shown = lines.map(line => [sentence(line), ...(line.until === null ? [] : [`Until ${when.format(line.until)}`]), line.link].join('\n'))
   if (hasMore) shown.push('More is in your inbox.')
   return { subject, text: `${shown.join('\n\n')}\n\nEverything that waits for you: ${inbox}\n\nThis email was sent by a program. Answers to it are not read.\n` }
 }

@@ -98,7 +98,7 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 | The vendor does not have the model any more | `model_gone`, and an entry for the operators |
 | The role has no model in this area | `not_set_up`, and an entry for the operators |
 | The text is too long, the vendor's filter refuses, or the request is wrong | `too_long`, `filtered` or `bad_request`. Never the reserve |
-| A person stopped the model | `stopped`. Never the reserve |
+| A person [stopped](stops.md) the model or its connection | `stopped`, and the step waits. The reserve answers only when the person allowed it with the stop |
 
 **The reserve** is asked only for the role `main`, only for the first line of the table, and only when the active release has a passed test report with exactly this model. It is never asked because an answer is bad. A reserve without a price is not asked when the main model has one.
 

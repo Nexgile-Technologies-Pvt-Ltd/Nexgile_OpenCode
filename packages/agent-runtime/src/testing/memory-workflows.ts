@@ -19,6 +19,8 @@ export interface MemoryWorkflowsOptions {
   content?: Partial<ContentChecks>
   stops?: Stops
   agents?: InterpreterServices['agents']
+  /** Before a release is read, for one that cannot be read at the moment. */
+  onOpen?: () => void
 }
 
 /** Finds nothing and changes nothing. */
@@ -50,6 +52,7 @@ export class MemoryWorkflows {
     this.services = {
       releases: {
         open: async (_areaId, digest) => {
+          options.onOpen?.()
           if (digest !== DIGEST) throw new CannotRun('There is no such release.')
           return this.pkg
         },
