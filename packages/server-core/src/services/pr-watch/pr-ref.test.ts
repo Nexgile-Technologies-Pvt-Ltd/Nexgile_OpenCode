@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { parsePrReference } from './pr-ref'
+import { parseRemoteUrl } from './remote-url'
 
 const FALLBACK = { host: 'github.com', owner: 'me', repo: 'proj' }
 
@@ -12,6 +13,11 @@ describe('parsePrReference', () => {
 
   it('lower-cases the host from a URL', () => {
     expect(parsePrReference('https://GitHub.com/Acme/App/pull/3')?.host).toBe('github.com')
+  })
+
+  it('names a server on a port as its Git remote does, so what is asked of the address goes to the same API', () => {
+    const remote = parseRemoteUrl('https://ghe.corp:8443/acme/app.git')
+    expect(parsePrReference('https://ghe.corp:8443/acme/app/pull/4')).toEqual({ ...remote!, number: 4 })
   })
 
   it('parses owner/repo refs, inheriting only the host from the fallback', () => {
