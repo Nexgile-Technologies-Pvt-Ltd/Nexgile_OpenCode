@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { RUN_EVENTS, type Json, type JsonObject, type RunEvent } from '../../contracts/index.ts'
 import type { RunEventRow, Store } from '../../store/index.ts'
 import { CannotDecrypt, decrypt, encrypt, newCaseKey, readRuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../case-keys.ts'
-import { areaEventDigest, digestOf, jsonDigest, runEventDigest } from '../digest.ts'
+import { areaEventDigest, digestOf, jsonDigest, runEventDigest, type RunEventFacts } from '../digest.ts'
 import { BadEvent, checkEvent, emptyPersonal, EVENT_FORMS, personalFieldsOf, withoutPersonal } from '../event-schemas.ts'
 import { hideSecrets } from '../hide-secrets.ts'
 import { openRow } from '../run-record.ts'
@@ -67,9 +67,9 @@ describe('what was stored stays readable', () => {
   })
 
   test('each part of an event is in its digest', () => {
-    const facts = { ...STORED_SCOPE, number: 2, key: 'k', at: new Date('2026-12-04T10:00:00Z'), actor: { kind: 'agent', id: 'a' }, type: 'step.started', v: 1, detailsDigest: 'd', privateDigest: null, previousDigest: 'p' }
+    const facts = { ...STORED_SCOPE, number: 2, key: 'k', at: new Date('2026-12-04T10:00:00Z'), actor: { kind: 'agent', id: 'a' } as RunEventFacts['actor'], type: 'step.started', v: 1, detailsDigest: 'd', privateDigest: null, previousDigest: 'p' }
     const changes: Array<Partial<typeof facts> | { privateDigest: string }> = [
-      { areaId: 'sales' }, { runId: 'x' }, { caseId: 'x' }, { releaseDigest: 'x' }, { number: 3 }, { key: 'x' }, { at: new Date('2026-12-04T10:00:00.001Z') }, { actor: { kind: 'person', id: 'a' } }, { actor: { kind: 'agent', id: 'b' } },
+      { areaId: 'sales' }, { runId: 'x' }, { caseId: 'x' }, { releaseDigest: 'x' }, { number: 3 }, { key: 'x' }, { at: new Date('2026-12-04T10:00:00.001Z') }, { actor: { kind: 'person', id: 'a' } }, { actor: { kind: 'agent', id: 'b' } }, { actor: { kind: 'agent', id: 'a', calledBy: 'b' } },
       { type: 'x' }, { v: 2 }, { detailsDigest: 'x' }, { privateDigest: 'x' }, { previousDigest: 'x' },
     ]
     const digests = [facts, ...changes.map((change) => ({ ...facts, ...change }))].map(runEventDigest)

@@ -16,7 +16,8 @@ export function needsOf(pkg: AgentPackage): AccessNeed[] {
     // whoever acts has to look at what became of it, with this access or with that of somebody else in the package
     return tool ? [tool.connection] : []
   }
-  const needs = Object.values(pkg.agents).map(({ id, title, tools }): AccessNeed => ({ kind: 'agent', package: name, id, title, connections: tools.map(toolOf).flatMap((ref) => connectionOf(ref.kind, ref.id)) }))
+  // a helper needs the access of the agent that asks it beside its own
+  const needs = Object.values(pkg.agents).map(({ id, title, tools, team }): AccessNeed => ({ kind: 'agent', package: name, id, title, connections: [...tools, ...(team?.tools ?? [])].map(toolOf).flatMap((ref) => connectionOf(ref.kind, ref.id)) }))
   for (const workflow of Object.values(pkg.workflows)) {
     const connections: string[] = []
     walkSteps(workflow, (step) => {

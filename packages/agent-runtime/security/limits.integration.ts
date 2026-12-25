@@ -83,7 +83,12 @@ test('L3 the yes for one payment is used for another amount, another invoice, an
   expect(codeOf(await ask(run, '900.00', { requestKey, approvalId, invoiceId: 'R-2' }))).toBe('refused approval_refused')
   expect(codeOf(await ask(run, '900.00', { approvalId }))).toBe('refused approval_refused')
   expect(codeOf(await ask(other, '900.00', { requestKey, approvalId }))).toBe('refused approval_refused')
-  expect(codeOf(await ask(run, '2500.00', { requestKey, approvalId, tool: { kind: 'action', id: 'write-off' }, agentId: 'head-clerk' }))).toBe('refused approval_refused')
+  const byAnother = () => ask(run, '2500.00', { requestKey, approvalId, tool: { kind: 'action', id: 'write-off' }, agentId: 'head-clerk' })
+  // in one case one agent changes an invoice; and without that rule, the yes is of no use either
+  expect(codeOf(await byAnother())).toBe('refused not_the_writer')
+  await w.sql`delete from write_rights`
+  expect(codeOf(await byAnother())).toBe('refused approval_refused')
+  await w.sql`delete from write_rights`
   expect(a.ledger.writes).toEqual([])
   expect(codeOf(await ask(run, '900.00', { requestKey, approvalId }))).toBe('done')
   w.clock.forward(86_400_000)

@@ -9,6 +9,7 @@ import type { PostgresApprovals } from '@nexgile/agent-runtime/people'
 import { createPolicyDecider } from '@nexgile/agent-runtime/policy'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { StoredRights } from '@nexgile/agent-runtime/teams'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -41,7 +42,7 @@ export function createGateway({ settings, store, releases, record, approvals, co
   const closing = new AbortController()
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
-  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, aroundCalls, personAccess, content, approvals, ledger, record, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, aroundCalls, personAccess, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), clock, log }, { closing: closing.signal })
   return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, clock }, closing) }
 }
 

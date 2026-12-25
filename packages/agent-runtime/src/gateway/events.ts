@@ -47,7 +47,7 @@ export const askedEvent = (request: Pick<ActionRequest, 'requestKey' | 'tool' | 
 })
 
 /** A step of a workflow asks once and with its own key; an agent asks often, and the last part of the key counts its calls. */
-const stepOf = ({ agentId, requestKey }: Pick<ActionRequest, 'agentId' | 'requestKey'>): string => (agentId === null ? requestKey : requestKey.slice(0, requestKey.lastIndexOf('/')) || requestKey)
+export const stepOf = ({ agentId, requestKey }: Pick<ActionRequest, 'agentId' | 'requestKey'>): string => (agentId === null ? requestKey : requestKey.slice(0, requestKey.lastIndexOf('/')) || requestKey)
 
 /** How an attempt ended, for the request with this key. Null while nobody knows. */
 export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | 'state' | 'output' | 'notes' | 'problem' | 'settledBy'> & { note: Partial<AttemptNote> }): RunEvent | null {

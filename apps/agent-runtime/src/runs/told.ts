@@ -8,7 +8,7 @@ import type { Runtime } from '../runtime.ts'
 const EventView = z.object({
   number: z.int(),
   at: z.iso.datetime(),
-  actor: z.object({ kind: z.enum(['person', 'agent', 'workflow', 'schedule', 'system']), id: z.string().optional() }),
+  actor: z.object({ kind: z.enum(['person', 'agent', 'workflow', 'schedule', 'system']), id: z.string().optional(), calledBy: z.string().optional() }),
   /** Its form is that of its `type` and `v`. */
   event: z.looseObject({ type: z.string(), v: z.int() }),
   /** `hidden`: the caller has no right to the values of the case. `deleted`: the personal data of the case was deleted. The fields are empty then. */

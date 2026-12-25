@@ -16,6 +16,12 @@ test('an agent needs the connections of its tools, a workflow those of its own s
   ])
 })
 
+test('an agent needs the connections of what its helpers use for it, because the gateway asks about both', () => {
+  const pkg = refundsPackage()
+  pkg.agents.lead = { ...pkg.agents.reader!, id: 'lead', title: 'lead', tools: [], team: { helpers: [{ agent: 'reader' }], tools: ['read:get-invoice', 'action:personal-refund'] } }
+  expect(needsOf(pkg)).toContainEqual({ ...agent('lead'), connections: ['ledgerly', 'own-access'] })
+})
+
 test('a step inside of another one counts, and one of an agent is the need of the agent', () => {
   const pkg = refundsPackage()
   const [work, , book] = pkg.workflows.refund!.steps

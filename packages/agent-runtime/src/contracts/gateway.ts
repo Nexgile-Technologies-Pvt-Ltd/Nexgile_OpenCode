@@ -14,6 +14,8 @@ export interface ActionRequest {
   input: JsonObject
   /** The agent that asks; null: a step of the workflow asks itself. */
   agentId: string | null
+  /** The agent that asked `agentId` as its helper. What happens then needs the rights of both. Never without `agentId`. */
+  calledBy?: string
   /** The person in whose name and with whose rights it happens; null: the agent acts as itself, with its own account. */
   forPerson: string | null
   /** The observations that the request rests on (`Observations`). Empty for a request that rests on nothing that was read. */
@@ -76,6 +78,7 @@ export const REFUSALS = {
   bad_input: 'The input does not fit',
   content: 'A check of the content refuses it',
   not_allowed: 'No policy allows it',
+  not_the_writer: 'Another agent holds the right to change this object in this case',
   key_reused: 'The same key was used with another input',
   approval_refused: 'The approval was refused, is over, or belongs to something else',
   data_changed: 'What the decision rests on has changed since it was read',

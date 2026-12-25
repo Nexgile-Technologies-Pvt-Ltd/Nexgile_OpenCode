@@ -19,6 +19,7 @@ import { StoredObservations } from '../../observations/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../../people/index.ts'
 import { StoredRunRecord } from '../../record/index.ts'
 import { FolderObjects, openStore } from '../../store/index.ts'
+import { StoredRights } from '../../teams/index.ts'
 import { agentRequests, runAgentStep } from '../index.ts'
 
 export interface RealWorkerSettings {
@@ -109,6 +110,7 @@ async function work(settings: RealWorkerSettings): Promise<void> {
     ledger: new PostgresLedger({ store, now, onChange: attemptEvents(record, store) }),
     observations: new StoredObservations({ store, keys: KEYS }),
     connectors: { of: async () => finance },
+    rights: new StoredRights({ store, clock }),
     content, stops, approvals, record, clock, log: { warn: () => {} },
   })
   const services = { models, record, questions, content, stops, gateway }

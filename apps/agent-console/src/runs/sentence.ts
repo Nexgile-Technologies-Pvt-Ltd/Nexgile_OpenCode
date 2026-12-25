@@ -65,6 +65,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: A
       }
       return missing(event)
     }
+    case 'helper.asked':
+      return say('plain', sentence('runs.story.helperAsked', { agent: words.agent('id' in actor ? actor.id : ''), helper: words.agent(event.helper) }), fact('runs.fact.input', event.input), event.handsOver.length > 0 ? fact('runs.fact.handsOver', event.handsOver) : null)
     case 'step.retried':
       return say('plain', sentence('runs.story.stepRetried', { who: words.person(event.person), step: words.step(event.step) }), fact('runs.fact.reason', event.reason))
     case 'rule.decided': {

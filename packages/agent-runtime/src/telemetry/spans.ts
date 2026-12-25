@@ -63,6 +63,8 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
     const names = [step, step.replace(/\/attempt-\d+$/, '')]
     return before((event) => isType(event, 'step.started') && names.includes(saidOf<'step.started'>(event).step ?? ''))
   }
+  /** Who asked the agent of an event, when it works as a helper. */
+  const calledBy = ({ actor }: RunEventRow): string | null => (actor.kind === 'agent' ? plain(actor.calledBy) : null)
   const stepSpan = (start: RunEventRow | null): string | null => (start ? ids.part(runId, 'step', start.key.replace(/^step\.started:/, '')) : null)
   const inRun = async (): Promise<string> => {
     const step = await before((event) => isType(event, 'step.started', 'step.retried'))
@@ -122,6 +124,19 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
       const { step = '', result, problem } = saidOf<'step.finished'>(end)
       const id = end.key.replace(/^step\.finished:/, '')
       const start = result === 'skipped' ? null : await before((event) => event.key === `step.started:${id}`)
+      if (calledBy(end) !== null) {
+        // a helper is a step within the step of the agent that asked it: `assess/clerk/1` within `assess`
+        const helper = plain('id' in end.actor ? end.actor.id : null)
+        return make({
+          id: ids.part(runId, 'step', id),
+          parent: stepSpan(await stepStart(step.split('/').slice(0, -2).join('/'))) ?? (await inRun()),
+          name: `${AI_OPERATIONS.helper} ${helper ?? ''}`.trim(),
+          start,
+          error: problem?.code ?? null,
+          attributes: { [AI.operation]: AI_OPERATIONS.helper, [AI.agent]: helper, [OUR.calledBy]: calledBy(end), [OUR.step]: plain(step), [OUR.stepKind]: 'helper', [OUR.result]: result },
+          hasOutput: true,
+        })
+      }
       return make({
         id: ids.part(runId, 'step', id),
         parent: ids.run(runId, retriesOf(end.key)),
@@ -156,6 +171,8 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
           [AI.outputTokens]: usage?.output,
           [AI.cacheReadTokens]: usage?.cacheRead,
           [AI.cacheWriteTokens]: usage?.cacheWrite,
+          [AI.agent]: end.actor.kind === 'agent' ? plain(end.actor.id) : null,
+          [OUR.calledBy]: calledBy(end),
           [OUR.step]: plain(step),
           [OUR.role]: plain(role),
           [OUR.costUsd]: costUsd === null || costUsd === undefined ? null : Number(costUsd),
@@ -193,7 +210,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
         kind: unclear ? 'internal' : 'client',
         start: unclear ?? asked,
         error: code,
-        attributes: { ...(unclear ? {} : { [AI.operation]: AI_OPERATIONS.tool, [AI.tool]: toolName }), [OUR.toolKind]: plain(tool?.kind), [AI.agent]: plain(agentId), [OUR.step]: plain(step), [OUR.result]: result, [OUR.waited]: waitedMs > 0 ? waitedMs / 1000 : null },
+        attributes: { ...(unclear ? {} : { [AI.operation]: AI_OPERATIONS.tool, [AI.tool]: toolName }), [OUR.toolKind]: plain(tool?.kind), [AI.agent]: plain(agentId), [OUR.calledBy]: calledBy(end), [OUR.step]: plain(step), [OUR.result]: result, [OUR.waited]: waitedMs > 0 ? waitedMs / 1000 : null },
         inputOf: unclear ? null : asked,
         hasOutput: true,
       })

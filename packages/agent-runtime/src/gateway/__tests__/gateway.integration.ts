@@ -286,7 +286,8 @@ describe('limits', () => {
     // the sum of the day is 1000 for each agent
     for (const amount of ['499.99', '499.99']) expect(await left(amount)).toBe('done')
     expect(await act(book(scope, { amount: '0.03' }))).toEqual({ kind: 'refused', code: 'over_limit', message: 'The limit does not leave this. 0.02 EUR of 1000.00 is left for this day.' })
-    expect((await act(book(scope, { amount: '100.00', agentId: 'second-agent' }))).kind).toBe('done')
+    // another agent, in another case: in one case only one agent changes an invoice
+    expect((await act(book(await w.newRun(), { amount: '100.00', agentId: 'second-agent' }))).kind).toBe('done')
     // the other name has one refund for each case, whatever the first one has used
     expect((await act(small('inv-small-1'))).kind).toBe('done')
     expect(await act(small('inv-small-2'))).toEqual({ kind: 'refused', code: 'over_limit', message: 'The limit does not leave this. 0 more of 1 is left for this case.' })

@@ -23,7 +23,7 @@ export interface RunEventFacts {
   number: number
   key: string
   at: Date
-  actor: { kind: string; id?: string }
+  actor: { kind: string; id?: string; calledBy?: string }
   type: string
   v: number
   /** `jsonDigest` of the event without its personal fields. */
@@ -45,6 +45,8 @@ export function runEventDigest(event: RunEventFacts): string {
       at: event.at.toISOString(),
       actor: event.actor.kind,
       actorId: event.actor.id ?? null,
+      // Only when there is one: the events from before teams have a text without it
+      ...(event.actor.calledBy !== undefined && { actorCalledBy: event.actor.calledBy }),
       type: event.type,
       v: event.v,
       details: event.detailsDigest,

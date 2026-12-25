@@ -9,6 +9,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'step.started', v: 1, step: 'check-order', kind: 'agent' },
   { type: 'step.finished', v: 1, step: 'check-order', result: 'failed', output: 'Ada Example has asked twice', problem, observationIds: ['observation-1'] },
   { type: 'step.retried', v: 1, step: 'check-order', person: 'person-4', reason: 'The order of Ada Example was repaired.' },
+  { type: 'helper.asked', v: 1, step: 'check-order/clerk/1', helper: 'clerk', input: { customer: 'Ada Example', note: 'Has asked twice.' }, handsOver: ['customer'] },
   { type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true, letter: 'Dear Ada Example' } },
   {
     type: 'model.called',

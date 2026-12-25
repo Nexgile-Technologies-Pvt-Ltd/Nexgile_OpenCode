@@ -15,6 +15,7 @@ import { StoredRunRecord, verifyRecord } from '../../record/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
 import { openStore, putConnection, type Store } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
+import { StoredRights } from '../../teams/index.ts'
 import { ScriptedModel } from '../../testing/index.ts'
 import { type NewStop, type StoppedBy, StoredStops } from '../index.ts'
 
@@ -46,7 +47,7 @@ function gatewayWith(store: Store, record: StoredRunRecord, stops: Stops): Gatew
   const notHere = () => Promise.reject(new Error('This test reads nothing that a decision rests on.'))
   return new Gateway({
     packages: { load: async (_, digest) => w.packages.get(digest)?.pkg ?? null }, facts: new StoredFacts(store), stops, connectors, content: w.services.content, approvals: w.approvals, record, clock,
-    policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'may', file: 'policies/may.cedar' }], errors: [] }) }, observations: { keep: notHere, compare: notHere },
+    policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'may', file: 'policies/may.cedar' }], errors: [] }) }, observations: { keep: notHere, compare: notHere }, rights: new StoredRights({ store, clock }),
     ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }), log: { warn: (event, details) => void w.warnings.push(`${event} ${JSON.stringify(details)}`) },
   })
 }

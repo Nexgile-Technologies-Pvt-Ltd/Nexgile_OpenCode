@@ -91,6 +91,16 @@ export class PreparedRelease {
     })
   }
 
+  /** What an agent may let this helper of its team do. Null: there is no such agent, or this is no helper of it. */
+  caller(id: string, helper: string): Holder | null {
+    const team = own(this.pkg.agents, id)?.team
+    if (!team?.helpers.some(({ agent }) => agent === helper)) return null
+    return this.holder(`caller/${id}`, () => {
+      const itself = this.agent(id)!
+      return { ...itself, tools: new Set([...itself.tools, ...(team.tools ?? [])]) }
+    })
+  }
+
   workflow(id: string): (Holder & { timeZone: string }) | null {
     const workflow = own(this.pkg.workflows, id)
     if (!workflow) return null

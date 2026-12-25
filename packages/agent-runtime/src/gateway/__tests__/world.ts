@@ -12,6 +12,7 @@ import { peopleWorld, type PeopleWorld } from '../../people/__tests__/world.ts'
 import { StoredRunRecord } from '../../record/index.ts'
 import { getRun } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
+import { StoredRights } from '../../teams/index.ts'
 import { attemptEvents, Gateway, type GatewayOptions, type GatewayParts, StoredFacts } from '../index.ts'
 import { refundsPackage } from './package.ts'
 
@@ -203,6 +204,7 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
     observations: watched('observations', new StoredObservations({ store: t.store, keys })),
     approvals: watched('approvals', people.approvals),
     ledger: watched('ledger', ledger),
+    rights: watched('rights', new StoredRights({ store: t.store, clock })),
     record: watched('record', record),
     connectors: { of: async (_, name) => (/^(ledgerly|own-access)/.test(name) ? watched('system', finance) : null) },
     clock,

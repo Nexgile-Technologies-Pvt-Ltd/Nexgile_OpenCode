@@ -16,6 +16,7 @@ import { checkedWorkflow } from '../../interpreter/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { putReceivers } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
+import { StoredRights } from '../../teams/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
 import { ScriptedModel, type ScriptedAnswer } from '../../testing/index.ts'
 import { ATTRIBUTES_OF, DecisionReader, decisionPage, type DecisionRecord, eventCounter, Follower, LogSender, MetricsSender, traces, type Receiver } from '../index.ts'
@@ -96,6 +97,7 @@ function connect(pkgOf: (digest: string) => AgentPackage): void {
     ledger: new PostgresLedger({ store, now: () => w.clock.now(), onChange: attemptEvents(w.record, store) }),
     observations: new StoredObservations({ store, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) } }),
     connectors: { of: async () => finance },
+    rights: new StoredRights({ store, clock: w.clock }),
     content: { check: w.services.content.check, reveal: w.services.content.reveal } as never,
     stops: { covering: async () => null },
     approvals: w.approvals,

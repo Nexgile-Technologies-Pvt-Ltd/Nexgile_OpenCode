@@ -1,6 +1,6 @@
 /** The traces of the cases to a collector (CNS-5): which spans come, that each comes once, and how a trace ends that gets too long. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { Clock, RunEvent, RunScope } from '../../contracts/index.ts'
+import type { Actor, Clock, RunEvent, RunScope } from '../../contracts/index.ts'
 import { type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
 import { EXAMPLES } from '../../record/__tests__/examples.ts'
 import { putReceivers, setTraceContent } from '../../store/index.ts'
@@ -59,12 +59,12 @@ const lengthMs = (span: Sent) => Number(BigInt(span.endTimeUnixNano) - BigInt(sp
 const SECOND = 1000
 const DAY = 86_400_000
 /** An event after so long. The names of the events are those that the parts of the Runtime give them. */
-async function then(ms: number, event: RunEvent, options: { retries?: number; key?: string; scope?: RunScope } = {}): Promise<void> {
+async function then(ms: number, event: RunEvent, options: { retries?: number; key?: string; scope?: RunScope; actor?: Actor } = {}): Promise<void> {
   w.clock.at += ms
   const { retries = 0, scope = run } = options
   const about = event as { step?: string; requestKey?: string; approvalId?: string; questionId?: string }
   const name = event.type.startsWith('step.') ? `${event.type}:${about.step}:${retries}` : event.type === 'run.finished' ? `run.finished:${retries}` : `${about.requestKey ?? about.approvalId ?? about.questionId ?? about.step ?? ''}/${event.type}/${w.clock.at}`
-  await w.record.append({ scope, eventKey: options.key ?? (event.type === 'run.started' ? 'run.started' : name), actor: { kind: 'workflow', id: 'refund' }, event })
+  await w.record.append({ scope, eventKey: options.key ?? (event.type === 'run.started' ? 'run.started' : name), actor: options.actor ?? { kind: 'workflow', id: 'refund' }, event })
 }
 const started = (step: string, kind: string): RunEvent => ({ type: 'step.started', v: 1, step, kind })
 const finished = (step: string, result: 'done' | 'failed' | 'skipped' = 'done', code?: string): RunEvent => ({ type: 'step.finished', v: 1, step, result, output: { to: 'Ada Example' }, problem: code ? { code, message: 'Ada Example has no invoice' } : null, observationIds: [] })
@@ -132,6 +132,33 @@ describe('the trace of a case', () => {
     expect(JSON.stringify(receiver.got)).not.toMatch(/Ada|Example|person-[12]/)
     expect(receiver.got[0]).toMatchObject({ path: '/in/v1/traces', headers: { 'content-type': 'application/json', 'x-key': 'made-up' } })
     expect(receiver.lines()[0]!.resourceSpans[0]).toMatchObject({ resource: { attributes: expect.arrayContaining([{ key: 'service.name', value: { stringValue: 'nexgile-agent-runtime' } }]) }, scopeSpans: [{ scope: { name: 'nexgile.agent-runtime', version: '1.0.0' } }] })
+  })
+
+  test('of an agent that asks helpers has them within its step, with who asked them, also after it began anew', async () => {
+    const lead = { actor: { kind: 'agent', id: 'lead' } } as const
+    const clerk = { actor: { kind: 'agent', id: 'clerk', calledBy: 'lead' } } as const
+    await then(0, begins)
+    await then(SECOND, started('read', 'agent'))
+    await then(SECOND, { ...called, step: 'read/attempt-2' } as RunEvent, lead)
+    for (const step of ['read/clerk/1', 'read/attempt-2/clerk/1']) {
+      await then(SECOND, { type: 'helper.asked', v: 1, step, helper: 'clerk', input: { customer: 'Ada Example' }, handsOver: ['invoice'] }, lead)
+      await then(SECOND, started(step, 'helper'), clerk)
+      await then(2 * SECOND, { ...called, step } as RunEvent, clerk)
+      await then(SECOND, { ...asked(`${step}/look/1`, step, 'get-invoice', 'read'), agentId: 'clerk' } as RunEvent, clerk)
+      await then(SECOND, done(`${step}/look/1`), clerk)
+      await then(SECOND, finished(step, step.includes('attempt') ? 'done' : 'failed', step.includes('attempt') ? undefined : 'max_turns'), clerk)
+    }
+    await then(SECOND, finished('read'))
+    await then(SECOND, ends())
+    expect(await follower().sendAll()).toBe(true)
+    const all = spans()
+    const helper = { 'invoke_agent clerk': ['chat model-a', 'execute_tool get-invoice'] }
+    expect(tree(all)).toEqual([{ 'run refund': [{ 'step read': ['chat model-a', helper, helper] }] }])
+    const [first, second] = all.filter((span) => span.name === 'invoke_agent clerk').map(said_)
+    expect(first).toMatchObject({ 'gen_ai.operation.name': 'invoke_agent', 'gen_ai.agent.name': 'clerk', 'nexgile.agent.called_by': 'lead', 'nexgile.step': 'read/clerk/1', 'nexgile.step.kind': 'helper', 'nexgile.result': 'failed', 'error.type': 'max_turns' })
+    expect(second).toMatchObject({ 'nexgile.step': 'read/attempt-2/clerk/1', 'nexgile.result': 'done' })
+    expect(all.filter((span) => 'nexgile.agent.called_by' in said_(span)).map(({ name }) => name).sort()).toEqual(['chat model-a', 'chat model-a', 'execute_tool get-invoice', 'execute_tool get-invoice', 'invoke_agent clerk', 'invoke_agent clerk'])
+    expect(JSON.stringify(all)).not.toContain('Ada')
   })
 
   test('is the same when every event is sent alone, by a program that knows nothing of those before', async () => {

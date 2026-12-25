@@ -16,6 +16,7 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 5. Input | It does not fit the schema, has a field too many, or a [check of the content](content-checks.md) refuses it | `bad_input`, `content` |
 | 6. [Policy](policies.md) | No policy allows it, or one of them has an error. For an agent that works for a person both are asked, so it can never do more than that person | `not_allowed` |
 | 6. Person | For a connection with the [account of the person](person-access.md): they have taken back their access. When they have not connected it, the result is `needs_access`, and nothing is refused | `no_access` |
+| 6. Writer | In this case, another agent changes this object, or the agent that asked a helper has not handed the right over to it ([teams](teams.md#one-writer)) | `not_the_writer` |
 | 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused | `key_reused` |
 | 8. Approval | The package wants one, or a check of the content does: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
 | 9. Data | [What the decision rests on](observations.md) is read again and has changed, or cannot be read any more | `data_changed` |
@@ -23,7 +24,9 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 11. Do it | The business system refuses. Between 10 and 11 the stops are asked once more | the system's code |
 | 12. Look | The `check` of the action does not show it | |
 
-A read goes through 1 to 6. What it saw is kept as an [observation](observations.md), and its number is the receipt. When it cannot be kept, nobody gets it.
+When an agent works as the [helper](teams.md) of another one, the checks 1, 3, 4 and 6 are asked about both, and one no is enough. A limit for each agent counts for both.
+
+A read goes through 1 to 6, without the writer. What it saw is kept as an [observation](observations.md), and its number is the receipt. When it cannot be kept, nobody gets it.
 
 When a check could not be made, the code is `unavailable`. An agent reads one sentence that helps it to go on, never the text of a policy. The full reason is in the run record, in `action.refused`.
 

@@ -50,6 +50,17 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"helper.asked: “Letter reader” asked “Credit check” for help.
+    (plain)
+    With: customer Ada Example"
+,
+  
+"helper.asked: “Letter reader” asked “Credit check” for help.
+    (plain)
+    With: customer Ada Example
+    May change during this call: invoice, refund"
+,
+  
 "step.retried: Olivia Owner let “Read the letter” try again.
     (plain)
     Reason: Ada Example has called."
@@ -419,6 +430,17 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "step.finished: „Read the letter“ wurde abgebrochen.
     (plain)"
+,
+  
+"helper.asked: „Letter reader“ hat „Credit check“ um Hilfe gebeten.
+    (plain)
+    Mit: customer Ada Example"
+,
+  
+"helper.asked: „Letter reader“ hat „Credit check“ um Hilfe gebeten.
+    (plain)
+    Mit: customer Ada Example
+    Darf in diesem Aufruf ändern: invoice, refund"
 ,
   
 "step.retried: Olivia Owner hat „Read the letter“ noch einmal versuchen lassen.

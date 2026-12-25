@@ -52,7 +52,26 @@ export const lead = agent('lead', {
 | One record | Every event says which agent did it, and which one asked for it |
 | One language | All agents read the same approved entries of the business map, each only those that its own file names |
 
-The [check of the package](checks.md#teams-of-agents) finds what breaks these rules before a release.
+The [check of the package](checks.md#teams-of-agents) finds what breaks these rules before a release. The Runtime holds them all the same,
+whatever a model says.
+
+### One writer
+
+An agent gets the right to change an object of a case with the first change that it asks for and that the policies allow, and keeps it until its step of the workflow is over. As long
+as it has it, every other agent of the case is refused with `not_the_writer`. The right is about the object of the action, such as
+`invoice`, and about the whole case, also for its inner runs.
+
+- A **helper** never takes the right by itself. The agent that asks it hands it over, for the objects under `hands_over` and for this one
+  call. Meanwhile the agent that gave it away cannot change them either.
+- An **action of the workflow** itself is no agent, and a person who takes something back is none either. They are not held up.
+
+### No more rights than the caller
+
+For each read and each action of a helper, the gateway asks about both agents: both name the tool (the supervisor under `tools` or under
+`team.tools`), both may use the connection, the policies allow it to both, no stop covers either, and a limit for each agent has room for
+both. A supervisor that only reads has no helper that writes.
+
+The limit counts the same amount for the helper and for the supervisor. So ten helpers cannot book ten times what one agent may.
 
 **The Runtime does not run a team yet.** It refuses a release with a `team` or with a `budget` of a workflow, and says so, until it can keep
 all six rules (TMS-1, issue #1428).

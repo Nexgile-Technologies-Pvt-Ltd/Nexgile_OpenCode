@@ -535,6 +535,29 @@
       },
       "private": "AAGHxv5KAzpr2XSuenf1YsJSs3CvOFVa0m6kWIorpqKa37FzMz5C5mKtKVV8GyJcyR10gZouhRyCjg58EGMHmlQc4/TIrFDidopvifWnNYsHjHGgdjdVfcgzUGSCExGOqFYcxI5h6yQvg9U6vQ20yk28V9N4Ovw/7L2GSQ==",
       "digest": "35b6834d29ebf9f7cc94bb08fc92bb176630e11419d32d15a0ea347ee93bb013"
+    },
+    {
+      "number": 22,
+      "key": "example-22",
+      "at": "2026-12-04T10:00:22.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "helper.asked",
+      "v": 1,
+      "previousDigest": "35b6834d29ebf9f7cc94bb08fc92bb176630e11419d32d15a0ea347ee93bb013",
+      "details": {
+        "type": "helper.asked",
+        "v": 1,
+        "step": "check-order/clerk/1",
+        "helper": "clerk",
+        "handsOver": [
+          "customer"
+        ]
+      },
+      "private": "AAH20NMnPlZqMCkX+o7wLuq/ia5GU9BD7RHMx2W4FEAlpREqfoXT8a+g3nCDZ+97Xp9PvqcB2UqcTV2STSNHqYVElfCXFtTTcdm0D377rLbSJ6/n7l8/a6/IpM8=",
+      "digest": "4ee37c8da9d5b8a357a215ec69b024db333a4e66aee5177455bf97d656ed0c8d"
     }
   ]
 }

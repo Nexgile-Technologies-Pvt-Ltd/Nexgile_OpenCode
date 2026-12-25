@@ -15,6 +15,7 @@ export type RunEvent =
   | StepStarted
   | StepFinished
   | StepRetried
+  | HelperAsked
   | RuleDecided
   | ModelCalled
   | ActionAsked
@@ -71,6 +72,21 @@ interface StepRetried {
   step: string
   person: string
   reason: string
+}
+
+/**
+ * An agent hands a task over to a helper of its team. The helper then works in a step of its own, with `step.started` (kind `helper`) and
+ * `step.finished`: a call that was refused has them too. Who asked is the actor of this event.
+ */
+interface HelperAsked {
+  type: 'helper.asked'
+  v: 1
+  /** The key of the helper's step: that of the agent that asks, the helper and the number of the call, such as `assess/payments/1`. */
+  step: string
+  helper: string
+  input: JsonObject
+  /** The objects of the business map that the helper may change until it answers. The right to it comes back then. */
+  handsOver: string[]
 }
 
 /** A rule of the package decided something. Which version of the rule it was says the release of the run. */
@@ -280,6 +296,7 @@ export const RUN_EVENTS = {
   'step.started': [1],
   'step.finished': [1],
   'step.retried': [1],
+  'helper.asked': [1],
   'rule.decided': [1],
   'model.called': [1],
   'action.asked': [1],

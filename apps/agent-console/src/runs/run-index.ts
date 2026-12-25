@@ -101,6 +101,9 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   for (const view of events) {
     const { event } = view
     switch (event.type) {
+      case 'helper.asked':
+        begin(event.step, 'helper', view)
+        break
       case 'step.started': {
         const step = begin(event.step, event.kind, view)
         // a step that goes again after its end is under way

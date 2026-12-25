@@ -127,7 +127,7 @@ describe('in an area for tests', () => {
     expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused no_access')
     await give(AGENT, { ledgerly: 'ledgerly-of-agent' })
     expect(codeOf(await w.gateway.act(book(scope)))).toBe('done')
-    expect(codeOf(await w.gateway.act(book(scope, { agentId: 'second-agent' })))).toBe('done')
+    expect(codeOf(await w.gateway.act(book(await w.newRun(), { agentId: 'second-agent' })))).toBe('done')
     expect(called().writes).toEqual(['ledgerly-of-agent', 'ledgerly'])
     // the check of its action asks a system that it was not given: that goes through what the area has
     twoSystems()
@@ -151,7 +151,7 @@ describe('the account', () => {
     w.finance.next = ['loses_answer', 'books']
     expect(codeOf(await w.gateway.act(book(scope)))).toBe('done')
     expect(called()).toEqual({ writes: ['ledgerly-of-agent'], reads: ['ledgerly-of-agent'] })
-    expect(codeOf(await w.gateway.act(book(scope, { agentId: 'second-agent' })))).toBe('done')
+    expect(codeOf(await w.gateway.act(book(await w.newRun(), { agentId: 'second-agent' })))).toBe('done')
     expect(called().writes).toEqual(['ledgerly-of-agent', 'ledgerly'])
   })
 

@@ -216,6 +216,8 @@ export class Runs {
         const model = event.model?.model ?? `the model for ${event.role}`
         return event.failure ? `${model} gave no answer (${event.failure})` : `${model} answered, ${(input + cacheRead + cacheWrite).toLocaleString('en-US')} tokens in and ${out.toLocaleString('en-US')} out${costText(event.costUsd)}`
       }
+      case 'helper.asked':
+        return `${event.helper} is asked with ${valueText(event.input)}`
       case 'rule.decided':
         return `the rule ${event.rule} says${event.row === null ? '' : ` with the row ${event.row}`}${output()}`
       case 'action.asked':

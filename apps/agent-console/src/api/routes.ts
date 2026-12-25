@@ -1307,6 +1307,7 @@ export interface ApiRoutes {
         actor: {
           kind: "person" | "agent" | "workflow" | "schedule" | "system"
           id?: string
+          calledBy?: string
         }
         event: {
           type: string
@@ -2060,6 +2061,7 @@ export interface ApiRoutes {
         actor: {
           kind: "person" | "agent" | "workflow" | "schedule" | "system"
           id?: string
+          calledBy?: string
         }
         event: {
           type: string

@@ -32,6 +32,7 @@ import { AreaSecrets } from '../src/secrets/index.ts'
 import { StopSwitches, StoredStops } from '../src/stops/index.ts'
 import { addRun, getRun, putArea, putConnection, putSecret, takeCase, type AreaTx } from '../src/store/index.ts'
 import { createTestStore, openConnections, type TestStore } from '../src/store/testing/index.ts'
+import { StoredRights } from '../src/teams/index.ts'
 import { DESK_SECRET, Ledger, LEDGER_SECRET, Notes, NOTES_SECRET, TOOLS } from './company.ts'
 import { type Heard, serveObeyingModel } from './obeying-model.ts'
 
@@ -116,7 +117,7 @@ export class World {
     this.connectors = connectorsOf({ store, secretOf, people: personAccess })
     this.ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
     const gateway = (this.gateway = new Gateway({
-      packages: releases, facts: new StoredFacts(store), stops, content, approvals, ledger: this.ledger, record, clock, log, observations: new StoredObservations({ store, keys: KEYS }), connectors: this.connectors, personAccess,
+      packages: releases, facts: new StoredFacts(store), stops, content, approvals, ledger: this.ledger, record, clock, log, observations: new StoredObservations({ store, keys: KEYS }), connectors: this.connectors, personAccess, rights: new StoredRights({ store, clock }),
       policy: createPolicyDecider({ packages: releases }),
     }))
     const models = createModelClient({

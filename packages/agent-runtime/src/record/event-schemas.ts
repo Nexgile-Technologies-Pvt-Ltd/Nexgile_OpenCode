@@ -72,6 +72,9 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       observationIds: z.array(name).max(10_000),
     }),
   },
+  'helper.asked': {
+    1: z.strictObject({ type: z.literal('helper.asked'), v: v1, step: name, helper: name, input: personal(jsonObject), handsOver: z.array(name).max(1_000) }),
+  },
   'step.retried': {
     1: z.strictObject({ type: z.literal('step.retried'), v: v1, step: name, person: name, reason: personal(words) }),
   },

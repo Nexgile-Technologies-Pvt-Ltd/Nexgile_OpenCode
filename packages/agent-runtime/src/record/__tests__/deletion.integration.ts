@@ -21,16 +21,19 @@ import {
   getCase,
   getRun,
   hideValues,
+  holdBudget,
   type InboxTimes,
   keepTriggerEvent,
   listCleanUps,
   moveRun,
   putArea,
   putPerson,
+  putRight,
   putTrigger,
   sha256,
   startStep,
   takeCase,
+  takeFromBudget,
 } from '../../store/index.ts'
 import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, type ForgettingEngine } from '../deletion.ts'
 import { keepRecords } from '../keeper.ts'
@@ -103,6 +106,9 @@ async function fullRun(): Promise<RunScope> {
     await keepTriggerEvent(tx, { id: `event-${runId}`, triggerId: 'form', key: `mail of ${ADA} ${runId}`, digest: 'd', at })
     await endTriggerEvent(tx, `event-${runId}`, { runId, at })
     await addStart(tx, { runId, triggerId: 'form', forPerson: 'sam', accessKey: 'key-1', content: { found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['/mail'] }] }, at, waits: false })
+    await putRight(tx, caseId, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
+    await holdBudget(tx, { runId, key: 'case' }, at)
+    await takeFromBudget(tx, { runId, key: 'case' }, { id: `call-${runId}`, usd: 1_000_000, tokens: 10, until: at })
     await startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', input: letter, at })
     await addObservation(tx, { id: `seen-${runId}`, runId, tool: { kind: 'read', id: 'get-customer' }, input: { name: ADA }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k', until: at } })
     await hideValues(tx, { caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'k' }], at })
@@ -140,6 +146,9 @@ const TABLES: Record<string, string> = {
   access_questions: 'x.question_id in (select id from questions where run_id = $run)',
   decisions: 'x.approval_id in (select id from approvals where run_id = $run) or x.question_id in (select id from questions where run_id = $run)',
   notices: "x.about_id in ('approval-' || $run, 'question-' || $run)",
+  write_rights: 'x.run_id = $run',
+  budgets: 'x.run_id = $run',
+  budget_calls: 'x.run_id = $run',
   limit_reservations: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
 }
 const whereOf = (table: string, scope: RunScope): string => TABLES[table]!.replaceAll('$run', `'${scope.runId}'`).replaceAll('$case', `'${scope.caseId}'`)
@@ -217,6 +226,9 @@ const NOT_PERSONAL: Record<string, string> = {
   'record_list_runs.*': 'names of runs, and digests',
   'notices.*': 'who was told, and when',
   'limit_reservations.*': 'how much of a limit was used',
+  'write_rights.*': 'names of agents, of steps and of an object of the business map, all of the package',
+  'budgets.*': 'how much of a budget was used',
+  'budget_calls.*': 'as budgets',
 }
 const isKept = (table: string, column: string): boolean => /(^|_)(id|digest|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 

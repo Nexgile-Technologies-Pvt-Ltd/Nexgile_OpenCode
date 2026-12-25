@@ -4,6 +4,7 @@
  */
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import type { RecordListRun } from './record-lists.ts'
+import { endTeams } from './teams.ts'
 
 /** Runs that ended before `before` and whose last event is on a signed list, the oldest first. The transaction holds them; those that another one holds are left out. */
 export async function takeOldRuns(tx: AreaTx, before: Date, limit?: number): Promise<RecordListRun[]> {
@@ -19,6 +20,7 @@ export async function takeOldRuns(tx: AreaTx, before: Date, limit?: number): Pro
 /** Deletes the records of these runs. The database refuses it before the time that the area says. */
 export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): Promise<void> {
   await sqlOf(tx)`select delete_run_records(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
+  await endTeams(tx, runIds)
 }
 
 /** Notes in the runs which event of the area says that their records were deleted. */

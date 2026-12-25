@@ -26,7 +26,7 @@ export const AI = {
 } as const
 
 /** Values of `AI.operation`. */
-export const AI_OPERATIONS = { model: 'chat', tool: 'execute_tool' } as const
+export const AI_OPERATIONS = { model: 'chat', tool: 'execute_tool', helper: 'invoke_agent' } as const
 
 /** Names of the standard that are final. */
 export const SERVICE = { name: 'service.name', version: 'service.version', instance: 'service.instance.id' } as const
@@ -47,6 +47,8 @@ export const OUR = {
   step: 'nexgile.step',
   stepKind: 'nexgile.step.kind',
   toolKind: 'nexgile.tool.kind',
+  /** The agent that asked, for what an agent does as its helper. */
+  calledBy: 'nexgile.agent.called_by',
   /** Of the time of a tool, how many seconds it waited for a person. */
   waited: 'nexgile.waited',
   role: 'nexgile.role',

@@ -93,6 +93,15 @@ const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, re
  */
 const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; answer: unknown }> = {
   getArea: { call: (tx) => store.getArea(tx).then((area) => area?.id), answer: 'finance' },
+  // teams.ts
+  holdRights: { call: (tx, ids) => store.holdRights(tx, ids.caseId, 'invoice'), answer: [] },
+  openStepAround: { call: (tx, ids) => store.openStepAround(tx, ids.runId, 'read/get/1'), answer: 'read/get/1' },
+  putRight: { call: (tx, ids) => store.putRight(tx, ids.caseId, 'invoice', { runId: ids.runId, step: 'read', agentId: 'mine', givenTo: null, givenStep: null }, at), answer: 'refused' },
+  endGivenRights: { call: (tx, ids) => store.endGivenRights(tx, ids.runId, 'read/clerk/1'), answer: undefined },
+  endTeams: { call: (tx, ids) => store.endTeams(tx, [ids.runId]), answer: undefined },
+  holdBudget: { call: (tx, ids) => store.holdBudget(tx, { runId: ids.runId, key: 'case' }, at), answer: 'refused' },
+  takeFromBudget: { call: (tx, ids) => store.takeFromBudget(tx, { runId: ids.runId, key: 'case' }, { id: 'mine', usd: 1, tokens: 1, until: at }), answer: 'refused' },
+  settleBudgetCall: { call: (tx) => store.settleBudgetCall(tx, 'call', { usd: 0, tokens: 0 }), answer: undefined },
   addStudioCounts: { call: (tx) => store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'failed', costUsd: '2' }]), answer: undefined },
   readStudioArea: { call: (tx) => store.readStudioArea(tx), answer: { open: 0, active: [], troubles: {} } },
   getTraceContent: { call: (tx) => store.getTraceContent(tx), answer: null },
@@ -441,6 +450,10 @@ beforeAll(async () => {
     await store.hideValues(tx, { caseId: 'case-of-sales', tag: 'ccccc', values: [{ kind: 'card', digests: ['digest'], ciphertext: new Uint8Array([1]), keyId: 'k1' }], at })
     await store.addEventCounts(tx, [COUNT])
     await store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'done', costUsd: '1' }])
+    const theirCase = (await store.getRun(tx, runId))!.caseId
+    await store.putRight(tx, theirCase, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
+    await store.holdBudget(tx, { runId, key: 'case' }, at)
+    await store.takeFromBudget(tx, { runId, key: 'case' }, { id: 'call', usd: 5, tokens: 5, until: new Date('2030-01-01') })
     await store.putEventWait(tx, { runId, step: 'wait', event: 'paid', key: 'R-1', until: at, at })
     await store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd1', state: 'approved', at })
     await store.putToolVersion(tx, { connection: 'service-desk', tool: 'pay', digest: TOOL.new, definition: { name: 'pay' }, at })

@@ -5,6 +5,7 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { ActionRequest, Approvals, Clock, ContentChecks, Observations, PolicyDecider, RunRecord, Stops, Time, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
+import type { WriteRights } from '../teams/rights.ts'
 
 export interface RunFacts {
   workflowId: string
@@ -84,6 +85,8 @@ export interface GatewayParts {
     /** People had said yes, and the gateway refuses for good: they hear that nothing was done, and why. Left out: nobody hears it. */
     notDone?(what: { areaId: string; approvalId: string; runId: string; requestKey: string; reason: string }): Promise<void>
   }
+  /** Which agent may change an object in a case. */
+  rights: Pick<WriteRights, 'take'>
   /** With `attemptEvents` as its `onChange`. */
   ledger: PostgresLedger
   record: Pick<RunRecord, 'append'>

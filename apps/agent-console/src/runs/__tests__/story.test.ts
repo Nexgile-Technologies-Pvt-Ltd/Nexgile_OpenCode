@@ -146,16 +146,18 @@ describe('steps that hold others', () => {
   })
 
   test('a team of agents is a tree: each helper with what it did below the agent that called it', () => {
-    const [credit, law] = ['assess/credit', 'assess/law/2']
+    const [credit, law] = ['assess/credit/1', 'assess/law/2']
+    const asks = (step: string, helper: string, handsOver: string[] = []): RunEvent => ({ type: 'helper.asked', v: 1, step, helper, input: { customer: 'c-1' }, handsOver })
+    const by = { kind: 'agent', id: 'assessor' } as const
     const events = views([
       started, begin('assess', 'agent'), model('assess'),
-      begin(credit, 'agent'), begin(law, 'agent'), model(credit, '0.5'), asked('q1', credit, 'read:get-invoice', 'credit'), done('q1'), end(credit), end(law, 'failed'),
+      [by, asks(credit, 'credit')], begin(credit, 'helper'), [by, asks(law, 'law', ['invoice'])], begin(law, 'helper'), model(credit, '0.5'), asked('q1', credit, 'read:get-invoice', 'credit'), done('q1'), end(credit), end(law, 'failed'),
       end('assess'),
     ])
     expect(tell(events).slice(1)).toEqual([
       '  “Assess the customer”: helpers of this agent.',
-      '  + The helper “Credit check”', '      “Invoice” was read.', '    + “Credit check” is done.',
-      '  ! The helper “Ask the lawyers”', '    ! “Ask the lawyers” failed. The system did not answer.',
+      '  + The helper “Credit check”', '      “assessor” asked “Credit check” for help.', '      “Invoice” was read.', '    + “Credit check” is done.',
+      '  ! The helper “Ask the lawyers”', '      “assessor” asked “law” for help.', '    ! “Ask the lawyers” failed. The system did not answer.',
       '+ “Assess the customer” is done.',
     ])
     expect(stepLines(events, wordsFor('en', events)).map(({ title, depth, costUsd }) => `${depth} ${title} ${costUsd}`)).toEqual(['0 Assess the customer 0.0041', '1 Credit check 0.50', '1 Ask the lawyers 0.00'])

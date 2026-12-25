@@ -7,13 +7,16 @@
  *    3. Tool      the file of the agent does not name this tool, or the area does not let the agent use its connection
  *    4. State     the entry, or one that it rests on, is not approved, outdated or outside of its valid dates
  *    5. Input     it does not fit the schema, or a check of the content refuses it
- *    6. Policy    no policy allows it. For a system that is used with the person's own account, the person is asked for it here
+ *    6. Policy    no policy allows it, or another agent has the right to change this object in the case. For a system that is used with the
+ *                 person's own account, the person is asked for it here
  *    7. Key       it was done before: the first result comes back
  *    8. Approval  a person has to say yes: it waits, and begins again at 1 with the approval
  *    9. Data      what the decision rests on has changed since it was read
  *   10. Limit     the amount is not left. The amount and the key are taken in one transaction
  *   11. Do it     the business system says no
  *   12. Look      the check of the action shows that it happened
+ *
+ * What a helper of a team asks for needs the rights of both: of the helper, and of the agent that asked it.
  *
  * A read goes through 1 to 6, and what it saw is kept. A person with the role of an operator can take an action back
  * (`undo`): that is an action of its own, and it goes through the same checks.
@@ -27,7 +30,7 @@ import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../connectors/failure.ts'
 import { type AttemptTools, carryOut, compareAmounts, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { plainAmounts } from './amounts.ts'
-import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, saidBy } from './events.ts'
+import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, saidBy, stepOf } from './events.ts'
 import type { Accounts, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
 import { AccessMissing, Refused } from './refused.ts'
 import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedTool } from './release.ts'
@@ -88,6 +91,8 @@ interface Passage extends Asked {
 
 interface Who {
   holder: Holder
+  /** The agent that asked `holder` as its helper, or null. */
+  caller: Holder | null
   person: (PersonFacts & { id: string }) | null
   timeZone: string
 }
@@ -129,11 +134,12 @@ export class Gateway implements ActionGateway {
     const problem = notJson({ ...request, approvalId: request.approvalId ?? null })
     if (problem) throw new TypeError(`The request ${JSON.stringify(request.requestKey)} is not JSON: ${problem}`)
     if (request.requestKey === '' || Buffer.byteLength(request.requestKey) > LONGEST_REQUEST_KEY) throw new TypeError(`The key of a request has 1 to ${LONGEST_REQUEST_KEY} bytes`)
+    if (request.calledBy !== undefined && request.agentId === null) throw new TypeError('Only an agent can be called by another one')
     if (isUndoKey(request.requestKey)) throw new TypeError('An undo is asked for with `undo`')
     signal?.throwIfAborted()
-    const asked: Asked = { request: structuredClone(request), undoes: null, shown: request.input, by: request.agentId === null ? { kind: 'system' } : { kind: 'agent', id: request.agentId } }
+    const asked: Asked = { request: structuredClone(request), undoes: null, shown: request.input, by: agentOf(request) ?? { kind: 'system' } }
     try {
-      const by: Passage['by'] | null = request.agentId === null ? null : { kind: 'agent', id: request.agentId }
+      const by: Passage['by'] | null = agentOf(request)
       const { run, release } = await this.begin(asked.request.scope)
       const passage: Passage = Object.assign(asked, { run, release, signal, first: null, accounts: new Map<string, string>(), by: by ?? { kind: 'workflow' as const, id: run.workflowId } })
       return await this.withAccess(passage, () => (request.tool.kind === 'read' ? this.read(passage) : this.change(passage)))
@@ -249,6 +255,7 @@ export class Gateway implements ActionGateway {
     await this.state(p, who, tool) // 4
     const input = await this.input(p, tool) // 5
     const policies = await this.policy(p, who, tool, input) // 6
+    await this.right(p, tool)
     await this.personAccess(p, tool)
     const claim = this.claimOf(p, tool, input, who.timeZone) // the key of 7 and the amounts of 10
     const isAsked = this.needsApproval(p, tool, input, who.timeZone)
@@ -276,7 +283,7 @@ export class Gateway implements ActionGateway {
 
       const note: AttemptNote = { by: p.by, forPerson: request.forPerson, allowedBy: approval ? [...policies, approval.approvalId] : policies, ...seen, asked: inputDigest(request.input), accounts: Object.fromEntries(connectionsOf(tool).map((name) => [name, p.accounts.get(name)!])) }
       const taken = await this.parts.ledger.claim(claim, { shown: { input: input.shown, key: this.shownKey(p, tool, input, who.timeZone) }, note, ...(p.undoes === null ? {} : { undoes: p.undoes }) }) // 10
-      if (taken.kind === 'over_limit') throw new Refused('over_limit', this.overLimit(tool, claim, taken), { counter: taken.counter, left: taken.left })
+      if (taken.kind === 'over_limit') throw new Refused('over_limit', this.overLimit(p, tool, claim, taken), { counter: taken.counter, left: taken.left })
       if (taken.kind === 'refused') throw new Refused('bad_input', taken.message)
       if (taken.kind === 'key_reused' || (taken.kind === 'exists' && !(isOwn(p, taken.attempt) && taken.attempt.state === 'claimed'))) continue
 
@@ -298,41 +305,49 @@ export class Gateway implements ActionGateway {
   }
 
   private async stop(p: Passage, tool: PreparedTool | null): Promise<void> {
-    const stop = await this.stopFor({ ...p.request, toolId: p.request.tool.id, workflowId: p.run.workflowId, accounts: p.accounts }, tool)
+    const { agentId, calledBy } = p.request
+    const stop = await this.stopFor({ ...p.request, agentIds: [agentId, calledBy].filter((id) => typeof id === 'string'), toolId: p.request.tool.id, workflowId: p.run.workflowId, accounts: p.accounts }, tool)
     if (stop) throw new Refused('stopped', 'A person stopped this. Do not try it another way.', { stopId: stop.stopId, covers: stop.covers, id: stop.id, by: stop.by, reason: stop.reason })
   }
 
-  private async stopFor({ scope, requestKey, toolId, agentId, workflowId, accounts }: { scope: RunScope; requestKey: string; toolId: string; agentId: string | null; workflowId: string; accounts: Accounts }, tool: PreparedTool | null): Promise<Stop | null> {
+  private async stopFor({ scope, requestKey, toolId, agentIds, workflowId, accounts }: { scope: RunScope; requestKey: string; toolId: string; agentIds: readonly string[]; workflowId: string; accounts: Accounts }, tool: PreparedTool | null): Promise<Stop | null> {
     // Whoever stops a workflow wants to take back what it did: only a stop of the system, the tool or the area holds that back
-    const whose = isUndoKey(requestKey) ? {} : { runId: scope.runId, workflowId, ...(agentId === null ? {} : { agentId }) }
+    const about = isUndoKey(requestKey) ? {} : { runId: scope.runId, workflowId }
+    // A stop of the agent that asked holds its helper too
+    const all = isUndoKey(requestKey) || agentIds.length === 0 ? [about] : agentIds.map((agentId) => ({ ...about, agentId }))
     // By both names: that of the package, and that of the connection of the area behind it, once it is known
     const names = tool ? new Set([tool.connection.name, accounts.get(tool.connection.name) ?? tool.connection.name]) : [undefined]
     for (const connection of names) {
-      const stop = await this.parts.stops.covering({ areaId: scope.areaId, toolId, ...whose, ...(connection === undefined ? {} : { connection }) })
-      if (stop) return stop
+      for (const whose of all) {
+        const stop = await this.parts.stops.covering({ areaId: scope.areaId, toolId, ...whose, ...(connection === undefined ? {} : { connection }) })
+        if (stop) return stop
+      }
     }
     return null
   }
 
   private async who(p: Passage): Promise<Who> {
-    const { scope, agentId, forPerson, tool } = p.request
+    const { scope, agentId, calledBy, forPerson, tool } = p.request
     const workflow = p.release.workflow(p.run.workflowId)
     if (p.undoes !== null) {
       const operator = await this.parts.facts.person(scope.areaId, forPerson!)
       if (!operator?.isHere || !operator.roles.includes(OPERATOR_ROLE)) throw new Refused('not_allowed', `Only a person with the role "${OPERATOR_ROLE}" can take an action back.`)
-      return { holder: { tools: new Set([`${tool.kind}:${tool.id}`]), mayAct: true, rules: [] }, person: { ...operator, id: forPerson! }, timeZone: workflow?.timeZone ?? p.run.timeZone }
+      return { holder: { tools: new Set([`${tool.kind}:${tool.id}`]), mayAct: true, rules: [] }, caller: null, person: { ...operator, id: forPerson! }, timeZone: workflow?.timeZone ?? p.run.timeZone }
     }
     const holder = agentId === null ? workflow : p.release.agent(agentId)
     if (!holder || !workflow) throw new Refused('not_valid', agentId === null ? 'The workflow of this run is not in its release.' : 'This agent is not in the release of the run.')
+    const caller = calledBy === undefined ? null : p.release.caller(calledBy, agentId!)
+    if (calledBy !== undefined && !caller) throw new Refused('not_valid', 'This agent is no helper of the agent that asked it.')
     const person = forPerson === null ? null : await this.parts.facts.person(scope.areaId, forPerson)
     if (forPerson !== null && !person?.isHere) throw new Refused('not_valid', 'The person for whom this happens has no access any more.')
-    return { holder, person: person && { ...person, id: forPerson! }, timeZone: workflow.timeZone }
+    return { holder, caller, person: person && { ...person, id: forPerson! }, timeZone: workflow.timeZone }
   }
 
-  private tool(p: Passage, { holder }: Who, tool: PreparedTool | null): PreparedTool {
+  private tool(p: Passage, { holder, caller }: Who, tool: PreparedTool | null): PreparedTool {
     const { tool: ref, forPerson } = p.request
     if (!tool || !holder.tools.has(`${ref.kind}:${ref.id}`)) throw new Refused('not_named', `There is no tool "${ref.kind}:${ref.id}" for you.`)
     if (ref.kind === 'action' && !holder.mayAct) throw new Refused('not_named', 'This agent only reads. It cannot change anything.')
+    if (caller && (!caller.tools.has(`${ref.kind}:${ref.id}`) || (ref.kind === 'action' && !caller.mayAct))) throw new Refused('not_named', `The agent that asked you has no right to "${ref.kind}:${ref.id}", so you have none now.`, { calledBy: p.request.calledBy! })
     if (forPerson === null && connectionsOf(tool, 'person').length > 0) throw new Refused('not_valid', 'This system is used with the access of a person, and nobody is named.')
     return tool
   }
@@ -342,13 +357,17 @@ export class Gateway implements ActionGateway {
    * read of another agent in the same run, may go through the access of anybody in the package.
    */
   private async access(p: Passage, tool: PreparedTool): Promise<void> {
-    const { scope: { areaId } } = p.request
+    const { scope: { areaId }, calledBy } = p.request
     // Who takes something back uses the access of whoever did it: the same account, also when it has none any more
     const before = p.first && noteOf(p.first)
     const actor = before?.by ?? p.by
     const { own, others } = actor.kind === 'agent' || actor.kind === 'workflow' ? await this.parts.facts.accounts(areaId, p.release.name, actor) : { own: new Map(), others: new Map() }
     const accounts = new Map([...others, ...own, ...Object.entries(before?.accounts ?? {})])
     if (before === null && !own.has(tool.connection.name)) throw new Refused('no_access', `You may not use the system "${tool.connection.name}" in this area.`, { connection: tool.connection.name })
+    if (before === null && calledBy !== undefined) {
+      const callers = await this.parts.facts.accounts(areaId, p.release.name, { kind: 'agent', id: calledBy })
+      if (!callers.own.has(tool.connection.name)) throw new Refused('no_access', `The agent that asked you may not use the system "${tool.connection.name}" in this area, so you may not use it now.`, { connection: tool.connection.name, calledBy })
+    }
     for (const connection of connectionsOf(tool)) if (!accounts.has(connection)) throw new Refused('no_access', `Nobody of this package may use the system "${connection}" in this area, and it is needed here.`, { connection })
     p.accounts = accounts
     if (accounts.get(tool.connection.name) !== tool.connection.name) await this.stop(p, tool)
@@ -368,9 +387,9 @@ export class Gateway implements ActionGateway {
     }
   }
 
-  private async state(p: Passage, { holder }: Who, tool: PreparedTool): Promise<void> {
+  private async state(p: Passage, { holder, caller }: Who, tool: PreparedTool): Promise<void> {
     const { areaId } = p.request.scope
-    const entries = tool.kind === 'action' ? [...tool.entries, ...holder.rules] : tool.entries
+    const entries = tool.kind === 'action' ? [...tool.entries, ...holder.rules, ...(caller?.rules ?? [])] : tool.entries
     const day = windowOf('day', this.parts.clock.now(), p.run.timeZone, null).key.slice('day:'.length)
     for (const entry of entries) {
       if (!entry.isApproved) throw new Refused('not_approved', `Nobody approved "${entry.entry}", so it cannot be used.`)
@@ -403,24 +422,40 @@ export class Gateway implements ActionGateway {
     return { value: value as JsonObject, shown: p.shown, needsPerson: checked.verdict === 'ask', raisesApproval: checked.verdict === 'ask' || checked.raisesApproval || (p.run.isMarked && p.undoes === null) }
   }
 
-  /** For an agent that works for a person both are asked: it can never do more than the person could. */
+  /**
+   * For an agent that works for a person both are asked: it can never do more than the person could. And for one that works as a helper, the
+   * agent that asked it too.
+   */
   private async policy(p: Passage, { person }: Who, tool: PreparedTool, { value }: CheckedInput): Promise<string[]> {
     const { scope, tool: ref } = p.request
     const question = {
       areaId: scope.areaId, releaseDigest: scope.releaseDigest, tool: ref, object: tool.object, input: value, mode: tool.connection.access === 'person' ? ('for_person' as const) : ('as_itself' as const),
       person: person && { id: person.id, roles: person.roles }, time: this.parts.clock.now().toISOString(),
     }
-    const principals: Principal[] = [...(p.by.kind === 'person' ? [] : [p.by]), ...(person ? [{ kind: 'person' as const, id: person.id, roles: person.roles }] : [])]
+    const { calledBy } = p.request
+    const principals: Principal[] = [...(p.by.kind === 'person' ? [] : [{ kind: p.by.kind, id: p.by.id }]), ...(calledBy === undefined ? [] : [{ kind: 'agent' as const, id: calledBy }]), ...(person ? [{ kind: 'person' as const, id: person.id, roles: person.roles }] : [])]
     const allowedBy = new Set<string>()
     for (const principal of principals) {
       const { allowed, decidedBy, errors } = await this.parts.policy.decide({ ...question, principal })
       if (!allowed || errors.length > 0) {
-        const message = principal.kind !== 'person' ? 'This is not allowed.' : p.undoes === null ? 'The person for whom you work may not do this.' : 'No policy lets you do this.'
+        const message = principal.kind === 'agent' && principal.id === calledBy ? 'The agent that asked you may not do this, so you may not do it now.' : principal.kind !== 'person' ? 'This is not allowed.' : p.undoes === null ? 'The person for whom you work may not do this.' : 'No policy lets you do this.'
         throw new Refused('not_allowed', message, { principal: `${principal.kind}:${principal.id}`, decidedBy: decidedBy.map(({ id }) => id), errors })
       }
       for (const { id } of decidedBy) allowedBy.add(id)
     }
     return [...allowedBy]
+  }
+
+  /** One agent writes. What a step of the workflow or a person does is no agent's. */
+  private async right(p: Passage, tool: PreparedAction): Promise<void> {
+    const { scope, agentId, calledBy = null } = p.request
+    if (agentId === null) return
+    const { object } = tool.action
+    const answer = await this.parts.rights.take({ scope, step: stepOf(p.request), agentId, calledBy }, object)
+    if (answer.has) return
+    const { holder } = answer
+    const why = calledBy !== null ? `The agent that asked you has not handed the right to change "${object}" over to you.` : `In this case, the agent "${holder}" changes "${object}", and only one agent may.`
+    throw new Refused('not_the_writer', why, { object, holder })
   }
 
   /** A person has to say yes. `isAsked`: because of the package, and not only of a check of the content. */
@@ -515,7 +550,8 @@ export class Gateway implements ActionGateway {
     const values: ExprValues = { input: value, run: runOf(request, run, timeZone) }
     const key = keyOf(tool, values)
     if (typeof key === 'string') throw new Refused('bad_input', key)
-    return { scope: request.scope, requestKey: request.requestKey, actionId: tool.id, key, input: value, keyIsSent: tool.action.key_sent_as !== 'none', limits: tool.limits.map((limit) => this.useOf(p, limit, values)) }
+    const limits = countedFor(p.request, tool).map(({ limit, agent }) => this.useOf(p, limit, values, agent))
+    return { scope: request.scope, requestKey: request.requestKey, actionId: tool.id, key, input: value, keyIsSent: tool.action.key_sent_as !== 'none', limits }
   }
 
   /** What a person sees of the key: as the true one, with signs in place of hidden values. */
@@ -524,9 +560,9 @@ export class Gateway implements ActionGateway {
     return typeof key === 'string' ? ['(hidden)'] : key
   }
 
-  private useOf(p: Passage, { limit, amount, name }: PreparedLimit, values: ExprValues): LimitUse {
+  private useOf(p: Passage, { limit, amount, name }: PreparedLimit, values: ExprValues, agent: string | null): LimitUse {
     const { scope, forPerson } = p.request
-    const whose = { agent: `${p.by.kind}:${p.by.id}`, workflow: `workflow:${p.run.workflowId}`, person: forPerson === null ? null : `person:${forPerson}`, area: `area:${scope.areaId}` }[limit.for]
+    const whose = { agent: agent ?? `${p.by.kind}:${p.by.id}`, workflow: `workflow:${p.run.workflowId}`, person: forPerson === null ? null : `person:${forPerson}`, area: `area:${scope.areaId}` }[limit.for]
     if (whose === null) throw new Refused('not_valid', 'This action has a limit for each person, and nobody is named.')
     const use = { counter: `${name}/${whose}`, max: String(limit.max), per: limit.per, timeZone: p.run.timeZone }
     if (!amount || !('currency' in limit)) return { ...use, amount: '1', currency: null }
@@ -536,9 +572,9 @@ export class Gateway implements ActionGateway {
     return { ...use, amount: String(result.value), currency: limit.currency }
   }
 
-  private overLimit(tool: PreparedAction, claim: Claim, { counter, left }: { counter: string; left: string }): string {
+  private overLimit(p: Passage, tool: PreparedAction, claim: Claim, { counter, left }: { counter: string; left: string }): string {
     const at = claim.limits.findIndex((use) => use.counter === counter)
-    const { limit } = tool.limits[at]!
+    const { limit } = countedFor(p.request, tool)[at]!.limit
     const per = limit.per === 'case' ? 'for this case' : `for this ${limit.per}`
     return `The limit does not leave this. ${left}${claim.limits[at]!.currency ? ` ${claim.limits[at]!.currency}` : ' more'} of ${limit.max} is left ${per}.`
   }
@@ -633,7 +669,7 @@ export class Gateway implements ActionGateway {
       call: (a, signal) => this.systems.write(asking(signal), tool, callOf(a)),
       look: async (a, signal) => (await this.systems.find(asking(signal), tool, callOf(a))) ?? this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone)),
       heldBack: async () => {
-        const stop = await this.stopFor({ scope, requestKey, toolId: actionId, agentId: by?.kind === 'agent' ? by.id : null, workflowId: run.workflowId, accounts: known }, tool)
+        const stop = await this.stopFor({ scope, requestKey, toolId: actionId, agentIds: by?.kind === 'agent' ? [by.id, ...(by.calledBy === undefined ? [] : [by.calledBy])] : [], workflowId: run.workflowId, accounts: known }, tool)
         if (stop) return { code: 'stopped', message: 'A person stopped this before the call could be repeated, and the business system shows that nothing happened.', details: { ...BY_STOP, stopId: stop.stopId } }
         // A stop that ends one run is over with it, and nobody waits for the result of a run that was canceled
         if (isUndoKey(requestKey) || !(await this.parts.facts.run(scope.areaId, scope.runId))?.isOver) return null
@@ -747,7 +783,12 @@ export class Gateway implements ActionGateway {
 
 const isOwn = ({ request }: Pick<Passage, 'request'>, { scope, requestKey }: Pick<LedgerAttempt, 'scope' | 'requestKey'>): boolean => scope.runId === request.scope.runId && requestKey === request.requestKey
 const doneWith = (output: Json, receipt: string, notes: string[]): ActionResult => ({ kind: 'done', output, receipt, ...(notes.length > 0 ? { notes } : {}) })
-
+const agentOf = ({ agentId, calledBy }: Pick<ActionRequest, 'agentId' | 'calledBy'>): Extract<Actor, { kind: 'agent' }> | null => (agentId === null ? null : { kind: 'agent', id: agentId, ...(calledBy !== undefined && { calledBy }) })
+/** What the action counts against. A limit for each agent holds for the one that asked too: with helpers it would have as many as it likes. */
+const countedFor = ({ calledBy }: Pick<ActionRequest, 'calledBy'>, { limits }: PreparedAction): Array<{ limit: PreparedLimit; agent: string | null }> => [
+  ...limits.map((limit) => ({ limit, agent: null })),
+  ...(calledBy === undefined ? [] : limits.filter(({ limit }) => limit.for === 'agent').map((limit) => ({ limit, agent: `agent:${calledBy}` }))),
+]
 const noteOf = (attempt: LedgerAttempt): Partial<AttemptNote> => attempt.note as Partial<AttemptNote>
 
 /** What is different, for whoever asked: without the values. */

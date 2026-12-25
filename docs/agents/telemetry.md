@@ -49,6 +49,7 @@ A **case** is one trace. In it there is one span for each run, and below it:
 | Span | From when to when | Its own attributes |
 | --- | --- | --- |
 | `run <workflow>` | From the start of the run to its end. A run that a person let go on after an error has a second one | `nexgile.result`, `nexgile.release`, `nexgile.run.started_by`, `nexgile.run.parent_id`, `nexgile.cost.usd` |
+| `invoke_agent <agent>` | A call of a helper in a [team](teams.md), within the step of the agent that asked it | `gen_ai.agent.name`, `nexgile.agent.called_by`, `nexgile.step`, `nexgile.result` |
 | `step <id>` | A step, with the time for which it waited | `nexgile.step` with its places in loops, `nexgile.step.kind`, `nexgile.result` |
 | `chat <model>` | A call of a model. It begins with the last thing before it in the same step | `gen_ai.*`, `nexgile.role`, `nexgile.cost.usd` |
 | `execute_tool <tool>` | A read or an action through the gateway, with the wait for an approval | `gen_ai.tool.name`, `gen_ai.agent.name`, `nexgile.tool.kind`, `nexgile.result` |
