@@ -4,21 +4,18 @@
 
 ## Begin
 
-You need Node.js 22, [Bun](https://bun.com/docs/installation) 1.4.4 or later, a copy of this repository, and either Docker or a PostgreSQL 16.
+You need Node.js 22, Docker, and the key of a model. Without Docker, see [below](#without-docker).
 
 ```sh
-(cd ~/nexgile && bun install && cd apps/agent-console && bun run build)   # once, and after each update of the repository
-
 nexgile-agents init my-agent
 cd my-agent
-export NEXGILE_DEV_PROGRAM=~/nexgile/apps/agent-runtime/src/main.ts   # the Runtime in the copy of the repository
-export ANTHROPIC_API_KEY=...                                          # or OPENAI_API_KEY
+export ANTHROPIC_API_KEY=...          # or OPENAI_API_KEY
 nexgile-agents dev
 ```
 
 ```
 Database: Docker, postgres:16-alpine, container nexgile-dev-0a1b2c3d4e5f-database
-Runtime: http://127.0.0.1:4170, the program ~/nexgile/apps/agent-runtime/src/main.ts. Its log is .nexgile/dev/runtime.log
+Runtime: http://127.0.0.1:4170, the image nexgile/agent-runtime:dev, container nexgile-dev-0a1b2c3d4e5f-runtime. Its log is .nexgile/dev/runtime.log
 Model: claude-haiku-5-5, with the key in ANTHROPIC_API_KEY
 my-agent 0.1.0-dev.1782375600000 is active: 5 files, no findings.
 Open http://127.0.0.1:4170/sign-in/development?key=...
@@ -32,7 +29,7 @@ L-1: done, after 1.4 s, 0.0005 USD: {"topic":"refund"}
 >
 ```
 
-The first start downloads the image of the database, once. The link opens the [Console](console.md).
+The first start downloads two images, once, and says how long that took. The link opens the [Console](console.md).
 
 ## Runs in the terminal
 
@@ -128,6 +125,31 @@ timeZone: Europe/Berlin
 
 When you save this file, the Runtime starts again, which takes about two seconds. With a mistake in it, the Runtime goes on with the settings of before.
 
+## The Runtime
+
+- **With Docker**, it is the image that also runs [in production](install.md): `ghcr.io/nexgile-technologies-pvt-ltd/agent-runtime` in the version of your command line. `--image <name>`, or the variable `NEXGILE_DEV_IMAGE`, names another one. To build it from a copy of this repository:
+
+  ```sh
+  docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
+  export NEXGILE_DEV_IMAGE=nexgile/agent-runtime:dev
+  ```
+
+- **`127.0.0.1` is your machine**, also in the container: a business system or a model there is reached with the address that you know. This holds for Docker on Linux and for Docker Desktop.
+- **The container gets** the folder `.nexgile/dev`, the files that `.nexgile-dev.yaml` names, and the variables that it names, with those for a proxy and `NODE_EXTRA_CA_CERTS`. It gets nothing else of your machine. A file has to be there when `dev` starts.
+- **It ends with `dev`**, also when somebody kills it. `docker ps --filter label=nexgile-agents.dev` shows what runs.
+
+### Without Docker
+
+You need [Bun](https://bun.com/docs/installation) 1.4.4 or later, a copy of this repository, and a [PostgreSQL 16](#the-database).
+
+```sh
+(cd ~/nexgile && bun install && cd apps/agent-console && bun run build)   # once, and after each update of the repository
+
+export NEXGILE_DEV_PROGRAM=~/nexgile/apps/agent-runtime/src/main.ts       # or --program
+export NEXGILE_DEV_DATABASE=postgres://name:password@127.0.0.1:5432/postgres
+nexgile-agents dev
+```
+
 ## The database
 
 - **With Docker**, `dev` starts PostgreSQL 16 in a container that only your machine reaches. The container ends with `dev`, also when somebody kills it. The data stay in a volume.
@@ -154,6 +176,8 @@ A folder that you move keeps its runs. A folder that you copy begins with none.
 | There is no Docker on this machine | Install Docker, or use a PostgreSQL 16 with `--database` |
 | Docker is installed and not started | Start Docker Desktop, or `sudo systemctl start docker` |
 | Docker is here, and you may not use it | Add yourself to the group `docker`, and sign in to your system again |
+| Docker runs without the rights of root here | Its containers do not reach `127.0.0.1` of your machine. Start the Runtime [as a program](#without-docker) |
+| Docker could not download … | The reason stands beside it. Name an image that you have with `--image` |
 | The port … is taken by another program | Give another one with `--port`, or none |
 | The disk … is full | Make room. `docker system df` shows what Docker keeps |
 | There is no model for the role … | Set a key, or name a model, and start again |

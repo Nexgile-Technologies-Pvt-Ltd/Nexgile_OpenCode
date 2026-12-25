@@ -18,41 +18,52 @@ export function lastWords(log: string): string {
 export interface Docker {
   /** Runs one command of Docker to its end. */
   ask(args: readonly string[], more?: { env?: Record<string, string> }): Promise<Ended>
-  /** Downloads the image when it is not here. Says for how long, because the first start takes that time and no other. */
-  need(image: string): Promise<void>
-  /** Takes away a container that was left over. */
+  /** Downloads the image when it is not here. Says for how long, because the first start takes that time and no other. `otherwise`: what helps when it cannot. */
+  need(image: string, otherwise?: string): Promise<void>
+  /** Takes away a container that was left over. This and `forget` also work after Ctrl+C. */
   remove(name: string): Promise<void>
+  /** Deletes a volume, with everything in it. */
+  forget(volume: string): Promise<void>
   /** What marks a container of this folder. */
   labels: string[]
 }
 
+export type DockerNeed = 'database' | 'runtime'
+const WITHOUT: Record<DockerNeed, string> = {
+  database: 'give the address of a PostgreSQL 16 with --database',
+  runtime: 'start the Runtime as a program with --program',
+}
+
 /** What stands in the way, in words. The message of Docker itself is different on each system. */
-function whyNot({ isMissing, error }: Ended): CommandError {
-  const or = 'or give the address of a PostgreSQL 16 with --database'
-  if (isMissing) return problem('no_docker', `There is no Docker on this machine, and "dev" needs a database. Install Docker (https://docs.docker.com/get-started/get-docker/), ${or}.`)
+function whyNot({ isMissing, error }: Ended, needs: readonly DockerNeed[]): CommandError {
+  const or = `or ${needs.map((need) => WITHOUT[need]).join(', and ')}`
+  if (isMissing) return problem('no_docker', `There is no Docker on this machine, and "dev" needs ${needs.map((need) => (need === 'database' ? 'a database' : 'a Runtime')).join(' and ')}. Install Docker (https://docs.docker.com/get-started/get-docker/), ${or}.`)
   if (/permission denied/i.test(error)) return problem('no_docker', `Docker is here, and you may not use it: ${lastWords(error)}. On Linux, add yourself to the group "docker" and sign in again, ${or}.`)
   return problem('no_docker', `Docker is installed and not started: ${lastWords(error)}. Start it (Docker Desktop, or "sudo systemctl start docker"), ${or}.`)
 }
 
-export async function openDocker(id: string, env: Surroundings['env'], tell: (line: string) => void, signal: AbortSignal): Promise<Docker> {
+export async function openDocker(id: string, env: Surroundings['env'], tell: (line: string) => void, signal: AbortSignal, needs: readonly DockerNeed[] = ['database']): Promise<Docker> {
   const ask: Docker['ask'] = (args, more = {}) => runToEnd('docker', args, { ...env, ...more.env }, { signal })
   const engine = await ask(['version', '--format', '{{.Server.Version}}'])
-  if (engine.exit !== 0) throw whyNot(engine)
+  if (engine.exit !== 0) throw whyNot(engine, needs)
   return {
     ask,
     labels: ['--label', `${LABEL}=${id}`],
-    async need(image) {
+    async need(image, otherwise) {
       if ((await ask(['image', 'inspect', '--format', '{{.Id}}', image])).exit === 0) return
       tell(`Downloading ${image}, once ...`)
       const begin = performance.now()
       const pulled = await ask(['pull', '--quiet', image])
       if (signal.aborted) return
-      if (pulled.exit !== 0) throw problem('no_image', `Docker could not download ${image}: ${lastWords(pulled.error)}`)
-      tell(`Downloaded in ${count(Math.max(1, Math.round((performance.now() - begin) / 1000)), 'second')}.`)
+      if (pulled.exit !== 0) throw problem('no_image', `Docker could not download ${image}: ${lastWords(pulled.error).replace(/\.?$/, otherwise === undefined ? '$&' : `. ${otherwise}.`)}`)
+      tell(`Downloaded ${image} in ${count(Math.max(1, Math.round((performance.now() - begin) / 1000)), 'second')}.`)
     },
     async remove(name) {
-      // also after Ctrl+C
       await runToEnd('docker', ['rm', '--force', name], env)
+    },
+    async forget(volume) {
+      const { exit, error } = await runToEnd('docker', ['volume', 'rm', '--force', volume], env)
+      if (exit !== 0) throw problem('not_deleted', `Docker could not delete the volume ${volume}: ${lastWords(error)}`)
     },
   }
 }

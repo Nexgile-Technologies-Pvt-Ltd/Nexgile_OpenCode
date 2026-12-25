@@ -157,12 +157,12 @@ function offsetOf(document: Document, field: string): number {
 }
 
 /** `{ file: ./key.txt }` is meant from this file on, and the settings of the Runtime lie somewhere else. */
-function wholePaths(value: unknown, from: string): unknown {
-  if (Array.isArray(value)) return value.map((item) => wholePaths(item, from))
+function wholePaths(value: unknown, at: (path: string) => string): unknown {
+  if (Array.isArray(value)) return value.map((item) => wholePaths(item, at))
   if (!isGroup(value)) return value
   const names = Object.keys(value)
-  if (names.length === 1 && names[0] === 'file' && typeof value.file === 'string') return { file: resolve(from, value.file) }
-  return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, name === 'certificates' && Array.isArray(item) ? item.map((path) => (typeof path === 'string' ? resolve(from, path) : path)) : wholePaths(item, from)]))
+  if (names.length === 1 && names[0] === 'file' && typeof value.file === 'string') return { file: at(value.file) }
+  return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, name === 'certificates' && Array.isArray(item) ? item.map((path) => (typeof path === 'string' ? at(path) : path)) : wholePaths(item, at)]))
 }
 
 /** The roles of models that the agents of a package need. One that only stands in for another can stay empty: the same model would be away at the same time. */
@@ -176,9 +176,10 @@ export interface RuntimeSettings {
   withoutModel: string[]
 }
 
-export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, around, recording = null }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; around: Surroundings; recording?: 'record' | 'play' | null }): RuntimeSettings {
+export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, around, recording = null, seen = (path) => path }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; around: Surroundings; recording?: 'record' | 'play' | null; seen?: (path: string) => string }): RuntimeSettings {
   const { keys } = place
-  const own = wholePaths(file.value, dirname(resolve(around.cwd, file.name))) as Group
+  const from = dirname(resolve(around.cwd, file.name))
+  const own = wholePaths(file.value, (path) => seen(resolve(from, path))) as Group
   // what is no group goes on as it is: the Runtime says what is wrong with it
   const beside = (value: unknown, more: Group): unknown => ((value ?? null) === null ? more : isGroup(value) ? { ...more, ...value } : value)
   const models = isGroup(own.models) ? own.models : {}

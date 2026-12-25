@@ -9,7 +9,8 @@ import { Deployer, NotDeployed, readSource, type Source } from '../dev/deploy.ts
 import { openDocker, type Docker } from '../dev/docker.ts'
 import { signIn, type Person } from '../dev/people.ts'
 import { hasPlace, openPlace, type Place } from '../dev/place.ts'
-import { openProgram, portFor, PROGRAM_OPTIONS, type Running } from '../dev/program.ts'
+import { imageLauncher, imageOf, IMAGE_OPTIONS } from '../dev/image.ts'
+import { bunLauncher, openProgram, portFor, PROGRAM_OPTIONS, PROGRAM_VARIABLE, type Running } from '../dev/program.ts'
 import { placeOfRecording, readRecording, Recorder, settingsToRecord, TAPE } from '../dev/recording.ts'
 import { Replay, settingsOfReplay } from '../dev/replay.ts'
 import { Runs, startWith, testsOfWorkflows, type Waiting } from '../dev/runs.ts'
@@ -33,6 +34,7 @@ export const dev: Command = {
     ...MODEL_OPTIONS,
     settings: { value: '<file>', says: `Models and business systems. Without it: ${DEV_FILE} in the folder, if it is there.` },
     database: { value: '<variable>', says: `The name of the variable with the address of a PostgreSQL 16. Without it: ${DATABASE_VARIABLE}, or else a container of Docker.` },
+    ...IMAGE_OPTIONS,
     ...PROGRAM_OPTIONS,
     port: { value: '<number>', says: 'Where the Runtime answers on this machine. Without it: 4170, or the next one that is free.' },
     run: { value: '<test>', says: 'Start a run with the input of this test of a workflow, and again after each change.' },
@@ -97,8 +99,7 @@ async function deleteDatabase(place: Place, server: string | null, docker: Docke
   if (server !== null) return forgetIn(server, place)
   const name = containerOf(place, 'database')
   await docker!.remove(name)
-  const { exit, error } = await docker!.ask(['volume', 'rm', '--force', name])
-  if (exit !== 0) throw problem('not_deleted', `Docker could not delete the volume ${name}: ${error.trim()}`)
+  await docker!.forget(name)
 }
 
 /** What `--record` and `--replay` want. */
@@ -178,24 +179,29 @@ class Development {
     if (file.findings.length > 0) return { exit: EXIT.problem, json: {}, findings: file.findings }
     const { recorded } = this
     const model = recorded?.kind === 'replay' ? null : ownModel(call, around)
-    const program = openProgram(call.options.program, place, around)
+    if (call.options.program !== undefined && call.options.image !== undefined) throw wrongUse('--image and --program both say which Runtime starts. Take one of the two.')
+    const own = call.options.program ?? (call.options.image === undefined ? around.env[PROGRAM_VARIABLE] : undefined)
+    const image = own ? null : imageOf(call.options.image, around)
+    let docker: Docker | null = null
+    const program = openProgram(image === null ? bunLauncher(own!, place, around) : imageLauncher(image, () => docker!, place, around), place)
     const server = serverOf(call.options.database, around)
     this.port = await portFor(call.options.port, place.state.port)
 
     let database: Database | null = null
     const settingsWith = (of: DevFile) => {
       for (const role of source.package ? modelRoles(source.package) : []) this.roles.add(role)
-      return runtimeSettings(place, of, { port: this.port, database: database ?? { ownerUrl: 'postgres://not-yet', programUrl: 'postgres://not-yet' }, model, roles: this.roles.size === 0 && model ? ['main'] : [...this.roles], around, recording: recorded && (recorded.kind === 'record' ? 'record' : 'play') })
+      return runtimeSettings(place, of, { port: this.port, database: database ?? { ownerUrl: 'postgres://not-yet', programUrl: 'postgres://not-yet' }, model, roles: this.roles.size === 0 && model ? ['main'] : [...this.roles], around, recording: recorded && (recorded.kind === 'record' ? 'record' : 'play'), seen: program.seen })
     }
     /** What the Runtime does not take, as findings in the file. */
     const wrongIn = async (of: DevFile): Promise<Finding[]> => {
       const { text, env } = settingsWith(of)
       return (await program.check(text, env)).map(({ field, message }) => of.findingFor(field, message) ?? { file: of.name, code: 'wrong_setting', severity: 'error', place: field, message })
     }
-    const docker = server === null ? await openDocker(place.keys.id, around.env, this.tell, stop) : null
+    const needs = [...(server === null ? ['database' as const] : []), ...(image === null ? [] : ['runtime' as const])]
+    if (needs.length > 0) docker = await openDocker(place.keys.id, around.env, this.tell, stop, needs)
     if (recorded?.kind === 'replay') await this.beginAnew(recorded.recording, () => deleteDatabase(place, server, docker))
     // both take a second or more
-    const [begun, wrong] = await Promise.allSettled([docker ? useDocker(docker, place, around.env, pause, stop) : useServer(server!, place), wrongIn(file)])
+    const [begun, wrong] = await Promise.allSettled([server === null ? useDocker(docker!, place, around.env, pause, stop) : useServer(server, place), wrongIn(file)])
     if (begun.status === 'fulfilled') {
       database = begun.value
       this.ends.push(() => begun.value.stop())

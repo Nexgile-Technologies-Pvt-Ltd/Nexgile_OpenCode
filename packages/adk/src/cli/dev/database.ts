@@ -34,7 +34,7 @@ export interface Database {
 
 const problem = (code: string, message: string): CommandError => new CommandError(EXIT.problem, code, message)
 const nameOf = (place: Place): string => `nexgile_dev_${place.keys.id}`
-export const containerOf = (place: Place, what: 'database' | 'runtime'): string => `nexgile-dev-${place.keys.id}-${what}`
+export const containerOf = (place: Place, what: 'database' | 'runtime' | 'check'): string => `nexgile-dev-${place.keys.id}-${what}`
 
 /** The address of the server that the person has, or null: then it is Docker. */
 export function serverOf(variable: string | undefined, { env }: Surroundings): string | null {

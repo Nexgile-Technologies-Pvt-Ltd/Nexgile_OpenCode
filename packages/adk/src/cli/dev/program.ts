@@ -9,12 +9,13 @@ import { shown } from '../folder.ts'
 import type { NewFile } from '../whole-file.ts'
 import { writeWhole } from '../whole-file.ts'
 import { runToEnd, startChild } from './child.ts'
+import { lastWords } from './docker.ts'
 import type { Place } from './place.ts'
 
 export const PROGRAM_OPTIONS: Record<string, Option> = {
   program: { value: '<file>', says: 'The Runtime as a program for Bun: apps/agent-runtime/src/main.ts in its repository. Without it: NEXGILE_DEV_PROGRAM.' },
 }
-const PROGRAM_VARIABLE = 'NEXGILE_DEV_PROGRAM'
+export const PROGRAM_VARIABLE = 'NEXGILE_DEV_PROGRAM'
 const LOG = 'runtime.log'
 const SETTINGS = 'runtime.yaml'
 const READY_MS = 90_000
@@ -39,8 +40,24 @@ export interface Running {
   stop(): Promise<void>
 }
 
+/** One way to start a Runtime. */
+export interface Launcher {
+  says: string
+  /** What to say when the program that starts it is not there: a code, and words. */
+  missing: readonly [code: string, message: string]
+  /** The name by which the Runtime finds a file of this machine. */
+  seen(path: string): string
+  /** What the Runtime says, with the names that the files have on this machine. */
+  words(text: string): string
+  /** `settingsFile` is its name in the folder of `dev`, and `text` what stands in it. */
+  command(what: 'check' | 'run', settingsFile: string, text: string, env: Record<string, string>): Promise<{ file: string; args: string[]; env: Surroundings['env'] }>
+  /** When a Runtime has stopped. */
+  after?(): Promise<void>
+}
+
 export interface Program {
   says: string
+  seen(path: string): string
   /** What is wrong with these settings. Nothing is started. */
   check(text: string, env: Record<string, string>): Promise<WrongSetting[]>
   /** Starts it, and returns when it answers. */
@@ -55,18 +72,26 @@ function wrongSettings(error: string): WrongSetting[] {
   })
 }
 
-export function openProgram(given: string | undefined, place: Place, around: Surroundings): Program {
-  const file = given ?? around.env[PROGRAM_VARIABLE]
-  if (!file) throw wrongUse(`Say where the Runtime is: --program apps/agent-runtime/src/main.ts, or the variable ${PROGRAM_VARIABLE}.`)
+/** The program of a copy of the repository, or of an own build. */
+export function bunLauncher(file: string, place: Place, around: Surroundings): Launcher {
   const path = resolve(around.cwd, file)
   if (!existsSync(path) || !statSync(path).isFile()) throw wrongUse(`There is no program ${shown(path, around.cwd)}. The Runtime begins with apps/agent-runtime/src/main.ts in its repository.`)
-  const bun = process.versions.bun ? process.execPath : 'bun'
+  return {
+    says: `the program ${shown(path, around.cwd)}`,
+    missing: ['no_bun', 'The Runtime runs with Bun 1.4.4 or later, and there is no Bun on this machine: https://bun.com/docs/installation'],
+    seen: (one) => one,
+    words: (text) => text,
+    command: (what, settingsFile, _, env) => Promise.resolve({ file: process.versions.bun ? process.execPath : 'bun', args: [path, what, '--settings', place.path(settingsFile)], env: { ...around.env, ...env } }),
+  }
+}
+
+export function openProgram(launcher: Launcher, place: Place): Program {
   const write = (name: string, text: string) => writeWhole([{ path: place.path(name), bytes: new TextEncoder().encode(text), secret: true } satisfies NewFile], 'replace', () => place.show(name))
   const log = place.path(LOG)
 
   /** What it wrote since a place in its log: the last thing that went wrong. */
   const whyEnded = (from: number, exit: number | null): string => {
-    const text = readFileSync(log).subarray(from).toString('utf8').trim()
+    const text = launcher.words(readFileSync(log).subarray(from).toString('utf8').trim())
     const wrong = exit === 2 ? wrongSettings(text.slice(text.search(/^.*settings? (?:is|are) wrong\.$/m))) : []
     if (wrong.length > 0) return `The Runtime does not start. ${wrong.map(({ field, message }) => `${field}: ${message}`).join('. ')}.`
     const lines = text.split('\n')
@@ -78,17 +103,20 @@ export function openProgram(given: string | undefined, place: Place, around: Sur
       }
     })
     const last = events.findLast(({ level }) => level === 'error')
-    const words = last ? [last.event, last.message ?? last.code].filter(Boolean).join(': ') : (lines.at(-1) ?? '')
+    const words = last ? [last.event, last.message ?? last.code].filter(Boolean).join(': ') : lastWords(text)
     return `The Runtime ended by itself${exit === null ? '' : ` with ${exit}`}${words === '' ? '' : `: ${words.slice(0, 500)}`}. All of its log is in ${place.show(LOG)}.`
   }
 
   return {
-    says: `the program ${shown(path, around.cwd)}`,
+    says: launcher.says,
+    seen: launcher.seen,
     async check(text, env) {
       await write('runtime.next.yaml', text)
-      const { exit, error, isMissing } = await runToEnd(bun, [path, 'check', '--settings', place.path('runtime.next.yaml')], { ...around.env, ...env })
-      if (isMissing) throw problem('no_bun', 'The Runtime runs with Bun 1.4.4 or later, and there is no Bun on this machine: https://bun.com/docs/installation')
+      const { file, args, env: all } = await launcher.command('check', 'runtime.next.yaml', text, env)
+      const { exit, error: said, isMissing } = await runToEnd(file, args, all)
+      if (isMissing) throw problem(...launcher.missing)
       if (exit === 0) return []
+      const error = launcher.words(said)
       const wrong = wrongSettings(error)
       if (exit !== 2 || wrong.length === 0) throw problem('runtime_failed', `The Runtime could not read its settings: ${error.trim().split('\n').at(-1)?.slice(0, 500) ?? `it ended with ${exit}`}`)
       return wrong
@@ -97,11 +125,13 @@ export function openProgram(given: string | undefined, place: Place, around: Sur
       await write(SETTINGS, text)
       closeSync(openSync(log, 'a', 0o600))
       const from = statSync(log).size
-      const child = startChild(bun, [path, 'run', '--settings', place.path(SETTINGS)], { env: { ...around.env, ...env }, log })
+      const { file, args, env: all } = await launcher.command('run', SETTINGS, text, env)
+      const child = startChild(file, args, { env: all, log })
       let isStopped = false
       const stop = async () => {
         isStopped = true
         await child.stop(STOP_MS)
+        await launcher.after?.()
       }
       const end = performance.now() + READY_MS
       let downSince: number | null = null
@@ -111,7 +141,8 @@ export function openProgram(given: string | undefined, place: Place, around: Sur
         downSince = down === null ? null : (downSince ?? performance.now())
         if (child.hasEnded()) {
           const why = whyEnded(from, await child.ended)
-          throw problem(/the port \d+ is taken/.test(why) ? 'port_taken' : 'runtime_failed', why)
+          // the second one are the words of Docker
+          throw problem(/the port \d+ is taken|port is already allocated|address already in use/.test(why) ? 'port_taken' : 'runtime_failed', why)
         }
         const isDown = downSince !== null && performance.now() - downSince > DOWN_MS
         if (signal.aborted || isDown || performance.now() > end) {
