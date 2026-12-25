@@ -428,7 +428,7 @@ export default function QualityTargetsDialog({ ctx, topic, entriesHref, measurem
         {(failed === 'pending' || waiting !== null) && <Notice tone={failed === 'pending' ? undefined : 'info'}>{t('specs.quality.errors.pending')}</Notice>}
         {loaded.status === 'loading' && <SkeletonRows rows={3} label={t('specs.quality.loading')} />}
         {loaded.status === 'error' && <SpecsProblemNotice problem={specsProblem(loaded.error)} onRetry={() => setRound((n) => n + 1)} />}
-        {off && <Notice tone="info">{t('specs.project.errors.disabled')}</Notice>}
+        {off && <Notice tone="info">{t('web.flags.disabled')}</Notice>}
         {loaded.status === 'ready' && !off && (
           <QualityForm
             quality={loaded.quality}

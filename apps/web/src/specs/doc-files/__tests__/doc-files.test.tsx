@@ -130,7 +130,7 @@ describe('the request', () => {
       [refusal(422, 'limit_reached', { limit: 'document_files_unfinished', max: 5 }), 'specs.docFiles.errors.unfinished'],
       [refusal(422, 'limit_reached', { limit: 'document_file_bytes', max: 1 }), 'specs.docFiles.errors.tooMuchText'],
       [refusal(422, 'limit_reached', { limit: 'documents_per_download', max: 2000 }), 'specs.repo.combined.tooManyDocuments'],
-      [refusal(403, 'feature_disabled', { flag: 'specs.document_files' }), 'specs.project.errors.disabled'],
+      [refusal(403, 'feature_disabled', { flag: 'specs.document_files' }), 'web.flags.disabled'],
       [refusal(404, 'not_found'), 'specs.project.errors.notFound'],
       [refusal(429, 'rate_limited'), 'specs.project.errors.rateLimited'],
     ]

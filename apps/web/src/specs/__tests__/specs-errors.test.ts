@@ -108,6 +108,8 @@ describe('specsProblem', () => {
 
   test('the flag off, and anything else (with the request id when there is one)', () => {
     expect(specsProblem(error(403, 'feature_disabled'))).toEqual({ key: 'specs.project.errors.disabled' })
+    expect(specsProblem(error(403, 'feature_disabled', { details: { flag: 'specs.enabled' } }))).toEqual({ key: 'specs.project.errors.disabled' })
+    expect(specsProblem(error(403, 'feature_disabled', { details: { flag: 'specs.urgent_fixes' } }))).toEqual({ key: 'web.flags.disabled' })
     expect(specsProblem(error(500, 'internal'))).toEqual({ key: 'specs.project.errors.unexpectedWithId', values: { requestId: 'req_1' }, retryable: true })
     expect(specsProblem(new Error('boom'))).toEqual({ key: 'specs.project.errors.unexpected', retryable: true })
     expect(specsProblem(error(418, 'teapot', { requestId: '' }))).toEqual({ key: 'specs.project.errors.unexpected', retryable: false })

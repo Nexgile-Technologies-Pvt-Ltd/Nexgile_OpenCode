@@ -103,7 +103,11 @@ export function specsProblem(error: unknown): SpecsProblem {
     const seconds = retryAfterOf(error)
     return { key: 'specs.project.errors.rateLimited', values: { seconds }, retryable: true }
   }
-  if (code === 'feature_disabled') return { key: 'specs.project.errors.disabled' }
+  if (code === 'feature_disabled') {
+    // the switch of one part leaves the rest of Specs on
+    const flag = detailString(error, 'flag')
+    return { key: !flag || flag === 'specs.enabled' ? 'specs.project.errors.disabled' : 'web.flags.disabled' }
+  }
   if (code === 'validation_failed') {
     const fields = invalidFields(error)
     // the address of the page names a thing by an ID that is none, such as a link that was cut short

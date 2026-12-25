@@ -48,11 +48,12 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SpecProjectDetail } from '@nexgile/platform-client'
+import type { FlagKey, SpecProjectDetail } from '@nexgile/platform-client'
 import { BadgeCheck, BookA, BookUp, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, ListChecks, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Split, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatDate } from '../../settings/format'
+import { FeatureDisabledPage } from '../../shell/FlagGate'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -177,7 +178,19 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
   const areasOn = useFlag(AREAS_FLAG, org.orgId)
   const variantsOn = useFlag(VARIANTS_FLAG, org.orgId)
   // SGN-2.2: with the switch off nobody is invited, but who is there can still be seen and ended
-  const tabs = visibleSettingsTabs(project).filter(item => (item !== 'guests' || !org.personal) && (item !== 'parts' || (areasOn && !org.personal)) && (item !== 'variants' || variantsOn) && (item !== 'test-accounts' || testsOn) && (item !== 'urgent-fixes' || urgentOn) && (item !== 'requests' || requestsOn) && (item !== 'tickets' || ticketsOn) && (item !== 'programmes' || programmesOn) && (item !== 'figma' || figmaOn) && (item !== 'publishing' || publishingOn))
+  const allowed = visibleSettingsTabs(project).filter(item => (item !== 'guests' && item !== 'parts') || !org.personal)
+  const off: Partial<Record<SettingsTab, FlagKey>> = {
+    ...(!areasOn && { parts: AREAS_FLAG }),
+    ...(!variantsOn && { variants: VARIANTS_FLAG }),
+    ...(!testsOn && { 'test-accounts': 'specs.tests' }),
+    ...(!urgentOn && { 'urgent-fixes': 'specs.urgent_fixes' }),
+    ...(!requestsOn && { requests: 'specs.project_requests' }),
+    ...(!ticketsOn && { tickets: 'specs.trackers' }),
+    ...(!programmesOn && { programmes: PROGRAMMES_FLAG }),
+    ...(!figmaOn && { figma: 'specs.figma_frames' }),
+    ...(!publishingOn && { publishing: 'specs.publishing' }),
+  }
+  const tabs = allowed.filter(item => !off[item])
   const first = tabs[0] ?? null
 
   // `/settings` alone: the first tab the person may see, without a history entry
@@ -197,7 +210,9 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
   }, [tab, testsOn, urgentOn, requestsOn, ticketsOn, programmesOn, figmaOn, publishingOn, areasOn, variantsOn])
 
   if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} /> : <NotFoundPage />
-  if (!tabs.includes(tab)) return <NotFoundPage />
+  if (!allowed.includes(tab)) return <NotFoundPage />
+  // the address of a part that is switched off for now: it is there, and nobody has to ask for access
+  if (off[tab]) return <FeatureDisabledPage flag={off[tab]} />
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="settings">

@@ -417,6 +417,9 @@ test('two people at once: a 409 keeps the change and applies it again; a case de
     await page.goto(specsPaths.project(team.orgSlug, target.project.key))
     await expect(page.locator('[data-project-tab="items"]')).toBeVisible()
     await expect(page.locator('[data-project-tab="tests"]')).toHaveCount(0, { timeout: 15_000 })
+    // a kept address of its settings says that they are switched off, not that nobody has access
+    await page.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/settings/test-accounts`)
+    await expect(page.getByRole('heading', { name: en('web.flags.disabled') })).toBeVisible({ timeout: 15_000 })
   } finally {
     await setFlag('specs.tests', '--remove-deny-org', team.orgSlug)
   }
