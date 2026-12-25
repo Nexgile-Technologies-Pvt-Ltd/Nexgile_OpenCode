@@ -134,7 +134,7 @@ EXPOSE 4150
 
 # It answers as long as the program works, also while the database is away (Kubernetes asks /health/ready beside it)
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=3 \
-  CMD ["bun", "--no-env-file", "--config=/app/program.toml", "-e", "fetch('http://127.0.0.1:4150/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+  CMD ["bun", "--no-env-file", "--config=/app/program.toml", "-e", "fetch('http://127.0.0.1:' + process.env.NEXGILE_AGENTS_LISTEN.split(':').pop() + '/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
 # `docker run <image> check` reads the settings, `migrate` brings the tables up to date (docs/agents/runtime.md)
 ENTRYPOINT ["nexgile-agent-runtime"]

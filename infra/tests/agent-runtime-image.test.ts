@@ -220,4 +220,13 @@ areas:
     expect(docker('inspect', name, '--format', '{{.State.ExitCode}}').stdout.trim()).toBe('0')
     for (const secret of [...Object.values(passwords), key]) expect(docker('logs', name).stdout).not.toContain(secret)
   }, 150_000)
+
+  test('at another port, the health check asks there', async () => {
+    docker('rm', '-f', name)
+    const run = docker('run', '-d', '--name', name, '--health-interval', '1s', ...closed, ...withAuthority, ...itsFolder, '-e', 'NEXGILE_AGENTS_LISTEN=0.0.0.0:4999', '-e', `DATABASE_URL=${url('program')}`, '-e', `ENCRYPTION_KEY=${key}`, IMAGE)
+    expect([run.status, run.stderr]).toEqual([0, ''])
+    const health = () => docker('inspect', name, '--format', '{{.State.Health.Status}}').stdout.trim()
+    for (const end = Date.now() + 30_000; health() === 'starting' && Date.now() < end; ) await Bun.sleep(300)
+    expect(health()).toBe('healthy')
+  }, 60_000)
 })

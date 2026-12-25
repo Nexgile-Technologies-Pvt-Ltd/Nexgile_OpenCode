@@ -344,7 +344,7 @@ docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
 
 - It runs as the user 10001, needs no right of the system, and writes nothing but the values in `objects.folder` and, while the [tests of a draft](connect-studio.md#the-tests-of-a-draft) run, their files in `/tmp`. Start it with `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges`. For a folder of its own it has `/var/lib/nexgile-agents`: a named volume there belongs to the right user.
 - The settings lie at `/etc/nexgile-agents/runtime.yaml`. The user 10001 has to be able to read them.
-- It listens at port 4150, and `HEALTHCHECK` asks `/health/live`.
+- It listens at port 4150, and `HEALTHCHECK` asks `/health/live` there. For another port of the machine, publish it (`-p 8080:4150`). When the program itself has to listen somewhere else, name it with `NEXGILE_AGENTS_LISTEN`, which the check reads, and not with `listen` in the settings, which it does not see.
 - `docker run … migrate` brings the tables up to date, and the program does not start before that. Or give it `database.ownerUrl`, and it does so itself.
 - The licences of everything in it are in `/usr/share/doc/nexgile`.
 
