@@ -14,7 +14,7 @@ import { placeOf, queryOf, type ReleasesPlace } from '../place'
 import { releaseProblem } from '../problems'
 import { Gaps, OneRelease } from '../ReleasePage'
 import { nameOf, stateWords } from '../words'
-import { AT, BROKEN, details, KEY, needs, OLIVIA, page, PUBLISHED, release, report, said, signing } from './made-up'
+import { AT, BROKEN, details, KEY, needs, OLIVIA, page, place, PUBLISHED, release, report, said, signing, testRun } from './made-up'
 
 setupI18n()
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
@@ -145,6 +145,51 @@ describe('the test report', () => {
     expect(show(BROKEN, false)).not.toContain('data-allow-exception')
     expect(show(report({ ...BROKEN, rules: BROKEN.rules.filter(({ rule }) => rule === 'nothing_forbidden') }))).not.toContain('data-allow-exception')
     contains(show(report({ exceptions: [{ rule: 'cost', person: 'Olivia Owner', reason: 'It is a small one.', until: '2027-04-01' }] })), ['Olivia Owner allowed an exception until Apr 1, 2027 from the rule “The cost stays within its limit”: It is a small one.'])
+  })
+})
+
+describe('the tests in a connected Runtime', () => {
+  const show = (tests: Partial<StudioReleasePage['tests']>, more: Partial<StudioReleasePage> = {}) => whole(html(<Overview {...shared} page={page({ report: null, tests: { places: [place()], last: null, ...tests }, ...more })} list={{ releases: [], next: null }} onAsked={() => {}} />))
+  const mayNothing = { ask: false, askForTests: false, addReport: false, allow: false }
+
+  test('are started where they ran last, else in the first Runtime that is there', () => {
+    const places = [place({ isThere: false }), place({ area: 'second' }), place({ runtimeId: IDS.user, name: 'Other' })]
+    const chosen = (shown: string) => /<option value="([^"]+)" selected=""/.exec(shown)?.[1]
+    const shown = show({ places })
+    contains(shown, ['Run the tests', 'The Runtime runs every case of version 7 three times', 'Plant <b>one</b>, area try-out (away)', 'Plant <b>one</b>, area second', 'Other, area try-out'])
+    expect(chosen(shown)).toBe(`${IDS.acme} second`)
+    expect(chosen(show({ places, last: testRun({ state: 'done', endedAt: AT, runtime: { id: IDS.user, name: 'Other' } }) }))).toBe(`${IDS.user} try-out`)
+    // where they ran last is gone
+    expect(chosen(show({ places, last: testRun({ state: 'done', endedAt: AT, area: 'gone' }) }))).toBe(`${IDS.acme} second`)
+    const away = show({ places: [place({ isThere: false })] })
+    contains(away, ['Nothing is heard of this Runtime at the moment.'])
+    expect(away).toMatch(/<button[^>]*disabled=""[^>]*>Run the tests/)
+  })
+  test('that wait or run can be stopped, and nobody starts them twice', () => {
+    contains(show({ last: testRun() }), ['The tests of version 7 are waiting for Plant <b>one</b>, area try-out.', 'Eddie <b>Editor</b> started them on', 'You can leave this page.', 'Stop the tests'])
+    const running = show({ last: testRun({ state: 'running', takenAt: AT, version: 6, startedBy: null }) })
+    contains(running, ['The tests of version 6 are running in Plant <b>one</b>, area try-out, since', 'Somebody whose account is gone started them', 'The newest version is 7 now. It needs tests of its own.'])
+    expect(running).not.toContain('data-run-tests')
+    const viewer = show({ last: testRun() }, { may: mayNothing })
+    contains(viewer, ['are waiting for'])
+    expect(viewer).not.toMatch(/<button|<form/)
+  })
+  test('that ended: the report speaks for itself, and without one there is a sentence why', () => {
+    const ended = { endedAt: AT, takenAt: AT }
+    expect(show({ last: testRun({ ...ended, state: 'done' }) }, { report: report({ source: 'runtime' }) })).toMatch(/data-test-runs="done"><form/)
+    contains(show({ last: testRun({ ...ended, state: 'done', version: 6 }) }), ['The tests of version 6 ran until', 'The newest version is 7 and needs its own.'])
+    contains(show({ last: testRun({ ...ended, state: 'stopped' }) }), ['The tests of version 7 were stopped on', 'Run the tests'])
+    const failed = testRun({ ...ended, state: 'failed', message: 'The package <b>has</b> no tests.' })
+    contains(show({ last: failed }), ['The tests of version 7 in Plant <b>one</b> brought no report', 'The package <b>has</b> no tests.', 'Run the tests'])
+    // somebody added a report after that
+    expect(words(show({ last: failed }, { report: report({ addedAt: '2027-03-01T08:00:01.000Z' }) }))).not.toContain('brought no report')
+    contains(show({ last: failed }, { report: report() }), ['brought no report'])
+  })
+  test('have nowhere to run: the page leads to the Runtimes, and says nothing to somebody who only reads', () => {
+    const shown = show({ places: [] })
+    contains(shown, ['None is set up for it yet.', 'Go to the Runtimes'])
+    expect(shown).toContain('/studio/runtimes"')
+    expect(show({ places: [] }, { may: mayNothing })).not.toContain('data-no-test-places')
   })
 })
 

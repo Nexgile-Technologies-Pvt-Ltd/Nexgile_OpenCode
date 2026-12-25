@@ -10,7 +10,8 @@ The code is in `apps/platform-api/src/studio/releases`, the schemas and routes a
 ## The page
 
 - **Releases** shows what the newest version still needs, each thing with what to do and a link to where it is done. When nothing is missing,
-  one sentence and one press ask for the release. Below are the test report, a release for tests only, and all releases so far.
+  one sentence and one press ask for the release. Below are the test report, with a press that [runs the tests](#started-from-here) in a
+  connected Runtime, a release for tests only, and all releases so far. The page reads again every 15 seconds, and every 3 while tests run.
 - **One release** has everything that the second person decides about: who wrote it, what is different since the release before in words (and a
   link to them as a picture), the test report, and what nobody tested. They write a sentence and approve or refuse. After that an
   Owner or Admin signs it here. The page reads again every 15 seconds, so whoever asked sees the answer without a reload.

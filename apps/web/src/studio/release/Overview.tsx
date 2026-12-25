@@ -12,6 +12,7 @@ import { Needs } from './Needs'
 import { Marks, Part, Refused, SUMMARY, useStep, WordsField } from './parts'
 import type { ReleasesPlace } from './place'
 import { Report } from './Report'
+import { TestRuns } from './TestRuns'
 import { useUnsent } from './unsent'
 import { nameOf, stateWords } from './words'
 
@@ -164,6 +165,7 @@ export function Overview({ client, params, orgSlug, isPersonal, heading, hrefOf,
         {!may.ask && <p className="text-secondary" data-may-not-ask="">{t('studio.releases.ask.notForRole')}</p>}
       </Part>
       <Part title={t('studio.releases.report.title')} name="report">
+        <TestRuns client={client} params={params} orgSlug={orgSlug} page={page} mayRun={may.addReport} onSay={onSay} onChanged={onChanged} />
         {report ? <Report report={report} onAllow={may.allow ? allow : null} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
         {may.addReport && <AddReport client={client} params={params} onAdded={() => { onSay(t('studio.releases.done.reportAdded')); onChanged() }} />}
       </Part>

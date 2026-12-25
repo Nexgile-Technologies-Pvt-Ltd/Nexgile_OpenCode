@@ -2,8 +2,9 @@
  * The releases of a project (STU-8, docs/agents/studio-releases.md): what the next one needs, one release with its review and its signature,
  * and the key that signs. The address names which of them is open.
  */
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -17,16 +18,33 @@ import { KeyPage } from './KeyPage'
 import { Overview, type ReleasesProps } from './Overview'
 import { placeOf, queryOf, type ReleasesPlace } from './place'
 import { ReleasePage } from './ReleasePage'
+import { isRunning } from './TestRuns'
+
+/** Another person approves, a Runtime comes back; and while tests run, somebody waits for them. */
+const LOOK_AGAIN_MS = 15_000
+const TESTS_AGAIN_MS = 3_000
 
 function All({ version, onOpen, ...shared }: ReleasesProps & { version: number; onOpen(id: string, words: string): void }) {
   const { t } = useTranslation()
-  const { client, params } = shared
+  const { client, params, onSay } = shared
   const read = useCallback(async (signal: AbortSignal) => {
     const [page, list] = await Promise.all([client.call('studio.releases.page', { params }, { signal }), client.call('studio.releases.list', { params, query: {} }, { signal })])
     return { page, list }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new version of the project needs its own check, tests and approval
   }, [client, params, version])
-  const { value, error, again } = useKept(read)
+  const { value, error, reading, again } = useKept(read)
+  const tests = value?.page.tests.last ?? null
+  usePeriodicRefresh(() => {
+    if (!reading) again()
+  }, isRunning(tests) ? TESTS_AGAIN_MS : LOOK_AGAIN_MS)
+  const running = useRef<string | null>(null)
+  useEffect(() => {
+    if (isRunning(tests)) running.current = tests.id
+    else if (tests !== null && running.current === tests.id) {
+      running.current = null
+      if (tests.state === 'done') onSay(t('studio.releases.run.done.came'))
+    }
+  }, [tests, onSay, t])
   return (
     <>
       {error !== null && <Problem error={error} onRetry={again} />}

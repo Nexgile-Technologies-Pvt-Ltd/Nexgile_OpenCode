@@ -1,5 +1,5 @@
 /** Answers about the releases of a made-up project (STU-8), each checked against the schema of its route, so that no test shows what the service never sends. */
-import { StudioRelease, StudioReleaseDetails, StudioReleaseNeed, StudioReleasePage, StudioSigning, StudioSigningKey, StudioTestReport } from '@nexgile/platform-client'
+import { StudioRelease, StudioReleaseDetails, StudioReleaseNeed, StudioReleasePage, StudioSigning, StudioSigningKey, StudioTestPlace, StudioTestReport, StudioTestRun } from '@nexgile/platform-client'
 import { IDS } from '../../../shell/__tests__/fake-fetch'
 
 export const AT = '2027-03-01T08:00:00.000Z'
@@ -35,6 +35,11 @@ export const BROKEN = report({
   result: 'failed', reasons: [{ code: 'failed', message: 'A rule of the tests is broken: must_pass.' }], comparedWith: null, reserves: [],
   rules: [{ rule: 'must_pass', outcome: 'broken', message: 'One case failed.', cases: ['too-late'] }, { rule: 'nothing_forbidden', outcome: 'broken', message: 'Money was sent twice.', cases: [] }, { rule: 'not_worse', outcome: 'not_checked', message: 'There is nothing to compare with.', cases: [] }],
   notPassed: [{ id: 'too-late', title: 'A refund <script>after</script> a year', must: true, locked: false, passed: 2, runs: 5, why: 'It said yes.' }, { id: '3', title: null, must: false, locked: true, passed: 0, runs: 5, why: null }],
+})
+
+export const place = (more: Partial<StudioTestPlace> = {}): StudioTestPlace => StudioTestPlace.parse({ runtimeId: IDS.acme, name: 'Plant <b>one</b>', area: 'try-out', isThere: true, ...more })
+export const testRun = (more: Partial<StudioTestRun> = {}): StudioTestRun => StudioTestRun.parse({
+  id: IDS.created, version: 7, runtime: { id: IDS.acme, name: 'Plant <b>one</b>' }, area: 'try-out', startedBy: EDDIE, startedAt: AT, state: 'waiting', takenAt: null, endedAt: null, message: null, ...more,
 })
 
 const NOBODY = { people: [], unknown: [] }
