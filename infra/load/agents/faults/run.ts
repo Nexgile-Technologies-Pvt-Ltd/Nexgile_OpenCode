@@ -83,6 +83,8 @@ export async function runWithFaults(options: RunOptions): Promise<RunResult> {
       around: { connections: world.connections, modelUrl: world.modelUrl, env: { ...world.secrets, ...envOf(0) } },
       main: join(import.meta.dir, 'runtime.ts'),
       databaseAt: door.address,
+      // the database can go away in the middle of a start
+      startsAgain: 5,
       log,
     })
     after.unshift(() => installation.close())

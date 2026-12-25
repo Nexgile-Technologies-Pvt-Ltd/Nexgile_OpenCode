@@ -64,6 +64,8 @@ export interface InstallationOptions {
   main?: string
   /** `host:port` at which the programs find the database, when something stands between. */
   databaseAt?: string
+  /** How often a new program that ends in its start is started again, as Kubernetes does it. Without it, that is a mistake at once. */
+  startsAgain?: number
 }
 
 export interface Program {
@@ -105,6 +107,9 @@ export async function until<T>(what: string, look: () => Promise<T | null | fals
     await Bun.sleep(100)
   }
 }
+
+/** What a program said of its end: the line of its own log, else the last lines. */
+const lastWords = (log: string): string => log.split('\n').findLast((line) => line.includes('"start_failed"')) ?? log.split('\n').slice(-4).join(' ')
 
 interface Place {
   folder: string
@@ -226,10 +231,22 @@ export class Installation {
     writeFileSync(place.settings, settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event }))
     const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`) }
     places.set(program, place)
-    await this.start(program)
+    await this.startUntilItStays(program)
     this.programs.push(program)
     options.log?.(`program ${number} answers on port ${port}${place.processors ? `, on the processors ${place.processors}` : ''}`)
     return program
+  }
+
+  private async startUntilItStays(program: Program): Promise<void> {
+    for (let again = 0; ; again++) {
+      try {
+        return await this.start(program)
+      } catch (err) {
+        if (again === (this.options.startsAgain ?? 0)) throw err
+        this.options.log?.(`${(err as Error).message.trim()} It is started again.`)
+        await Bun.sleep(1000)
+      }
+    }
   }
 
   private async start(program: Program): Promise<void> {
@@ -242,7 +259,7 @@ export class Installation {
     const child = (place.child = Bun.spawn([...pin, 'bun', '--no-env-file', ...(main ? [main] : [join(REPO, 'apps/agent-runtime/src/main.ts'), 'run']), '--settings', place.settings], { cwd: place.folder, stdin: 'ignore', stdout: out, stderr: out, env }))
     program.pid = child.pid
     await until(`the program (${program.logFile})`, async () => {
-      if (child.exitCode !== null) throw new Error(`The program ended with ${child.exitCode}: ${readFileSync(program.logFile, 'utf8').split('\n').slice(-4).join(' ')}`)
+      if (child.exitCode !== null) throw new Error(`The program ended with ${child.exitCode}: ${lastWords(readFileSync(program.logFile, 'utf8'))}`)
       return fetch(`${program.address}/health/ready`).then(({ ok }) => ok, () => false)
     }, 5 * 60_000)
   }

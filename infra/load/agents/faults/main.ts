@@ -3,7 +3,7 @@
  * The run with faults by hand (GTW-8). It needs a PostgreSQL on this machine, `AGENTS_LOAD_DATABASE_URL` or `TEST_DATABASE_URL`.
  *
  *     bun run load:faults --actions 300                                       a small one, about a minute
- *     bun run load:faults --actions 11600 --stops 50 --keep                   the large one, more than an hour. It keeps its result in `results`
+ *     bun run load:faults --actions 11600 --stops 50 --keep                   the large one, about 15 minutes. It keeps its result in `results`
  *     bun run load:faults --actions 300 --off check                           without a protection: key, check or reservation
  *     bun run load:faults --restart 'pg_ctl -D <folder> -m immediate restart' restarts PostgreSQL itself, not only the way to it
  *
