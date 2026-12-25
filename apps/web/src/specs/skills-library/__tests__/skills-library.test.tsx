@@ -383,7 +383,7 @@ describe('the skill page', () => {
     expect(html).toContain(`title="${SHA}"`)
     expect(text).toContain(SHA.slice(0, 12))
     expect(html).toContain(`href="/api/v1/orgs/${ORG}/skills/${SKILL}/versions/2/bundle"`)
-    expect(html).toContain('aria-label="Download version 2 of release-notes (.tar)"')
+    expect(html).toContain('aria-label="Download (.tar) version 2 of release-notes"')
   })
 
   test('the scan report: counts, the level then, findings in a table with the most severe first, the cut-off', () => {
