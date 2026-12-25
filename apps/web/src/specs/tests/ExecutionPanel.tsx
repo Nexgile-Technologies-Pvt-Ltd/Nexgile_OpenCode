@@ -187,6 +187,7 @@ export function AddResultForm(props: AddResultFormProps) {
             faults={faults}
             busy={props.busy}
             people={props.people ?? []}
+            shown={props.comment}
             prefix="fileBug."
             onChange={(next) => props.onBug?.({ ...next, edited: bug.edited || next.description !== bug.description })}
           />

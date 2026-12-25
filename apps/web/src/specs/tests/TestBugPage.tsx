@@ -202,6 +202,7 @@ function DescriptionSection({ id, value, canEdit, saving, onSave }: { id: string
           />
           <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.bugs.descriptionHint', { max: TEST_BUG_LIMITS.descriptionChars })}</p>
           <FieldFault id={`${id}-fault`} fault={fault} />
+          <PersonalDataHint text={draft} onHide={setDraft} />
           <div className="flex gap-2">
             <PrimaryButton type="submit" disabled={saving} data-bug-save="description">{t('specs.tests.page.save')}</PrimaryButton>
             <SecondaryButton

@@ -507,7 +507,8 @@ result, from an execution, from a run or on its own, and then promoted to work i
 A project holds at most 20,000 bugs (deleted ones not counted). A bug has a **history** (one entry per field a change
 touched, with who made it and how; the description is recorded by its length, never its text) and a **discussion**
 (comments as on a test case: at most 4,000 characters, mentions, a comment that looks like it holds a credential
-refused). Every change carries the bug's `version` (409 `version_conflict` with the bug as it is now in
+refused). The bug's own title, description and reason follow the same rules as a result's comment: a credential is refused (422
+`invalid_test_bug`, rule `secret`), and the organisation's [rules for personal data](personal-data.md) hold. Every change carries the bug's `version` (409 `version_conflict` with the bug as it is now in
 `details.current`). Deleting a bug (a project admin, signed in to the web app) removes it from every list.
 
 ### Filing a bug
@@ -622,7 +623,7 @@ The Tests tab has a third sub-tab, **Bugs** (`/tests/bugs`, `TestBugsPage.tsx`),
 
 Refusals: 422 `invalid_test_bug` names the field and the rule (`required`, `max_chars`, `control_characters`,
 `single_line`, `not_a_writer` for an assignee who may not write tests, `not_in_project` for a run, execution or work
-item of another project, `result` for a bug with Pass or Untested); 422 `limit_reached` (`bugs_per_project`,
+item of another project, `result` for a bug with Pass or Untested, `secret` for a text that looks like it holds a credential); 422 `limit_reached` (`bugs_per_project`,
 `work_items_per_bug`, `comments_per_bug`, `attachments_per_test_bug`, `cases_per_bug`); 409 `version_conflict`; 403 to
 make a work item without `specs.workItem.write`.
 

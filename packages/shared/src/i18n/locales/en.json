@@ -26222,6 +26222,7 @@
   "specs.tests.bugs.errors.invalid": "A field of the bug is not accepted. Check it and try again.",
   "specs.tests.bugs.errors.notTheExecutionRun": "That execution is not in this run.",
   "specs.tests.bugs.errors.result": "A bug is filed with Fail, Blocked, Skipped or Invalid, not with Pass or Untested.",
+  "specs.tests.bugs.errors.secret": "This text looks like it holds a password or key, so the bug was not saved. Remove it and try again.",
   "specs.tests.bugs.errors.versionConflict": "Someone changed this bug since you opened it.",
   "specs.tests.bugs.errors.workItemNotInProject": "This project has no work item with that key.",
   "specs.tests.bugs.errors.workItemsPerBug": "A bug can be planned in at most {{max}} work items.",

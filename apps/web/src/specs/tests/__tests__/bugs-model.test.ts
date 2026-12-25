@@ -136,6 +136,7 @@ describe("the API's refusals as sentences", () => {
     expect(faultsOfError(err('invalid_test_bug', { field: 'body.assigneeId', rule: 'not_a_writer' }))[0]!.key).toBe('specs.tests.bugs.errors.assigneeNotAWriter')
     expect(faultsOfError(err('invalid_test_bug', { field: 'body.workItem', rule: 'not_in_project' }))[0]!.key).toBe('specs.tests.bugs.errors.workItemNotInProject')
     expect(faultsOfError(err('invalid_test_bug', { field: 'body.fileBug', rule: 'result', result: 'pass' }))[0]!.key).toBe('specs.tests.bugs.errors.result')
+    expect(faultsOfError(err('invalid_test_bug', { field: 'body.fileBug.description', rule: 'secret' }))).toEqual([{ field: 'fileBug.description', key: 'specs.tests.bugs.errors.secret' }])
     expect(faultsOfError(err('invalid_test_bug', { field: 'body.runId', rule: 'not_the_execution_run' }))[0]!.key).toBe('specs.tests.bugs.errors.notTheExecutionRun')
     // a case's default assignee keeps its own sentence
     expect(faultsOfError(err('invalid_test_case', { field: 'body.defaultAssigneeId', rule: 'not_a_writer' }))[0]!.key).toBe('specs.tests.errors.notAWriter')

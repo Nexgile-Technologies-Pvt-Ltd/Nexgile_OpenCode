@@ -235,7 +235,7 @@ export async function bugOfFix(tx: OrgTx, env: RuleDecisionsEnv, actor: SpecsCha
 
 /** Files the bug of a decision, whatever the point had before. */
 export async function fileNewBug(tx: OrgTx, tests: TestsEnv, actor: SpecsChangeActor, point: DecidedFix, text: BugText): Promise<{ id: string; key: string; made: true }> {
-  const made = await createTestBug(tx, tests, actor, point.projectId, text, { sourceRef: `open-point:${openPointKey(point.number)}` })
+  const made = await createTestBug(tx, tests, actor, point.projectId, text, { sourceRef: `open-point:${openPointKey(point.number)}`, ownWords: true })
   return { id: made.id, key: `BUG-${made.number}`, made: true }
 }
 

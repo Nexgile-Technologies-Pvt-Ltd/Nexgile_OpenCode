@@ -41,12 +41,14 @@ import {
   type UpdateTestExecutionBody,
   type WorkItemDescription,
 } from '@nexgile/platform-client'
+import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import type { Action } from '../authz/actions.ts'
 import { memberIdOf, scopesOf } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
+import { enforceText } from '../knowledge/personal-data/texts.ts'
 import { eventActor, onSpecsActivity, recordSpecsEvent, type SpecsActivityEntry, type SpecsEventSource, type SpecsRequestMeta } from '../specs/activity.ts'
 import { attachmentsOfTestExecution } from '../specs/attachments.ts'
 import { effectiveAccess, findLiveProject, specsActionsOf } from '../specs/authz.ts'
@@ -64,6 +66,27 @@ const invalid = (field: string, rule: string, extra: Record<string, unknown> = {
 function checkFields(input: { title?: string; description?: string; declinedReason?: string }, prefix = 'body'): void {
   const first = checkTestBugFields(input, prefix)[0]
   if (first) throw new ApiError('invalid_test_bug', undefined, { details: first })
+}
+
+type BugWords = { title?: string; description?: string; declinedReason?: string }
+
+/**
+ * A bug's own words as they may be stored: they start with a result's comment, often with a log, and can go to a tracker outside.
+ * So what holds for that comment holds for them: 422 `invalid_test_bug` (rule `secret`) for one that looks like it holds a
+ * credential, 422 `personal_data_refused` for what the organisation's rules refuse, and what they always hide is hidden (DSI-6).
+ */
+async function bugWords<T extends BugWords>(tx: OrgTx, env: TestsEnv, words: T, prefix = 'body'): Promise<T> {
+  const out: BugWords = { ...words }
+  for (const [field, max] of [['title', TEST_BUG_LIMITS.titleChars], ['description', TEST_BUG_LIMITS.descriptionChars], ['declinedReason', TEST_BUG_LIMITS.declinedReasonChars]] as const) {
+    const text = words[field]
+    if (!text?.trim()) continue
+    if (findSecretsInContent(text).length > 0) {
+      env.logger?.info('Bug refused', { event: 'specs.tests.bug_refused', reason: 'secret', field })
+      throw invalid(`${prefix}.${field}`, 'secret')
+    }
+    out[field] = await enforceText(tx, text, max)
+  }
+  return out as T
 }
 
 async function checkBugAssignee(tx: OrgTx, projectId: string, userId: string, field: string): Promise<void> {
@@ -197,12 +220,14 @@ async function foundIn(tx: OrgTx, projectId: string, body: Pick<CreateTestBugBod
 /**
  * A new Unresolved bug of the project, reported by the actor. `prefix` names the body's fields in a refusal
  * (`body.fileBug` with a result); `sourceRef` is what the bug and its history keep as the reference of a program's
- * change (the MCP client's name otherwise; `agent-chat:<chat>:<answer>` for the agent's `file_bug`).
+ * change (the MCP client's name otherwise; `agent-chat:<chat>:<answer>` for the agent's `file_bug`). `ownWords`: the platform
+ * wrote the text, from words that were checked when a person wrote them.
  */
-export async function createTestBug(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, body: CreateTestBugBody, opts: { prefix?: string; sourceRef?: string } = {}): Promise<BugRow> {
+export async function createTestBug(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, written: CreateTestBugBody, opts: { prefix?: string; sourceRef?: string; ownWords?: boolean } = {}): Promise<BugRow> {
   const prefix = opts.prefix ?? 'body'
   const ref = opts.sourceRef ?? clientRefOf(actor)
-  checkFields({ title: body.title ?? '', description: body.description }, prefix)
+  checkFields({ title: written.title ?? '', description: written.description }, prefix)
+  const body = opts.ownWords ? written : await bugWords(tx, env, written, prefix)
   // one create at a time per project: the count below stays exact
   await tx.named('tests.bug_create_lock')`select pg_advisory_xact_lock(hashtextextended(${`test_bugs:${projectId}`}, 0))`
   if ((await liveBugCount(tx, projectId)) >= TEST_BUG_LIMITS.bugsPerProject) {
@@ -270,11 +295,12 @@ async function versionConflict(tx: OrgTx, row: BugRow): Promise<ApiError> {
   return new ApiError('version_conflict', 'The bug was changed since you opened it.', { details: { current: await bugJson(tx, row) } })
 }
 
-export async function updateTestBug(tx: OrgTx, env: TestsEnv, actor: TestsActor, bugId: string, body: UpdateTestBugBody): Promise<{ row: BugRow; changed: TestBugField[] }> {
+export async function updateTestBug(tx: OrgTx, env: TestsEnv, actor: TestsActor, bugId: string, written: UpdateTestBugBody): Promise<{ row: BugRow; changed: TestBugField[] }> {
   const row = await readBug(tx, bugId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
-  if (row.version !== body.version) throw await versionConflict(tx, row)
-  checkFields({ title: body.title, description: body.description, declinedReason: body.declinedReason })
+  if (row.version !== written.version) throw await versionConflict(tx, row)
+  checkFields({ title: written.title, description: written.description, declinedReason: written.declinedReason })
+  const body = await bugWords(tx, env, written)
 
   const title = body.title !== undefined ? body.title.trim() : row.title
   const description = body.description !== undefined ? body.description.trim() : row.description

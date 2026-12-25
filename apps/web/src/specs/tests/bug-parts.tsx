@@ -19,6 +19,7 @@ import { nameProps } from '../../shell/display'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { testBugPath, testCasePath, testRunPath } from '../paths'
+import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { Submitter } from '../submission'
 import { BUG_STATUS_KEYS, bugFaults, bugListQuery, fieldMax, hasBugFilters, NO_BUG_FILTERS, type BugFilters } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
@@ -299,8 +300,8 @@ export function createBugBody(v: BugValues, where: { runId?: string; executionId
   }
 }
 
-/** The title, description and assignee fields (the dialog's, and Add result's when it files a bug). */
-export function BugFields({ values, faults, busy, people, prefix = '', autoFocus = false, onChange }: { values: BugValues; faults: readonly { field: string; key: string; values?: Record<string, string | number> }[]; busy: boolean; people: People; prefix?: string; autoFocus?: boolean; onChange(next: BugValues): void }) {
+/** The title, description and assignee fields (the dialog's, and Add result's when it files a bug). `shown`: a text beside them that has its own hint about personal data. */
+export function BugFields({ values, faults, busy, people, shown, prefix = '', autoFocus = false, onChange }: { values: BugValues; faults: readonly { field: string; key: string; values?: Record<string, string | number> }[]; busy: boolean; people: People; shown?: string; prefix?: string; autoFocus?: boolean; onChange(next: BugValues): void }) {
   const { t } = useTranslation()
   const id = useId()
   const titleFault = faultOf(faults, `${prefix}title`)
@@ -342,6 +343,7 @@ export function BugFields({ values, faults, busy, people, prefix = '', autoFocus
         />
         <p id={`${id}-description-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.bugs.descriptionHint', { max: TEST_BUG_LIMITS.descriptionChars })}</p>
         <FieldFault id={`${id}-description-fault`} fault={descriptionFault} />
+        {values.description !== shown && <PersonalDataHint text={values.description} onHide={(description) => onChange({ ...values, description })} />}
       </div>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-assignee`} className={LABEL}>{t('specs.tests.bugs.assignee')}</label>

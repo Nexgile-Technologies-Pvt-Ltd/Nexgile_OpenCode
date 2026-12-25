@@ -351,6 +351,39 @@ describe('filing a bug on its own, from an execution or a run', () => {
     expect(await bugCount(p.id)).toBe(2)
   })
 
+  test("a title, description or reason that holds a key is refused, and the organisation's rules for personal data hold for them (DSI-6)", async () => {
+    const p = await project()
+    const { execution } = await aRun(p)
+    const secret = `sent with sk_live_${'a1B2c3D4'.repeat(3)}`
+    const refused = (field: string) => ({ field, rule: 'secret' })
+    expect((await call(P.editor, 'POST', bugsPath(p), { description: secret })).body.error.details).toMatchObject(refused('body.description'))
+    expect((await call(P.editor, 'POST', bugsPath(p), { title: secret, description: 'Coupon lost' })).body.error.details).toMatchObject(refused('body.title'))
+    // a result whose comment is fine is not saved either when its bug is refused
+    const withBug = await call(P.editor, 'PATCH', execPath(execution.id), { version: 1, result: 'fail', comment: 'Coupon lost', fileBug: { description: secret } })
+    expect(withBug.body.error.details).toMatchObject(refused('body.fileBug.description'))
+    expect((await call(P.editor, 'GET', execPath(execution.id))).body.execution.result).toBe('untested')
+    expect(await bugCount(p.id)).toBe(0)
+    const bug = await aBug(P.editor, p)
+    expect((await call(P.editor, 'PATCH', bugPath(bug.id), { version: 1, status: 'declined', declinedReason: secret })).body.error.details).toMatchObject(refused('body.declinedReason'))
+
+    const policy = async (email: string) => {
+      const res = await call(P.owner, 'PUT', `/api/v1/orgs/${A}/settings/personal-data`, { policy: { person_name: 'ask', email, phone: 'ask', address: 'ask', birth_date: 'ask', iban: 'ask', card: 'ask', national_id: 'ask', ip_address: 'allow' } })
+      expect(res.status).toBe(200)
+    }
+    try {
+      await policy('refuse')
+      expect(errorOf(await call(P.editor, 'POST', bugsPath(p), { description: 'Reported by m.nyberg@web-post.net' }))).toEqual([422, 'personal_data_refused'])
+      await policy('mask')
+      const kept = await aBug(P.editor, p, { description: 'Reported by m.nyberg@web-post.net' })
+      expect(kept.description).not.toContain('nyberg')
+      const changed = await call(P.editor, 'PATCH', bugPath(kept.id), { version: 1, description: 'Asked k.lindholm@web-post.net' })
+      expect(changed.status).toBe(200)
+      expect(changed.body.bug.description).not.toContain('k.lindholm')
+    } finally {
+      await policy('ask')
+    }
+  })
+
   test('with an Idempotency-Key, a retried create files one bug; a double click without one files two', async () => {
     const p = await project()
     const headers = { 'idempotency-key': `tsb-${Date.now()}-${Math.random()}` }

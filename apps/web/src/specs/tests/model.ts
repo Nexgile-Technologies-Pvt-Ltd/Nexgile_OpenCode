@@ -296,6 +296,7 @@ const OTHER_RULE_KEYS: Readonly<Record<string, string>> = {
   // TST-5: a bug filed with Pass or Untested, a run that is not the execution's
   result: 'specs.tests.bugs.errors.result',
   not_the_execution_run: 'specs.tests.bugs.errors.notTheExecutionRun',
+  secret: 'specs.tests.bugs.errors.secret',
   // TST-7: a regression case made Active while a step still lacks its action or expected result
   step_incomplete: 'specs.tests.errors.stepIncomplete',
 }
