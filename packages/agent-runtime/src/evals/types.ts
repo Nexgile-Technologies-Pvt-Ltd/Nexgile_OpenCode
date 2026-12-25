@@ -43,6 +43,8 @@ export interface OpenAsk {
   kind: 'approval' | 'question'
   /** The key of the step, such as `book/2`. */
   step: string
+  /** The same with the steps that have started the runs around it: `one-letter/3>book`. */
+  place: string
   role: string
   standInRole: string | null
   /** How many different people have to answer. Always 1 for a question. */

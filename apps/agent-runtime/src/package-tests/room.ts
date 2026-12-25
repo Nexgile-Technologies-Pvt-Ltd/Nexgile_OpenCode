@@ -3,6 +3,7 @@ import type { ActionResult, Json, JsonObject } from '@nexgile/agent-runtime/cont
 import type { Look, OpenAsk, Room, RunFacts, TestSystem } from '@nexgile/agent-runtime/evals'
 import { sum } from '@nexgile/agent-runtime/models'
 import type { InboxClockwork } from '@nexgile/agent-runtime/people'
+import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
@@ -59,6 +60,8 @@ export class ProgramRoom implements Room {
   readonly systems: ReadonlyMap<string, TestSystem>
   readonly clock: Room['clock']
   private readonly asked = new Map<string, Asked>()
+  /** What stands before the steps of a run that a step has started: `one-letter/3>`. */
+  private readonly before = new Map<string, string>()
   private runId: string | null = null
 
   constructor(private readonly parts: RoomParts) {
@@ -125,6 +128,7 @@ export class ProgramRoom implements Room {
     const found = await store.inArea(areaId, async (tx) => {
       const all: Asked[] = []
       for (const { id } of runs) {
+        await this.placeOf(tx, id, runs)
         for (const approval of await listLiveApprovals(tx, id)) all.push({ kind: 'approval', row: (await getApproval(tx, approval))! })
         for (const question of await listOpenQuestions(tx, id)) all.push({ kind: 'question', row: (await getQuestion(tx, { id: question }))! })
       }
@@ -133,10 +137,19 @@ export class ProgramRoom implements Room {
     const open = found.filter(({ row }) => row.state === 'open')
     for (const one of open) this.asked.set(one.row.id, one)
     return open.map(({ kind, row }) => ({
-      id: row.id, kind, step: row.requestKey, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
+      id: row.id, kind, step: row.requestKey, place: `${this.before.get(row.runId) ?? ''}${row.requestKey}`, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
       role: row.role === null ? 'the person who was asked' : `role:${row.role}`, standInRole: row.standIn && `role:${row.standIn}`,
       peopleNeeded: kind === 'approval' ? row.peopleNeeded : 1,
     }))
+  }
+
+  private async placeOf(tx: AreaTx, runId: string, runs: readonly RunSummary[]): Promise<string> {
+    const parent = runs.find(({ id }) => id === runId)?.parentRunId
+    if (parent && !this.before.has(runId)) {
+      const around = await this.placeOf(tx, parent, runs)
+      for (const { key, kind } of await listSteps(tx, parent)) if (kind === 'workflow') this.before.set(innerRunId(parent, key), `${around}${key}>`)
+    }
+    return this.before.get(runId) ?? ''
   }
 
   async answer({ id }: OpenAsk, { role, answer, value, reason }: Parameters<Room['answer']>[1]): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }> {

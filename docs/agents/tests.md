@@ -54,6 +54,9 @@ answers:
   - { step: hand-over, by: role:accounts-lead, answer: "yes", after: 3h }    # or "no", or "none" when nobody else answers
 ```
 
+**When a step asks for several items at the same time**, such as `each` with `at_once: 5`, the answers for this step go to them in the order of the list:
+the first answer belongs to the first item that waits. This holds also when each item is a run of a workflow of its own. When an approval needs two people, their two answers stand together.
+
 **A question** gets `value`, with the fields of its form: `{ step: ask-finance, value: { note: We told them. } }`. `answer: none` says of a question too that nobody answers it in time.
 
 What can fail, the weightiest first:

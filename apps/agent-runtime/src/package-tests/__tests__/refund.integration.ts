@@ -148,6 +148,22 @@ describe('one part alone', () => {
   }, 30_000)
 })
 
+test('five letters at once, each in a run of its own: every answer goes to its own letter', async () => {
+  const numbers = [1, 2, 3, 4, 5]
+  const isNo = (number: number) => number === 2 || number === 5
+  const day: PackageTest = {
+    id: 'day', title: 'A day', workflow: 'letters-of-a-day',
+    start: { ledgerly: { customers: [{ id: 'cus-1' }], invoices: numbers.map((number) => ({ id: `inv-${number}`, customerId: 'cus-1', total: `60${number}.00`, description: 'Sofa' })) } },
+    input: { day: '2026-12-01', letters: numbers.map((number) => ({ letterId: `letter-${number}`, customerId: 'cus-1', letter: `The sofa (inv-${number}) arrived broken. I want my money back.` })) },
+    answers: [...numbers.map((number) => ({ step: 'book', by: 'role:finance-lead', ...(isNo(number) ? { answer: 'no' as const, reason: `Not number ${number}.` } : { answer: 'yes' as const }) })), ...[2, 5].map((number) => ({ step: 'ask-finance', value: { note: `Told ${number}.` } }))],
+    expect: { state: 'done', actions: numbers.map((number) => ({ action: 'book-refund', times: isNo(number) ? 0 : 1, with: { invoiceId: `inv-${number}` } })) },
+  }
+  // they ask in another order each time
+  const { results } = await runTests(bench, { ...REFUND, tests: Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => [id, { ...day, id }])) })
+  expect(results.map((result) => [result.result, result.problem, messages(result)])).toEqual(results.map(() => ['passed', null, []]))
+  expect(results).toHaveLength(6)
+}, 60_000)
+
 describe('an approval by two people', () => {
   const OF_TWO = exampleWith('refund', ['ontology/actions/book-refund.yaml', 'by: role:finance-lead, deadline', 'by: role:finance-lead, people: 2, deadline'])
   const large = OF_TWO.tests['large-refund']!

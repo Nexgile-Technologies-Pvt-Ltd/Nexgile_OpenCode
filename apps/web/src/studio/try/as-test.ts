@@ -3,7 +3,7 @@
  * what has to come of it again. What the business systems hold before it, no try can know: the person says it in `start`.
  */
 import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import { filePath, walkSteps, type PackageTest } from '@nexgile/agent-spec/schema'
+import { byPlace, filePath, walkSteps, type PackageTest } from '@nexgile/agent-spec/schema'
 import type { TryStep } from '@nexgile/agent-spec/studio-link'
 import type { StudioTry } from '@nexgile/platform-client'
 import type { SeenTry } from './try-store'
@@ -27,9 +27,12 @@ export function idFrom(title: string, taken: (id: string) => boolean): string {
   }
 }
 
-/** The answers of the try, by the step that asked, in the order in which they were given. */
-function answersOf(steps: readonly TryStep[], { said }: Pick<SeenTry, 'said'>): { answers: NonNullable<PackageTest['answers']>; isInner: boolean } {
-  const answers: NonNullable<PackageTest['answers']> = []
+type Answer = NonNullable<PackageTest['answers']>[number]
+interface Given { step: TryStep; answer: Answer }
+
+/** The answers of the try, by the step that asked, in the order in which a test gives them. */
+function answersOf(steps: readonly TryStep[], { said }: Pick<SeenTry, 'said'>, compare: (a: string, b: string) => number): { answers: Answer[]; isInner: boolean } {
+  const given: Given[] = []
   let isInner = false
   for (const { what, problem } of said) {
     if (problem !== null || what.do === 'go_on') continue
@@ -38,9 +41,20 @@ function answersOf(steps: readonly TryStep[], { said }: Pick<SeenTry, 'said'>): 
     if (!step || !ask) continue
     if (step.key.includes(INSIDE)) isInner = true
     const by = `role:${ask.role.replace(/^role:/, '')}`
-    answers.push(what.do === 'decide' ? { step: step.id, by, answer: what.answer, ...(what.reason && { reason: what.reason }) } : { step: step.id, by, value: what.answer as Record<string, never> })
+    given.push({ step, answer: what.do === 'decide' ? { step: step.id, by, answer: what.answer, ...(what.reason && { reason: what.reason }) } : { step: step.id, by, value: what.answer as Record<string, never> } })
   }
-  return { answers, isInner }
+  // only the answers for one step change places among themselves
+  const inOrder = new Map([...Map.groupBy(given, ({ step }) => step.id)].map(([id, ofStep]) => [id, asTestGives(ofStep, compare).values()]))
+  return { answers: given.map(({ step }) => inOrder.get(step.id)!.next().value!.answer), isInner }
+}
+
+/** A person answers items that wait side by side in any order. A test answers all that wait at one time, in the order of their list. */
+function asTestGives(given: readonly Given[], compare: (a: string, b: string) => number): Given[] {
+  const [first] = given
+  if (!first) return []
+  const { endedAt } = first.step
+  const isBeside = ({ step }: Given) => step === first.step || endedAt === null || step.startedAt === null || step.startedAt < endedAt
+  return [...given.filter(isBeside).sort((a, b) => compare(a.step.key, b.step.key)), ...asTestGives(given.filter((one) => !isBeside(one)), compare)]
 }
 
 const STATES = { done: 'done', failed: 'failed', overdue: 'overdue' } as const
@@ -68,7 +82,7 @@ export const canBeTest = ({ state }: Pick<StudioTry, 'state'>): boolean => Objec
 export function testOf({ model, files }: { model: PackageModel; files: PackageFiles }, seen: SeenTry, input: unknown, title: string): MadeTest {
   const { try: one, steps } = seen
   const id = idFrom(title, (name) => files.has(filePath('tests', name)))
-  const { answers, isInner } = answersOf(steps, seen)
+  const { answers, isInner } = answersOf(steps, seen, byPlace(model.workflows, one.start.id))
   const test: PackageTest = {
     id, title, [one.start.kind]: one.start.id, at: one.startedAt.replace(/\.\d+Z$/, 'Z'), input: input as PackageTest['input'], ...(answers.length > 0 && { answers }), expect: expectOf(model, one, steps),
   }

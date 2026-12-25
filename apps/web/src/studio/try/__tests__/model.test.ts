@@ -199,6 +199,28 @@ describe('a test case of a try', () => {
     })).package.model.tests['lamp-arrived-broken']!
     expect(answers).toEqual([{ step: 'book', by: 'role:finance-lead', answer: 'no', reason: 'Too much' }, { step: 'ask-finance', by: 'role:finance-lead', value: { note: 'We call' } }])
   })
+  test('has the answers for one step in the order in which a test gives them: all that waited at one time by their place in the list, then the next', () => {
+    const at = (second: number) => new Date(Date.parse(AT) + second * 1_000).toISOString()
+    /** Asked and answered at these seconds. The number is that of the item and of the round. */
+    const asked = (key: string, from: number, to: number | null): Parameters<typeof step>[0] => ({ key, id: 'ask-finance', kind: 'ask', startedAt: at(from), endedAt: to === null ? null : at(to), asks: [question({}, {}, { id: key, role: 'finance-lead', state: 'answered' })] })
+    const notes = (...asks: ReturnType<typeof asked>[]) => {
+      const inOrder = asks.toSorted((a, b) => (a.endedAt ?? 'Z').localeCompare(b.endedAt ?? 'Z'))
+      return testIn(made({ steps: asks.map(step), said: inOrder.map(({ key }, index) => said(index + 1, { do: 'answer', ask: key, answer: { note: key } })) })).package.model.tests['lamp-arrived-broken']!.answers!.map(({ value }) => value!.note)
+    }
+    // three at once, the third one was answered first, and then the others come one by one
+    expect(notes(asked('ask-finance/3', 0, 1), asked('ask-finance/10', 2, 3), asked('ask-finance/2', 0, 4), asked('ask-finance/1', 0, 5))).toEqual(['ask-finance/1', 'ask-finance/2', 'ask-finance/3', 'ask-finance/10'])
+    // in a run of its own each
+    expect(notes(asked('pay/10>ask-finance', 0, 1), asked('pay/9>ask-finance', 0, 2))).toEqual(['pay/9>ask-finance', 'pay/10>ask-finance'])
+    // the first item asks again, which it does in a test only after all items were answered once
+    expect(notes(asked('ask-finance/1/1', 0, 1), asked('ask-finance/1/2', 2, 3), asked('ask-finance/2/1', 0, 4), asked('ask-finance/3/1', 0, null))).toEqual(['ask-finance/1/1', 'ask-finance/2/1', 'ask-finance/3/1', 'ask-finance/1/2'])
+  })
+  test('has both answers of an approval by two people beside each other, and leaves the answers for other steps where they were', () => {
+    const books = [1, 2].map((item) => step({ key: `book/${item}`, id: 'book', kind: 'action', asks: [approval({ needed: 2, given: 2 }, { id: `ask-${item}`, state: 'given' })] }))
+    const other = step({ key: 'ask-finance', kind: 'ask', asks: [question({}, {}, { id: 'ask-9', role: 'finance-lead', state: 'answered' })] })
+    const decide = (number: number, ask: string, answer: 'yes' | 'no') => said(number, { do: 'decide', ask, answer, reason: answer === 'no' ? 'Too much' : null })
+    const { answers } = testIn(made({ steps: [...books, other], said: [decide(1, 'ask-2', 'yes'), said(2, { do: 'answer', ask: 'ask-9', answer: { note: 'We call' } }), decide(3, 'ask-1', 'yes'), decide(4, 'ask-2', 'no'), decide(5, 'ask-1', 'yes')] })).package.model.tests['lamp-arrived-broken']!
+    expect(answers!.map(({ step, answer }) => [step, answer])).toEqual([['book', 'yes'], ['ask-finance', undefined], ['book', 'yes'], ['book', 'yes'], ['book', 'no']])
+  })
   test('of a failed one says so, and an action that was refused was not done', () => {
     const { expect: expected } = testIn(made({ try: tried({ ...DONE, state: 'failed' }), said: [], steps: [step({ key: 'book', state: 'failed', tools: [{ key: 'b', kind: 'action', id: 'book-refund', input: { value: {} }, state: 'refused', output: null, problem: null }] })] })).package.model.tests['lamp-arrived-broken']!
     expect(expected).toEqual({ state: 'failed' })

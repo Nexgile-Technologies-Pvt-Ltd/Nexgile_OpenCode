@@ -438,6 +438,32 @@ export function walkSteps(workflow: Pick<Workflow, 'steps' | 'on_failure'>, visi
   if (workflow.on_failure) walk(workflow.on_failure.steps, ['on_failure', 'steps'])
 }
 
+/**
+ * Compares two places in a run of `workflow`: steps in the order of the file, and those of an `each` in the order of its list, so `book/2` comes
+ * before `book/10`. `pay/1>book` is the step `book` of the run that the step `pay/1` has started.
+ */
+export function byPlace(workflows: Readonly<Record<string, Pick<Workflow, 'steps' | 'on_failure'>>>, workflow: string): (a: string, b: string) => number {
+  type Known = { number: number; starts: string | null }
+  const known = new Map<string, Map<string, Known>>()
+  const stepsOf = (id: string): Map<string, Known> => {
+    const steps = new Map<string, Known>()
+    if (Object.hasOwn(workflows, id)) walkSteps(workflows[id]!, (step) => void steps.set(step.id, { number: steps.size, starts: step.kind === 'workflow' ? step.workflow : null }))
+    known.set(id, steps)
+    return steps
+  }
+  const numbered = (place: string): string => {
+    let inside: string | null = workflow
+    return place.split('>').map((key) => {
+      const [id = '', ...loops] = key.split('/')
+      const step: Known | undefined = inside === null ? undefined : (known.get(inside) ?? stepsOf(inside)).get(id)
+      inside = step?.starts ?? null
+      return [step?.number ?? id, ...loops].join('/')
+    }).join('/')
+  }
+  return (a, b) => IN_NUMBERS.compare(numbered(a), numbered(b))
+}
+const IN_NUMBERS = new Intl.Collator('en', { numeric: true })
+
 /** For each step of one list, the ids of the steps that must be finished before: `after`, or the step that stands before it. */
 export function stepsBefore(list: readonly Step[]): Map<string, readonly string[]> {
   return new Map(list.map((step, index) => [step.id, step.after ?? (index === 0 ? [] : [list[index - 1]!.id])]))

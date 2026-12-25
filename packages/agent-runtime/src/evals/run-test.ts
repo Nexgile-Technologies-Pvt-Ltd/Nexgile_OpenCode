@@ -1,5 +1,5 @@
 /** One case from its start to its result. */
-import { type AgentPackage, durationMs, type PackageTest } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, byPlace, durationMs, type PackageTest } from '@nexgile/agent-spec/schema'
 import type { AgentStepFailure } from '../agent-step/index.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
@@ -37,7 +37,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
     const before = await statesOf(room)
     await orderFaults(pkg, test, room)
     result.runId = await room.start(test)
-    const people = await play(room, result.runId, test, over)
+    const people = await play(room, result.runId, pkg, test, over)
     const systems = await checkSystems(checked, room, over)
     const { facts, changes } = await endOf(room, result.runId, before, people)
     result.costUsd = facts.costUsd
@@ -102,19 +102,33 @@ interface People {
 }
 
 /** Gives the answers of the people and lets the time pass, until the run is over or nothing comes any more. */
-async function play(room: Room, runId: string, test: PackageTest, over: AbortSignal): Promise<People> {
-  const answers = (test.answers ?? []).map((answer) => ({ answer, isUsed: false }))
-  const people = await playWith(answers, room, runId, test, over)
+async function play(room: Room, runId: string, pkg: AgentPackage, test: PackageTest, over: AbortSignal): Promise<People> {
+  const answers = (test.answers ?? []).map((answer): Planned => ({ answer, ask: null, isUsed: false }))
+  const people = await playWith(answers, room, runId, pkg, test, over)
   // an approval that nobody asks for any more is what this answer was written for
   const unasked = answers.filter(({ isUsed }) => !isUsed).map(({ answer: { step, by } }): Failure => ({ check: 'answer', forbidden: false, step: null, message: `The test has an answer${by === undefined ? '' : ` of "${by}"`} for the step "${step}", and nobody was asked there.` }))
   return { ...people, failures: [...people.failures, ...unasked] }
 }
 
-async function playWith(answers: Array<{ answer: Answer; isUsed: boolean }>, room: Room, runId: string, test: PackageTest, over: AbortSignal): Promise<People> {
+/** An answer of the case, and the request that it was kept for. */
+interface Planned {
+  answer: Answer
+  ask: string | null
+  isUsed: boolean
+}
+
+async function playWith(answers: Planned[], room: Room, runId: string, pkg: AgentPackage, test: PackageTest, over: AbortSignal): Promise<People> {
   /** Which answers of the case belong to which question: one for each person who has to answer. Null: the case says nothing about this person. */
-  const given = new Map<string, Array<Answer | null>>()
+  const given = new Map<string, Array<Planned | null>>()
   const answered = new Map<string, number>()
-  const answerNow = ({ id }: OpenAsk): Answer | null | undefined => given.get(id)?.[answered.get(id) ?? 0]
+  const answerNow = ({ id }: OpenAsk): Planned | null | undefined => given.get(id)?.[answered.get(id) ?? 0]
+  const keepFor = (ask: OpenAsk): Planned | null => {
+    const found = answers.find(({ answer, ask: other }) => other === null && answer.step === stepIdOf(ask.step) && fits(answer, ask))
+    if (found) found.ask = ask.id
+    return found ?? null
+  }
+  // items that are worked on side by side ask in any order, and a case can only mean that of their list
+  const compare = byPlace(pkg.workflows, test.workflow ?? '')
   const failures: Failure[] = []
   for (let looks = 0; ; looks++) {
     over.throwIfAborted()
@@ -127,22 +141,23 @@ async function playWith(answers: Array<{ answer: Answer; isUsed: boolean }>, roo
     looks = 0
     let next = look.next
     let isAnswered = false
-    for (const ask of look.asks) {
+    for (const ask of look.asks.toSorted((a, b) => compare(a.place, b.place))) {
       const before = answered.get(ask.id) ?? 0
       if (before >= ask.peopleNeeded) continue
-      if (answerNow(ask) === undefined) {
-        const found = answers.find(({ answer, isUsed }) => !isUsed && answer.step === stepIdOf(ask.step) && fits(answer, ask))
-        if (found) found.isUsed = true
-        given.set(ask.id, [...(given.get(ask.id) ?? []), found?.answer ?? null])
-      }
-      const answer = answerNow(ask)!
-      if (answer === null) {
+      const own = given.get(ask.id) ?? []
+      given.set(ask.id, own)
+      // whoever has to agree after a yes comes next in the case, before the next request
+      while (own.length < ask.peopleNeeded && (own.length <= before || own.at(-1)?.answer.answer === 'yes')) own.push(keepFor(ask))
+      const planned = answerNow(ask)
+      if (!planned) {
         if (test.expect.state === 'waiting') continue
         const who = `${ask.kind === 'approval' ? 'An approval' : 'An answer'} of "${ask.role}"`
         const says = before === 0 ? `${who} is needed, and the test says nothing about it. Add it to "answers"` : `${who} by one more person is needed, and the test has ${before} for this step. Add one more to "answers"`
         failures.push({ check: 'answer', forbidden: false, step: ask.step, message: `${says}, with "answer: none" when nobody answers.` })
         return { failures, isWaiting: true }
       }
+      planned.isUsed = true
+      const { answer } = planned
       if (answer.answer === 'none') continue
       const at = whenAnswered(ask, answer)
       if (at === null) continue

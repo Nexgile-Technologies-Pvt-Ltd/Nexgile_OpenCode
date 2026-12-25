@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PACKAGE_LIMITS as L, STEP_KINDS, StepSchema, WorkflowSchema, cronProblem, stepsBefore, walkSteps, type Step } from '../index.ts'
+import { PACKAGE_LIMITS as L, STEP_KINDS, StepSchema, WorkflowSchema, byPlace, cronProblem, stepsBefore, walkSteps, type Step } from '../index.ts'
 import { everyStep, fullWorkflow, long, smallestWorkflow } from './examples.ts'
 import { onlyProblem, places, problemsOf, valid, without } from './helpers.ts'
 
@@ -151,6 +151,19 @@ describe('the order of steps', () => {
     expect(seen).toContain('steps.5.steps.0 line-read')
     expect(seen).toContain('on_failure.steps.0 overdue')
     expect(new Set(seen).size).toBe(seen.length)
+  })
+
+  test('the places in a run: steps in the order of the file, items in that of their list, and a step in the run that another one has started', () => {
+    const inner = (id: string, workflow: string) => ({ id, title: id, kind: 'workflow', workflow }) as unknown as Step
+    const each = (id: string, steps: Step[]) => ({ id, title: id, kind: 'each', items: '${input.list}', steps }) as unknown as Step
+    const flows = {
+      day: { steps: [read('zebra'), each('letters', [inner('second', 'pay'), inner('first', 'pay')]), read('ant')] as Step[] },
+      pay: { steps: [read('look'), read('book'), each('again', [inner('deeper', 'pay')])] as Step[] },
+    }
+    const places = ['zebra', 'second/1>look', 'second/2>look', 'second/2>book', 'second/2>deeper/1>book', 'second/2>deeper/2>book', 'second/10>book', 'second/10>book/back-1', 'first/1>book', 'ant']
+    for (const start of [places, places.toReversed(), [...places].sort()]) expect(start.toSorted(byPlace(flows, 'day'))).toEqual(places)
+    // of what the package does not know, such as the step of an agent that is tested alone, only the name can count
+    expect(['book/10', 'agent/2/call-1', 'book/2', 'agent/1/call-3'].sort(byPlace(flows, 'constructor'))).toEqual(['agent/1/call-3', 'agent/2/call-1', 'book/2', 'book/10'])
   })
 })
 

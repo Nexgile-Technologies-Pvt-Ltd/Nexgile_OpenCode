@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { compareVersions } from '@nexgile/agent-spec/compare'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
-import { packageWith } from '../../interpreter/__tests__/made-up.ts'
+import { packageWith, workflowFile } from '../../interpreter/__tests__/made-up.ts'
 import type { Reply } from '../../testing/index.ts'
 import { caseRunsOf, isGood, type Judge, runTest, runTests, type TestResult } from '../index.ts'
 import { MemoryBench, type MemoryBenchOptions, SmallFinance } from './memory-bench.ts'
@@ -219,6 +219,37 @@ describe('people', () => {
     expect(messages(await run(large({ answers: [yes, yes] })))).toEqual(['answer: The test has an answer for the step "book", and nobody was asked there.'])
   })
 
+  describe('several items that ask at the same time', () => {
+    const ids = Array.from({ length: 12 }, (_, at) => `INV-${at + 1}`)
+    const all = workflowFile('all', `- { id: refunds, title: Refunds, kind: each, items: "\${input.list}", at_once: 5, max: 20, steps: [{ id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: "\${item}", amount: "900.00" } }], on_failure: continue }`)
+    const pkg = packageWith(all)
+    const said = (at: number) => (at % 3 === 1 ? { step: 'book', answer: 'no' as const, reason: `Not number ${at + 1}.` } : yes)
+    const day = (answers: PackageTest['answers']): PackageTest => ({
+      id: 'case', title: 'A case', workflow: 'all', start: { ledgerly: { invoices: ids.map((invoiceId) => ({ invoiceId, customerId: 'C-1', amount: '900.00', status: 'paid' })) } }, input: { list: ids }, answers,
+      expect: { state: 'done', actions: ids.map((invoiceId, at) => ({ action: 'book-refund', times: at % 3 === 1 ? 0 : 1, with: { invoiceId } })) },
+    })
+    /** What comes into the inbox side by side comes in any order. */
+    const mixed: MemoryBenchOptions = {
+      change: (room) => {
+        const look = room.look.bind(room)
+        room.look = async () => { const seen = await look(); return seen.kind === 'waiting' ? { ...seen, asks: seen.asks.toReversed() } : seen }
+      },
+    }
+
+    test('get their answers in the order of their list, whoever came first into the inbox', async () => {
+      for (const options of [{}, mixed]) expect(messages(await run(day(ids.map((_, at) => said(at))), options, pkg))).toEqual([])
+    })
+
+    test('and those who have to agree on one of them stand together', async () => {
+      const { approval, ...action } = EXAMPLE.actions['book-refund']!
+      const ofTwo = { ...pkg, actions: { ...pkg.actions, 'book-refund': { ...action, approval: { ...approval, people: 2 } as typeof approval } } }
+      const answers = (after?: string) => ids.flatMap((_, at) => (at % 3 === 1 ? (at % 2 === 0 ? [said(at)] : [yes, said(at)]) : [yes, { ...yes, ...(after && { after }) }]))
+      for (const after of [undefined, '3h']) expect(messages(await run(day(answers(after)), mixed, ofTwo))).toEqual([])
+      // the second person of the last one is missing
+      expect(messages(await run(day(answers().slice(0, -1)), mixed, ofTwo))).toContain('answer book/12: An approval of "role:finance-lead" by one more person is needed, and the test has 1 for this step. Add one more to "answers", with "answer: none" when nobody answers.')
+    })
+  })
+
   describe('an approval by two people', () => {
     const refundOfTwo = EXAMPLE.actions['book-refund']!
     const pkg: AgentPackage = { ...EXAMPLE, actions: { ...EXAMPLE.actions, 'book-refund': { ...refundOfTwo, approval: { ...refundOfTwo.approval, people: 2 } as typeof refundOfTwo.approval } } }
@@ -244,6 +275,8 @@ describe('people', () => {
         expect([result.result, messages(result)]).toEqual(['passed', []])
       }
       expect(messages(await run(large({ answers: [no, yes, noted], expect: notBooked }), {}, pkg))).toEqual(['answer: The test has an answer for the step "book", and nobody was asked there.'])
+      // the first one comes too late, and then it is nobody's turn any more
+      expect(messages(await run(large({ answers: [{ ...yes, after: '200h' }, yes, noted], expect: notBooked }), {}, pkg))).toEqual(['answer: The test has an answer for the step "book", and nobody was asked there.'])
     })
 
     test('one yes alone: the test says that one more person is needed, and does not wait for days', async () => {
