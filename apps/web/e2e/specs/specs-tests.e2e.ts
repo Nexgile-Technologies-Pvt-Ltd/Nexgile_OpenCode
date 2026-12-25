@@ -440,7 +440,7 @@ test('two people at once, on a page that follows the project: a text that was op
   const item = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Sign in', description: { purpose: 'A passkey signs in.' } } })
   const editor = team.people[EDITOR]!.page
   // the two changes that the API refuses
-  team.people[EDITOR]!.consoleGuard.allow(/\/(?:test-cases|work-items)\/[0-9a-f-]+$/)
+  team.people[EDITOR]!.consoleGuard.allow(/\/(?:test-cases|work-items)\/[\w-]+$/)
 
   await openCase(editor, team, target.project.key, 1)
   const shown = editor.locator('[data-test-case="TC-1"]')
