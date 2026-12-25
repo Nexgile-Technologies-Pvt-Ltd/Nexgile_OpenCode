@@ -872,7 +872,8 @@ valid: { from: 2027-01-01, until: null }
 
 ### Rules
 
-A rule is decided in exactly one way: `expressions`, a `table`, or `decided_by` a person.
+A rule is decided in exactly one way: `expressions`, a `table`, or `decided_by` a person. In Studio, a table has
+[a page of its own](decision-tables.md) that works like a spreadsheet.
 
 <!-- example: refund/ontology/rules/refund-allowed.yaml -->
 

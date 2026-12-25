@@ -9,9 +9,13 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import type { RuleResult, TableDraft } from '@nexgile/agent-spec/tables'
 import type { StudioTestCase, StudioTestSet } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
-import { FOCUS, Problem } from '../changes/parts'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { ShellLink } from '../../shell/ShellLink'
+import { FOCUS, LINK, Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
+import { studioProjectPath } from '../paths'
 import { FIELD, LABEL, ValueField } from '../tests/parts'
+import { queryOf } from '../tests/place'
 import { useCases } from '../tests/use-cases'
 import { useKept } from '../tests/use-kept'
 import { decisionWords, type Field } from '../tests/values'
@@ -119,6 +123,7 @@ const atOf = ({ day }: StudioTestCase): string => (day ? `${day}T12:00:00Z` : ne
 /** The cases of a set that are ready, each with what people decided and what the table on the page says. */
 function Settled({ client, params, set, rule, draft, fields, onDecided, onShow }: Shared & Pick<TryItProps, 'client' | 'params'> & { set: StudioTestSet }) {
   const { t } = useTranslation()
+  const org = useCurrentOrg()
   const { cases, more, error, reading, next, again } = useCases(client, params, set.id, 'ready', 0)
   const [open, setOpen] = useState<string | null>(null)
   const tried = useMemo(() => (cases ?? []).map((one): TriedCase => ({ input: one.input as Json, at: atOf(one) })), [cases])
@@ -140,6 +145,7 @@ function Settled({ client, params, set, rule, draft, fields, onDecided, onShow }
     <div className="flex min-w-0 flex-col gap-3" data-try="settled">
       {error !== null && <Problem error={error} onRetry={again} />}
       {cases?.length === 0 && <p className="text-secondary">{t('studio.tables.try.noCases')}</p>}
+      {set.cases.open > 0 && <p data-try-open={set.cases.open}><ShellLink href={studioProjectPath(org.slug, params.projectId, 'tests', queryOf({ set: set.id, list: 'open' }))} className={LINK}>{t('studio.tables.try.open', { count: set.cases.open })}</ShellLink></p>}
       {isBroken && <p data-try-broken="">{t('studio.tables.try.broken')}</p>}
       {judged.length > 0 && <p role="status" className="font-medium" data-try-differ={differ}>{differ === 0 ? t('studio.tables.try.allRight', { count: judged.length }) : t('studio.tables.try.differ', { count: differ, all: judged.length })}</p>}
       <ul role="list" className="flex min-w-0 flex-col gap-1.5">

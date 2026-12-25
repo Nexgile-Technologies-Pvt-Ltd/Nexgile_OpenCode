@@ -232,9 +232,9 @@ describe('a page that asks before it is left', () => {
     ;(globalThis as { window?: unknown }).window = original
   })
   /** The questions, each with its way on. */
-  const guard = () => {
+  const guard = (inQuery?: readonly string[]) => {
     const asked: { go(): void; signsOut: boolean }[] = []
-    return { asked, stop: guardLeaving((go, signsOut) => asked.push({ go, signsOut })) }
+    return { asked, stop: guardLeaving((go, signsOut) => asked.push({ go, signsOut }), inQuery) }
   }
   const closesTab = () => {
     const event = Object.assign(new Event('beforeunload', { cancelable: true }))
@@ -256,6 +256,20 @@ describe('a page that asks before it is left', () => {
     navigateShell('/o/acme/agents')
     expect(currentPath()).toBe('/o/acme/agents')
     expect(asked).toHaveLength(2)
+    stop()
+  })
+
+  test('a page can name the part of the query that says what is open in it (STU-9)', () => {
+    navigateShell('/o/acme/studio/projects/1/tables?rule=a&row=1')
+    const { asked, stop } = guard(['rule'])
+    navigateShell('/o/acme/studio/projects/1/tables?rule=a&row=2')
+    navigateShell('/o/acme/studio/projects/1/tables?row=3&rule=a#x')
+    expect(asked).toHaveLength(0)
+    for (const to of ['/tables', '/tables?rule=b&row=3', '/code?rule=a']) navigateShell(`/o/acme/studio/projects/1${to}`)
+    expect(asked).toHaveLength(3)
+    asked[1]!.go()
+    navigateShell('/o/acme/studio/projects/1/tables?rule=c')
+    expect(asked).toHaveLength(3)
     stop()
   })
 

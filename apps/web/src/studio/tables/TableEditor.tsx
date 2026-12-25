@@ -67,9 +67,12 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
     return () => store.close()
   }, [store, mayEdit])
   useEffect(() => store.follow({ version, ...file }), [store, version, file])
+  /** A cell that somebody writes into is a change too, although the table has it only when they leave the cell. */
+  const [isTyping, setTyping] = useState(false)
+  const isUnsaved = isChanged || isTyping
   // The tab may be gone a moment after it is out of sight
   useEffect(() => {
-    if (!isChanged) return
+    if (!isUnsaved) return
     const keep = () => {
       grid.current?.flush()
       store.keepNow()
@@ -82,7 +85,7 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
       window.removeEventListener('pagehide', keep)
       document.removeEventListener('visibilitychange', keep)
     }
-  }, [store, isChanged])
+  }, [store, isUnsaved])
 
   // --- The cell with the focus -------------------------------------------------------------------------------------------------------------
 
@@ -176,14 +179,18 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
     writing.current = { ...writing.current, ...said }
     store.change(clarified(columns, now().draft, said))
   }
-  const onTheirs = (one: BothChanged) => {
+  /** Says what holds in a place that two people changed. The question goes with the answer, and the focus goes to the place. */
+  const onBoth = (one: BothChanged, holds: 'theirs' | 'mine') => {
     const { row, column, theirs } = one
     const index = row === 'otherwise' ? otherwiseRowOf(now().draft) : now().draft.rows.findIndex((other) => other.id === row)
     store.settle(one)
-    if (index < 0) return
-    if (column !== null) store.change(write(now(), [{ row: index, column, text: theirs ?? '' }], store.known))
-    else if (row === 'otherwise') store.change({ ...now().draft, otherwise: null })
-    else store.change(removeRows(now().draft, { from: index, to: index }))
+    if (index < 0) return grid.current?.focus()
+    if (holds === 'theirs') {
+      if (column !== null) store.change(write(now(), [{ row: index, column, text: theirs ?? '' }], store.known))
+      else if (row === 'otherwise') store.change({ ...now().draft, otherwise: null })
+      else store.change(removeRows(now().draft, { from: index, to: index }))
+    }
+    go({ row: index, column: column ?? 0 })
   }
 
   // --- What is said about the table ----------------------------------------------------------------------------------------------------------
@@ -229,8 +236,10 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
     setRefused(!isSaved && refused === null && both.length === 0)
     if (isSaved) {
       setMessage('')
+      // The bar goes with the last change, and the focus must not go with it: not to the page, and not to `main`, which has it after a second
+      // press of a button that waits
       const { activeElement } = document
-      if (activeElement === document.body || bar.current?.contains(activeElement)) news.current?.focus()
+      if (!activeElement || activeElement.contains(news.current) || bar.current?.contains(activeElement)) news.current?.focus()
     } else if (both.length > 0) decide.current?.focus()
     const status = refused && refused !== 'gone' ? statusOf(refused.error) : null
     if (isSaved || refused === 'gone' || status === 404 || status === 403) void onReload()
@@ -242,7 +251,7 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
     if (mayEdit) void save()
   }
   const [leave, setLeave] = useState<{ go(): void; signsOut: boolean } | null>(null)
-  useEffect(() => (isChanged ? guardLeaving((leaveNow, signsOut) => setLeave({ go: leaveNow, signsOut })) : undefined), [isChanged])
+  useEffect(() => (isUnsaved ? guardLeaving((leaveNow, signsOut) => setLeave({ go: leaveNow, signsOut }), ['rule']) : undefined), [isUnsaved])
   const saveAndLeave = async () => {
     await save(leave?.go)
     setLeave(null)
@@ -314,7 +323,7 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col max-[49.99rem]:h-[70dvh] max-[49.99rem]:flex-none">
             <Grid
               ref={grid} label={rule.title} describedBy={`${id}-cell`} columns={columns} widths={widths} draft={draft} marks={marks} flagged={flagged} decided={decided} mayEdit={mayEdit}
-              area={area} onArea={setArea} onWrite={onWrite} onPaste={onPaste} onCommand={onCommand}
+              area={area} onArea={setArea} onWrite={onWrite} onTyping={setTyping} onPaste={onPaste} onCommand={onCommand}
             />
             <div className="flex min-h-14 min-w-0 flex-col gap-0.5 bg-navigator px-3 py-1.5 sm:px-4" data-cell-bar="">
               <p className="min-w-0 truncate" dir="auto"><span className="text-secondary" data-cell-place="">{t('studio.tables.findings.place', { row: rowWords(t, numbersOf(draft.rows), activeKey === 'otherwise' ? 'otherwise' : (draft.rows[activeKey]?.id ?? '')), column: activeColumn?.title ?? t('studio.tables.column.note') })}{activeColumn && ` (${columnWords(t, activeColumn.schema)})`}</span> <span data-cell-text="">{activeText}</span></p>
@@ -327,7 +336,7 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
           {table.both.length > 0 && (
             <section className="flex min-w-0 flex-col gap-2" data-both-changed={table.both.length}>
               <h3 ref={decide} tabIndex={-1} className="font-semibold outline-none">{t('studio.tables.both.title', { version: table.brought ?? base.version })}</h3>
-              <BothChangedList both={table.both} columns={columns} draft={draft} onTheirs={onTheirs} onMine={(one) => store.settle(one)} onGo={go} />
+              <BothChangedList both={table.both} columns={columns} draft={draft} onTheirs={(one) => onBoth(one, 'theirs')} onMine={(one) => onBoth(one, 'mine')} onGo={go} />
             </section>
           )}
           <section className="flex min-w-0 flex-col gap-2" data-table-findings="">

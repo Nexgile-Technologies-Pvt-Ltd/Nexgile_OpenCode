@@ -113,7 +113,7 @@ A `question`, a `message`, the `key` of an action and the values of `with` are n
 
 ## Decision tables
 
-A row of a table says for each input a value, a list of values, a range, or an expression of its own: `{ expr: "contains(${input.tags}, 'vip')" }`. All conditions of a row have to be true. With `fits: one`, two rows that fit are an error with the names of both. The result says which row decided. An input that is missing is an error, also when another row would fit. The format of the file is in [the package format](package-format.md#rules).
+A row of a table says for each input a value, a list of values, a range, or an expression of its own: `{ expr: "contains(${input.tags}, 'vip')" }`. All conditions of a row have to be true. With `fits: one`, two rows that fit are an error with the names of both. The result says which row decided. An input that is missing is an error, also when another row would fit. The format of the file is in [the package format](package-format.md#rules), and the page on which people change a table is in [Decision tables in Studio](decision-tables.md).
 
 The check of a package also looks at the rows together ([Decision tables](checks.md#decision-tables)): two rows that fit the same case, cases that no row fits, and rows that never decide anything. It is exact, also at the edges:
 

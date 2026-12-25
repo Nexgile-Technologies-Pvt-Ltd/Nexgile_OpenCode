@@ -301,9 +301,10 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
     const isSaved = await store.save(message.trim())
     if (isSaved) {
       setMessage('')
-      // The bar goes with the last change, and the focus must not go with it
+      // The bar goes with the last change, and the focus must not go with it: not to the page, and not to `main`, which has it after a second
+      // press of a button that waits
       const { activeElement } = document
-      if (activeElement === document.body || bar.current?.contains(activeElement)) told.current?.focus()
+      if (!activeElement || activeElement.contains(told.current) || bar.current?.contains(activeElement)) told.current?.focus()
     }
     // The page finds out what became of the project, for example that somebody deleted it
     const status = statusOf(store.getSnapshot().refused)

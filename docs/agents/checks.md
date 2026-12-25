@@ -592,7 +592,7 @@ What the rows of a rule forget together. The answers are exact: every case is lo
 two rows. All three are warnings, because a rule can be right for every case that comes in practice. A condition that calculates, such as
 `days_between(…) > 30`, is taken as one that may fit, so nothing is said about its row that is not sure.
 
-At most five findings of each kind are said for one table. The editor of the table in Studio shows all of them.
+At most five findings of each kind are said for one table. The [page of the table](decision-tables.md) in Studio shows all of them.
 
 <!-- codes: tables -->
 

@@ -51,6 +51,8 @@ export interface GridProps {
   area: Area
   onArea(area: Area): void
   onWrite(place: Place, text: string): void
+  /** Somebody began to write into the cell, or ended it. */
+  onTyping(isTyping: boolean): void
   onPaste(text: string): void
   onCommand(command: Exclude<Command, { do: 'go' | 'break' | 'edit' | 'cancel' | 'leave' }>): void
   /** Tests: the size of the region before a browser measures it. */
@@ -89,6 +91,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
   /** The same as `mode`, for what happens before the next drawing. */
   const now = useRef<Mode>('ready')
   const setNow = useCallback((next: Mode) => {
+    if ((now.current === 'ready') !== (next === 'ready')) latest.current.onTyping(next !== 'ready')
     now.current = next
     setMode(next)
   }, [])
@@ -271,7 +274,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
       aria-label={t('studio.tables.grid.cell', { column: columnName, row: nameOf(active.row) })} aria-describedby={props.describedBy} aria-invalid={isWrong || undefined}
       onInput={onInput}
       className={`${TEXT} ${mode === 'ready' ? 'h-full cursor-cell overflow-hidden py-2 caret-transparent selection:bg-transparent selection:text-inherit' : 'max-h-48 overflow-y-auto py-2 shadow-elev-2'}`}
-      data-cell={`${active.row}:${active.column}`} data-active-cell="" data-mode={mode}
+      data-active-cell={`${active.row}:${active.column}`} data-mode={mode}
     />
   )
   return (
@@ -362,7 +365,7 @@ const Line = memo(function Line({ index, start, template, columns, row, otherwis
             className={`${CELL} ${isFirstResult(columns, column) ? 'border-s-2 border-s-[color:var(--border-control)]' : ''} ${column === activeColumn ? '!overflow-visible' : ''} ${column >= from && column <= to ? 'bg-fill-selected' : mark === 'error' ? 'bg-destructive/10' : mark === 'warning' ? 'bg-info/10' : ''}`}
             data-cell={`${index}:${column}`} data-cell-mark={mark}
           >
-            <span dir="auto" className={`min-w-0 flex-1 truncate ${input && text === 'any' ? 'text-secondary' : ''}`}>
+            <span dir="auto" aria-hidden={column === activeColumn && field !== null ? true : undefined} className={`min-w-0 flex-1 truncate ${input && text === 'any' ? 'text-secondary' : ''}`}>
               {text === '' && input && kind === 'row' ? <span className="italic text-destructive">{t('studio.tables.grid.empty')}</span> : text}
             </span>
             {column === activeColumn && field}

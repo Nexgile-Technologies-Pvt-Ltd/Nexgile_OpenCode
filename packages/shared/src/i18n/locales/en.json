@@ -31860,6 +31860,8 @@
   "studio.tables.try.more": "More cases",
   "studio.tables.try.noCases": "No case of this set is ready.",
   "studio.tables.try.noRow": "No row fits.",
+  "studio.tables.try.open_one": "One more case waits until somebody says who was right.",
+  "studio.tables.try.open_other": "{{count}} more cases wait until somebody says who was right.",
   "studio.tables.try.people": "People decided: {{decision}}",
   "studio.tables.try.severalRows": "More than one row fits: {{rows}}.",
   "studio.tables.try.show": "Show the row",

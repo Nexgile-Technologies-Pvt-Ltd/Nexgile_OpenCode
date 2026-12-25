@@ -106,7 +106,7 @@ export function currentPath(): string {
  * with words that are not stored yet is asked first (`guardLeaving`).
  */
 export function navigateShell(path: string, opts: { replace?: boolean } = {}): void {
-  if (normalisePath(path) === currentPath()) move(path, opts)
+  if (pageAt(path) === currentPage()) move(path, opts)
   else leaving(() => move(path, opts))
 }
 
@@ -124,14 +124,24 @@ function move(path: string, opts: { replace?: boolean }): void {
 /** `go` leaves without asking again; who does not call it stays. `signsOut`: what this browser keeps of the person goes too. */
 type Ask = (go: () => void, signsOut: boolean) => void
 let asking: Ask | null = null
+/** The parts of the query that the page which asks has named: with another value of one of them it is another page. */
+let named: readonly string[] = []
+const pageAt = (address: string): string => {
+  const query = new URLSearchParams(/\?([^#]*)/.exec(address)?.[1])
+  return [normalisePath(address), ...named.map((name) => query.get(name) ?? '')].join('\n')
+}
+const currentPage = () => pageAt(`${window.location.pathname}${window.location.search}`)
 let onBack: ((event: PopStateEvent) => void) | null = null
 // A window calls the listeners of `popstate` in the order in which they came, also those that ask to be first. This one comes with the module.
 if (typeof window !== 'undefined') window.addEventListener('popstate', event => onBack?.(event))
 
 const askFirst = (ask: Ask, go: () => void, signsOut: boolean): void => ask(() => {
-  if (asking === ask) asking = null
+  stopAsking(ask)
   go()
 }, signsOut)
+const stopAsking = (ask: Ask): void => {
+  if (asking === ask) [asking, named] = [null, []]
+}
 
 /** Does something that takes the page away, after the page was asked. */
 export function leaving(go: () => void, { signsOut = false }: { signsOut?: boolean } = {}): void {
@@ -141,22 +151,24 @@ export function leaving(go: () => void, { signsOut = false }: { signsOut?: boole
 
 /**
  * From now on `ask` is called before the page is left by a link or by Back, and the browser asks when the tab closes (STU-6). Another
- * query of the same page is no leaving. The answer ends it. One page asks at a time.
+ * query of the same page is no leaving, unless the page has named that part of the query in `inQuery` because what is open depends on it.
+ * The answer ends it. One page asks at a time.
  */
-export function guardLeaving(ask: Ask): () => void {
-  const page = currentPath()
-  let { href } = window.location
+export function guardLeaving(ask: Ask, inQuery: readonly string[] = []): () => void {
   asking = ask
+  named = inQuery
+  const page = currentPage()
+  let { href } = window.location
   const onTab = (event: BeforeUnloadEvent) => {
     // Not when the app itself sends the page away, such as to sign-in after the session ended
     if (asking === ask && !isLeavingOnPurpose()) event.preventDefault()
   }
   const onMove = () => {
-    if (currentPath() === page) href = window.location.href
+    if (currentPage() === page) href = window.location.href
   }
   /** Back and Forward have moved before a page hears of it. The address of the page goes on top again, and from there Back leads on. */
   const back = (event: PopStateEvent) => {
-    if (asking !== ask || currentPath() === page) return onMove()
+    if (asking !== ask || currentPage() === page) return onMove()
     event.stopImmediatePropagation()
     window.history.pushState(null, '', href)
     askFirst(ask, () => window.history.back(), false)
@@ -165,7 +177,7 @@ export function guardLeaving(ask: Ask): () => void {
   window.addEventListener(PATH_CHANGE, onMove)
   onBack = back
   return () => {
-    if (asking === ask) asking = null
+    stopAsking(ask)
     window.removeEventListener('beforeunload', onTab)
     window.removeEventListener(PATH_CHANGE, onMove)
     if (onBack === back) onBack = null

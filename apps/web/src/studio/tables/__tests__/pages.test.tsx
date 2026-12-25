@@ -33,7 +33,7 @@ describe('the grid', () => {
   const show = (over: Partial<GridProps> = {}) => html(
     <Grid
       label="Who approves" describedBy="x" columns={columns} widths={widthsOf(columns, draft)} draft={draft} marks={new Map()} flagged={new Set()} decided={null} mayEdit area={at(0, 0)}
-      onArea={nothing} onWrite={nothing} onPaste={nothing} onCommand={nothing} initialRect={{ width: 1000, height: 400 }} {...over}
+      onArea={nothing} onWrite={nothing} onTyping={nothing} onPaste={nothing} onCommand={nothing} initialRect={{ width: 1000, height: 400 }} {...over}
     />,
   )
 
@@ -61,7 +61,7 @@ describe('the grid', () => {
     expect(page.match(/>empty</g)).toHaveLength(2)
     expect(page.match(/data-row-mark/g)).toHaveLength(2)
     expect(page.match(/data-cell-mark="error"/g)).toHaveLength(2)
-    expect(page).toMatch(/aria-invalid="true"[^>]*data-cell="3:1"/)
+    expect(page).toMatch(/aria-invalid="true"[^>]*data-active-cell="3:1"/)
     expect(page).toMatch(/data-table-row="small" data-decides/)
   })
 
@@ -92,6 +92,8 @@ describe('what the check found', () => {
     const page = found({ ...draft, rows: draft.rows.slice(0, 2) })
     expect(words(page)).toBe(' No row fits these cases When country is CH and amount is ≥ 1,000.00. For example: country CH, amount 1000.00. Add a row for it ')
     expect(found({ ...draft, rows: draft.rows.slice(0, 2) }, rule, false)).not.toContain('data-add-row-for')
+    // a field that can be anything is no part of the example
+    expect(words(found({ ...draft, rows: draft.rows.slice(1) }))).toContain('When amount is < 1,000.00. For example: amount 999.00. Add')
   })
 
   test('two rows that overlap, and the same result twice', () => {

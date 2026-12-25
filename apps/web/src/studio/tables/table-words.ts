@@ -34,9 +34,12 @@ export function casesWords(t: TFunction, columns: readonly TableColumn[], { when
   return parts.length === 0 ? t('studio.tables.cases.all') : formatList(parts)
 }
 
-/** "country DE, amount 5000.00" */
-export const exampleWords = (columns: readonly TableColumn[], { example }: Pick<Cases, 'example'>): string =>
-  Object.entries(example).map(([name, value]) => `${titleOf(columns, name)} ${writeResult(value, inputOf(columns, name)?.schema ?? { type: 'string' })}`).join(', ')
+/** "country DE, amount 5000.00". A field that can be anything says nothing in an example. */
+export function exampleWords(columns: readonly TableColumn[], { when, example }: Pick<Cases, 'when' | 'example'>): string {
+  const fields = Object.entries(example)
+  const telling = fields.filter(([name]) => when[name] !== undefined)
+  return (telling.length > 0 ? telling : fields).map(([name, value]) => `${titleOf(columns, name)} ${writeResult(value, inputOf(columns, name)?.schema ?? { type: 'string' })}`).join(', ')
+}
 
 export function neverWords(t: TFunction, columns: readonly TableColumn[], numbers: RowNumbers, { row, why }: NeverReached): string {
   const name = rowWords(t, numbers, row)
