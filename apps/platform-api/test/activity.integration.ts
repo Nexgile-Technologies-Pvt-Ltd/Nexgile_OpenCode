@@ -152,6 +152,34 @@ describe('rows from catalogue events', () => {
   })
 })
 
+describe('disconnects from a workspace', () => {
+  test('of one person and one workspace only the last in 24 hours is given, so that reloads do not hide the rest; pages stay full', async () => {
+    const { owner, org } = await ownOrg()
+    const other = await w.signIn(uniqueEmail('act-other'))
+    await addMember(w, org.id, other, 'editor')
+    const [one, two] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const start = Date.now() - 5 * DAY
+    const left = (minutes: number, workspaceId: string, person: Person): SeedActivity => ({
+      occurredAt: new Date(start + minutes * 60_000).toISOString(), verb: 'workspace.disconnected', objectType: 'workspace', objectId: workspaceId, workspaceId, actorId: person.userId,
+    })
+    const changed: SeedActivity = { occurredAt: new Date(start + 100 * 60_000).toISOString(), summary: { fields: ['name'] } }
+    const ids = await seed(org.id, [
+      ...Array.from({ length: 30 }, (_, i) => left(i, one, owner)),
+      changed,
+      left(40, one, other),
+      left(41, two, owner),
+      // the same moment twice counts once; two days later it is another visit
+      left(29, one, owner),
+      left(2 * 24 * 60 + 60, one, owner),
+    ])
+    const [created] = (await walk(owner, org.id, 1)).ids
+    const last = ids[29]! > ids[33]! ? ids[29]! : ids[33]!
+    expect((await walk(owner, org.id, 2)).ids).toEqual([created!, ids[34]!, ids[30]!, ids[32]!, ids[31]!, last])
+    expect((await walk(owner, org.id, 2)).sizes).toEqual([2, 2, 2])
+    expect((await walk(owner, org.id, 10, { workspaceId: one })).ids).toEqual([ids[34]!, ids[31]!, last])
+  })
+})
+
 describe('visibility', () => {
   test('a member the rule does not admit sees none of those rows; a type without a rule is visible to nobody; pages stay full', async () => {
     const { owner, org } = await ownOrg()

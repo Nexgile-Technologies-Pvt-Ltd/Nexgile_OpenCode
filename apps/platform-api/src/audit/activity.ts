@@ -161,6 +161,9 @@ interface ActivityRow {
 /**
  * One page of the feed for `viewerId` (null: `org` rows only), newest first (`occurred_at desc, id desc`), optionally
  * one workspace's.
+ *
+ * Every reload of a page and every pause of the network ends a connection, so of the disconnects of one person from one
+ * workspace only the last in 24 hours is given: they would hide everything else.
  */
 export async function listActivity(
   tx: OrgTx,
@@ -177,6 +180,10 @@ export async function listActivity(
     where a.org_id = ${tx.orgId}
       and (${q.workspaceId}::uuid is null or a.workspace_id = ${q.workspaceId}::uuid)
       and (a.visibility = 'org' or (a.visibility = 'resource' and ${visible}))
+      and (a.verb <> 'workspace.disconnected' or not exists (
+        select 1 from activity_events later
+        where later.org_id = a.org_id and later.workspace_id = a.workspace_id and later.verb = a.verb and later.actor_id is not distinct from a.actor_id
+          and later.occurred_at <= a.occurred_at + interval '24 hours' and (later.occurred_at, later.id) > (a.occurred_at, a.id)))
       and (${after?.us ?? null}::bigint is null
            or (a.occurred_at <= to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond'
                and (a.occurred_at, a.id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid)))

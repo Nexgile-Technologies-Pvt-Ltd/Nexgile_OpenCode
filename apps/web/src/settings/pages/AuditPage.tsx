@@ -264,7 +264,7 @@ export default function AuditPage() {
         </SettingsCard>
 
         <SettingsCard icon={FileDown} id={`${id}-export`} title={t('web.settings.audit.export.title')}>
-          <div className="flex flex-wrap items-end gap-3 [&>div]:flex-1 [&>div]:basis-28">
+          <div className="flex flex-wrap items-end gap-3 [&>div]:flex-1 [&>div]:basis-52">
             <Field label={t('web.settings.audit.export.format')}>
               {props => (
                 <select {...props} value={format} onChange={e => setFormat(e.target.value as 'csv' | 'jsonl')} className={FIELD} data-audit-format="">

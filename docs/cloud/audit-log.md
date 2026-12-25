@@ -176,6 +176,8 @@ Where rows come from:
   else of the event, never message or tool content.
 - A runner heartbeat with `diskFull: true` (PLT-15): one `runner.warning` `resource` row of the workspace per runner
   instance; nobody is notified (RUN-09 owns disk limits).
+- A connection to a workspace that ends adds one `workspace.disconnected` row. Each reload of the page ends one, so the feed
+  gives only the last in 24 hours for one person and one workspace.
 
 | Verb | Summary |
 |---|---|
