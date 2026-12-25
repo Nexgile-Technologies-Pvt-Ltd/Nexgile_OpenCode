@@ -1,0 +1,104 @@
+import type { AssistantMessage } from '@earendil-works/pi-ai'
+import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
+import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
+import type { Decimal, JsonObject, ModelAnswer, ModelClient, ModelFailure, ModelName, ModelRequest, ModelUsage } from '../contracts/index.ts'
+import { perMillion, sum } from '../models/decimal.ts'
+import { fromPi, toPi } from '../models/messages.ts'
+
+export type ScriptedAnswer =
+  /** A text, and nothing more to do. */
+  | string
+  | {
+      text?: string
+      calls?: Array<{ name: string; input: JsonObject; callId?: string; inputProblem?: string }>
+      /** The answer was cut at `maxOutputTokens`. */
+      cut?: boolean
+    }
+  | { fails: ModelFailure; message?: string; retryAfterMs?: number }
+
+/** Makes an answer from the request. `place` counts from 0: how often the model has answered in these messages. */
+export type Reply = (request: ModelRequest, place: number, signal?: AbortSignal) => ScriptedAnswer | Promise<ScriptedAnswer>
+
+export interface ScriptedModelOptions {
+  /** In US dollars for a million tokens; null: nobody has set a price. */
+  prices?: { input: Decimal; output: Decimal } | null
+}
+
+const NAME: ModelName = { connection: 'made-up', model: 'scripted-1', version: 'scripted-1-2027-01-04' }
+
+/**
+ * A model that says what a script says. The answers go through Pi's made-up provider (`fauxProvider`) and the messages of the real client, so
+ * the tokens are counted from the texts, and a cancel ends an answer in the middle.
+ *
+ * Which answer comes next is read from the messages and not counted: after a restart the same request gets the same answer. When the script
+ * is over, `call` rejects, so that a test does not go on with something nobody wrote.
+ */
+export class ScriptedModel implements ModelClient {
+  /** Every request, in its order. */
+  readonly requests: ModelRequest[] = []
+  private readonly faux = fauxProvider({ models: [{ id: NAME.model, contextWindow: 200_000, maxTokens: 32_000 }] })
+  private readonly prices: { input: Decimal; output: Decimal } | null
+
+  constructor(
+    private readonly script: ReadonlyArray<ScriptedAnswer | Reply> | Reply,
+    { prices = { input: '1', output: '5' } }: ScriptedModelOptions = {},
+  ) {
+    this.prices = prices
+  }
+
+  async highestCost(request: ModelRequest): ReturnType<ModelClient['highestCost']> {
+    if (!this.prices) return { kind: 'price_unknown', model: NAME }
+    // Every sign of the request is one token at most
+    return { kind: 'cost', usd: this.costOf(JSON.stringify([request.instructions, request.messages, request.tools]).length, request.maxOutputTokens)! }
+  }
+
+  async call(request: ModelRequest, signal?: AbortSignal): Promise<ModelAnswer> {
+    signal?.throwIfAborted()
+    this.requests.push(structuredClone(request))
+    const place = request.messages.filter(({ role }) => role === 'assistant').length
+    const next = typeof this.script === 'function' ? this.script : this.script[place]
+    if (next === undefined) throw new Error(`The script of the made-up model has no answer ${place + 1}`)
+    const said = typeof next === 'function' ? await untilAborted(Promise.resolve(next(structuredClone(request), place, signal)), signal) : next
+    if (typeof said === 'object' && 'fails' in said) {
+      const { fails: code, message = `Made up: ${code}.`, retryAfterMs = null } = said
+      return { kind: 'failed', code, message, retryAfterMs, model: NAME, usage: null, costUsd: '0', tries: [{ connection: NAME.connection, model: NAME.model, failure: code }] }
+    }
+
+    const { text = '', calls = [], cut = false } = typeof said === 'string' ? { text: said } : said
+    const parts = [
+      ...(text === '' ? [] : [fauxText(text)]),
+      ...calls.map(({ name, input, callId, inputProblem }, at) => ({ ...fauxToolCall(name, input, { id: callId ?? `call-${place + 1}-${at + 1}` }), ...(inputProblem === undefined ? {} : { argumentsError: inputProblem }) })),
+    ]
+    const model = this.faux.getModel()
+    const where = { connection: NAME.connection, model: model.id, api: model.api, provider: model.provider }
+    // Both in one go, so that two calls at the same moment cannot take each other's answer
+    this.faux.appendResponses([fauxAssistantMessage(parts, { stopReason: cut ? 'length' : calls.length > 0 ? 'toolUse' : 'stop', timestamp: 0 })])
+    const stream = this.faux.provider.streamSimple(model, normalizeContext(toPi(request, where)), signal ? { signal } : {})
+    const answer: AssistantMessage = await stream.result()
+    signal?.throwIfAborted()
+    if (answer.stopReason === 'error') throw new Error(`The made-up model broke: ${answer.errorMessage}`)
+    const usage: ModelUsage = { input: answer.usage.input, output: answer.usage.output, cacheRead: 0, cacheWrite: 0, estimated: false }
+    return {
+      kind: 'answer',
+      message: fromPi(answer, { connection: where.connection, model: where.model, api: 'faux', tokens: null, countedFor: '' }),
+      ended: cut ? 'length' : calls.length > 0 ? 'tool_calls' : 'finished',
+      model: NAME,
+      usage,
+      costUsd: this.costOf(usage.input, usage.output),
+      tries: [{ connection: NAME.connection, model: NAME.model, failure: null }],
+    }
+  }
+
+  private costOf(input: number, output: number): Decimal | null {
+    return this.prices && sum([perMillion(this.prices.input, input), perMillion(this.prices.output, output)])
+  }
+}
+
+function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work
+  return new Promise((resolve, reject) => {
+    const end = () => reject(signal.reason)
+    signal.addEventListener('abort', end, { once: true })
+    void work.then(resolve, reject).finally(() => signal.removeEventListener('abort', end))
+  })
+}
