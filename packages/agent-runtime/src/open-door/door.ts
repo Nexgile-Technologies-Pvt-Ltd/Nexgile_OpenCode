@@ -139,6 +139,8 @@ export type DoorAnswer =
 
 /** The answer when the door itself says no, before anything reaches the gateway. */
 const noDoor = (): DoorAnswer => ({ state: 'refused', code: 'not_valid', message: 'This agent has no access here now.' })
+/** The same words as for a tool that is there and not named for this agent: nobody learns from the answer what else the package has. */
+const notNamed = (tool: string): DoorAnswer => ({ state: 'refused', code: 'not_named', message: `There is no tool "${tool}" for you.` })
 
 /** For an action that is done once for each case, when the call names none. The program around the agent has to change, not the agent. */
 export const NEEDS_CASE = 'This is done once for each case, and this call names no case. This call did nothing. The program that calls these tools has to send the id of the case with each request.'
@@ -194,12 +196,10 @@ export class OpenDoor {
   async call(agent: OutsideAgent, call: { tool: string; input: JsonObject; caseId: string | null }, signal?: AbortSignal): Promise<DoorAnswer> {
     const releases = await this.releasesOf(agent, call.caseId)
     if (!releases) return noDoor()
-    // the same words as for a tool that is there and not named for this agent: nobody learns from the answer what else the package has
-    const notNamed: DoorAnswer = { state: 'refused', code: 'not_named', message: `There is no tool "${call.tool}" for you.` }
     const named = (among: { active: DoorRelease; own: DoorRelease }): DoorTool | undefined => toolsOf(agent, among).find(({ name }) => name === call.tool)
     // before a run begins: the agent has the tool in the release of its open case, or in the active one, with which a new run would begin
     const known = named(releases) ?? (releases.own === releases.active ? undefined : named({ active: releases.active, own: releases.active }))
-    if (!known) return notNamed
+    if (!known) return notNamed(call.tool)
     if (call.caseId !== null && !isCaseId(call.caseId)) return { state: 'refused', code: 'bad_input', message: `The id of a case is one line of at most ${MOST_CASE_ID} characters.` }
     // before a run begins: a call without a case would be a case of its own, and a second call a second case with a second key
     if (call.caseId === null && known.needsCase) return { state: 'refused', code: 'bad_input', message: NEEDS_CASE }
@@ -208,7 +208,7 @@ export class OpenDoor {
     // The gateway checks by the release of the run that the call got. That is the one looked at above, unless the run began or ended in between
     const ofRun = run.scope.releaseDigest === releases.own.digest ? releases : await this.releasesOf(agent, call.caseId, run.scope.releaseDigest)
     const tool = ofRun ? named(ofRun) : undefined
-    if (!tool) return notNamed
+    if (!tool) return notNamed(call.tool)
     const requestKey = requestKeyOf(tool.ref, call.input)
     const result = await this.parts.gateway.act({ scope: run.scope, requestKey, tool: tool.ref, input: call.input, agentId: agent.agentId, accessKey: agent.keyId, forPerson: null, observationIds: [...run.observationIds] }, signal)
     if (result.kind === 'done' && tool.ref.kind === 'read') await this.parts.runs.saw(run.scope, result.receipt)
@@ -222,6 +222,8 @@ export class OpenDoor {
    * its result: nothing else would do it, because nobody keeps a connection open for days.
    *
    * - Repeat: asking again changes nothing. After the yes, the action is done once, whoever asks and how often.
+   * - An action that the active release does not name for the agent any more is closed, as in `call`. The approval stays as it is: when the
+   *   action comes back before the time of the case is over, the yes counts.
    */
   async approval(agent: OutsideAgent, approvalId: string, signal?: AbortSignal): Promise<DoorAnswer> {
     const notKnown: DoorAnswer = { state: 'refused', code: 'not_valid', message: 'There is no such approval for you.' }
@@ -230,6 +232,10 @@ export class OpenDoor {
     // an approval of another agent, or of a run that the Runtime runs itself, is not there for this one
     const run = await this.parts.runs.find(agent, waiting.scope.runId)
     if (!run) return notKnown
+    // the release of the run has the action, because it was asked for: only the active one can have closed it since
+    const active = await this.parts.release(agent)
+    if (!active) return noDoor()
+    if (!toolsIn(agent, active).some(({ ref }) => ref.kind === 'action' && ref.id === waiting.actionId)) return notNamed(waiting.actionId)
     // not for a run that is over: its approvals were taken back, perhaps a moment ago, and the gateway says so
     if (waiting.state === 'open' && !run.isOver) return { state: 'waits_for_approval', approvalId, message: 'Nobody has decided yet. Ask again later.' }
     // given: do it now. Refused, over, withdrawn or used: the gateway says what became of the request, and never does it twice

@@ -720,6 +720,96 @@ describe('what the second look at slice 2 found (#1473)', () => {
   })
 })
 
+describe('what the active release takes away while an approval waits (#1497)', () => {
+  /** A newer release is active in which `change` was made. Afterwards the older one is active again. */
+  async function withNewer(change: (pkg: ReturnType<typeof refundsPackage>) => void, work: (activate: (which: 'older' | 'newer' | null) => Promise<void>) => Promise<void>): Promise<void> {
+    const { store } = w.people.t
+    const newerId = await addTestRelease(store, 'finance', `3.0.${++count}`)
+    const newer = refundsPackage()
+    change(newer)
+    const newerDigest = sha256(`refunds 3.0.${count}`)
+    const load = async (_area: string, digest: string) => (digest === newerDigest ? newer : refundsPackage())
+    const parts = w.parts as { packages: unknown }
+    const kept = parts.packages
+    parts.packages = { load }
+    w.restart()
+    stored = createStoredDoor({ store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load }, clock: w.people.clock })
+    door = stored.door
+    let active: string | null = RELEASE_ID
+    const activate = async (which: 'older' | 'newer' | null): Promise<void> => {
+      const next = which === null ? null : which === 'older' ? RELEASE_ID : newerId
+      if (next === active) return
+      await store.inArea('finance', async (tx): Promise<unknown> =>
+        next === null ? deactivateRelease(tx, active!) : activateRelease(tx, { releaseId: next, instead: active, by: 'otto', reason: 'For a test', at: w.people.clock.now() }))
+      active = next
+    }
+    try {
+      await work(activate)
+    } finally {
+      await activate('older')
+      parts.packages = kept
+    }
+  }
+  /** Two refunds that wait, in cases of their own: a person says yes to the first. */
+  async function twoThatWait() {
+    const [yes, open] = [fresh(), fresh()].map((one) => ({ ...one, call: { tool: 'book-refund', input: refund(one.invoiceId, '500.00'), caseId: one.caseId } })) as [Waiting, Waiting]
+    for (const one of [yes, open]) one.approvalId = idOf(await door.call(CLERK, one.call))
+    await approve(yes.approvalId)
+    return { yes, open }
+  }
+  interface Waiting { invoiceId: string; caseId: string; approvalId: string; call: { tool: string; input: JsonObject; caseId: string } }
+
+  const NOT_NAMED = { state: 'refused', code: 'not_named', message: 'There is no tool "book-refund" for you.' } as const
+  const NO_DOOR = { state: 'refused', code: 'not_valid', message: 'This agent has no access here now.' } as const
+  const takeTool = (pkg: ReturnType<typeof refundsPackage>): void => {
+    const agent = pkg.agents['refund-agent'] as { tools: string[] }
+    agent.tools = agent.tools.filter((tool) => tool !== 'action:book-refund')
+  }
+
+  for (const [what, change, which, said] of [
+    ['takes the action away from the agent', takeTool, 'newer', NOT_NAMED],
+    // its step is gone from the workflow too, as in a release that passed its checks
+    ['does not have the agent any more', (pkg) => {
+      delete (pkg.agents as Record<string, unknown>)['refund-agent']
+      const workflow = pkg.workflows.refund as unknown as { steps: Array<{ id: string }> }
+      workflow.steps = workflow.steps.filter(({ id }) => id !== 'work')
+    }, 'newer', NOT_NAMED],
+    ['does not have the workflow any more', (pkg) => void delete (pkg.workflows as Record<string, unknown>).refund, 'newer', NO_DOOR],
+    ['is not there: the package was switched off', () => {}, null, NO_DOOR],
+  ] as Array<[string, (pkg: ReturnType<typeof refundsPackage>) => void, 'newer' | null, DoorAnswer]>) {
+    test(`the active release ${what}: the state of an approval answers like the same call and books nothing, and the yes counts when the action is back`, () =>
+      withNewer(change, async (activate) => {
+        const { yes, open } = await twoThatWait()
+        await activate(which)
+        for (const one of [yes, open]) {
+          expect(await door.call(CLERK, one.call)).toEqual(said)
+          expect(await door.approval(CLERK, one.approvalId)).toEqual(said)
+        }
+        expect(w.finance.writes).toEqual([])
+        expect((await w.people.approvals.get('finance', yes.approvalId))!.state).toBe('given')
+        expect((await w.people.approvals.get('finance', open.approvalId))!.state).toBe('open')
+        // whose approval it is comes first: another agent does not learn that there is one
+        expect(await door.approval(SECOND, yes.approvalId)).toMatchObject({ message: 'There is no such approval for you.' })
+
+        await activate('older')
+        expect((await door.approval(CLERK, open.approvalId)).state).toBe('waits_for_approval')
+        const done = await door.approval(CLERK, yes.approvalId)
+        expect(done).toMatchObject({ state: 'done', output: { refundId: `rf-${yes.invoiceId}` } })
+        expect(await door.approval(CLERK, yes.approvalId)).toEqual(done)
+        expect(w.finance.writes.length).toBe(1)
+      }))
+  }
+
+  test('a new release that still names the action changes nothing for an open case: the yes is used by the release of the case', () =>
+    withNewer((pkg) => void ((pkg.actions['book-refund'] as { title: string }).title = 'Pay it back'), async (activate) => {
+      const { yes, open } = await twoThatWait()
+      await activate('newer')
+      expect((await door.approval(CLERK, open.approvalId)).state).toBe('waits_for_approval')
+      expect(await door.approval(CLERK, yes.approvalId)).toMatchObject({ state: 'done', output: { refundId: `rf-${yes.invoiceId}` } })
+      expect(w.finance.writes.length).toBe(1)
+    }))
+})
+
 describe('what "refused" says about an earlier call', () => {
   test('with a case id the same call again gets the first result, also while a stop holds; without one it is refused like a new call, and nothing leaves twice', async () => {
     const [named, bare] = [fresh(), fresh()]
