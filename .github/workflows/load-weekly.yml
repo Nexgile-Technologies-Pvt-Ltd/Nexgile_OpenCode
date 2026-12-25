@@ -9,6 +9,11 @@ name: Load weekly
 # four and uploads its own. Until staging has the load people and the load generators (#580 A), weekly.ts exits 3:
 # the job notes it in its summary and passes, with no issue and nothing to compare.
 #
+# The second job does the same for the Agent Runtime (SHP-5, docs/agents/sizing.md): A1 starts an installation of its own on
+# the runner, with a PostgreSQL beside it, so it needs nothing of staging. It fails when the gateway takes 20 percent longer
+# (and 5 ms or more), when 20 percent fewer cases go through in an hour, or when a payment is lost or doubled. Its results are
+# the artifacts `load-weekly-agents-results`.
+#
 # It runs only on the default branch's own code (schedule and workflow_dispatch, no pull request), installs the
 # dependencies without their install scripts, and gives the token only to the two steps that call GitHub's API (the
 # download of the earlier results and the issue), never to the step that runs the load.
@@ -111,4 +116,85 @@ jobs:
         run: |
           printf '%s\n\nWorkflow run: %s\n' "$(cat load-ticket.md)" "$RUN_URL" > load-issue.md
           gh api "repos/$REPO/issues" -f title="Load regression in the weekly run ($(date -u +%Y-%m-%d))" -F body=@load-issue.md --jq .html_url
+          exit 1
+
+  agents:
+    name: The Agent Runtime against the last four runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        # The image infra/compose.yaml pins (scripts/__tests__/load-weekly-workflow.test.ts keeps them equal)
+        image: pgvector/pgvector:1.0.0-pg16-trixie@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_USER: nexgile
+          POSTGRES_PASSWORD: nexgile-dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexgile"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Download the last four weekly results
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p load-history
+          gh api "repos/$REPO/actions/artifacts?name=load-weekly-agents-results&per_page=4" --jq '.artifacts[] | select(.expired == false) | .id' |
+            while read -r id; do
+              gh api "repos/$REPO/actions/artifacts/$id/zip" > "load-history/$id.zip"
+              unzip -q -o "load-history/$id.zip" -d load-history
+              rm "load-history/$id.zip"
+            done
+          ls load-history
+
+      - name: Run A1 and compare
+        id: weekly
+        env:
+          AGENTS_LOAD_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/postgres
+        run: |
+          set +e
+          touch load-history/.started
+          bun infra/load/weekly.ts --env local --scenarios A1 --scale 0.2 --duration 3m --history load-history --ticket load-ticket.md
+          code=$?
+          mkdir -p load-new
+          find load-history -maxdepth 1 -newer load-history/.started -name '*-A1.*' -exec cp {} load-new/ \;
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" != 0 ] && [ "$code" != 1 ]; then exit "$code"; fi
+
+      - name: Keep this run's results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: load-weekly-agents-results
+          path: load-new/
+          retention-days: 90
+          if-no-files-found: ignore
+
+      - name: Open the regression issue
+        if: steps.weekly.outputs.code == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ ! -s load-ticket.md ]; then echo "The weekly run of A1 gave no result. The log of the run says why." > load-ticket.md; fi
+          printf '%s\n\nWorkflow run: %s\n' "$(cat load-ticket.md)" "$RUN_URL" > load-issue.md
+          gh api "repos/$REPO/issues" -f title="Load regression of the Agent Runtime in the weekly run ($(date -u +%Y-%m-%d))" -F body=@load-issue.md --jq .html_url
           exit 1

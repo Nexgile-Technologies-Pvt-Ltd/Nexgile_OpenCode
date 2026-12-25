@@ -93,7 +93,9 @@ export function parseRunArgs(argv: readonly string[]): RunArgs {
   const env = values.get('--env')
   if (env !== 'local' && env !== 'staging' && env !== 'production') throw new RunUsageError('--env is local or staging')
   const scale = Number(values.get('--scale') ?? (env === 'local' ? 0.05 : 1))
-  if (!Number.isFinite(scale) || scale <= 0 || scale > 5) throw new RunUsageError('--scale is a number above 0, at most 5 (the GA scale)')
+  // A2 at 168 sends the cases of a week within an hour; it loads nothing but the installation it starts
+  const most = scenario === 'A2' ? 168 : 5
+  if (!Number.isFinite(scale) || scale <= 0 || scale > most) throw new RunUsageError(`--scale is a number above 0, at most ${most}${most === 5 ? ' (the GA scale)' : ' (the cases of a week in an hour)'}`)
   const duration = values.get('--duration')
   return { scenario: scenario as ScenarioId, env, scale, durationSeconds: duration ? parseDuration(duration) : null, out: values.get('--out') ?? null }
 }

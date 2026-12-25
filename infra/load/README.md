@@ -132,7 +132,7 @@ toward PLT-08's limits for 25 s, so a run started within that time is refused 42
 | L7 MCP | 100 clients, 2 requests/s each (list, get, update status of work items) | 5 clients | p95 ≤ 300 ms, errors < 0.1% |
 | GA | five times L1, L2, L3 and L6 together, 50 editors a document | `--scale 0.01`: 10 requests/s, 100 WebSockets, 5 runners, 2 documents of 50 | API p95 ≤ 300 ms, p99 ≤ 1 s, round trip p95 ≤ 50 ms, task start p95 ≤ 3 s, propagation p95 ≤ 300 ms (OPS-04's GA targets), no unexpected disconnect, lost turn or diverged client, the driver's loop lag p95 ≤ 50 ms |
 | A1 Agent Runtime, a day | 10,000 cases of 8 steps: 3 calls of a model, 2 reads, 1 action; 10% wait for a person, 5% are given twice. Then the rate rises until it is too much | 500 cases | no payment lost, doubled or sent twice, no case left open, the gateway adds ≤ 100 ms p95, at least 10,000 cases in an hour under that limit |
-| A2 Agent Runtime, a week | 120 cases an hour, by hand with `--duration 168h` | 30 min | memory at the end ≤ 10% above memory after the first hour, no connection and no open file left behind |
+| A2 Agent Runtime, a week | 120 cases an hour, by hand with `--duration 168h`; `--scale 168 --duration 1h` sends the cases of the week within an hour | 30 min | memory at the end ≤ 10% above memory after the first hour, no connection and no open file left behind |
 | A3 Agent Runtime, a rush | 5,000 runs start in a minute, and the model answers one call in five with 429 | 250 runs | every case is paid once, all are done within 15 min, a program says that it is alive within 2 s |
 | A4 Agent Runtime, waiting | 100,000 cases wait for a person, and others go on beside them | 5,000 cases | the gateway adds ≤ 100 ms p95, beside them and after a new start, and ≤ 1.5 times what it adds without them, also from ten seconds after a new start on; none of them in memory, and ≤ 100 MiB more memory; the inbox and a yes ≤ 1 s, a program that starts again is ready within 60 s |
 | A5 Agent Runtime, a slow system | the archive needs 25 s, and 10 cases a second ask it; 5 refunds a second go on beside them | the same | a refund takes at most 1.2 times as long as before |
@@ -299,7 +299,8 @@ bun run load:weekly --env local --scenarios A1 --scale 0.2 --duration 3m --histo
 
 `.github/workflows/load-weekly.yml` runs it every Monday at 05:17 UTC against staging, keeps each run's results as the
 artifact `load-weekly-results` for the next four runs, and opens an issue with the ticket when it exits 1. Until
-staging has #580 A's items, it notes that in its summary and passes.
+staging has #580 A's items, it notes that in its summary and passes. Its second job runs A1 on the runner itself, with a
+PostgreSQL beside it, and compares with its own artifacts, `load-weekly-agents-results`.
 
 ## Writing a scenario
 

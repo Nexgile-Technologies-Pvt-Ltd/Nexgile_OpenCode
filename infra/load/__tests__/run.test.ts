@@ -131,10 +131,12 @@ describe('the command line', () => {
     expect([parseDuration('90'), parseDuration('90s'), parseDuration('5m')]).toEqual([90, 90, 300])
     // a week, for A2
     expect(parseDuration('168h')).toBe(7 * 86_400)
+    // and the cases of that week in an hour
+    expect(parseRunArgs(['--scenario', 'A2', '--env', 'local', '--scale', '168', '--duration', '1h']).scale).toBe(168)
   })
 
   it('refuses an unknown scenario, env, option, a bad scale or duration (exit 64)', async () => {
-    for (const argv of [[], ['--scenario', 'L0', '--env', 'local'], ['--scenario', 'L1', '--env', 'prod'], ['--scenario', 'L1', '--env', 'local', '--scale', '0'], ['--scenario', 'L1', '--env', 'local', '--scale', '6'], ['--scenario', 'L1', '--env', 'local', '--duration', '2s'], ['--scenario', 'L1', '--env', 'local', '--duration', 'soon'], ['--scenario', 'L1', '--env', 'local', '--fast', 'yes'], ['--scenario']]) {
+    for (const argv of [[], ['--scenario', 'L0', '--env', 'local'], ['--scenario', 'L1', '--env', 'prod'], ['--scenario', 'L1', '--env', 'local', '--scale', '0'], ['--scenario', 'L1', '--env', 'local', '--scale', '6'], ['--scenario', 'A1', '--env', 'local', '--scale', '6'], ['--scenario', 'A2', '--env', 'local', '--scale', '169'], ['--scenario', 'L1', '--env', 'local', '--duration', '2s'], ['--scenario', 'L1', '--env', 'local', '--duration', 'soon'], ['--scenario', 'L1', '--env', 'local', '--fast', 'yes'], ['--scenario']]) {
       const d = deps()
       expect([argv.join(' '), (await runLoad(argv, d)).code]).toEqual([argv.join(' '), 64])
     }
