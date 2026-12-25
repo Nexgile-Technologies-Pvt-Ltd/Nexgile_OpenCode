@@ -15,7 +15,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
-import { contractProblem, nameFault, nameOfFile, pathFault, readPickedFile, type ContractRequestProblem } from './model'
+import { contractProblem, fieldWords, nameFault, nameOfFile, pathFault, readPickedFile, type ContractRequestProblem } from './model'
 
 const FIELD = 'h-9 w-full rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const FILE_INPUT = 'w-full text-label-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5'
@@ -166,7 +166,10 @@ export function AddContractDialog({ client, orgId, projectId, spec, taken, onClo
     path: way === 'repository' ? pathFault(file.path) : null,
     text: way === 'file' && text === '' ? 'specs.contracts.add.textRequired' : null,
   }
-  const errorOf = (field: 'name' | 'path' | 'text') => (touched && faults[field] ? t(faults[field]!) : wordsOfProblem(problem, field, t))
+  const errorOf = (field: 'name' | 'path' | 'text') => {
+    const words = fieldWords(field, touched ? faults[field] : null, problem)
+    return words && t(words.key, words.values)
+  }
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.target.files?.[0]
@@ -258,7 +261,7 @@ export function AddContractDialog({ client, orgId, projectId, spec, taken, onClo
             ) : (
               <Field id={`${id}-text`} label={t('specs.contracts.add.paste')} error={errorOf('text')}>
                 {(attrs) => (
-                  <textarea {...attrs} dir="ltr" rows={6} maxLength={PASTE_MAX_CHARS} spellCheck={false} autoCapitalize="none" value={pasted} disabled={busy} onChange={(event) => setPasted(event.target.value)} className={`w-full rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${errorOf('text') ? 'border-destructive' : 'border-border'}`} data-contract-text="" />
+                  <textarea {...attrs} dir="ltr" rows={6} maxLength={PASTE_MAX_CHARS} spellCheck={false} autoCapitalize="none" value={pasted} disabled={busy} onChange={(event) => { setPasted(event.target.value); if (problem?.field === 'text') setProblem(null) }} className={`w-full rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${errorOf('text') ? 'border-destructive' : 'border-border'}`} data-contract-text="" />
                 )}
               </Field>
             )}

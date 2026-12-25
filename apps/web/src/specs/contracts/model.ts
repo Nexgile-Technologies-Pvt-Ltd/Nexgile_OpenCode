@@ -92,6 +92,16 @@ export function pathFault(path: string): string | null {
 export type ContractProblemField = 'name' | 'path' | 'text'
 export type ContractRequestProblem = Omit<SpecsProblem, 'field'> & { field?: ContractProblemField; /** The contract changed since: read it again. */ stale?: boolean }
 
+/**
+ * What stands under a field of the form for a new contract. A file that could not be read leaves the text empty, so its
+ * reason comes before "choose a file"; a name or a path that cannot be right comes before what the service said earlier.
+ */
+export function fieldWords(field: ContractProblemField, fault: string | null, problem: ContractRequestProblem | null): { key: string; values?: Record<string, unknown> } | null {
+  const said = problem?.field === field ? { key: problem.key, ...(problem.values ? { values: problem.values } : {}) } : null
+  const missing = fault ? { key: fault } : null
+  return field === 'text' ? (said ?? missing) : (missing ?? said)
+}
+
 export function contractProblem(error: unknown): ContractRequestProblem {
   const code = codeOf(error)
   switch (code) {

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { MAX_CONTRACT_BYTES, MAX_CONTRACT_NAME_CHARS } from '@nexgile/spec-model/contracts/files'
 import type { ContractRouteSummary } from '@nexgile/spec-model/contracts/view'
 import { en } from '../../__tests__/fixtures'
-import { changePlace, changeText, contractPartOf, contractProblem, contractViewOf, contractViews, filterRoutes, groupRoutes, nameFault, nameOfFile, pathFault, readPickedFile, rowPrefixes } from '../model'
+import { changePlace, changeText, contractPartOf, contractProblem, contractViewOf, contractViews, fieldWords, filterRoutes, groupRoutes, nameFault, nameOfFile, pathFault, readPickedFile, rowPrefixes } from '../model'
 
 const refused = (status: number, code: string, details?: Record<string, unknown>) => ({ status, code, message: `${code} in English`, requestId: 'req_1', ...(details ? { details } : {}) })
 const bytes = (...values: number[]) => new Blob([new Uint8Array(values)])
@@ -106,6 +106,22 @@ describe('a refused request', () => {
       const { key, values } = contractProblem(error)
       expect(en(key, values)).not.toBe(key)
     }
+  })
+})
+
+describe('what stands under a field', () => {
+  test('a file that could not be read says why, also after Add was pressed; without one the text is asked for', () => {
+    const tooLarge = { key: 'specs.contracts.file.tooLarge', values: { max: 2 }, field: 'text' as const }
+    expect(fieldWords('text', 'specs.contracts.add.textRequired', tooLarge)).toEqual({ key: 'specs.contracts.file.tooLarge', values: { max: 2 } })
+    expect(fieldWords('text', 'specs.contracts.add.textRequired', null)).toEqual({ key: 'specs.contracts.add.textRequired' })
+    expect(fieldWords('text', null, null)).toBeNull()
+  })
+
+  test('a name that cannot be right comes before what the service said about the one before; another field says nothing', () => {
+    const taken = { key: 'specs.contracts.errors.nameTaken', field: 'name' as const }
+    expect(fieldWords('name', 'specs.contracts.name.rule', taken)).toEqual({ key: 'specs.contracts.name.rule' })
+    expect(fieldWords('name', null, taken)).toEqual({ key: 'specs.contracts.errors.nameTaken' })
+    expect(fieldWords('path', null, taken)).toBeNull()
   })
 })
 
