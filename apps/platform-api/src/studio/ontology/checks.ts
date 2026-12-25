@@ -5,7 +5,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { withResults, type Looks } from '@nexgile/agent-ontology/checks'
-import { entryKey, keyOf, type CheckReport } from '@nexgile/agent-ontology/entry'
+import { entryKey, keyOf } from '@nexgile/agent-ontology/entry'
 import type { StudioMapChecked, StudioMapChecks } from '@nexgile/platform-client'
 import { holdProject, type StudioEnv } from '../projects/service.ts'
 import { holdMap } from './catch-up.ts'
@@ -13,8 +13,6 @@ import { record, type MapActor } from './service.ts'
 import { readEntries, writeAbout, writeEntries, type NewRow } from './store.ts'
 
 const SHOWN = 50
-
-const saysTheSame = (before: CheckReport | undefined, now: CheckReport): boolean => before !== undefined && before.digest === now.digest && Bun.deepEquals(before.results, now.results)
 
 export async function putChecks(env: StudioEnv, tx: OrgTx, actor: MapActor, projectId: string, { from, at, entries }: StudioMapChecks): Promise<StudioMapChecked> {
   const project = await holdProject(tx, projectId)
@@ -40,7 +38,8 @@ export async function putChecks(env: StudioEnv, tx: OrgTx, actor: MapActor, proj
     const { removed: _removed, ...row } = rows.get(keyOf(entry))!
     const { results } = entry.checks!
     counts[results.some(({ outcome }) => outcome === 'failed') ? 'failed' : results.some(({ outcome }) => outcome === 'not_run') ? 'notKnown' : 'passed']++
-    if (!saysTheSame(row.entry.checks, entry.checks!)) written.push({ ...row, entry })
+    // a change of the entry takes its results away, so those that are there are about the same content
+    if (!Bun.deepEquals(row.entry.checks?.results, results)) written.push({ ...row, entry })
     else if (row.entry.checks!.at !== checkedAt) asBefore.push({ ...row, entry })
   }
   await writeEntries(tx, projectId, written, now)

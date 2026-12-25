@@ -179,5 +179,8 @@ test('the results of 5,000 entries', async () => {
     expect([said.status, said.body]).toEqual([200, { passed: results === PASSED ? 5_000 : 0, failed: results === FAILED ? 5_000 : 0, notKnown: 0, leftOut: 0, notTaken: [] }])
   }
   console.log(`5,000 results: ${times.join(', ')} ms`)
+  // the answer to an old file counts all of them, and names only the first
+  const old = await send(id, { from: 'map-check', at: ago(9_000), entries: digests.map(({ id: entry, digest }) => ({ kind: 'object', id: entry, digest, results: PASSED })) })
+  expect([old.body.passed, old.body.leftOut, old.body.notTaken.length]).toEqual([0, 5_000, 50])
   expect(Math.max(...times)).toBeLessThan(20_000)
 })
