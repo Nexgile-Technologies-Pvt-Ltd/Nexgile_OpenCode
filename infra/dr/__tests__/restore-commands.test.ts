@@ -178,6 +178,7 @@ describe('restore-volume.ts', () => {
     const volumes: VolumeRestorer = {
       // newest first, as DockerVolumeSnapshots and the hosted providers list them
       listSnapshots: async (ref) => (ref === `nexgile-ws-${WS}` ? [snap(NEW, '2026-12-10T15:45:10Z'), snap(OLD, '2026-12-10T09:00:00Z')] : []),
+      allSnapshots: async () => [snap(NEW, '2026-12-10T15:45:10Z'), snap(OLD, '2026-12-10T09:00:00Z')],
       restoreVolume: async (s, t) => {
         const ref = `nexgile-ws-${t.workspaceId}`
         if (existing.has(ref)) throw new Error('the target workspace already has a volume; a restore never overwrites one')
@@ -203,6 +204,10 @@ describe('restore-volume.ts', () => {
       'dr.restore.done kind=volume seconds=0',
       `error: no snapshot snap-00000000-0000-4000-8000-000000000000 of nexgile-ws-${WS}`,
     ])
+    // the list names what `--snapshot` takes, and whose it is
+    lines.length = 0
+    expect(await volumeMain(['--env', 'local', '--list'], deps)).toBe(0)
+    expect(lines).toEqual([`${NEW}  2026-12-10T15:45:10.000Z  local  workspace ${WS}  stop`, `${OLD}  2026-12-10T09:00:00.000Z  local  workspace ${WS}  stop`])
     // A workspace OPS-11 never snapshotted falls back to the folder snapshots, of which there are none here
     lines.length = 0
     expect(await volumeMain(['--env', 'local', '--workspace', 'ws-without', '--snapshot', 'latest'], deps)).toBe(1)

@@ -172,6 +172,11 @@ export class DockerVolumeSnapshots implements VolumeSnapshots {
       .sort(newestFirst)
   }
 
+  /** Every volume's snapshots, newest first (`infra/dr/restore-volume.ts --list`). */
+  async allSnapshots(): Promise<SnapshotRef[]> {
+    return this.all().map(refOf).sort(newestFirst)
+  }
+
   async deleteSnapshot(snapshotId: string): Promise<void> {
     if (!SNAPSHOT_ID.test(snapshotId)) return
     for (const region of this.regions()) {

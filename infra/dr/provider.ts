@@ -14,12 +14,17 @@ export interface BackupEntry {
   id: string
   takenAt: Date
   region: string
+  /** A workspace's volume snapshot: whose, and why it was taken (`stop`, `scheduled`, `manual`). */
+  workspaceId?: string
+  reason?: string
 }
 
 /** OPS-11's `VolumeSnapshots`, as much of it as a restore needs (apps/platform-api/src/modules/runners/volume-snapshots.ts). */
 export interface VolumeRestorer {
   /** The volume's snapshots, newest first. */
   listSnapshots(volumeRef: string): Promise<Array<{ id: string; volumeRef: string; takenAt: string; region: string; reason: string }>>
+  /** Every snapshot of every volume, newest first, where the provider can tell without a volume (the local stack's). */
+  allSnapshots?(): Promise<Array<{ id: string; volumeRef: string; takenAt: string; region: string; reason: string }>>
   restoreVolume(snapshot: { id: string; volumeRef: string; takenAt: string; region: string; reason: string }, target: { workspaceId: string }): Promise<{ volumeRef: string }>
 }
 

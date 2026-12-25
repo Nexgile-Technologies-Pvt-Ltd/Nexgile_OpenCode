@@ -280,6 +280,11 @@ export class LocalDrProvider implements DrProvider {
       const volumes = join(this.drDir, 'volumes')
       if (existsSync(volumes)) for (const f of readdirSync(volumes)) out.push({ kind: 'volume', id: f, takenAt: statSync(join(volumes, f)).mtime, region: 'local' })
     }
+    // The snapshots platform-api takes of the stack's workspaces, which `restore-volume.ts --snapshot` restores
+    const prefix = workspaceVolume('')
+    for (const v of (await (await this.o.volumes?.())?.allSnapshots?.()) ?? []) {
+      out.push({ kind: 'volume', id: v.id, takenAt: new Date(v.takenAt), region: v.region, workspaceId: v.volumeRef.startsWith(prefix) ? v.volumeRef.slice(prefix.length) : v.volumeRef, reason: v.reason })
+    }
     for (const b of await this.pitr.listBaseBackups().catch(() => [])) out.push({ kind: 'pitr', id: `base backup ${b.id}`, takenAt: b.finishedAt, region: 'local' })
     return out.sort((a, b) => b.takenAt.getTime() - a.takenAt.getTime())
   }

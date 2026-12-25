@@ -59,7 +59,7 @@ export async function main(argv: string[], deps: VolumeDeps = { provider: provid
       // `snapshot` entries are database snapshots (the AWS adapter lists RDS's), never a volume's
       const volumes = (await provider.listBackups(args.env)).filter((b) => b.kind === 'volume')
       if (volumes.length === 0) deps.print('no volume snapshots')
-      for (const b of volumes) deps.print(`${b.id}  ${b.takenAt.toISOString()}  ${b.region}`)
+      for (const b of volumes) deps.print([b.id, b.takenAt.toISOString(), b.region, ...(b.workspaceId ? [`workspace ${b.workspaceId}`] : []), ...(b.reason ? [b.reason] : [])].join('  '))
       return 0
     }
     if (args.action === 'take') {
