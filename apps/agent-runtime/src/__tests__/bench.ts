@@ -29,7 +29,7 @@ import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
-import { FILES as SHOP_FILES, shopWorkflow } from './worker-shop.ts'
+import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
 
 /** What the package `bookings` of agent-things.ts needs outside. */
 const bookings = startOutsideOfBookings()
@@ -54,6 +54,8 @@ BOOKING_AREAS.push('shed')
 BOOKING_AREAS.push('stable')
 // and those of the long lists (#1581)
 BOOKING_AREAS.push('stadium', 'theatre', 'library', 'museum')
+// and that of the runs that wait for an action worker (#1589)
+BOOKING_AREAS.push('wharf')
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
@@ -170,6 +172,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await store.inArea(area, (tx) => putConnection(tx, { name: 'shop', kind: 'worker', settings: { functions: { sendLetter: { secrets: ['post-key'] } } }, by: 'test', at }))
     const releaseId = await installedRelease(program!, { files: packageOf({ ...shopWorkflow('returns', ['read', 'code', 'action'], '{ tax: "${steps.tax.output.tax}" }'), ...SHOP_FILES }) }, area)
     await store.inArea(area, (tx) => activateRelease(tx, { releaseId, instead: null, by: 'test', reason: 'For a test', at }))
+  },
+  /** Two runs of an area whose worker is not there: one waits for it in a read, and one in a step of the kind `code`. */
+  async withoutWorker({ area }) {
+    const { store, starts } = program!.runtime
+    await store.inArea(area, (tx) => putConnection(tx, { name: 'shop', kind: 'worker', settings: {}, by: 'test', at: new Date() }))
+    const taxes = shopWorkflow('taxes', ['code'], '{ tax: "${steps.tax.output.tax}" }')
+    await openShopIn(area, program!, shopWorkflow('reads', ['read'], '{}'), { 'workflows/taxes.yaml': taxes['workflows/taxes.yaml']!.replace('${steps.order.output.amount}', '10.00') })
+    for (const workflow of ['reads', 'taxes']) {
+      const begun = await starts.start({ areaId: area, workflow, input: { order: `${workflow}-1` }, by: { kind: 'person', id: 'person-1' } })
+      if (begun.kind === 'refused') throw new Error(JSON.stringify(begun))
+      await until('the run waits', async () => (await store.inArea(area, (tx) => getRun(tx, begun.runId)))!.state === 'waiting')
+    }
   },
   /** Ends every session of a person, as the clock, an administrator and the sign-in service do. */
   async endSessions({ id }) {

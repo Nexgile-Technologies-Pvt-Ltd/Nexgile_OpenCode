@@ -109,9 +109,21 @@ test.each([['getOrder', 'the read of a system', 'W-50'], ['computeTax', 'the ste
   expect((await typesOf(runId)).filter((type) => type.startsWith('step.'))).toEqual(['step.started order', 'step.finished order', 'step.started tax', 'step.finished tax', 'step.started done', 'step.finished done'])
 }, 60_000)
 
+/** For what the run waits, as soon as its page and the list of the runs, which are two questions, say the same. */
+async function waitsFor(runId: string): Promise<Array<Record<string, unknown>>> {
+  let said: Array<Record<string, unknown>> = []
+  await until('the page and the list say the same', async () => {
+    const listed = (await api(mia, 'GET', 'runs?limit=100')).runs.find(({ id }: { id: string }) => id === runId)
+    said = (await run(runId)).waitsFor
+    return Bun.deepEquals(said, listed.waitsFor)
+  })
+  return said
+}
+
 test('without a worker each step waits, the operators hear why, and the run goes on when one comes', async () => {
   const runId = await begin('returns', 'B-600')
   await comesTo(runId, 'waiting')
+  expect(await waitsFor(runId)).toEqual([expect.objectContaining({ about: 'worker', name: 'shop', key: 'getOrder', since: expect.any(String), until: null })])
   await until('the operators hear of it', async () => (await api(mia, 'GET', 'troubles')).troubles.some(({ code }: { code: string }) => code === 'worker.missing'))
   const seen = await api(mia, 'GET', 'workers')
   expect(seen).toMatchObject({ workers: [], waiting: [{ connection: 'shop', function: 'getOrder', version: '1', kind: 'read', count: 1 }] })
@@ -121,10 +133,12 @@ test('without a worker each step waits, the operators hear why, and the run goes
   await until('the order is read', () => shop.did.length === 1)
   await until('the run waits for the tax', async () => (await api(mia, 'GET', 'workers')).waiting.some((one: { function: string }) => one.function === 'computeTax'))
   await comesTo(runId, 'waiting')
+  expect(await waitsFor(runId)).toEqual([expect.objectContaining({ about: 'worker', name: 'shop', key: 'computeTax', since: expect.any(String), until: null })])
   modelReads('B-600')
   comes(shop)
   // the action needs the yes of a person
   await until('Lea is asked', async () => (await api(lea, 'GET', 'inbox')).entries.length === 1)
+  expect((await waitsFor(runId)).map(({ about }) => about)).toEqual(['approval'])
   await nobodyWorks()
   expect(shop.did).toEqual(['getOrder B-600', 'computeTax 600.00', 'getOrder B-600'])
   const [{ id }] = (await api(lea, 'GET', 'inbox')).entries
@@ -188,12 +202,24 @@ test('a run that is ended while its function waits or runs: nobody does it any m
   const waiting = await begin('taxes', 'F-50')
   await comesTo(waiting, 'waiting')
   await api(mia, 'POST', 'stops', { covers: 'run', id: waiting, form: 'end', reason: 'Late.' })
+  await comesTo(waiting, 'canceled')
+  expect(await waitsFor(waiting)).toEqual([])
+  // the same at a step of code
+  comes(shopFunctions(), (name) => name === 'getOrder')
+  const inCode = await begin('taxes', 'F-52')
+  await until('it waits for the tax', async () => (await waitsFor(inCode)).some(({ key }) => key === 'computeTax'))
+  await api(mia, 'POST', 'stops', { covers: 'run', id: inCode, form: 'end', reason: 'Late.' })
+  await comesTo(inCode, 'canceled')
+  expect(await waitsFor(inCode)).toEqual([])
+  await nobodyWorks()
   let signal: AbortSignal | null = null
   const shop = shopFunctions()
   shop.functions = shop.functions.map((one) => (one.name === 'computeTax' ? { ...one, run: (input: never, context: { signal: AbortSignal }) => new Promise((_, reject) => (signal = context.signal).addEventListener('abort', () => reject(context.signal.reason as Error))) } : one)) as never
   comes(shop)
   const running = await begin('taxes', 'F-51')
   await until('the function runs', () => signal !== null)
+  // a worker is at it, so the run does not wait for one
+  expect(await waitsFor(running)).toEqual([])
   await api(mia, 'POST', 'stops', { covers: 'run', id: running, form: 'end', reason: 'Late.' })
   await until('the function hears it', () => signal!.aborted)
   expect(shop.did).toEqual(['getOrder F-51'])

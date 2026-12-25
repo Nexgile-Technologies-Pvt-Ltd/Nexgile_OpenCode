@@ -57,7 +57,11 @@ export interface RunWaitsFor {
   until: Date | null
 }
 
-/** What is open for these runs, the oldest first. Of the steps of a run that wait for a time, only the one that goes on first. */
+/**
+ * What is open for these runs, the oldest first. Of the steps of a run that wait for a time, only the one that goes on first. For a read and
+ * an action, a run waits until a worker is there and asks then (`wanted`). A step of the kind `code` asks at once, and its run goes to sleep
+ * (`signal_due`) when no worker takes it.
+ */
 export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promise<RunWaitsFor[]> {
   if (runIds.length === 0) return []
   const ids = JSON.stringify(runIds)
@@ -68,7 +72,7 @@ export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promi
         select run_id, 'event' as about, step as id, event as name, case when key like 'sha256:%' or key like 'hidden:%' then null else key end as key, created_at as since, until
           from event_waits where area_id = ${tx.area} and run_id in (select id from asked)
         union all
-        select run_id, 'worker', id, connection, function, asked_at, begin_by from worker_calls where area_id = ${tx.area} and state = 'wanted' and run_id in (select id from asked)
+        select run_id, 'worker', id, connection, function, asked_at, begin_by from worker_calls where area_id = ${tx.area} and (state = 'wanted' or (state = 'waiting' and signal_due)) and run_id in (select id from asked)
       ) one
     )
     select run_id as "runId", 'approval' as about, id, role, case when stand_in_asked_at is null then null else stand_in_role end as "standIn", '[]' as people, null as name, null as key, created_at as since, ends_at as until

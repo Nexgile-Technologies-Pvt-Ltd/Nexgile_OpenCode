@@ -20,6 +20,21 @@ const noSideways = async (page: Page): Promise<void> => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 }
 
+test('a run that waits for an action worker names it, in a read and in a step of code, in both languages', async ({ page, context, bench }) => {
+  await bench.tell('withoutWorker', { area: 'wharf' })
+  await bench.signInAs(context, 'Olga', { wharf: ['operator'] })
+  await page.goto(`${bench.address}/areas/wharf/runs`)
+  const row = (caseKey: string) => page.locator('main ul > li').filter({ has: page.getByRole('link', { name: caseKey }) })
+  await expect(row('reads-1')).toContainText(/Waits for a worker of the connection “shop” that can do “getOrder”, since .+/)
+  await expect(row('taxes-1')).toContainText(/Waits for a worker of the connection “shop” that can do “computeTax”, since .+/)
+  await expectAccessible(page)
+  await page.getByRole('link', { name: 'taxes-1' }).click()
+  await expect(page.getByRole('main')).toContainText(/Waits for a worker of the connection “shop” that can do “computeTax”, since .+/)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(page.getByRole('main')).toContainText(/Wartet seit .+ auf einen Worker der Verbindung „shop“, der „computeTax“ ausführen kann/)
+  await expectAccessible(page)
+})
+
 test('the list: from a search to a run and back, by hand and by keyboard', async ({ page, context, bench }) => {
   await reader(bench, context)
   const key = `CASE-${test.info().workerIndex}-${Date.now()}`

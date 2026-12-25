@@ -89,12 +89,13 @@ deadline: 1d
 })
 
 /** Brings the package into the area, and gives its workflows and agents the connection. */
-export async function openShop(program: Program, ...workflows: Array<Record<string, string>>): Promise<void> {
+export async function openShopIn(areaId: string, program: Program, ...workflows: Array<Record<string, string>>): Promise<void> {
   const { store, releases } = program.runtime
-  const releaseId = await activate(program, { ...Object.assign({}, ...workflows), ...FILES })
-  const release = (await store.inArea('finance', (tx) => getRelease(tx, releaseId)))!
-  await openConnections(store, 'finance', (await releases.load('finance', release.digest))!)
+  const releaseId = await activate(program, { ...Object.assign({}, ...workflows), ...FILES }, areaId)
+  const release = (await store.inArea(areaId, (tx) => getRelease(tx, releaseId)))!
+  await openConnections(store, areaId, (await releases.load(areaId, release.digest))!)
 }
+export const openShop = (program: Program, ...workflows: Array<Record<string, string>>): Promise<void> => openShopIn('finance', program, ...workflows)
 
 /** What the functions of the shop did, and the shop itself. */
 export interface Shop {
