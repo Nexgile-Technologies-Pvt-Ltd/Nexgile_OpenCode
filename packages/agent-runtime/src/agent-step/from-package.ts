@@ -98,7 +98,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },
       }),
-      writtenNames: agent.tools.filter((written) => mentions(words, written)).map((written) => ({ written, name: names.get(written)! })),
+      writtenNames: [...names].filter(([written]) => mentions(words, written)).map(([written, name]) => ({ written, name })),
       output: agent.output,
       outputSchema: jsonSchemaOf(agent.output),
       maxOutputTokens: agent.max_answer_tokens ?? DEFAULTS.answerTokens,

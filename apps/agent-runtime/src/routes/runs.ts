@@ -6,6 +6,7 @@
  */
 import { exportRecords, verifyRecord } from '@nexgile/agent-runtime/record'
 import { getRunFacts, listRuns, listWaitsFor, namesOfIds, ROLES, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, Search, Time } from '../http/fields.ts'
@@ -68,6 +69,35 @@ const Check = z.object({
   /** The first thing that is wrong, or null. Without a number it is no event of the run: a signed list is not as it was, or the run is gone (`run_missing`). */
   problem: z.object({ code: z.string(), number: z.int().nullable(), message: z.string() }).nullable(),
   checkedAt: Time,
+})
+
+const AskedPlace = z.object({
+  /** Names the place in this answer. */
+  id: z.string(),
+  /** The `id` of who asked. Null for the run itself. */
+  askedBy: z.string().nullable(),
+  /** `agent`: the agent of a step of the workflow. `helper`: an agent that it asked. `workflow`: the run itself, and the runs that its steps started. */
+  kind: z.enum(['workflow', 'agent', 'helper']),
+  workflow: z.string(),
+  /** The step of the workflow in which it works. Null for a workflow. */
+  step: z.string().nullable(),
+  /** Null for a workflow, and for the agent of a step that has not done anything yet. */
+  agent: z.string().nullable(),
+  /** How often it was asked, and how that ended. */
+  times: z.int(),
+  done: z.int(),
+  failed: z.int(),
+  /** Broken off, because the run was over before. */
+  canceled: z.int(),
+  open: z.int(),
+  /** The calls of models that it made itself. */
+  calls: z.int(),
+  /** Those for whose model nobody had set a price. They are in none of the costs. */
+  callsWithoutPrice: z.int(),
+  /** Of its own calls, in US dollars. */
+  costUsd: z.string(),
+  /** The same with everybody that it asked. */
+  totalUsd: z.string(),
 })
 
 async function checked({ recordCheck, clock }: Runtime, areaId: string, runId: string): Promise<z.input<typeof Check>> {
@@ -172,6 +202,20 @@ export const runRoutes = [
         state: run.state,
         more: kept.length === query.limit,
       }
+    },
+  }),
+  route({
+    id: 'runs.agents',
+    method: 'GET',
+    path: '/api/v1/areas/:area/runs/:run/agents',
+    who: { kind: 'roles', roles: ROLES },
+    summary: 'Who asked whom in a run, as a tree with the cost of each agent: each place stands behind the one that asked. An agent that was asked several times at one place stands there once.',
+    params: RunPath,
+    answer: z.object({ asked: z.array(AskedPlace) }),
+    handle: async ({ runtime, area, params }) => {
+      const asked = await runtime.store.inArea(area, (tx) => whoAskedWhom(tx, params.run), 'runs.agents')
+      if (asked.length === 0) throw noSuchRun()
+      return { asked }
     },
   }),
   route({

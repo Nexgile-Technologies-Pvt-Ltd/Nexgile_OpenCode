@@ -270,6 +270,7 @@ Everybody with a role of the Runtime in an area reads its runs. The routes below
 | `GET /runs` | The list, the newest first, with whom each run waits for. `search` finds the beginning of the key of a case (in any letters), a whole receipt, or the id of a run. `state`, `package` and `workflow` narrow it. `before` takes `next` of the page before |
 | `GET /runs/<run>` | One run with its release, its own runs, and the number of its events |
 | `GET /runs/<run>/events` | What happened, in its order. To follow a run, ask again with the last number as `after`. When `state` is `done`, `failed` or `canceled` and no event comes, it is over |
+| `GET /runs/<run>/agents` | Who asked whom, also in the runs inside, with how often, how that ended, and what it cost ([teams](teams.md#who-asked-whom)). Each entry names in `askedBy` the one that asked it and stands behind it |
 | `GET /runs/<run>/check` | Reads the whole record and says the first event that somebody changed, added or took away. It looks at the signed list with the run on it, and at the copy of that list when `record.copies` is set |
 | `GET /runs/<run>/export` | The record as one JSON file with the result of the check and the digest of each event |
 | `GET /runs/<run>/decision` and `…/decision/page` | For a workflow that decides about a person: the decision with its reasons, as data and as a page to print ([The decision record](telemetry.md#the-decision-record)) |

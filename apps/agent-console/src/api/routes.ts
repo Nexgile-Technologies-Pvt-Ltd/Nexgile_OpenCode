@@ -1623,6 +1623,34 @@ export interface ApiRoutes {
       more: boolean
     }
   }
+  /** Who asked whom in a run, as a tree with the cost of each agent: each place stands behind the one that asked. An agent that was asked several times at one place stands there once. */
+  'runs.agents': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      asked: Array<{
+        id: string
+        askedBy: string | null
+        kind: "workflow" | "agent" | "helper"
+        workflow: string
+        step: string | null
+        agent: string | null
+        times: number
+        done: number
+        failed: number
+        canceled: number
+        open: number
+        calls: number
+        callsWithoutPrice: number
+        costUsd: string
+        totalUsd: string
+      }>
+    }
+  }
   /** Reads every event of the run and checks that nobody has changed, added or taken away one since it was written. */
   'runs.check': {
     params: {
@@ -3239,6 +3267,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'runs.agents': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/agents', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.check': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/check', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.export': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/export', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'actions.get': { method: 'GET', path: '/api/v1/areas/{area}/actions/{action}', roles: ['operator', 'auditor'] },

@@ -1,8 +1,10 @@
 /** A team at work with the real parts of the Runtime (TMS-1). Only the models and the business system are made up. */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { packageWith, workflowFile } from '../../interpreter/__tests__/made-up.ts'
+import { verifyRecord } from '../../record/index.ts'
 import { ScriptedModel } from '../../testing/index.ts'
-import { asks, creditPackage, CUSTOMER, GOOD, inFile, inOrder, modelOf, says, TEXT } from './credit.ts'
+import { whoAskedWhom } from '../index.ts'
+import { asks, creditPackage, CUSTOMER, GOOD, happened, inFile, inOrder, modelOf, says, TEXT } from './credit.ts'
 import { CreditWorld } from './credit-world.ts'
 
 let c: CreditWorld
@@ -33,6 +35,40 @@ test('the five agents of the example do their work, and the database holds what 
   const step = (await c.w.steps(runId)).find(({ key }) => key === 'assess')!
   expect(Math.round(Number(step.costUsd) * 1e9)).toBe(spent)
 })
+
+test('the process ends again and again while the team is at work: everything happens once, and each agent has cost the same', async () => {
+  const played = async (meanwhile: (runId: string) => Promise<void> = async () => {}) => {
+    c.note = ''
+    c.notes.length = 0
+    const runId = await c.start(PACKAGE, modelOf(PACKAGE, GOOD))
+    while ((await c.w.engine.result(runId)) === null) {
+      await meanwhile(runId)
+      await Bun.sleep(5)
+    }
+    const tree = await c.w.t.store.inArea('finance', (tx) => whoAskedWhom(tx, runId))
+    const places = tree.map((place) => JSON.stringify(place)).sort()
+    return { runId, end: { result: await c.w.over(runId), notes: [...c.notes], happened: happened(await c.w.kept(runId)), places } }
+  }
+  const whole = await played()
+  expect(whole.end).toMatchObject({ result: { result: 'done' }, notes: [TEXT] })
+  expect(whole.end.places).toHaveLength(6)
+  let [stops, kept] = [0, 0]
+  const often = await played(async (runId) => {
+    const now = await c.w.engineSteps(runId)
+    // each new program waits a second until it takes over. `stopped.test.ts` stops at every single step
+    if (now < kept + 3) return
+    kept = now
+    stops++
+    await c.restart()
+  })
+  expect(stops).toBeGreaterThan(8)
+  // a read whose answer nobody kept any more is done again, and the record has both. Nothing else happens twice, and above all not the note
+  const isAgain = (line: string, at: number, all: readonly string[]): boolean => line === all[at - 1] && line.includes('"action.done"') && !line.includes('assess/clerk/1/tool-2')
+  expect({ ...often.end, happened: often.end.happened.filter((...line) => !isAgain(...line)) }).toEqual(whole.end)
+  expect((await verifyRecord({ store: c.w.t.store }, { areaId: 'finance', runId: often.runId })).problem).toBeNull()
+  // nobody has a right or a call in a budget any more that a program left behind
+  expect(Array.from(await c.w.sql`select agent_id, given_to from write_rights where run_id = ${often.runId}`)).toEqual([{ agent_id: 'lead', given_to: null }])
+}, 120_000)
 
 test('a person who lets a run go on whose budget was used up gives it the budget once more', async () => {
   const pkg = creditPackage(inFile('workflows/credit.yaml', 'amount: "3.00"', 'amount: "0.04"'))

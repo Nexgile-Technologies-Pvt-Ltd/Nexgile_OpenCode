@@ -213,6 +213,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   },
   'runs.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/runs?search=INV&state=running,done') },
   'runs.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
+  'runs.agents': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/agents` }) },
   'runs.events': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
   'runs.check': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/check` }) },
   'telemetry.content': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/telemetry/content') },

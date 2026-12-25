@@ -5,6 +5,7 @@ import { decimalOf, indexRun, micros } from '../run-index.ts'
 import { stepLines } from '../steps.ts'
 import { storyOf } from '../story.ts'
 import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
+import { placeOf } from '../words.ts'
 import { begin, end, finished, lines, minutes, NAMES, started, views, wordsFor } from './made-up.ts'
 
 const deadline = '2026-12-06T09:00:00.000Z'
@@ -175,6 +176,36 @@ describe('steps that hold others', () => {
     ])
     expect(stepLines(events, wordsFor('en', events)).map(({ title, depth, costUsd }) => `${depth} ${title} ${costUsd}`)).toEqual(['0 Assess the customer 0.0041', '1 Credit check 0.50', '1 Ask the lawyers 0.00'])
   })
+})
+
+test('an agent that begins once more does it in the same step, with its helpers, its actions and what it costs', () => {
+  const by = { kind: 'agent', id: 'assessor' } as const
+  const [first, second] = ['assess/credit/1', 'assess/attempt-2/credit/1']
+  const helps = (step: string, cost: string): Array<RunEvent | [typeof by, RunEvent]> => [[by, { type: 'helper.asked', v: 1, step, helper: 'credit', input: {}, handsOver: [] }], begin(step, 'helper'), model(step, cost), end(step)]
+  const events = views([
+    started, begin('assess', 'agent'), model('assess', '0.10'), ...helps(first, '0.20'),
+    model('assess/attempt-2', '0.01'), asked('q1', 'assess/attempt-2', 'read:get-invoice', 'assessor'), done('q1'), ...helps(second, '0.02'), end('assess'),
+  ])
+  expect(stepLines(events, wordsFor('en', events)).map(({ title, depth, modelCalls, costUsd }) => `${depth} ${title} ${modelCalls} ${costUsd}`)).toEqual(['0 Assess the customer 2 0.11', '1 Credit check 1 0.20', '1 Credit check 1 0.02'])
+  expect(tell(events).slice(1)).toEqual([
+    '  “Assess the customer”: helpers of this agent.',
+    ...Array(2).fill(['  + The helper “Credit check”', '      “assessor” asked “Credit check” for help.', '    + “Credit check” is done.']).flat(),
+    '  “Invoice” was read.', '+ “Assess the customer” is done.',
+  ])
+})
+
+test('in a loop, what an agent does in its second attempt stands in the same item', () => {
+  const events = views([started, begin('orders', 'each'), begin('check/2', 'agent'), asked('q1', 'check/2/attempt-2', 'read:get-invoice', 'assessor'), done('q1'), end('check/2'), end('orders')])
+  expect(tell(events).slice(1)).toEqual(['  “Go through the orders”: 1 item done.', '  + Item 2', '      “Invoice” was read.', '    + “Check the order” is done.'])
+})
+
+test('the key of a step says where it stands', () => {
+  const places = ['book', 'book/2/3', 'book/2/back-1', 'assess/credit/1', 'assess/attempt-2', 'assess/2/attempt-3/credit/11', 'assess/back-1/attempt-2/credit/1', 'assess/attempt-2/1', 'attempt-2'].map(placeOf)
+  expect(places.map(({ id, places, callerKey, again }) => [id, places.join('.'), callerKey, again])).toEqual([
+    ['book', '', null, 0], ['book', '2.3', null, 0], ['book', '2', null, 1], ['credit', '1', 'assess', 0], ['assess', '', null, 0], ['credit', '11', 'assess/2', 0], ['credit', '1', 'assess/back-1', 0],
+    // a helper and a step can have such a name too
+    ['attempt-2', '1', 'assess', 0], ['attempt-2', '', null, 0],
+  ])
 })
 
 describe('a run that goes back, because the data had changed', () => {

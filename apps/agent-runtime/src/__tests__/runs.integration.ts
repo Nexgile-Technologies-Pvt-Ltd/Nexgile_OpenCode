@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { Actor, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData, keepRecords, signersOf, verifyRecord } from '@nexgile/agent-runtime/record'
 import { addApproval, addAttempt, FolderObjects } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
@@ -77,7 +78,7 @@ describe('the list', () => {
       const { status, body } = await get(`?${query}`)
       expect({ query, status, field: body.error.fields[0].field.split('.')[0] }).toEqual({ query, status: 400, field })
     }
-    for (const part of ['', '/events', '/check', '/export']) expect((await get(`/%00${part}`)).status).toBe(400)
+    for (const part of ['', '/agents', '/events', '/check', '/export']) expect((await get(`/%00${part}`)).status).toBe(400)
     expect(ids(await get("?search=' or 1=1 --"))).toEqual([])
     expect(ids(await get('?search=%25'))).toEqual([])
   })
@@ -94,9 +95,30 @@ describe('one run', () => {
     expect((await get(`/${child}`)).body).toMatchObject({ parentRunId: done, events: 0, lastEventAt: null })
   })
 
+  test('says who asked whom in it and in the runs inside, and what each agent did cost', async () => {
+    const by = (id: string, calledBy?: string): Actor => ({ kind: 'agent', id, ...(calledBy && { calledBy }) })
+    const model = (step: string, actor: Actor, costUsd: string): [Actor, RunEvent] => [actor, { type: 'model.called', v: 1, step, role: 'main', model: null, usage: null, costUsd, failure: null }]
+    const begins = (step: string): RunEvent => ({ type: 'step.started', v: 1, step, kind: 'agent' })
+    const outer = await recordedRun(program, {
+      caseKey: 'ASKED', isOver: false,
+      events: [begins('assess'), model('assess', by('assessor'), '0.1'), [by('assessor'), { type: 'helper.asked', v: 1, step: 'assess/credit/1', helper: 'credit', input: { name: 'Ada Example' }, handsOver: [] }], model('assess/credit/1', by('credit', 'assessor'), '0.2')],
+    })
+    await recordedRun(program, { parentRunId: outer, events: [begins('write'), model('write', by('writer'), '0.4')] })
+    const { status, body } = await get(`/${outer}/agents`, who.builder)
+    expect(status).toBe(200)
+    expect(body.asked.map(({ id, askedBy, agent, open, canceled, costUsd, totalUsd }: Record<string, unknown>) => [id, askedBy, agent, open, canceled, costUsd, totalUsd])).toEqual([
+      ['refund', null, null, 1, 0, '0', '0.7'],
+      ['refund:assess', 'refund', 'assessor', 1, 0, '0.1', '0.3'],
+      ['refund:assess/credit', 'refund:assess', 'credit', 1, 0, '0.2', '0.2'],
+      ['refund>refund', 'refund', null, 0, 0, '0', '0.4'],
+      ['refund>refund:write', 'refund>refund', 'writer', 0, 1, '0.4', '0.4'],
+    ])
+    expect(JSON.stringify(body)).not.toContain('Ada')
+  })
+
   test('that is not there, or in another area, is not found by any of the routes', async () => {
     const theirs = await recordedRun(program, { area: 'sales' })
-    for (const id of ['nothing', theirs]) for (const part of ['', '/events', '/check', '/export']) expect([id, part, (await get(`/${id}${part}`)).status]).toEqual([id, part, 404])
+    for (const id of ['nothing', theirs]) for (const part of ['', '/agents', '/events', '/check', '/export']) expect([id, part, (await get(`/${id}${part}`)).status]).toEqual([id, part, 404])
   })
 
   test('its error comes without the words, which can quote what came in', async () => {

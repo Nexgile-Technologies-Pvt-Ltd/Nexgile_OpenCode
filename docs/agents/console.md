@@ -29,12 +29,13 @@ The address says which area and which page are open, `<address>/areas/<area>/<pa
 
 The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first: the case, its state, whom it waits for, when it began and what its models cost. The search finds the beginning of a case, a whole receipt, or the whole number of a run. It stands in the address, so a link comes to the same list.
 
-One run (`runs/<run>`) has three depths, each with an address of its own:
+One run (`runs/<run>`) has four depths, each with an address of its own:
 
 | Depth | Shows |
 | --- | --- |
 | What happened | Sentences that code makes from the record, never a model (`src/runs/story.ts`), with the values beside them: for a decision the rule with its version, the data as it was then, and the person. The items of an `each`, branches side by side and the helpers of an agent stand together and can be opened |
 | Steps (`/steps`) | Every step with its state, how long it took, and what its models cost. What is inside of another step is set in |
+| Agents and costs (`/agents`) | Who asked whom: each agent below the workflow or the agent that asked it, also in the runs inside, with how often it was asked, how that ended, and what its models cost, alone and with those it asked |
 | Everything (`/events`) | Every event as it stands in the record: input, output, model, tokens |
 
 - **Live**: the page asks for new events every 1.5 seconds while the run goes on (`src/runs/follow.ts`), and every 30 seconds after its end, because a person can let a failed step go again.

@@ -1,7 +1,7 @@
 /** Goes once through the events of a run and keeps what belongs together: the steps with their starts and ends, and the requests with their answers. */
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { nameIn, type RunEventView, type RunNames } from './types.ts'
-import { everyTime, placeOf } from './words.ts'
+import { everyTime, placeOf, stepOfKey } from './words.ts'
 
 type EventOf<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>
 type Result = EventOf<'step.finished'>['result']
@@ -127,7 +127,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
         break
       }
       case 'model.called': {
-        const step = steps.get(event.step)
+        const step = steps.get(stepOfKey(event.step))
         if (step) {
           step.modelCalls++
           if (event.costUsd !== null) step.costMicros += micros(event.costUsd)
@@ -174,10 +174,8 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     finished,
     isPaused,
     stepOf(event) {
-      if ('step' in event && event.step !== null) return event.step
-      if ('questionId' in event) return questions.get(event.questionId) ?? null
-      if ('requestKey' in event && event.requestKey !== null) return actions.get(event.requestKey)?.step ?? null
-      return null
+      const key = 'step' in event && event.step !== null ? event.step : 'questionId' in event ? questions.get(event.questionId) : 'requestKey' in event && event.requestKey !== null ? actions.get(event.requestKey)?.step : undefined
+      return key === undefined ? null : stepOfKey(key)
     },
   }
 }

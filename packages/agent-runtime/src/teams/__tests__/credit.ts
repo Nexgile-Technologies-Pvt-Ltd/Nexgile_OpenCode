@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { Json, JsonObject, ModelRequest } from '../../contracts/index.ts'
+import type { Json, JsonObject, KeptEvent, ModelRequest, RunEvent } from '../../contracts/index.ts'
 import type { Reply, ScriptedAnswer } from '../../testing/index.ts'
 import { type MadeUpAction, type MadeUpRead, ScriptedModel, type ScriptedModelOptions } from '../../testing/index.ts'
 
@@ -112,4 +112,11 @@ export function modelOf(pkg: AgentPackage, scripts: Scripts, options?: ScriptedM
     if (!scripts[id]) throw new Error(`Nobody wrote a script for ${id}`)
     return scripts[id](request, place, signal)
   }, options)
+}
+
+/** Everything that happened, without the order: agents that work side by side come in any. What was read has the name of its request. */
+export function happened(kept: readonly KeptEvent[]): string[] {
+  const names = new Map(kept.flatMap(({ event }) => (event.type === 'action.done' ? [[event.receipt, event.requestKey] as const] : [])))
+  const named = (event: RunEvent) => ('observationIds' in event ? { ...event, observationIds: event.observationIds.map((id) => names.get(id)!).sort() } : 'receipt' in event ? { ...event, receipt: '' } : event)
+  return kept.map(({ actor, event }) => JSON.stringify([actor, named(event)])).sort()
 }

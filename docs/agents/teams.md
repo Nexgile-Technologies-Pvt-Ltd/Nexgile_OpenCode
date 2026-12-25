@@ -121,3 +121,26 @@ again, or says that it does not know. The case does not end because a helper fai
 | `in_circles` | The supervisor asked a helper the same three times and got the same answer, and no tool gave anything new in between |
 
 A helper has its own limits, and never more time than its supervisor has left. A stop of the supervisor holds its helpers too.
+
+A person who stops the run holds or ends all of its agents, and so does the end of its time. While one helper waits for a person, the others
+go on, and the supervisor hears of all of them when the last one is ready. When a program stops, another one goes on at the step at which it
+stopped: nothing is changed twice, and nobody is asked twice.
+
+## Who asked whom
+
+The page of a run has the depth **Agents and costs**, and `GET /api/v1/areas/<area>/runs/<run>/agents` gives the same to a program:
+
+| Who | Asked | How it ended | Calls of models | US dollars | With those it asked |
+| --- | --- | --- | --- | --- | --- |
+| Raise a credit limit · workflow | 1 | 1 done | | | 0.0763 |
+| — Finds out how reliable a customer is · in the step "How reliable is the customer?" | 1 | 1 done | 3 | 0.0301 | 0.0763 |
+| — — Payments · helper | 1 | 1 done | 2 | 0.0098 | 0.0098 |
+
+- It is **counted from the record** each time, so it is what the record says, also while the run goes on.
+- **An agent stands once at each place**, with how often it was asked there: the items of a loop, the attempts of a step and the rounds of a
+  supervisor are one line. The runs that a step started stand in it too, with their agents.
+- **Broken off** is what was at work when the run around it ended.
+- A call of a model without a price is in no sum, and the page says how many there are.
+
+In the [record](record.md) itself, every event has its agent in `actor`, with `calledBy` for a helper, and `helper.asked` says what the helper
+was given and what it may change. The name comes from the Runtime: whatever a model says it is, it cannot write under another name.

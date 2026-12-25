@@ -1,5 +1,5 @@
 /** The second depth: every step with its state, its time and what its models cost. What stands inside of another step is set in. */
-import type { TextKey } from '../../i18n/index.ts'
+import type { Language, TextKey } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import type { StepLine } from '../steps.ts'
 import type { Tone } from '../sentence.ts'
@@ -10,11 +10,15 @@ import { LongRows } from './LongRows.tsx'
 const TONES: Record<StepLine['state'], Tone> = { open: 'waiting', done: 'good', failed: 'bad', skipped: 'plain', canceled: 'plain', back: 'plain' }
 /** Tailwind sees whole names only. Deeper ones stand below each other. */
 const DEPTHS = ['', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20'] as const
+export const indentOf = (depth: number): string => DEPTHS[Math.min(depth, DEPTHS.length - 1)]!
 const CELL = 'px-3 py-2 align-top'
+
+/** What models cost is often less than a cent. */
+export const moneyIn = (language: Language): Intl.NumberFormat => new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 6 })
 
 export function StepsView({ steps, times, now }: { steps: readonly StepLine[]; times: Times; now: number }) {
   const { t, language } = useTexts()
-  const cost = new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 6 })
+  const cost = moneyIn(language)
   return (
     // a table of numbers may be wider than a phone: it moves by itself, and the page does not
     <div className="max-w-5xl overflow-x-auto rounded-lg border bg-paper" tabIndex={0} role="region" aria-label={t('runs.depth.steps')}>
@@ -32,7 +36,7 @@ export function StepsView({ steps, times, now }: { steps: readonly StepLine[]; t
           {(step) => (
             <tr key={step.key} className="border-b border-subtle last:border-0">
               <th scope="row" className={`${CELL} min-w-48 font-normal`}>
-                <div className={DEPTHS[Math.min(step.depth, DEPTHS.length - 1)]}>
+                <div className={indentOf(step.depth)}>
                   {step.depth > 0 && <span className="sr-only">{t('runs.steps.inside', { depth: step.depth })} </span>}
                   <span className="font-medium break-words">{step.title}</span>
                   {step.place && <span className="text-secondary"> · {t('runs.steps.place', { place: step.place })}</span>}

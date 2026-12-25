@@ -50,10 +50,10 @@ export class CreditWorld {
     this.connect()
   }
 
-  async start(pkg: AgentPackage, models: ModelClient, input: JsonObject = INPUT): Promise<string> {
+  async start(pkg: AgentPackage, models: ModelClient, input: JsonObject = INPUT, workflow = 'credit'): Promise<string> {
     await openConnections(this.w.t.store, 'finance', pkg)
     this.w.outside.models = models
-    return this.w.start(pkg, input, { workflow: 'credit' })
+    return this.w.start(pkg, input, { workflow })
   }
 
   private shop(): ToolConnector {

@@ -174,6 +174,14 @@ describe('an agent that cannot run', () => {
     expect(() => requestFor(input(pkg))).toThrow(message)
   })
 
+  test('a helper that the texts of the agent call "agent:<id>" is explained like a tool', () => {
+    const { agent } = requestFor(input(changed({ instructions: 'Ask agent:get-invoice first, and never agent:get-invoices.', tools: ['read:get-invoice'], team: { helpers: [{ agent: 'get-invoice' }] } }, ({ agents }) => {
+      agents['get-invoice'] = { ...agents['letter-reader']!, id: 'get-invoice', team: undefined }
+    })))
+    expect(agent.writtenNames).toEqual([{ written: 'agent:get-invoice', name: agent.team!.helpers[0]!.name }])
+    expect(agent.team!.helpers[0]!.name).not.toBe('get-invoice')
+  })
+
   test('a helper is offered with what its own file says, under a name that no tool has', () => {
     const { team } = requestFor(input(changed({ team: { helpers: [{ agent: 'get-invoice', hands_over: ['invoice'] }, { agent: 'other' }], at_once: 2 } }, ({ agents }) => {
       const { team: _, ...base } = agents['letter-reader']!

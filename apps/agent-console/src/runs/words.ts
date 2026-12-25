@@ -18,7 +18,8 @@ const MAX_LENGTH = 300
 
 /**
  * `book/2/3`: the step `book`, its places from the outside to the inside. `assess/credit/1`: the helper `credit` of the step `assess`.
- * `book/2/back-1`: the same as `book/2`, done once more because the run went back to read again.
+ * `book/2/back-1`: the same as `book/2`, done once more because the run went back to read again. `assess/attempt-2`: the step `assess`, in
+ * which the agent has begun once more.
  */
 export interface StepPlace {
   /** The id of the step, or of the helper. */
@@ -33,14 +34,20 @@ export interface StepPlace {
 const NUMBER = /^\d+$/
 const AGAIN = /(?<=.)\/back-(\d+)$/
 
+const ATTEMPT = /(?<=.)\/attempt-\d+$/
+
+/** The key of the step in which something happened: an agent that begins once more does it in the same step. */
+export const stepOfKey = (key: string): string => key.replace(ATTEMPT, '')
+
 /** The name that a step has each time that it is done. */
 export const everyTime = (stepKey: string): string => stepKey.replace(AGAIN, '')
 
-export function placeOf(stepKey: string): StepPlace {
+export function placeOf(key: string): StepPlace {
+  const stepKey = stepOfKey(key)
   const parts = everyTime(stepKey).split('/')
   let at = parts.length
   while (at > 1 && NUMBER.test(parts[at - 1]!)) at--
-  return { id: parts[at - 1]!, places: parts.slice(at).map(Number), callerKey: at > 1 ? parts.slice(0, at - 1).join('/') : null, again: Number(AGAIN.exec(stepKey)?.[1] ?? 0) }
+  return { id: parts[at - 1]!, places: parts.slice(at).map(Number), callerKey: at > 1 ? stepOfKey(parts.slice(0, at - 1).join('/')) : null, again: Number(AGAIN.exec(stepKey)?.[1] ?? 0) }
 }
 
 export class Words {

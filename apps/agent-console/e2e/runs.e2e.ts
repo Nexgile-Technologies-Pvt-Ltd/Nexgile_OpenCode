@@ -257,6 +257,45 @@ test('a team of agents is a tree, and what was stopped or hangs says so', async 
   await expect(page.getByText(/^Nothing has happened since .*\(3 hours ago\)$/)).toBeVisible()
 })
 
+test('who asked whom, with what each agent did cost, also in the runs inside', async ({ page, context, bench }) => {
+  await reader(bench, context, 'builder')
+  const by = (id: string, calledBy?: string) => ({ kind: 'agent', id, ...(calledBy && { calledBy }) })
+  const model = (step: string, id: string, costUsd: string | null, calledBy?: string) => [by(id, calledBy), { type: 'model.called', v: 1, step, role: 'main', model: null, usage: { input: 1200, output: 80, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd, failure: null }]
+  const asks = (step: string, helper: string) => [[by('assessor'), { type: 'helper.asked', v: 1, step, helper, input: { customer: 'Ada Example' }, handsOver: [] }], [by(helper, 'assessor'), begin(step, 'helper')]]
+  const { id: team } = await bench.tell('run', {
+    caseKey: 'INV-asked', isOver: false,
+    events: [started(), begin('assess', 'agent'), model('assess', 'assessor', '0.004'), ...asks('assess/credit/1', 'credit'), model('assess/credit/1', 'credit', '0.02', 'assessor'), end('assess/credit/1'), ...asks('assess/credit/2', 'credit'), end('assess/credit/2', null, { code: 'no_answer', message: 'x' }), ...asks('assess/law/1', 'law'), model('assess/law/1', 'law', null, 'assessor')],
+  })
+  await bench.tell('run', { parentRunId: team, events: [begin('remind', 'agent'), model('remind', 'writer', '0.1'), end('remind'), finished] })
+  await open(page, bench, team)
+  await page.getByRole('link', { name: 'Agents and costs' }).click()
+  const rows = page.getByRole('table').getByRole('row')
+  await expect(rows).toHaveCount(7)
+  const texts = async () => (await rows.allInnerTexts()).slice(1).map((text) => text.split(/\s*[\t\n]\s*/).filter(Boolean).join(' | '))
+  expect(await texts()).toEqual([
+    'refund · workflow | 1 | 1 under way | 0.124',
+    'Asked by refund: | assessor · in the step “assess” | 1 | 1 under way | 1 | 0.004 | 0.024',
+    'Asked by assessor: | credit · helper | 2 | 1 done, 1 failed | 1 | 0.02 | 0.02',
+    'Asked by assessor: | law · helper | 1 | 1 under way | 1 | no price | 0.00',
+    'Asked by refund: | refund · workflow | 1 | 1 done | 0.10',
+    'Asked by refund: | writer · in the step “remind” | 1 | 1 done | 1 | 0.10 | 0.10',
+  ])
+  await expect(page.getByText('1 call has no price and is in none of the sums.')).toBeVisible()
+  await expectAccessible(page)
+  // a helper that ends shows by itself, and what was under way when the run ended was broken off
+  await bench.tell('events', { run: team, events: [{ ...finished, result: 'canceled', output: null }], to: 'canceled' })
+  await expect(rows.nth(4)).toContainText('1 broken off')
+  await expect(rows.nth(2)).toContainText('1 broken off')
+  await page.setViewportSize({ width: 320, height: 640 })
+  await noSideways(page)
+  await page.reload()
+  await expect(rows).toHaveCount(7)
+
+  const { id: none } = await bench.tell('run', { caseKey: 'INV-nobody' })
+  await open(page, bench, none, 'agents')
+  await expect(page.getByText('No agent worked in this run.')).toBeVisible()
+})
+
 test('the personal data of the case was deleted: its place says so', async ({ page, context, bench }) => {
   await reader(bench, context)
   const { id } = await bench.tell('run', { caseKey: 'INV-forgotten' })

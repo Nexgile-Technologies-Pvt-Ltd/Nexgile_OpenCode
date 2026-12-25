@@ -1,4 +1,4 @@
-/** One run, in three depths: what happened in sentences, the steps, and everything. New steps show by themselves. */
+/** One run, in its depths: what happened in sentences, the steps, the agents, and everything. New steps show by themselves. */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { addressOf, type Answer } from '../../api/client.ts'
 import { LANGUAGE_NAMES, LANGUAGES, type TextKey } from '../../i18n/index.ts'
@@ -17,6 +17,7 @@ import { storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
 import type { RunNames } from '../types.ts'
 import { Words } from '../words.ts'
+import { AgentsView } from './AgentsView.tsx'
 import { EventsView } from './EventsView.tsx'
 import { Proof } from './Proof.tsx'
 import { Cost } from './RunList.tsx'
@@ -27,7 +28,7 @@ import { useTimes } from './useTimes.ts'
 import { Waits } from './Waits.tsx'
 
 type Run = Answer<'runs.get'>
-const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
+const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
 const EVERY_MS = 3000
 /** After so long without a new event, a run that should be at work says so. */
 const QUIET_MS = 10 * 60_000
@@ -183,10 +184,11 @@ function Told({ area, run, followed, times, depth }: { area: AreaOfMe; run: Run;
   }, [texts, times, run.names, run.package, run.release.version, people, keys])
   const shown = useMemo(() => {
     if (depth === 'steps') return <StepsView steps={stepLines(events, words)} times={times} now={now} />
+    if (depth === 'agents') return <AgentsView area={area.id} run={run} />
     if (depth === 'events') return <EventsView events={events} index={indexRun(events, words.names)} words={words} />
     return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
     // the time goes on for steps that are open only
-  }, [area, run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
+  }, [area, depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
   if (run.recordDeleted) return null
   if (!followed.isComplete && events.length === 0) return <p className="text-secondary">{texts.t('shell.loading')}</p>
   if (events.length === 0) return <Notice>{texts.t('runs.noEvents')}</Notice>

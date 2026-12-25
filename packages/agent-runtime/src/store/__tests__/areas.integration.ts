@@ -114,6 +114,8 @@ const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, re
  */
 const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; answer: unknown }> = {
   getArea: { call: (tx) => store.getArea(tx).then((area) => area?.id), answer: 'finance' },
+  // asked.ts
+  listAsked: { call: (tx, ids) => store.listAsked(tx, ids.runId), answer: [] },
   // teams.ts
   holdRights: { call: (tx, ids) => store.holdRights(tx, ids.caseId, 'invoice'), answer: [] },
   openStepAround: { call: (tx, ids) => store.openStepAround(tx, ids.runId, 'read/get/1'), answer: 'read/get/1' },
