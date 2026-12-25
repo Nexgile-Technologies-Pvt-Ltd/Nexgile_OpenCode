@@ -16,6 +16,8 @@ export interface KeptEvent {
   /** SHA-256 of the event before it, or null for the first one. */
   previousDigest: string | null
   digest: string
+  /** The personal data of the case was deleted: the personal fields of `event` are empty, and all others are as they were written. */
+  personalDataDeleted?: true
 }
 
 /** What happened in the runs (RTM-8). Events are only ever added. */
