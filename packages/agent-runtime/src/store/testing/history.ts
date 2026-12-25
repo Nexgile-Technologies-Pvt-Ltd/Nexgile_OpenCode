@@ -61,9 +61,20 @@ export type RowsRead = Record<string, number>
  * `connections`: as many as the store has. What other programs read in this database at the same time counts too.
  */
 export async function readsMoreThan(most: number, { owner, store, connections, calls }: { owner: SQL; store: Store; connections: number; calls: number }, work: () => Promise<void>): Promise<RowsRead> {
-  /** A connection hands in its numbers at the end of a transaction, at most once a second. So each of them gets one, a second later. */
+  /**
+   * A connection hands in its numbers at the end of a transaction, at most once a second. So each of them gets one, a second later. Those of
+   * the engine get none from here: they do it with their next one, or after 10 seconds without any. Else the numbers of before would come
+   * in the middle of the work, and there are many of them: right after a history is written, no query has the right plan.
+   */
   const handedIn = async () => {
+    const [{ since }] = (await owner`select clock_timestamp()::text as since`) as [{ since: string }]
     await Bun.sleep(1100)
+    // the engine has one transaction that stays open as long as it runs: nothing comes from that one
+    const isMissing = async () =>
+      ((await owner`
+        select from pg_stat_activity where datname = current_database() and application_name like 'agent-engine%'
+          and case state when 'idle' then state_change between clock_timestamp() - interval '10.5 seconds' and ${since}::timestamptz + interval '1 second' else xact_start > ${since}::timestamptz end`) as unknown[]).length > 0
+    while (await isMissing()) await Bun.sleep(100)
     const { promise: allThere, resolve } = Promise.withResolvers<void>()
     let there = 0
     const one = () =>

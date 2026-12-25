@@ -8,8 +8,11 @@ import { RunsWorld } from './world.ts'
 
 const HISTORY = 20_000
 const CALLS = 30
-/** Rows of one table, or entries of one index, for one run. The engine looks around fifty times a second here, which counts too. */
-const MOST = 300
+/**
+ * Rows of one table, or entries of one index, for one run. The engine looks around fifty times a second here, which counts too. The most is
+ * 200 on PostgreSQL 16 and 330 on 17 and 18, the same after 5,000 runs as after 80,000.
+ */
+const MOST = 400
 
 let w: RunsWorld
 let owner: SQL
