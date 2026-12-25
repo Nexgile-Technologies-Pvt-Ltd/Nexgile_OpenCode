@@ -33,6 +33,7 @@ import { configuredAgentJobsEnv, type AgentJobsEnv } from '../specs/agent-jobs/s
 import { allowedSpecsActions, findLiveProject, viewableProjectCondition } from '../specs/authz.ts'
 import { actorOf, documentResource, projectResource, READS, traceProject, WRITES } from '../specs/http.ts'
 import type { SpecsChangeActor } from '../specs/store.ts'
+import { recordInProject } from './activity.ts'
 import { audit, standardsEnv, type StandardsEnv } from './audit.ts'
 import { checkCapUsd, CHECKS_PER_HOUR, CURRENT, findDesign, registerStandardsCheckKind, standardsSpendToday, startCheck, type DesignRow } from './checks.ts'
 import { askException, COVERS, decideException, exceptionJson, exceptionsOverview, mayDecideFor, projectExceptions, readException, utcDayOf, withdrawException, type Reader } from './exceptions.ts'
@@ -349,7 +350,7 @@ async function setKinds(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor, p
   if (kinds.some((k) => !settings.kinds.includes(k))) throw invalid('body.kinds', "names a kind that is not one of the organisation's")
   const wanted = settings.kinds.filter((k) => kinds.includes(k))
   await tx.named('standards.project_kinds_save')`update spec_projects set standards_kinds = ${textArray(tx, wanted)} where org_id = ${tx.orgId} and id = ${projectId}`
-  await audit(tx, env, actor, 'specs.standards.project_kinds_changed', projectId, { projectId, kinds: wanted.length })
+  await recordInProject(tx, env, actor, 'specs.standards.project_kinds_changed', { projectId }, projectId, { projectId, kinds: wanted.length })
 }
 
 // ── handlers ────────────────────────────────────────────────────────────────

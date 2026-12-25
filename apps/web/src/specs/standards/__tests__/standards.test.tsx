@@ -306,6 +306,18 @@ describe('the store of a design', () => {
     for (const stop of stops) stop()
   })
 
+  test('somebody who comes back to it sees what was decided meanwhile', async () => {
+    const client = clientOf({ 'specs.standards.design': [design('checked')] })
+    const store = new DesignStandardsStore(client, params, 1, 20)
+    store.subscribe(noop)()
+    await tick()
+    store.subscribe(noop)()
+    expect(client.calls).toHaveLength(1)
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    store.subscribe(noop)()
+    expect(client.calls).toHaveLength(2)
+  })
+
   test('a watcher alone does not keep the reads going', async () => {
     const client = clientOf({ 'specs.standards.design': [design('running')] })
     const store = new DesignStandardsStore(client, params, 1)

@@ -356,6 +356,11 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.question_set.until_changed': 'specs.project.activity.questionSetUntil',
   'specs.question_set.people_changed': 'specs.project.activity.questionSetPeople',
   'specs.question.settled': 'specs.project.activity.questionSettled',
+  // DSI-2: the standards of the organisation in this project (named by nothing: the entry holds no rule and no reason)
+  'specs.standards.exception_requested': 'specs.project.activity.standardExceptionAsked',
+  'specs.standards.exception_decided': 'specs.project.activity.standardExceptionDecided',
+  'specs.standards.exception_ended': 'specs.project.activity.standardExceptionEnded',
+  'specs.standards.project_kinds_changed': 'specs.project.activity.standardKindsChanged',
   // what the agent writes
   'specs.agent_job.requested': 'specs.project.activity.agentAsked',
   'specs.agent_job.finished': 'specs.project.activity.agentFinished',

@@ -18,7 +18,8 @@ import { ApiError } from '../http/errors.ts'
 import { allowedSpecsActions, findLiveProject } from '../specs/authz.ts'
 import { resolveAnsweredThread } from '../specs/comments.ts'
 import type { SpecsChangeActor } from '../specs/store.ts'
-import { audit, type StandardsEnv } from './audit.ts'
+import { recordInProject } from './activity.ts'
+import type { StandardsEnv } from './audit.ts'
 import { DESIGN_TITLE, FOR_PROJECT, FROM_RULES, invalid, person, RULE_COLUMNS, ruleRef, type RuleColumns } from './rules.ts'
 
 const L = STANDARDS_API_LIMITS
@@ -162,7 +163,7 @@ export async function askException(tx: OrgTx, env: StandardsEnv, actor: SpecsCha
   await tx.named('standards.exception_insert')`
     insert into design_standard_exceptions (id, org_id, project_id, document_id, rule_id, reason, until, requested_by, requested_at)
     values (${id}, ${tx.orgId}, ${projectId}, ${documentId}, ${body.ruleId}, ${body.reason}, ${body.until}::text::date, ${actor.userId}, ${new Date(now)})`
-  await audit(tx, env, actor, 'specs.standards.exception_requested', id, { projectId, exceptionId: id, ruleId: body.ruleId, ...(documentId ? { documentId } : {}), until: body.until })
+  await recordInProject(tx, env, actor, 'specs.standards.exception_requested', { projectId, documentId }, id, { projectId, exceptionId: id, ruleId: body.ruleId, ...(documentId ? { documentId } : {}), until: body.until })
   const row = await readException(tx, id)
   const recipients = rule.ownerId ? [rule.ownerId] : await orgManagers(tx)
   if (row && recipients.length > 0) await env.notifier.notify(tx, { type: 'specs.standards.exception_requested', orgId: tx.orgId, recipients, payload: noticePayload(row), actorId: actor.userId, dedupeKey: `standard_exception:${id}:requested` })
@@ -198,7 +199,7 @@ export async function decideException(tx: OrgTx, env: StandardsEnv, actor: Specs
       await resolveAnsweredThread(env.comments, tx, { userId: actor.userId, source: 'person', ...(actor.meta ? { meta: actor.meta } : {}) }, { ...t, note: `An exception from rule ${e.number} was approved until ${e.until}: ${e.reason}` })
     }
   }
-  await audit(tx, env, actor, 'specs.standards.exception_decided', id, { projectId: e.projectId, exceptionId: id, ruleId: e.ruleId, decision: body.approve ? 'approved' : 'rejected', until: e.until })
+  await recordInProject(tx, env, actor, 'specs.standards.exception_decided', e, id, { projectId: e.projectId, exceptionId: id, ruleId: e.ruleId, decision: body.approve ? 'approved' : 'rejected', until: e.until })
   if (e.requestedBy) {
     await env.notifier.notify(tx, {
       type: 'specs.standards.exception_decided',
@@ -228,7 +229,7 @@ export async function withdrawException(tx: OrgTx, env: StandardsEnv, actor: Spe
   // `ended_at` stays empty: the sweep opens the comments again and notes the end
   await tx.named('standards.exception_end')`
     update design_standard_exceptions set state = ${json.state === 'requested' ? 'withdrawn' : 'ended'}, version = version + 1 where org_id = ${tx.orgId} and id = ${id}`
-  await audit(tx, env, actor, 'specs.standards.exception_ended', id, { projectId: e.projectId, exceptionId: id, ruleId: e.ruleId, was: json.state })
+  await recordInProject(tx, env, actor, 'specs.standards.exception_ended', e, id, { projectId: e.projectId, exceptionId: id, ruleId: e.ruleId, was: json.state })
 }
 
 /** Exceptions of the organisation whose last day has passed end; returns how many. */

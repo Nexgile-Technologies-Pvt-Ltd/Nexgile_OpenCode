@@ -1,13 +1,15 @@
 /**
- * What a design does with the standards, for the open document (DSI-2): read once when the document opens (the side
- * panel asks for it to know whether to show the Standards tab), again every few seconds while a check runs, and after
- * an event of the project about the document. The Approve dialog reads the same store.
+ * What a design does with the standards, for the open document (DSI-2): read when the document opens (the side panel asks
+ * for it to know whether to show the Standards tab), again when somebody comes back to it, every few seconds while a
+ * check runs, and after an event of the project about the document. The Approve dialog reads the same store.
  */
 import type { DesignStandards, PlatformClient } from '@nexgile/platform-client'
 import { specsProblem } from '../specs-errors'
 import { checkProblem, type StandardsProblem } from './model'
 
 export const RUNNING_POLL_MS = 3_000
+/** Whoever opens the tab or the Approve dialog reads again what was read longer ago: the page keeps the store while other pages are looked at. */
+export const REREAD_AFTER_MS = 5_000
 
 export interface DesignStandardsState {
   /** null until the first read answered. */
@@ -27,17 +29,21 @@ export class DesignStandardsStore {
   private round = 0
   private timer: ReturnType<typeof setTimeout> | null = null
   private read = false
+  private readAt = 0
 
   constructor(
     private readonly client: Client,
     private readonly params: { orgId: string; documentId: string },
     private readonly pollMs = RUNNING_POLL_MS,
+    private readonly rereadMs = REREAD_AFTER_MS,
   ) {}
 
   snapshot = (): DesignStandardsState => this.state
 
   subscribe = (listener: () => void): (() => void) => {
+    const first = this.listeners.size === 0
     this.listeners.add(listener)
+    if (first && this.readAt > 0 && Date.now() - this.readAt >= this.rereadMs) void this.load()
     this.start()
     this.schedule()
     return () => {
@@ -70,6 +76,7 @@ export class DesignStandardsStore {
       // what is shown stays while a quiet read fails; a document the person lost shows the refusal
       if (mine === this.round && (this.state.value === null || !specsProblem(error).retryable)) this.set({ value: null, error })
     }
+    this.readAt = Date.now()
     if (mine === this.round) this.schedule()
   }
 

@@ -722,6 +722,11 @@ describe('exceptions', () => {
     StandardException.parse(await ok(who, 'POST', `${org()}/spec-projects/${p.id}/standard-exceptions`, { ruleId, reason: o.reason ?? `The warehouse moves in spring, pangolin${run}.`, until: o.until ?? day(40), ...(o.documentId ? { documentId: o.documentId } : {}) }, 201))
   const decide = async (who: Person, e: { id: string; version: number }, approve = true, note?: string) => StandardException.parse(await ok(who, 'POST', `${org()}/standard-exceptions/${e.id}/decision`, { version: e.version, approve, ...(note ? { note } : {}) }))
   const notices = async (type: string, exceptionId: string) => ((await w.t.admin`select user_id from notifications where type = ${type} and payload->>'exceptionId' = ${exceptionId} order by created_at`) as Array<{ user_id: string }>).map((r) => r.user_id)
+  /** The lines of the project's history about an exception: verb, event, who, and how many audit rows it has. */
+  const happened = async (exceptionId: string) =>
+    ((await w.t.admin`
+      select a.verb, a.event_type, a.actor_user_id, (select count(*)::int from audit_events x where x.action = a.verb and x.target_id = a.object_id::text) as audits
+      from spec_activity a where a.object_id = ${exceptionId} order by a.id`) as Array<{ verb: string; event_type: string; actor_user_id: string; audits: number }>).map((r) => [r.verb, r.event_type, r.actor_user_id, r.audits])
 
   async function broken(): Promise<{ p: Project; rule: string; fileId: string }> {
     await noStandards()
@@ -752,6 +757,12 @@ describe('exceptions', () => {
     expect((await threadsOf(p.design)).map((t) => [t.quote, t.status])).toEqual([[BROKEN_1, 'resolved'], [BROKEN_3, 'open']])
     expect(ruleOf(await standards(), '1')).toMatchObject({ broken: 0, exceptions: 1 })
     expect(await refusal(P.architect, 'POST', `${org()}/standard-exceptions/${e.id}/decision`, { version: 2, approve: false })).toEqual([409, 'conflict', 'decided'])
+
+    // the project's history says both, and its event tells the pages that are open; the audit log has them once
+    expect(await happened(e.id)).toEqual([
+      ['specs.standards.exception_requested', 'standards.changed', P.editor.userId, 1],
+      ['specs.standards.exception_decided', 'standards.changed', P.architect.userId, 1],
+    ])
 
     // a check in the meantime finds it broken still, and says nothing
     expect(byNumber(await check(p))).toMatchObject({ '1': 'breaks+exception' })
