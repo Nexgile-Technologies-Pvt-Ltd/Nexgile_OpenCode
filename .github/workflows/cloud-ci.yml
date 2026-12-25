@@ -24,6 +24,7 @@ on:
       - "apps/web/**"
       # Every workspace package the API, the runner or the web app loads (scripts/__tests__/cloud-ci-workflow.test.ts).
       - "packages/agent-resources/**"
+      - "packages/agent-spec/**"
       - "packages/app-ui/**"
       - "packages/browser-host/**"
       - "packages/code-graph/**"
