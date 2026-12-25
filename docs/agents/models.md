@@ -129,6 +129,8 @@ Messages of vendors sometimes repeat the key. The Runtime takes the keys of the 
 
 Every call of the Runtime goes through one network part, which knows the customer's proxy and certificate authorities, also for a proxy that opens TLS with a certificate of its own. The addresses of the machine itself and the addresses where a cloud machine asks for its role are never sent to the proxy. A server with a certificate that nobody trusts gets no key: the connection ends before the request.
 
+**A cache on the way answers nothing.** A proxy may keep the answer of a business system that says nothing about caches, and give it out for days. The Runtime sends `Cache-Control: no-cache, no-store` with each read, so the look right before a payment sees what is there now. The functions of your own [action workers](workers.md) ask your systems themselves: send the same header there.
+
 A proxy needs an address with `http://` or `https://`. SOCKS and automatic configuration files (PAC) are not supported.
 
 ## For developers

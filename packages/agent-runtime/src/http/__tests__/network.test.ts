@@ -130,6 +130,31 @@ describe('openNetwork', () => {
     expect(secrets).toContain(PASSWORD)
   })
 
+  test('a read forbids every cache on the way to answer, also with authorities of the company; a write and what the caller says stay as they are', async () => {
+    const seen: Array<[string, string | null, string | null]> = []
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: ({ method, headers }) => (seen.push([method, headers.get('cache-control'), headers.get('x-api-key')]), new Response()) })
+    const { href } = server.url
+    const own = { 'x-api-key': 'made-up' }
+    try {
+      for (const settings of [{}, { certificates: ['authority'] }]) {
+        const { fetch } = await open(settings, { authority: tls.rootCertificates[0]! })
+        seen.length = 0
+        await fetch(href)
+        await fetch(server.url, { headers: own })
+        await fetch(href, { method: 'head', headers: Object.entries(own) })
+        await fetch(new Request(href, { headers: own }))
+        await fetch(new Request(href, { method: 'POST', headers: own }))
+        await fetch(href, { method: 'POST', headers: own })
+        await fetch(href, { method: 'DELETE', headers: own })
+        await fetch(href, { headers: { ...own, 'Cache-Control': 'max-age=60' } })
+        const fresh = 'no-cache, no-store'
+        expect(seen).toEqual([['GET', fresh, null], ['GET', fresh, 'made-up'], ['HEAD', fresh, 'made-up'], ['GET', fresh, 'made-up'], ['POST', null, 'made-up'], ['POST', null, 'made-up'], ['DELETE', null, 'made-up'], ['GET', 'max-age=60', 'made-up']])
+      }
+    } finally {
+      await server.stop(true)
+    }
+  })
+
   test('no settings change nothing', async () => {
     const env: Record<string, string | undefined> = { HTTPS_PROXY: 'http://other.example.test' }
     const before = tls.getCACertificates('default').length

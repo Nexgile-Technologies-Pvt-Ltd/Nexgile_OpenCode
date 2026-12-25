@@ -71,6 +71,7 @@ key_sent_as: { header: Idempotency-Key }
 - **Headers** have fixed values. `Content-Type: application/x-www-form-urlencoded` sends the body as a form, and a type such as `text/plain` sends a text as it is.
 - **`is_error`** finds an error behind a good status: `${output.ok} == false`. It is decided with the answer alone, before the answer is compared with `output`. When it cannot be decided, the answer is not used. So ask with `is_missing(...)` for a field that a good answer does not have.
 - **The check of a package** says before the first run when a call can never be made: the path names a field that the input does not have, an object stands behind "?" or in a form, or a type that is a text gets fields. It warns when a part of the path may be missing.
+- **A read reaches the system itself.** It has the header `Cache-Control: no-cache, no-store`, so that no proxy with a cache answers in its place. A package that names this header under `headers` sends its own value instead.
 - **The version** of a record is the `ETag` of a read. The gateway sends it back as `If-Match` with a change that goes to the same address ([the last moment](observations.md#the-last-moment)).
 
 ## What is known after a call

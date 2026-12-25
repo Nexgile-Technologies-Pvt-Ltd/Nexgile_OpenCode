@@ -70,7 +70,7 @@ export async function openNetwork(input: NetworkInput): Promise<Network> {
     setBoth(env, 'NO_PROXY', [...new Set([...ALWAYS_DIRECT, ...known, ...settings.noProxy])].join(','))
   }
 
-  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, init), secrets }
+  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, fresh(url, init)), secrets }
 
   const own: string[] = []
   for (const [index, path] of settings.certificates.entries()) {
@@ -81,9 +81,21 @@ export async function openNetwork(input: NetworkInput): Promise<Network> {
   return {
     // Bun's fetch does not read the defaults of Node's TLS
     // A caller who names an authority of its own trusts that one alone
-    fetch: (url, init) => fetch(url, { ...init, tls: { ca: trusted, ...(init as { tls?: object } | undefined)?.tls } } as RequestInit),
+    fetch: (url, init) => fetch(url, { ...fresh(url, init), tls: { ca: trusted, ...(init as { tls?: object } | undefined)?.tls } } as RequestInit),
     secrets,
   }
+}
+
+/**
+ * A read reaches the system itself. The company's proxy may have a cache, and it answers for days in place of a system that says nothing about
+ * caches: then the look right before a payment would see the state of last week. What a package sets itself stays.
+ */
+function fresh(url: string | URL | Request, init?: RequestInit): RequestInit | undefined {
+  const asked = url instanceof Request ? url : undefined
+  if (!/^(?:get|head)$/i.test(init?.method ?? asked?.method ?? 'GET')) return init
+  const headers = new Headers(init?.headers ?? asked?.headers)
+  if (!headers.has('cache-control')) headers.set('cache-control', 'no-cache, no-store')
+  return { ...init, headers }
 }
 
 export class NetworkProblem extends Error {
