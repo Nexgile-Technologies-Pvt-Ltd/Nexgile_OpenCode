@@ -1,5 +1,5 @@
 /** Which page stands at which address, for whom. */
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { Answer } from './api/client.ts'
 import { maySee, PAGES, type AreaOfMe } from './pages/index.ts'
 import { Frame, LanguageChoice } from './shell/Frame.tsx'
@@ -26,10 +26,18 @@ function ForWhomever() {
   // A role that is given or taken shows within a minute; the Runtime itself knows it at once
   const me = useAnswer('me.get', undefined, { every: 60_000 })
   const { signedOut } = useConnection()
+  const first = useRef<string>()
+  first.current ??= me.data?.id
+  // Another person signed in in another tab: nothing that the first one saw or wrote stays in this one
+  const isOther = me.data !== undefined && me.data.id !== first.current
+  useEffect(() => {
+    if (isOther) location.reload()
+  }, [isOther])
+  if (isOther) return null
   if (me.data) {
     return (
       <>
-        <ForPerson key={me.data.id} me={me.data} />
+        <ForPerson me={me.data} />
         <SignedOutDialog />
       </>
     )

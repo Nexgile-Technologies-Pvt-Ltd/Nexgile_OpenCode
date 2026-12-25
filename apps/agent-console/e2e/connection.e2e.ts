@@ -62,6 +62,7 @@ test('another person signs in there: nothing of the first one stays', async ({ p
   await expect(page.getByRole('heading', { level: 1, name: 'You have no role here yet' })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('Olivia Owner')).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await isMarked(page)).toBe(false)
 })
 
 test('while the Runtime is away, the page says since when, keeps what it shows with its age, and goes on by itself', async ({ page, context, bench }) => {
