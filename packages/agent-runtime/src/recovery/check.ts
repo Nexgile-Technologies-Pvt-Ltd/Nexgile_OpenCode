@@ -57,10 +57,13 @@ export async function checkRestored(options: RestoredOptions, areaId: string): P
     const page = await inArea(areaId, (tx) => listNamedObjects(tx, { after, limit: PAGE }), 'recovery.check')
     objects.named += page.length
     after = page.at(-1)?.object ?? ''
+    const lost = new Set<string>()
     const left = [...page]
     await Promise.all(Array.from({ length: READ_AT_ONCE }, async () => {
-      for (let one = left.shift(); one !== undefined; one = left.shift()) if (!(await isThere(options, one))) lose(one.object)
+      for (let one = left.shift(); one !== undefined; one = left.shift()) if (!(await isThere(options, one))) lost.add(one.object)
     }))
+    // in the order of their names: when only the first ones are given, they are the same each time
+    for (const { object } of page) if (lost.has(object)) lose(object)
     if (page.length < PAGE) break
   }
 

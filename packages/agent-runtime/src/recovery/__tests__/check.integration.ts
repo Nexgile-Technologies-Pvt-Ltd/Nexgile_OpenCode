@@ -117,6 +117,20 @@ test('every object that somebody deletes is named, and one with other bytes too'
   expect((await look()).objects.lost.toSorted()).toEqual([all[0]!, all.at(-1)!].toSorted())
 })
 
+test('they stand in the order of their names, however long each look takes', async () => {
+  const names = objects().filter((name) => name.startsWith('finance/'))
+  // the first ones are answered last
+  const get = async (name: string) => {
+    await Bun.sleep(Math.max(0, 60 - 20 * names.indexOf(name)))
+    return null
+  }
+  const store = Object.create(w.t.store, { objects: { value: { get } } }) as typeof w.t.store
+  // three more are of the engine
+  const { objects: found } = await checkRestored({ store, databaseUrl: w.t.ownerUrl, keyIds: ['test'], most: 6 }, 'finance')
+  expect(found.lost.filter((name) => name.startsWith('finance/'))).toEqual(names.slice(0, 3))
+  expect(found.lostCount).toBe(3 + names.length)
+})
+
 test('every column that can name an object is asked for', async () => {
   const pairs = await w.sql`
     select d.table_name || '.' || d.column_name as name from information_schema.columns d
