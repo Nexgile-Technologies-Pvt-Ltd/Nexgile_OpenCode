@@ -9,7 +9,7 @@
  */
 import { SQL } from 'bun'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
@@ -66,6 +66,8 @@ export interface InstallationOptions {
   main?: string
   /** `host:port` at which the programs find the database, when something stands between. */
   databaseAt?: string
+  /** The address of a Vault, where the secret of the finance system lies: the field `key` of `secret/data/finance/ledger`. Its token is `t-root`. */
+  vault?: string
   /** How often a new program that ends in its start is started again, as Kubernetes does it. Without it, that is a mistake at once. */
   startsAgain?: number
   /** The login of an administrator, in place of the one in the environment. */
@@ -173,7 +175,7 @@ export class Installation {
   private readonly password = crypto.randomUUID()
   private readonly places = new Map<Program, Place>()
   private readonly after: Array<() => Promise<unknown> | unknown> = [() => rmSync(this.folder, { recursive: true, force: true })]
-  private readonly secrets = { LOAD_KEY: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), LOAD_SYSTEM: crypto.randomUUID(), LOAD_EVENTS: crypto.randomUUID() }
+  private readonly secrets = { LOAD_KEY: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), LOAD_SYSTEM: crypto.randomUUID(), LOAD_EVENTS: crypto.randomUUID(), LOAD_VAULT: 't-root' }
   /** The last one is in use. There is a second one only while the database moves. */
   private readonly databases: OwnDatabase[] = []
   private store!: Store
@@ -242,7 +244,7 @@ export class Installation {
     const [number, port] = [places.size + 1, await freePort()]
     this.address ||= `http://127.0.0.1:${port}`
     const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], env, from, child: null }
-    writeFileSync(place.settings, settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event }))
+    writeFileSync(place.settings, settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault }))
     const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`) }
     places.set(program, place)
     await this.startUntilItStays(program)
@@ -374,6 +376,18 @@ export class Installation {
     rmSync(file)
   }
 
+  /** The object store goes, as a disk does that several machines share, and comes back when the answer is called. */
+  objectsGo(): () => void {
+    const [place, elsewhere] = [join(this.folder, 'objects'), join(this.folder, 'objects-elsewhere')]
+    renameSync(place, elsewhere)
+    // nobody makes a new folder in the place of a file
+    writeFileSync(place, '')
+    return () => {
+      rmSync(place)
+      renameSync(elsewhere, place)
+    }
+  }
+
   /** Runs one command of the program with the settings of the installation, such as `record check`. */
   command(args: string[], from = this.options.from): { status: number | null; said: string } {
     const place = [...this.places.values()].at(-1)!
@@ -459,11 +473,11 @@ function at(url: string, address: string | undefined): string {
   return changed.toString()
 }
 
-const companyConnections = (url: string): string => `      ledger: { kind: http, settings: { url: "${url}/ledger", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }
+const companyConnections = (url: string, isInVault: boolean): string => `      ledger: { kind: http, settings: { url: "${url}/ledger", sign_in: bearer }, secret: { ${isInVault ? 'vault: secret/data/finance/ledger#key' : 'env: LOAD_SYSTEM'} } }
       archive: { kind: http, settings: { url: "${url}/archive", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }
 `
 
-function settingsOf({ address, port, systems, connections, event }: { address: string; port: number; systems: { connections: string; modelUrl: string }; connections: number; event?: string }): string {
+function settingsOf({ address, port, systems, connections, event, vault }: { address: string; port: number; systems: { connections: string; modelUrl: string }; connections: number; event?: string; vault?: string }): string {
   return `address: ${address}
 listen: 127.0.0.1:${port}
 database:
@@ -478,7 +492,7 @@ signIn:
   issuer: https://sign-in.example.com
   clientId: agents
 network: { noProxy: [127.0.0.1, localhost] }
-models:
+${vault === undefined ? '' : `secrets: { vault: { address: "${vault}", access: { token: { env: LOAD_VAULT } } } }\n`}models:
   exchangeRates: { EUR: "1.10" }
   connections:
     fixed: { kind: openai-compatible, address: ${systems.modelUrl}, key: none }

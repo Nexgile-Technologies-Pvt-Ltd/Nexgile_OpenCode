@@ -3,6 +3,7 @@
  * program that is killed in the middle. It keeps the scenarios A1 to A3 alive between two load runs, which take long.
  */
 import { afterAll, describe, expect, it } from 'bun:test'
+import { madeUpVault } from '@nexgile/agent-runtime/testing'
 import { tryRate } from './capacity.ts'
 import { compare, wrong } from './compare.ts'
 import { Approver, giveCases, untilQuiet } from './drive.ts'
@@ -104,6 +105,45 @@ describe('the load installation', () => {
       await installation?.close()
       installation = null
       await door.close()
+    }
+  }, 5 * MINUTE)
+
+  it('the key service is away for 40 seconds, then the object store, and one program dies meanwhile: each case waits and ends as it would have', async () => {
+    await installation?.close()
+    const vault = await madeUpVault().service.open()
+    vault.fault = { status: 503 }
+    try {
+      const all = (installation = await Installation.open({ programs: 2, company: { ledgerMs: 300, modelMs: 20 }, vault: vault.url }))
+      const paid = async () => Object.keys((await all.books()).booked).length
+      const waitsForIt = async () => (await all.owner<Array<{ n: number }>>`select count(*)::int as n from agent_engine.steps where away > 0 and not done`)[0]!.n
+      // some of the refunds are large
+      const approver = new Approver(all, 0)
+      const given = await giveCases(all, { ratePerSecond: 20, count: 40, run: 'k-' })
+      expect(given.accepted.size).toBe(40)
+      await until('all cases wait for the key service', async () => (await waitsForIt()) === 40)
+      // longer than a step tries again for any other reason
+      await Bun.sleep(38_000)
+      expect([await paid(), await openRuns(all.owner)]).toEqual([0, 40])
+      vault.fault = 'none'
+      await until('the first payments', async () => (await paid()) >= 3)
+
+      const comeBack = all.objectsGo()
+      try {
+        await Bun.sleep(20_000)
+        await all.kill(0)
+        await Bun.sleep(20_000)
+      } finally {
+        comeBack()
+      }
+      expect(await untilQuiet(all, 2 * MINUTE)).toBe(0)
+      await approver.stop()
+      const { booked, repeated } = await all.books()
+      expect(compare(given.accepted, await toldCases(all.owner), booked)).toMatchObject({ cases: 40, right: 40, examples: [] })
+      expect(repeated).toBe(0)
+    } finally {
+      await installation?.close()
+      installation = null
+      await vault.close()
     }
   }, 5 * MINUTE)
 

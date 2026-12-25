@@ -194,6 +194,8 @@ objects:
 
 A refusal is named with the word of the service, such as `AccessDenied`, `NoSuchBucket`, `AuthorizationPermissionMismatch` or `ContainerNotFound`. The place for `record.copies` needs no right to delete.
 
+While it is away, no run fails: its steps wait and go on at most half a minute after it is back ([engine.md](engine.md#what-it-promises)). `/health/ready` says that `objects` is down. A service that takes the connection and says nothing for 10 seconds, twice, counts as away. A service that refuses, for example because a right is missing, does too: the runs wait until somebody has put it right.
+
 ## Who may do what
 
 Every right is a role in one area. Somebody can have several, and somebody without a role in an area is not told that it exists.
