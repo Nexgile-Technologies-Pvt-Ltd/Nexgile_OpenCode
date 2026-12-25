@@ -26,7 +26,11 @@ export interface OpenSystems {
 type Named = ConnectionSettings & { test: TestWorlds }
 const placeOf = ({ test: { worlds, system } }: Named): string => `${worlds} ${system}`
 
-export async function openSystems(connections: readonly ConnectionSettings[], start: Readonly<Record<string, Json>>, fetch: Fetch): Promise<OpenSystems> {
+/** A system that others use too, so that nobody can say which test changed something there. A worker that is only asked and never told to act changes nothing. */
+export const isShared = ({ name, kind, test }: ConnectionSettings, acts: (connection: string) => boolean): boolean => test === true && (kind !== 'worker' || acts(name))
+
+/** `acts`: whether the package has an action of this connection. */
+export async function openSystems(connections: readonly ConnectionSettings[], start: Readonly<Record<string, Json>>, fetch: Fetch, acts: (connection: string) => boolean): Promise<OpenSystems> {
   const shared = connections.filter(({ test }) => test === true)
   const made = connections.filter((one): one is Named => typeof one.test === 'object')
   for (const name of Object.keys(start)) {
@@ -39,7 +43,7 @@ export async function openSystems(connections: readonly ConnectionSettings[], st
     const own = made.find(({ name }) => name === connection)
     return own ? first.get(placeOf(own))!.name : connection
   }
-  const systems = new Map<string, TestSystem>(shared.map(({ name }) => [name, SHARED]))
+  const systems = new Map<string, TestSystem>(shared.map((one) => [one.name, isShared(one, acts) ? SHARED : ONLY_ASKED]))
   const urls = new Map<string, string>()
   const open: MadeWorld[] = []
   const close = async (): Promise<void> => {
@@ -70,6 +74,9 @@ const SHARED: TestSystem = {
   settle: () => Promise.resolve(),
   fault: ({ fault }) => Promise.reject(new CannotTest('no_own_system', `The test orders "${fault}", and a system that all tests share cannot do something wrong on purpose.`)),
 }
+
+/** Functions that read and calculate: they have no state of their own. */
+const ONLY_ASKED: TestSystem = { ...SHARED, state: () => Promise.resolve({}) }
 
 class MadeWorld {
   private constructor(

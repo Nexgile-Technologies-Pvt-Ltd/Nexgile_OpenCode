@@ -3,11 +3,12 @@ import type { ActionResult, Json, JsonObject } from '@nexgile/agent-runtime/cont
 import type { Look, OpenAsk, Room, RunFacts, TestSystem } from '@nexgile/agent-runtime/evals'
 import { sum } from '@nexgile/agent-runtime/models'
 import type { InboxClockwork } from '@nexgile/agent-runtime/people'
-import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenQuestions, listRuns, listSteps, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
 import type { OpenSystems } from './systems.ts'
+import type { RoomWorkers } from './workers.ts'
 import type { Writes } from './writes.ts'
 
 /** How long a read for the test itself may take. */
@@ -38,6 +39,8 @@ export interface RoomParts {
   outputOf(output: Json): Json
   systems: OpenSystems
   writes: Writes
+  /** Null: the package uses no functions of a worker. */
+  workers: RoomWorkers | null
   /** Who starts the run, and nobody else. */
   starter: string
   /** Does what is due now in the inbox of the area: reminders, stand-ins, last ends. */
@@ -54,6 +57,7 @@ export class ProgramRoom implements Room {
   readonly systems: ReadonlyMap<string, TestSystem>
   readonly clock: Room['clock']
   private readonly asked = new Map<string, Asked>()
+  private runId: string | null = null
 
   constructor(private readonly parts: RoomParts) {
     this.areaId = parts.areaId
@@ -66,13 +70,18 @@ export class ProgramRoom implements Room {
     await this.parts.writes.begin()
     const started = await runtime.starts.start({ areaId, workflow, input, by: { kind: 'person', id: starter } })
     if (started.kind === 'refused') throw new Error(`The run did not start: ${started.message}${(started.fields ?? []).map(({ field, message }) => ` ${field}: ${message}`).join('')}`)
-    return started.runId
+    return (this.runId = started.runId)
   }
 
   async look(runId: string): Promise<Look> {
-    const { runtime: { store, engine }, areaId, time: { clock } } = this.parts
-    const { runs, inbox } = await store.inArea(areaId, async (tx) => ({ runs: await openRunsOf(tx), inbox: await nextOfInbox(tx) }), 'tests.look')
+    const { runtime: { store, engine }, areaId, time: { clock }, workers } = this.parts
+    const { runs, inbox, calls } = await store.inArea(areaId, async (tx) => ({ runs: await openRunsOf(tx), inbox: await nextOfInbox(tx), calls: workers ? await listOpenCalls(tx) : [] }), 'tests.look')
+    // a run ends after the actions that it asked for, or after their time is over
     if (!runs.some(({ id }) => id === runId)) return { kind: 'over' }
+    if (calls.length > 0) {
+      await workers!.assertGoOn(calls)
+      return BUSY
+    }
     const waits: Date[] = []
     const seen = async (): Promise<string | null> => {
       const states: string[] = []
@@ -157,12 +166,19 @@ export class ProgramRoom implements Room {
   }
 
   async read(read: string, input: JsonObject): Promise<ActionResult> {
-    const { runtime: { connectors }, areaId, pkg } = this.parts
+    const { runtime: { connectors }, areaId, pkg, workers } = this.parts
     const { connection, call, output } = pkg.reads[read]!
     // not through the gateway: what an agent may see is no question of what is true
     const connector = await connectors.of(areaId, connection)
     if (!connector) return { kind: 'failed', code: 'unavailable', message: `There is no connection "${connection}".` }
-    const answer = await connector.read({ areaId, connection, operation: call as JsonObject, input, outputSchema: (output ?? null) as unknown as JsonObject | null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_MS })
+    const isWorker = connector.kind === 'worker'
+    const ask = () => connector.read({ areaId, connection, operation: call as JsonObject, input, outputSchema: (output ?? null) as unknown as JsonObject | null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_MS, ...(isWorker && { from: { runId: this.runId!, requestKey: `test/${read}` } }) })
+    let answer = await ask()
+    // every place of the worker was taken by other tests
+    while (isWorker && answer.kind === 'not_sent' && answer.code === NO_WORKER) {
+      workers!.assertHere(connection)
+      answer = await ask()
+    }
     if (answer.kind === 'done') return { kind: 'done', output: answer.output, receipt: '' }
     if (answer.kind === 'refused') return answer
     return { kind: 'failed', code: answer.code, message: answer.message }

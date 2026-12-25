@@ -15,12 +15,12 @@ import type { RuntimeKeys } from '../record/case-keys.ts'
 import { cleanedValue, openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPlace } from '../secrets/index.ts'
 import {
   addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, callOfQuestion, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, getConnection,
-  giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listOffered, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, returnCall, runToTell, secretsOfCall, type Store, takeCallBack,
+  giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listOffered, listOpenCalls, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, type OpenCall, returnCall, runToTell, secretsOfCall, type Store, takeCallBack,
   takeUnanswered, tellAllWorkers, tellWorkers, touchWorker, type NewCall, type Ticket, type Unanswered, type WaitingCall, withdrawCall, workerKeyHolds, type WorkerRow,
 } from '../store/index.ts'
 import { Bell } from './bell.ts'
-import { inputFits, offers, outputFits } from './fits.ts'
-import { secretsOf, workerSecretName } from './settings.ts'
+import { inputFits, misfit, offers, outputFits } from './fits.ts'
+import { secretsOf, systemOf, workerSecretName } from './settings.ts'
 
 /** The lengths of docs/agents/worker-protocol.md, and those of our own. */
 export const WORKER_TIMES = {
@@ -97,6 +97,8 @@ export interface GivenCall extends FunctionName {
   timeoutMs: number
   runId: string
   step: string
+  /** Only in a test of a package: the system that was made for this test. The function works there, and nowhere else. */
+  system?: string
 }
 
 /** A call that this worker has, and the secrets that go with it: the names for the function, and their rows in the area. */
@@ -163,6 +165,8 @@ function ticketOf(text: string): Ticket | null {
   const found = TICKET.exec(text)
   return found && { id: found.slice(1).join('-'), ticket: text }
 }
+/** The id of the call that a ticket is for, or null when it is none. */
+export const callIdOf = (ticket: string): string | null => ticketOf(ticket)?.id ?? null
 const place = (areaId: string, id: string, part: 'input' | 'output' | 'secrets'): SealedPlace => ['worker_call', areaId, id, part]
 const offerOf = (functions: readonly OfferedFunction[]): string => createHash('sha256').update(JSON.stringify(functions.map(({ name, version, kind, input, output }) => [name, version, kind, input ?? null, output ?? null]))).digest('base64url')
 const TOO_MANY = {
@@ -449,8 +453,10 @@ export class WorkerExchange {
   }
 
   /** Nobody waits for it any more. True: no worker had begun, so nothing has happened, and nothing will. */
-  withdraw(area: string, id: string, error: CallError): Promise<boolean> {
-    return this.deps.store.inArea(area, (tx) => withdrawCall(tx, id, { at: this.deps.clock.now(), error, alsoBegun: false }), 'workers.withdraw')
+  async withdraw(area: string, id: string, error: CallError): Promise<boolean> {
+    const isBack = await this.deps.store.inArea(area, (tx) => withdrawCall(tx, id, { at: this.deps.clock.now(), error, alsoBegun: false }), 'workers.withdraw')
+    if (isBack) for (const wake of this.waits.get(id) ?? []) wake()
+    return isBack
   }
 
   /** The same for a function that only reads, and a worker that has begun hears that it can stop. */
@@ -462,6 +468,16 @@ export class WorkerExchange {
   /** The answer is where it belongs, and nobody asks for this call again. */
   async forget(area: string, id: string): Promise<void> {
     await this.deps.store.inArea(area, (tx) => deleteWorkerCall(tx, id), 'workers.forget')
+  }
+
+  /** What of this area is not over. For somebody who waits until nothing is at work. */
+  open(area: string): Promise<OpenCall[]> {
+    return this.deps.store.inArea(area, (tx) => listOpenCalls(tx), 'workers.open')
+  }
+
+  /** Why none of these functions can take this call, or null. */
+  async whyNot(area: string, call: OpenCall, functions: readonly OfferedFunction[]): Promise<string | null> {
+    return misfit(call, await this.deps.store.inArea(area, (tx) => this.inputOf(tx, call.id), 'workers.open'), functions)
   }
 
   // --- Giving out ---------------------------------------------------------------------------------------------------------------
@@ -496,7 +512,8 @@ export class WorkerExchange {
           const row = await giveCall(tx, call.id, { ticket, keyId: key.id, worker: offer.worker, at: now })
           if (!row) continue
           const { name, version, kind } = call
-          return { given: { ticket, name, version, kind, input, key: row.repeatKey, attempt: row.times + 1, timeoutMs: row.timeoutMs, runId: row.runId, step: row.step, wants: secretsOf(settings, name).map((secret) => ({ secret, row: workerSecretName(connection, secret) })) }, invited: null }
+          const system = systemOf(settings)
+          return { given: { ticket, name, version, kind, input, ...(system !== null && { system }), key: row.repeatKey, attempt: row.times + 1, timeoutMs: row.timeoutMs, runId: row.runId, step: row.step, wants: secretsOf(settings, name).map((secret) => ({ secret, row: workerSecretName(connection, secret) })) }, invited: null }
         }
         after = page.length === PAGE ? page.at(-1)! : null
       } while (after !== null)
@@ -684,20 +701,7 @@ export class WorkerExchange {
 export function whyNobody(call: Pick<Unanswered, 'name' | 'version' | 'kind' | 'outputSchema'>, input: JsonObject | null, here: readonly WorkerRow[], offered: readonly OfferedFunction[]): string {
   if (here.length === 0) return 'No worker of this connection is there. Start one, or look into what it wrote.'
   const names = here.slice(0, 5).map(({ name }) => `"${name}"`).join(', ') + (here.length > 5 ? ` and ${here.length - 5} more` : '')
-  const same = here.flatMap(({ functions }) => functions.filter(({ name }) => name === call.name))
-  if (same.length === 0) return `The workers that are there (${names}) do not offer it.`
-  const version = same.filter((offered) => offered.version === call.version)
-  if (version.length === 0) return `The workers that are there offer it in ${listed('the version', 'the versions', same.map((offered) => offered.version))}.`
-  if (!version.some(({ kind }) => kind === call.kind)) return `The workers that are there offer it as "${version[0]!.kind}", and the package uses it as "${call.kind}".`
-  const fitting = offered.filter((one) => outputFits(one, call.outputSchema))
-  if (offered.length > 0 && fitting.length === 0) return 'The workers that are there say that it gives something else than the release needs. Give the function another version when its output changes.'
-  if (input !== null && fitting.length > 0 && !fitting.some((one) => inputFits(one, input))) return 'The workers that are there say that it takes another input than the release gives. Give the function another version when its input changes.'
-  return `The workers that offer it (${names}) had no free place, or do not begin what they get. Start more of them, or look into what they wrote.`
-}
-
-const listed = (one: string, several: string, values: string[]): string => {
-  const all = [...new Set(values)].slice(0, 10).map((value) => `"${value}"`)
-  return `${all.length === 1 ? one : several} ${all.join(', ')}`
+  return misfit(call, input, here.flatMap(({ functions }) => functions), { shapes: offered, who: `The workers that are there (${names})` }) ?? `The workers that offer it (${names}) had no free place, or do not begin what they get. Start more of them, or look into what they wrote.`
 }
 
 /** Waits so long, or until what `onWake` gets is called. */

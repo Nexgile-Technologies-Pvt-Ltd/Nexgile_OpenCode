@@ -90,6 +90,7 @@ Ask again at once. With work:
 | `attempt` | 1, and more when a worker before had this call and did not finish it |
 | `timeoutSeconds` | How long the function may take, counted from its begin. It can have a fraction |
 | `run`, `step` | For your log: where the call comes from |
+| `system` | Only in a [test of a package](tests.md#your-own-functions): the address of a business system that was made for this test. The function works there, and nowhere else. Without it, the function takes its own address |
 
 The answer can have more fields than these. Leave them alone.
 

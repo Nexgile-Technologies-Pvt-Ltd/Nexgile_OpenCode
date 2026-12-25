@@ -242,6 +242,8 @@ development:
   people: { kim@localhost: Kim, lee@localhost: Lee }
   # true: it also stops when its standard input ends, so that it never outlives the program that started it
   endsWithInput: false
+  # only for the tests of a package that uses functions of a worker: the key with which this worker comes, "nxr_" and 43 random letters, digits, "-" and "_"
+  workerKey: { env: WORKER_KEY }
   # writes down what models and business systems answer, into tape.jsonl in this folder. With "play", a file of "dev --record" answers instead of them
   recording: { folder: ./recording, play: null }
 ```

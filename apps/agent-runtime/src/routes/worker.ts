@@ -5,7 +5,7 @@
 import { ObjectDataSchema } from '@nexgile/agent-spec/schema'
 import { type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { listWaitingFor, type OfferedFunction } from '@nexgile/agent-runtime/store'
-import { type GivesBack, type SaidEnd, WorkerRefused } from '@nexgile/agent-runtime/workers'
+import { type GivesBack, type SaidEnd, type WorkerExchange, type WorkerKey, WorkerRefused } from '@nexgile/agent-runtime/workers'
 import { z } from 'zod'
 import { type Caller, type KeyCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -66,6 +66,8 @@ const Call = z.object({
   timeoutSeconds: z.number(),
   run: Id,
   step: z.string(),
+  /** Only in a test of a package: the system that was made for this test. */
+  system: z.string().optional(),
 })
 
 const Result = z
@@ -115,6 +117,16 @@ function refused(error: unknown): never {
   throw new HttpError(error.code === 'key_ended' ? 'not_signed_in' : 'forbidden', error.message)
 }
 
+/** Waits for a call for these functions, and gives it as the protocol names its parts. */
+export async function nextCall(workers: Pick<WorkerExchange, 'next'>, key: WorkerKey, { worker, connection, functions, waitSeconds }: z.output<typeof Ask>, signal: AbortSignal): Promise<{ call: z.input<typeof Call> | null }> {
+  // taken out of the request, which stays in memory while the worker waits: `next` keeps them once for all workers that offer the same
+  const offered = { worker, connection, functions: functions.splice(0) as OfferedFunction[], waitMs: waitSeconds * 1_000 }
+  const given = await workers.next(key, offered, signal).catch(refused)
+  if (!given) return { call: null }
+  const { name, timeoutMs, runId, ...call } = given
+  return { call: { ...call, function: name, timeoutSeconds: timeoutMs / 1_000, run: runId } }
+}
+
 export const workerRoutes = [
   route({
     id: 'worker.next',
@@ -128,18 +140,13 @@ export const workerRoutes = [
     answer: z.object({ call: Call.nullable() }),
     handle: async ({ runtime, request, caller, body }) => {
       const { id, area, worker } = keyOf(caller)
-      const { connection, functions, waitSeconds } = body
+      const { connection, functions } = body
       if (worker?.connection !== connection) throw new HttpError('forbidden', `This access key is for the connection "${worker?.connection}", and not for "${connection}".`)
       const other = functions.find(({ name }) => !worker.functions.includes(name))
       if (other) throw new HttpError('forbidden', `This access key may not offer the function "${other.name}". An administrator makes one that names it.`)
       // else the worker would ask again at once
       if (runtime.stopping) throw new HttpError('unavailable', 'This Runtime ends. Ask again in a moment.', { headers: { 'retry-after': '1' } })
-      // taken out of the request, which stays in memory while the worker waits: `next` keeps them once for all workers that offer the same
-      const offered = { worker: body.worker, connection, functions: functions.splice(0) as OfferedFunction[], waitMs: waitSeconds * 1_000 }
-      const given = await runtime.workers.next({ id, area }, offered, request.signal).catch(refused)
-      if (!given) return { call: null }
-      const { name, timeoutMs, runId, ...call } = given
-      return { call: { ...call, function: name, timeoutSeconds: timeoutMs / 1_000, run: runId } }
+      return nextCall(runtime.workers, { id, area }, body, request.signal)
     },
   }),
   route({

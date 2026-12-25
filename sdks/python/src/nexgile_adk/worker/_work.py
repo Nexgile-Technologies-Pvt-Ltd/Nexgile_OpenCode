@@ -38,13 +38,14 @@ class Given:
     timeout: float
     run: str
     step: str
+    system: str | None
 
     @staticmethod
     def of(call: Mapping[str, Any]) -> Given:
         return Given(
             ticket=call["ticket"], function=call["function"], version=call["version"], kind=call["kind"], input=call["input"],
             secrets=MappingProxyType(dict(call.get("secrets") or {})), key=call["key"], attempt=call["attempt"], timeout=call["timeoutSeconds"],
-            run=call["run"], step=call["step"],
+            run=call["run"], step=call["step"], system=call.get("system"),
         )  # fmt: skip
 
 
@@ -107,7 +108,8 @@ class Work:
             return self._failed("wrong_input", message, again=False, nothing_happened=True)
         ends_at = time.monotonic() + given.timeout
         call = Call(
-            key=given.key, secrets=given.secrets, attempt=given.attempt, run=given.run, step=given.step, log=self._log, over=self._over, ends_at=ends_at
+            key=given.key, secrets=given.secrets, attempt=given.attempt, run=given.run, step=given.step, system=given.system, log=self._log,
+            over=self._over, ends_at=ends_at
         )  # fmt: skip
         if function.is_async:
             assert loop is not None

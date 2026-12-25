@@ -18,7 +18,8 @@ import { START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-repor
 import { jsonLog } from './log.ts'
 import type { Output } from './main.ts'
 import type { Environment } from './models-part.ts'
-import { ProgramBench } from './package-tests/bench.ts'
+import { areaIn, ProgramBench } from './package-tests/bench.ts'
+import { TestWorkers } from './package-tests/workers.ts'
 import type { Settings } from './settings.ts'
 import { VERSION } from './version.ts'
 
@@ -114,9 +115,8 @@ function withoutMain(settings: Settings, pkg: AgentPackage): Settings | null {
 export async function testCommand(command: TestCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal): Promise<number> {
   const { only, runs, atOnce, longestMs, againstOneAgent, release } = command
   const log = jsonLog((line) => output.err(line.trimEnd()))
-  const benchWith = (settings: Settings) => new ProgramBench(settings, { log, env, signal })
-  // first of all, because it refuses settings that are not for this alone
-  const bench = benchWith(settings)
+  // first of all: settings that are not for this alone are refused
+  areaIn(settings)
   const packages: Opened[] = []
   for (const name of [command.package, ...(release?.before ? [release.before] : [])]) {
     const opened = await openArchive(resolve(settings.folder, name))
@@ -148,6 +148,9 @@ export async function testCommand(command: TestCommand, settings: Settings, outp
     costs.push(result.costUsd)
     say({ result, ...(of && { of }) })
   }
+  const workers = TestWorkers.open({ settings, log })
+  const benchWith = (settings: Settings) => new ProgramBench(settings, { log, env, signal, workers })
+  const bench = benchWith(settings)
   const benches = [bench]
   const options = { ...(atOnce !== undefined && { atOnce }), ...(longestMs !== undefined && { longestMs }), signal }
   try {
@@ -180,5 +183,6 @@ export async function testCommand(command: TestCommand, settings: Settings, outp
     throw error
   } finally {
     for (const bench of benches) await bench.close()
+    await workers?.close()
   }
 }

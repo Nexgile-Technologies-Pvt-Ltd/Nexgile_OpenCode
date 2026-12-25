@@ -78,9 +78,9 @@ def echo(input: Input, call: Call) -> Input:
     return input
 
 
-@offered("about", {}, {"key": data.text(), "attempt": data.integer(), "run": data.text(), "step": data.text()})
+@offered("about", {}, {"key": data.text(), "attempt": data.integer(), "run": data.text(), "step": data.text(), "system": data.text(nullable=True)})
 def about(input: Input, call: Call) -> Input:
-    return {"key": call.key, "attempt": call.attempt, "run": call.run, "step": call.step}
+    return {"key": call.key, "attempt": call.attempt, "run": call.run, "step": call.step, "system": call.system}
 
 
 # names the secrets that it sees, and writes them into its log and into an error, as a careless function does

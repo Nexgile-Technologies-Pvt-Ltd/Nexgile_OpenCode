@@ -30,7 +30,8 @@ interface Options {
 }
 
 type Made = ConnectionSettings & { test: TestWorlds }
-const isMade = (one: ConnectionSettings): one is Made => typeof one.test === 'object'
+/** Not of a worker: a try has no way to tell its functions in which system they work. */
+const isMade = (one: ConnectionSettings): one is Made => typeof one.test === 'object' && one.kind !== 'worker'
 const GONE = 'The business systems that were made for this try are not there any more. Start it from the beginning.'
 
 export class TrySystems implements NonNullable<GatewayParts['trySystems']> {

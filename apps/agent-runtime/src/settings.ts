@@ -81,6 +81,8 @@ export interface DevelopmentSettings {
   people: Array<{ email: string; name: string }>
   /** The program stops when its standard input ends, so it is not left over when the command that started it is gone, however that ended. */
   endsWithInput: boolean
+  /** With this key an action worker comes to the tests of a package (docs/agents/tests.md). Null: none comes. */
+  workerKey: string | null
   /** Null: nothing is recorded or played. */
   recording: RecordingSettings | null
 }
@@ -406,6 +408,7 @@ function schemas({ folder, env }: SettingsSource) {
         key: secret((key) => (/^[A-Za-z0-9_-]{32,200}$/.test(key) ? null : 'is not 32 to 200 random letters, digits, "-" and "_"')),
         people: z.record(z.string().max(320).regex(EMAIL, 'is not an email address'), text(200)).refine((people) => Object.keys(people).length > 0, 'names nobody').default(DEVELOPERS),
         endsWithInput: z.boolean().default(false),
+        workerKey: secret((key) => (/^nxr_[A-Za-z0-9_-]{43}$/.test(key) ? null : 'is not like an access key: "nxr_" and 43 random letters, digits, "-" and "_"')).nullish().transform((v) => v ?? null),
         recording: z.strictObject({ folder: text(1000).transform(at), play: text(1000).transform(at).nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? null),
       })
       .nullish()

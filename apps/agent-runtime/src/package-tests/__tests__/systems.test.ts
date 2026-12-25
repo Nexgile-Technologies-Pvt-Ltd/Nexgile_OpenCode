@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { DEV_LEDGERLY, type FakeBusiness, startFakeBusiness } from '../../../../../infra/dev/fake-business.ts'
 import type { ConnectionSettings } from '../../connectors-part.ts'
-import { openSystems, without } from '../systems.ts'
+import { isShared, openSystems, without } from '../systems.ts'
 
 let business: FakeBusiness
 beforeAll(async () => {
@@ -13,7 +13,8 @@ afterAll(() => business.stop())
 
 const CLERK = { 'x-api-key': DEV_LEDGERLY.apiKeys.clerk, 'content-type': 'application/json' }
 const connection = (name: string, system: string, more: Partial<ConnectionSettings> = {}): ConnectionSettings => ({ name, kind: 'http', settings: { url: `https://${system}.example.com` }, forTests: false, secret: null, test: { worlds: `${business.url}/_dev/worlds`, system, leaveOut: [] }, ...more })
-const open = (connections: ConnectionSettings[], start: Record<string, Json> = {}) => openSystems(connections, start, fetch)
+const open = (connections: ConnectionSettings[], start: Record<string, Json> = {}) => openSystems(connections, start, fetch, acts)
+const acts = () => true
 const START = { ledgerly: { customers: [{ id: 'cus-1' }], invoices: [{ id: 'inv-1', customerId: 'cus-1', total: '100.00', description: 'Lamp' }] } }
 const worldsOpen = async () => ((await (await fetch(`${business.url}/_dev/worlds`)).json()) as { worlds: unknown[] }).worlds.length
 const problem = async (work: Promise<unknown>): Promise<[string, string]> => work.then(() => ['nothing', ''], (error: { code: string; message: string }) => [error.code, error.message])
@@ -64,6 +65,16 @@ describe('several connections', () => {
   })
 })
 
+test('a worker without a system of its own is one that all tests share as soon as the package lets it act', async () => {
+  const worker = connection('prices', '', { kind: 'worker', settings: { functions: {} }, test: true })
+  const [acts, asks] = [() => true, (name: string) => name !== 'prices']
+  expect([isShared(worker, acts), isShared(worker, asks), isShared({ ...worker, kind: 'http' }, asks), isShared(connection('prices', 'ledgerly', { kind: 'worker' }), acts)]).toEqual([true, false, true, false])
+  const [some, none] = [await openSystems([worker], {}, fetch, acts), await openSystems([worker], {}, fetch, asks)]
+  // null says that nobody can see what changed there. A function that is only asked changes nothing
+  expect([await some.systems.get('prices')!.state(), await none.systems.get('prices')!.state()]).toEqual([null, {}])
+  for (const { systems } of [some, none]) expect((await problem(systems.get('prices')!.fault({ fault: 'slow', times: 1, call: null, delayMs: null })))[0]).toBe('no_own_system')
+})
+
 test('a fault names the request that a call of the package makes', async () => {
   const seen: JsonObject[] = []
   const worlds = connection('tickets', 'servicely').test as Exclude<ConnectionSettings['test'], true | undefined>
@@ -74,7 +85,7 @@ test('a fault names the request that a call of the package makes', async () => {
     },
     { preconnect: fetch.preconnect },
   )
-  const { systems, close } = await openSystems([connection('ledgerly', 'ledgerly'), connection('tickets', 'servicely', { kind: 'servicenow', test: worlds }), connection('tools', 'servicely', { kind: 'mcp', test: worlds })], {}, spy)
+  const { systems, close } = await openSystems([connection('ledgerly', 'ledgerly'), connection('tickets', 'servicely', { kind: 'servicenow', test: worlds }), connection('tools', 'servicely', { kind: 'mcp', test: worlds })], {}, spy, acts)
   const [ledgerly, tickets, tools] = [systems.get('ledgerly')!, systems.get('tickets')!, systems.get('tools')!]
   await ledgerly.fault({ fault: 'slow', times: 2, call: null, delayMs: 1500 })
   await ledgerly.fault({ fault: 'limit_429', times: 1, call: { method: 'GET', path: '/invoices/{invoiceId}' }, delayMs: 2400 })

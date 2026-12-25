@@ -20,6 +20,7 @@ export interface NewCall {
   input?: object
   timeoutSeconds?: number
   secrets?: Record<string, string>
+  system?: string
 }
 
 export interface PlayedCall {
@@ -31,6 +32,7 @@ export interface PlayedCall {
   input: object
   timeoutSeconds: number
   secrets: Record<string, string>
+  system?: string
   key: string
   /** `unknown`: an action whose worker was lost, or whose time was over. */
   state: 'waiting' | 'given' | 'begun' | 'done' | 'failed' | 'unknown' | 'canceled'
@@ -134,8 +136,8 @@ export class PlayedRuntime implements RuntimeOfTests {
 
   // --- What a workflow would do -----------------------------------------------------------------------------------------------
 
-  add({ function: name, version = '1', kind = 'read', input = {}, timeoutSeconds = 60, secrets = {} }: NewCall): PlayedCall {
-    const call: PlayedCall = { id: randomBytes(8).toString('hex'), run: 'run-1', function: name, version, kind, input, timeoutSeconds, secrets, key: randomBytes(16).toString('hex'), state: 'waiting', ticket: null, givenTo: [], begun: 0, beats: 0 }
+  add({ function: name, version = '1', kind = 'read', input = {}, timeoutSeconds = 60, secrets = {}, system }: NewCall): PlayedCall {
+    const call: PlayedCall = { id: randomBytes(8).toString('hex'), run: 'run-1', function: name, version, kind, input, timeoutSeconds, secrets, ...(system !== undefined && { system }), key: randomBytes(16).toString('hex'), state: 'waiting', ticket: null, givenTo: [], begun: 0, beats: 0 }
     this.calls.set(call.id, call)
     this.give()
     return call
@@ -298,7 +300,7 @@ export class PlayedRuntime implements RuntimeOfTests {
             this.mode = 'good'
             return void response.destroy()
           }
-          send(200, { call: call && { ticket: call.ticket, function: call.function, version: call.version, kind: call.kind, input: call.input, secrets: call.secrets, key: call.key, attempt: call.givenTo.length, timeoutSeconds: call.timeoutSeconds, run: call.run, step: `step-${call.id}`, somethingNew: { of: 'a newer Runtime' } } })
+          send(200, { call: call && { ticket: call.ticket, function: call.function, version: call.version, kind: call.kind, input: call.input, secrets: call.secrets, key: call.key, attempt: call.givenTo.length, timeoutSeconds: call.timeoutSeconds, run: call.run, step: `step-${call.id}`, ...(call.system !== undefined && { system: call.system }), somethingNew: { of: 'a newer Runtime' } } })
         },
       }
       const timer = setTimeout(() => {

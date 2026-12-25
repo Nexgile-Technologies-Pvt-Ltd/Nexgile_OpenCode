@@ -121,7 +121,13 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
       test('gives the function the key against repeats and where the call comes from', async () => {
         const { ask } = await same()
         const call = await ask({ function: 'about' })
-        expect(call).toMatchObject({ state: 'done', output: { key: call.key, attempt: 1, run: call.run, step: `step-${call.id}` } })
+        expect(call).toMatchObject({ state: 'done', output: { key: call.key, attempt: 1, run: call.run, step: `step-${call.id}`, system: null } })
+      })
+
+      test('gives the function the address of the system that was made for a test', async () => {
+        const { ask } = await same()
+        const system = 'http://127.0.0.1:4151/_worlds/7f/ledgerly'
+        expect(await ask({ function: 'about', system })).toMatchObject({ state: 'done', output: { system } })
       })
 
       test('an error of a function is told with its words, also when it is no error at all', async () => {

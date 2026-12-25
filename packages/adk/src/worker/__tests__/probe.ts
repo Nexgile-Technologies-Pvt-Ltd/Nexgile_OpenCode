@@ -36,7 +36,7 @@ const functions = [
   // the same name with a version that takes more
   defineFunction({ name: 'add', version: '2', kind: 'read', input: { a: 'integer', b: 'integer', c: optional('integer') }, output: { sum: 'integer' }, run: ({ a, b, c = 0 }) => ({ sum: a + b + c }) }),
   defineFunction({ name: 'echo', version: '1', kind: 'read', input: { text: 'text', amount: 'decimal' }, output: { text: 'text', amount: decimal() }, run: ({ text: same, amount }) => ({ text: same, amount }) }),
-  defineFunction({ name: 'about', version: '1', kind: 'read', input: {}, output: { key: 'text', attempt: 'integer', run: 'text', step: 'text' }, run: (_, { key, attempt, run, step }) => ({ key, attempt, run, step }) }),
+  defineFunction({ name: 'about', version: '1', kind: 'read', input: {}, output: { key: 'text', attempt: 'integer', run: 'text', step: 'text', system: text({ nullable: true }) }, run: (_, { key, attempt, run, step, system }) => ({ key, attempt, run, step, system }) }),
   // names the secrets that it sees, and writes them into its log and into an error, as a careless function does
   defineFunction({
     name: 'careless', version: '1', kind: 'read', input: { fails: 'boolean' }, output: { names: 'text' },

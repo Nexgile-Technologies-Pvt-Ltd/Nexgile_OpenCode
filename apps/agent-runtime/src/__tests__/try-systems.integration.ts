@@ -64,6 +64,9 @@ test('steps at the same time, in two programs, and both connections of a try are
   expect(await urlOf(first, await newTry(), 'ledgerly')).not.toBe(`${world}/ledgerly`)
   expect(await first.of(one, 'unknown')).toEqual({ connector: null })
   expect([first.has('finance', 'ledgerly'), first.has('finance', 'unknown'), first.has('legal', 'ledgerly')]).toEqual([true, false, false])
+  // the functions of a worker would not hear in which one they work, and could change a real one
+  const shop = program([{ ...connection('shop', 'ledgerly'), kind: 'worker', settings: { functions: {} } }])
+  expect([shop.has('finance', 'shop'), await shop.of(one, 'shop')]).toEqual([false, { connector: null }])
 })
 
 test('they stay for a day after the last try in them, and then nobody comes in any more', async () => {

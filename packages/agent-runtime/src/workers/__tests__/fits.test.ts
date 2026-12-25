@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { OfferedFunction, WorkerRow } from '../../store/index.ts'
 import { whyNobody } from '../exchange.ts'
-import { gives, inputFits, offers } from '../fits.ts'
+import { gives, inputFits, misfit, offers } from '../fits.ts'
 import { shape, TAX } from './world.ts'
 
 const text: DataSchema = { type: 'string' }
@@ -68,5 +68,15 @@ describe('why nobody takes a call', () => {
   })
   test('nothing is said about its input and output when the Runtime does not know them yet', () => {
     expect(whyNobody({ ...TAX, outputSchema: needs }, null, [worker([TAX])], [])).toMatch(/had no free place/)
+  })
+
+  test('one of several functions is enough, and an input that nobody knows yet is no reason', () => {
+    const takesA = { ...TAX, output: needs, input: shape({ a: { type: 'string' } }) }
+    const call = { ...TAX, outputSchema: needs }
+    expect(misfit(call, null, [takesA])).toBeNull()
+    expect(misfit(call, { b: 'x' }, [{ ...TAX, version: '1' }, takesA, { ...TAX, output: needs }])).toBeNull()
+    // one gives the right output and the other takes the right input: neither can take the call
+    expect(misfit(call, { b: 'x' }, [takesA, { ...TAX, output: shape({ rate: { type: 'string' } }) }])).toMatch(/^The workers that are there say that it takes another input/)
+    expect(misfit(call, null, [])).toBe('The workers that are there do not offer it.')
   })
 })

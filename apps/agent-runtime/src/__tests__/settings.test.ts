@@ -493,6 +493,7 @@ describe('the action workers of an area', () => {
         settings: { functions: { computeTax: { secrets: ['table'] }, book: { secrets: ['bank', 'table'] } } },
         forTests: true,
         secret: null,
+        test: true,
         functionSecrets: [{ name: 'prices-table', field: 'table', place: { env: 'TAX_TABLE' } }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }],
       },
       { name: 'calendar', kind: 'worker', settings: { functions: {} }, forTests: false, secret: null, functionSecrets: [] },
@@ -500,8 +501,18 @@ describe('the action workers of an area', () => {
     ])
   })
 
+  test('come to the tests of a package with "test", and work on a system that is made for each test when it says where', () => {
+    const made = read(withThem((text) => text.replace('test: true', 'test: { worlds: "http://127.0.0.1:4151/_dev/worlds", system: ledgerly }'))).areas[0]!.connections
+    const plain = read(withThem()).areas[0]!.connections
+    expect([plain[0]!.test, plain[1]!.test, made[0]!.test]).toEqual([true, undefined, { worlds: 'http://127.0.0.1:4151/_dev/worlds', system: 'ledgerly', leaveOut: [] }])
+    // its functions do not know such a system in a draft that somebody tries
+    expect(made[0]!.forTests).toBeFalse()
+  })
+
   const field = 'areas.finance.connections'
   test.each<[string, string, string, string, string]>([
+    ['tests with a word that is no answer', 'test: true', 'test: false', `${field}.prices.test`, 'is true for'],
+    ['a place for tests without the name of the system', 'test: true', 'test: { worlds: "http://127.0.0.1:4151/_dev/worlds" }', `${field}.prices.test`, 'is true for'],
     ['a secret that is not there', '          bank: { file: ./bank }\n', '', `${field}.prices.settings.functions.book.secrets.0`, 'names "bank", which is missing in "secrets"'],
     ['a secret that no function gets', '[bank, table]', '[table]', `${field}.prices.secrets.bank`, 'goes to nobody'],
     ['the secret itself', '{ env: TAX_TABLE }', 'hidden-word', `${field}.prices.secrets.table`, 'is a secret, so it does not stand in this file: write { env: NAME }'],
@@ -568,6 +579,7 @@ describe('the key services of the company', () => {
 })
 
 describe('development', () => {
+  const WORKER_KEY = `nxr_${'made-up'.padEnd(43, '0')}`
   const dev = (from: string, to: string): string => {
     expect(DEVELOPMENT).toContain(from)
     return DEVELOPMENT.replace(from, to)
@@ -584,10 +596,12 @@ describe('development', () => {
         { email: 'second-colleague@localhost', name: 'Second colleague' },
       ],
       endsWithInput: false,
+      workerKey: null,
       recording: null,
     })
     expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  recording: { folder: . }')).development!.recording).toEqual({ folder: folder, play: null })
     expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  recording: { folder: ./kept, play: ./then.json }')).development!.recording).toEqual({ folder: join(folder, 'kept'), play: join(folder, 'then.json') })
+    expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  workerKey: { env: WORKER_KEY }'), { ...ENV, WORKER_KEY }).development!.workerKey).toBe(WORKER_KEY)
     expect(settings.areas.map(({ forTests }) => forTests)).toEqual([true])
     expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  people: { kim@localhost: Kim }')).development!.people).toEqual([{ email: 'kim@localhost', name: 'Kim' }])
     // every other installation
@@ -610,6 +624,8 @@ describe('development', () => {
     ['a key that others could guess', '{ env: DEVELOPMENT_KEY }', '{ env: CLIENT_SECRET }', 'development.key', 'is not 32 to 200 random letters'],
     ['a key in the file', '{ env: DEVELOPMENT_KEY }', 'hidden-word', 'development.key', 'is a secret'],
     ['no key', '  key: { env: DEVELOPMENT_KEY }', '  {}', 'development.key', 'is missing'],
+    ['a key of the worker that is no access key', '  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  workerKey: { env: DEVELOPMENT_KEY }', 'development.workerKey', 'is not like an access key'],
+    ['a key of the worker in the file', '  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  workerKey: hidden-word', 'development.workerKey', 'is a secret'],
     ['nobody', '  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  people: {}', 'development.people', 'names nobody'],
     ['a person without an address', '  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  people: { kim: Kim }', 'development.people.kim', 'is not an email address'],
   ]

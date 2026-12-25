@@ -37,6 +37,11 @@ export interface CallContext {
   /** The run and its step, for a system that wants to know where a call comes from. */
   run: string
   step: string
+  /**
+   * In a test that has a business system of its own, the address of that system: the function works there, and nowhere else. Null otherwise,
+   * and then it takes its own address: `const ledger = system ?? process.env.LEDGER_URL`.
+   */
+  system: string | null
 }
 
 export interface FunctionSpec<In extends Shape, Out extends Shape> {

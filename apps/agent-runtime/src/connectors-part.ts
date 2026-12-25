@@ -26,7 +26,7 @@ const LONGEST_NAME = 63
 const secret = secretPlace.optional()
 
 const forTests = z.literal(true, { error: 'has to be true, and only for a system that is there for tests' })
-/** Where the systems for one test are made, and which of them this connection leads to (docs/agents/tests.md). */
+/** Where the systems for one test are made, and which of them this connection leads to (docs/agents/tests.md). Of a worker: which one its functions work with. */
 const worlds = z.strictObject({
   worlds: z.url({ protocol: /^https?$/, error: 'is not the address at which such systems are made: http://127.0.0.1:4151/_dev/worlds' }).refine((value) => !/[?#]/.test(value) && new URL(value).username === '', 'has no "?", no "#" and no login in it'),
   system: z.string().regex(/^[\w.-]{1,100}$/, 'is not the name of a system there'),
@@ -50,7 +50,7 @@ export const connectionsSchema = z
           z.strictObject({ kind: z.literal('sharepoint'), settings: SharePointSettingsSchema, secret, test }),
           z.strictObject({ kind: z.literal('sql'), settings: SqlSettingsSchema, secret, test }),
           // a program of the customer: it comes to the Runtime with an access key, and gets for each function the secrets that stand here
-          z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), outerPlace).default({}), test }),
+          z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), outerPlace).default({}), test: testOrWorlds }),
         ],
         { error: 'is not a kind of connection that this version knows: http, mcp, servicenow, sharepoint, sql or worker' },
       )
@@ -80,9 +80,9 @@ export const connectionsSchema = z
     Object.entries(all ?? {}).map(([name, connection]): ConnectionSettings => {
       const { kind, settings, test } = connection
       const forTests = test === true
-      // a room in which the tests of a package run has no worker, so its functions are none that a test can call
-      if (kind === 'worker') return { name, kind, settings, forTests, secret: null, functionSecrets: Object.entries(connection.secrets).map(([secret, place]) => ({ name: workerSecretName(name, secret), field: secret, place })) }
-      return { name, kind, settings: settings as JsonObject, forTests, secret: connection.secret ?? null, ...(test && { test }) }
+      const own = { name, kind, settings: settings as JsonObject, forTests, ...(test && { test }) }
+      if (connection.kind !== 'worker') return { ...own, secret: connection.secret ?? null }
+      return { ...own, secret: null, functionSecrets: Object.entries(connection.secrets).map(([secret, place]) => ({ name: workerSecretName(name, secret), field: secret, place })) }
     }),
   )
 
@@ -110,7 +110,7 @@ export interface ConnectionSettings {
   /** A draft that somebody tries may reach it as it is: the settings say `test: true`, or the program is one for development. */
   forTests: boolean
   secret: SecretPlace | null
-  /** True: the system is there for tests. Else where one is made for each test and each try. Without it, no test of a package calls it. */
+  /** True: the system, or the worker, is there for tests. Else where a system is made for each test and each try. Without it, no test of a package calls it. */
   test?: true | TestWorlds
   /** Of a worker: its secrets by the names that they have in the database, and `field` as its functions get them. */
   functionSecrets?: Array<{ name: string; field: string; place: Exclude<SecretPlace, 'stored'> }>

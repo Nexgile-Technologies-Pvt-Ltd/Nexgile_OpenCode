@@ -58,6 +58,9 @@ class Call:
     run: str = ""
     step: str = ""
     """The run and its step, for a system that wants to know where a call comes from."""
+    system: str | None = None
+    """In a test that has a business system of its own, the address of that system: the function works there, and nowhere else. ``None``
+    otherwise, and then it takes its own address: ``ledger = call.system or os.environ["LEDGER_URL"]``."""
     log: Logger = field(default_factory=lambda: Logger({}), repr=False)
     """Writes lines that say to which run they belong. The secrets of this call are taken out of them."""
     over: threading.Event = field(default_factory=threading.Event, repr=False)

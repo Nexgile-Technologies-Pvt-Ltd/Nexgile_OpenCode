@@ -10,6 +10,7 @@ import { settingsAt } from '@nexgile/agent-runtime/connectors'
 import { type Bench, CannotTest, type Judge, modelJudge, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
 import { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { giveRole, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
+import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
@@ -21,12 +22,15 @@ import { SettingsError, type AreaSettings, type Settings } from '../settings.ts'
 import { SharedTime, TestClock } from './clock.ts'
 import { TestReleases, throwawayKey, type TestKey } from './release.ts'
 import { openRunsOf, ProgramRoom } from './room.ts'
-import { openSystems } from './systems.ts'
+import { isShared, openSystems } from './systems.ts'
+import { RoomWorkers, type TestWorkers, TIMES_IN_TESTS } from './workers.ts'
 import { Writes } from './writes.ts'
 
 export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' | 'fetch' | 'signal' | 'waitForDatabaseMs'> {
   /** How many rooms the program has when it starts. When they are used up, it starts again with new ones. */
   rooms?: number
+  /** Where the action workers for the tests come to. Several benches can have the same. Without it, no test can call a function of one. */
+  workers?: TestWorkers | null
 }
 
 const ROOMS = 100
@@ -64,6 +68,8 @@ function rolesIn(value: unknown, found = new Set<string>()): string[] {
 
 /** Whether a package uses a connection. */
 const isNamed = (pkg: AgentPackage, name: string): boolean => Object.hasOwn(pkg.connections?.connections ?? {}, name) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(({ connection }) => connection === name)
+/** Whether it has an action of a connection. */
+const actsIn = (pkg: AgentPackage) => (name: string): boolean => Object.values(pkg.actions).some(({ connection }) => connection === name)
 
 /** What a test leaves open: the program would go on with it. */
 async function endRuns({ store, workflows }: Runtime, areaId: string): Promise<void> {
@@ -75,7 +81,7 @@ async function endRuns({ store, workflows }: Runtime, areaId: string): Promise<v
 const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, base.workers, enginePart(base.engine, base.clock), base.stopKeeper, base.startKeeper]
 
 /** Tests need an own database and a mode in which nobody works. The answer is the area whose connections and models they get. */
-function areaIn({ development, areas }: Settings): AreaSettings {
+export function areaIn({ development, areas }: Settings): AreaSettings {
   if (!development) throw new SettingsError([{ field: 'development', message: 'is missing: tests of a package run in a Runtime of their own, in which every run is a test' }])
   if (areas.length !== 1) throw new SettingsError([{ field: 'areas', message: `has ${areas.length} areas. For tests it has one: each test gets an area like it` }])
   const [area] = areas as [AreaSettings]
@@ -93,7 +99,6 @@ async function assertDatabaseForTests({ database: { ownerUrl } }: Settings): Pro
 }
 
 export class ProgramBench implements Bench {
-  readonly hasOwnSystems: boolean
   /** The model of the role `judge`, in the program that has the test. */
   readonly judge: Judge = modelJudge({ call: (request, signal) => this.running!.program.runtime.models.call(request, signal) }, () => this.running!.anyArea)
   private readonly area: AreaSettings
@@ -103,6 +108,8 @@ export class ProgramBench implements Bench {
   private key: Promise<{ key: TestKey; releases: TestReleases }> | null = null
   /** Of the rooms that are open, by their areas. */
   private readonly writes = new Map<string, Writes>()
+  /** The areas whose tests are over. */
+  private readonly over = new Set<string>()
   /** What the vendors called their models, by the role that asked. */
   private readonly versions = new Map<string, string>()
   private last: Promise<unknown> = Promise.resolve()
@@ -119,7 +126,10 @@ export class ProgramBench implements Bench {
   ) {
     this.area = areaIn(settings)
     this.connections = this.area.connections.filter(({ test }) => test !== undefined)
-    this.hasOwnSystems = !this.connections.some(({ test }) => test === true)
+  }
+
+  hasOwnSystems(pkg: AgentPackage): boolean {
+    return !this.connections.some((one) => isNamed(pkg, one.name) && isShared(one, actsIn(pkg)))
   }
 
   isForTests(connection: string): boolean | null {
@@ -136,10 +146,16 @@ export class ProgramBench implements Bench {
   async open(pkg: AgentPackage, test: PackageTest): Promise<Room> {
     this.key ??= throwawayKey().then((key) => ({ key, releases: new TestReleases(key) }))
     const { archive, workflow, outputOf } = await (await this.key).releases.of(pkg, test)
+    const functions = functionsOf(pkg).filter(({ connection }) => this.connections.some(({ name, kind }) => name === connection && kind === 'worker'))
+    // before it has a room: the time of the others would stand still
+    if (functions.length > 0) {
+      if (!this.options.workers) throw new CannotTest('worker_away', `The package uses functions of the connection "${functions[0]!.connection}", and no worker can come to these tests.`)
+      await this.options.workers.ready(functions)
+    }
     const { areaId, program: { runtime }, time, inbox, people, leave } = await this.place(test.at === undefined ? null : new Date(test.at))
     try {
       const named = this.connections.filter(({ name }) => isNamed(pkg, name))
-      const systems = await openSystems(named, (test.start ?? {}) as Parameters<typeof openSystems>[1], runtime.network.fetch)
+      const systems = await openSystems(named, (test.start ?? {}) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(pkg))
       try {
         const writes = new Writes(systems.systems, systems.nameOf)
         this.writes.set(areaId, writes)
@@ -149,13 +165,16 @@ export class ProgramBench implements Bench {
         if (installed.kind === 'refused') throw new CannotTest('not_installed', `The package cannot be installed: ${installed.message}${(installed.problems ?? []).map(({ file, message }) => ` ${file}: ${message}`).join('')}`)
         const active = await runtime.releases.activate({ areaId, releaseId: installed.release.id, actor, reason: 'A test' })
         if (active.kind === 'refused') throw new CannotTest('not_active', `The package cannot be active: ${active.message}`)
+        const { store, clock } = runtime
+        const workers = functions.length === 0 ? null : new RoomWorkers(this.options.workers!, { areaId, exchange: runtime.workers, needs: functions, now: () => clock.now(), inArea: (work) => store.inArea(areaId, work, 'tests.worker'), madeBy: STARTER })
         return new ProgramRoom({
-          areaId, runtime, time, pkg, workflow, outputOf, systems, writes,
+          areaId, runtime, time, pkg, workflow, outputOf, systems, writes, workers,
           inbox, starter: STARTER,
           peopleOf: (role) => peopleWith(role),
           close: async () => {
+            this.over.add(areaId)
             try {
-              await endRuns(runtime, areaId).finally(() => systems.close())
+              await endRuns(runtime, areaId).finally(() => workers?.close()).finally(() => systems.close())
             } finally {
               this.writes.delete(areaId)
               leave()
@@ -187,7 +206,7 @@ export class ProgramBench implements Bench {
       for (const role of roles) for (const personId of peopleWith(role)) await giveRole(tx, { personId, role, by: ISSUER, at })
       for (const { name, kind, settings, secret } of this.connections) {
         const url = urls.get(name)
-        if (url !== undefined) await putConnection(tx, { name, kind, settings: settingsAt(settings, url), secret: secret && name, by: ISSUER, at })
+        if (url !== undefined) await putConnection(tx, { name, kind, settings: kind === 'worker' ? withSystem(settings, url) : settingsAt(settings, url), secret: secret && name, by: ISSUER, at })
       }
     }, 'tests.furnish')
   }
@@ -232,7 +251,7 @@ export class ProgramBench implements Bench {
   }
   private async begin(at: Date | null): Promise<void> {
     await this.stop()
-    const { rooms = ROOMS, ...options } = this.options
+    const { rooms = ROOMS, workers, ...options } = this.options
     const { settings, area } = this
     const free = Array.from({ length: rooms }, () => `${this.prefix}${++this.areas}`)
     const clock = new TestClock(at ?? undefined)
@@ -248,13 +267,15 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(free.map((id) => [id, settings.models.areas[area.id] ?? {}])) },
       areas: free.map((id) => ({ ...area, id, name: id, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, clock, aroundCalls: this.aroundCalls, aroundModels: this.aroundModels, parts: partsOf })
+    const program = await startProgram(own, { ...options, clock, aroundCalls: this.aroundCalls, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, parts: partsOf })
     const { store, record, engine, log } = program.runtime
-    this.running = { program, anyArea: free[0]!, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, clock, log }, { mail: null }), time: new SharedTime(clock, () => engine.clockWasSet()) }
+    this.running = { program, anyArea: free[0]!, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, clock, log }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }
 
   /** Around each call of the program: what a write changes belongs to its attempt. */
-  private readonly aroundCalls: AroundCalls = (way, { areaId, connection, attemptId }, send) => {
+  private readonly aroundCalls: AroundCalls = async (way, { areaId, connection, attemptId }, send) => {
+    // the ledger goes on asking what became of an action that nobody knows the end of
+    if (this.over.has(areaId)) return { kind: 'not_sent', code: 'canceled', message: 'The test is over.' }
     const writes = way === 'write' && attemptId !== null ? this.writes.get(areaId) : undefined
     return writes ? writes.around(connection, attemptId!, send) : send()
   }
@@ -272,6 +293,7 @@ export class ProgramBench implements Bench {
     const { running } = this
     this.running = null
     await running?.program.stop()
+    this.over.clear()
   }
 
   private inTurn<T>(work: () => Promise<T>): Promise<T> {

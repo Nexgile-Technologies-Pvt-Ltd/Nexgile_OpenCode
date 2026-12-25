@@ -35,6 +35,7 @@ export async function runTests(bench: Bench, pkg: AgentPackage, { only, runs = 1
     .sort((a, b) => (a.at === b.at ? a.index - b.index : a.at - b.at))
   const results: TestResult[] = Array.from({ length: work.length })
   const turns = new Turns()
+  const hasOwnSystems = bench.hasOwnSystems(pkg)
   let next = 0
   const worker = async (): Promise<void> => {
     for (let turn = next++; turn < work.length; turn = next++) {
@@ -44,7 +45,7 @@ export async function runTests(bench: Bench, pkg: AgentPackage, { only, runs = 1
         return runTest(bench, pkg, test, options)
       }
       // a system that all cases share would show one case what another one did
-      results[index] = await (bench.hasOwnSystems ? done() : turns.take(done))
+      results[index] = await (hasOwnSystems ? done() : turns.take(done))
       onResult?.(results[index]!)
     }
   }

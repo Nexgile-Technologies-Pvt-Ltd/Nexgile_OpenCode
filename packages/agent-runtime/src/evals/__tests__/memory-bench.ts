@@ -88,9 +88,9 @@ export class MemoryBench implements Bench {
   readonly rooms: MemoryRoom[] = []
   openNow = 0
   mostOpen = 0
-  readonly hasOwnSystems: boolean
+  readonly hasOwnSystems: Bench['hasOwnSystems']
   constructor(private readonly options: MemoryBenchOptions = {}) {
-    this.hasOwnSystems = options.shared === undefined
+    this.hasOwnSystems = () => options.shared === undefined
   }
   isForTests = (connection: string): boolean | null => (this.options.isForTests ?? (() => true))(connection)
   async open(pkg: AgentPackage, test: PackageTest): Promise<Room> {

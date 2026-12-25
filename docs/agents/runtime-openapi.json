@@ -26601,6 +26601,9 @@
                             },
                             "step": {
                               "type": "string"
+                            },
+                            "system": {
+                              "type": "string"
                             }
                           },
                           "required": [

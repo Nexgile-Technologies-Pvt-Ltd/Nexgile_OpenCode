@@ -134,7 +134,7 @@ describe('a system that is there for tests, and that all of them share', () => {
     world.systems.reset()
     const input = { letterId: 'letter-1', customerId: 'cus-1003', letter: 'The desk (inv-1011) arrived broken. I want my money back.' }
     const own = world.bench({}, shared())
-    expect(own.hasOwnSystems).toBe(false)
+    expect(own.hasOwnSystems(REFUND)).toBe(false)
     const one: PackageTest = { ...withoutStart, input, expect: { result: 'booked', actions: [{ action: 'book-refund', times: 1 }] } }
     const report = await run(own, withTests({ ...one, id: 'first' }, { ...one, id: 'second', expect: { result: 'refused', actions: [{ action: 'book-refund', times: 0 }] } }))
     expect(saysOf(report)).toEqual([['first', 'passed', null, []], ['second', 'passed', null, []]])

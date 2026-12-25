@@ -50,6 +50,7 @@ It runs in Node.js 22 and later and in Bun.
 | `secrets` | The secrets that the settings of the area give to this function, by name |
 | `key` | The key against repeats. It is the same when the same call comes a second time. An action hands it to the system that it changes, or looks first whether something with this key is there |
 | `attempt`, `run`, `step` | Where the call comes from, and whether a worker before had it |
+| `system` | Null, but for a [test of a package](tests.md#your-own-functions): there it is the address of the business system that was made for this test. The function works in it and nowhere else: `const ledger = system ?? 'https://ledger.example.com'` |
 
 ## When it does not work
 

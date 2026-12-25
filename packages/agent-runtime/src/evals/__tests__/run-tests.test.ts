@@ -60,7 +60,7 @@ describe('the systems at the end', () => {
     const expected = refund({ expect: { systems: [{ read: 'get-invoice', with: { invoiceId: 'INV-9' }, expect: "${output.status} == 'paid'" }], actions: [{ action: 'book-refund', times: 1 }] } })
     expect(messages(await run(expected))).toEqual(['system: get-invoice: the system refused the read (not_found: There is no such invoice.)'])
     const away = await run(expected, { change: (room) => (room.read = async () => ({ kind: 'failed', code: 'no_connection', message: 'made up' })) })
-    expect(away).toMatchObject({ result: 'could_not_run', problem: { code: 'system_away', message: 'get-invoice: the system does not answer (no_connection)' } })
+    expect(away).toMatchObject({ result: 'could_not_run', problem: { code: 'system_away', message: 'get-invoice: the system does not answer (no_connection: made up)' } })
   })
 })
 

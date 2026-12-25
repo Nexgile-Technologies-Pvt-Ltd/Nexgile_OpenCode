@@ -69,7 +69,7 @@ export async function runCall(fn: WorkerFunction, call: Call, { signal: outside,
   const time = new AbortController()
   const signal = AbortSignal.any([outside, time.signal])
   const timer = setTimeout(() => time.abort(new Interrupted('timeout', `The function took longer than ${call.timeoutSeconds} seconds.`)), Math.min(call.timeoutSeconds * 1_000, 2 ** 31 - 1))
-  const context: CallContext = { signal, log, secrets, key: call.key, attempt: call.attempt, run: call.run, step: call.step }
+  const context: CallContext = { signal, log, secrets, key: call.key, attempt: call.attempt, run: call.run, step: call.step, system: call.system ?? null }
 
   // `async`: a function that throws at once is one that failed too
   const work = (async () => fn.run(fits.value as never, context))()

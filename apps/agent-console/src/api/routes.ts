@@ -3449,6 +3449,7 @@ export interface ApiRoutes {
         timeoutSeconds: number
         run: string
         step: string
+        system?: string
       } | null
     }
   }

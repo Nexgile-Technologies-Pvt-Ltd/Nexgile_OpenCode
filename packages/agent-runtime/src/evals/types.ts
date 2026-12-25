@@ -92,8 +92,8 @@ export interface Room {
 export interface Bench {
   /** Whether a connection of the package leads to a system for tests. Null: the bench does not know it. */
   isForTests(connection: string): boolean | null
-  /** Whether each room has the systems for itself. Without it, cases that share a system run one after the other. */
-  readonly hasOwnSystems: boolean
+  /** Whether each room has the systems of this package for itself. Without it, cases that share a system run one after the other. */
+  hasOwnSystems(pkg: AgentPackage): boolean
   open(pkg: AgentPackage, test: PackageTest): Promise<Room>
 }
 

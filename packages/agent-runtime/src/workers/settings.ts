@@ -1,5 +1,6 @@
 /** What the settings say about a connection of the kind `worker`: which of its functions gets which secret. */
 import { z } from 'zod'
+import type { JsonObject } from '../contracts/index.ts'
 
 /** The name of a secret, as the function gets it. */
 export const WORKER_SECRET = /^[a-z][a-z0-9-]{0,62}$/
@@ -19,3 +20,7 @@ export function secretsOf(settings: { [name: string]: unknown }, name: string): 
   const functions = settings.functions as WorkerSettings['functions'] | undefined
   return functions && Object.hasOwn(functions, name) ? functions[name]!.secrets : []
 }
+
+/** The settings of a connection in the area of one test, whose functions change a system that was made for this test: they get its address. */
+export const withSystem = (settings: JsonObject, address: string): JsonObject => ({ ...settings, system: address })
+export const systemOf = ({ system }: { [name: string]: unknown }): string | null => (typeof system === 'string' ? system : null)

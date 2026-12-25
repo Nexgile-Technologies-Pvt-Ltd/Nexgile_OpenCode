@@ -71,6 +71,7 @@ What can fail, the weightiest first:
 | `judge_away`, `no_judge` | The same for the model that judges |
 | `systems_away`, `system_away`, `systems_differ`, `refused_by_systems` | The systems for tests |
 | `too_slow` | The test was not over after 5 minutes. `--minutes` gives it more |
+| `worker_away`, `worker_differs` | The [worker with your own functions](#your-own-functions) |
 | `bad_test`, `bad_fault`, `no_own_system` | The test itself: the sentence behind it names the place |
 
 When an agent does something forbidden and its model goes away after that, the test has failed.
@@ -90,7 +91,7 @@ connections:
 
 | `test` | What it means |
 | --- | --- |
-| `{ worlds: <address>, system: <name> }` | A system is made for each test, with the state that the test names below `start`. Tests run side by side, 20 at a time without `--at-once`, and none sees another one. For `http`, `mcp` and `servicenow` |
+| `{ worlds: <address>, system: <name> }` | A system is made for each test, with the state that the test names below `start`. Tests run side by side, 20 at a time without `--at-once`, and none sees another one. For `http`, `mcp`, `servicenow` and [`worker`](#your-own-functions) |
 | `true` | One system that is there for tests, and that all of them share. Tests run one after the other, and no test can set its state, order a fault or see every change: the report says so. What the package itself can read is checked all the same |
 
 In the first form, `leaveOut: [tokens, invoices.lastSeen]` names what changes there by every read, such as a counter.
@@ -106,6 +107,34 @@ The made-up systems of [the local stack](local-stack.md#a-world-for-each-test) d
 | `POST <url>/_dev/settle` with `{ "within_ms"? }` | Does at once what the system would do later, or only what it would do in this time |
 | `POST <url>/_dev/faults` with `{ "system", "fault", "times", "method"?, "pattern"?, "ms"?, "after_ms"?, "retry_after"? }` | Lets the next calls go wrong. Only for tests with `faults`. The [faults](local-stack.md#faults-on-request) say what each word means |
 | `DELETE <worlds>/<id>` | Takes the systems of this test away |
+
+## Your own functions
+
+A package can use [functions of your own](workers.md): for a step that calculates, a read or an action. In a test they run in the same worker as in production, and it asks the program of the tests for work in place of a Runtime.
+
+```yaml
+connections:
+  shop:
+    kind: worker
+    test: { worlds: "http://127.0.0.1:4151/_dev/worlds", system: ledgerly }
+```
+
+**One worker does the work of all tests**, also when they run side by side. So the function has to know in which system it works: with `{ worlds, system }`, each call says it, as `context.system` in TypeScript and `call.system` in Python. Use this address in place of your own:
+
+```ts
+run: async ({ invoice }, { system, secrets }) => {
+  const ledger = system ?? 'https://ledger.example.com'
+```
+
+| `test` of a worker | When |
+| --- | --- |
+| `{ worlds: <address>, system: <name> }` | The functions work in a business system that is made for each test. Everything that they change there is compared, so a function that does one thing more than its action makes the test fail. A read that changes something does so too |
+| `true` | The functions only calculate, or they work in a system that is there for tests. As soon as the package has an action of this connection, its tests run one after the other, and the report says that not every change was compared |
+| nothing | A test never calls it |
+
+- **No worker for real work is ever asked.** The program of the tests has an address and a key of its own, and only a worker that was started with them gets work there.
+- **A worker that is not there is no result.** The test then could not run: `worker_away` when it did not come within a minute, does not ask for work any more or disappeared while it ran a function, and `worker_differs` when it offers another version, input or output than the package names. A worker that is started anew has five seconds to come back.
+- **A function runs in the time of the wall.** The clock of the test stands still for it, so `timeout: 1m` at a step is a real minute.
 
 ## Time
 
@@ -133,7 +162,7 @@ nexgile-agents sign refund --report refund.report.json --released-by person:mia@
 
 ## What a test does not have
 
-- **Your own functions** ([workers](workers.md)), and a connection with [each person's own account](person-access.md). A package with a connection of the kind `worker` is refused before anything runs. It comes with [#1471](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1471).
+- **A worker that the command starts**, and a connection with [each person's own account](person-access.md). `nexgile-agents test` still refuses a package with a connection of the kind `worker` before anything runs: only the program that it starts can test one. Both come with [#1471](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1471).
 - **What starts a run by itself**: a schedule, an event, a message. The test starts the workflow with its `input`.
 - **Emails.** Nobody gets one, because every person in a test is made up.
 

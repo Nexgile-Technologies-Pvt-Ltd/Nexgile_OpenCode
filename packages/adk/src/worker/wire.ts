@@ -50,6 +50,8 @@ export interface Call {
   timeoutSeconds: number
   run: string
   step: string
+  /** Only in a test of a package. */
+  system?: string
 }
 
 /** `givenBack`: the worker has to stop, and another one shall do it. */

@@ -30,7 +30,8 @@ areas:
   a connection. A changed draft, a changed order or another name for the connection changes nothing about that.
 - A step that needs a connection without `test: true` fails with `no_access`, and nothing leaves the Runtime. The message names the connection.
   That holds for reads, actions, tools of agents and [functions of workers](workers.md).
-- With `test: { worlds, … }` in place of `test: true`, [a system is made for each try](#a-system-for-each-try).
+- With `test: { worlds, … }` in place of `test: true`, [a system is made for each try](#a-system-for-each-try). That does not go for workers: a try
+  reaches only one with `test: true`.
 - A system that people use with [their own account](person-access.md) is not reached: nobody signs in for a try.
 - Without `test: true` anywhere, a draft can still be tried: its rules, agents, waits, questions and approvals work, and its first call to a
   system fails.

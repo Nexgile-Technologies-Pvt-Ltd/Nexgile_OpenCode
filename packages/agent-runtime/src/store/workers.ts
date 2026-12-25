@@ -417,6 +417,23 @@ export async function listWaitingFor(tx: AreaTx): Promise<Array<FunctionName & {
   )
 }
 
+export interface OpenCall extends FunctionName {
+  id: string
+  runId: string
+  connection: string
+  /** Of one that has ended, and its run has not heard of it, the state with which it ended. */
+  state: CallState
+  outputSchema: JsonObject | null
+}
+
+/** Every call of this area that is not over, the oldest first: it has not ended, or its run has not heard of the end. */
+export async function listOpenCalls(tx: AreaTx): Promise<OpenCall[]> {
+  const rows = await sqlOf(tx)<Omit<OpenCall, 'outputSchema'> & { outputSchema: string | null }>`
+    select id, run_id as "runId", connection, function as name, version, kind, state, output_schema::text as "outputSchema" from worker_calls
+    where area_id = ${tx.area} and (ended_at is null or signal_due) order by asked_at, id`
+  return all(rows).map((row) => ({ ...row, outputSchema: row.outputSchema === null ? null : (JSON.parse(row.outputSchema) as JsonObject) }))
+}
+
 /** The run that has to hear of the end of this call, or null. */
 export async function runToTell(tx: AreaTx, id: string): Promise<string | null> {
   return one(await sqlOf(tx)<{ runId: string }>`select run_id as "runId" from worker_calls where area_id = ${tx.area} and id = ${id} and signal_due and ended_at is not null`)?.runId ?? null

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../../connectors/failure.ts'
 import { workerSignal } from '../../contracts/index.ts'
-import { addAttempt, getRun, listTroubles, listWaitingFor, listWorkers, NO_WORKER, type OfferedFunction, putConnection } from '../../store/index.ts'
-import { HELD_BACK, type WorkerExchange, type WorkerKey } from '../index.ts'
+import { addAttempt, awaitSignal, getRun, listTroubles, listWaitingFor, listWorkers, NO_WORKER, type OfferedFunction, putConnection } from '../../store/index.ts'
+import { callIdOf, HELD_BACK, withSystem, type WorkerExchange, type WorkerKey } from '../index.ts'
 import { BOOK, done, failure, named, output, shape, TAX, WorkersWorld } from './world.ts'
 
 let w: WorkersWorld
@@ -21,6 +21,54 @@ async function fresh(): Promise<{ x: WorkerExchange; key: WorkerKey }> {
   return { x: w.exchange(), key: await w.key() }
 }
 const SECOND = 1_000
+
+describe('for somebody who watches an area, as a test of a package does', () => {
+  test('a call is open until its run has heard of the end, and one of another area is not there', async () => {
+    const { x, key } = await fresh()
+    const seen = async () => (await x.open('finance')).map(({ id, name, state }) => [id, name, state])
+    const needs = shape({ tax: { type: 'string' } })
+    const [tax, book] = [await w.ask(x, TAX, { outputSchema: needs }), await w.ask(x, BOOK)]
+    expect(await seen()).toEqual([[tax, 'computeTax', 'waiting'], [book, 'book', 'waiting']])
+    expect((await x.open('finance')).find(({ id }) => id === tax)).toMatchObject({ connection: 'prices', version: '1.2', kind: 'read', outputSchema: needs })
+    expect(await x.open('sales')).toEqual([])
+
+    const call = (await w.next(x, key, [TAX]))!
+    expect(callIdOf(call.ticket)).toBe(tax)
+    expect(await seen()).toEqual([[tax, 'computeTax', 'given'], [book, 'book', 'waiting']])
+    await x.alive(key, call.ticket)
+    expect((await seen())[0]).toEqual([tax, 'computeTax', 'begun'])
+    // the run sleeps until it hears of the end
+    expect(await w.store.inArea('finance', (tx) => awaitSignal(tx, tax))).toBeTrue()
+    w.engineIsAway = true
+    await x.result(key, call.ticket, output({ tax: '1.00' }))
+    expect((await seen())[0]).toEqual([tax, 'computeTax', 'done'])
+    w.engineIsAway = false
+    w.forward(61 * SECOND)
+    await x.round()
+    expect(await seen()).toEqual([[book, 'book', 'waiting']])
+    await x.withdraw('finance', book, { code: 'canceled', message: 'It is over.', again: false, nothingHappened: true })
+    expect(await seen()).toEqual([])
+  })
+
+  test('why a call does not go to a worker, also when the reason is its input', async () => {
+    const { x } = await fresh()
+    const id = await w.ask(x, TAX, { input: { amount: '120.00', country: 'AT' } })
+    const call = (await x.open('finance')).find((one) => one.id === id)!
+    expect(await x.whyNot('finance', call, [TAX])).toBeNull()
+    expect(await x.whyNot('finance', call, [BOOK])).toBe('The workers that are there do not offer it.')
+    expect(await x.whyNot('finance', call, [{ ...TAX, input: shape({ amount: { type: 'string' } }) }])).toStartWith('The workers that are there say that it takes another input')
+  })
+
+  test('a connection that leads to a system of a test gives its address to the function, and any other gives none', async () => {
+    const { x, key } = await fresh()
+    await w.store.inArea('finance', (tx) => putConnection(tx, { name: 'prices', kind: 'worker', settings: withSystem({ functions: {} }, 'http://127.0.0.1:1/worlds/7/prices'), by: 'test', at: w.clock.now() }))
+    await w.ask(x, TAX)
+    expect((await w.next(x, key))!.system).toBe('http://127.0.0.1:1/worlds/7/prices')
+    await w.connect('finance', 'prices')
+    await w.ask(x, TAX)
+    expect(await w.next(x, key)).not.toHaveProperty('system')
+  })
+})
 
 describe('one call', () => {
   test('goes to a worker with everything that it needs, and its answer comes back', async () => {
@@ -445,6 +493,18 @@ describe('nobody wants it any more', () => {
     await x.alive(key, second.ticket)
     expect(await x.withdraw('finance', late, error)).toBeFalse()
     expect(await x.result(key, second.ticket, output(1))).toBeNull()
+  })
+
+  test('who waits for it hears at once that it was taken back', async () => {
+    const { x } = await fresh()
+    const error = { code: 'canceled', message: 'Nobody waits for it.', again: true, nothingHappened: true }
+    const id = await w.ask(x, BOOK)
+    const from = performance.now()
+    const waits = x.wait('finance', id, 20_000)
+    await Bun.sleep(100)
+    await x.withdraw('finance', id, error)
+    expect(await waits).toEqual({ state: 'canceled', error })
+    expect(performance.now() - from).toBeLessThan(5_000)
   })
 
   test('a person has stopped the system: what was not begun does not begin', async () => {

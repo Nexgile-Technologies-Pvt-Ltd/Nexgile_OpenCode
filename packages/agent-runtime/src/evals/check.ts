@@ -91,7 +91,7 @@ export async function checkSystems(checked: CheckedTest, room: Pick<Room, 'read'
           break
         }
       } else if (room.clock.now().getTime() >= end) {
-        throw new CannotTest('system_away', `${read}: the system does not answer${'code' in answer ? ` (${answer.code})` : ''}`)
+        throw new CannotTest('system_away', `${read}: the system does not answer${'code' in answer ? ` (${answer.code}: ${answer.message})` : ''}`)
       }
       signal.throwIfAborted()
       await pause(room.clock, Math.min(end - room.clock.now().getTime(), ASK_AGAIN_MS), signal)
