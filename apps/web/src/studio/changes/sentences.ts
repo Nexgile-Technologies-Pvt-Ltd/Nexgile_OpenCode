@@ -138,6 +138,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['trigger.cron', { as: v.schedule }],
   ['trigger.kind', { as: v.trigger }],
   ['workflow', { facts: { steps: v.steps } }],
+  ['workflow.decides_about', { as: v.decidesAbout }],
   // tests
   ['test.answers', { as: v.answers }],
   ['test.expect.actions', { as: v.expectedAction }],

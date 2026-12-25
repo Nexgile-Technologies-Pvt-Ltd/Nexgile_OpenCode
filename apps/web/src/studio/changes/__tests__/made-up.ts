@@ -31,7 +31,7 @@ export const raisedLimit = (files: TextFiles): TextFiles => change(files, ACTION
 /** In the workflow: a new step, a deleted one with a title of its own, one with another question, and one that went to another place. */
 export const otherSteps = (files: TextFiles): TextFiles => change(files, WORKFLOW,
   ['  - id: allowed\n', '  - id: cool-down\n    title: Wait a moment\n    kind: wait\n    for: 5m\n\n  - id: allowed\n'],
-  ['          - id: booked\n            title: The refund is booked\n            kind: end\n            result: booked\n', ''],
+  ['          - id: booked\n            title: The refund is booked\n            kind: end\n            result: booked\n            message: You get ${steps.read-letter.output.amount} euros back.\n', ''],
   ['What happens now?\n                  form', 'Shall we try it again?\n                  form'],
 )
 /** `invoice` stands before `read-letter`. */

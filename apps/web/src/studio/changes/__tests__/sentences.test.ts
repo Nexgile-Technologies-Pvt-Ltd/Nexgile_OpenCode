@@ -113,6 +113,16 @@ describe('what a person has to see first', () => {
     )
   })
 
+  test('a workflow that decides about a person: about whom, who looks at it again, and how to ask for that', () => {
+    const about = (by: string) => ({ person: 'the customer', review: { by, how: 'Write to us within 30 days.' } })
+    expect(said(change('workflow.decides_about', 'removed', { risk: 'riskier', before: about('role:finance-head') }))).toBe(
+      'This workflow no longer says that it decides about a person. So there is no decision record, and the person does not read how to ask for a review. It was: the customer. A review is done by the role finance-head. How the person asks for it: Write to us within 30 days.',
+    )
+    expect(said(change('workflow.decides_about', 'changed', { before: about('role:finance-head'), after: about('role:clerk') }))).toEndWith(
+      'Now: the customer. A review is done by the role clerk. How the person asks for it: Write to us within 30 days. Before: the customer. A review is done by the role finance-head. How the person asks for it: Write to us within 30 days.',
+    )
+  })
+
   test('nobody has to say yes any more', () => {
     const before = { when: 'decimal(${input.amount}) > 500', by: 'role:finance-lead', deadline: '48h', stand_in: 'role:finance-head' }
     expect(said(change('approval.kind', 'changed', { before, after: { when: 'never', reason: 'Small.' } }))).toBe(

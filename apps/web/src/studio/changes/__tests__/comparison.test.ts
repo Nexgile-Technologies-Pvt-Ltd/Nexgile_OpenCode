@@ -119,7 +119,7 @@ describe('the words on the steps', () => {
     expect(deletedSteps(pair!, was.model, is.model, changes)).toBe(0)
   })
   test('a new step inside a new branch is new, and one that went into it is not', () => {
-    const files = change(refund(), WORKFLOW, ['    otherwise:\n', '      - id: small\n        title: Small amounts\n        when: decimal(${steps.read-letter.output.amount}) < 5\n        steps:\n          - { id: note-it, title: Write it down, kind: end, result: noted }\n    otherwise:\n'])
+    const files = change(refund(), WORKFLOW, ['    otherwise:\n', '      - id: small\n        title: Small amounts\n        when: decimal(${steps.read-letter.output.amount}) < 5\n        steps:\n          - { id: note-it, title: Write it down, kind: end, result: noted, message: You hear from us. }\n    otherwise:\n'])
     expect(look(refund(), files, 'after').marks).toEqual({ allowed: 'changed', 'note-it': 'new' })
   })
   test('workflows of one side only, with another file name, and the changed ones first', () => {

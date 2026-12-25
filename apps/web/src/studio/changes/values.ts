@@ -150,6 +150,12 @@ export const keySent: Phrase = (value, say) => {
   return has(field) ? say.t('studio.changes.value.keyField', { name: raw(field) }) : raw(value)
 }
 export const undo: Phrase = (value, say) => (value === null ? say.t('studio.changes.value.noAction') : say.t('studio.changes.word.named.act', { name: raw(value) }))
+/** The person that a workflow decides about, who can look at the decision again, and how the person asks for that. */
+export const decidesAbout: Phrase = (value, say) => {
+  const { person, review } = fieldsOf(value)
+  const { by, how } = fieldsOf(review)
+  return say.t('studio.changes.value.decidesAbout', { person: raw(person), who: who(by, say), how: raw(how) })
+}
 /** What makes two orders the same. */
 export const keyParts: Phrase = (value, say) => (Array.isArray(value) && value.length > 0 ? formatList(value.map((part) => any(part, say))) : any(value, say))
 

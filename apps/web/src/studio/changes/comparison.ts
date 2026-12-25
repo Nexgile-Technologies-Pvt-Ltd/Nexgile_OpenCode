@@ -4,6 +4,7 @@ import { STUDIO_PROJECT_LIMITS, type StudioChange, type StudioComparison, type S
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { walkSteps, type Workflow } from '@nexgile/agent-spec/schema'
 import { diffLines, type DiffLine } from '@nexgile/shared/artifacts/version-diff'
+import { lowerCase } from '../../format'
 import { workflowsOf, type PictureStep } from '../canvas/picture'
 import { studioProjectPath } from '../paths'
 import type { StepTitles } from '../words'
@@ -99,7 +100,7 @@ export function sectionsOf({ changes, total }: StudioComparison, t: TFunction, t
   return sections.map((section) => ({ ...section, groups: [...section.groups.values()] }))
 }
 
-const plainText = (text: string) => text.normalize('NFKC').toLocaleLowerCase()
+const plainText = (text: string) => lowerCase(text.normalize('NFKC'))
 /** Every word must be there: in the sentence, in what stands below it, in its place or in the names of those who made it. */
 export function filterSections(sections: readonly Section[], query: string, makers: (change: StudioChange) => string): Section[] {
   const words = plainText(query).split(/\s+/).filter(Boolean)

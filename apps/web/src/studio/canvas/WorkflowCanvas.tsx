@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp, List, Maximize, Workflow, ZoomIn, ZoomOut } from 'lucide-react'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
-import { formatPercent } from '../../format'
+import { formatPercent, lowerCase } from '../../format'
 import { arrange } from './arrange'
 import { searchText, titlesOf, type Context } from './facts'
 import { Findings } from './Findings'
@@ -143,7 +143,7 @@ export function WorkflowCanvas({ files, model, path, findings, step: wanted, onS
     return word ? [[step.key, word] as const] : []
   })), [picture, marks])
   const [query, setQuery] = useState('')
-  const texts = useMemo(() => new Map(picture.steps.map((step) => [step.key, `${searchText(context, step)} ${words.get(step.key)?.toLocaleLowerCase() ?? ''}`])), [picture, context, words])
+  const texts = useMemo(() => new Map(picture.steps.map((step) => [step.key, `${searchText(context, step)} ${lowerCase(words.get(step.key) ?? '')}`])), [picture, context, words])
   const found = useMemo(() => findSteps(texts, query), [texts, query])
   const foundSet = useMemo(() => new Set(found), [found])
   const at = active === null ? -1 : found.indexOf(active)
