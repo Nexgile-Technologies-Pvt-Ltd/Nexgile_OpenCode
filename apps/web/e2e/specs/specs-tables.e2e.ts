@@ -20,7 +20,7 @@
  *   column width is not in the Markdown; reload; 320 px (the table scrolls in its own box, the page does not, and the
  *   caret takes the box along); a Viewer sees the table with no menu, cannot type in it, and at 320 px reaches its box
  *   as a region in the tab order and scrolls it with the arrow keys. A long word wraps inside its cell; a paste over
- *   256 KB into a cell is refused; a double click on Insert table inserts two tables. A dragged column width shows for
+ *   256 KB into a cell is refused; a double click on Insert table inserts one table. A dragged column width shows for
  *   the other person and a reload keeps it (the shared document holds it), and the Markdown has none.
  *
  * Firefox and WebKit are not run in the development container.
@@ -429,7 +429,7 @@ test('corner cases: Insert table, scripts and emoji, a typed pipe, pastes, keys 
   consoleGuard.allow(/ResizeObserver loop/)
 })
 
-test('a cell: a long word wraps inside it, a paste over 256 KB into it is refused, and a double click on Insert table inserts two tables', async ({ page, browser, specsTeam }) => {
+test('a cell: a long word wraps inside it, a paste over 256 KB into it is refused, and a double click on Insert table inserts one table', async ({ page, browser, specsTeam }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [])
   const { target, documentId } = await designSpec(team, {}, OWNERS)
@@ -456,12 +456,14 @@ test('a cell: a long word wraps inside it, a paste over 256 KB into it is refuse
   await expect(page.locator('[data-paste-refused]')).toHaveText(en('specs.editor.pasteTooLarge'))
   expect(await editorContent(page).textContent()).toBe(shown)
 
-  // a double click on Insert table is two clicks: two tables after this one, each with its header row, valid GFM. (On a
-  // screen too short for the new table the page scrolls to it after the first click, and the second lands in the
-  // document instead: a screen tall enough here keeps both on the button.)
-  await page.setViewportSize({ width: 1280, height: 1600 })
+  // the menu closes with the first click of a double click: one table after this one. A second press makes a second one, each with its
+  // header row, valid GFM
   await caretAtEndOf(page, 'End.')
   await (await documentAction(page, ACTION)).dblclick()
+  await expect(editorContent(page).locator('table[data-type="spec-table"]')).toHaveCount(2)
+  expect((await editorMarkdown(page, 'design')).endsWith('End.\n\n|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n')).toBe(true)
+  await caretAtEndOf(page, 'End.')
+  await runDocumentAction(page, ACTION)
   await expect(editorContent(page).locator('table[data-type="spec-table"]')).toHaveCount(3)
   const markdown = await editorMarkdown(page, 'design')
   expect(markdown.endsWith('End.\n\n|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n\n|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n')).toBe(true)

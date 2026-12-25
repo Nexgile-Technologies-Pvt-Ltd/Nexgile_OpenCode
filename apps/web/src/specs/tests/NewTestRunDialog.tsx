@@ -132,6 +132,7 @@ export function NewTestRunDialog({ orgId, projectId, client, people, start, vari
   const systemOn = useFlag('specs.rule_tests', orgId)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [selecting, setSelecting] = useState(false)
   const [problem, setProblem] = useState<TestsProblem | null>(null)
   const open = useRef(true)
   useEffect(() => {
@@ -149,7 +150,7 @@ export function NewTestRunDialog({ orgId, projectId, client, people, start, vari
 
   async function submit(event?: FormEvent) {
     event?.preventDefault()
-    if (submitter.busy) return
+    if (submitter.busy || selecting) return
     setTouched(true)
     if (checkRun(values).length > 0) {
       setProblem(null)
@@ -175,7 +176,7 @@ export function NewTestRunDialog({ orgId, projectId, client, people, start, vari
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-create-run="">
+          <PrimaryButton type="submit" disabled={busy || selecting} aria-disabled={busy || selecting} data-create-run="">
             {busy ? t('specs.tests.runs.new.creating') : t('specs.tests.runs.new.create', { count: values.cases.size })}
           </PrimaryButton>
         </>
@@ -194,7 +195,7 @@ export function NewTestRunDialog({ orgId, projectId, client, people, start, vari
               onChange={(variant) => setValues((v) => ({ ...v, variant, cases: new Map(), testers: new Map() }))}
               none={t('specs.variants.tests.runForNone')}
               label={t('specs.variants.tests.run')}
-              disabled={busy}
+              disabled={busy || selecting}
               describedBy={`${id}-variant-hint`}
             />
           </div>
@@ -216,6 +217,7 @@ export function NewTestRunDialog({ orgId, projectId, client, people, start, vari
         variant={values.variant}
         selected={values.cases}
         busy={busy}
+        onSelecting={setSelecting}
         onSelected={(cases) => setValues((v) => ({ ...v, cases, testers: new Map([...v.testers].filter(([caseId]) => cases.has(caseId))) }))}
         rowExtra={(c) => (
           <div className="flex flex-wrap items-center gap-2 pl-6">

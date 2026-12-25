@@ -17,6 +17,7 @@ import type { ScopeBoard, ScopeFields } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
+import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -212,10 +213,10 @@ test('with the keyboard alone: from the page to a card, into another column, and
     await keyboard.press('Enter')
     await expect(field(eddie, 'importance')).toBeFocused()
     await keyboard.press('Tab')
-    await keyboard.press('ArrowDown')
+    await pickWithArrow(field(eddie, 'value'), 'ArrowDown')
     await expect(field(eddie, 'value')).toHaveValue('1')
     await keyboard.press('Tab')
-    for (let i = 0; i < 4; i++) await keyboard.press('ArrowDown')
+    for (let i = 0; i < 4; i++) await pickWithArrow(field(eddie, 'effort'), 'ArrowDown')
     await expect(field(eddie, 'effort')).toHaveValue('days')
     await keyboard.press('Tab')
     await keyboard.type('0')

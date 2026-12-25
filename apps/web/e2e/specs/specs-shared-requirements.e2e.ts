@@ -17,6 +17,7 @@ import { SharedRequirements } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, openShown, reloadShown, type SpecsTeam, specsPaths, test } from './support/specs-fixtures.ts'
 import { caretAtEndOf, documentText, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -36,7 +37,8 @@ const RULES = requirements(
 const OWN = requirements('Requirement 1: Pay by card', 'As a buyer, I want to pay by card, so that I need no cash.', 'WHEN a buyer pays THE SYSTEM SHALL ask the bank.')
 
 const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
-const action = (page: Page, key: 'specs.shared.insert.action' | 'specs.shared.publish.action') => page.getByRole('button', { name: en(key), exact: true })
+const INSERT = 'insert-shared-requirement'
+const SHARE = 'share-requirement'
 const lines = (page: Page) => page.locator('[data-shared-source]')
 const press = async (page: Page, selector: string) => {
   await page.locator(selector).focus()
@@ -73,7 +75,7 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
     await expectNoSeriousViolations(lea, { include: 'main' })
     await openDocument(lea, team, rules, 'requirements')
     await caretAtEndOf(lea, 'nobody uses a forgotten one')
-    await action(lea, 'specs.shared.publish.action').focus()
+    await focusDocumentAction(lea, SHARE)
     await lea.keyboard.press('Enter')
     const share = dialog(lea, 'share-requirement')
     await expect(share.locator('[data-shared-which]')).toHaveValue('REQ-SEC-003')
@@ -87,8 +89,8 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
     await expect(share).toHaveCount(0)
     // who reads the security project shares nothing of it
     await openDocument(ana, team, rules, 'requirements')
-    await expect(action(ana, 'specs.shared.publish.action')).toHaveCount(0)
-    await expect(action(ana, 'specs.shared.insert.action')).toHaveCount(0)
+    await expectNoDocumentAction(ana, SHARE)
+    await expectNoDocumentAction(ana, INSERT)
   })
 
   const { items } = SharedRequirements.parse(await owner.call('specs.shared.list', { params: { ...org, projectId: rules.project.id } }))
@@ -96,8 +98,8 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
 
   await test.step('Ana puts it into her spec, with an ID of its own and its source', async () => {
     await openDocument(ana, team, pay, 'requirements')
-    await expect(action(ana, 'specs.shared.publish.action')).toHaveCount(0)
-    await action(ana, 'specs.shared.insert.action').focus()
+    await expectNoDocumentAction(ana, SHARE)
+    await focusDocumentAction(ana, INSERT)
     await ana.keyboard.press('Enter')
     const insert = dialog(ana, 'insert-shared-requirement')
     await expect(insert.locator('[data-shared-query]')).toBeFocused()
@@ -124,7 +126,7 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
     await expect(source).toContainText('SEC REQ-SEC-003: Session timeout (v1)')
     await expect(source.locator('[data-shared-source="same"]')).toContainText('version 1')
     // a second time says where it is already
-    await action(ana, 'specs.shared.insert.action').click()
+    await runDocumentAction(ana, INSERT)
     await expect(insert.locator('[data-shared-used="2"]')).toBeVisible()
     await ana.keyboard.press('Escape')
     await expect(insert).toHaveCount(0)
@@ -223,7 +225,7 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
     await expect(lines(vic)).toContainText('version 2')
     await expect(lines(vic).locator('a')).toHaveCount(0)
     await expect(vic.locator('[data-shared-action]')).toHaveCount(0)
-    for (const key of ['specs.shared.insert.action', 'specs.shared.publish.action'] as const) await expect(action(vic, key)).toHaveCount(0)
+    for (const id of [INSERT, SHARE]) await expectNoDocumentAction(vic, id)
   })
 
   await test.step('withdrawn: each place decides whether it stays', async () => {
@@ -245,7 +247,7 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
     await expect(ana.locator('[data-check-said]')).toContainText('Taking the requirement out waits in the document as a suggestion.')
     expect(await storedMarkdown(team, erp.documents.requirements!)).toContain('Session timeout')
     await openDocument(ana, team, pay, 'requirements')
-    await action(ana, 'specs.shared.insert.action').click()
+    await runDocumentAction(ana, INSERT)
     await expect(dialog(ana, 'insert-shared-requirement').locator('[data-shared-nothing]')).toHaveText(en('specs.shared.insert.nothing'))
   })
 
@@ -257,7 +259,7 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
     }).toPass({ timeout: 60_000 })
     await expect(lea.locator('main [data-shared-withdraw], main [data-shared-next]')).toHaveCount(0)
     await openDocument(ana, team, pay, 'requirements')
-    await expect(action(ana, 'specs.shared.insert.action')).toHaveCount(0)
+    await expectNoDocumentAction(ana, INSERT)
     await expect.poll(() => documentText(ana)).toContain('WHEN a session is 14 hours old')
   })
 })

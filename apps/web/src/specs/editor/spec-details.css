@@ -336,23 +336,23 @@
   white-space: normal;
 }
 
-[data-spec-page] .spec-editor [data-spec-editor-content]:not([data-spec-editor-content="contract"]) {
+[data-spec-page] .spec-editor :is([data-spec-editor-content], [data-variant-text]):not([data-spec-editor-content="contract"]) {
   border-radius: .875rem;
   padding: clamp(1rem, 2cqi, 2rem);
   line-height: 1.7;
   box-shadow: var(--lift-1);
 }
 
-[data-spec-page] .spec-editor [data-spec-editor-content]:focus-visible {
+[data-spec-page] .spec-editor :is([data-spec-editor-content], [data-variant-text]):focus-visible {
   box-shadow: 0 0 0 2px var(--accent-solid);
 }
 
-[data-spec-page] .spec-editor [data-spec-editor-content] :is(h1, h2, h3) {
+[data-spec-page] .spec-editor :is([data-spec-editor-content], [data-variant-text]) :is(h1, h2, h3) {
   letter-spacing: -.02em;
   line-height: 1.35;
 }
 
-[data-spec-page] .spec-editor [data-spec-editor-content] > :first-child {
+[data-spec-page] .spec-editor :is([data-spec-editor-content], [data-variant-text]) > :first-child {
   margin-top: 0;
 }
 

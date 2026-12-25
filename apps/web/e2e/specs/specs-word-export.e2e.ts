@@ -6,7 +6,7 @@
  *   comment, the suggestion as tracked changes, and the tables of approvals and sources. A person the document is shared
  *   with gets the same file without the choice of approvals, and never another person's file.
  * - The same document as a PDF: its choice of the type, its words and marks, and letters that have no font.
- * - The Specs page with its filter, a spec's Repository line and the Product page; the notification of a page's file and
+ * - The Specs page with its filter, a spec's menu Download spec and the Product page; the notification of a page's file and
  *   the page it leads to; keyboard only, a file that failed and a refusal; 320 px.
  * - Comments back from a Word file (SGN-3.3): a reviewer without an account comments, answers and tracks changes in the
  *   file while the document changes; the list before anything is written, what is unsure or gone, what is added and by
@@ -23,6 +23,7 @@ import { en } from '../support/session-checks.ts'
 import { expectDocumentAction, expectFocusAt, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
 import { saved, savedPdf, savedWord } from './support/document-files.ts'
+import { downloadMenu, specDownload } from './support/spec-download.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, SPEC_NAME } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@wd.test'
@@ -187,8 +188,9 @@ test("the pages: the specs a filter shows, a spec's own file, the Product page's
   await expect(page.locator('[data-spec-row]')).toHaveCount(0)
   await expect(button).toBeDisabled()
 
-  // a spec's own file, from its Repository line
-  await openShown(page, team, specsPaths.spec(team.orgSlug, 'WP', feature.slug), page.locator('[data-document-file-button="spec"]'))
+  // a spec's own file, from the menu **Download spec**
+  await openShown(page, team, specsPaths.spec(team.orgSlug, 'WP', feature.slug), downloadMenu(page))
+  await specDownload(page)
   await page.locator('[data-document-file-button="spec"]').click()
   const own = await savedWord(page, () => start(page).click())
   expect(own.name).toBe(`${feature.slug}.docx`)

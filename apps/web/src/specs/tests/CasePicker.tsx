@@ -163,6 +163,7 @@ export function CasePicker({
   busy,
   rowExtra,
   onSelected,
+  onSelecting,
 }: {
   orgId: string
   projectId: string
@@ -174,6 +175,8 @@ export function CasePicker({
   busy: boolean
   rowExtra?: (c: TestCaseSummary) => ReactNode
   onSelected(next: Map<string, string>): void
+  /** **Select all** reads every page of cases first: until it says false, `selected` is not what the person asked for, and the dialog does not send it. */
+  onSelecting(is: boolean): void
 }) {
   const [q, setQ] = useState('')
   const [label, setLabel] = useState('')
@@ -226,6 +229,7 @@ export function CasePicker({
   async function selectAll() {
     if (selectingAll) return
     setSelectingAll(true)
+    onSelecting(true)
     setNote(null)
     try {
       // every Active case the filters match, on every page, up to the run's limit and the ones the run has already
@@ -252,7 +256,10 @@ export function CasePicker({
     } catch (error) {
       if (alive.current) setState((s) => ({ ...s, problem: testsProblem(error), status: s.items.length > 0 ? 'error' : s.status }))
     } finally {
-      if (alive.current) setSelectingAll(false)
+      if (alive.current) {
+        setSelectingAll(false)
+        onSelecting(false)
+      }
     }
   }
 

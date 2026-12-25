@@ -551,7 +551,19 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   await dialog.locator('[data-create-run]').click()
   await expect(dialog.locator('[data-run-check]')).toHaveText(en('specs.tests.runs.new.fixFields'))
   expect(creates).toBe(0)
+  // while Select all still reads the cases, no run is made without them
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  const readsAll = /\/test-cases\?(?=.*status=active)/
+  await editor.route(readsAll, async (route) => {
+    await held
+    await route.continue()
+  })
   await dialog.locator('[data-picker-select-all]').click()
+  await expect(dialog.locator('[data-create-run]')).toBeDisabled()
+  answer()
+  await expect(dialog.locator('[data-create-run]')).toBeEnabled()
+  await editor.unroute(readsAll)
   await expect(dialog.locator('[data-picker-note]')).toHaveAttribute('data-picker-note', '1')
   await expect(dialog.locator('[data-picker-note]')).toHaveText(`${en('specs.tests.picker.allNote_other', { count: 5 })} ${en('specs.tests.picker.skippedDraft_one')}`)
   await expect(dialog.locator('[data-picker-selected]')).toHaveAttribute('data-picker-selected', '5')

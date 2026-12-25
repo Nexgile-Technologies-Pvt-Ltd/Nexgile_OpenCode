@@ -81,6 +81,7 @@ export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, pe
   const systemOn = useFlag('specs.rule_tests', orgId)
   const [inRun, setInRun] = useState<ReadonlySet<string> | null>(null)
   const [busy, setBusy] = useState(false)
+  const [selecting, setSelecting] = useState(false)
   const [touched, setTouched] = useState(false)
   const [problem, setProblem] = useState<TestsProblem | null>(null)
   const [conflict, setConflict] = useState(false)
@@ -122,7 +123,7 @@ export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, pe
 
   async function submit(event?: FormEvent) {
     event?.preventDefault()
-    if (running.current) return
+    if (running.current || selecting) return
     setTouched(true)
     if (runFaults(values).length > 0) return
     const changes = runChanges(run, values)
@@ -175,7 +176,7 @@ export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, pe
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-save-run="">
+          <PrimaryButton type="submit" disabled={busy || selecting} aria-disabled={busy || selecting} data-save-run="">
             {busy ? t('specs.tests.run.saving') : t('specs.tests.run.save')}
           </PrimaryButton>
         </>
@@ -202,7 +203,7 @@ export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, pe
       {inRun === null ? (
         <p className="text-label-sm text-foreground/70" role="status">{t('specs.tests.picker.loading')}</p>
       ) : (
-        <CasePicker orgId={orgId} projectId={projectId} client={client} variant={new VariantIndex(variants).chosen(run.variant) ? run.variant : []} selected={values.cases} inRun={inRun} busy={busy} onSelected={(cases) => setValues((v) => ({ ...v, cases }))} />
+        <CasePicker orgId={orgId} projectId={projectId} client={client} variant={new VariantIndex(variants).chosen(run.variant) ? run.variant : []} selected={values.cases} inRun={inRun} busy={busy} onSelecting={setSelecting} onSelected={(cases) => setValues((v) => ({ ...v, cases }))} />
       )}
       {values.cases.size > 0 && (
         <div className="flex flex-col gap-1">
