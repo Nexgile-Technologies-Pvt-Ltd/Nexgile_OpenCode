@@ -276,6 +276,19 @@ describe('each and repeat', () => {
     expect(repeat('${steps.a.output.status}', 'x')).toEqual(['wrong_type at steps.0.until'])
     expect(repeat('true', '${steps.a.output.status}')).toEqual(['unknown_reference at steps.1.question'])
   })
+
+  test('a written list in an output has the type of all its items, not of the first one', () => {
+    const after = (output: string, next: string) => problems(`  - { id: ways, title: Ways, kind: repeat, until: "true", max: 3, steps: [${look('a')}], output: ${output} }\n  - ${next}`)
+    const asks = (output: string, way: string) => after(output, say('z', 'x', `, when: "contains(\${steps.ways.output.tried}, '${way}')"`))
+    expect(asks('{ tried: [card, cash] }', 'cash')).toEqual([])
+    expect(asks('{ tried: [card, cash] }', 'bank')).toEqual(['never_equal at steps.1.when'])
+    expect(asks('{ tried: [card, "${input.invoiceId}"] }', 'bank')).toEqual([])
+    const each = (message: string) => after('{ orders: [{ no: "1" }, { no: "2", note: late }] }', `{ id: all, title: All, kind: each, items: "\${steps.ways.output.orders}", max: 10, at_once: 2, steps: [${say('b', message)}] }`)
+    expect(each('${item.no}')).toEqual([])
+    // only the second one has it
+    expect(each('${item.note}')).toEqual(['(may_be_missing) at steps.1.steps.0.question'])
+    expect(each('${item.color}')).toEqual(['unknown_field at steps.1.steps.0.question'])
+  })
 })
 
 describe('what stands beside the steps', () => {

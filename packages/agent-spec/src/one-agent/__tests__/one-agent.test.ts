@@ -155,6 +155,12 @@ when { context.input.amount.lessThan(decimal("50.00")) };`)
     const partly = withFlow({ steps: flow.workflows.refund!.steps.slice(0, 3) })
     expect(agentOf(partly).output.properties.result).toMatchObject({ enum: ['to-a-person', 'no-end', 'cannot-go-on'] })
   })
+  test('a list that the workflow writes out fits into the output of the one agent, whichever item it is', () => {
+    const written = withFlow({ output: { ways: ['card', 'cash'], lines: [{ no: 'a' }, { no: 'b', note: 'late' }] } })
+    const { properties } = agentOf(written).output
+    const output = properties.output as Extract<typeof properties.output, { type: 'object' }>
+    expect(output.properties).toMatchObject({ ways: { type: 'array', items: { type: 'string', enum: ['card', 'cash'] } }, lines: { type: 'array', items: { type: 'object', properties: { no: { enum: ['a', 'b'] }, note: { enum: ['late'] } }, required: ['no'] } } })
+  })
   test('another model did a part of the work: the comparison says it', () => {
     const cheap: AgentPackage = { ...handover, agents: { ...handover.agents, 'front-desk': { ...handover.agents['front-desk']!, model: 'small', budget: { money: { amount: '0.01', currency: 'EUR' } } } } }
     expect(made(cheap).notes).toEqual(['The one agent works with the model "main" alone. In the team, "small" did a part of the work.'])

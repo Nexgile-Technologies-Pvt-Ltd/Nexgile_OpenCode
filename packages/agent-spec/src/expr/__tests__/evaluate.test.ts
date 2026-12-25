@@ -92,6 +92,31 @@ describe('the currency of a result', () => {
   })
 })
 
+describe('the smallest and the largest', () => {
+  test('of two that are the same, the first one is given, with its own digits', () => {
+    for (const [source, value] of [['min(5, 5.00)', '5'], ['min(5.00, 5)', '5.00'], ['max(5, 5.00)', '5'], ['max(5.00, 5)', '5.00'], ['min(7, 5.0, 5.00, 6)', '5.0'], ['max(1, 5.0, 5.00, 3)', '5.0']] as const) expect([source, run(source, {}, {})]).toMatchObject([source, { value }])
+  })
+
+  test('an empty list has neither, and the message says which one is missing', () => {
+    const types: ExprTypes = { input: object({ a: { kind: 'list', of: decimal } }) }
+    for (const [name, word] of [['min', 'smallest'], ['max', 'largest']]) expect(run(`${name}(\${input.a})`, types, { input: { a: [] } })).toMatchObject({ ok: false, problem: { code: 'missing', message: `The list is empty, so it has no ${word} value. Ask with len(…) > 0 first.` } })
+  })
+
+  test('a number of digits that only the run knows is from 0 to 6, and never cut to one that fits', () => {
+    const types: ExprTypes = { input: object({ a: { kind: 'whole' } }) }
+    const round = (a: number, more = '') => run(`round(1.23456789, \${input.a}${more})`, types, { input: { a } })
+    expect([0, 1, 6].map((a) => round(a))).toMatchObject([{ value: '1' }, { value: '1.2' }, { value: '1.234568' }])
+    for (const [a, more] of [[7, ''], [-1, ''], [1000, ''], [1001, ''], [2 ** 52, ''], [2 ** 52, ' * 1000000000000'], [-(2 ** 52), ' * 1000000000000']] as const) expect([a, round(a, more)]).toMatchObject([a, { ok: false, problem: { code: 'wrong_value' } }])
+  })
+
+  test('two currencies in what contains looks at are an error, and not "no"', () => {
+    const types: ExprTypes = { input: object({ a: { kind: 'list', of: { kind: 'money', currency: 'EUR' } }, b: { kind: 'money', currency: null, currencyField: 'd' }, d: text }) }
+    const ask = (d: string) => run('contains(${input.a}, ${input.b})', types, { input: { a: ['1.00', '5.00'], b: '5', d } })
+    expect(ask('EUR')).toMatchObject({ ok: true, value: true })
+    expect(ask('USD')).toMatchObject({ ok: false, problem: { code: 'wrong_currency' } })
+  })
+})
+
 describe('a step without a result', () => {
   const types: ExprTypes = { steps: { 'read-invoice': { type: object({ total: decimal }), optional: true } } }
   test('skipped: is_missing is true, everything else is an error with the name of the step', () => {

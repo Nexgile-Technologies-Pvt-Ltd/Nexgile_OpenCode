@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import type { DataSchema } from '../../schema/data.ts'
 import { checkData } from '../../schema/data-check.ts'
 import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, typeOfData, whyNotInto, writeInto } from '../index.ts'
-import type { ExprTypes, ExprValues, Json } from '../index.ts'
+import type { ExprType, ExprTypes, ExprValues, Json } from '../index.ts'
+import { commonType } from '../schema-types.ts'
 
 const types: ExprTypes = {
   input: typeOfData({
@@ -220,5 +221,60 @@ describe('whether a type fits a shape', () => {
   test('a whole number becomes the text of an amount, at every depth', () => {
     const schema: DataSchema = { type: 'object', properties: { lines: { type: 'array', items: { type: 'object', properties: { price: eur, count: { type: 'integer' } } } } } }
     expect(writeInto({ lines: [{ price: 5, count: 5 }, { price: '5.10' }], other: 5 }, schema)).toEqual({ lines: [{ price: '5', count: 5 }, { price: '5.10' }], other: 5 })
+  })
+})
+
+describe('the type of a written list', () => {
+  const list = (json: Json) => {
+    const { type, errors } = checkValue(json, types)
+    expect(errors).toEqual([])
+    return type.kind === 'list' ? type.of : type
+  }
+
+  test('is what holds for each of its items, and not what holds for the first', () => {
+    expect(list(['DE', 'AT', 'DE'])).toEqual({ kind: 'text', oneOf: ['DE', 'AT'] })
+    expect(list(['open', '${input.kind}'])).toEqual({ kind: 'text', oneOf: ['open', 'paid'] })
+    expect(list(['DE', '${input.note}'])).toEqual({ kind: 'text' })
+    expect(list([1, 2])).toEqual({ kind: 'whole' })
+    expect(list(['${input.amount}', 5])).toEqual({ kind: 'money', currency: 'EUR' })
+    expect(list(['${input.day}', '${input.invoice}'])).toEqual({ kind: 'text' })
+    expect(list(['a', 1])).toEqual({ kind: 'unknown' })
+    expect(list([true, false])).toEqual({ kind: 'boolean' })
+    expect(list([])).toEqual({ kind: 'unknown' })
+    expect(list([['a'], ['b']])).toEqual({ kind: 'list', of: { kind: 'text', oneOf: ['a', 'b'] } })
+  })
+
+  test('objects: a field that one of them does not have may be missing', () => {
+    expect(list([{ sku: 'a', count: 1 }, { sku: '${input.invoice}', note: '${input.note}' }, { sku: 'b', count: '${input.count}' }])).toEqual({
+      kind: 'object',
+      fields: { sku: { type: { kind: 'text' } }, count: { type: { kind: 'whole' }, optional: true }, note: { type: { kind: 'text' }, optional: true } },
+    })
+  })
+
+  test('the longest text and the longest list count', () => {
+    expect(commonType([{ kind: 'text', most: 5 }, { kind: 'text', most: 9 }])).toEqual({ kind: 'text', most: 9 })
+    expect(commonType([{ kind: 'text', most: 5 }, { kind: 'text' }])).toEqual({ kind: 'text' })
+    expect(commonType([{ kind: 'list', of: { kind: 'whole' }, most: 5 }, { kind: 'list', of: { kind: 'whole' }, most: 2 }])).toEqual({ kind: 'list', of: { kind: 'whole' }, most: 5 })
+    expect(commonType([{ kind: 'list', of: { kind: 'whole' }, most: 5 }, { kind: 'list', of: { kind: 'whole' } }])).toEqual({ kind: 'list', of: { kind: 'whole' } })
+  })
+
+  test('a list fits where each of its items fits: every pair of kinds against every shape', () => {
+    const kinds: ExprType[] = [
+      { kind: 'text' }, { kind: 'text', oneOf: ['open'] }, { kind: 'text', oneOf: ['paid', 'lost'] }, { kind: 'whole' }, { kind: 'decimal' }, { kind: 'boolean' }, { kind: 'date' }, { kind: 'time' }, { kind: 'money', currency: 'EUR' }, { kind: 'money', currency: 'USD' },
+      { kind: 'list', of: { kind: 'whole' } }, { kind: 'list', of: { kind: 'text' } }, { kind: 'object', fields: { a: { type: { kind: 'whole' } } } }, { kind: 'object', fields: { a: { type: { kind: 'decimal' } }, b: { type: { kind: 'text' } } } },
+    ]
+    const shapes: DataSchema[] = [
+      { type: 'string' }, { type: 'string', enum: ['open', 'paid'] }, { type: 'integer' }, { type: 'boolean' }, { type: 'string', format: 'date' }, { type: 'string', format: 'date-time' }, { type: 'string', format: 'decimal' }, { type: 'string', format: 'decimal', currency: 'EUR' },
+      { type: 'array', items: { type: 'integer' } }, { type: 'array', items: { type: 'string' } }, { type: 'object', properties: { a: { type: 'string', format: 'decimal' }, b: { type: 'string' } } },
+    ]
+    const differ: string[] = []
+    for (const a of kinds) for (const b of kinds) for (const shape of shapes) {
+      const each = [a, b].every((type) => whyNotInto(type, shape) === null)
+      if ((whyNotInto(commonType([a, b]), shape) === null) !== each) differ.push(`${JSON.stringify([a, b])} into ${JSON.stringify(shape)}: each ${each}`)
+    }
+    // Nothing that fits is refused. What the check cannot say, the run does: "lost" beside a text that is not known yet, and a whole number beside an exact one in a field for a text.
+    // Two currencies are no type at all
+    expect(differ.filter((one) => !/"whole"|"lost"|"USD"/.test(one))).toEqual([])
+    expect(differ.filter((one) => /each true/.test(one) && !/"USD"/.test(one))).toEqual([])
   })
 })

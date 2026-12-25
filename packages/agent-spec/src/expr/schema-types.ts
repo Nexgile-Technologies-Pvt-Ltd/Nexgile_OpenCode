@@ -1,6 +1,7 @@
 /** From the shape of an input or an output (`DataSchema` of the package) to the type of an expression, and back to whether it fits. */
 import type { DataSchema } from '../schema/data.ts'
-import { sayType } from './types.ts'
+import { wider } from './functions.ts'
+import { isNumber, sayType } from './types.ts'
 import type { ExprField, ExprType } from './types.ts'
 
 /** The type of a value of this shape. `nullable` and `required` belong to the field: `fieldOfData`. */
@@ -28,6 +29,39 @@ export function typeOfData(schema: DataSchema): ExprType {
 export function fieldOfData(schema: DataSchema, isRequired: boolean): ExprField {
   const type = typeOfData(schema)
   return isRequired && !schema.nullable ? { type } : { type, optional: true }
+}
+
+/** Exact numbers, amounts, dates and times are texts in JSON. */
+const IS_TEXT_IN_JSON = new Set<ExprType['kind']>(['text', 'decimal', 'money', 'date', 'time'])
+
+/** One type for several values, such as the items of a written list: what holds for each of them. `unknown` when nothing does. */
+export function commonType(types: readonly ExprType[]): ExprType {
+  const [first] = types
+  if (!first) return { kind: 'unknown' }
+  if (types.length === 1) return first
+  const every = <K extends ExprType['kind']>(kind: K): Extract<ExprType, { kind: K }>[] | null => (types.every((type) => type.kind === kind) ? (types as Extract<ExprType, { kind: K }>[]) : null)
+  const largest = (all: readonly { most?: number }[]) => (all.every(({ most }) => most !== undefined) ? { most: Math.max(...all.map(({ most }) => most!)) } : {})
+
+  const texts = every('text')
+  if (texts) return texts.every(({ oneOf }) => oneOf) ? { kind: 'text', oneOf: [...new Set(texts.flatMap(({ oneOf }) => oneOf!))] } : { kind: 'text', ...largest(texts) }
+  const lists = every('list')
+  if (lists) return { kind: 'list', of: commonType(lists.map((list) => list.of)), ...largest(lists) }
+  const objects = every('object')
+  if (objects) {
+    const names = new Set(objects.flatMap(({ fields }) => Object.keys(fields)))
+    const field = (name: string): ExprField => {
+      const there = objects.flatMap(({ fields }) => (Object.hasOwn(fields, name) ? [fields[name]!] : []))
+      const type = commonType(there.map((one) => one.type))
+      return there.length < objects.length || there.some(({ optional }) => optional) ? { type, optional: true } : { type }
+    }
+    return { kind: 'object', fields: Object.fromEntries([...names].map((name) => [name, field(name)])) }
+  }
+  if (types.every((type) => isNumber(type) || type.kind === 'money')) {
+    const currencies = new Set(types.flatMap((type) => (type.kind === 'money' ? [type.currency] : [])))
+    return currencies.size > 1 ? { kind: 'unknown' } : types.reduce(wider)
+  }
+  if (types.every(({ kind }) => kind === first.kind)) return first
+  return { kind: types.every(({ kind }) => IS_TEXT_IN_JSON.has(kind)) ? 'text' : 'unknown' }
 }
 
 /**

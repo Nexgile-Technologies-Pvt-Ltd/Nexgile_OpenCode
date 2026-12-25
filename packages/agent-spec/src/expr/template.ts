@@ -11,7 +11,7 @@ import type { ExprResult, ExprValues } from './evaluate.ts'
 import { notationWarnings } from './notation.ts'
 import { shown } from './problem.ts'
 import type { ExprProblem } from './problem.ts'
-import { whyNotInto, whyTooLong } from './schema-types.ts'
+import { commonType, whyNotInto, whyTooLong } from './schema-types.ts'
 import { sayType } from './types.ts'
 import type { ExprType, ExprTypes } from './types.ts'
 import type { Json } from './values.ts'
@@ -172,7 +172,7 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
     if (Array.isArray(value)) {
       if (schema && schema.type !== 'array') complain('wrong_type', checkData(schema, [])[0]?.message ?? 'A list does not fit here.')
       const items = value.map((item, index) => look(item, schema?.type === 'array' ? schema.items : undefined, [...path, index], false))
-      return { checked: { kind: 'list', items: items.map(({ checked }) => checked) }, type: { kind: 'list', of: items[0]?.type ?? { kind: 'unknown' } } }
+      return { checked: { kind: 'list', items: items.map(({ checked }) => checked) }, type: { kind: 'list', of: commonType(items.map(({ type }) => type)) } }
     }
     if (typeof value === 'object' && value !== null) {
       if (schema && schema.type !== 'object') complain('wrong_type', checkData(schema, {})[0]?.message ?? 'A group of fields does not fit here.')
