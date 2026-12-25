@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { canonicalJson, inputDigest, isUsableKey, keyDigest, sentKey, type Json } from '../key.ts'
+import type { Json } from '../../contracts/index.ts'
+import { canonicalJson, inputDigest, isUsableKey, keyDigest, sentKey } from '../key.ts'
 
 describe('the key of an attempt', () => {
   test('area, action and each field count, and where one ends', () => {
@@ -19,9 +20,9 @@ describe('the key of an attempt', () => {
   })
 
   test('a key with an empty field is refused: it would make different work look the same', () => {
-    for (const parts of [[], [''], ['case-1', ''], ['case-1', '  \n']]) {
+    for (const parts of [[], [''], ['case-1', ''], ['case-1', '  \n'], ['case-1', 'a\0'], ['\ud83d']]) {
       expect(isUsableKey(parts)).toBe(false)
-      expect(() => keyDigest('finance', 'book-refund', parts)).toThrow('a key field is empty')
+      expect(() => keyDigest('finance', 'book-refund', parts)).toThrow('a key field has no value')
     }
   })
 
@@ -47,7 +48,7 @@ describe('the digest of an input', () => {
 
   test('what JSON does not have is refused, not written as null', () => {
     for (const value of [undefined, Number.NaN, Number.POSITIVE_INFINITY, new Date(0), () => 1, 1n, new Map()]) {
-      expect(() => inputDigest({ value } as unknown as Json)).toThrow('ledger:')
+      expect(() => inputDigest({ value } as unknown as Json)).toThrow('this is not JSON')
     }
   })
 })

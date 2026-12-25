@@ -1,0 +1,378 @@
+/**
+ * The ledger on PostgreSQL (GTW-3): `Ledger` of the contracts, and what the gateway needs beside it to find out what
+ * became of a call without an answer. It never calls a business system itself: `resolve.ts` does that with the tools of
+ * the gateway.
+ *
+ * What holds, whatever happens to the processes around it:
+ *   - One key is claimed once. A second caller gets the first attempt.
+ *   - The key and the reserved amounts are written together or not at all.
+ *   - An attempt is marked as sent before the call, so a stopped process leaves a trace and never a silent call.
+ *   - A result that is not proven keeps its amounts reserved.
+ */
+import { LedgerRefused, type Actor, type Claim, type ClaimResult, type Json, type JsonObject, type Ledger, type LimitUse, type Problem, type Settlement } from '../contracts/index.ts'
+import {
+  addAttempt,
+  contradictAttempt,
+  countReservations,
+  endAttempt,
+  endLooksAtFailures,
+  findAttempt,
+  findContradictedFailure,
+  getAttempt,
+  getCounter,
+  listAttempts,
+  lockAttempt,
+  markAttemptLooked,
+  markAttemptSent,
+  noteAttempt,
+  reserveAmount,
+  type AreaTx,
+  type AttemptEnd,
+  type AttemptList,
+  type AttemptRow,
+  type Kept,
+  type Store,
+} from '../store/index.ts'
+import { isAmount } from './amount.ts'
+import { inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
+import { nextLookIn } from './schedule.ts'
+import { LATE_ANSWER_MS } from './states.ts'
+import type { Contradiction, ContradictionKind, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
+import { windowOf, type Window } from './window.ts'
+
+export interface LedgerOptions {
+  store: Store
+  /** All Runtimes of one database need clocks in step (NTP): a window ends by this clock. */
+  now?: () => Date
+  /** Called in the transaction of each change of an attempt, for the run record. When it rejects, nothing changed. */
+  onChange?: (tx: AreaTx, change: LedgerChange) => Promise<void>
+}
+
+export interface LedgerChange {
+  what: 'claimed' | 'sent' | 'ended' | 'contradicted'
+  attempt: AttemptRow
+}
+
+export interface SendOptions {
+  /** How long the call may take. Until then no other worker goes on with the attempt. */
+  answerWithinMs?: number
+  /** How long late answers may take after that, when the action says it. */
+  lateMs?: number
+  /** `sent` of the attempt that the caller saw: it rejects when another worker was faster. */
+  seen?: number
+}
+
+export const ANSWER_WITHIN_MS = 60_000
+
+type RowResult = { kind: EvidenceResult['kind']; attempt: AttemptRow }
+
+/** Ends the transaction without a change and carries the answer out of it. */
+class Without extends Error {
+  constructor(readonly answer: { kind: 'exists' | 'key_reused'; attempt: AttemptRow } | Exclude<ClaimResult, { attempt: unknown }>) {
+    super('without a change')
+  }
+}
+
+/** At most so often a claim looks who has the key: the holder can fail between two statements. */
+const CLAIM_TRIES = 5
+
+export class PostgresLedger implements Ledger {
+  private readonly store: Store
+  private readonly now: () => Date
+  private readonly onChange: (tx: AreaTx, change: LedgerChange) => Promise<void>
+
+  constructor(options: LedgerOptions) {
+    this.store = options.store
+    this.now = options.now ?? (() => new Date())
+    this.onChange = options.onChange ?? (async () => {})
+  }
+
+  async claim(claim: Claim): Promise<ClaimResult> {
+    const { areaId, runId } = claim.scope
+    // the gateway refuses it before; a key with a gap would make different work look the same
+    if (!isUsableKey(claim.key)) throw new TypeError('ledger: a key field has no value that can be used')
+    const digests = { key: keyDigest(areaId, claim.actionId, claim.key), input: inputDigest(claim.input) }
+    const input = await this.store.keep(areaId, `runs/${runId}`, claim.input)
+    for (let i = 0; i < CLAIM_TRIES; i++) {
+      try {
+        const attempt = await this.store.inArea(areaId, (tx) => this.tryClaim(tx, claim, digests, input), 'ledger.claim')
+        if (attempt) return { kind: 'claimed', attempt: await this.whole(areaId, attempt) }
+      } catch (err) {
+        if (!(err instanceof Without)) throw err
+        return 'attempt' in err.answer ? { kind: err.answer.kind, attempt: await this.whole(areaId, err.answer.attempt) } : err.answer
+      }
+    }
+    throw new Error('ledger: the holder of the key changed with every look')
+  }
+
+  /** Null: the attempt that had the key failed in this moment and let it go. */
+  private async tryClaim(tx: AreaTx, claim: Claim, digests: { key: string; input: string }, input: Kept): Promise<AttemptRow | null> {
+    const at = this.now()
+    const { runId, caseId, releaseDigest } = claim.scope
+    const mine = await addAttempt(tx, { id: Bun.randomUUIDv7(), runId, caseId, releaseDigest, requestKey: claim.requestKey, action: claim.actionId, key: digests.key, keyFields: claim.key, input, inputDigest: digests.input, keyIsSent: claim.keyIsSent, at })
+    // a failure that happened after all keeps the key: another attempt would be the second booking
+    const other = mine ? await findContradictedFailure(tx, claim.actionId, digests.key) : await findAttempt(tx, claim.actionId, digests.key)
+    if (other) throw new Without({ kind: other.inputDigest === digests.input ? 'exists' : 'key_reused', attempt: other })
+    if (!mine) return null
+
+    for (const { use, counterId, window } of inOrder(claim.limits, at, caseId)) {
+      const taken = await reserveAmount(tx, { attemptId: mine.id, counterId, limit: use.counter, window: window.key, windowEndsAt: window.end, currency: use.currency ?? '', amount: use.amount, max: use.max, at })
+      if (taken.kind === 'over_limit') throw new Without({ kind: 'over_limit', counter: use.counter, left: taken.left })
+      if (taken.kind === 'other_currency') throw new Without({ kind: 'refused', code: 'other_currency', message: `This limit counts ${taken.currency || 'pieces'}. An amount in ${use.currency ?? 'no currency'} is not converted.` })
+    }
+    await endLooksAtFailures(tx, claim.actionId, digests.key)
+    await this.onChange(tx, { what: 'claimed', attempt: mine })
+    return mine
+  }
+
+  async send(areaId: string, attemptId: string, options: SendOptions = {}): Promise<LedgerAttempt> {
+    return this.change(areaId, attemptId, 'ledger.send', async (tx, a, now) => {
+      if (a.state !== 'claimed' && a.state !== 'sent') throw new LedgerRefused(attemptId, a.state, 'sent', 'it is over')
+      if (a.state === 'sent' && !a.keyIsSent) throw new LedgerRefused(attemptId, a.state, 'sent', 'the call may be on its way, and the system does not know its key')
+      if (options.seen !== undefined && options.seen !== a.sent) throw new LedgerRefused(attemptId, a.state, 'sent', 'another worker sent it')
+      const attempt = (await markAttemptSent(tx, attemptId, { at: now, answerBy: later(now, options.answerWithinMs ?? ANSWER_WITHIN_MS), lateMs: options.lateMs ?? LATE_ANSWER_MS }))!
+      await this.onChange(tx, { what: 'sent', attempt })
+      return attempt
+    }).then((row) => this.whole(areaId, row))
+  }
+
+  async settle(areaId: string, attemptId: string, settlement: Settlement, by?: { actor: Actor; saw: string }): Promise<LedgerAttempt> {
+    const to = settlement.state
+    const end = settlement.state === 'done' ? { state: settlement.state, ...(await this.keepOutput(areaId, attemptId, settlement.output)) } : { state: settlement.state, problem: settlement.problem }
+    return this.change(areaId, attemptId, 'ledger.settle', async (tx, a, now) => {
+      if (a.state === to) return a
+      const isPossible = (a.state === 'claimed' && to === 'failed') || a.state === 'sent' || (a.state === 'unknown' && by !== undefined)
+      if (!isPossible) throw new LedgerRefused(attemptId, a.state, to, a.state === 'unknown' ? 'somebody has to say what they saw, and where' : a.state === 'claimed' ? 'it was not sent' : 'it has another end')
+      const settledBy = to === 'unknown' ? null : by?.actor.kind === 'person' ? 'person' : a.state === 'unknown' ? 'check' : 'answer'
+      return this.end(tx, a, now, { ...end, settledBy, ...(by ? { said: by } : {}) })
+    }).then((row) => this.whole(areaId, row))
+  }
+
+  /** What a person saw in the business system. Only an `unknown` attempt can be answered; the first answer counts, and the next person sees it. */
+  async answer(areaId: string, attemptId: string, said: PersonsAnswer): Promise<EvidenceResult> {
+    const missing = said.person.trim() === '' ? 'the person' : said.where.trim() === '' ? 'the place where the person looked' : said.words.trim() === '' ? 'what the person saw' : null
+    if (missing) throw new TypeError(`ledger: an answer needs ${missing}`)
+    return this.wholeResult(
+      areaId,
+      this.change(areaId, attemptId, 'ledger.answer', async (tx, a, now): Promise<RowResult> => {
+        if (a.state !== 'unknown') return { kind: 'same', attempt: a }
+        const by = { actor: { kind: 'person', id: said.person } as const, saw: `${said.where}: ${said.words}` }
+        const end = said.saw === 'happened' ? ({ state: 'done', output: { inline: null } } as const) : ({ state: 'failed', problem: { code: 'person_saw_nothing', message: said.words } } as const)
+        return { kind: 'settled', attempt: await this.end(tx, a, now, { ...end, settledBy: 'person', said: by }) }
+      }),
+    )
+  }
+
+  /**
+   * Notes what the business system answered, or what a look at it showed. Unlike `settle` it takes everything that can be
+   * seen at any time: what proves nothing leaves the attempt open until the time for late answers is over, and what does
+   * not fit to the end of an attempt becomes a loud entry.
+   */
+  async saw(areaId: string, attemptId: string, evidence: Evidence, from: EvidenceFrom): Promise<EvidenceResult> {
+    const output = evidence.saw === 'happened' ? await this.keepOutput(areaId, attemptId, evidence.output) : {}
+    return this.wholeResult(
+      areaId,
+      this.change(areaId, attemptId, 'ledger.saw', async (tx, a, now): Promise<RowResult> => {
+        if (a.state === 'claimed') throw new LedgerRefused(attemptId, a.state, 'done', 'it was not sent')
+        if (evidence.saw === 'happened') return this.happened(tx, a, now, from, evidence.times ?? 1, output)
+        if (a.state !== 'sent') return evidence.saw === 'not_happened' ? this.didNotHappen(tx, a, now, from, evidence) : this.lookedAgain(tx, a, now, from)
+
+        const answerBy = from === 'answer' && now < a.answerBy! ? now : a.answerBy!
+        const lateUntil = later(answerBy, a.lateMs)
+        const open = { answerBy, keyIsSent: a.keyIsSent, looks: a.looks, lookedAt: a.lookedAt }
+        if (from === 'answer') {
+          // a system that refuses the second call may have done the first one: no more calls, only looks
+          if (evidence.saw === 'not_happened' && a.sent === 1) return this.didNotHappen(tx, a, now, from, evidence)
+          return { kind: 'same', attempt: (await markAttemptLooked(tx, attemptId, { ...open, keyIsSent: a.keyIsSent && evidence.saw === 'unclear', lookAt: answerBy }))! }
+        }
+        if (now < lateUntil) return { kind: 'same', attempt: (await markAttemptLooked(tx, attemptId, { ...open, looks: a.looks + 1, lookedAt: now, lookAt: lateUntil }))! }
+        if (evidence.saw === 'not_happened') return this.didNotHappen(tx, a, now, from, evidence)
+        return { kind: 'settled', attempt: await this.end(tx, a, now, { state: 'unknown', settledBy: null, problem: problemOf(evidence) }) }
+      }),
+    )
+  }
+
+  async get(areaId: string, attemptId: string): Promise<LedgerAttempt | null> {
+    const row = await this.store.inArea(areaId, (tx) => getAttempt(tx, attemptId), 'ledger.get')
+    return row && this.whole(areaId, row)
+  }
+
+  async open(areaId: string): Promise<LedgerAttempt[]> {
+    return this.list(areaId, { list: 'open' })
+  }
+
+  /** What a person has to look at, the oldest first. */
+  async unknown(areaId: string, limit = 100): Promise<LedgerAttempt[]> {
+    return this.list(areaId, { list: 'unknown' }, limit)
+  }
+
+  /** The loud entries that nobody took note of, the oldest first. */
+  async loud(areaId: string, limit = 100): Promise<LedgerAttempt[]> {
+    return this.list(areaId, { list: 'loud' }, limit)
+  }
+
+  /** What is due for a look by itself, the longest waiting first. */
+  async due(areaId: string, limit = 100): Promise<LedgerAttempt[]> {
+    return this.list(areaId, { list: 'due', at: this.now() }, limit)
+  }
+
+  /** The operator took note of a loud entry. False: there is none, or somebody did already. */
+  async noted(areaId: string, attemptId: string, person: string): Promise<boolean> {
+    return this.store.inArea(areaId, (tx) => noteAttempt(tx, attemptId, person, this.now()), 'ledger.noted')
+  }
+
+  /** Ends the claims of processes that stopped before the call: the call never left. Returns how many. */
+  async endStaleClaims(areaId: string, olderThanMs: number, limit = 100): Promise<number> {
+    const stale = await this.store.inArea(areaId, (tx) => listAttempts(tx, { list: 'never_sent', at: later(this.now(), -olderThanMs) }, limit), 'ledger.stale')
+    let ended = 0
+    for (const { id } of stale) {
+      const isEnded = await this.change(areaId, id, 'ledger.stale', async (tx, a, now) => {
+        if (a.state !== 'claimed') return false
+        await this.end(tx, a, now, { state: 'failed', settledBy: 'answer', problem: { code: 'never_sent', message: 'The Runtime stopped before the call.' } })
+        return true
+      })
+      if (isEnded) ended++
+    }
+    return ended
+  }
+
+  /** What is used of a limit in the window of this moment. */
+  async used(areaId: string, limit: Pick<LimitUse, 'counter' | 'per' | 'timeZone'>, caseId: string | null = null): Promise<{ reserved: string; spent: string; currency: string | null; window: Window }> {
+    const window = windowOf(limit.per, this.now(), limit.timeZone, caseId)
+    const row = await this.store.inArea(areaId, (tx) => getCounter(tx, counterIdOf(limit.counter, window)), 'ledger.used')
+    return { reserved: row?.reserved ?? '0', spent: row?.spent ?? '0', currency: row?.currency || null, window }
+  }
+
+  private async list(areaId: string, which: AttemptList, limit?: number): Promise<LedgerAttempt[]> {
+    const rows = await this.store.inArea(areaId, (tx) => listAttempts(tx, which, limit), `ledger.${which.list}`)
+    return Promise.all(rows.map((row) => this.whole(areaId, row)))
+  }
+
+  /** The row with its input and output, which can lie in the object store. */
+  private async whole(areaId: string, r: AttemptRow): Promise<LedgerAttempt> {
+    return {
+      attemptId: r.id,
+      scope: { areaId, runId: r.runId, caseId: r.caseId, releaseDigest: r.releaseDigest },
+      requestKey: r.requestKey,
+      actionId: r.action,
+      key: r.keyFields,
+      state: r.state,
+      sent: r.sent,
+      output: r.output ? await this.store.load(areaId, r.output) : null,
+      problem: r.problem,
+      settledBy: r.said,
+      claimedAt: r.claimedAt.toISOString(),
+      changedAt: r.changedAt.toISOString(),
+      input: (await this.store.load(areaId, r.input)) as JsonObject,
+      keyIsSent: r.keyIsSent,
+      sentKey: sentKey(r.key),
+      sentAt: r.sentAt,
+      answerBy: r.answerBy,
+      lateMs: r.lateMs,
+      lookedAt: r.lookedAt,
+      lookAt: r.lookAt,
+      endedBy: r.settledBy,
+      contradiction: r.contradiction as Contradiction | null,
+    }
+  }
+
+  private async wholeResult(areaId: string, result: Promise<RowResult>): Promise<EvidenceResult> {
+    const { kind, attempt } = await result
+    return { kind, attempt: await this.whole(areaId, attempt) }
+  }
+
+  /** Keeps a large output outside of the transaction. That it happened must not be lost when the output cannot be kept. */
+  private async keepOutput(areaId: string, attemptId: string, output: Json): Promise<{ output: Kept; problem?: Problem }> {
+    const row = await this.store.inArea(areaId, (tx) => getAttempt(tx, attemptId), 'ledger.get')
+    if (!row) throw noSuchAttempt()
+    try {
+      return { output: await this.store.keep(areaId, `runs/${row.runId}`, output) }
+    } catch (err) {
+      return { output: { inline: null }, problem: { code: 'output_not_kept', message: `It was done. Its answer could not be kept: ${err instanceof Error ? err.message : 'unknown error'}` } }
+    }
+  }
+
+  /** Reads and holds the attempt for `work`. */
+  private async change<T>(areaId: string, attemptId: string, name: string, work: (tx: AreaTx, a: AttemptRow, now: Date) => Promise<T>): Promise<T> {
+    return this.store.inArea(
+      areaId,
+      async (tx) => {
+        const attempt = await lockAttempt(tx, attemptId)
+        if (!attempt) throw noSuchAttempt()
+        return work(tx, attempt, this.now())
+      },
+      name,
+    )
+  }
+
+  private async happened(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom, times: number, output: { output?: Kept; problem?: Problem }): Promise<RowResult> {
+    const isOpen = a.state === 'sent' || a.state === 'unknown'
+    const kind: ContradictionKind | null = times > 1 ? 'more_than_once' : a.state === 'failed' ? 'happened_after_all' : null
+    if (!isOpen && kind === null) return this.lookedAgain(tx, a, now, from)
+    const before = a.contradiction as Contradiction | null
+    if (before?.kind === kind && before.times >= times) return { kind: 'same', attempt: a }
+
+    const settled = isOpen ? await this.end(tx, a, now, { state: 'done', settledBy: from, ...output }) : null
+    if (kind === null) return { kind: 'settled', attempt: settled! }
+    // the limit counts what really left the house, also when that is more than it allows
+    await countReservations(tx, a.id, times, now)
+    const message = kind === 'more_than_once' ? `The business system did it ${times} times.` : `It counted as failed (${a.problem?.message ?? 'without a reason'}), and it happened after all.`
+    return this.contradict(tx, a, { kind, at: now.toISOString(), from, times, message })
+  }
+
+  private async didNotHappen(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom, seen: { code: string; message: string }): Promise<RowResult> {
+    if (a.state === 'sent' || a.state === 'unknown') return { kind: 'settled', attempt: await this.end(tx, a, now, { state: 'failed', settledBy: from, problem: problemOf(seen) }) }
+    // somebody may have undone it since; only against the word of a person does a look say something new
+    if (a.state === 'done' && a.settledBy === 'person' && a.contradiction === null) {
+      return this.contradict(tx, a, { kind: 'did_not_happen', at: now.toISOString(), from, times: 0, message: `A person said that it happened, and the business system shows nothing: ${cut(seen.message)}` })
+    }
+    return this.lookedAgain(tx, a, now, from)
+  }
+
+  private async contradict(tx: AreaTx, a: AttemptRow, contradiction: Contradiction): Promise<RowResult> {
+    const attempt = (await contradictAttempt(tx, a.id, contradiction))!
+    await this.onChange(tx, { what: 'contradicted', attempt })
+    return { kind: 'contradiction', attempt }
+  }
+
+  /** Nothing new. After a look, the next one comes later. */
+  private async lookedAgain(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom): Promise<RowResult> {
+    if (from === 'answer' || a.lookAt === null) return { kind: 'same', attempt: a }
+    const looks = a.looks + 1
+    const wait = nextLookIn(a.state, a.settledBy, looks)
+    return { kind: 'same', attempt: (await markAttemptLooked(tx, a.id, { answerBy: a.answerBy, keyIsSent: a.keyIsSent, looks, lookedAt: a.lookedAt, lookAt: wait === null ? null : later(now, wait) }))! }
+  }
+
+  private async end(tx: AreaTx, a: AttemptRow, now: Date, end: Omit<AttemptEnd, 'at' | 'lookAt'>): Promise<AttemptRow> {
+    if (end.state !== 'unknown') await countReservations(tx, a.id, end.state === 'done' ? 1 : 0, now)
+    // a call that never left is not looked at
+    const wait = a.state === 'claimed' ? null : nextLookIn(end.state, end.settledBy, 0)
+    const attempt = (await endAttempt(tx, a, { ...end, ...(end.problem ? { problem: problemOf(end.problem) } : {}), ...(end.said ? { said: { ...end.said, saw: cut(end.said.saw) } } : {}), at: now, lookAt: wait === null ? null : later(now, wait) }))!
+    await this.onChange(tx, { what: 'ended', attempt })
+    return attempt
+  }
+}
+
+const noSuchAttempt = (): Error => new Error('ledger: there is no such attempt')
+const later = (time: Date, ms: number): Date => new Date(time.getTime() + ms)
+
+const MAX_MESSAGE = 4_000
+/** A text of a business system or a person for a row: PostgreSQL takes no null byte and no half of a character of two. */
+const cut = (text: string): string => (text.length > MAX_MESSAGE ? `${text.slice(0, MAX_MESSAGE - 1)}…` : text).replaceAll('\0', '\uFFFD').toWellFormed()
+const problemOf = (p: Problem): Problem => ({ code: cut(p.code), message: cut(p.message), ...(p.details === undefined ? {} : { details: p.details }) })
+
+/** One window of one limit has one id, for every program. */
+const counterIdOf = (counter: string, window: Window): string => keyDigest('counter', counter, [window.key])
+
+/** The limits with their windows, in the one order in which counters are locked. Refuses an amount that is none. */
+function inOrder(limits: readonly LimitUse[], now: Date, caseId: string): Array<{ use: LimitUse; counterId: string; window: Window }> {
+  const all = limits.map((use) => {
+    if (!isAmount(use.max)) throw new TypeError(`ledger: the limit ${use.counter} has no amount`)
+    if (!isAmount(use.amount)) throw new Without({ kind: 'refused', code: 'bad_amount', message: 'The amount has to be 0 or more, in digits, with at most 6 digits after the point, for example "120.50".' })
+    const window = windowOf(use.per, now, use.timeZone, caseId)
+    return { use, window, counterId: counterIdOf(use.counter, window) }
+  })
+  all.sort((a, b) => (a.counterId < b.counterId ? -1 : 1))
+  for (const [i, { counterId, use }] of all.entries()) if (i > 0 && all[i - 1]!.counterId === counterId) throw new TypeError(`ledger: the limit ${use.counter} is named twice`)
+  return all
+}

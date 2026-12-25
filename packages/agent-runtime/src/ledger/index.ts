@@ -4,6 +4,8 @@
  */
 export { compareAmounts, isAmount, isCurrency, timesAmount } from './amount.ts'
 export { canonicalJson, inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
-export { nextLookIn, SETTLED_LOOKS_MS, STALE_CLAIM_MS, UNKNOWN_LOOKS_MS, type SettledBy } from './schedule.ts'
-export { ATTEMPT_STATES, ATTEMPT_WAYS, LATE_ANSWER_MS, mayFollow, MOST_SENDS, nextMove, REPEAT_WITH_KEY_MS, reservationOf, type AttemptState, type NextMove, type OpenAttempt, type ReservationState } from './states.ts'
+export { ANSWER_WITHIN_MS, PostgresLedger, type LedgerChange, type LedgerOptions, type SendOptions } from './ledger.ts'
+export { nextLookIn, SETTLED_LOOKS_MS, STALE_CLAIM_MS, UNKNOWN_LOOKS_MS } from './schedule.ts'
+export { ATTEMPT_WAYS, LATE_ANSWER_MS, mayFollow, MOST_SENDS, nextMove, REPEAT_WITH_KEY_MS, reservationOf, type NextMove, type OpenAttempt, type ReservationState } from './states.ts'
+export type { Contradiction, ContradictionKind, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
 export { isTimeZone, LIMIT_WINDOWS, windowOf, type LimitWindow, type Window } from './window.ts'

@@ -1,0 +1,66 @@
+/** What the ledger knows beyond the contract (`../contracts/ledger.ts`): when to look, what was seen, what does not fit. */
+import type { Attempt, Json, JsonObject } from '../contracts/index.ts'
+import type { SettledBy } from '../store/index.ts'
+
+/** What somebody saw of the business system. */
+export type Evidence =
+  /** `times` above 1: the system did it more than once. */
+  | { saw: 'happened'; output: Json; times?: number }
+  | { saw: 'not_happened'; code: string; message: string }
+  | { saw: 'unclear'; code: string; message: string }
+
+/** Where the evidence comes from: the answer to the call itself, or a look at the system with the action's `check`. */
+export type EvidenceFrom = 'answer' | 'check'
+
+export type ContradictionKind =
+  /** It counted as failed, and it happened. */
+  | 'happened_after_all'
+  /** A person said that it happened, and the system shows that it did not. */
+  | 'did_not_happen'
+  | 'more_than_once'
+
+/** A loud entry for the operator. It never changes the state of an attempt. */
+export type Contradiction = {
+  kind: ContradictionKind
+  at: string
+  from: EvidenceFrom
+  times: number
+  /** For a person: why it is one. What was seen is in the run record. */
+  message: string
+}
+
+/** A person who says how an unknown attempt ended. */
+export interface PersonsAnswer {
+  person: string
+  saw: 'happened' | 'not_happened'
+  /** Where the person looked, for example "list of refunds in Ledgerly". */
+  where: string
+  /** What the person saw there. */
+  words: string
+}
+
+export interface LedgerAttempt extends Attempt {
+  input: JsonObject
+  keyIsSent: boolean
+  /** What the business system gets as the key. The same for every call with this key. */
+  sentKey: string
+  sentAt: Date | null
+  /** Until then the caller may still get its answer. */
+  answerBy: Date | null
+  /** How long late answers may take after that. */
+  lateMs: number
+  /** The last look while it was `sent`. */
+  lookedAt: Date | null
+  /** When the sweep looks at it by itself, or null. */
+  lookAt: Date | null
+  endedBy: SettledBy | null
+  contradiction: Contradiction | null
+}
+
+export type EvidenceResult =
+  /** The attempt has this result now. */
+  | { kind: 'settled'; attempt: LedgerAttempt }
+  /** Nothing changed: it had this result already, or what was seen proves nothing yet. */
+  | { kind: 'same'; attempt: LedgerAttempt }
+  /** It has another result already. The state stays, and the operator gets a loud entry. */
+  | { kind: 'contradiction'; attempt: LedgerAttempt }

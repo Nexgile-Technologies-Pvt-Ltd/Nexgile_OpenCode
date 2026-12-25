@@ -1,17 +1,17 @@
 /**
- * The states of an attempt and the only ways between them (GTW-3). The same table is a trigger in the database, so that
- * no other program and no hand can take another way.
+ * The only ways between the states of an attempt (GTW-3). The same table is a trigger in the database, so that no other
+ * program and no hand can take another way.
  *
  * An attempt is one try of one action. `failed` means proven: nothing happened. A result that nobody can prove is
- * `unknown`, and an `unknown` never becomes `sent` again.
+ * `unknown`, and an `unknown` never becomes `sent` again. `claimed` to `failed` is a call that never left: a stop came
+ * between, or the process that claimed it was gone.
  */
-export const ATTEMPT_STATES = ['claimed', 'sent', 'done', 'failed', 'unknown'] as const
-export type AttemptState = (typeof ATTEMPT_STATES)[number]
+import type { AttemptState } from '../contracts/index.ts'
 
-/** From each state (null: there is no attempt yet) to the states that may follow it. */
+/** From each state (`none`: there is no attempt yet) to the states that may follow it. */
 export const ATTEMPT_WAYS: Readonly<Record<AttemptState | 'none', readonly AttemptState[]>> = {
   none: ['claimed'],
-  claimed: ['sent'],
+  claimed: ['sent', 'failed'],
   sent: ['done', 'failed', 'unknown'],
   unknown: ['done', 'failed'],
   done: [],
@@ -35,14 +35,14 @@ export const REPEAT_WITH_KEY_MS = 12 * 60 * 60_000
 
 /** What has to be known of an attempt in `sent` to say what may be done with it. Times in epoch milliseconds. */
 export interface OpenAttempt {
-  /** The action sends its key to the business system (`key_sent_as`). */
-  repeatable: boolean
+  /** The business system takes our key (`key_sent_as`). */
+  keyIsSent: boolean
   /** The first call. */
   sentAt: number
   /** Until then the caller may still be waiting for its answer: nobody else touches the attempt. */
   answerBy: number
   /** How often it was sent. */
-  sends: number
+  sent: number
   /** How long late answers may take, from the last call. */
   lateMs: number
   /** The last look that proved nothing, if there was one. */
@@ -69,8 +69,8 @@ export const REPEAT_PAUSE_MS = [1_000, 10_000] as const
  */
 export function nextMove(a: OpenAttempt, now: number): NextMove {
   if (now < a.answerBy) return { move: 'wait', until: a.answerBy }
-  if (a.repeatable && a.sends < MOST_SENDS && now - a.sentAt < REPEAT_WITH_KEY_MS) {
-    const repeatAt = a.answerBy + REPEAT_PAUSE_MS[a.sends - 1]!
+  if (a.keyIsSent && a.sent < MOST_SENDS && now - a.sentAt < REPEAT_WITH_KEY_MS) {
+    const repeatAt = a.answerBy + REPEAT_PAUSE_MS[a.sent - 1]!
     return now < repeatAt ? { move: 'wait', until: repeatAt } : { move: 'repeat' }
   }
   const lateUntil = a.answerBy + a.lateMs

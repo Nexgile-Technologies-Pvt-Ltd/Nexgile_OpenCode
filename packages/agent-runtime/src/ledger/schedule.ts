@@ -3,7 +3,8 @@
  * a person may be wrong, so also a settled attempt is looked at once or twice more when nobody but a look or a person
  * said what happened. What the look then shows does not change the state, it becomes a loud entry for the operator.
  */
-import type { AttemptState } from './states.ts'
+import type { AttemptState } from '../contracts/index.ts'
+import type { SettledBy } from '../store/index.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -16,8 +17,6 @@ export const SETTLED_LOOKS_MS = [30 * MINUTE, 24 * HOUR] as const
 
 /** A claim that was not sent for so long is of a process that stopped. It is taken back; nothing was sent. */
 export const STALE_CLAIM_MS = 10 * MINUTE
-
-export type SettledBy = 'answer' | 'check' | 'person'
 
 /** Milliseconds until the next look, or null for none; `looks` is how many there were in this state. */
 export function nextLookIn(state: AttemptState, by: SettledBy | null, looks: number): number | null {

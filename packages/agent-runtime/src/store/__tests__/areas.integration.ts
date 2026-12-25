@@ -32,6 +32,7 @@ interface Ids {
   otherReleaseId: string
   runId: string
   caseId: string
+  attemptId: string
 }
 
 /**
@@ -73,8 +74,38 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteRelease: { call: (tx, ids) => store.deleteRelease(tx, ids.otherReleaseId), answer: false },
   getActiveRelease: { call: (tx) => store.getActiveRelease(tx, 'refunds'), answer: null },
   listActiveReleases: { call: (tx) => store.listActiveReleases(tx), answer: [] },
+  // attempts.ts and limits.ts
+  addAttempt: { call: (tx, ids) => store.addAttempt(tx, attemptIn(ids.runId, 'new')), answer: 'refused' },
+  findAttempt: { call: (tx) => store.findAttempt(tx, 'book-refund', 'key of sales'), answer: null },
+  findContradictedFailure: { call: (tx) => store.findContradictedFailure(tx, 'book-refund', 'key of sales'), answer: null },
+  endLooksAtFailures: { call: (tx) => store.endLooksAtFailures(tx, 'book-refund', 'key of sales'), answer: undefined },
+  getAttempt: { call: (tx, ids) => store.getAttempt(tx, ids.attemptId), answer: null },
+  lockAttempt: { call: (tx, ids) => store.lockAttempt(tx, ids.attemptId), answer: null },
+  markAttemptSent: { call: (tx, ids) => store.markAttemptSent(tx, ids.attemptId, { at, answerBy: at, lateMs: 1 }), answer: null },
+  markAttemptLooked: { call: (tx, ids) => store.markAttemptLooked(tx, ids.attemptId, { answerBy: at, keyIsSent: true, looks: 1, lookedAt: at, lookAt: null }), answer: null },
+  endAttempt: { call: (tx, ids) => store.endAttempt(tx, { id: ids.attemptId, runId: ids.runId }, { state: 'failed', at, settledBy: 'check', lookAt: null }), answer: null },
+  contradictAttempt: { call: (tx, ids) => store.contradictAttempt(tx, ids.attemptId, { kind: 'x' }), answer: null },
+  noteAttempt: { call: (tx, ids) => store.noteAttempt(tx, ids.attemptId, 'p', at), answer: false },
+  listAttempts: {
+    call: async (tx) => {
+      const later = new Date(at.getTime() + 86_400_000)
+      const all = []
+      for (const which of [{ list: 'open' }, { list: 'unknown' }, { list: 'loud' }, { list: 'due', at: later }, { list: 'never_sent', at: later }] as const) all.push(...(await store.listAttempts(tx, which)))
+      return all
+    },
+    answer: [],
+  },
+  // the same counter is another one in another area, and the attempt is not there
+  reserveAmount: {
+    call: (tx, ids) => store.reserveAmount(tx, { attemptId: ids.attemptId, counterId: 'counter of sales', limit: 'l', window: 'day:2026-12-04', windowEndsAt: null, currency: 'EUR', amount: '1', max: '10', at }),
+    answer: 'refused',
+  },
+  countReservations: { call: (tx, ids) => store.countReservations(tx, ids.attemptId, 1, at), answer: undefined },
+  getCounter: { call: (tx) => store.getCounter(tx, 'counter of sales'), answer: null },
   activateRelease: { call: (tx, ids) => store.activateRelease(tx, { releaseId: ids.otherReleaseId, instead: ids.releaseId, by: 'p', reason: 'r', at }), answer: { isActive: false, activeReleaseId: null } },
 }
+
+const attemptIn = (runId: string, id: string): store.NewAttempt => ({ id, runId, caseId: 'c', releaseDigest: 'x', requestKey: 'refund/1', action: 'book-refund', key: 'key of sales', keyFields: ['1'], input: { inline: {} }, inputDigest: 'x', keyIsSent: true, at })
 
 let t: TestStore
 let ids: Ids
@@ -88,9 +119,13 @@ beforeAll(async () => {
   const caseId = await t.store.inArea('sales', async (tx) => {
     await store.startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', at })
     await store.activateRelease(tx, { releaseId, instead: null, by: 'p', reason: 'the first one', at })
+    await store.addAttempt(tx, attemptIn(runId, 'attempt'))
+    await store.reserveAmount(tx, { attemptId: 'attempt', counterId: 'counter of sales', limit: 'l', window: 'day:2026-12-04', windowEndsAt: null, currency: 'EUR', amount: '5', max: '10', at })
+    await store.markAttemptSent(tx, 'attempt', { at, answerBy: at, lateMs: 1 })
+    await store.contradictAttempt(tx, 'attempt', { kind: 'more_than_once' })
     return (await store.getRun(tx, runId))!.caseId
   })
-  ids = { releaseId, otherReleaseId, runId, caseId }
+  ids = { releaseId, otherReleaseId, runId, caseId, attemptId: 'attempt' }
 })
 afterAll(async () => {
   await owner?.close()
@@ -138,6 +173,9 @@ describe('no function reaches a row of another area', () => {
       expect((await store.getRelease(tx, ids.releaseId))?.id).toBe(ids.releaseId)
       expect(await store.listSteps(tx, ids.runId)).toHaveLength(1)
       expect(await store.listReleases(tx)).toHaveLength(2)
+      expect((await store.findAttempt(tx, 'book-refund', 'key of sales'))?.id).toBe(ids.attemptId)
+      expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
+      expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
     })
   })
 

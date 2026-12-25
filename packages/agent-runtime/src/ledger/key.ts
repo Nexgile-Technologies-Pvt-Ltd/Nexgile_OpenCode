@@ -3,36 +3,38 @@
  * work, so it is done once. The input is not part of it: the same key with another input is a mistake that is refused.
  */
 import { createHash } from 'node:crypto'
+import { notJson, type Json } from '../contracts/index.ts'
 
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
-
-/** One text for one value: the names of an object in the order of their code units, and nothing that JSON does not have. */
-export function canonicalJson(value: Json): string {
-  if (value === null || typeof value === 'boolean' || typeof value === 'string') return JSON.stringify(value)
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new TypeError('ledger: a number of the input is not finite')
-    return JSON.stringify(value)
-  }
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
-  if (typeof value !== 'object' || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
-    throw new TypeError(`ledger: the input holds a value that JSON does not have (${typeof value})`)
-  }
+const written = (value: Json): string => {
+  if (Array.isArray(value)) return `[${value.map(written).join(',')}]`
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
   return `{${Object.keys(value)
     .sort()
-    .map((name) => `${JSON.stringify(name)}:${canonicalJson(value[name]!)}`)
+    .map((name) => `${JSON.stringify(name)}:${written(value[name]!)}`)
     .join(',')}}`
+}
+
+/**
+ * One text for one value: the names of an object in the order of their code units. Refuses what JSON does not have: two
+ * values that differ only in that would look the same.
+ */
+export function canonicalJson(value: Json): string {
+  const problem = notJson(value)
+  if (problem) throw new TypeError(`this is not JSON: ${problem}`)
+  return written(value)
 }
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 
 export const inputDigest = (input: Json): string => sha256(canonicalJson(input))
 
-/** A key without a value would make different work look the same, so the ledger refuses one. */
-export const isUsableKey = (parts: readonly string[]): boolean => parts.length > 0 && parts.every((part) => typeof part === 'string' && part.trim() !== '')
+/** A key without a value would make different work look the same, and a null byte or half a character cannot be kept. */
+export const isUsableKey = (parts: readonly string[]): boolean =>
+  parts.length > 0 && parts.every((part) => typeof part === 'string' && part.trim() !== '' && part.isWellFormed() && !part.includes('\0'))
 
 /** The digest of a key. As a JSON list, so that `["a", "bc"]` and `["ab", "c"]` are two keys. */
 export function keyDigest(areaId: string, actionId: string, parts: readonly string[]): string {
-  if (!isUsableKey(parts)) throw new TypeError('ledger: a key field is empty')
+  if (!isUsableKey(parts)) throw new TypeError('ledger: a key field has no value that can be used')
   return sha256(canonicalJson([areaId, actionId, ...parts]))
 }
 
