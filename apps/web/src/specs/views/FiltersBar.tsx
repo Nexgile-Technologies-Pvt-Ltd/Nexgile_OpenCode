@@ -9,13 +9,14 @@
  * project's views) picks targets with the Context's picker, a spec standing for any of its documents, and names those of
  * the address by reading them (`context-targets?id=`).
  */
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react'
 import {
   BOARD_SWIMLANES,
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_GROUP_FIELDS,
+  WORK_ITEM_LIMITS,
   WORK_ITEM_PRIORITIES,
   WORK_ITEM_QUERY_LIMITS,
   WORK_ITEM_RELATIVE_PHASES,
@@ -156,20 +157,42 @@ function useFilterMenu(align: 'start' | 'end' = 'start') {
   return setDetails
 }
 
-/** A text filter sent with Enter or by leaving the field. */
+/** The list follows the search this long after the last key. */
+const SEARCH_PAUSE_MS = 350
+
+/** A text filter sent with Enter or by leaving the field; a search also while it is typed. */
 function TextFilter({ name, label, value, onCommit, type = 'text' }: { name: string; label: string; value: string; onCommit(next: string): void; type?: 'text' | 'search' }) {
   const id = useId()
-  const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
-  const commit = () => {
-    if (draft.trim() !== value) onCommit(draft.trim())
-  }
   const search = type === 'search'
+  const [draft, setDraft] = useState(value)
+  // what this field wrote last: its own words coming back in the address must not undo the letters typed since
+  const written = useRef(value)
+  const latest = useRef(onCommit)
+  useEffect(() => {
+    latest.current = onCommit
+  })
+  useEffect(() => {
+    if (value === written.current) return
+    written.current = value
+    setDraft(value)
+  }, [value])
+  const commit = useCallback((text: string) => {
+    const next = text.trim()
+    if (next === written.current) return
+    written.current = next
+    latest.current(next)
+  }, [])
+  // a search answers while it is typed; its clear button is such a change, too
+  useEffect(() => {
+    if (!search) return
+    const timer = setTimeout(() => commit(draft), SEARCH_PAUSE_MS)
+    return () => clearTimeout(timer)
+  }, [search, draft, commit])
   return (
     <label htmlFor={id} className={search ? 'relative min-w-0 grow basis-36' : 'flex min-w-0 items-center gap-2 text-label-sm'}>
       <span className={search ? 'sr-only' : 'font-medium'}>{label}</span>
       {search && <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />}
-      <input id={id} type={type} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} placeholder={search ? label : undefined} className={`${SELECT} min-w-0 ${search ? 'w-full !ps-9' : 'w-32'}`} data-filter={name} />
+      <input id={id} type={type} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => commit(draft)} onKeyDown={(e) => e.key === 'Enter' && commit(draft)} placeholder={search ? label : undefined} maxLength={search ? WORK_ITEM_LIMITS.queryChars : undefined} className={`${SELECT} min-w-0 ${search ? 'w-full !ps-9' : 'w-32'}`} data-filter={name} />
     </label>
   )
 }

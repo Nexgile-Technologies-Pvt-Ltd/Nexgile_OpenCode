@@ -1057,6 +1057,25 @@ async function shownKeys(page: Page): Promise<string[]> {
 
 // Found in #1122: the chart is read as soon as it is there, before its lanes are; the bars of the lanes that came later were
 // not drawn until somebody scrolled the chart
+test('the search follows what is typed, keeps the letters typed meanwhile, and its clear button brings every item back', async ({ browser, page, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Search as you type', key: 'SAT' })
+  for (const title of ['Refund a ticket', 'Refund a late train', 'Print a timetable']) await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title } })
+  const rows = page.locator('[data-work-item-row]')
+  await open(page, `${specsPaths.project(team.orgSlug, 'SAT')}/items`, rows.nth(2))
+  const search = page.locator('[data-filter="q"]')
+  await search.pressSequentially('refund ')
+  await expect(rows).toHaveCount(2)
+  await expect(page).toHaveURL(/q=refund/)
+  // the space at the end stays, so the next word is a word of its own
+  await search.pressSequentially('late')
+  await expect(rows).toHaveCount(1)
+  await expect(search).toHaveValue('refund late')
+  await expect(search).toBeFocused()
+  await search.fill('')
+  await expect(rows).toHaveCount(3)
+})
+
 test('Roadmap: the bars of the lowest lane are there without a scroll', async ({ browser, page, specsTeam }) => {
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Roadmap lanes', key: 'RL' })

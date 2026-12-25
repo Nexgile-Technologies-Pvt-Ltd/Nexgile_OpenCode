@@ -50,7 +50,7 @@ its filters (`?view=…&status=ready,in_progress&assignee=me&group=priority&sort
 signing in again shows the same rows. A part of a link that can no longer be read is left out and named above the table.
 
 - **Filters**: status, priority, type, assignee (Me, Unassigned or people), phase, labels, due date (overdue, this week),
-  blocked or waiting, and words of the title or a key. **Linked** keeps items whose Context links to documents,
+  blocked or waiting, and words of the title or a key (the list follows while you type). **Linked** keeps items whose Context links to documents,
   knowledge files, feedback or themes, and **Linked to** keeps items linked to the specs, documents, files, feedback
   items or themes picked with the Context's picker (a spec: any of its documents; WI-3, [work-items.md](work-items.md#context)).
   "My work" has **Linked** but not **Linked to**. **Clear filters** removes them all. A filter by a phase, a person or a
