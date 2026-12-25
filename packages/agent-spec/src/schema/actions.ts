@@ -1,0 +1,140 @@
+/**
+ * `ontology/actions/<id>.yaml`: one change in a business system, with everything that the gateway has to know before it happens.
+ *
+ * Every field is required, also when the answer is "none": then a reason stands beside it. A form, a kit or a model that forgets one
+ * gets a message for each, and nobody finds out in production.
+ */
+import { z } from 'zod'
+import { ActionCallSchema, HeaderNameSchema } from './calls.ts'
+import { ObjectDataSchema } from './data.ts'
+import { entryFields, entryHead } from './entry.ts'
+import { PACKAGE_LIMITS } from './limits.ts'
+import { FIELD_NAME_PATTERN, ID_PATTERN, IdSchema, OwnerSchema, ReasonSchema } from './text.ts'
+import { CurrencySchema, DurationSchema, ExpressionSchema, PositiveDecimalSchema, TemplateSchema, durationMs } from './values.ts'
+
+/** `reversible`: another action takes it back completely. `compensated`: another action makes up for it. `final`: neither. */
+export const EFFECTS = ['reversible', 'compensated', 'final'] as const
+export type Effect = (typeof EFFECTS)[number]
+
+export const LIMIT_WINDOWS = ['hour', 'day', 'week', 'month', 'case'] as const
+export const LIMIT_SCOPES = ['agent', 'workflow', 'person', 'area'] as const
+
+const window = {
+  per: z.enum(LIMIT_WINDOWS).describe('The time after which the count begins again, in the time zone of the area. "case" is the whole life of a case.'),
+  for: z.enum(LIMIT_SCOPES).describe('Who has this limit: each agent, each workflow, each person, or the whole area together.'),
+}
+
+export const SumLimitSchema = z.strictObject({
+  sum_of: ExpressionSchema.describe('The amount of one action: "${input.amount}".'),
+  currency: CurrencySchema,
+  max: PositiveDecimalSchema.describe('The most, in quotes: "5000.00".'),
+  ...window,
+})
+export const CountLimitSchema = z.strictObject({
+  count_of: z.literal('actions'),
+  max: z.int().min(1).describe('The most actions.'),
+  ...window,
+})
+export const NoLimitSchema = z.strictObject({ max: z.literal('none'), reason: ReasonSchema })
+
+const LimitEntrySchema = z.union([SumLimitSchema, CountLimitSchema], {
+  error: 'Say how much is possible: "sum_of" with "currency", "max", "per" and "for", or "count_of: actions" with "max", "per" and "for".',
+})
+export const LimitSchema = z
+  .union([SumLimitSchema, CountLimitSchema, NoLimitSchema, z.array(LimitEntrySchema).min(1).max(PACKAGE_LIMITS.limitsOfAction)], {
+    error: 'Say how much this action may do: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }. Without a limit write { max: none, reason: "why" }.',
+  })
+  .meta({ id: 'Limit' })
+export type SumLimit = z.infer<typeof SumLimitSchema>
+export type CountLimit = z.infer<typeof CountLimitSchema>
+export type NoLimit = z.infer<typeof NoLimitSchema>
+export type Limit = z.infer<typeof LimitSchema>
+
+export const NeededApprovalSchema = z
+  .strictObject({
+    when: ExpressionSchema.refine((value) => value !== 'never', { error: 'For "never" write only { when: never, reason: "why" }.' }).describe('"always", or an expression: "decimal(${input.amount}) > 500".'),
+    by: OwnerSchema.describe('Who decides, such as "role:finance-lead".'),
+    people: z.union([z.literal(1), z.literal(2)], { error: 'One or two people: 1 or 2.' }).describe('How many different people have to say yes. 1 when nothing is written.').optional(),
+    deadline: DurationSchema.describe('After this time the stand-in is asked too.'),
+    stand_in: OwnerSchema.describe('Who is asked when nobody decided before the deadline.'),
+    give_up: DurationSchema.describe('After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes.').optional(),
+    own: z.strictObject({ allowed: z.literal(true), reason: ReasonSchema }).describe('A person may approve what they started themselves. Not possible without this field.').optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.stand_in === value.by && value.by.startsWith('person:')) ctx.addIssue({ code: 'custom', message: 'The stand-in has to be somebody else.', path: ['stand_in'] })
+    if (value.people === 2 && value.by.startsWith('person:')) ctx.addIssue({ code: 'custom', message: 'Two people are needed, but "by" names only one. Name a role.', path: ['people'] })
+    if (value.give_up !== undefined && durationMs(value.give_up)! <= durationMs(value.deadline)!) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}), or the stand-in has no time.`, path: ['give_up'] })
+  })
+export const NoApprovalSchema = z.strictObject({ when: z.literal('never'), reason: ReasonSchema })
+export const ApprovalSchema = z
+  .union([NoApprovalSchema, NeededApprovalSchema], {
+    error: 'Say who approves: { when: always, by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }. Without an approval write { when: never, reason: "why" }.',
+  })
+  .meta({ id: 'Approval' })
+export type NeededApproval = z.infer<typeof NeededApprovalSchema>
+export type NoApproval = z.infer<typeof NoApprovalSchema>
+export type Approval = z.infer<typeof ApprovalSchema>
+
+export const CheckSchema = z
+  .strictObject({
+    read: IdSchema.describe('The read that looks at the result: the name of a file in ontology/reads/.'),
+    with: z
+      .record(z.string().regex(FIELD_NAME_PATTERN), TemplateSchema)
+      .describe('The input of this read, from the input of the action: { invoiceId: "${input.invoiceId}" }. Without it, fields of the same name are taken. The answer of the action cannot be used, because it may be lost.')
+      .optional(),
+    expect: ExpressionSchema.describe('What is true when the action has happened: "${output.status} == \'booked\'". "output" is what the read gave.'),
+    late: DurationSchema.describe('How long the system may need until the read shows the change. 5 minutes when nothing is written.').optional(),
+  })
+  .meta({ id: 'Check' })
+export type Check = z.infer<typeof CheckSchema>
+
+export const KeySentAsSchema = z
+  .union([z.literal('none'), z.strictObject({ header: HeaderNameSchema }), z.strictObject({ field: z.string().min(1).max(200).describe('A field of what is sent.') })], {
+    error: 'Say how the system gets the key: { header: Idempotency-Key }, { field: correlation_id }, or none. With "none" a lost answer is never repeated by the program.',
+  })
+  .describe('How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program.')
+export type KeySentAs = z.infer<typeof KeySentAsSchema>
+
+const DEPENDS_ON_PATTERN = new RegExp(`^(${ID_PATTERN.source.slice(1, -1)}\\.)?${FIELD_NAME_PATTERN.source.slice(1, -1)}$`)
+
+export const ActionSchema = z
+  .strictObject({
+    ...entryHead,
+    object: IdSchema.describe('The business object that this action changes.'),
+    connection: IdSchema.describe('A name in connections.yaml.'),
+    call: ActionCallSchema.describe('How the system is called.'),
+    input: ObjectDataSchema.describe('What the action needs. A field that is not named here is refused.'),
+    output: ObjectDataSchema.describe('What the system answers. Fields that are not named here are left out.').optional(),
+    effect: z.enum(EFFECTS).describe('"reversible": another action takes it back. "compensated": another action makes up for it. "final": neither.'),
+    undo: IdSchema.describe('The action that takes this one back, or null for "final".').nullable(),
+    key: z.array(TemplateSchema).min(1).max(PACKAGE_LIMITS.keyParts).describe('What makes this order the same as another one: ["${run.caseId}", "${input.invoiceId}"]. The same key is done only once.'),
+    key_sent_as: KeySentAsSchema,
+    check: CheckSchema.describe('How the program sees afterwards that the action has happened.'),
+    limit: LimitSchema.describe('How much this action may do.'),
+    approval: ApprovalSchema.describe('When a person has to say yes before it happens.'),
+    depends_on: z
+      .array(z.string().regex(DEPENDS_ON_PATTERN, { error: 'Write a field of the object, "status", or a field of another one, "customer.country".' }))
+      .min(1)
+      .max(PACKAGE_LIMITS.fields)
+      .describe('The fields that must be the same as when they were read. Without it, all fields of the object.')
+      .optional(),
+    ...entryFields,
+  })
+  .superRefine((value, ctx) => {
+    if (value.effect === 'final' && value.undo !== null) ctx.addIssue({ code: 'custom', message: 'An action with "effect: final" cannot be taken back. Write "undo: null", or change the effect.', path: ['undo'] })
+    if (value.effect !== 'final' && value.undo === null) ctx.addIssue({ code: 'custom', message: `An action with "effect: ${value.effect}" names the action that ${value.effect === 'reversible' ? 'takes it back' : 'makes up for it'}. Write its id, or "effect: final".`, path: ['undo'] })
+    if (value.effect !== 'final' && value.undo === value.id) ctx.addIssue({ code: 'custom', message: 'An action cannot take itself back. Name another action.', path: ['undo'] })
+  })
+  .meta({ id: 'Action', title: 'Action' })
+export type Action = z.infer<typeof ActionSchema>
+
+/** The limits of an action as a list. Empty when it has none, for a reason. */
+export function limitsOf(action: Pick<Action, 'limit'>): (SumLimit | CountLimit)[] {
+  if (Array.isArray(action.limit)) return action.limit
+  return 'reason' in action.limit ? [] : [action.limit]
+}
+
+/** True when a person may have to approve this action. */
+export function needsApproval(approval: Approval): approval is NeededApproval {
+  return approval.when !== 'never'
+}

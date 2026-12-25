@@ -1,0 +1,70 @@
+import { describe, expect, test } from 'bun:test'
+import { AgentSchema, PACKAGE_LIMITS as L, toolOf } from '../index.ts'
+import { largestAgent, long, smallestAgent } from './examples.ts'
+import { onlyProblem, places, valid, without } from './helpers.ts'
+
+const agent = (change: Record<string, unknown>) => ({ ...smallestAgent, ...change })
+
+describe('an agent', () => {
+  test('the smallest and the largest are valid', () => {
+    valid(AgentSchema, smallestAgent)
+    valid(AgentSchema, largestAgent)
+  })
+
+  test('one over each maximum is not', () => {
+    const list = (count: number, word: string) => Array.from({ length: count }, (_, index) => `${word}${index}`)
+    const over: [string, unknown, string][] = [
+      ['id', long(L.id + 1, 'a'), 'id wrong_value'],
+      ['title', long(L.title + 1), 'title wrong_value'],
+      ['description', long(L.description + 1), 'description wrong_value'],
+      ['role', long(L.role + 1), 'role wrong_value'],
+      ['instructions', long(L.instructions + 1), 'instructions wrong_value'],
+      ['tools', list(L.tools + 1, 'read:r-'), 'tools too_large'],
+      ['knows', list(L.tools + 1, 'rule:r-'), 'knows too_large'],
+      ['skills', list(L.skills + 1, 's-'), 'skills too_large'],
+      ['input', { type: 'object', properties: Object.fromEntries(list(L.fields + 1, 'f').map((name) => [name, { type: 'string' }])) }, 'input.properties wrong_value'],
+      ['output', { type: 'object', properties: { a: { type: 'string', enum: list(L.choices + 1, 'c') } } }, 'output.properties.a.enum too_large'],
+      ['max_model_calls', L.modelCalls + 1, 'max_model_calls too_large'],
+      ['max_model_calls', 0, 'max_model_calls wrong_value'],
+      ['max_tool_calls', L.toolCalls + 1, 'max_tool_calls too_large'],
+      ['timeout', `${L.days + 1}d`, 'timeout wrong_value'],
+      ['budget', { money: { amount: '1.00', currency: 'EUR' }, tokens: L.tokens + 1 }, 'budget.tokens too_large'],
+      ['budget', { money: { amount: `1${long(18, '0')}`, currency: 'EUR' } }, 'budget.money.amount wrong_value'],
+    ]
+    for (const [field, value, place] of over) expect(places(AgentSchema, { ...largestAgent, [field]: value })).toEqual([place])
+  })
+
+  test('every field that is required says so', () => {
+    for (const field of Object.keys(smallestAgent) as (keyof typeof smallestAgent)[]) {
+      expect(onlyProblem(AgentSchema, without(smallestAgent, field), field)).toStartWith(`The field "${field}" is missing.`)
+    }
+  })
+
+  test('each tool is named one by one', () => {
+    expect(onlyProblem(AgentSchema, agent({ tools: ['read:*'] }), 'tools[0]')).toContain('Name each one by itself')
+    expect(onlyProblem(AgentSchema, agent({ tools: ['get-invoice'] }), 'tools[0]')).toContain('"read:get-invoice"')
+    expect(onlyProblem(AgentSchema, agent({ tools: ['shell:bash'] }), 'tools[0]')).toContain('"action:" and an id')
+    expect(onlyProblem(AgentSchema, agent({ tools: ['read:a', 'read:b', 'read:a'] }), 'tools[2]')).toContain('twice')
+    expect(onlyProblem(AgentSchema, agent({ tools: ['read:GetInvoice'] }), 'tools[0]')).toContain('"get-invoice"')
+    expect(toolOf('action:book-refund')).toEqual({ kind: 'action', id: 'book-refund' })
+  })
+
+  test('a reading agent with a writing tool is a finding of the whole check, not of the shape', () => {
+    valid(AgentSchema, agent({ mode: 'read', tools: ['action:book-refund'] }))
+  })
+
+  test('an unknown field is named, with the one that was meant', () => {
+    expect(onlyProblem(AgentSchema, agent({ max_modelcalls: 3 }), 'max_modelcalls')).toContain('Did you mean "max_model_calls"?')
+    expect(onlyProblem(AgentSchema, agent({ temprature: 3 }), 'temprature')).toContain('Possible here: id, title')
+    expect(places(AgentSchema, agent({ foo: 1, bar: 2 }))).toEqual(['foo unknown_field', 'bar unknown_field'])
+    expect(onlyProblem(AgentSchema, agent({ budget: { ...smallestAgent.budget, usd: 1 } }), 'budget.usd')).toContain('"usd"')
+  })
+
+  test('a budget as a number, without a currency, or of nothing', () => {
+    const budget = (money: unknown) => agent({ budget: { money } })
+    expect(onlyProblem(AgentSchema, budget({ amount: 0.1, currency: 'USD' }), 'budget.money.amount')).toContain('Write "0.10"')
+    expect(places(AgentSchema, budget({ amount: '0.10' }))).toEqual(['budget.money.currency missing'])
+    expect(onlyProblem(AgentSchema, budget({ amount: '0.10', currency: 'usd' }), 'budget.money.currency')).toContain('capital letters')
+    expect(places(AgentSchema, budget({ amount: '0', currency: 'USD' }))).toEqual(['budget.money.amount wrong_value'])
+  })
+})

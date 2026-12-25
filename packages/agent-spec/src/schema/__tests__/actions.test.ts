@@ -1,0 +1,146 @@
+import { describe, expect, test } from 'bun:test'
+import { ActionSchema, PACKAGE_LIMITS as L, limitsOf, needsApproval, type Action } from '../index.ts'
+import { bookRefund, digest, long } from './examples.ts'
+import { onlyProblem, places, problemsOf, valid, without } from './helpers.ts'
+
+const action = (change: Record<string, unknown>) => ({ ...bookRefund, ...change })
+
+describe('an action', () => {
+  test('the action of the plan is valid', () => {
+    valid(ActionSchema, bookRefund)
+  })
+
+  test('a field that is left out gives one message for each', () => {
+    const fields = ['effect', 'key', 'limit', 'approval', 'check'] as const
+    expect(places(ActionSchema, without(bookRefund, ...fields)).sort()).toEqual(fields.map((field) => `${field} missing`).sort())
+    for (const field of Object.keys(bookRefund) as (keyof Action)[]) {
+      expect(onlyProblem(ActionSchema, without(bookRefund, field), field)).toStartWith(`The field "${field}" is missing. `)
+    }
+  })
+
+  test('no limit and no approval need a reason', () => {
+    expect(onlyProblem(ActionSchema, action({ limit: 'none' }), 'limit')).toContain('Without a limit write { max: none, reason: "why" }')
+    expect(onlyProblem(ActionSchema, action({ approval: 'never' }), 'approval')).toContain('Without an approval write { when: never, reason: "why" }')
+    expect(onlyProblem(ActionSchema, action({ limit: { max: 'none' } }), 'limit.reason')).toContain('"reason" is missing')
+    expect(onlyProblem(ActionSchema, action({ approval: { when: 'never' } }), 'approval.reason')).toContain('"reason" is missing')
+    expect(onlyProblem(ActionSchema, action({ limit: { max: 'none', reason: '  ' } }), 'limit.reason')).toContain('empty')
+    const free = action({ limit: { max: 'none', reason: 'It only sets a mark.' }, approval: { when: 'never', reason: 'It only sets a mark.' } }) as Action
+    valid(ActionSchema, free)
+    expect(limitsOf(free)).toEqual([])
+    expect(needsApproval(free.approval)).toBe(false)
+    expect(needsApproval(bookRefund.approval)).toBe(true)
+  })
+
+  test('an amount as a number is refused with what to write', () => {
+    expect(onlyProblem(ActionSchema, action({ limit: { ...bookRefund.limit, max: 0.1 } }), 'limit.max')).toContain('Write "0.10".')
+    expect(onlyProblem(ActionSchema, action({ limit: { ...bookRefund.limit, max: 5000 } }), 'limit.max')).toContain('Write "5000.00".')
+    expect(onlyProblem(ActionSchema, action({ limit: { ...bookRefund.limit, max: '5,000.00' } }), 'limit.max')).toContain('without a separator')
+    expect(onlyProblem(ActionSchema, action({ limit: { ...bookRefund.limit, max: '0.00' } }), 'limit.max')).toContain('more than zero')
+    expect(onlyProblem(ActionSchema, action({ limit: { ...bookRefund.limit, max: '-1' } }), 'limit.max')).toContain('more than zero')
+  })
+
+  test('undo fits the effect', () => {
+    expect(onlyProblem(ActionSchema, action({ undo: 'cancel-refund' }), 'undo')).toContain('cannot be taken back')
+    expect(onlyProblem(ActionSchema, action({ effect: 'reversible' }), 'undo')).toContain('takes it back')
+    expect(onlyProblem(ActionSchema, action({ effect: 'compensated' }), 'undo')).toContain('makes up for it')
+    expect(onlyProblem(ActionSchema, action({ effect: 'reversible', undo: 'book-refund' }), 'undo')).toContain('cannot take itself back')
+    valid(ActionSchema, action({ effect: 'reversible', undo: 'cancel-refund' }))
+    valid(ActionSchema, action({ effect: 'compensated', undo: 'book-invoice' }))
+  })
+
+  test('the days of an entry exist and are in order', () => {
+    const day = (from: unknown, until: unknown) => action({ valid: { from, until } })
+    expect(onlyProblem(ActionSchema, day('2027-02-01', '2027-01-31'), 'valid.until')).toContain('before the first day')
+    expect(onlyProblem(ActionSchema, day('01-15', null), 'valid.from')).toContain('year, month and day')
+    expect(onlyProblem(ActionSchema, day('2027-02-29', null), 'valid.from')).toContain('no day 2027-02-29')
+    expect(onlyProblem(ActionSchema, day('1900-02-29', null), 'valid.from')).toContain('no day')
+    expect(onlyProblem(ActionSchema, day(new Date('2027-01-01'), null), 'valid.from')).toContain('Put it in quotes')
+    for (const [from, until] of [['2028-02-29', null], ['2000-02-29', '2000-02-29'], ['2027-01-01', '2027-01-01']]) valid(ActionSchema, day(from, until))
+  })
+
+  test('limits: money, a count, several, and none of them twice in one', () => {
+    const count = { count_of: 'actions', max: 50, per: 'hour', for: 'area' }
+    valid(ActionSchema, action({ limit: count }))
+    valid(ActionSchema, action({ limit: [bookRefund.limit, count] }))
+    expect(limitsOf(action({ limit: [bookRefund.limit, count] }) as Action)).toHaveLength(2)
+    expect(limitsOf(bookRefund)).toHaveLength(1)
+    // 5000 without "sum_of" must never become 5,000 actions.
+    expect(problemsOf(ActionSchema, action({ limit: { max: 5000, per: 'day', for: 'agent' } })).length).toBeGreaterThan(0)
+    expect(places(ActionSchema, action({ limit: { ...count, currency: 'EUR' } }))).toEqual(['limit.currency unknown_field'])
+    expect(places(ActionSchema, action({ limit: [] }))).toEqual(['limit wrong_value'])
+    expect(places(ActionSchema, action({ limit: Array.from({ length: L.limitsOfAction }, () => count) }))).toEqual([])
+    expect(places(ActionSchema, action({ limit: Array.from({ length: L.limitsOfAction + 1 }, () => count) }))).toEqual(['limit too_large'])
+    expect(problemsOf(ActionSchema, action({ limit: [{ max: 'none', reason: 'x' }] })).length).toBeGreaterThan(0)
+  })
+
+  test('approvals: two people, a last end after the deadline, and who may not approve', () => {
+    const approval = (change: object) => action({ approval: { ...bookRefund.approval, ...change } })
+    valid(ActionSchema, approval({ when: 'always', people: 2, give_up: '96h', own: { allowed: true, reason: 'The branch has one person.' } }))
+    expect(onlyProblem(ActionSchema, approval({ give_up: '48h' }), 'approval.give_up')).toContain('longer than the deadline (48h)')
+    expect(onlyProblem(ActionSchema, approval({ people: 3 }), 'approval.people')).toContain('One or two')
+    expect(onlyProblem(ActionSchema, approval({ by: 'person:mia@acme.test', stand_in: 'person:mia@acme.test' }), 'approval.stand_in')).toContain('somebody else')
+    expect(onlyProblem(ActionSchema, approval({ by: 'person:mia@acme.test', people: 2 }), 'approval.people')).toContain('names only one')
+    expect(places(ActionSchema, approval({ own: { allowed: true } }))).toEqual(['approval.own.reason missing'])
+    expect(places(ActionSchema, action({ approval: { when: 'never', reason: 'x', by: 'role:a' } }))).toEqual(['approval.by unknown_field'])
+  })
+
+  test('the call holds no address, no secret and no way out of its path', () => {
+    const call = (change: object) => action({ call: { method: 'POST', path: '/refunds', ...change } })
+    for (const path of ['https://ledgerly.test/refunds', '//ledgerly.test/refunds']) expect(onlyProblem(ActionSchema, call({ path }), 'call.path')).toContain('Write only the path')
+    expect(onlyProblem(ActionSchema, call({ path: 'refunds' }), 'call.path')).toContain('"/refunds"')
+    for (const path of ['/a/../b', '/a/%2e%2e/b', '/a/..', '/./a']) expect(onlyProblem(ActionSchema, call({ path }), 'call.path')).toContain('".."')
+    expect(onlyProblem(ActionSchema, call({ path: '/a?b=1' }), 'call.path')).toContain('query')
+    expect(onlyProblem(ActionSchema, call({ path: '/a/${input.b}' }), 'call.path')).toContain('without a dollar sign')
+    expect(onlyProblem(ActionSchema, call({ path: '/a/{b-c}' }), 'call.path')).toContain('name of one field')
+    expect(onlyProblem(ActionSchema, call({ path: '/a/{b' }), 'call.path')).toContain('name of one field')
+    expect(onlyProblem(ActionSchema, call({ path: '/a b' }), 'call.path')).toContain('no spaces')
+    expect(onlyProblem(ActionSchema, call({ token: 'x' }), 'call.token')).toContain('A secret never stands in a package')
+    expect(onlyProblem(ActionSchema, call({ url: 'x' }), 'call.url')).toContain('settings of the area')
+    expect(onlyProblem(ActionSchema, call({ headers: { Authorization: 'x' } }), 'call.headers.Authorization')).toContain('set by the connection')
+    expect(onlyProblem(ActionSchema, call({ headers: { 'X-Case': '${input.a}' } }), 'call.headers.X-Case')).toContain('fixed value')
+    expect(onlyProblem(ActionSchema, call({ method: 'GET' }), 'call.method')).toContain('"POST"')
+    valid(ActionSchema, call({ path: '/customers/{customerId}/refunds', query: { dry: 'false' }, headers: { 'X-Api-Version': '3' }, body: { refund: { amount: '${input.amount}', tags: ['agent', 1, true, null] } }, is_error: "${output.error} != ''" }))
+  })
+
+  test('the other ways to call a system', () => {
+    valid(ActionSchema, action({ call: { tool: 'create_refund', digest } }))
+    valid(ActionSchema, action({ call: { function: 'bookRefund', version: '2.0' } }))
+    valid(ActionSchema, action({ call: { table: 'incident', change: 'create', values: { short_description: '${input.title}' } } }))
+    valid(ActionSchema, action({ call: { table: 'incident', change: 'update', record: '${input.id}', values: { state: 6 } } }))
+    expect(places(ActionSchema, action({ call: { tool: 'create_refund' } }))).toEqual(['call.digest missing'])
+    expect(places(ActionSchema, action({ call: { tool: 'create_refund', digest: 'sha256:abc' } }))).toEqual(['call.digest wrong_value'])
+    expect(places(ActionSchema, action({ call: { table: 'incident', change: 'update', values: { state: 6 } } }))).toEqual(['call.record wrong_value'])
+    expect(places(ActionSchema, action({ call: { table: 'incident', change: 'create', record: 'x', values: { state: 6 } } }))).toEqual(['call.record wrong_value'])
+    // A database is only read.
+    expect(problemsOf(ActionSchema, action({ call: { query: 'delete from invoices', limit: 1 } })).length).toBeGreaterThan(0)
+  })
+
+  test('the key, how it is sent, and the check', () => {
+    expect(places(ActionSchema, action({ key: [] }))).toEqual(['key wrong_value'])
+    expect(places(ActionSchema, action({ key: Array.from({ length: L.keyParts }, (_, index) => `\${input.f${index}}`) }))).toEqual([])
+    expect(places(ActionSchema, action({ key: Array.from({ length: L.keyParts + 1 }, () => 'a') }))).toEqual(['key too_large'])
+    for (const key_sent_as of ['none', { header: 'X-Key' }, { field: 'correlation_id' }]) valid(ActionSchema, action({ key_sent_as }))
+    expect(onlyProblem(ActionSchema, action({ key_sent_as: 'header' }), 'key_sent_as')).toContain('{ header: Idempotency-Key }')
+    expect(places(ActionSchema, action({ key_sent_as: { header: 'Authorization' } }))).toEqual(['key_sent_as.header wrong_value'])
+    valid(ActionSchema, action({ check: { read: 'get-refund', with: { invoiceId: '${input.invoiceId}' }, expect: 'true', late: '15m' } }))
+    expect(places(ActionSchema, action({ check: { read: 'get-refund' } }))).toEqual(['check.expect missing'])
+  })
+
+  test('the fields that must not have changed', () => {
+    valid(ActionSchema, action({ depends_on: ['status', 'open_amount', 'customer-account.country'] }))
+    for (const field of ['a.b.c', 'a-b', '*', '']) expect(places(ActionSchema, action({ depends_on: [field] }))).toEqual(['depends_on[0] wrong_value'])
+  })
+
+  test('the largest values are valid, and one more is not', () => {
+    const quote = { kind: 'document', ref: long(L.value), place: long(L.value), quote: long(L.quote), digest, read_at: '2027-01-31T14:30:00+01:00', found_by: { method: 'model', model: long(L.title), prompt: 'v3' } }
+    const largest = action({ id: long(L.id, 'a'), title: long(L.title), description: long(L.description), limit: { ...bookRefund.limit, max: `${long(18, '9')}.999999` }, source: Array.from({ length: L.sources }, () => quote), approved: { by: 'person:mia@acme.test', at: '2027-01-31T14:30:00Z', digest, tested: true, note: long(L.reason) } })
+    valid(ActionSchema, largest)
+    expect(places(ActionSchema, { ...largest, id: long(L.id + 1, 'a') })).toEqual(['id wrong_value'])
+    expect(places(ActionSchema, { ...largest, title: long(L.title + 1) })).toEqual(['title wrong_value'])
+    expect(places(ActionSchema, { ...largest, description: long(L.description + 1) })).toEqual(['description wrong_value'])
+    expect(places(ActionSchema, { ...largest, limit: { ...bookRefund.limit, max: `1${long(18, '0')}` } })).toEqual(['limit.max wrong_value'])
+    expect(places(ActionSchema, { ...largest, source: Array.from({ length: L.sources + 1 }, () => quote) })).toEqual(['source too_large'])
+    expect(places(ActionSchema, { ...largest, source: [] })).toEqual(['source wrong_value'])
+    expect(places(ActionSchema, action({ source: { ...quote, quote: long(L.quote + 1) } }))).toEqual(['source.quote wrong_value'])
+  })
+})

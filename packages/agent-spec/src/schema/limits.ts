@@ -1,0 +1,90 @@
+/**
+ * How large each part of a package may be. Every text, list and map of the format has its maximum here, so that a page, a check and the
+ * Runtime agree, and so that one file cannot take the memory of all of them.
+ *
+ * Texts are counted in characters as a person counts them (code points): an emoji of one code point is one, not two.
+ */
+
+export const PACKAGE_LIMITS = {
+  /** Files in one package. */
+  files: 2_000,
+  /** Bytes of one file (1 MB). */
+  fileBytes: 1024 * 1024,
+  /** Bytes of all files together (20 MB). */
+  packageBytes: 20 * 1024 * 1024,
+  /** Levels of lists and maps inside each other in one file. */
+  depth: 40,
+  /** Values in one file, counted with everything inside them. */
+  values: 200_000,
+
+  agents: 50,
+  workflows: 100,
+  /** Objects, reads, rules and actions, each. */
+  entries: 1_000,
+  policies: 500,
+  /** Characters of one policy file. */
+  policyText: 200_000,
+  connections: 100,
+  models: 20,
+  skills: 100,
+  /** Characters of the text of one skill. */
+  skillText: 200_000,
+  tests: 1_000,
+
+  /** Characters of an id. */
+  id: 64,
+  /** Characters of the name of a field. */
+  fieldName: 64,
+  title: 200,
+  description: 2_000,
+  /** Characters of an agent's role: who it is, in a few sentences. */
+  role: 2_000,
+  instructions: 20_000,
+  /** Characters of a reason, a quote or a note. */
+  reason: 1_000,
+  quote: 4_000,
+  /** Characters of an expression. */
+  expression: 2_000,
+  /** Characters of a text with `${…}` in it. */
+  template: 10_000,
+  /** Characters of a fixed value: a choice, a path, a name in another system. */
+  value: 1_000,
+
+  /** Steps of one workflow, with those inside other steps. */
+  steps: 200,
+  triggers: 20,
+  /** Branches of one `choose` or `parallel` step. */
+  branches: 60,
+  /** Rounds of one `repeat` step. */
+  rounds: 50,
+  /** Items or branches that run side by side. */
+  atOnce: 100,
+  /** Attempts of one step, with the first. */
+  attempts: 10,
+
+  /** Tools of one agent. */
+  tools: 100,
+  modelCalls: 500,
+  toolCalls: 1_000,
+  tokens: 100_000_000,
+
+  /** Fields of one object, one input or one output. */
+  fields: 200,
+  /** Values of one list of choices. */
+  choices: 500,
+  /** Conditions of a read, columns of an order, parts of a key. */
+  conditions: 20,
+  keyParts: 10,
+  /** Limits of one action. */
+  limitsOfAction: 5,
+  /** Sources of one entry. */
+  sources: 20,
+  /** Rows of one decision table. */
+  rows: 1_000,
+  /** Rows that one read may ask for. */
+  readRows: 1_000,
+  /** Expectations, answers and faults of one test, each. */
+  expectations: 100,
+  /** The longest duration, in days. */
+  days: 3_650,
+} as const

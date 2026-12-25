@@ -1,0 +1,150 @@
+import { describe, expect, test } from 'bun:test'
+import { PACKAGE_LIMITS as L, STEP_KINDS, StepSchema, WorkflowSchema, cronProblem, stepsBefore, walkSteps, type Step } from '../index.ts'
+import { everyStep, fullWorkflow, long, smallestWorkflow } from './examples.ts'
+import { onlyProblem, places, problemsOf, valid, without } from './helpers.ts'
+
+const workflow = (change: Record<string, unknown>) => ({ ...smallestWorkflow, ...change })
+const withSteps = (...steps: unknown[]) => workflow({ steps })
+const end = (id: string): Step => ({ kind: 'end', id, title: 'End', result: 'done' })
+const read = (id: string, change: object = {}) => ({ kind: 'read', id, title: 'Read', read: 'r', ...change })
+
+describe('a workflow', () => {
+  test('the smallest one and one with everything are valid', () => {
+    valid(WorkflowSchema, smallestWorkflow)
+    valid(WorkflowSchema, fullWorkflow)
+    const kinds = new Set<string>()
+    walkSteps(fullWorkflow, (step) => kinds.add(step.kind))
+    expect([...kinds].sort()).toEqual([...STEP_KINDS].sort())
+  })
+
+  test('every field that is required says so', () => {
+    for (const field of Object.keys(smallestWorkflow) as (keyof typeof smallestWorkflow)[]) {
+      expect(onlyProblem(WorkflowSchema, without(smallestWorkflow, field), field)).toStartWith(`The field "${field}" is missing.`)
+    }
+    for (const step of everyStep) {
+      for (const field of ['id', 'title'] as const) expect(places(StepSchema, without(step, field))).toEqual([`${field} missing`])
+    }
+    expect(places(StepSchema, { id: 'a', title: 'A' })).toEqual(['kind missing'])
+  })
+
+  test('200 steps are possible, 201 are not, also when they are inside others', () => {
+    const many = (count: number) => Array.from({ length: count }, (_, index) => read(`s-${index}`))
+    valid(WorkflowSchema, withSteps(...many(L.steps)))
+    expect(places(WorkflowSchema, withSteps(...many(L.steps + 1)))).toEqual(['steps too_large'])
+    const inside = (count: number) => withSteps({ kind: 'each', id: 'all', title: 'All', items: '${input.list}', at_once: 1, max: 10, steps: many(count) })
+    valid(WorkflowSchema, inside(L.steps - 1))
+    expect(onlyProblem(WorkflowSchema, inside(L.steps), 'steps')).toContain('has 201 steps')
+  })
+
+  test('a step id is there once in the whole workflow', () => {
+    const nested = { kind: 'repeat', id: 'loop', title: 'Loop', until: 'true', max: 2, steps: [read('a')] }
+    expect(onlyProblem(WorkflowSchema, withSteps(read('a'), nested), 'steps[1].steps[0].id')).toContain('"a" is there twice')
+    expect(places(WorkflowSchema, workflow({ steps: [end('a')], on_failure: { steps: [end('a')] } }))).toEqual(['on_failure.steps[0].id wrong_value'])
+    expect(places(WorkflowSchema, withSteps(read('a', { on_failure: { steps: [end('a')], then: 'stop' } })))).toEqual(['steps[0].on_failure.steps[0].id wrong_value'])
+    expect(places(WorkflowSchema, withSteps({ kind: 'choose', id: 'c', title: 'C', branches: [{ id: 'x', title: 'X', when: 'true', steps: [end('a')] }], otherwise: { steps: [end('a')] } }))).toEqual(['steps[0].otherwise.steps[0].id wrong_value'])
+  })
+
+  test('a loop has a maximum, and it is 50', () => {
+    const loop = { kind: 'repeat', id: 'loop', title: 'Loop', until: 'true', max: L.rounds, steps: [read('a')] }
+    valid(StepSchema, loop)
+    expect(onlyProblem(StepSchema, without(loop, 'max'), 'max')).toContain('A loop without an end is not possible')
+    expect(places(StepSchema, { ...loop, max: L.rounds + 1 })).toEqual(['max too_large'])
+    expect(places(StepSchema, { ...loop, max: 0 })).toEqual(['max wrong_value'])
+  })
+
+  test('an action is not repeated when something may have happened', () => {
+    const action = (errors: string) => ({ kind: 'action', id: 'a', title: 'A', action: 'book', retry: { attempts: 3, wait: '5s', errors } })
+    valid(StepSchema, action('before_effect'))
+    expect(onlyProblem(StepSchema, action('any_error'), 'retry.errors')).toContain('proven that nothing has happened')
+    valid(StepSchema, read('a', { retry: { attempts: L.attempts, wait: '5s', errors: 'any_error' } }))
+    expect(places(StepSchema, read('a', { retry: { attempts: L.attempts + 1, wait: '5s' } }))).toEqual(['retry.attempts too_large'])
+  })
+
+  test('an action without on_failure has a valid shape: the whole check refuses it (PKG-4)', () => {
+    valid(StepSchema, { kind: 'action', id: 'a', title: 'A', action: 'book' })
+    valid(StepSchema, { kind: 'choose', id: 'c', title: 'C', branches: [{ id: 'x', title: 'X', when: 'true', steps: [end('e')] }] })
+  })
+
+  test('a field that this kind of step does not have is refused by its name', () => {
+    expect(places(StepSchema, { ...end('e'), retry: { attempts: 1, wait: '1s' } })).toEqual(['retry unknown_field'])
+    expect(onlyProblem(StepSchema, read('a', { depends_on: ['b'] }), 'depends_on')).toContain('Write "after"')
+    expect(onlyProblem(StepSchema, { id: 'a', title: 'A', kind: 'shell' }, 'kind')).toContain('"agent", "read", "rule"')
+    expect(onlyProblem(StepSchema, read('a', { on_failure: 'retry' }), 'on_failure')).toContain('"stop", "continue", or { steps')
+  })
+
+  test('a wait has one reason, and an event has a key and an end', () => {
+    const wait = (change: object) => ({ kind: 'wait', id: 'w', title: 'W', ...change })
+    expect(onlyProblem(StepSchema, wait({}), '')).toContain('None is there')
+    expect(onlyProblem(StepSchema, wait({ for: '1d', until: '${input.day}' }), '')).toContain('"for" and "until"')
+    expect(places(StepSchema, wait({ event: 'paid' }))).toEqual(['key wrong_value', 'deadline wrong_value'])
+    expect(places(StepSchema, wait({ for: '1d', key: 'x' }))).toEqual(['key wrong_value'])
+  })
+
+  test('branches: 60 are possible, and an id is there once', () => {
+    const branches = (count: number) => ({ kind: 'choose', id: 'c', title: 'C', branches: Array.from({ length: count }, (_, index) => ({ id: `b-${index}`, title: 'B', when: 'true', steps: [end(`e-${index}`)] })) })
+    valid(StepSchema, branches(L.branches))
+    expect(places(StepSchema, branches(L.branches + 1))).toEqual(['branches too_large'])
+    const twice = branches(2)
+    twice.branches[1]!.id = 'b-0'
+    expect(places(StepSchema, twice)).toEqual(['branches[1].id wrong_value'])
+    expect(places(StepSchema, { ...branches(1), branches: [] })).toEqual(['branches wrong_value'])
+  })
+
+  test('numbers with a point are refused in what a step hands on, at their place', () => {
+    expect(onlyProblem(StepSchema, read('a', { with: { lines: [{ price: 0.1 }] } }), 'with.lines[0].price')).toContain('Write "0.10".')
+    valid(StepSchema, read('a', { with: { lines: [{ price: '0.10', count: 3, gift: false, note: null }] } }))
+    expect(places(StepSchema, read('a', { with: { text: long(L.template + 1) } }))).toEqual(['with.text wrong_value'])
+    expect(places(StepSchema, read('a', { with: { 'a-b': 1 } }))).toEqual(['with.a-b wrong_value'])
+  })
+
+  test('the time zone, the deadline and the case', () => {
+    expect(onlyProblem(WorkflowSchema, workflow({ time_zone: 'CET+1' }), 'time_zone')).toContain('Europe/Berlin')
+    expect(onlyProblem(WorkflowSchema, workflow({ deadline: 5 }), 'deadline')).toContain('"5d" for days')
+    expect(onlyProblem(WorkflowSchema, workflow({ deadline: '0d' }), 'deadline')).toContain('"48h"')
+    expect(places(WorkflowSchema, workflow({ case: {} }))).toEqual(['case.key missing'])
+    expect(places(WorkflowSchema, workflow({ case: { key: ' ' } }))).toEqual(['case.key wrong_value'])
+  })
+
+  test('triggers: four kinds, their ids once, and at most 20', () => {
+    const triggers = (count: number) => workflow({ triggers: Array.from({ length: count }, (_, index) => ({ kind: 'api', id: `t-${index}` })) })
+    valid(WorkflowSchema, triggers(L.triggers))
+    expect(places(WorkflowSchema, triggers(L.triggers + 1))).toEqual(['triggers too_large'])
+    expect(onlyProblem(WorkflowSchema, workflow({ triggers: [{ kind: 'mail', id: 'a' }] }), 'triggers[0].kind')).toContain('"schedule"')
+    expect(places(WorkflowSchema, workflow({ triggers: [{ kind: 'api', id: 'a' }, { kind: 'manual', id: 'a' }] }))).toEqual(['triggers[1].id wrong_value'])
+    expect(places(WorkflowSchema, workflow({ triggers: [{ kind: 'event', id: 'a' }] }))).toEqual(['triggers[0].proof missing'])
+  })
+
+  test('schedules', () => {
+    for (const good of ['0 6 * * 1-5', '30 2 * * *', '*/15 8-18 1,15 JAN-MAR MON', '0 0 29 2 *', '0 0 * * 7']) expect([good, cronProblem(good)]).toEqual([good, null])
+    for (const bad of ['', '0 6 * *', '0 6 * * * *', '60 6 * * *', '0 24 * * *', '0 0 0 * *', '0 0 * 13 *', '0 0 * * 8', '0 0 * * FOO', '5-1 * * * *', '*/0 * * * *', '@daily', 'a b c d e']) expect([bad, cronProblem(bad) === null]).toEqual([bad, false])
+  })
+})
+
+describe('the order of steps', () => {
+  test('without "after" a list is a sequence, and an empty "after" begins at once', () => {
+    const list = [read('a'), read('b'), read('c', { after: [] }), read('d', { after: ['b', 'c'] })] as Step[]
+    expect([...stepsBefore(list)]).toEqual([['a', []], ['b', ['a']], ['c', []], ['d', ['b', 'c']]])
+  })
+
+  test('every step is visited once with its place', () => {
+    const seen: string[] = []
+    walkSteps(fullWorkflow, (step, path) => seen.push(`${path.join('.')} ${step.id}`))
+    expect(seen).toContain('steps.3.branches.0.steps.0.on_failure.steps.0 help')
+    expect(seen).toContain('steps.3.otherwise.steps.0 refused')
+    expect(seen).toContain('steps.5.steps.0 line-read')
+    expect(seen).toContain('on_failure.steps.0 overdue')
+    expect(new Set(seen).size).toBe(seen.length)
+  })
+})
+
+test('a value that is too deep or refers to itself is refused before it is checked', () => {
+  let deep: Record<string, unknown> = end('e') as unknown as Record<string, unknown>
+  for (let index = 0; index < 20_000; index++) deep = { kind: 'repeat', id: 'r', title: 'R', until: 'true', max: 1, steps: [deep] }
+  expect(problemsOf(WorkflowSchema, withSteps(deep)).map((problem) => problem.code)).toEqual(['too_large'])
+  const circle: Record<string, unknown> = { kind: 'repeat', id: 'r', title: 'R', until: 'true', max: 1 }
+  circle.steps = [circle]
+  expect(problemsOf(WorkflowSchema, withSteps(circle)).map((problem) => problem.code)).toEqual(['too_large'])
+  const wide = { a: Array.from({ length: 1000 }, () => 'x') } as Record<string, unknown>
+  const billion = Array.from({ length: 1000 }, () => wide)
+  expect(problemsOf(WorkflowSchema, withSteps(billion)).map((problem) => problem.code)).toEqual(['too_large'])
+})

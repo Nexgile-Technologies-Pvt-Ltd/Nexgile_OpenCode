@@ -1,0 +1,397 @@
+/**
+ * `workflows/<id>.yaml`: how a case is worked on, step by step.
+ *
+ * What the words mean, for everything that reads a workflow (the picture, the check, the Runtime):
+ *
+ * - **Order.** A step begins when all steps in `after` are finished. A step without `after` begins after the step that stands before it
+ *   in the same list, so a list is a sequence; `after: []` begins at once. `after` names steps of the same list. `stepsBefore` answers it
+ *   for each step.
+ * - **`when`.** False: the step is skipped. Skipped is finished, and its output is missing.
+ * - **Steps inside steps.** `choose`, `parallel`, `each` and `repeat` hold lists of their own. An id is there once in the whole workflow.
+ *   What is inside `each` and `repeat` can be used outside only through their `output`, because it is there many times.
+ * - **`on_failure`.** What happens when a step has failed for good (after its attempts, a refusal of the gateway, or an approval that
+ *   nobody gave). Without it, the run stops as failed. PKG-4 asks for it at every action.
+ */
+import { z } from 'zod'
+import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
+import { PACKAGE_LIMITS } from './limits.ts'
+import { DescriptionSchema, FieldNameSchema, IdSchema, OwnerSchema, TitleSchema, text } from './text.ts'
+import { DurationSchema, ExpressionSchema, JsonSchema, TemplateSchema, TimeZoneSchema, durationMs, type Json } from './values.ts'
+
+export const STEP_KINDS = ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'code', 'workflow', 'end'] as const
+export type StepKind = (typeof STEP_KINDS)[number]
+
+export interface Retry {
+  /** All attempts, with the first one. */
+  attempts: number
+  /** The time before the second attempt. It doubles for each one after it. */
+  wait: string
+  /** `before_effect` (when nothing is written): only when it is proven that nothing has happened. */
+  errors?: 'before_effect' | 'any_error'
+}
+
+export type OnFailure =
+  /** The run ends as failed. */
+  | 'stop'
+  /** The run goes on. The output of this step is missing. */
+  | 'continue'
+  | { steps: Step[]; then: 'stop' | 'continue' }
+
+/** What a step gives to an agent, a read, a rule, an action, a function or a workflow. */
+export type StepInput = Record<string, Json>
+
+interface StepBase {
+  id: string
+  title: string
+  description?: string
+  after?: string[]
+  when?: string
+}
+interface Failing extends StepBase {
+  on_failure?: OnFailure
+}
+interface Working extends Failing {
+  retry?: Retry
+  timeout?: string
+}
+
+export interface AgentStep extends Working { kind: 'agent'; agent: string; with?: StepInput }
+export interface ReadStep extends Working { kind: 'read'; read: string; with?: StepInput }
+export interface RuleStep extends Failing { kind: 'rule'; rule: string; with?: StepInput }
+export interface ActionStep extends Working { kind: 'action'; action: string; with?: StepInput }
+export interface AskStep extends Failing {
+  kind: 'ask'
+  to: string
+  question: string
+  answer: ObjectData
+  deadline: string
+  stand_in?: string
+  give_up?: string
+}
+export interface Branch { id: string; title: string; when: string; steps: Step[] }
+export interface ChooseStep extends Failing { kind: 'choose'; branches: Branch[]; otherwise?: { title?: string; steps: Step[] } }
+export interface ParallelStep extends Failing { kind: 'parallel'; branches: { id: string; title: string; steps: Step[] }[]; at_once?: number }
+export interface EachStep extends Failing { kind: 'each'; items: string; at_once: number; max: number; steps: Step[]; output?: StepInput }
+export interface RepeatStep extends Failing { kind: 'repeat'; until: string; max: number; steps: Step[]; output?: StepInput }
+export interface WaitStep extends Failing {
+  kind: 'wait'
+  /** Exactly one of these three. */
+  for?: string
+  until?: string
+  event?: string
+  /** For an event: only the one with this key. */
+  key?: string
+  /** For an event: how long to wait. */
+  deadline?: string
+  /** For an event: what it brings. */
+  output?: ObjectData
+}
+export interface CodeStep extends Working { kind: 'code'; connection: string; function: string; version: string; with?: StepInput; output: DataSchema }
+export interface WorkflowStep extends Failing { kind: 'workflow'; workflow: string; with?: StepInput }
+export interface EndStep extends StepBase { kind: 'end'; result: string; state?: 'done' | 'failed'; message?: string }
+
+export type Step =
+  | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | CodeStep | WorkflowStep | EndStep
+
+/** The most characters of all fixed values that a step hands on is held by the size of the file. */
+const withSchema = z.record(FieldNameSchema, JsonSchema).describe('The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }.').optional()
+const outputMap = z.record(FieldNameSchema, JsonSchema)
+
+const steps = z.lazy(() => StepsSchema) as z.ZodType<Step[]>
+
+const RetrySchema = z.strictObject({
+  attempts: z.int().min(1).max(PACKAGE_LIMITS.attempts).describe('All attempts, with the first one.'),
+  wait: DurationSchema.describe('The time before the second attempt. It doubles for each one after it.'),
+  errors: z.enum(['before_effect', 'any_error']).describe('"before_effect": only when it is proven that nothing has happened. This holds when nothing is written.').optional(),
+})
+const ActionRetrySchema = RetrySchema.superRefine((value, ctx) => {
+  if (value.errors === 'any_error') ctx.addIssue({ code: 'custom', message: 'An action is only repeated when it is proven that nothing has happened. Write "before_effect", or take "errors" out.', path: ['errors'] })
+})
+
+const OnFailureSchema: z.ZodType<OnFailure> = z
+  .union([z.enum(['stop', 'continue']), z.strictObject({ steps, then: z.enum(['stop', 'continue']).describe('What comes after these steps.') })], {
+    error: 'Say what happens when this step fails: "stop", "continue", or { steps: [...], then: stop }.',
+  })
+  .describe('What happens when this step fails: "stop", "continue", or steps of its own and then one of the two.')
+
+const head = {
+  id: IdSchema.describe('The name of this step, once in the workflow. Others use it in "${steps.<id>.output}".'),
+  title: TitleSchema,
+  description: DescriptionSchema.optional(),
+  after: z.array(IdSchema).max(PACKAGE_LIMITS.steps).describe('The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none.').optional(),
+  when: ExpressionSchema.describe('False: the step is skipped.').optional(),
+}
+const on_failure = OnFailureSchema.optional()
+const timeout = DurationSchema.describe('The longest time of one attempt.').optional()
+const working = { ...head, with: withSchema, retry: RetrySchema.optional(), timeout, on_failure }
+
+const branchList = <T extends z.ZodType<{ id: string }>>(branch: T) =>
+  z.array(branch).min(1).max(PACKAGE_LIMITS.branches).superRefine((branches, ctx) => {
+    const seen = new Set<string>()
+    branches.forEach(({ id }, index) => {
+      if (seen.has(id)) ctx.addIssue({ code: 'custom', message: `The id "${id}" is there twice in these branches.`, path: [index, 'id'] })
+      seen.add(id)
+    })
+  })
+
+const giveUpAfterDeadline = (value: { deadline: string; give_up?: string }, ctx: z.core.$RefinementCtx<unknown>) => {
+  const [deadline, giveUp] = [durationMs(value.deadline), value.give_up === undefined ? null : durationMs(value.give_up)]
+  if (deadline !== null && giveUp !== null && giveUp <= deadline) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}).`, path: ['give_up'] })
+}
+
+const STEP_SCHEMAS = [
+  z.strictObject({ kind: z.literal('agent'), ...working, agent: IdSchema.describe('A file in agents/.') }),
+  z.strictObject({ kind: z.literal('read'), ...working, read: IdSchema.describe('A file in ontology/reads/.') }),
+  z.strictObject({ kind: z.literal('rule'), ...head, with: withSchema, on_failure, rule: IdSchema.describe('A file in ontology/rules/.') }),
+  z.strictObject({ kind: z.literal('action'), ...working, retry: ActionRetrySchema.optional(), action: IdSchema.describe('A file in ontology/actions/.') }),
+  z
+    .strictObject({
+      kind: z.literal('ask'),
+      ...head,
+      on_failure,
+      to: OwnerSchema.describe('Who is asked: "role:finance-lead" or "person:mia@acme.test".'),
+      question: TemplateSchema.describe('What the person reads.'),
+      answer: ObjectDataSchema.describe('The form for the answer. It becomes the output of this step.'),
+      deadline: DurationSchema.describe('After this time the stand-in is asked too.'),
+      stand_in: OwnerSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
+      give_up: DurationSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
+    })
+    .superRefine(giveUpAfterDeadline),
+  z.strictObject({
+    kind: z.literal('choose'),
+    ...head,
+    on_failure,
+    branches: branchList(z.strictObject({ id: IdSchema, title: TitleSchema, when: ExpressionSchema, steps })).describe('The first branch whose "when" is true is taken.'),
+    otherwise: z.strictObject({ title: TitleSchema.optional(), steps: z.union([steps, z.tuple([])]) }).describe('What happens when no branch fits. Write "steps: []" when nothing has to be done.').optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('parallel'),
+    ...head,
+    on_failure,
+    branches: branchList(z.strictObject({ id: IdSchema, title: TitleSchema, steps })).describe('All of them are done, side by side.'),
+    at_once: z.int().min(1).max(PACKAGE_LIMITS.atOnce).describe('The most branches at the same time. All when nothing is written.').optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('each'),
+    ...head,
+    on_failure,
+    items: ExpressionSchema.describe('The list: "${steps.find.output.invoices}". Inside, "${item}" is one of them and "${index}" its place, from 0.'),
+    at_once: z.int().min(1).max(PACKAGE_LIMITS.atOnce).describe('The most items at the same time. 1 does one after the other.'),
+    max: z.int().min(1).max(100_000).describe('The most items. A longer list is an error, never a part of the work.'),
+    steps,
+    output: outputMap.describe('What each item gives: { refundId: "${steps.book.output.refundId}" }.').optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('repeat'),
+    ...head,
+    on_failure,
+    until: ExpressionSchema.describe('True: this was the last round.'),
+    max: z.int().min(1).max(PACKAGE_LIMITS.rounds).describe('The most rounds. A loop without an end is not possible.'),
+    steps,
+    output: outputMap.describe('What the last round gives.').optional(),
+  }),
+  z
+    .strictObject({
+      kind: z.literal('wait'),
+      ...head,
+      on_failure,
+      for: DurationSchema.describe('Wait this long: "2d".').optional(),
+      until: ExpressionSchema.describe('Wait until this moment: "${steps.plan.output.date}".').optional(),
+      event: IdSchema.describe('Wait for this event.').optional(),
+      key: ExpressionSchema.describe('For an event: only the one with this key.').optional(),
+      deadline: DurationSchema.describe('For an event: how long to wait. After it the step fails.').optional(),
+      output: ObjectDataSchema.describe('For an event: what it brings.').optional(),
+    })
+    .superRefine((value, ctx) => {
+      const given = (['for', 'until', 'event'] as const).filter((field) => value[field] !== undefined)
+      if (given.length !== 1) ctx.addIssue({ code: 'custom', message: `A "wait" has exactly one of "for", "until" and "event". ${given.length === 0 ? 'None is there.' : `Here are ${given.map((field) => `"${field}"`).join(' and ')}.`}` })
+      if (value.event !== undefined) {
+        if (value.key === undefined) ctx.addIssue({ code: 'custom', message: 'Say which event belongs to this case: "key".', path: ['key'] })
+        if (value.deadline === undefined) ctx.addIssue({ code: 'custom', message: 'Say how long to wait for the event: "deadline".', path: ['deadline'] })
+      } else {
+        for (const field of ['key', 'deadline', 'output'] as const) if (value[field] !== undefined) ctx.addIssue({ code: 'custom', message: `"${field}" belongs to a "wait" for an event.`, path: [field] })
+      }
+    }),
+  z.strictObject({
+    kind: z.literal('code'),
+    ...working,
+    connection: IdSchema.describe('A connection of the kind "worker" in connections.yaml.'),
+    function: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of a function that only reads or calculates. One that changes something is an action.'),
+    version: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The version of the function, in quotes.'),
+    output: DataSchemaSchema.describe('The shape of what the function gives.'),
+  }),
+  z.strictObject({ kind: z.literal('workflow'), ...head, with: withSchema, on_failure, workflow: IdSchema.describe('Another file in workflows/.') }),
+  z.strictObject({
+    kind: z.literal('end'),
+    ...head,
+    result: IdSchema.describe('How the case ended, in one word: "booked", "refused".'),
+    state: z.enum(['done', 'failed']).describe('"done" when nothing is written. A refusal by a rule is done, not failed.').optional(),
+    message: TemplateSchema.describe('A sentence for the person who reads the run.').optional(),
+  }),
+] as const
+
+export const StepSchema: z.ZodType<Step> = z
+  .discriminatedUnion('kind', STEP_SCHEMAS as unknown as readonly [z.ZodObject<{ kind: z.ZodLiteral<StepKind> }>], {
+    error: (issue) => (issue.code === 'invalid_union' && (issue.input as { kind?: unknown } | null)?.kind !== undefined ? `The kind of a step is one of ${STEP_KINDS.map((kind) => `"${kind}"`).join(', ')}.` : undefined),
+  })
+  .meta({ id: 'Step' }) as unknown as z.ZodType<Step>
+
+export const StepsSchema: z.ZodType<Step[]> = z.array(StepSchema).min(1).max(PACKAGE_LIMITS.steps)
+
+// --- Triggers ---------------------------------------------------------------------------------------------------------------------------
+
+const triggerHead = {
+  id: IdSchema,
+  title: TitleSchema.optional(),
+  case_key: ExpressionSchema.describe('The key of the case for this start, when it is another one than in "case".').optional(),
+  limit: z
+    .strictObject({
+      at_once: z.int().min(1).max(10_000).describe('The most runs at the same time.').optional(),
+      per_hour: z.int().min(1).max(1_000_000).describe('The most starts in an hour.').optional(),
+    })
+    .describe('Above it, starts wait in line.')
+    .optional(),
+}
+
+const CRON_FIELD = /^(\*|[0-9A-Za-z]+(-[0-9A-Za-z]+)?)(\/[0-9]+)?(,(\*|[0-9A-Za-z]+(-[0-9A-Za-z]+)?)(\/[0-9]+)?)*$/
+const CRON_RANGES = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 7]] as const
+const CRON_NAMES = [null, null, null, ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'], ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']] as const
+
+/** What is wrong with the five fields of a schedule, or null. */
+export function cronProblem(value: string): string | null {
+  const example = 'Write five fields: minute, hour, day of the month, month, day of the week. "0 6 * * 1-5" is at six on every working day.'
+  const fields = value.trim().split(/ +/)
+  if (fields.length !== 5 || !fields.every((field) => CRON_FIELD.test(field))) return example
+  const names = ['minute', 'hour', 'day of the month', 'month', 'day of the week']
+  for (const [index, field] of fields.entries()) {
+    const [low, high] = CRON_RANGES[index]!
+    for (const part of field.split(',')) {
+      const [range = '', every] = part.split('/')
+      if (every !== undefined && (Number(every) < 1 || Number(every) > high)) return `"/${every}" is not possible for the ${names[index]}. ${example}`
+      if (range === '*') continue
+      const numbers = range.split('-').map((word) => (/^[0-9]+$/.test(word) ? Number(word) : (CRON_NAMES[index]?.findIndex((known) => known === word.toUpperCase()) ?? -1) + (index === 3 ? 1 : 0)))
+      if (numbers.some((number, place) => number < low || number > high || (!/^[0-9]+$/.test(range.split('-')[place]!) && number === (index === 3 ? 0 : -1)))) return `"${range}" is not possible for the ${names[index]}, which goes from ${low} to ${high}. ${example}`
+      if (numbers.length === 2 && numbers[0]! > numbers[1]!) return `"${range}" goes backwards. ${example}`
+    }
+  }
+  return null
+}
+
+export const TriggerSchema = z
+  .discriminatedUnion(
+    'kind',
+    [
+      z.strictObject({ kind: z.literal('manual'), ...triggerHead }),
+      z.strictObject({ kind: z.literal('api'), ...triggerHead }),
+      z.strictObject({
+        kind: z.literal('event'),
+        ...triggerHead,
+        proof: z.enum(['signature', 'access_key']).describe('How the sender shows who it is: a signature over time and body, or an access key.'),
+      }),
+      z.strictObject({
+        kind: z.literal('schedule'),
+        ...triggerHead,
+        cron: z
+          .string()
+          .superRefine((value, ctx) => {
+            const problem = cronProblem(value)
+            if (problem) ctx.addIssue({ code: 'custom', message: problem })
+          })
+          .describe('Minute, hour, day of the month, month, day of the week: "0 6 * * 1-5".'),
+        time_zone: TimeZoneSchema.describe('The time zone of the schedule, when it is another one than that of the workflow.').optional(),
+        when_missed: z.enum(['once', 'never']).describe('When the program was off at that time: do it once, or never late. "once" when nothing is written.').optional(),
+        input: z.record(FieldNameSchema, JsonSchema).describe('The input of the run, because nobody gives one.').optional(),
+      }),
+    ],
+    { error: (issue) => (issue.code === 'invalid_union' && (issue.input as { kind?: unknown } | null)?.kind !== undefined ? 'A workflow starts by "manual", "api", "event" or "schedule".' : undefined) },
+  )
+  .meta({ id: 'Trigger' })
+export type Trigger = z.infer<typeof TriggerSchema>
+
+// --- The workflow -----------------------------------------------------------------------------------------------------------------------
+
+export interface Workflow {
+  id: string
+  title: string
+  description?: string
+  time_zone: string
+  case: { key: string; keep?: string }
+  triggers: Trigger[]
+  input: ObjectData
+  steps: Step[]
+  output?: StepInput
+  deadline: string
+  on_failure?: { steps: Step[] }
+}
+
+export const WorkflowSchema: z.ZodType<Workflow> = z
+  .strictObject({
+    id: IdSchema.describe('The same as the name of the file.'),
+    title: TitleSchema,
+    description: DescriptionSchema.optional(),
+    time_zone: TimeZoneSchema,
+    case: z
+      .strictObject({
+        key: ExpressionSchema.describe('What makes two starts the same case: "${input.invoiceId}".'),
+        keep: DurationSchema.describe('For this time, the same key gives the run that is there. 30 days when nothing is written.').optional(),
+      })
+      .describe('One piece of business work. The same case is not started twice.'),
+    triggers: z
+      .array(TriggerSchema)
+      .max(PACKAGE_LIMITS.triggers)
+      .superRefine((triggers, ctx) => {
+        const seen = new Set<string>()
+        triggers.forEach(({ id }, index) => {
+          if (seen.has(id)) ctx.addIssue({ code: 'custom', message: `The id "${id}" is there twice in the triggers.`, path: [index, 'id'] })
+          seen.add(id)
+        })
+      })
+      .describe('What starts it. An empty list for a workflow that only other workflows use.'),
+    input: ObjectDataSchema.describe('What is known at the start.'),
+    steps: StepsSchema.describe('One after the other, unless "after" says something else.'),
+    output: outputMap.describe('What the workflow gives: { refundId: "${steps.book.output.refundId}" }.').optional(),
+    deadline: DurationSchema.describe('After this time the case is overdue: the run ends, and "on_failure" is done.'),
+    on_failure: z.strictObject({ steps: StepsSchema }).describe('What is done when the run fails or is overdue.').optional(),
+  })
+  .superRefine((workflow, ctx) => {
+    const seen = new Set<string>()
+    let count = 0
+    walkSteps(workflow as Workflow, (step, path) => {
+      count++
+      if (seen.has(step.id)) ctx.addIssue({ code: 'custom', message: `The id "${step.id}" is there twice in this workflow. Every step has its own, also inside other steps.`, path: [...path, 'id'] })
+      seen.add(step.id)
+    })
+    if (count > PACKAGE_LIMITS.steps) ctx.addIssue({ code: 'custom', message: `This workflow has ${count} steps, with those inside other steps. At most ${PACKAGE_LIMITS.steps} are possible. Move some of them into a workflow of their own.`, path: ['steps'] })
+  })
+  .meta({ id: 'Workflow', title: 'Workflow' }) as unknown as z.ZodType<Workflow>
+
+// --- Going through the steps ------------------------------------------------------------------------------------------------------------
+
+export type StepPath = (string | number)[]
+
+/** The lists of steps inside a step, each with its place under the step. */
+export function listsInside(step: Step): { steps: Step[]; path: StepPath }[] {
+  const lists: { steps: Step[]; path: StepPath }[] = []
+  if (step.kind === 'choose' || step.kind === 'parallel') step.branches.forEach((branch, index) => lists.push({ steps: branch.steps, path: ['branches', index, 'steps'] }))
+  if (step.kind === 'choose' && step.otherwise) lists.push({ steps: step.otherwise.steps, path: ['otherwise', 'steps'] })
+  if (step.kind === 'each' || step.kind === 'repeat') lists.push({ steps: step.steps, path: ['steps'] })
+  if (step.kind !== 'end' && typeof step.on_failure === 'object') lists.push({ steps: step.on_failure.steps, path: ['on_failure', 'steps'] })
+  return lists
+}
+
+/** Goes through every step of a workflow, those inside others too, in the order of the file. `list` is the list in which the step stands. */
+export function walkSteps(workflow: Pick<Workflow, 'steps' | 'on_failure'>, visit: (step: Step, path: StepPath, list: Step[]) => void): void {
+  const walk = (list: Step[], path: StepPath) => {
+    list.forEach((step, index) => {
+      visit(step, [...path, index], list)
+      for (const inside of listsInside(step)) walk(inside.steps, [...path, index, ...inside.path])
+    })
+  }
+  walk(workflow.steps, ['steps'])
+  if (workflow.on_failure) walk(workflow.on_failure.steps, ['on_failure', 'steps'])
+}
+
+/** For each step of one list, the ids of the steps that must be finished before: `after`, or the step that stands before it. */
+export function stepsBefore(list: readonly Step[]): Map<string, readonly string[]> {
+  return new Map(list.map((step, index) => [step.id, step.after ?? (index === 0 ? [] : [list[index - 1]!.id])]))
+}

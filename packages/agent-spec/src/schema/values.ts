@@ -1,0 +1,203 @@
+/**
+ * Money, times, durations and expressions as they stand in a file.
+ *
+ * An amount of money is a text: 0.1 + 0.2 is not 0.3 for a computer that calculates with floating point numbers, and `5000.00` in YAML
+ * comes back as `5000`. An expression is only a text with a length here; packages/agent-spec/src/expr gives it its meaning (PKG-3).
+ */
+import { z } from 'zod'
+import { PACKAGE_LIMITS } from './limits.ts'
+import { textProblem } from './text.ts'
+
+/** Up to 18 digits before and 6 after the point, as the expression language calculates them. */
+export const DECIMAL_PATTERN = /^-?(0|[1-9][0-9]{0,17})(\.[0-9]{1,6})?$/
+
+/** A number as the text that should have been written: 0.1 becomes "0.10". Null when it cannot be said. */
+export function decimalSuggestion(value: number): string | null {
+  if (!Number.isFinite(value)) return null
+  const [whole, fraction = ''] = String(value).split('.')
+  const suggestion = `${whole}.${fraction.padEnd(2, '0')}`
+  return DECIMAL_PATTERN.test(suggestion) ? suggestion : null
+}
+
+/** What is wrong with the text of a decimal number, or null. */
+export function decimalProblem(value: string): string | null {
+  if (DECIMAL_PATTERN.test(value)) return null
+  if (/^-?[0-9]{1,3}([.,' ][0-9]{3})*[.,][0-9]{1,2}$/.test(value) || value.includes(',')) return 'Write a number with a point and without a separator for thousands. For example "5000.00".'
+  return 'Write a decimal number, with at most 18 digits before the point and 6 after it. For example "5000.00".'
+}
+
+function decimal(options: { positive: boolean }) {
+  return z
+    .string({
+      error: (issue) => {
+        if (typeof issue.input !== 'number') return undefined
+        const suggestion = decimalSuggestion(issue.input)
+        return `An amount is a text in quotes, so that no digit is lost. Write ${suggestion ? `"${suggestion}"` : 'it in quotes, for example "5000.00"'}.`
+      },
+    })
+    .superRefine((value, ctx) => {
+      const problem = decimalProblem(value)
+      if (problem) ctx.addIssue({ code: 'custom', message: problem })
+      else if (options.positive && (value.startsWith('-') || /^0(\.0+)?$/.test(value))) ctx.addIssue({ code: 'custom', message: 'This amount has to be more than zero.' })
+    })
+    .meta({ pattern: options.positive ? '^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$' : DECIMAL_PATTERN.source })
+}
+
+/** An exact decimal number in quotes, such as "5000.00". */
+export const DecimalSchema = decimal({ positive: false })
+export const PositiveDecimalSchema = decimal({ positive: true })
+
+export const CurrencySchema = z
+  .string()
+  .regex(/^[A-Z]{3}$/, { error: 'A currency has three capital letters, as in ISO 4217. For example "EUR".' })
+  .describe('The currency, with three capital letters: EUR, USD.')
+
+export const MoneySchema = z.strictObject({
+  amount: PositiveDecimalSchema.describe('How much, in quotes: "0.10".'),
+  currency: CurrencySchema,
+})
+export type Money = z.infer<typeof MoneySchema>
+
+const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 } as const
+const DURATION_PATTERN = /^([1-9][0-9]{0,6})([smhd])$/
+
+/** The milliseconds of a duration such as `48h`. A day has 24 hours here. Null when the text is no duration. */
+export function durationMs(value: string): number | null {
+  const match = DURATION_PATTERN.exec(value)
+  if (!match) return null
+  return Number(match[1]) * UNIT_MS[match[2] as keyof typeof UNIT_MS]
+}
+
+export const DurationSchema = z
+  .string({ error: (issue) => (typeof issue.input === 'number' ? `Say the unit too: "${issue.input}m" for minutes, "${issue.input}h" for hours, "${issue.input}d" for days.` : undefined) })
+  .superRefine((value, ctx) => {
+    const ms = durationMs(value)
+    if (ms === null) ctx.addIssue({ code: 'custom', message: 'Write a whole number and s, m, h or d (seconds, minutes, hours, days). For example "48h".' })
+    else if (ms > PACKAGE_LIMITS.days * UNIT_MS.d) ctx.addIssue({ code: 'custom', message: `A duration is at most ${PACKAGE_LIMITS.days} days.` })
+  })
+  .meta({ pattern: DURATION_PATTERN.source })
+
+const DATE_PATTERN = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/
+
+/** True for a day that exists: 2028-02-29 does, 2027-02-29 does not. */
+export function isRealDate(value: string): boolean {
+  const match = DATE_PATTERN.exec(value)
+  if (!match) return false
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+  return day <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]!
+}
+
+/** What is wrong with the text of a day, or null. */
+export function dateProblem(value: string): string | null {
+  if (!DATE_PATTERN.test(value)) return 'Write a day as year, month and day. For example 2027-01-31.'
+  return isRealDate(value) ? null : `There is no day ${value} in the calendar.`
+}
+
+export const DateSchema = z
+  .string()
+  .superRefine((value, ctx) => {
+    const problem = dateProblem(value)
+    if (problem) ctx.addIssue({ code: 'custom', message: problem })
+  })
+  .meta({ format: 'date' })
+
+const TIME_PATTERN = /^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]{1,9})?)?$/
+const ZONE_PATTERN = /(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$/
+
+/** What is wrong with a time of day, or null. */
+export function timeOfDayProblem(value: string): string | null {
+  return TIME_PATTERN.test(value) ? null : 'Write a time of day with hours and minutes. For example "14:30".'
+}
+
+/** What is wrong with a moment (a day, a time and a zone), or null. */
+export function momentProblem(value: string): string | null {
+  const [day = '', rest = ''] = [value.slice(0, 10), value.slice(10)]
+  const zone = ZONE_PATTERN.exec(rest)
+  if (rest.startsWith('T') && !zone && TIME_PATTERN.test(rest.slice(1))) return `Say the time zone too: "${value}Z" for UTC, or "${value}+01:00".`
+  if (!zone || !rest.startsWith('T') || !TIME_PATTERN.test(rest.slice(1, zone.index))) return 'Write a moment as day, time and time zone. For example "2027-01-31T14:30:00Z".'
+  return dateProblem(day)
+}
+
+export const MomentSchema = z
+  .string()
+  .superRefine((value, ctx) => {
+    const problem = momentProblem(value)
+    if (problem) ctx.addIssue({ code: 'custom', message: problem })
+  })
+  .meta({ format: 'date-time' })
+
+/** True for a name of the time zone database that this program knows. */
+export function isTimeZone(value: string): boolean {
+  if (!/^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/.test(value)) return false
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value })
+    return true
+  } catch {
+    return false
+  }
+}
+
+export const TimeZoneSchema = z
+  .string()
+  .superRefine((value, ctx) => {
+    if (!isTimeZone(value)) ctx.addIssue({ code: 'custom', message: `"${value.slice(0, 60)}" is not a known time zone. Write its place, for example "Europe/Berlin", or "UTC".` })
+  })
+  .describe('The time zone, by its place: Europe/Berlin.')
+
+/** An expression that is true or false, or that gives a value. PKG-3 checks what is in it. */
+export const ExpressionSchema = z
+  .string({
+    error: (issue) => (typeof issue.input === 'boolean' || typeof issue.input === 'number' ? `An expression is a text. Put it in quotes: "${issue.input}".` : undefined),
+  })
+  .superRefine((value, ctx) => {
+    if (value.trim() === '') ctx.addIssue({ code: 'custom', message: 'This expression is empty.' })
+    if (value.length > PACKAGE_LIMITS.expression) ctx.addIssue({ code: 'custom', message: `An expression has at most ${PACKAGE_LIMITS.expression} characters. This one has ${value.length}. Make a rule of it, or two steps.` })
+    const problem = textProblem(value, 'many')
+    if (problem) ctx.addIssue({ code: 'custom', message: problem })
+  })
+  .meta({ minLength: 1, maxLength: PACKAGE_LIMITS.expression })
+
+/** A text that may hold references: "Refund for ${input.invoiceId}". */
+export const TemplateSchema = z
+  .string()
+  .superRefine((value, ctx) => {
+    if (value.trim() === '') ctx.addIssue({ code: 'custom', message: 'This text is empty.' })
+    if (value.length > PACKAGE_LIMITS.template) ctx.addIssue({ code: 'custom', message: `This text has at most ${PACKAGE_LIMITS.template} characters. It has ${value.length}.` })
+    const problem = textProblem(value, 'many')
+    if (problem) ctx.addIssue({ code: 'custom', message: problem })
+  })
+  .meta({ minLength: 1, maxLength: PACKAGE_LIMITS.template })
+
+export const SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/
+export const Sha256Schema = z.string().regex(SHA256_PATTERN, { error: 'Write "sha256:" and 64 digits from 0 to 9 and a to f.' })
+
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
+
+/** Puts every problem of a free value into a list: what is not JSON, and numbers that lose digits. */
+export function jsonProblems(value: unknown, path: (string | number)[] = []): { path: (string | number)[]; message: string }[] {
+  if (value === null || typeof value === 'boolean') return []
+  if (typeof value === 'string') {
+    if (value.length > PACKAGE_LIMITS.template) return [{ path, message: `This text has at most ${PACKAGE_LIMITS.template} characters. It has ${value.length}.` }]
+    const problem = textProblem(value, 'many')
+    return problem ? [{ path, message: problem }] : []
+  }
+  if (typeof value === 'number') {
+    if (Number.isSafeInteger(value)) return []
+    const suggestion = decimalSuggestion(value)
+    return [{ path, message: `A number with a point, or with more than 15 digits, is a text in quotes, so that no digit is lost.${suggestion ? ` Write "${suggestion}".` : ''}` }]
+  }
+  if (Array.isArray(value)) return value.flatMap((item, index) => jsonProblems(item, [...path, index]))
+  if (typeof value === 'object') return Object.entries(value).flatMap(([key, item]) => jsonProblems(item, [...path, key]))
+  return [{ path, message: 'This value cannot be written in a file.' }]
+}
+
+/** A free value: texts may hold references, and numbers are whole. */
+export const JsonSchema = z.unknown().superRefine((value, ctx) => {
+  if (value === undefined) {
+    ctx.addIssue({ code: 'custom', message: 'This value is missing.' })
+    return
+  }
+  for (const { path, message } of jsonProblems(value)) ctx.addIssue({ code: 'custom', message, path })
+}) as unknown as z.ZodType<Json>

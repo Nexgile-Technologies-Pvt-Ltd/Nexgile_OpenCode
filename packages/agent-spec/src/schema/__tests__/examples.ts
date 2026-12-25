@@ -1,0 +1,132 @@
+/** Values for the tests of this folder: for each kind of file the smallest one that is valid, and one that uses many fields. */
+import { PACKAGE_LIMITS as L, type Action, type Agent, type Step, type Workflow } from '../index.ts'
+
+export const digest = `sha256:${'0123456789abcdef'.repeat(4)}`
+export const long = (count: number, letter = 'x') => letter.repeat(count)
+
+/** The action of the issue PKG-1, word for word. */
+export const bookRefund: Action = {
+  id: 'book-refund',
+  title: 'Book a refund',
+  object: 'invoice',
+  connection: 'ledgerly',
+  call: { method: 'POST', path: '/refunds' },
+  input: { type: 'object', properties: { invoiceId: { type: 'string' }, amount: { type: 'string' } }, required: ['invoiceId', 'amount'] },
+  effect: 'final',
+  undo: null,
+  key: ['${run.caseId}', '${input.invoiceId}'],
+  key_sent_as: { header: 'Idempotency-Key' },
+  check: { read: 'get-refund', expect: "${output.status} == 'booked'" },
+  limit: { sum_of: '${input.amount}', currency: 'EUR', max: '5000.00', per: 'day', for: 'agent' },
+  approval: { when: 'decimal(${input.amount}) > 500', by: 'role:finance-lead', deadline: '48h', stand_in: 'role:finance-head' },
+  state: 'approved',
+  source: { kind: 'document', ref: 'refund-policy.pdf', quote: 'Refunds above 500 euros need a second person.' },
+  owner: 'role:finance-head',
+  valid: { from: '2027-01-01', until: null },
+}
+
+export const smallestAgent: Agent = {
+  id: 'a',
+  title: 'A',
+  role: 'R',
+  instructions: 'I',
+  model: 'main',
+  mode: 'read',
+  tools: [],
+  output: { type: 'object', properties: {} },
+  budget: { money: { amount: '0.01', currency: 'EUR' } },
+  max_model_calls: 1,
+}
+
+export const largestAgent: Agent = {
+  id: long(L.id, 'a'),
+  title: long(L.title),
+  description: long(L.description),
+  role: long(L.role),
+  instructions: long(L.instructions),
+  model: long(L.id, 'm'),
+  mode: 'act',
+  tools: Array.from({ length: L.tools }, (_, index) => `read:r-${index}`),
+  knows: Array.from({ length: L.tools }, (_, index) => `object:o-${index}`),
+  skills: Array.from({ length: L.skills }, (_, index) => `s-${index}`),
+  input: { type: 'object', properties: Object.fromEntries(Array.from({ length: L.fields }, (_, index) => [`f${index}`, { type: 'string' as const }])) },
+  output: { type: 'object', properties: { choice: { type: 'string', enum: Array.from({ length: L.choices }, (_, index) => `c${index}`) } } },
+  budget: { money: { amount: `${'9'.repeat(18)}.999999`, currency: 'EUR' }, tokens: L.tokens },
+  max_model_calls: L.modelCalls,
+  max_tool_calls: L.toolCalls,
+  timeout: `${L.days}d`,
+}
+
+const readStep: Step = { kind: 'read', id: 'find', title: 'Find', read: 'get-invoice' }
+
+export const smallestWorkflow: Workflow = {
+  id: 'w',
+  title: 'W',
+  time_zone: 'UTC',
+  case: { key: '${input.id}' },
+  triggers: [],
+  input: { type: 'object', properties: {} },
+  steps: [{ kind: 'end', id: 'e', title: 'E', result: 'nothing' }],
+  deadline: '1s',
+}
+
+/** One step of each kind, with every field that the kind has. */
+export const everyStep: Step[] = [
+  { kind: 'agent', id: 'read-letter', title: 'Read the letter', description: 'The customer wrote it.', after: [], when: 'true', agent: 'reader', with: { letter: '${input.letter}' }, retry: { attempts: 3, wait: '5s', errors: 'any_error' }, timeout: '5m', on_failure: 'stop' },
+  { kind: 'read', id: 'invoice', title: 'Read the invoice', read: 'get-invoice', with: { invoiceId: '${input.invoiceId}' }, retry: { attempts: 2, wait: '1s' }, timeout: '30s', on_failure: 'continue' },
+  { kind: 'rule', id: 'decide', title: 'Is it allowed?', rule: 'refund-allowed', with: { amount: '${steps.read-letter.output.amount}' }, on_failure: 'stop' },
+  {
+    kind: 'choose',
+    id: 'allowed',
+    title: 'Allowed or not',
+    branches: [
+      {
+        id: 'yes',
+        title: 'Allowed',
+        when: '${steps.decide.output.allowed}',
+        steps: [
+          {
+            kind: 'action',
+            id: 'book',
+            title: 'Book the refund',
+            action: 'book-refund',
+            with: { invoiceId: '${input.invoiceId}', amount: '${steps.read-letter.output.amount}' },
+            retry: { attempts: 2, wait: '10s', errors: 'before_effect' },
+            timeout: '1m',
+            on_failure: { steps: [{ kind: 'ask', id: 'help', title: 'Ask finance', to: 'role:finance-lead', question: 'The refund for ${input.invoiceId} could not be booked. What now?', answer: { type: 'object', properties: { note: { type: 'string' } } }, deadline: '24h', stand_in: 'role:finance-head', give_up: '72h', on_failure: 'stop' }], then: 'stop' },
+          },
+        ],
+      },
+    ],
+    otherwise: { title: 'Not allowed', steps: [{ kind: 'end', id: 'refused', title: 'Refused', result: 'refused', state: 'done', message: 'No refund for ${input.invoiceId}.' }] },
+    on_failure: 'stop',
+  },
+  { kind: 'parallel', id: 'both', title: 'Both at once', at_once: 2, branches: [{ id: 'one', title: 'One', steps: [{ ...readStep, id: 'one-read' }] }, { id: 'two', title: 'Two', steps: [{ ...readStep, id: 'two-read' }] }], on_failure: 'continue' },
+  { kind: 'each', id: 'lines', title: 'Each line', items: '${steps.invoice.output.lines}', at_once: 5, max: 100, steps: [{ ...readStep, id: 'line-read', with: { line: '${item}' } }], output: { price: '${steps.line-read.output.price}' }, on_failure: 'stop' },
+  { kind: 'repeat', id: 'again', title: 'Until it is there', until: '${steps.look.output.found}', max: 50, steps: [{ ...readStep, id: 'look' }], output: { found: '${steps.look.output.found}' }, on_failure: 'stop' },
+  { kind: 'wait', id: 'a-day', title: 'Wait a day', for: '1d', on_failure: 'stop' },
+  { kind: 'wait', id: 'moment', title: 'Wait for the day', until: '${steps.invoice.output.due}' },
+  { kind: 'wait', id: 'payment', title: 'Wait for the payment', event: 'payment-received', key: '${input.invoiceId}', deadline: '5d', output: { type: 'object', properties: { amount: { type: 'string', format: 'decimal' } } } },
+  { kind: 'code', id: 'tax', title: 'Compute the tax', connection: 'my-worker', function: 'computeTax', version: '1.2', with: { amount: '${steps.invoice.output.amount}' }, output: { type: 'string', format: 'decimal' }, retry: { attempts: 2, wait: '1s' }, timeout: '10s', on_failure: 'stop' },
+  { kind: 'workflow', id: 'tell', title: 'Tell the customer', workflow: 'tell-customer', with: { text: 'Done' }, on_failure: 'continue' },
+  { kind: 'end', id: 'done', title: 'Done', result: 'booked' },
+]
+
+export const fullWorkflow: Workflow = {
+  id: 'refund',
+  title: 'Refund a customer',
+  description: 'A customer asks for money back.',
+  time_zone: 'Europe/Berlin',
+  case: { key: '${input.invoiceId}', keep: '30d' },
+  triggers: [
+    { kind: 'manual', id: 'by-hand', title: 'A person starts it' },
+    { kind: 'api', id: 'from-program', limit: { at_once: 5, per_hour: 100 } },
+    { kind: 'event', id: 'from-shop', proof: 'signature', case_key: '${input.orderId}' },
+    { kind: 'schedule', id: 'mornings', cron: '0 6 * * 1-5', time_zone: 'America/New_York', when_missed: 'never', input: { invoiceId: 'all' } },
+  ],
+  input: { type: 'object', properties: { invoiceId: { type: 'string' }, letter: { type: 'string', nullable: true }, orderId: { type: 'string' } }, required: ['invoiceId'] },
+  steps: everyStep,
+  output: { refundId: '${steps.book.output.refundId}' },
+  deadline: '10d',
+  on_failure: { steps: [{ kind: 'end', id: 'overdue', title: 'Too late', result: 'overdue', state: 'failed' }] },
+}

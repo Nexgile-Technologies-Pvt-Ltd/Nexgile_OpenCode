@@ -1,0 +1,210 @@
+/**
+ * The shape of an input, an output or a business object: a small part of JSON Schema, with the same words.
+ *
+ * Small on purpose. A person has to read it, a form is made from it, and the expression language (PKG-3) needs one clear type for each
+ * field: text, whole number, decimal, true or false, day, moment, list, object. So there is no `number` (it loses digits), no `$ref`
+ * and no `oneOf`. An object is always closed: a field that is not named is refused in an input and left out of an output.
+ *
+ * Four words are ours: `nullable`, `currency`, `currency_field` and `sent_as`. `jsonSchemaOf` in data-check.ts gives plain JSON Schema.
+ */
+import { z } from 'zod'
+import { PACKAGE_LIMITS } from './limits.ts'
+import { DescriptionSchema, FieldNameSchema, TitleSchema, text } from './text.ts'
+import { CurrencySchema, DecimalSchema } from './values.ts'
+
+/** What a text holds. `decimal` is an exact number, `file` is a file that a person gave as an answer. */
+export const TEXT_FORMATS = ['decimal', 'date', 'date-time', 'time', 'email', 'uri', 'file'] as const
+export type TextFormat = (typeof TEXT_FORMATS)[number]
+
+interface DataBase {
+  title?: string
+  description?: string
+  /** The value may be null, as in a database. Without it, null is refused. */
+  nullable?: boolean
+}
+
+export interface TextData extends DataBase {
+  type: 'string'
+  format?: TextFormat
+  /** The only values that are possible. */
+  enum?: string[]
+  minLength?: number
+  maxLength?: number
+  /** For a decimal. */
+  minimum?: string
+  maximum?: string
+  /** The amount is money in this currency. */
+  currency?: string
+  /** The amount is money, and this field beside it names the currency. */
+  currency_field?: string
+  /** For a decimal: the business system wants and gives a JSON number. Inside a run it stays a text. */
+  sent_as?: 'number'
+}
+
+export interface IntegerData extends DataBase {
+  type: 'integer'
+  enum?: number[]
+  minimum?: number
+  maximum?: number
+}
+
+export interface BooleanData extends DataBase {
+  type: 'boolean'
+}
+
+export interface ListData extends DataBase {
+  type: 'array'
+  items: DataSchema
+  minItems?: number
+  maxItems?: number
+}
+
+export interface ObjectData extends DataBase {
+  type: 'object'
+  properties: Record<string, DataSchema>
+  /** The fields that must be there. A field that is not named here may be missing. */
+  required?: string[]
+}
+
+export type DataSchema = TextData | IntegerData | BooleanData | ListData | ObjectData
+
+const base = {
+  title: TitleSchema.optional(),
+  description: DescriptionSchema.optional(),
+  nullable: z.boolean().describe('The value may be null.').optional(),
+}
+const length = z.int().min(0).max(PACKAGE_LIMITS.fileBytes)
+const whole = z.int()
+
+const TextDataSchema = z.strictObject({
+  type: z.literal('string'),
+  ...base,
+  format: z.enum(TEXT_FORMATS).describe('What the text holds. "decimal" is an exact number, such as an amount.').optional(),
+  enum: z.array(text({ max: PACKAGE_LIMITS.value })).min(1).max(PACKAGE_LIMITS.choices).describe('The only values that are possible.').optional(),
+  minLength: length.optional(),
+  maxLength: length.optional(),
+  minimum: DecimalSchema.describe('The smallest amount, for the format "decimal".').optional(),
+  maximum: DecimalSchema.describe('The largest amount, for the format "decimal".').optional(),
+  currency: CurrencySchema.optional(),
+  currency_field: FieldNameSchema.describe('The field beside this one that names the currency.').optional(),
+  sent_as: z.literal('number').describe('The business system wants and gives this amount as a JSON number.').optional(),
+})
+
+const IntegerDataSchema = z.strictObject({
+  type: z.literal('integer'),
+  ...base,
+  enum: z.array(whole).min(1).max(PACKAGE_LIMITS.choices).describe('The only values that are possible.').optional(),
+  minimum: whole.optional(),
+  maximum: whole.optional(),
+})
+
+const BooleanDataSchema = z.strictObject({ type: z.literal('boolean'), ...base })
+
+const ListDataSchema = z.strictObject({
+  type: z.literal('array'),
+  ...base,
+  items: z.lazy(() => DataSchemaSchema).describe('The shape of one item.'),
+  minItems: length.optional(),
+  maxItems: length.optional(),
+})
+
+export const ObjectDataSchema: z.ZodType<ObjectData> = z
+  .strictObject({
+    type: z.literal('object'),
+    ...base,
+    properties: z.record(FieldNameSchema, z.lazy(() => DataSchemaSchema)).describe('The fields by name.'),
+    required: z.array(FieldNameSchema).max(PACKAGE_LIMITS.fields).describe('The fields that must be there.').optional(),
+  })
+  .superRefine((value, ctx) => objectProblems(value, ctx))
+  .meta({ id: 'ObjectData' })
+
+type Report = { addIssue(issue: { code: 'custom'; message: string; path: (string | number)[] }): void }
+
+function objectProblems(value: ObjectData, ctx: Report): void {
+  const names = Object.keys(value.properties)
+  if (names.length > PACKAGE_LIMITS.fields) ctx.addIssue({ code: 'custom', message: `At most ${PACKAGE_LIMITS.fields} fields are possible. There are ${names.length}.`, path: ['properties'] })
+  const seen = new Set<string>()
+  value.required?.forEach((name, index) => {
+    if (seen.has(name)) ctx.addIssue({ code: 'custom', message: `"${name}" stands here twice.`, path: ['required', index] })
+    else if (!Object.hasOwn(value.properties, name)) ctx.addIssue({ code: 'custom', message: `"${name}" is required, but there is no such field in "properties".`, path: ['required', index] })
+    seen.add(name)
+  })
+  for (const [name, field] of Object.entries(value.properties)) {
+    if (field.type !== 'string' || field.currency_field === undefined) continue
+    const other = Object.hasOwn(value.properties, field.currency_field) ? value.properties[field.currency_field] : undefined
+    if (other?.type !== 'string' || field.currency_field === name) {
+      ctx.addIssue({ code: 'custom', message: `"${field.currency_field}" has to be a field of the type "string" beside this one. It holds the currency.`, path: ['properties', name, 'currency_field'] })
+    }
+  }
+}
+
+function textDataProblems(value: TextData, ctx: Report): void {
+  const only = (field: 'minimum' | 'maximum' | 'currency' | 'currency_field' | 'sent_as') => {
+    if (value[field] !== undefined && value.format !== 'decimal') ctx.addIssue({ code: 'custom', message: `"${field}" belongs to an amount. Add "format: decimal", or take "${field}" out.`, path: [field] })
+  }
+  for (const field of ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as'] as const) only(field)
+  if (value.currency !== undefined && value.currency_field !== undefined) {
+    ctx.addIssue({ code: 'custom', message: 'Say either the currency or the field that holds it, not both.', path: ['currency_field'] })
+  }
+  if (value.minLength !== undefined && value.maxLength !== undefined && value.minLength > value.maxLength) {
+    ctx.addIssue({ code: 'custom', message: 'The shortest length is larger than the longest.', path: ['minLength'] })
+  }
+  if (value.minimum !== undefined && value.maximum !== undefined && compareDecimals(value.minimum, value.maximum) > 0) {
+    ctx.addIssue({ code: 'custom', message: 'The smallest amount is larger than the largest.', path: ['minimum'] })
+  }
+  if (value.enum) twice(value.enum, ctx)
+}
+
+function twice(values: readonly (string | number)[], ctx: Report): void {
+  const seen = new Set<string | number>()
+  values.forEach((value, index) => {
+    if (seen.has(value)) ctx.addIssue({ code: 'custom', message: `"${value}" stands here twice.`, path: ['enum', index] })
+    seen.add(value)
+  })
+}
+
+/** Compares two decimal texts exactly: below 0, 0 or above 0. */
+export function compareDecimals(left: string, right: string): number {
+  const scaled = (value: string) => {
+    const negative = value.startsWith('-')
+    const [whole = '0', fraction = ''] = value.replace('-', '').split('.')
+    const size = BigInt(whole + fraction.padEnd(6, '0').slice(0, 6))
+    return negative ? -size : size
+  }
+  const [a, b] = [scaled(left), scaled(right)]
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+const TYPE_HINTS: Record<string, string> = {
+  number: 'There is no type "number", because it loses digits. Write "integer" for a whole number, or "string" with "format: decimal" for an amount.',
+  decimal: 'Write "type: string" with "format: decimal".',
+  date: 'Write "type: string" with "format: date".',
+  text: 'Write "type: string".',
+  list: 'Write "type: array" with "items".',
+  bool: 'Write "type: boolean".',
+  int: 'Write "type: integer".',
+}
+
+/** The shape of one value. */
+export const DataSchemaSchema: z.ZodType<DataSchema> = z
+  .lazy(() =>
+    z.discriminatedUnion('type', [TextDataSchema, IntegerDataSchema, BooleanDataSchema, ListDataSchema, ObjectDataSchema as unknown as z.ZodObject<{ type: z.ZodLiteral<'object'> }>], {
+      error: (issue) => {
+        const type = (issue.input as { type?: unknown } | null | undefined)?.type
+        if (issue.code !== 'invalid_union' || type === undefined) return undefined
+        return (typeof type === 'string' && Object.hasOwn(TYPE_HINTS, type) ? TYPE_HINTS[type] : undefined) ?? 'The type is one of "string", "integer", "boolean", "array" and "object".'
+      },
+    }),
+  )
+  .superRefine((value, ctx) => {
+    const schema = value as DataSchema
+    if (schema.type === 'string') textDataProblems(schema, ctx)
+    if (schema.type === 'integer') {
+      if (schema.minimum !== undefined && schema.maximum !== undefined && schema.minimum > schema.maximum) ctx.addIssue({ code: 'custom', message: 'The smallest value is larger than the largest.', path: ['minimum'] })
+      if (schema.enum) twice(schema.enum, ctx)
+    }
+    if (schema.type === 'array' && schema.minItems !== undefined && schema.maxItems !== undefined && schema.minItems > schema.maxItems) {
+      ctx.addIssue({ code: 'custom', message: 'The smallest number of items is larger than the largest.', path: ['minItems'] })
+    }
+  })
+  .meta({ id: 'Data' }) as unknown as z.ZodType<DataSchema>

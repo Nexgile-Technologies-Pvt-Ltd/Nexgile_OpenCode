@@ -1,0 +1,154 @@
+/**
+ * How a read or an action reaches a business system. Which form fits is decided by the kind of the connection:
+ *
+ * | Connection | Read | Action |
+ * | --- | --- | --- |
+ * | `http` | method and path | method and path |
+ * | `mcp` | tool and its digest | tool and its digest |
+ * | `sql` | table and columns, or a query that a person wrote | not possible |
+ * | `servicenow` | table and columns | record to make or change |
+ * | `sharepoint` | search | not possible |
+ * | `worker` | function | function |
+ *
+ * No address and no secret stands here: they are in the settings of the area.
+ */
+import { z } from 'zod'
+import { PACKAGE_LIMITS } from './limits.ts'
+import { FieldNameSchema, text } from './text.ts'
+import { ExpressionSchema, JsonSchema, Sha256Schema, TemplateSchema } from './values.ts'
+
+const name = text({ max: PACKAGE_LIMITS.value, lines: 'one' })
+const HEADER_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/
+/** Headers that say who calls or where to: they belong to the connection. */
+const OWN_HEADERS = /^(authorization|proxy-authorization|cookie|host|content-length|transfer-encoding|connection)$/i
+
+export const HeaderNameSchema = z
+  .string()
+  .superRefine((value, ctx) => {
+    if (!HEADER_PATTERN.test(value)) ctx.addIssue({ code: 'custom', message: 'This is not the name of a header. For example "Idempotency-Key".' })
+    else if (OWN_HEADERS.test(value)) ctx.addIssue({ code: 'custom', message: `The header "${value}" is set by the connection, not by the package.` })
+  })
+  .meta({ pattern: '^[!-~]{1,100}$' })
+
+/** The names in braces of a path: `/invoices/{invoiceId}` gives `invoiceId`. */
+export function pathFields(path: string): string[] {
+  return [...path.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)
+}
+
+export const PathSchema = z
+  .string()
+  .superRefine((value, ctx) => {
+    const problem = pathProblem(value)
+    if (problem) ctx.addIssue({ code: 'custom', message: problem })
+  })
+  .meta({ pattern: '^/', maxLength: PACKAGE_LIMITS.value })
+  .describe('The path behind the address of the connection. A field of the input stands in braces: "/invoices/{invoiceId}".')
+
+function pathProblem(value: string): string | null {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('//')) return 'Write only the path, such as "/refunds". The address of the system is in the settings of the area.'
+  if (!value.startsWith('/')) return `A path begins with "/". For example "/${/^[\w-]+$/.test(value) ? value : 'refunds'}".`
+  if (value.length > PACKAGE_LIMITS.value) return `A path has at most ${PACKAGE_LIMITS.value} characters.`
+  if (value.includes('${')) return 'A path takes a field of the input in braces, without a dollar sign: "/invoices/{invoiceId}".'
+  if (/[?#]/.test(value)) return 'Leave out "?" and "#". Write what comes after them into "query".'
+  if (!/^[!-~]+$/.test(value) || value.includes('\\')) return 'A path has no spaces, no backslash and only plain letters. Write other characters with percent signs.'
+  if (value.split('/').some((part) => part === '..' || part === '.' || /^(%2e|\.){1,2}$/i.test(part))) return 'A path cannot hold "." or ".." as a part.'
+  const rest = value.replace(/\{([^{}]*)\}/g, (_, field: string) => (FieldNameSchema.safeParse(field).success ? '' : '{'))
+  if (/[{}]/.test(rest)) return 'Between braces stands the name of one field of the input: "/invoices/{invoiceId}".'
+  return null
+}
+
+const query = z
+  .record(name, TemplateSchema)
+  .describe('What stands behind "?" in the address. For a read without this field, each input that is not in the path stands there.')
+  .optional()
+const headers = z
+  .record(HeaderNameSchema, text({ max: PACKAGE_LIMITS.value, lines: 'one' }).refine((value) => !value.includes('${'), { error: 'A header has a fixed value. What comes from an input or a model cannot stand here.' }))
+  .describe('Headers with a fixed value.')
+  .optional()
+const body = JsonSchema.describe('What is sent. Without this field, each input that is not in the path is sent as a JSON object.').optional()
+const is_error = ExpressionSchema.describe('True when an answer with a good code is an error all the same: "${output.error} != \'\'".').optional()
+
+export const HttpReadCallSchema = z
+  .strictObject({ method: z.enum(['GET', 'HEAD', 'POST']).describe('POST only for a search that changes nothing.'), path: PathSchema, query, headers, body, is_error })
+  .superRefine((value, ctx) => {
+    if (value.body !== undefined && value.method !== 'POST') ctx.addIssue({ code: 'custom', message: `A "${value.method}" sends no body. Use "query".`, path: ['body'] })
+  })
+export const HttpActionCallSchema = z.strictObject({ method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE']), path: PathSchema, query, headers, body, is_error })
+
+export const ToolCallSchema = z.strictObject({
+  tool: name.describe('The name of one tool of the MCP server.'),
+  digest: Sha256Schema.describe('The digest of the name, the description and both schemas of the tool. When the server changes one of them, the tool is refused.'),
+})
+
+export const FunctionCallSchema = z.strictObject({
+  function: name.describe('The name of the function in the action worker.'),
+  version: name.describe('The version of the function, in quotes.'),
+})
+
+export const CONDITION_KINDS = ['equals', 'not_equals', 'less', 'at_most', 'more', 'at_least', 'one_of', 'begins_with', 'is_empty', 'is_not_empty'] as const
+const columnName = text({ max: 200, lines: 'one' })
+
+const where = z
+  .array(
+    z
+      .strictObject({
+        column: columnName,
+        is: z.enum(CONDITION_KINDS),
+        value: JsonSchema.describe('A fixed value, or a field of the input: "${input.invoiceId}".').optional(),
+      })
+      .superRefine((value, ctx) => {
+        const without = value.is === 'is_empty' || value.is === 'is_not_empty'
+        if (without && value.value !== undefined) ctx.addIssue({ code: 'custom', message: `"${value.is}" compares with nothing. Take "value" out.`, path: ['value'] })
+        if (!without && value.value === undefined) ctx.addIssue({ code: 'custom', message: `Say what the column is compared with: "value".`, path: ['value'] })
+      }),
+  )
+  .max(PACKAGE_LIMITS.conditions)
+  .describe('Only the rows for which all of these are true.')
+  .optional()
+
+export const TableReadCallSchema = z.strictObject({
+  table: columnName.describe('The table or view, with its schema if there is one: "finance.invoices".'),
+  columns: z
+    .record(FieldNameSchema, columnName)
+    .refine((value) => Object.keys(value).length > 0, { error: 'Name at least one column.' })
+    .describe('For each field of the output, the column it comes from.'),
+  where,
+  order: z.array(z.strictObject({ column: columnName, direction: z.enum(['up', 'down']) })).max(PACKAGE_LIMITS.conditions).optional(),
+  limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most rows.'),
+})
+
+export const QueryReadCallSchema = z.strictObject({
+  query: text({ max: PACKAGE_LIMITS.instructions }).describe('A query that a person wrote and approved. A parameter is a colon and a field of the input: ":invoiceId".'),
+  limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most rows.'),
+})
+
+export const SearchReadCallSchema = z.strictObject({
+  search: TemplateSchema.describe('What is searched: "${input.question}".'),
+  limit: z.int().min(1).max(100).describe('The most parts of documents.'),
+})
+
+export const RecordActionCallSchema = z
+  .strictObject({
+    table: columnName,
+    change: z.enum(['create', 'update']),
+    record: TemplateSchema.describe('For "update": the id of the record, "${input.id}".').optional(),
+    values: z.record(columnName, JsonSchema).refine((value) => Object.keys(value).length > 0, { error: 'Name at least one column.' }).describe('The new value of each column.'),
+  })
+  .superRefine((value, ctx) => {
+    if (value.change === 'update' && value.record === undefined) ctx.addIssue({ code: 'custom', message: 'Say which record is changed: "record".', path: ['record'] })
+    if (value.change === 'create' && value.record !== undefined) ctx.addIssue({ code: 'custom', message: 'A new record has no id yet. Take "record" out.', path: ['record'] })
+  })
+
+export const ReadCallSchema = z
+  .union([HttpReadCallSchema, ToolCallSchema, TableReadCallSchema, QueryReadCallSchema, SearchReadCallSchema, FunctionCallSchema], {
+    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "table" with "columns", "query", "search", or "function" and "version".',
+  })
+  .meta({ id: 'ReadCall' })
+export type ReadCall = z.infer<typeof ReadCallSchema>
+
+export const ActionCallSchema = z
+  .union([HttpActionCallSchema, ToolCallSchema, RecordActionCallSchema, FunctionCallSchema], {
+    error: 'Say how the system is called: "method" and "path", "tool" and "digest", "table" with "change" and "values", or "function" and "version".',
+  })
+  .meta({ id: 'ActionCall' })
+export type ActionCall = z.infer<typeof ActionCallSchema>
