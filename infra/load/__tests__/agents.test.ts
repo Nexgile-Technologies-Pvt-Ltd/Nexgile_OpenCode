@@ -233,13 +233,20 @@ describe('highestRate', () => {
   }
 
   it('raises the rate until it breaks, then halves the distance', async () => {
-    expect(await search(21)).toEqual({ found: 20, tried: [4, 8, 16, 32, 24, 20] })
-    expect(await search(31.9)).toEqual({ found: 28, tried: [4, 8, 16, 32, 24, 28] })
+    expect(await search(21)).toEqual({ found: 20, tried: [4, 8, 16, 32, 32, 24, 24, 20] })
+    expect(await search(31.9)).toEqual({ found: 28, tried: [4, 8, 16, 32, 32, 24, 28] })
   })
 
   it('answers nothing when the first rate breaks, and the highest that it tried when none does', async () => {
-    expect(await search(3)).toEqual({ found: null, tried: [4] })
+    expect(await search(3)).toEqual({ found: null, tried: [4, 4] })
     expect(await search(1_000, { most: 20 })).toEqual({ found: 16, tried: [4, 8, 16] })
+  })
+
+  it('one hiccup does not end the search', async () => {
+    let hiccups = 1
+    const tried: number[] = []
+    const found = await highestRate(async (rate) => (tried.push(rate), rate === 8 && hiccups-- > 0 ? false : rate <= 21), { from: 4, factor: 2 })
+    expect({ found, tried }).toEqual({ found: 20, tried: [4, 8, 8, 16, 32, 32, 24, 24, 20] })
   })
 
   it('never answers a rate that did not hold', async () => {

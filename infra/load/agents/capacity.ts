@@ -14,9 +14,10 @@ export interface Step {
 
 /**
  * Raises the rate by `factor` until a step does not hold, then halves the distance `fine` times. Answers the highest rate that held, or null
- * when the first one did not.
+ * when the first one did not. A rate is too much when it fails twice: one hiccup of a machine that others use too says nothing about it.
  */
-export async function highestRate(step: (ratePerSecond: number) => Promise<boolean>, { from, factor = 1.5, most = 1_000, fine = 2 }: { from: number; factor?: number; most?: number; fine?: number }): Promise<number | null> {
+export async function highestRate(once: (ratePerSecond: number) => Promise<boolean>, { from, factor = 1.5, most = 1_000, fine = 2 }: { from: number; factor?: number; most?: number; fine?: number }): Promise<number | null> {
+  const step = async (rate: number): Promise<boolean> => (await once(rate)) || once(rate)
   let [holds, breaks]: [number | null, number | null] = [null, null]
   for (let rate = from; breaks === null && rate <= most; rate *= factor) {
     if (await step(rate)) holds = rate
