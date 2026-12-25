@@ -19,6 +19,7 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { digestPackage, unpackPackage, verifyRelease } from '@nexgile/agent-spec/release'
 import { checkReport } from '@nexgile/agent-spec/test-report'
 import { StudioPackage, StudioProject, type StudioFileInput } from '@nexgile/platform-client'
+import { randomOf, type Random } from '../../../../test/helpers/random.ts'
 import { addMember, type Answer, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { keyOf as keyInMap, REFUND } from '../../ontology/__tests__/map-world.ts'
 import { packageReading } from '../../reading/index.ts'
@@ -32,19 +33,6 @@ setDefaultTimeout(600_000)
 
 const STEPS = 24
 const [FIRST = 1, LAST = process.env.ANY_ORDER ? FIRST : 10] = (process.env.ANY_ORDER ?? '').split('-').filter(Boolean).map(Number)
-
-/** The same numbers for the same seed. */
-function randomOf(seed: number) {
-  let a = seed * 0x9e3779b1
-  const next = (): number => {
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296
-  }
-  return { chance: (part: number) => next() < part, one: <T>(of: readonly T[]): T => of[Math.floor(next() * of.length)]! }
-}
-type Random = ReturnType<typeof randomOf>
 
 /** A few words only, so that somebody often writes what stood there before. */
 const TITLES = ['One', 'Two', 'Three']
