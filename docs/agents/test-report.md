@@ -50,7 +50,8 @@ of the active version and in none of the new one breaks the rule too, unless the
 broke the rule in this report. If one more case fails in the next version, it does not cover it. The result is `passed_with_exception`, and the
 exception stays in the file and in the text about it.
 
-Who may do this is asked by the program that calls it: only people with the right to release.
+Who may do this is asked by the program that calls it: only people with the right to release. [Studio](studio-releases.md#test-reports) asks for
+more: they changed nothing in the package, and signed in lately.
 
 ## Is this report a proof, here and now?
 

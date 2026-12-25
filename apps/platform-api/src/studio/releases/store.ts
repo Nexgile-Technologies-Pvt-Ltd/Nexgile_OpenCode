@@ -1,0 +1,311 @@
+/**
+ * Releases, test reports and signing keys in the database (STU-8; migration studio_releases.sql says what the rows mean). Rules are in
+ * service.ts. Every function runs in the caller's organisation transaction.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_RELEASE_LIMITS as L, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
+import { textArray } from '../../modules/oauth/clients.ts'
+import { person } from '../projects/store.ts'
+import type { ChangedBy } from './editors.ts'
+
+// ── releases ─────────────────────────────────────────────────────────────────
+
+export interface ReleaseRow {
+  id: string
+  projectVersion: number
+  package: string
+  version: string
+  digest: string
+  forTests: boolean
+  state: StudioReleaseState
+  beforeId: string | null
+  reportId: string | null
+  askedBy: string | null
+  askedByName: string | null
+  askedAt: Date
+  askedWords: string
+  reviewedBy: string | null
+  reviewedByName: string | null
+  reviewedAt: Date | null
+  reviewedWords: string | null
+  signedWith: string | null
+  keyName: string | null
+  publishedBy: string | null
+  publishedByName: string | null
+  publishedAt: Date | null
+  fileDigest: string | null
+  fileBytes: number | null
+  takenBackBy: string | null
+  takenBackByName: string | null
+  takenBackAt: Date | null
+  takenBackWords: string | null
+}
+
+/** `newest`: the digest of the files of the project's newest version. */
+export const releaseJson = (r: ReleaseRow, newest: string): StudioRelease => ({
+  id: r.id,
+  projectVersion: r.projectVersion,
+  package: r.package,
+  version: r.version,
+  digest: r.digest,
+  forTests: r.forTests,
+  state: r.state,
+  isOutdated: isOpen(r) && r.digest !== newest,
+  asked: { by: person(r.askedBy, r.askedByName), at: r.askedAt.toISOString(), words: r.askedWords },
+  reviewed: r.reviewedAt ? { by: person(r.reviewedBy, r.reviewedByName), at: r.reviewedAt.toISOString(), words: r.reviewedWords ?? '' } : null,
+  published: r.publishedAt ? { by: person(r.publishedBy, r.publishedByName), at: r.publishedAt.toISOString(), key: r.keyName ?? '', file: { digest: r.fileDigest!, bytes: r.fileBytes! } } : null,
+  takenBack: r.takenBackAt ? { by: person(r.takenBackBy, r.takenBackByName), at: r.takenBackAt.toISOString(), words: r.takenBackWords ?? '' } : null,
+})
+
+/** It waits for somebody: for the second person, or for the signature. */
+export const isOpen = ({ state }: Pick<ReleaseRow, 'state'>): boolean => state === 'asked' || state === 'approved'
+
+const releasesWith = (tx: OrgTx) => tx.fragment`
+  r.id, r.project_version as "projectVersion", r.package, r.version, r.digest, r.for_tests as "forTests", r.state, r.before_id as "beforeId", r.report_id as "reportId",
+  r.asked_by as "askedBy", a.display_name as "askedByName", r.asked_at as "askedAt", r.asked_words as "askedWords",
+  r.reviewed_by as "reviewedBy", v.display_name as "reviewedByName", r.reviewed_at as "reviewedAt", r.reviewed_words as "reviewedWords", r.signed_with as "signedWith", k.name as "keyName",
+  r.published_by as "publishedBy", p.display_name as "publishedByName", r.published_at as "publishedAt", r.file_digest as "fileDigest", r.file_bytes as "fileBytes",
+  r.taken_back_by as "takenBackBy", t.display_name as "takenBackByName", r.taken_back_at as "takenBackAt", r.taken_back_words as "takenBackWords"
+  from studio_releases r left join studio_signing_keys k on k.org_id = r.org_id and k.id = r.signed_with
+    left join users a on a.id = r.asked_by left join users v on v.id = r.reviewed_by left join users p on p.id = r.published_by left join users t on t.id = r.taken_back_by`
+
+/** The newest first, those before the release `before` only. */
+export function listReleases(tx: OrgTx, projectId: string, before: string | null, limit: number): Promise<ReleaseRow[]> {
+  return tx.named('studio.releases.list')<ReleaseRow>`
+    select ${releasesWith(tx)} where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and (${before}::uuid is null or r.id < ${before}::uuid)
+    order by r.id desc limit ${limit}`
+}
+
+export async function findRelease(tx: OrgTx, projectId: string, id: string): Promise<ReleaseRow | null> {
+  const [row] = await tx.named('studio.releases.get')<ReleaseRow>`select ${releasesWith(tx)} where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.id = ${id}`
+  return row ?? null
+}
+
+/** The requests that wait for somebody: one for the real work and one for tests at most. */
+export function openReleases(tx: OrgTx, projectId: string): Promise<ReleaseRow[]> {
+  return tx.named('studio.releases.open')<ReleaseRow>`select ${releasesWith(tx)} where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.state in ('asked', 'approved') order by r.id desc`
+}
+
+export interface Published {
+  id: string
+  projectVersion: number
+  version: string
+  digest: string
+}
+/** What is published of a project for the real work, the newest version of the project last. */
+export function publishedOf(tx: OrgTx, projectId: string): Promise<Published[]> {
+  return tx.named('studio.releases.published')<Published>`
+    select id, project_version as "projectVersion", version, digest from studio_releases
+    where org_id = ${tx.orgId} and project_id = ${projectId} and state = 'published' and not for_tests order by project_version, id`
+}
+
+/** Every number that the organisation gave a package, also one that was taken back. */
+export function numbersOf(tx: OrgTx, name: string): Promise<Array<{ version: string; digest: string; forTests: boolean }>> {
+  return tx.named('studio.releases.numbers')<{ version: string; digest: string; forTests: boolean }>`
+    select version, digest, for_tests as "forTests" from studio_releases where org_id = ${tx.orgId} and package = ${name} and state in ('published', 'taken_back')`
+}
+
+/** One signature at a time in an organisation, so that two projects never give one number to different files. */
+export async function lockNumbers(tx: OrgTx): Promise<number> {
+  await tx.named('studio.releases.lock_numbers')`select pg_advisory_xact_lock(hashtextextended(${`studio-releases:${tx.orgId}`}, 0))`
+  const [row] = await tx.named('studio.releases.count')<{ n: number }>`select count(*)::int as n from studio_releases where org_id = ${tx.orgId} and state in ('published', 'taken_back')`
+  return row!.n
+}
+
+export interface NewRelease {
+  id: string
+  projectVersion: number
+  package: string
+  version: string
+  digest: string
+  forTests: boolean
+  /** For a release that is only for tests: nobody has to approve it. */
+  statement: Uint8Array | null
+  beforeId: string | null
+  userId: string
+  at: Date
+  words: string
+}
+
+export async function insertRelease(tx: OrgTx, projectId: string, r: NewRelease): Promise<void> {
+  await tx.named('studio.releases.insert')`
+    insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, statement, asked_by, asked_at, asked_words)
+    values (${r.id}, ${tx.orgId}, ${projectId}, ${r.projectVersion}, ${r.package}, ${r.version}, ${r.digest}, ${r.forTests}, ${r.statement ? 'approved' : 'asked'}, ${r.beforeId}, ${r.statement}, ${r.userId}, ${r.at}, ${r.words})`
+}
+
+export async function setReviewed(tx: OrgTx, id: string, to: { state: 'approved' | 'refused'; userId: string; at: Date; words: string; reportId: string | null; statement: Uint8Array | null }): Promise<void> {
+  await tx.named('studio.releases.review')`
+    update studio_releases set state = ${to.state}, reviewed_by = ${to.userId}, reviewed_at = ${to.at}, reviewed_words = ${to.words}, report_id = ${to.reportId}, statement = ${to.statement}
+    where org_id = ${tx.orgId} and id = ${id}`
+}
+
+export async function setWithdrawn(tx: OrgTx, id: string): Promise<void> {
+  await tx.named('studio.releases.withdraw')`update studio_releases set state = 'withdrawn' where org_id = ${tx.orgId} and id = ${id}`
+}
+
+export async function statementOf(tx: OrgTx, id: string): Promise<Uint8Array | null> {
+  const [row] = await tx.named('studio.releases.statement')<{ statement: Uint8Array | null }>`select statement from studio_releases where org_id = ${tx.orgId} and id = ${id}`
+  return row?.statement ? new Uint8Array(row.statement) : null
+}
+
+export async function setPublished(tx: OrgTx, id: string, to: { userId: string; at: Date; keyId: string; statement: Uint8Array; archive: Uint8Array; digest: string }): Promise<void> {
+  await tx.named('studio.releases.publish')`
+    update studio_releases set state = 'published', published_by = ${to.userId}, published_at = ${to.at}, signed_with = ${to.keyId}, statement = ${to.statement}, file_digest = ${to.digest}, file_bytes = ${to.archive.length}
+    where org_id = ${tx.orgId} and id = ${id}`
+  await tx.named('studio.releases.keep_file')`insert into studio_release_files (org_id, release_id, archive) values (${tx.orgId}, ${id}, ${to.archive})`
+}
+
+export async function setTakenBack(tx: OrgTx, id: string, to: { userId: string; at: Date; words: string }): Promise<void> {
+  await tx.named('studio.releases.take_back')`
+    update studio_releases set state = 'taken_back', taken_back_by = ${to.userId}, taken_back_at = ${to.at}, taken_back_words = ${to.words} where org_id = ${tx.orgId} and id = ${id}`
+}
+
+export async function readArchive(tx: OrgTx, id: string): Promise<Uint8Array | null> {
+  const [row] = await tx.named('studio.releases.file')<{ archive: Uint8Array }>`select archive from studio_release_files where org_id = ${tx.orgId} and release_id = ${id}`
+  return row ? new Uint8Array(row.archive) : null
+}
+
+/**
+ * The list for the connected Runtimes, always in the same order. The same files can be released twice, first for tests: the release for
+ * the real work is the one that they get then.
+ */
+export function listForRuntimes(tx: OrgTx): Promise<StudioLinkRelease[]> {
+  return tx.named('studio.releases.for_runtimes')<StudioLinkRelease>`
+    select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state from (
+      select distinct on (digest) id, package, version, digest, file_digest, file_bytes, state from studio_releases
+      where org_id = ${tx.orgId} and state in ('published', 'taken_back') order by digest, for_tests, id) one
+    order by id limit ${L.releases}`
+}
+
+export async function archiveForRuntimes(tx: OrgTx, digest: string): Promise<Uint8Array | null> {
+  const [row] = await tx.named('studio.releases.file_for_runtimes')<{ archive: Uint8Array | null }>`
+    select f.archive from studio_releases r left join studio_release_files f on f.org_id = r.org_id and f.release_id = r.id
+    where r.org_id = ${tx.orgId} and r.digest = ${digest} and r.state in ('published', 'taken_back') order by r.for_tests, r.id limit 1`
+  return row?.archive ? new Uint8Array(row.archive) : null
+}
+
+// ── who changed it, and who may approve ──────────────────────────────────────
+
+export function changedBy(tx: OrgTx, projectId: string, upTo: number): Promise<ChangedBy[]> {
+  return tx.named('studio.releases.changed_by')<ChangedBy>`
+    select version, made_by as "madeBy", created_by as "userId", restored_from as "restoredFrom" from studio_versions
+    where org_id = ${tx.orgId} and project_id = ${projectId} and version <= ${upTo} order by version`
+}
+
+/** The names of these people, also of those who are no members any more. */
+export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, string | null>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('studio.releases.names')<{ id: string; name: string | null }>`
+    select id, display_name as name from users where id in (select jsonb_array_elements_text((${{ ids }}::jsonb)->'ids')::uuid)`
+  return new Map(rows.map(({ id, name }) => [id, name]))
+}
+
+/** How many members with one of these roles are none of `without`. */
+export async function countOthers(tx: OrgTx, roles: readonly string[], without: readonly string[]): Promise<number> {
+  const [row] = await tx.named('studio.releases.others')<{ n: number }>`
+    select count(*)::int as n from memberships where org_id = ${tx.orgId} and role = any(${textArray(roles)}::text[])
+      and user_id not in (select jsonb_array_elements_text((${{ without }}::jsonb)->'without')::uuid)`
+  return row!.n
+}
+
+// ── test reports ─────────────────────────────────────────────────────────────
+
+export interface ReportRow {
+  id: string
+  digest: string
+  source: StudioReportSource
+  orderId: string | null
+  addedBy: string | null
+  addedByName: string | null
+  addedAt: Date
+  report: Uint8Array
+}
+
+const reportsWith = (tx: OrgTx) => tx.fragment`
+  r.id, r.digest, r.source, r.order_id as "orderId", r.added_by as "addedBy", u.display_name as "addedByName", r.added_at as "addedAt", r.report from studio_test_reports r left join users u on u.id = r.added_by`
+const reportOf = (row: ReportRow | undefined): ReportRow | null => (row ? { ...row, report: new Uint8Array(row.report) } : null)
+
+/** The newest report about these files. It alone counts: tests that failed after others that passed are the truth. */
+export async function newestReport(tx: OrgTx, projectId: string, digest: string): Promise<ReportRow | null> {
+  const [row] = await tx.named('studio.test_reports.newest')<ReportRow>`
+    select ${reportsWith(tx)} where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.digest = ${digest} order by r.id desc limit 1`
+  return reportOf(row)
+}
+
+export async function findReport(tx: OrgTx, projectId: string, id: string): Promise<ReportRow | null> {
+  const [row] = await tx.named('studio.test_reports.get')<ReportRow>`select ${reportsWith(tx)} where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.id = ${id}`
+  return reportOf(row)
+}
+
+/** Keeps a report, and only the newest ones of those that no release needs. */
+export async function insertReport(tx: OrgTx, projectId: string, r: Omit<ReportRow, 'addedByName'>): Promise<void> {
+  await tx.named('studio.test_reports.insert')`
+    insert into studio_test_reports (id, org_id, project_id, digest, source, order_id, report, added_by, added_at)
+    values (${r.id}, ${tx.orgId}, ${projectId}, ${r.digest}, ${r.source}, ${r.orderId}, ${r.report}, ${r.addedBy}, ${r.addedAt})`
+  await tx.named('studio.test_reports.trim')`
+    delete from studio_test_reports t where t.org_id = ${tx.orgId} and t.project_id = ${projectId}
+      and not exists (select 1 from studio_releases r where r.org_id = t.org_id and r.report_id = t.id)
+      and t.id not in (select id from studio_test_reports where org_id = ${tx.orgId} and project_id = ${projectId} order by id desc limit ${L.reports})`
+}
+
+// ── keys and settings ────────────────────────────────────────────────────────
+
+/** A key as everybody sees it. That there is a private one is said, and nothing else of it. */
+export interface KeyRow {
+  id: string
+  name: string
+  publicKey: string
+  keyId: string
+  isHere: boolean
+  createdBy: string | null
+  createdByName: string | null
+  createdAt: Date
+  replacedAt: Date | null
+}
+
+export const keyJson = (k: KeyRow): StudioSigningKey => ({
+  id: k.id, name: k.name, heldBy: k.isHere ? 'studio' : 'customer', publicKey: k.publicKey, keyId: k.keyId, createdBy: person(k.createdBy, k.createdByName), createdAt: k.createdAt.toISOString(), replacedAt: k.replacedAt?.toISOString() ?? null,
+})
+
+const keysWith = (tx: OrgTx) => tx.fragment`
+  k.id, k.name, k.public_key as "publicKey", k.key_id as "keyId", k.private_key_encrypted is not null as "isHere", k.created_by as "createdBy", u.display_name as "createdByName", k.created_at as "createdAt",
+  k.replaced_at as "replacedAt" from studio_signing_keys k left join users u on u.id = k.created_by`
+
+/** The key that signs now, and the others, the last replaced one first. */
+export function listKeys(tx: OrgTx): Promise<KeyRow[]> {
+  return tx.named('studio.signing_keys.list')<KeyRow>`select ${keysWith(tx)} where k.org_id = ${tx.orgId} order by k.replaced_at desc nulls first, k.id desc limit ${L.keys + 1}`
+}
+
+export async function activeKey(tx: OrgTx): Promise<KeyRow | null> {
+  const [row] = await tx.named('studio.signing_keys.active')<KeyRow>`select ${keysWith(tx)} where k.org_id = ${tx.orgId} and k.replaced_at is null`
+  return row ?? null
+}
+
+/** The private key as it is stored: encrypted. Only the signature reads it. */
+export async function sealedKey(tx: OrgTx, id: string): Promise<Uint8Array | null> {
+  const [row] = await tx.named('studio.signing_keys.sealed')<{ sealed: Uint8Array | null }>`select private_key_encrypted as sealed from studio_signing_keys where org_id = ${tx.orgId} and id = ${id}`
+  return row?.sealed ? new Uint8Array(row.sealed) : null
+}
+
+/** One change of the keys and of the settings at a time, and no signature meanwhile (`lockNumbers`). */
+export async function insertKey(tx: OrgTx, k: { id: string; name: string; publicKey: string; keyId: string; sealed: Uint8Array | null; userId: string; at: Date }): Promise<void> {
+  await tx.named('studio.signing_keys.replace')`update studio_signing_keys set replaced_at = ${k.at} where org_id = ${tx.orgId} and replaced_at is null`
+  await tx.named('studio.signing_keys.insert')`
+    insert into studio_signing_keys (id, org_id, name, public_key, key_id, private_key_encrypted, created_by, created_at)
+    values (${k.id}, ${tx.orgId}, ${k.name}, ${k.publicKey}, ${k.keyId}, ${k.sealed}, ${k.userId}, ${k.at})`
+}
+
+export async function hasKeyId(tx: OrgTx, keyId: string): Promise<boolean> {
+  return (await tx.named('studio.signing_keys.known')`select 1 from studio_signing_keys where org_id = ${tx.orgId} and key_id = ${keyId}`).length > 0
+}
+
+export async function reportDays(tx: OrgTx): Promise<number | null> {
+  const [row] = await tx.named('studio.release_settings.get')<{ days: number | null }>`select report_days as days from studio_release_settings where org_id = ${tx.orgId}`
+  return row?.days ?? null
+}
+
+export async function setReportDays(tx: OrgTx, days: number | null): Promise<void> {
+  await tx.named('studio.release_settings.set')`
+    insert into studio_release_settings (org_id, report_days) values (${tx.orgId}, ${days}) on conflict (org_id) do update set report_days = excluded.report_days`
+}

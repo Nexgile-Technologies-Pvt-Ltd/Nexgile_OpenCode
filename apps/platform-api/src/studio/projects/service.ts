@@ -18,7 +18,7 @@ import { askGit } from '../git/links.ts'
 import { packageReading } from '../reading/index.ts'
 import { checkPackage, packageFile, readSent, refuseLimit, type PackageFile } from './files.ts'
 import {
-  advanceProject, countProjects, describeProject, filesOf, findProject, findVersion, insertProject, insertVersion, lockProject, markDeleted, projectJson, readFiles, takeAgain, versionJson, writeFiles,
+  advanceProject, countProjects, describeProject, filesOf, findProject, findVersion, insertProject, insertVersion, isInUse, lockProject, markDeleted, projectJson, readFiles, takeAgain, versionJson, writeFiles,
   type NewVersion, type ProjectRow,
 } from './store.ts'
 
@@ -111,6 +111,9 @@ export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActo
 
 export async function deleteProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string): Promise<void> {
   const project = await holdProject(tx, projectId)
+  if (await isInUse(tx, projectId)) {
+    throw new ApiError('conflict', 'A release of this project is published, and Runtimes may work with it. Take back its releases first.', { details: { reason: 'has_releases' } })
+  }
   await markDeleted(tx, projectId, { userId: actor.userId, at: new Date(env.now()) })
   await record(env, tx, actor, 'studio.project.deleted', projectId, { version: project.version })
 }

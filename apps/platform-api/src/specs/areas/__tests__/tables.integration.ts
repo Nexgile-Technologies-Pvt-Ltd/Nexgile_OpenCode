@@ -50,6 +50,8 @@ const WITHOUT: Record<string, string> = {
   studio_map_decisions: 'the same',
   studio_test_sets: 'the same',
   studio_test_cases: 'the same; a locked case is read by Owners and Admins only (studio/tests/service.ts)',
+  studio_test_reports: 'the same; a report names no locked case (docs/agents/test-report.md)',
+  studio_releases: 'the same',
   spec_work_item_statuses: 'the names of the project\'s statuses, which every item of theirs has',
 }
 

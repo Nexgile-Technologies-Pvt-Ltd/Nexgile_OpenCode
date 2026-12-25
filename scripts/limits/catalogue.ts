@@ -177,6 +177,7 @@ import {
   STUDIO_MAP_LIMITS,
   STUDIO_TESTS_LIMITS,
   STUDIO_PROJECT_LIMITS,
+  STUDIO_RELEASE_LIMITS,
   STUDIO_RUNTIME_LIMITS,
   FIGMA_LIMITS,
   PUBLISHING_LIMITS,
@@ -489,6 +490,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.home.get', 'STU-1'],
   ['studio.map.*', 'ONT-6'],
   ['studio.tests.*', 'EVL-4'],
+  ['studio.releases.*', 'STU-8'],
+  ['studio.signing.*', 'STU-8'],
   ['studio.projects.*', 'STU-2'],
   ['studio.versions.*', 'STU-2'],
   ['studio.runtimes.*', 'STU-12'],
@@ -1762,6 +1765,7 @@ function studioArea(): LimitArea {
   const g = STUDIO_GIT_LIMITS
   const t = STUDIO_TESTS_LIMITS
   const a = STUDIO_ASSISTANT_LIMITS
+  const e = STUDIO_RELEASE_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-2' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const files = '400 `validation_failed` naming each file'
@@ -1800,6 +1804,12 @@ function studioArea(): LimitArea {
       { what: 'Cases of the sample that a person looks at, and unusable rows and possible names in the answer', key: 'answer', limit: `${num(t.sample)}, ${num(t.unusable)} and ${num(t.names)}`, window: '—', over: 'the answer counts all of them', owner: 'EVL-4' },
       { what: 'Cases on one page, and cases that one click locks', key: 'request', limit: `${num(t.page)} and ${num(t.locks)}`, window: '—', over: '400 `validation_failed`', owner: 'EVL-4' },
       { what: 'Reading a file, running the cases of the rules, or making the tests of the rules', key: 'request', limit: '25 seconds', window: '—', over: '400 `validation_failed` (`details.reason`: `too_long`); the page is shown without what no test touches', owner: 'EVL-4' },
+      { what: 'Characters of what somebody writes about a release, and of the name of a signing key', key: 'request', limit: `${num(e.words)} and ${num(e.keyName)}`, window: '—', over: '400 `validation_failed`', owner: 'STU-8' },
+      { what: 'A test report that somebody adds', key: 'file', limit: bytes(e.reportBytes), window: '—', over: '400 `validation_failed`; 413 `payload_too_large` for a request over 15 MiB', owner: 'STU-8' },
+      { what: 'Test reports of a project that are kept', key: 'project', limit: num(e.reports), window: '—', over: 'the oldest one that belongs to no release goes', owner: 'STU-8' },
+      { what: 'Sign-in before a person approves or signs a release, makes a signing key or allows an exception', key: 'person', limit: `not older than ${num(e.recentMinutes)} minutes`, window: '—', over: '401 `reauth_required`', owner: 'STU-8' },
+      { what: 'Days that a test report counts at most, when an organisation says so, and that an exception from a rule of the tests lasts', key: 'organisation; exception', limit: `1 to ${num(e.reportDays)}; ${num(e.exceptionDays)}`, window: '—', over: '400 `validation_failed`', owner: 'STU-8' },
+      { what: 'Releases that were signed, with those that were taken back', key: 'organisation', limit: num(e.releases), window: '—', over: reached('studio_releases_per_org'), owner: 'STU-8' },
       ...runtimeRows(),
     ],
   }

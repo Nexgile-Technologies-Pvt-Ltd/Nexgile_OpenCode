@@ -1,0 +1,85 @@
+/** What a release still needs, and what to do about it (STU-8). Pure: `service.ts` finds the facts, and asks again at every step. */
+import { STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReleaseNeed } from '@nexgile/platform-client'
+import type { Looked } from './tasks.ts'
+
+export interface ReleaseFacts {
+  digest: string
+  package: { name: string; version: string } | null
+  errors: number
+  findings: StudioFinding[]
+  /** Errors that only say that the file of an entry does not say `approved`. */
+  notApproved: Looked['notApproved']
+  /** The entries of the map by their files: approved in Studio for exactly what the file says, or not. */
+  map: { approved: readonly string[]; notApproved: readonly string[] }
+  /** Null: nobody ran the tests with these files. */
+  reasons: Looked['reasons'] | null
+  /** The numbers that the organisation gave this package. */
+  numbers: ReadonlyArray<{ version: string; digest: string; forTests: boolean }>
+  isPersonal: boolean
+  /** How many people may approve a release and changed nothing in this one. */
+  others: number
+  hasKey: boolean
+}
+
+const NUMBER = /^(\d+)\.(\d+)\.(\d+)$/
+/** 1.10.0 is newer than 1.9.0. Zero for two versions of which one has a word behind its number. */
+export function compareNumbers(a: string, b: string): number {
+  const [x, y] = [NUMBER.exec(a), NUMBER.exec(b)]
+  if (!x || !y) return 0
+  const at = [1, 2, 3].find((place) => x[place] !== y[place])
+  return at === undefined ? 0 : Number(x[at]) - Number(y[at])
+}
+
+/** In the order in which a page shows them. */
+export function needsFor(facts: ReleaseFacts, forTests: boolean): StudioReleaseNeed[] {
+  if (forTests) return [checkNeed(facts, true), numberNeed(facts, true), keyNeed(facts)]
+  return [checkNeed(facts, false), mapNeed(facts), testsNeed(facts), numberNeed(facts, false), personNeed(facts), keyNeed(facts)]
+}
+
+/** A request needs everything but the key, which only the signature needs. */
+export const missingFor = (needs: readonly StudioReleaseNeed[], step: 'ask' | 'sign'): StudioReleaseNeed[] => needs.filter(({ ok, code }) => !ok && (step === 'sign' || code !== 'key'))
+
+const count = (number: number, one: string, many: string): string => `${number} ${number === 1 ? one : many}`
+
+function checkNeed({ errors: own, findings, notApproved, map }: ReleaseFacts, forTests: boolean): StudioReleaseNeed {
+  // an entry that nobody approved stands under "map". For tests nobody has to approve one, but no Runtime takes a file that does not say it
+  const waiting = new Set(forTests ? [] : map.notApproved)
+  const more = notApproved.filter(({ file }) => !waiting.has(file)).map(({ finding }) => finding)
+  const errors = own + more.length
+  const message = errors === 0 ? '' : `The check of the package found ${count(errors, 'error', 'errors')}. Repair ${errors === 1 ? 'it' : 'them'} in the project, on the canvas, in the chat or on the code page.`
+  return { code: 'check', ok: errors === 0, message, errors, findings: [...findings, ...more].slice(0, L.findings) }
+}
+
+function mapNeed({ map: { approved, notApproved } }: ReleaseFacts): StudioReleaseNeed {
+  const message = notApproved.length === 0 ? '' : `${count(notApproved.length, 'entry of the business map is', 'entries of the business map are')} not approved. Ask ${notApproved.length === 1 ? 'its owner' : 'their owners'} to approve ${notApproved.length === 1 ? 'it' : 'them'} on the page of the map.`
+  return { code: 'map', ok: notApproved.length === 0, message, waiting: notApproved.slice(0, L.entries), total: approved.length + notApproved.length }
+}
+
+function testsNeed({ reasons }: ReleaseFacts): StudioReleaseNeed {
+  const message = reasons === null ? 'There is no test report about exactly these files. Run the tests, and add the report.' : reasons.length === 0 ? '' : `${reasons[0]!.message}${reasons.length > 1 ? ` There ${reasons.length === 2 ? 'is one more reason' : `are ${reasons.length - 1} more reasons`}.` : ''}`
+  return { code: 'tests', ok: reasons?.length === 0, message, reasons: (reasons ?? []).slice(0, 20) }
+}
+
+function numberNeed({ package: named, numbers, digest }: ReleaseFacts, forTests: boolean): StudioReleaseNeed {
+  const need = (problem: 'none' | 'taken' | 'draft' | 'missing', message = '', lowerThan: string | null = null): StudioReleaseNeed => ({ code: 'number', ok: problem === 'none', message, problem, lowerThan })
+  if (!named) return need('missing', 'The package does not say its name and its version. Write both into "agent-package.yaml", for example version: "1.0.0".')
+  const { name, version } = named
+  if (!forTests && !NUMBER.test(version)) return need('draft', `"${version}" is the number of a draft. Write three numbers without a word behind them into "agent-package.yaml", for example "${version.replace(/[-+].*$/, '')}".`)
+  // the same files can be released for tests first, and then for the real work
+  const taken = numbers.find((one) => one.version === version && (one.digest !== digest || !one.forTests || forTests))
+  if (taken) return need('taken', taken.digest === digest ? `${name} ${version} is released already.` : `${name} ${version} was released with other files, and a number stands for one set of files for ever. Write a new number into "agent-package.yaml".`)
+  const highest = numbers.filter((one) => !one.forTests).reduce<string | null>((high, one) => (high === null || compareNumbers(one.version, high) > 0 ? one.version : high), null)
+  return need('none', '', highest !== null && compareNumbers(version, highest) < 0 ? highest : null)
+}
+
+function personNeed({ isPersonal, others }: ReleaseFacts): StudioReleaseNeed {
+  const ok = !isPersonal && others > 0
+  const message = ok
+    ? ''
+    : isPersonal
+      ? 'You are alone in your personal space, and a release for the real work needs a second person. Make the project in an organisation, or release it for tests only.'
+      : 'Nobody can approve this: everybody with the right to release has changed something in it. Invite another Owner or Admin, or release it for tests only.'
+  return { code: 'second_person', ok, message, people: isPersonal ? 0 : others }
+}
+
+const keyNeed = ({ hasKey }: ReleaseFacts): StudioReleaseNeed => ({ code: 'key', ok: hasKey, message: hasKey ? '' : 'The organisation has no key to sign with yet. An Owner or Admin makes one.' })

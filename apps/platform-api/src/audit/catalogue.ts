@@ -115,6 +115,9 @@ import {
   STUDIO_GIT_MODES,
   STUDIO_CASE_BECAUSE,
   STUDIO_GIT_PROBLEMS,
+  STUDIO_KEY_HOLDERS,
+  STUDIO_REPORT_SOURCES,
+  STUDIO_TEST_RULES,
   STUDIO_WHO_WAS_RIGHT,
   STUDIO_MADE_BY,
   THEME_STATUSES,
@@ -496,6 +499,10 @@ const MapEntryName = z.string().max(80).regex(/^(object|link|read|rule|action)\/
 const TestedName = z.string().max(80).regex(/^(rule|agent|workflow)\/.{1,64}$/)
 const MapDigest = z.string().max(71).regex(/^sha256:[0-9a-f]{64}$/)
 const SAMPLE_MAP_DIGEST = 'sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
+/** STU-8: the number of a package. */
+const ReleaseNumber = z.string().max(200).regex(/^\d+\.\d+\.\d+/)
+const ReleaseDigest = z.string().max(64).regex(/^[0-9a-f]{64}$/)
+const SAMPLE_RELEASE_DIGEST = SAMPLE_MAP_DIGEST.slice('sha256:'.length)
 const MapEntryChanged = z.strictObject({ entry: MapEntryName, digest: MapDigest.nullable(), digestAfter: MapDigest.nullable(), version: Count.nullable() })
 
 export const AUDIT_ACTIONS = {
@@ -6011,6 +6018,67 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ cases: Count }),
     description: 'A person took all locked cases of a project as tests.',
     sample: { cases: 60 },
+  },
+  // STU-8: releases. No row holds what somebody wrote, a file or a key: a key is its public id alone.
+  'studio.release.asked': {
+    targetType: 'studio_project',
+    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, projectVersion: Count, digest: ReleaseDigest, forTests: z.boolean() }),
+    description: 'A person asked for a release of the newest version of a project. `digest`: the digest of its files. `forTests`: without a second person and without a test report, for areas that a Runtime marks as test.',
+    sample: { releaseId: '01a2273d-97a2-7000-9e62-918f72541c97', version: '1.4.0', projectVersion: 12, digest: SAMPLE_RELEASE_DIGEST, forTests: false },
+  },
+  'studio.release.approved': {
+    targetType: 'studio_project',
+    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, digest: ReleaseDigest, reportId: Uuid, unknownWriters: Count }),
+    description: 'A second person, who changed nothing since the last release, approved a release. `reportId`: the test report that they saw. `unknownWriters`: versions whose author nobody knows, and of which the person said that they wrote none.',
+    sample: { releaseId: '01a2273d-97a2-7000-9e62-918f72541c97', version: '1.4.0', digest: SAMPLE_RELEASE_DIGEST, reportId: '01a2273d-97a2-7000-9e62-918f72541c98', unknownWriters: 0 },
+  },
+  'studio.release.refused': {
+    targetType: 'studio_project',
+    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, digest: ReleaseDigest, wasApproved: z.boolean() }),
+    description: 'A person with the right to release refused one. `wasApproved`: somebody had approved it, and it was not signed yet.',
+    sample: { releaseId: '01a2273d-97a2-7000-9e62-918f72541c97', version: '1.4.0', digest: SAMPLE_RELEASE_DIGEST, wasApproved: false },
+  },
+  'studio.release.withdrawn': {
+    targetType: 'studio_project',
+    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, because: z.enum(['person', 'newer_request']) }),
+    description: 'A request for a release ended: a person withdrew it, or somebody asked for a newer version.',
+    sample: { releaseId: '01a2273d-97a2-7000-9e62-918f72541c97', version: '1.4.0', because: 'person' },
+  },
+  'studio.release.published': {
+    targetType: 'studio_project',
+    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, digest: ReleaseDigest, fileDigest: ReleaseDigest, fingerprint: ReleaseDigest, forTests: z.boolean() }),
+    description: 'A person signed a release and published it: the connected Runtimes hear of it, and its file can be taken. `fingerprint`: the SHA-256 of the public key, which stands beside the signature.',
+    sample: { releaseId: '01a2273d-97a2-7000-9e62-918f72541c97', version: '1.4.0', digest: SAMPLE_RELEASE_DIGEST, fileDigest: SAMPLE_RELEASE_DIGEST, fingerprint: SAMPLE_RELEASE_DIGEST, forTests: false },
+  },
+  'studio.release.taken_back': {
+    targetType: 'studio_project',
+    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, digest: ReleaseDigest }),
+    description: 'A person took back a published release: connected Runtimes start nothing new with it.',
+    sample: { releaseId: '01a2273d-97a2-7000-9e62-918f72541c97', version: '1.4.0', digest: SAMPLE_RELEASE_DIGEST },
+  },
+  'studio.test_report.added': {
+    targetType: 'studio_project',
+    details: z.strictObject({ reportId: Uuid, projectVersion: Count, digest: ReleaseDigest, source: z.enum(STUDIO_REPORT_SOURCES), result: z.enum(['passed', 'failed', 'passed_with_exception']) }),
+    description: 'A test report about the newest version of a project was added: a file by a person (`file`), or the answer of a connected Runtime that ran the tests (`runtime`).',
+    sample: { reportId: '01a2273d-97a2-7000-9e62-918f72541c98', projectVersion: 12, digest: SAMPLE_RELEASE_DIGEST, source: 'file', result: 'passed' },
+  },
+  'studio.test_report.exception_given': {
+    targetType: 'studio_project',
+    details: z.strictObject({ reportId: Uuid, insteadOf: Uuid, rule: z.enum(STUDIO_TEST_RULES), until: z.iso.date() }),
+    description: 'A person with the right to release allowed that the tests broke a rule, until a day. `insteadOf`: the report without the exception. The reason stands in the report.',
+    sample: { reportId: '01a2273d-97a2-7000-9e62-918f72541c99', insteadOf: '01a2273d-97a2-7000-9e62-918f72541c98', rule: 'cost', until: '2027-03-31' },
+  },
+  'studio.signing.key_set': {
+    targetType: 'organization',
+    details: z.strictObject({ fingerprint: ReleaseDigest, heldBy: z.enum(STUDIO_KEY_HOLDERS), instead: ReleaseDigest.nullable() }),
+    description: 'A person gave the organisation a key that signs its releases: one that Studio made and keeps (`studio`), or the public part of one that stays with the customer (`customer`). `instead`: the key that it replaced. Both are the SHA-256 of the public key.',
+    sample: { fingerprint: SAMPLE_RELEASE_DIGEST, heldBy: 'studio', instead: null },
+  },
+  'studio.signing.changed': {
+    targetType: 'organization',
+    details: z.strictObject({ reportDays: z.strictObject({ from: Count.nullable(), to: Count.nullable() }) }),
+    description: 'A person changed for how many days a test report counts for a release in this organisation. Null: what the report itself says decides.',
+    sample: { reportDays: { from: null, to: 30 } },
   },
   // STU-12: the Runtimes in the customers' networks that are connected with Studio (never a name, a code or a key).
   'studio.runtime.created': {

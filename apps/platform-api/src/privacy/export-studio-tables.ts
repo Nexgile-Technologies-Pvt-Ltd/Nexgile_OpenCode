@@ -1,7 +1,8 @@
 /**
  * Studio's tables in an organisation's export: every project with all its versions and files (STU-2), its business map with every
  * decision about it (ONT-6), its sets of settled cases (EVL-4), the connected Runtimes with their numbers (STU-12), and a project's folder
- * in a repository with the commits of its versions (STU-11), as `tables/studio_*.jsonl`. The types only of export-tables.ts are used here: it takes these in.
+ * in a repository with the commits of its versions (STU-11), and its releases with the reports of their tests and the public keys (STU-8), as
+ * `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make. The types only of export-tables.ts are used here: it takes these in.
  */
 import type { TableFile } from './export-tables.ts'
 
@@ -117,5 +118,35 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
         and (${id(after, 'runtime_id')}::uuid is null
           or (runtime_id, day, area, package) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'day')}::date, ${id(after, 'area')}::text, ${id(after, 'package')}::text))
       order by runtime_id, day, area, package limit ${limit}`,
+  },
+  // private_key_encrypted is in no export
+  studio_signing_keys: {
+    columns: ['id', 'org_id', 'name', 'public_key', 'key_id', 'created_by', 'created_at', 'replaced_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_signing_keys')<Row>`
+      select id, org_id, name, public_key, key_id, created_by, created_at, replaced_at
+      from studio_signing_keys where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_release_settings: {
+    columns: ['org_id', 'report_days'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_release_settings')<Row>`
+      select org_id, report_days from studio_release_settings where org_id = ${tx.orgId} and ${after === null} limit ${limit}`,
+  },
+  studio_test_reports: {
+    columns: ['id', 'org_id', 'project_id', 'digest', 'source', 'order_id', 'report', 'added_by', 'added_at'],
+    // a report can have 10 MB
+    pageRows: 2,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_reports')<Row>`
+      select id, org_id, project_id, digest, source, order_id, convert_from(report, 'UTF8') as report, added_by, added_at
+      from studio_test_reports where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_releases: {
+    columns: ['id', 'org_id', 'project_id', 'project_version', 'package', 'version', 'digest', 'for_tests', 'state', 'before_id', 'report_id', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'statement', 'signed_with', 'published_by', 'published_at', 'file_digest', 'file_bytes', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_releases')<Row>`
+      select id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, report_id, asked_by, asked_at, asked_words, reviewed_by, reviewed_at, reviewed_words,
+        convert_from(statement, 'UTF8') as statement, signed_with, published_by, published_at, file_digest, file_bytes, taken_back_by, taken_back_at, taken_back_words
+      from studio_releases where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
   },
 }

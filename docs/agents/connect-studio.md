@@ -12,7 +12,7 @@ as before, and tells its numbers when the line is back.
 
 | From the Runtime to Studio | From Studio to the Runtime |
 | --- | --- |
-| its version, whether it is ready, which parts are not | the list of the organisation's releases, and the file of each |
+| its version, whether it is ready, which parts are not | the list of the organisation's [releases](studio-releases.md), and the file of each |
 | the kinds of what operators have to repair there, with a count | "try this draft once in the test area" |
 | the ids of its areas, and of the packages that are active in each | "run the tests of this draft in the test area" |
 | for each day, area and package: runs that started, how runs ended, what the models cost | "nobody waits for this try any more" |

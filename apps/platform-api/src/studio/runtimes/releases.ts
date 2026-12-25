@@ -2,7 +2,7 @@
  * The list of an organisation's releases, as its connected Runtimes get it (STU-12). It is a state and no message: a Runtime says which
  * list it has, by its digest, and gets the whole one when it is another. So nothing is lost while either side is away.
  *
- * The releases themselves are STU-8's (#1409): it writes them, and fills in the three functions of `ReleaseList`.
+ * The releases themselves are in `../releases` (STU-8), which fills in `ReleaseList`.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
@@ -16,7 +16,7 @@ export interface ReleaseList {
   file(tx: OrgTx, digest: string): Promise<Uint8Array | null>
 }
 
-/** Until STU-8 is there, no organisation has a release. */
+/** For a service without releases, such as one in a test. */
 export const NO_RELEASES: ReleaseList = { list: async () => [], file: async () => null }
 
 export const digestOfList = (releases: readonly StudioLinkRelease[]): string => digestOf(JSON.stringify(releases))

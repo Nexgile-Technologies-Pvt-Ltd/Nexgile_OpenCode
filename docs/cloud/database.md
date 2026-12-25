@@ -1535,6 +1535,11 @@ The base tables:
 - `0364_studio_assistant_documents.sql` (STU-3) adds `studio_chat_documents` and `studio_chat_readings`: the text of the written procedures
   that a person gave to the assistant, and what the model answered about them, so that nothing is asked twice; and columns for what was
   found (`studio_chats.found`) and how far an answer is with it (`studio_chat_messages.reading`). Expand only.
+- `0365_studio_releases.sql` (STU-8, [releases in Studio](../agents/studio-releases.md)) adds five tables on the tenant convention.
+  `studio_releases`: a request for a release of a project, who approved it, who signed it, and who took it back. `studio_release_files`: the
+  signed file of each. `studio_test_reports`: the reports of the tests of a version. `studio_signing_keys`: the keys that sign the
+  organisation's releases, the private half encrypted with the organisation's key, or absent when the customer keeps it.
+  `studio_release_settings`: how old a test report may be. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

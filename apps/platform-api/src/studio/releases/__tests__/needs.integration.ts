@@ -1,0 +1,220 @@
+/** What a release needs (STU-8), one condition after the other on a project where nothing else is missing, and the reports of its tests. Run by `bun run test:platform studio/releases/__tests__/needs`. */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { STUDIO_RELEASE_LIMITS as L, StudioTestReport, type StudioFileInput, type StudioReleaseNeedCode } from '@nexgile/platform-client'
+import type { PackageTest } from '@nexgile/agent-spec/schema'
+import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { REFUND } from '../../ontology/__tests__/map-world.ts'
+import { closeReleaseThreads } from '../threads.ts'
+import { DAY, HEAD, reportOf, releasesWorld, textOf, type ReleasesWorld, type ReportOptions } from './releases-world.ts'
+
+setDefaultTimeout(60_000)
+
+let r: ReleasesWorld
+let A: Record<'owner' | 'admin' | 'editor' | 'viewer', Person>
+beforeAll(async () => {
+  r = await releasesWorld('needs')
+  ;({ A } = r.m.c.members)
+})
+afterAll(async () => {
+  closeReleaseThreads()
+  await r?.m.w.close()
+})
+
+const RULE_FILE = 'ontology/rules/refund-allowed.yaml'
+/** The project has everything but this, and nobody gets a release of it: the refusal says the same as the page. */
+async function expectMissing(id: string, code: StudioReleaseNeedCode, sentence: string): Promise<void> {
+  await r.haveKey()
+  const page = await r.page(id)
+  expect(page.needs.filter(({ ok }) => !ok).map((need) => [need.code, need.message])).toEqual([[code, expect.stringContaining(sentence)]])
+  const refused = await r.conflict(r.call(A.editor, 'POST', id, '/releases', { version: page.version, words: 'New.' }))
+  expect(refused).toMatchObject({ reason: 'not_ready', needs: [{ code }], message: expect.stringContaining(sentence) })
+  expect((await r.list(id)).releases.filter(({ state }) => state === 'asked' || state === 'approved')).toEqual([])
+}
+const add = (id: string, content: Uint8Array | string, who = A.editor) => r.call(who, 'POST', id, '/test-reports', { content: Buffer.from(content).toString('base64') })
+const without = (...paths: string[]): StudioFileInput[] => REFUND.filter(({ path }) => !paths.includes(path))
+
+describe('each condition', () => {
+  test('a finding of the check', async () => {
+    const id = await r.ready(without('policies/refund.cedar'))
+    await expectMissing(id, 'check', 'The check of the package found 3 errors. Repair them')
+    const [need] = (await r.page(id)).needs
+    expect(need).toMatchObject({ errors: 3, findings: [{ code: 'READ_WITHOUT_RULE', file: 'agents/letter-reader.yaml', message: expect.any(String), fix: expect.any(String) }, {}, {}] })
+  })
+
+  test('an entry of the map that nobody approved for what it says now, whatever its file says', async () => {
+    const id = await r.approved()
+    const rule = textOf((await r.files(id)).files, RULE_FILE)
+    // the same line that an approval writes stays in the file
+    expect(rule).toContain('state: approved')
+    await r.m.save(id, [{ path: RULE_FILE, content: rule.replaceAll('5000.00', '9000.00') }])
+    await r.addReport(id)
+    await expectMissing(id, 'map', '1 entry of the business map is not approved. Ask its owner')
+    expect((await r.page(id)).needs[1]).toMatchObject({ waiting: [RULE_FILE], total: 5 })
+    await r.m.approve(id, 'rule/refund-allowed', A.admin)
+    // the approval wrote into the file, so the tests have to run once more
+    expect(await r.missing(id)).toEqual(['tests'])
+    await r.addReport(id)
+    expect(await r.missing(id)).toEqual([])
+  })
+
+  test('tests that nobody ran, or that ran with other files', async () => {
+    const id = await r.approved()
+    await expectMissing(id, 'tests', 'There is no test report about exactly these files. Run the tests')
+    await r.addReport(id)
+    expect(await r.missing(id)).toEqual([])
+    await r.m.save(id, [{ path: HEAD, content: `${textOf((await r.files(id)).files, HEAD)}# one byte more\n` }])
+    await expectMissing(id, 'tests', 'There is no test report about exactly these files')
+  })
+
+  test('tests that failed', async () => {
+    const id = await r.approved()
+    await r.addReport(id)
+    // the newest one counts, also when an older one passed
+    const report = await r.addReport(id, { failed: ['small-refund'] })
+    expect(report).toMatchObject({ result: 'failed', reasons: [{ code: 'failed' }], notPassed: [{ id: 'small-refund', title: 'A small refund is booked without a person', must: true, locked: false, passed: 2, runs: 3, why: expect.stringContaining('"booked" was expected') }] })
+    await expectMissing(id, 'tests', 'The tests do not allow a release. 1 of 2 cases that must pass did not do so in every run: small-refund')
+  })
+
+  test('tests that are too old: by the rules of the report, and by those of the organisation', async () => {
+    const id = await r.approved()
+    const fresh = await r.addReport(id, { at: new Date(r.m.w.clock.now - 40 * DAY) })
+    expect(fresh).toMatchObject({ ageDays: 40, countsDays: { report: 90, organization: null }, reasons: [] })
+    expect(await r.missing(id)).toEqual([])
+    const limit = (reportDays: number | null, who = A.owner) => r.signing(who, 'PATCH', '', { reportDays })
+    expect((await limit(40)).status).toBe(200)
+    await expectMissing(id, 'tests', 'in this organisation they count for 40 days. A vendor can change a model')
+    expect((await r.page(id)).report).toMatchObject({ reasons: [{ code: 'too_old_here' }], countsDays: { organization: 40 } })
+    expect((await limit(41)).status).toBe(200)
+    expect(await r.missing(id)).toEqual([])
+    for (const wrong of [0, 1.5, L.reportDays + 1, '30']) expect((await limit(wrong as number)).status).toBe(400)
+    expect((await limit(null)).body).toMatchObject({ reportDays: null })
+    expect(await r.refused(limit(3, A.editor))).toMatchObject({ status: 403 })
+    await r.addReport(id, { at: new Date(r.m.w.clock.now - 91 * DAY) })
+    await expectMissing(id, 'tests', 'they count for 90 days')
+  })
+
+  test('a number that stands for other files already, that has a word behind it, or that is not there', async () => {
+    const draft = await r.ready(REFUND.map((file) => (file.path === HEAD ? { ...file, content: file.content.replace('"1.0.0"', '"3.0.0-draft.1"') } : file)))
+    await expectMissing(draft, 'number', '"3.0.0-draft.1" is the number of a draft')
+    const named = (name: string, version: string) => REFUND.map((file) => (file.path === HEAD ? { ...file, content: file.content.replace('name: refund', `name: ${name}`).replace('"1.0.0"', `"${version}"`) } : file))
+    const first = await r.ready(named('taken', '1.0.0'))
+    await r.haveKey()
+    await r.sign(first, (await r.approve(first, (await r.ask(first)).id)).id)
+    await expectMissing(first, 'number', 'taken 1.0.0 is released already')
+    // another project of the organisation with the same name
+    const second = await r.ready(named('taken', '1.0.0').map((file) => (file.path === 'models.yaml' ? { ...file, content: `${file.content}# other\n` } : file)))
+    await expectMissing(second, 'number', 'taken 1.0.0 was released with other files, and a number stands for one set of files for ever')
+    const broken = await r.approved()
+    await r.m.save(broken, [], [HEAD])
+    const page = await r.page(broken)
+    expect(page.package).toBeNull()
+    expect(page.needs.find(({ code }) => code === 'number')).toMatchObject({ ok: false, problem: 'missing', message: expect.stringContaining('does not say its name and its version') })
+  })
+
+  test('somebody who may approve and changed nothing', async () => {
+    const id = await r.approved()
+    // both people with the right to release write something: each of them sees a change of the other one, and of themselves
+    for (const [who, words] of [[A.owner, 'one'], [A.admin, 'two']] as const) await r.m.save(id, [{ path: HEAD, content: `${textOf((await r.files(id)).files, HEAD)}# ${words}\n` }], [], who)
+    await r.addReport(id)
+    await expectMissing(id, 'second_person', 'everybody with the right to release has changed something in it. Invite another Owner or Admin, or release it for tests only')
+    const { people, unknown } = (await r.page(id)).editors
+    expect([people.map(({ person, versions }) => `${person.id} ${versions}`).sort(), unknown]).toEqual([[A.owner, A.admin, A.editor].map(({ userId }) => `${userId} 1`).sort(), []])
+    const guest = await r.m.w.signIn(`third-${id}@a.test`)
+    await r.m.w.t.admin`insert into memberships (org_id, user_id, role) values (${r.m.c.orgA.id}, ${guest.userId}, 'admin')`
+    expect(await r.missing(id)).toEqual([])
+    await r.m.w.t.admin`delete from memberships where user_id = ${guest.userId}`
+  })
+})
+
+describe('a test report', () => {
+  test('is refused when it proves nothing about these files, and says why', async () => {
+    const id = await r.approved()
+    const { files } = await r.files(id)
+    const report = async (options: ReportOptions = {}) => reportOf(files, { at: new Date(r.m.w.clock.now), ...options })
+    const json = JSON.parse(new TextDecoder().decode(await report())) as Record<string, any>
+    const other = new Map(files).set(HEAD, new TextEncoder().encode(textOf(files, HEAD).replace('"1.0.0"', '"1.0.1"')))
+    const cases: Array<[string, Uint8Array | string, string]> = [
+      ['not_a_report', 'hello', 'This file is no JSON.'],
+      ['not_a_report', '{"format":"nexgile.test-report/v9"}', 'This program reads nexgile.test-report/v1'],
+      ['another_package', await reportOf(other, { at: new Date(r.m.w.clock.now) }), 'The report is about refund 1.0.1, and this is refund 1.0.0.'],
+      ['another_package', JSON.stringify({ ...json, package: { ...json.package, digest: 'e'.repeat(64) } }), 'was changed after the tests'],
+      ['another_test_set', JSON.stringify({ ...json, test_set: { ...json.test_set, digest: 'e'.repeat(64) } }), 'The test set was changed after the tests'],
+      ['another_tool', JSON.stringify({ ...json, tools: { ...json.tools, 'read:get-invoice': 'e'.repeat(64) } }), 'The tests ran with another version of read:get-invoice'],
+      ['result_differs', JSON.stringify({ ...JSON.parse(new TextDecoder().decode(await report({ failed: ['small-refund'] }))), result: 'passed' }), 'Do not trust this report'],
+      ['from_the_future', await report({ at: new Date(r.m.w.clock.now + DAY) }), 'which is in the future'],
+      ['has_exceptions', JSON.stringify({ ...json, exceptions: [{ rule: 'cost', cases: [], person: 'person:mia@acme.test', reason: 'I say so.', until: '2027-01-31' }] }), 'This report has an exception in it already'],
+    ]
+    for (const [reason, content, sentence] of cases) {
+      const refused = await r.refused(add(id, content))
+      expect([reason, refused]).toEqual([reason, { status: 400, code: 'validation_failed', message: expect.stringContaining(sentence), details: { field: 'content', reason } }])
+    }
+    expect((await r.page(id)).report).toBeNull()
+    expect((await r.call(A.editor, 'POST', id, '/test-reports', { content: 'no base64!' })).status).toBe(400)
+    expect(await r.refused(add(id, await report(), A.viewer))).toMatchObject({ status: 403 })
+    // the clock of another machine is a few minutes ahead
+    expect((await add(id, await report({ at: new Date(r.m.w.clock.now + 5 * 60_000) }))).status).toBe(201)
+  })
+
+  test('names the locked cases of the project by a number, and a case that is locked after the tests makes them old', async () => {
+    const id = await r.approved()
+    const sets = `/api/v1/orgs/${r.m.c.orgA.id}/studio/projects/${id}/tests`
+    const set = (await r.m.w.call(A.admin, 'POST', `${sets}/sets`, { title: 'Last year', tests: { kind: 'rule', id: 'refund-allowed' } })).body.id as string
+    const file = 'Amount;Status;Allowed\n1200.00;paid;true\n6000.00;paid;false\n'
+    const reading = { input: { amount: { column: 'Amount' }, status: { column: 'Status' } }, decision: { allowed: { column: 'Allowed' } }, writing: { decimal: '.', days: 'ymd' }, personal: {} }
+    const content = Buffer.from(file).toString('base64')
+    const looked = await r.m.w.call(A.admin, 'POST', `${sets}/sets/${set}/past/look`, { content, reading })
+    expect(looked.body.problems).toEqual([])
+    expect((await r.m.w.call(A.admin, 'POST', `${sets}/sets/${set}/past`, { content, reading, seen: looked.body.read.seen })).status).toBe(200)
+    await r.addReport(id)
+    expect(await r.missing(id)).toEqual([])
+    const cases = (await r.m.w.call(A.admin, 'GET', `${sets}/sets/${set}/cases`)).body.cases as Array<{ id: string }>
+    expect((await r.m.w.call(A.admin, 'POST', `${sets}/sets/${set}/locks`, { cases: cases.map((one) => one.id), locked: true })).body).toEqual({ changed: 2, locked: 2 })
+    expect(await r.missing(id)).toEqual(['tests'])
+    expect((await r.page(id)).report!.reasons).toEqual([{ code: 'another_test_set', message: 'The test set was changed after the tests. Run them again.' }])
+    expect(await r.refused(add(id, await reportOf((await r.files(id)).files, { at: new Date(r.m.w.clock.now) })))).toMatchObject({ details: { reason: 'another_test_set' } })
+    const locked = (await r.m.w.call(A.admin, 'GET', `${sets}/files?part=locked`)).body.tests as PackageTest[]
+    const shown = await r.addReport(id, { locked, failed: [locked[0]!.id] })
+    // what is in a locked case stays with those who may read it
+    expect(shown).toMatchObject({ counts: { cases: 4, must: expect.any(Number), locked: 2, runs: 12 }, notPassed: [{ id: '#1', title: null, locked: true, why: null }] })
+    expect(JSON.stringify(shown)).not.toContain(locked[0]!.id)
+  })
+
+  test('an exception: only from a second person, with a reason and a last day, and not from every rule', async () => {
+    const id = await r.approved()
+    const before = { version: '0.9.0', digest: 'd'.repeat(64) }
+    const { id: reportId, rules } = await r.addReport(id, { before, costUsd: '0.02' })
+    expect(rules.find(({ rule }) => rule === 'cost')).toMatchObject({ outcome: 'broken', message: expect.stringContaining('The limit is 20% more') })
+    await expectMissing(id, 'tests', 'The limit is 20% more')
+    const day = (days: number) => new Date(r.m.w.clock.now + days * DAY).toISOString().slice(0, 10)
+    const allow = (who: Person, body: object = {}, of = reportId) => r.call(who, 'POST', id, `/test-reports/${of}/exceptions`, { rule: 'cost', words: 'The better model is worth it.', until: day(30), ...body })
+    expect(await r.refused(allow(A.editor))).toMatchObject({ status: 403 })
+    expect(await r.refused(allow(A.admin, { rule: 'has_must' }))).toMatchObject({ status: 400, message: expect.stringContaining('There is no exception from this rule') })
+    expect(await r.refused(allow(A.admin, { rule: 'must_pass' }))).toMatchObject({ status: 400, message: expect.stringContaining('No exception is needed') })
+    for (const until of [day(-1), day(L.exceptionDays + 1)]) expect(await r.refused(allow(A.admin, { until }))).toMatchObject({ status: 400, details: { field: 'until' } })
+    expect((await allow(A.admin, { words: ' ' })).status).toBe(400)
+    const answer = await allow(A.admin)
+    expect(answer.status).toBe(201)
+    const given = StudioTestReport.parse(answer.body)
+    expect(given).toMatchObject({ result: 'passed_with_exception', reasons: [], addedBy: { id: A.editor.userId }, exceptions: [{ rule: 'cost', person: `person:${A.admin.email}`, reason: 'The better model is worth it.', until: day(30) }] })
+    expect(await r.missing(id)).toEqual([])
+    // the report without it is not the newest one any more
+    expect(await r.conflict(allow(A.owner))).toMatchObject({ reason: 'report_changed' })
+    // whoever changed the package does not allow it either
+    await r.m.save(id, [{ path: HEAD, content: `${textOf((await r.files(id)).files, HEAD)}# mine\n` }], [], A.admin)
+    const next = await r.addReport(id, { before, costUsd: '0.02' })
+    expect(await r.refused(allow(A.admin, {}, next.id))).toMatchObject({ status: 403, details: { reason: 'edited_by_you' } })
+    expect((await r.page(id, A.admin)).may.allow).toBe(false)
+    expect((await r.page(id, A.owner)).may.allow).toBe(true)
+  })
+
+  test('only the newest ones stay, and those of a release always', async () => {
+    const id = await r.ready(REFUND.map((file) => (file.path === HEAD ? { ...file, content: file.content.replace('name: refund', 'name: many') } : file)))
+    await r.haveKey()
+    const release = await r.approve(id, (await r.ask(id)).id)
+    const used = (await r.get(id, release.id)).report!.id
+    for (let n = 0; n < L.reports + 3; n++) await r.m.inA((tx) => tx.sql`insert into studio_test_reports (id, org_id, project_id, digest, source, report, added_at) values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${id}, ${release.digest}, 'file', '{}', now())`)
+    await r.addReport(id)
+    const rows = await r.m.inA((tx) => tx.sql`select id from studio_test_reports where project_id = ${id} order by id`) as Array<{ id: string }>
+    expect([rows.length, rows[0]!.id]).toEqual([L.reports + 1, used])
+  })
+})

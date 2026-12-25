@@ -1385,6 +1385,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.projects.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.list` (GET /api/v1/orgs/:orgId/studio/projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.update` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studio.releases.addReport` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.allow` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports/:reportId/exceptions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.approve` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/approve) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.ask` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.file` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/file) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/releases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.page` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/release) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.refuse` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/refuse) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.sign` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/sign) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.statement` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/statement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.takeBack` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/take-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.withdraw` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/withdraw) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.runtimes.create` (POST /api/v1/orgs/:orgId/studio/runtimes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.delete` (DELETE /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.get` (GET /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -1393,6 +1406,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.runtimes.numbers` (GET /api/v1/orgs/:orgId/studio/runtimes/:runtimeId/numbers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.rename` (PATCH /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.takeBack` (POST /api/v1/orgs/:orgId/studio/runtimes/:runtimeId/take-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studio.signing.get` (GET /api/v1/orgs/:orgId/studio/signing) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.signing.setKey` (POST /api/v1/orgs/:orgId/studio/signing/key) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.signing.update` (PATCH /api/v1/orgs/:orgId/studio/signing) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.tests.cases` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.createSet` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
@@ -1631,6 +1647,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.map.decide` | request | 2 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.drafts` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.projects.create` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
+| A request body of `studio.releases.addReport` | request | 15 MiB | — | 413 `payload_too_large` | STU-8 |
 | A request body of `studio.tests.keepPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
 | A request body of `studio.tests.lookPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
 | A request body of `studio.versions.save` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
@@ -2466,6 +2483,12 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Cases of the sample that a person looks at, and unusable rows and possible names in the answer | answer | 20, 200 and 200 | — | the answer counts all of them | EVL-4 |
 | Cases on one page, and cases that one click locks | request | 50 and 1,000 | — | 400 `validation_failed` | EVL-4 |
 | Reading a file, running the cases of the rules, or making the tests of the rules | request | 25 seconds | — | 400 `validation_failed` (`details.reason`: `too_long`); the page is shown without what no test touches | EVL-4 |
+| Characters of what somebody writes about a release, and of the name of a signing key | request | 2,000 and 100 | — | 400 `validation_failed` | STU-8 |
+| A test report that somebody adds | file | 10 MiB | — | 400 `validation_failed`; 413 `payload_too_large` for a request over 15 MiB | STU-8 |
+| Test reports of a project that are kept | project | 20 | — | the oldest one that belongs to no release goes | STU-8 |
+| Sign-in before a person approves or signs a release, makes a signing key or allows an exception | person | not older than 15 minutes | — | 401 `reauth_required` | STU-8 |
+| Days that a test report counts at most, when an organisation says so, and that an exception from a rule of the tests lasts | organisation; exception | 1 to 3,650; 366 | — | 400 `validation_failed` | STU-8 |
+| Releases that were signed, with those that were taken back | organisation | 2,000 | — | 422 `limit_reached` (`details.limit`: `studio_releases_per_org`) | STU-8 |
 | Runtimes | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `studio_runtimes_per_org`) | STU-12 |
 | A code that pairs a Runtime | Runtime | 1 | 15 min | a new one takes its place; it works once | STU-12 |
 | Requests of one Runtime | Runtime | 600 | 1 minute | 429 `rate_limited` with `Retry-After`; the Runtime goes on after it | STU-12 |

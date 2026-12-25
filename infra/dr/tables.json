@@ -1118,6 +1118,15 @@
   "studio_projects": {
     "optional": true
   },
+  "studio_release_files": {
+    "optional": true
+  },
+  "studio_release_settings": {
+    "optional": true
+  },
+  "studio_releases": {
+    "optional": true
+  },
   "studio_runtime_nonces": {
     "optional": true
   },
@@ -1130,7 +1139,13 @@
   "studio_runtimes": {
     "optional": true
   },
+  "studio_signing_keys": {
+    "optional": true
+  },
   "studio_test_cases": {
+    "optional": true
+  },
+  "studio_test_reports": {
     "optional": true
   },
   "studio_test_sets": {

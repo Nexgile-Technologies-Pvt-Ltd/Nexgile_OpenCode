@@ -1,0 +1,345 @@
+/**
+ * Releases of a project of Studio (STU-8, docs/agents/studio-releases.md): a version of a package that was tested, that a second person
+ * approved, and that is signed. Only such a file reaches the real work of a Runtime.
+ *
+ * A release is always asked for the newest version of a project. A change after that ends the request, because the person who approves has
+ * to have seen exactly what is signed. `needs` says what is missing and what to do about it, and it is asked again at every step.
+ *
+ * Under /api/v1/orgs/:orgId/studio:
+ *
+ * GET    /projects/:projectId/release                              studio.releases.page        studio.project.view     what the newest version still needs
+ * GET    /projects/:projectId/releases                             studio.releases.list        studio.project.view
+ * POST   /projects/:projectId/releases                             studio.releases.ask         studio.package.edit
+ * GET    /projects/:projectId/releases/:releaseId                  studio.releases.get         studio.project.view
+ * POST   /projects/:projectId/releases/:releaseId/approve          studio.releases.approve     studio.release.approve  a second person, signed in lately
+ * POST   /projects/:projectId/releases/:releaseId/refuse           studio.releases.refuse      studio.release.approve
+ * POST   /projects/:projectId/releases/:releaseId/withdraw         studio.releases.withdraw    studio.package.edit
+ * GET    /projects/:projectId/releases/:releaseId/statement        studio.releases.statement   studio.runtime.manage   the bytes to sign, for a key that stays with the customer
+ * POST   /projects/:projectId/releases/:releaseId/sign             studio.releases.sign        studio.runtime.manage   signs and publishes, signed in lately
+ * POST   /projects/:projectId/releases/:releaseId/take-back        studio.releases.takeBack    studio.runtime.manage
+ * GET    /projects/:projectId/releases/:releaseId/file             studio.releases.file        studio.project.view
+ * POST   /projects/:projectId/test-reports                         studio.releases.addReport   studio.package.edit
+ * POST   /projects/:projectId/test-reports/:reportId/exceptions    studio.releases.allow       studio.release.approve  a second person, signed in lately
+ * GET    /signing                                                  studio.signing.get          studio.project.view
+ * POST   /signing/key                                              studio.signing.setKey       studio.runtime.manage   signed in lately
+ * PATCH  /signing                                                  studio.signing.update       studio.runtime.manage
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { StudioFinding } from './studio-assistant.ts'
+import { STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
+
+const MiB = 1024 * 1024
+
+export const STUDIO_RELEASE_LIMITS = {
+  /** Characters of what somebody writes: why a release is asked for, what the reviewer says, why it is taken back. */
+  words: 2_000,
+  /** Bytes of a test report, as `RELEASE_LIMITS` of `@nexgile/agent-spec` says, and of a request with one: base64. */
+  reportBytes: 10 * MiB,
+  requestBytes: 15 * MiB,
+  /** Test reports of a project that are kept. Those of a release are never taken away. */
+  reports: 20,
+  /** Releases on one page of the list, and those of an organisation that a connected Runtime can hear of. */
+  page: 50,
+  releases: 2_000,
+  /** What one answer names at most. */
+  findings: 20,
+  entries: 100,
+  cases: 200,
+  editors: 100,
+  /** The name of a signing key, and older keys that the page shows. */
+  keyName: 100,
+  keys: 50,
+  /** Approving and signing need a sign-in that is not older. */
+  recentMinutes: 15,
+  /** Days that an exception from a rule of the tests can last. */
+  exceptionDays: 366,
+  /** The most days that an organisation can let a test report count. */
+  reportDays: 3_650,
+} as const
+const L = STUDIO_RELEASE_LIMITS
+
+const Count = z.number().int().min(0)
+const ProjectVersion = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versions)
+const Digest = z.string().regex(/^[0-9a-f]{64}$/)
+/** "1.4.0", as the package says it. */
+const PackageVersion = z.string().max(300)
+const Words = z.string().trim().min(1).max(L.words).refine(noBidiControls, BIDI_CONTROLS_MESSAGE)
+const Base64 = (bytes: number) => z.string().min(1).max(Math.ceil(bytes / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/, 'must be base64')
+
+// ── the report of the tests ──────────────────────────────────────────────────
+
+/** Where a report came from: a file that a person added, or a connected Runtime that ran the tests. */
+export const STUDIO_REPORT_SOURCES = ['file', 'runtime'] as const
+export type StudioReportSource = (typeof STUDIO_REPORT_SOURCES)[number]
+
+export const STUDIO_TEST_RULES = ['has_must', 'must_pass', 'nothing_forbidden', 'enough_runs', 'not_worse', 'cost'] as const
+export type StudioTestRule = (typeof STUDIO_TEST_RULES)[number]
+/** Nobody can allow a release that breaks one of these. */
+export const STUDIO_RULES_WITHOUT_EXCEPTION: readonly StudioTestRule[] = ['has_must', 'nothing_forbidden']
+export const STUDIO_TEST_OUTCOMES = ['held', 'broken', 'excused', 'not_checked'] as const
+
+/**
+ * Why a report proves nothing here and now: the words of `REPORT_REFUSALS` (docs/agents/test-report.md), and `too_old_here`, when it is
+ * older than the organisation allows.
+ */
+export const STUDIO_REPORT_REFUSALS = ['not_a_report', 'another_package', 'another_test_set', 'another_tool', 'another_model', 'result_differs', 'failed', 'exception_ended', 'too_old', 'too_old_here'] as const
+export type StudioReportRefusal = (typeof STUDIO_REPORT_REFUSALS)[number]
+
+const Reason = z.strictObject({ code: z.enum(STUDIO_REPORT_REFUSALS), message: z.string() })
+
+export const StudioTestReport = z.strictObject({
+  id: Id,
+  source: z.enum(STUDIO_REPORT_SOURCES),
+  addedBy: StudioPerson.nullable(),
+  addedAt: Timestamp,
+  result: z.enum(['passed', 'failed', 'passed_with_exception']),
+  /** Why it proves nothing now. Empty: it does. */
+  reasons: z.array(Reason).max(20),
+  /** When the first test ran, and how many whole days ago that is. A vendor can change a model behind the same name. */
+  testedAt: Timestamp,
+  ageDays: Count,
+  /** After so many days the tests have to run again: the project's own number in the report, and that of the organisation. */
+  countsDays: z.strictObject({ report: Count.nullable(), organization: Count.nullable() }),
+  models: z.array(z.strictObject({ role: z.string(), name: z.string(), version: z.string().nullable() })).max(100),
+  /** The models that take the place of another one when it is away, and whether they passed. */
+  reserves: z.array(z.strictObject({ role: z.string(), name: z.string(), passed: z.boolean() })).max(100),
+  rules: z.array(z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), outcome: z.enum(STUDIO_TEST_OUTCOMES), message: z.string(), cases: z.array(z.string()).max(20) })).max(STUDIO_TEST_RULES.length),
+  exceptions: z.array(z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), person: z.string(), reason: z.string(), until: z.iso.date() })).max(1_000),
+  counts: z.strictObject({ cases: Count, must: Count, locked: Count, runs: Count }),
+  /** Those that did not pass in every run, the ones that have to pass first. A locked case has a number and no title. */
+  notPassed: z.array(z.strictObject({ id: z.string(), title: z.string().nullable(), must: z.boolean(), locked: z.boolean(), passed: Count, runs: Count, why: z.string().nullable() })).max(L.cases),
+  /** There are more of them than fit. */
+  more: z.boolean(),
+  /** The version that ran the same cases, for the comparison. */
+  comparedWith: z.strictObject({ version: PackageVersion, digest: Digest }).nullable(),
+  /** The program that ran them. */
+  ranIn: z.string(),
+})
+export type StudioTestReport = z.infer<typeof StudioTestReport>
+
+// ── what a release needs ─────────────────────────────────────────────────────
+
+/** In the order in which a page shows them. `key` is needed for the signature and not for a request. */
+export const STUDIO_RELEASE_NEEDS = ['check', 'map', 'tests', 'number', 'second_person', 'key'] as const
+export type StudioReleaseNeedCode = (typeof STUDIO_RELEASE_NEEDS)[number]
+
+const need = <C extends StudioReleaseNeedCode, T extends z.ZodRawShape>(code: C, more: T) =>
+  z.strictObject({ code: z.literal(code), ok: z.boolean(), /** What is missing and what to do, for programs and the log of a page. Empty when nothing is. */ message: z.string(), ...more })
+
+export const StudioReleaseNeed = z.discriminatedUnion('code', [
+  /** The check of the package has no error (docs/agents/checks.md). An entry of the map that waits for its approval is in `map`. */
+  need('check', { errors: Count, findings: z.array(StudioFinding).max(L.findings) }),
+  /** Every entry of the business map was approved in Studio, for exactly what its file says. */
+  need('map', { waiting: z.array(z.string()).max(L.entries), total: Count }),
+  /** The newest test report about these files proves them. */
+  need('tests', { reasons: z.array(Reason).max(20) }),
+  /** The version number of the package is free, and has no word behind it. `lowerThan`: a newer number was published before, which is no mistake. */
+  need('number', { problem: z.enum(['none', 'taken', 'draft', 'missing']), lowerThan: PackageVersion.nullable() }),
+  /** Somebody may approve it who changed nothing since the last release. `people`: how many there are. */
+  need('second_person', { people: Count }),
+  /** The organisation has a key to sign with. */
+  need('key', {}),
+])
+export type StudioReleaseNeed = z.infer<typeof StudioReleaseNeed>
+
+/** Who changed the package since the last release, and so does not approve this one. */
+export const StudioReleaseEditors = z.strictObject({
+  people: z.array(z.strictObject({ person: StudioPerson, versions: Count })).max(L.editors),
+  /** Versions from Git whose account nobody of the organisation linked. Whoever approves has to say that they wrote none of them. */
+  unknown: z.array(ProjectVersion).max(L.editors),
+})
+export type StudioReleaseEditors = z.infer<typeof StudioReleaseEditors>
+
+/** The release before this one, which the reviewer compares with. */
+export const StudioReleaseBefore = z.strictObject({ id: Id, version: PackageVersion, digest: Digest, projectVersion: ProjectVersion })
+export type StudioReleaseBefore = z.infer<typeof StudioReleaseBefore>
+
+// ── releases ─────────────────────────────────────────────────────────────────
+
+/**
+ * - `asked`: a second person has to decide;
+ * - `approved`: it can be signed;
+ * - `published`: signed. Connected Runtimes hear of it, and everybody of the organisation can take the file;
+ * - `taken_back`: it was published. Connected Runtimes start nothing new with it;
+ * - `refused`: the second person said no;
+ * - `withdrawn`: nobody wants it any more, or a newer request took its place.
+ */
+export const STUDIO_RELEASE_STATES = ['asked', 'approved', 'published', 'taken_back', 'refused', 'withdrawn'] as const
+export type StudioReleaseState = (typeof STUDIO_RELEASE_STATES)[number]
+
+const Said = z.strictObject({ by: StudioPerson.nullable(), at: Timestamp, words: z.string() })
+
+export const StudioRelease = z.strictObject({
+  id: Id,
+  projectVersion: ProjectVersion,
+  package: z.string(),
+  version: PackageVersion,
+  /** The digest of the files, which the signature is about. */
+  digest: Digest,
+  /** Signed without a second person and without a test report. A Runtime takes it only in an area that its settings mark as one for tests. */
+  forTests: z.boolean(),
+  state: z.enum(STUDIO_RELEASE_STATES),
+  /** The project was changed after it was asked for or approved, so neither counts any more. Only for `asked` and `approved`. */
+  isOutdated: z.boolean(),
+  asked: Said,
+  /** What the second person said, yes or no. */
+  reviewed: Said.nullable(),
+  published: z.strictObject({ by: StudioPerson.nullable(), at: Timestamp, key: z.string(), file: z.strictObject({ digest: Digest, bytes: Count }) }).nullable(),
+  takenBack: Said.nullable(),
+})
+export type StudioRelease = z.infer<typeof StudioRelease>
+
+export const StudioReleaseList = z.strictObject({ releases: z.array(StudioRelease).max(L.page), /** The `before` of the next page. */ next: Id.nullable() })
+export type StudioReleaseList = z.infer<typeof StudioReleaseList>
+
+/** What the newest version of a project still needs before somebody can ask for its release. */
+export const StudioReleasePage = z.strictObject({
+  version: ProjectVersion,
+  /** Null: the package does not say its name or its number yet. */
+  package: z.strictObject({ name: z.string(), version: PackageVersion }).nullable(),
+  digest: Digest.nullable(),
+  needs: z.array(StudioReleaseNeed).max(STUDIO_RELEASE_NEEDS.length),
+  /** The same for a release that is only for tests. */
+  needsForTests: z.array(StudioReleaseNeed).max(STUDIO_RELEASE_NEEDS.length),
+  before: StudioReleaseBefore.nullable(),
+  editors: StudioReleaseEditors,
+  /** The newest report about exactly these files. */
+  report: StudioTestReport.nullable(),
+  /** The request that waits for somebody, if there is one, also one that is outdated. */
+  open: StudioRelease.nullable(),
+  /** What the caller may do. */
+  may: z.strictObject({ ask: z.boolean(), askForTests: z.boolean(), addReport: z.boolean(), allow: z.boolean() }),
+})
+export type StudioReleasePage = z.infer<typeof StudioReleasePage>
+
+/**
+ * Why the caller cannot approve: their role, their own changes (`edited_by_you`), a personal space, or that nobody knows who wrote a
+ * version and they asked for the release themselves (`asked_by_you`).
+ */
+export const STUDIO_REVIEW_REFUSALS = ['role', 'edited_by_you', 'asked_by_you', 'personal_space', 'not_open'] as const
+export type StudioReviewRefusal = (typeof STUDIO_REVIEW_REFUSALS)[number]
+
+export const StudioReleaseDetails = z.strictObject({
+  release: StudioRelease,
+  /** What is missing now, for one that is open and not outdated. Else empty. */
+  needs: z.array(StudioReleaseNeed).max(STUDIO_RELEASE_NEEDS.length),
+  before: StudioReleaseBefore.nullable(),
+  editors: StudioReleaseEditors,
+  report: StudioTestReport.nullable(),
+  /** Null: the caller may approve it. */
+  mayNotReview: z.enum(STUDIO_REVIEW_REFUSALS).nullable(),
+  /** Whether the caller may sign it, take it back or withdraw it, in its state now. */
+  may: z.strictObject({ sign: z.boolean(), takeBack: z.boolean(), withdraw: z.boolean() }),
+})
+export type StudioReleaseDetails = z.infer<typeof StudioReleaseDetails>
+
+/** 409 of a step, `details`. `needs`: what is missing, for `not_ready`. */
+export const STUDIO_RELEASE_REFUSALS = ['not_ready', 'newer_version', 'outdated', 'already_asked', 'not_open', 'report_changed', 'key_changed', 'no_key', 'signature', 'someone_has_to_say'] as const
+export type StudioReleaseRefusal = (typeof STUDIO_RELEASE_REFUSALS)[number]
+export const StudioReleaseConflict = z.strictObject({
+  reason: z.enum(STUDIO_RELEASE_REFUSALS),
+  needs: z.array(StudioReleaseNeed).max(STUDIO_RELEASE_NEEDS.length).optional(),
+  /** What the release is now, when somebody else was faster. */
+  release: StudioRelease.optional(),
+  /** The newest version of the project. */
+  version: ProjectVersion.optional(),
+})
+export type StudioReleaseConflict = z.infer<typeof StudioReleaseConflict>
+
+// ── the key ──────────────────────────────────────────────────────────────────
+
+/** `studio`: Studio keeps the private key, encrypted with the organisation's key. `customer`: it never came here. */
+export const STUDIO_KEY_HOLDERS = ['studio', 'customer'] as const
+
+export const StudioSigningKey = z.strictObject({
+  id: Id,
+  name: z.string(),
+  heldBy: z.enum(STUDIO_KEY_HOLDERS),
+  /** The text file that the settings of a Runtime take. */
+  publicKey: z.string(),
+  /** The SHA-256 of the key, which stands beside each signature. */
+  keyId: Digest,
+  createdBy: StudioPerson.nullable(),
+  createdAt: Timestamp,
+  /** When another key took its place. What it has signed stays signed. */
+  replacedAt: Timestamp.nullable(),
+})
+export type StudioSigningKey = z.infer<typeof StudioSigningKey>
+
+const ReportDays = z.number().int().min(1).max(L.reportDays).nullable()
+
+export const StudioSigning = z.strictObject({
+  /** The one that signs now. */
+  key: StudioSigningKey.nullable(),
+  older: z.array(StudioSigningKey).max(L.keys),
+  /** A test report counts for at most so many days here. Null: what the report itself says decides. */
+  reportDays: ReportDays,
+  mayChange: z.boolean(),
+})
+export type StudioSigning = z.infer<typeof StudioSigning>
+
+export const StudioKeyName = z.string().trim().min(1).max(L.keyName).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine((text) => !/\p{Cc}/u.test(text), 'must not contain control characters')
+
+export const StudioSetKey = z.discriminatedUnion('heldBy', [
+  z.strictObject({ heldBy: z.literal('studio'), name: StudioKeyName, /** The key that the person saw as the one now; null: none. */ instead: Id.nullable() }),
+  z.strictObject({ heldBy: z.literal('customer'), name: StudioKeyName, publicKey: z.string().min(1).max(1_000), instead: Id.nullable() }),
+])
+export type StudioSetKey = z.infer<typeof StudioSetKey>
+
+/** What has to be signed with Ed25519, as bytes and not a hash of them, when the key stays with the customer. */
+export const StudioReleaseStatement = z.strictObject({ keyId: Id, key: z.string(), toSign: z.string(), /** What these bytes say, for a person. */ statement: z.string() })
+export type StudioReleaseStatement = z.infer<typeof StudioReleaseStatement>
+
+// ── the routes ───────────────────────────────────────────────────────────────
+
+const OrgParams = z.strictObject({ orgId: Id })
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const ReleaseParams = z.strictObject({ orgId: Id, projectId: Id, releaseId: Id })
+const ReportParams = z.strictObject({ orgId: Id, projectId: Id, reportId: Id })
+const PROJECT = '/api/v1/orgs/:orgId/studio/projects/:projectId'
+const ONE = `${PROJECT}/releases/:releaseId`
+const SIGNING = '/api/v1/orgs/:orgId/studio/signing'
+const session = { auth: 'session', scope: 'org' } as const
+const release = { params: ReleaseParams, response: StudioRelease, ...session } as const
+
+export const STUDIO_RELEASE_ROUTES = {
+  'studio.releases.page': defineRoute({ id: 'studio.releases.page', method: 'GET', path: `${PROJECT}/release`, params: ProjectParams, response: StudioReleasePage, ...session }),
+  'studio.releases.list': defineRoute({
+    id: 'studio.releases.list', method: 'GET', path: `${PROJECT}/releases`, params: ProjectParams,
+    query: z.strictObject({ before: Id.optional(), limit: z.coerce.number().int().min(1).max(L.page).default(L.page) }), response: StudioReleaseList, ...session,
+  }),
+  'studio.releases.ask': defineRoute({
+    id: 'studio.releases.ask', method: 'POST', path: `${PROJECT}/releases`, params: ProjectParams,
+    /** `version`: the version of the project that the person saw. `words`: what is new, for the person who decides. */
+    body: z.strictObject({ version: ProjectVersion, words: Words, forTests: z.boolean().default(false) }), response: StudioRelease, status: 201, idempotency: 'supported', ...session,
+  }),
+  'studio.releases.get': defineRoute({ id: 'studio.releases.get', method: 'GET', path: ONE, params: ReleaseParams, response: StudioReleaseDetails, ...session }),
+  'studio.releases.approve': defineRoute({
+    id: 'studio.releases.approve', method: 'POST', path: `${ONE}/approve`,
+    /** `report`: the test report that the person saw. `wroteNone`: they wrote none of the versions whose author nobody knows. */
+    body: z.strictObject({ words: Words, report: Id, wroteNone: z.boolean().default(false) }), ...release,
+  }),
+  'studio.releases.refuse': defineRoute({ id: 'studio.releases.refuse', method: 'POST', path: `${ONE}/refuse`, body: z.strictObject({ words: Words }), ...release }),
+  'studio.releases.withdraw': defineRoute({ id: 'studio.releases.withdraw', method: 'POST', path: `${ONE}/withdraw`, ...release }),
+  'studio.releases.statement': defineRoute({ id: 'studio.releases.statement', method: 'GET', path: `${ONE}/statement`, params: ReleaseParams, response: StudioReleaseStatement, ...session }),
+  'studio.releases.sign': defineRoute({
+    id: 'studio.releases.sign', method: 'POST', path: `${ONE}/sign`,
+    /** `keyId`: the key that the person saw. `signature`: 64 bytes, only for a key that stays with the customer. */
+    body: z.strictObject({ keyId: Id, signature: Base64(64).optional() }), ...release,
+  }),
+  'studio.releases.takeBack': defineRoute({ id: 'studio.releases.takeBack', method: 'POST', path: `${ONE}/take-back`, body: z.strictObject({ words: Words }), ...release }),
+  'studio.releases.file': defineRoute({ id: 'studio.releases.file', method: 'GET', path: `${ONE}/file`, params: ReleaseParams, response: { kind: 'stream', contentTypes: ['application/gzip'] }, ...session }),
+  'studio.releases.addReport': defineRoute({
+    id: 'studio.releases.addReport', method: 'POST', path: `${PROJECT}/test-reports`, params: ProjectParams, body: z.strictObject({ content: Base64(L.reportBytes) }), response: StudioTestReport, status: 201, idempotency: 'supported',
+    maxBodyBytes: L.requestBytes, ...session,
+  }),
+  'studio.releases.allow': defineRoute({
+    id: 'studio.releases.allow', method: 'POST', path: `${PROJECT}/test-reports/:reportId/exceptions`, params: ReportParams,
+    body: z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), words: Words, until: z.iso.date() }), response: StudioTestReport, status: 201, idempotency: 'supported', ...session,
+  }),
+  'studio.signing.get': defineRoute({ id: 'studio.signing.get', method: 'GET', path: SIGNING, params: OrgParams, response: StudioSigning, ...session }),
+  'studio.signing.setKey': defineRoute({ id: 'studio.signing.setKey', method: 'POST', path: `${SIGNING}/key`, params: OrgParams, body: StudioSetKey, response: StudioSigning, ...session }),
+  'studio.signing.update': defineRoute({ id: 'studio.signing.update', method: 'PATCH', path: SIGNING, params: OrgParams, body: z.strictObject({ reportDays: ReportDays }), response: StudioSigning, ...session }),
+} as const

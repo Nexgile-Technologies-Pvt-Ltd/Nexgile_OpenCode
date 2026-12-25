@@ -3520,6 +3520,51 @@ function studioDocumentFixture(): IsolationFixture {
   }
 }
 
+/** STU-8: a fixture of a route of the releases of a project of A: one that waits for a second person or for its signature, with its report, or one that was signed with A's key. */
+function studioReleaseFixture(request: { state?: 'asked' | 'approved' | 'published'; ofRelease?: true; ofReport?: true; body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const state = request.state ?? 'published'
+      const [release, report, key] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [name, words, digest] = [`a-secret-package-${++n}`, `A secret reason ${n}`, createHash('sha256').update(release).digest('hex')]
+      const { userId } = ctx.members.A.admin
+      const db = ctx.world.t.admin
+      await db`
+        insert into studio_signing_keys (id, org_id, name, public_key, key_id, created_by, created_at, replaced_at)
+        values (${key}, ${A(ctx)}, 'A secret key of A', 'a public key', ${digest}, ${userId}, now(), now())`
+      await db`
+        insert into studio_test_reports (id, org_id, project_id, digest, source, report, added_by, added_at) values (${report}, ${A(ctx)}, ${p.projectId}, ${digest}, 'file', '{"a":"secret report"}', ${userId}, now())`
+      const [reviewed, published] = [state !== 'asked', state === 'published']
+      await db`
+        insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, state, report_id, asked_by, asked_at, asked_words, reviewed_by, reviewed_at, reviewed_words, statement, signed_with, published_by, published_at, file_digest, file_bytes)
+        values (${release}, ${A(ctx)}, ${p.projectId}, 2, ${name}, '1.0.0', ${digest}, ${state}, ${report}, ${userId}, now(), ${words},
+          ${reviewed ? userId : null}, ${reviewed ? new Date() : null}, ${reviewed ? words : null}, ${reviewed ? '{"a":"secret statement"}' : null}::bytea,
+          ${published ? key : null}, ${published ? userId : null}, ${published ? new Date() : null}, ${published ? digest : null}, ${published ? 16 : null})`
+      if (published) await db`insert into studio_release_files (org_id, release_id, archive) values (${A(ctx)}, ${release}, 'a secret archive')`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.ofRelease && { releaseId: release }), ...(request.ofReport && { reportId: report }) },
+        ...(request.body !== undefined && { body: request.body }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, release, report, key, name, words, digest, 'secret report', 'secret statement', 'a secret archive', 'A secret key of A'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
+/** STU-8: a fixture of a route of the keys that sign A's releases. */
+function studioSigningFixture(body?: unknown): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const id = Bun.randomUUIDv7()
+      const [name, digest] = [`A secret key ${++n}`, createHash('sha256').update(id).digest('hex')]
+      await ctx.world.t.admin`
+        insert into studio_signing_keys (id, org_id, name, public_key, key_id, private_key_encrypted, created_by, created_at, replaced_at)
+        values (${id}, ${A(ctx)}, ${name}, 'a public key', ${digest}, 'a sealed key', ${ctx.members.A.owner.userId}, now(), now())`
+      return { input: { params: { orgId: A(ctx) }, ...(body !== undefined && { body }) }, ids: [id, name, digest] }
+    },
+  }
+}
+
 /** STU-3: a fixture of a route of a chat with Studio's assistant, which A's owner had about a project of A and which proposes a file. */
 function studioChatFixture(request: { body?: unknown } = {}): IsolationFixture {
   return {
@@ -5792,6 +5837,22 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.tests.cases': studioTestsFixture({ ofSet: true }),
   'studio.tests.decide': studioTestsFixture({ ofCase: true, body: { revision: 1, who: 'nobody' } }),
   'studio.tests.lock': studioTestsFixture({ ofSet: true, body: { share: 10 } }),
+  'studio.releases.page': studioReleaseFixture(),
+  'studio.releases.list': studioReleaseFixture(),
+  'studio.releases.ask': studioReleaseFixture({ body: { version: 2, words: 'By B' } }),
+  'studio.releases.get': studioReleaseFixture({ ofRelease: true }),
+  'studio.releases.approve': studioReleaseFixture({ state: 'asked', ofRelease: true, body: { words: 'By B', report: '01a2ac83-0000-7000-8000-000000000000' } }),
+  'studio.releases.refuse': studioReleaseFixture({ state: 'asked', ofRelease: true, body: { words: 'By B' } }),
+  'studio.releases.withdraw': studioReleaseFixture({ state: 'asked', ofRelease: true, body: {} }),
+  'studio.releases.statement': studioReleaseFixture({ state: 'approved', ofRelease: true }),
+  'studio.releases.sign': studioReleaseFixture({ state: 'approved', ofRelease: true, body: { keyId: '01a2ac83-0000-7000-8000-000000000000' } }),
+  'studio.releases.takeBack': studioReleaseFixture({ ofRelease: true, body: { words: 'By B' } }),
+  'studio.releases.file': studioReleaseFixture({ ofRelease: true }),
+  'studio.releases.addReport': studioReleaseFixture({ body: { content: 'e30=' } }),
+  'studio.releases.allow': studioReleaseFixture({ ofReport: true, body: { rule: 'must_pass', words: 'By B', until: '2030-01-01' } }),
+  'studio.signing.get': studioSigningFixture(),
+  'studio.signing.setKey': studioSigningFixture({ heldBy: 'studio', name: 'Of B', instead: null }),
+  'studio.signing.update': studioSigningFixture({ reportDays: 1 }),
   'studio.runtimes.list': {
     setup: async (ctx) => {
       const { ids } = await studioRuntimeFixture().setup!(ctx)

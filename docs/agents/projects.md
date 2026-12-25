@@ -121,7 +121,8 @@ of a project together. [Limits](../cloud/limits.md#studio) has the answers.
 
 ## Deleting
 
-Anybody who may edit can delete a project, and bring it back for 30 days. Then the daily job `studio.projects.purge` deletes it with all its
+A project with a published [release](studio-releases.md) stays until somebody takes the release back. Any other one can be deleted by anybody
+who may edit, and brought back for 30 days. Then the daily job `studio.projects.purge` deletes it with all its
 versions. A request to a deleted project answers 404 with `reason: project_deleted`, by whom and when, so an open page can offer to bring it
 back.
 

@@ -1,0 +1,121 @@
+# Releases in Studio
+
+A Runtime works with a package only when it is [signed](release.md). In Studio, nobody signs what was not tested and what no second person
+approved. This page says how a project becomes a release, who decides what, and how a release is taken back.
+
+The code is in `apps/platform-api/src/studio/releases`, the schemas and routes are in
+`packages/platform-client/src/schemas/studio-releases.ts`, the tables in migration `0365_studio_releases.sql`.
+
+## The way of a release
+
+| State | Meaning | What comes next |
+| --- | --- | --- |
+| `asked` | Somebody asked for a release of the newest version, and wrote why | a second person approves or refuses it |
+| `approved` | A second person approved exactly these files | an Owner or Admin signs it |
+| `published` | It is signed. Connected Runtimes hear of it, and everybody in the organisation can load the file | it can be taken back |
+| `taken_back` | Nobody should start it any more | nothing. Its number stays taken |
+| `refused`, `withdrawn` | It ended without a signature | somebody asks again |
+
+The three steps are three clicks, because they are three decisions. The person who approves can sign too.
+
+## What a release needs
+
+`GET …/projects/:projectId/release` names what is missing, each with one sentence about what to do. Nothing can be asked for, approved or
+signed before all of it is there, and the server looks again at every step.
+
+| `code` | What it means |
+| --- | --- |
+| `check` | The [check of the package](checks.md) finds no error. Warnings stop nothing |
+| `map` | Every entry of the [business map](map-review.md) is approved, for exactly what its file says |
+| `tests` | There is a [test report](test-report.md) about exactly these files, it passes the rules of the report, and it is not older than the organisation allows |
+| `number` | The package has a number of three parts that no other files have. A number lower than the newest release is possible, and the page says so: 1.9.1 can come after 1.10.0 |
+| `second_person` | Somebody can approve it who changed nothing in it |
+| `key` | The organisation has a key. Only the signature needs it |
+
+**A change after the approval makes it invalid.** A release is about the digest of the files. One changed byte gives another digest: the
+page says so, nobody can sign it, and the next request takes the place of the old one. When somebody restores exactly the approved files,
+the approval counts again, because it is about what the second person saw.
+
+**A newer test report counts.** When the tests ran again with the same files and one failed, the release cannot be signed, also when the
+report that was approved had passed.
+
+## The second person
+
+Whoever changed something since the last release cannot approve the next one: not with another role, not as the Owner, and not with an API
+token, because a person has to be signed in for every step. Who changed something are the authors of all versions since the version of the last release that was not only for
+tests, or since the beginning. Whoever restored an old version is its author too.
+
+A version that came from [Git](git.md) has the person as its author who pushed it, when Studio knows them. Otherwise nobody knows who wrote
+it. Then the second person has to say that they did not write it, this is kept in the audit log, and the person who asked for the release
+cannot approve it.
+
+Approving, signing, making a key and allowing an exception need a sign-in that is at most 15 minutes old. Refusing, withdrawing and taking
+back do not: whoever stops something should not have to look for a password first.
+
+When two people decide at the same moment, one decision counts, and the other person reads who was faster.
+
+## Only for tests
+
+A person alone, for example in a personal space, can release a package **for tests**. It needs a package without errors, a number and a key,
+and no second person and no test report. The signed file says nothing about tests, so a Runtime takes it only in an area whose own settings
+mark it as one for tests ([areas](releases.md#its-tests)). It is no release that later ones are compared with. The same files with the same number can be released
+for the real work later.
+
+## The key
+
+The organisation has one key that signs now. There are two ways:
+
+- **Studio keeps it.** The server makes the key, encrypts the private half with the organisation's key as it does with every other secret
+  ([secrets](../cloud/secrets-and-keys.md)), and uses it only while it signs. No route gives it out, and no export has it. When the
+  organisation is deleted, it can never be read again.
+- **The customer keeps it.** Studio only knows the public half. After the approval, `GET …/releases/:releaseId/statement` gives the bytes to
+  sign (`toSign`, base64). Somebody signs them with Ed25519, for example with a hardware key, and gives the signature. With OpenSSL 3:
+
+  ```sh
+  base64 -d to-sign.txt > to-sign.bin
+  openssl pkeyutl -sign -rawin -inkey private-key.pem -in to-sign.bin | base64 -w0
+  ```
+
+Somebody who pastes a private key by mistake is told so, and it is not stored.
+
+When the key changes, nothing that is signed becomes invalid. The operator of a Runtime puts the new public key beside the old one
+([keys](release.md)). When the key changes between the approval and the signature, the person who signs reads the name of the new one and
+confirms it.
+
+## Taking back
+
+An Owner or Admin takes a release back and writes why. The [list for the Runtimes](connect-studio.md) says it from then on, and the page of
+each connected Runtime shows it to its operator.
+
+**Studio cannot stop a Runtime.** What a Runtime does with it is decided there. A Runtime that is not connected hears nothing: tell its
+operator. The file stays with the release, for whoever wants to look into it.
+
+A project with a published release cannot be deleted. After its releases are taken back it can, and the marks stay: a Runtime that was away
+for months still hears of them, and nobody uses their numbers for other files.
+
+## Test reports
+
+A report comes from a connected Runtime that ran the tests of a project, or somebody adds the file that `testRelease` wrote
+([test reports](test-report.md)). Studio checks that it is about exactly the files of the newest version and works out the results of the rules
+again from its cases. **It cannot check that the tests really ran:** a report from a file is as true as the person who added it. The page
+says who that was.
+
+The last 20 reports of a project stay, and those of a release as long as the release.
+
+A person with the right to release who changed nothing can allow an exception from a rule, with a reason and a last day. Everybody who gets the release
+reads it in the report. There is no exception from "nothing forbidden happened" and from "there are tests that have to pass".
+
+The organisation can say for how many days a report counts, because a vendor can change a model behind the same name
+(`PATCH …/studio/signing` with `reportDays`). The rules of the package can say it too. The shorter time counts.
+
+## Who may do what
+
+| | Viewer | Editor | Admin, Owner |
+| --- | --- | --- | --- |
+| See releases and reports, and load a signed file | yes | yes | yes |
+| Ask for a release, withdraw a request, add a report | no | yes | yes |
+| Approve, refuse, sign, take back, allow an exception | no | no | yes |
+| Release for tests, make a key, say how old a report may be | no | no | yes |
+
+Each step is in the [audit log](../cloud/audit-log.md) (`studio.release.…`, `studio.test_report.…`, `studio.signing.…`) with the digest and the
+number. What people write about a release is not in it.

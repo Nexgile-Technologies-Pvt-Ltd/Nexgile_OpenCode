@@ -2,7 +2,8 @@
  * What a person's own export has of Studio (OPS-07; docs/privacy/data-inventory.md): the list of the versions that they made,
  * `studio-versions.json`: when, in which project, and the sentence they wrote; and what they decided about the entries of business maps,
  * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
- * cases. The files, the entries and the cases belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
+ * cases; and what they did with releases, `studio-releases.json` (STU-8), each with what they wrote. The files, the entries, the cases and the
+ * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
  *
  * The chats with the assistant (STU-3) are for their own person only, so this export alone has them (`studio-chats.json`), and they go
  * with the person's account.
@@ -48,6 +49,17 @@ interface TestDecisionRow {
   note: string
 }
 
+interface ReleaseStepRow {
+  org_id: string
+  project_id: string | null
+  package: string
+  version: string
+  for_tests: boolean
+  step: string
+  at: Date
+  words: string | null
+}
+
 interface ChatRow {
   id: string
   org_id: string
@@ -69,6 +81,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const versions: VersionRow[] = []
   const decisions: DecisionRow[] = []
   const tests: TestDecisionRow[] = []
+  const releases: ReleaseStepRow[] = []
   const chats: Array<Record<string, unknown>> = []
   for (const { org_id } of orgs) {
     versions.push(
@@ -101,6 +114,20 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
+    releases.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_releases')<ReleaseStepRow>`
+          select r.org_id, r.project_id, r.package, r.version, r.for_tests, s.step, s.at, s.words
+          from studio_releases r cross join lateral (values
+            ('asked', r.asked_by, r.asked_at, r.asked_words),
+            (case when r.state = 'refused' then 'refused' else 'approved' end, r.reviewed_by, r.reviewed_at, r.reviewed_words),
+            ('published', r.published_by, r.published_at, null),
+            ('taken_back', r.taken_back_by, r.taken_back_at, r.taken_back_words)) as s (step, person, at, words)
+          where r.org_id = ${tx.orgId} and s.person = ${ctx.userId} order by s.at, r.id, s.step`,
+        { name: 'studio.export', userId: ctx.userId },
+      )),
+    )
     chats.push(...(await ctx.db.withOrg(org_id, (tx) => chatsOf(tx, ctx.userId), { name: 'studio.export', userId: ctx.userId })))
   }
   ctx.archive.addRedactedJson(
@@ -118,6 +145,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     tests.map((d) => ({ orgId: d.org_id, projectId: d.project_id, project: d.title, set: d.tests, case: d.case_id, whoWasRight: d.who_was_right, decidedAt: new Date(d.decided_at).toISOString(), note: d.note })),
   )
   ctx.count('studioTestDecisions', tests.length)
+  ctx.archive.addRedactedJson(
+    'studio-releases.json',
+    releases.map((r) => ({ orgId: r.org_id, projectId: r.project_id, package: r.package, version: r.version, forTests: r.for_tests, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
+  )
+  ctx.count('studioReleases', releases.length)
   ctx.archive.addRedactedJson('studio-chats.json', chats)
   ctx.count('studioChats', chats.length)
 }

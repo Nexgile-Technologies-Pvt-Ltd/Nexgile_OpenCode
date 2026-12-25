@@ -100,8 +100,20 @@ export async function markDeleted(tx: OrgTx, id: string, by: { userId: string | 
     update studio_projects set deleted_at = ${by?.at ?? null}, deleted_by = ${by?.userId ?? null} where org_id = ${tx.orgId} and id = ${id}`
 }
 
-/** Deletes projects for good if they were deleted before `before`, and says how many. */
+/** Whether a release of the project is published (STU-8). */
+export async function isInUse(tx: OrgTx, id: string): Promise<boolean> {
+  return (await tx.named('studio.projects.in_use')`select 1 from studio_releases where org_id = ${tx.orgId} and project_id = ${id} and state = 'published' limit 1`).length > 0
+}
+
+/**
+ * Deletes projects for good if they were deleted before `before`, and says how many. A release that was taken back keeps its mark and loses
+ * its file: a Runtime that was away for months still has to hear of it.
+ */
 export async function purgeProjects(tx: OrgTx, ids: readonly string[], before: Date): Promise<number> {
+  const due = tx.fragment`(select id from studio_projects where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and deleted_at < ${before})`
+  await tx.named('studio.projects.purge_releases')`delete from studio_releases where org_id = ${tx.orgId} and project_id in ${due} and state <> 'taken_back'`
+  await tx.named('studio.projects.purge_release_files')`
+    delete from studio_release_files where org_id = ${tx.orgId} and release_id in (select id from studio_releases where org_id = ${tx.orgId} and project_id in ${due})`
   const gone = await tx.named('studio.projects.purge')`
     delete from studio_projects where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and deleted_at < ${before} returning id`
   return gone.length

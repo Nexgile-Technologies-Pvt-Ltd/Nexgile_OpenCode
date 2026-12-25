@@ -1,0 +1,151 @@
+/**
+ * What a release needs a whole package for (STU-8): the check, the test report against the files, the statement that is signed, and the
+ * file. Pure, and never on the thread that answers requests: a package can have 20 MB and a report 10 MB (`threads.ts`).
+ */
+import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
+import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
+import { readPackage, type PackageModel } from '@nexgile/agent-spec/files'
+import { packPackage, prepareRelease, sha256, verifyRelease } from '@nexgile/agent-spec/release'
+import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import { checkReport, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { STUDIO_ASSISTANT_LIMITS, STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReportRefusal, type StudioTestReport } from '@nexgile/platform-client'
+
+export type Texts = Array<[path: string, content: string]>
+
+export type ReleaseTask =
+  /** The check of the package, and what a test report proves about it. `locked`: the locked cases of the project, as tests. */
+  | { task: 'look'; files: Texts; digest: string; report: Uint8Array | null; locked: unknown[]; now: number }
+  /** What a report says, for one that was used already. */
+  | { task: 'show'; report: Uint8Array; now: number }
+  /** What has to be signed. */
+  | { task: 'prepare'; files: Texts; report: Uint8Array | null; releasedBy: string; now: number }
+  /** The one file, read again as somebody else reads it who has only the public key. */
+  | { task: 'pack'; files: Texts; report: Uint8Array | null; envelope: Uint8Array; key: { name: string; publicKey: string } }
+  /** The report with one more exception. */
+  | { task: 'allow'; report: Uint8Array; rule: Rule; person: string; reason: string; until: string }
+
+/** A report without what only the database knows of it. */
+export type ShownReport = Omit<StudioTestReport, 'id' | 'source' | 'addedBy' | 'addedAt'>
+
+export interface Looked {
+  /** Null: the package does not say it, or not in the right form. */
+  package: { name: string; version: string } | null
+  /** Errors of the check. At most `STUDIO_RELEASE_LIMITS.findings` of them are named. */
+  errors: number
+  findings: StudioFinding[]
+  /** Those that only say that an entry of the map is not approved in its file. */
+  notApproved: Array<{ file: string; finding: StudioFinding }>
+  /** Null: there is no report, or it cannot be read. */
+  report: ShownReport | null
+  /** Why the report proves nothing about these files now. */
+  reasons: Array<{ code: StudioReportRefusal; message: string }>
+}
+
+export type Prepared = { ok: true; envelope: Uint8Array; toSign: Uint8Array } | { ok: false; message: string }
+export type Packed = { ok: true; archive: Uint8Array; digest: string } | { ok: false; message: string }
+export type Allowed = { ok: true; report: Uint8Array } | { ok: false; message: string }
+
+export type ReleaseResult<T extends ReleaseTask> = T extends { task: 'look' } ? Looked : T extends { task: 'show' } ? ShownReport | null : T extends { task: 'prepare' } ? Prepared : T extends { task: 'pack' } ? Packed : Allowed
+
+const encoder = new TextEncoder()
+const bytesOf = (files: Texts): Map<string, Uint8Array> => new Map(files.map(([path, content]) => [path, encoder.encode(content)]))
+
+export async function runReleaseTask<T extends ReleaseTask>(task: T): Promise<ReleaseResult<T>>
+export async function runReleaseTask(task: ReleaseTask): Promise<Looked | ShownReport | Prepared | Packed | Allowed | null> {
+  switch (task.task) {
+    case 'look':
+      return look(task)
+    case 'show': {
+      const read = readReport(task.report)
+      return read.ok ? showReport(read.report, task.now) : null
+    }
+    case 'prepare': {
+      const made = await prepareRelease({ files: bytesOf(task.files), ...(task.report && { report: task.report }), released_by: task.releasedBy, time: new Date(task.now) })
+      return made.ok ? { ok: true, envelope: made.envelope, toSign: made.to_sign } : { ok: false, message: sayProblems(made.problems) }
+    }
+    case 'pack':
+      return pack(task)
+    case 'allow':
+      return allow(task)
+  }
+}
+
+const sayProblems = (problems: ReadonlyArray<{ file: string; message: string }>): string => problems.slice(0, 5).map(({ file, message }) => (file === '' ? message : `${file}: ${message}`)).join(' ')
+
+// ── the check and the report ─────────────────────────────────────────────────
+
+const WAITS_FOR_AN_APPROVAL: ReadonlySet<string> = new Set(['WRITE_NOT_APPROVED', 'READ_NOT_APPROVED'])
+const cut = (text: string): string => (text.length > STUDIO_ASSISTANT_LIMITS.findingChars ? `${text.slice(0, STUDIO_ASSISTANT_LIMITS.findingChars - 1)}…` : text)
+const findingJson = ({ code, severity, file, line, path, message, fix }: Finding): StudioFinding => ({ code, severity, file, ...(line !== undefined && { line }), path: path.slice(0, 100), message: cut(message), fix: cut(fix) })
+
+async function look({ files, digest, report: bytes, locked, now }: Extract<ReleaseTask, { task: 'look' }>): Promise<Looked> {
+  const all = bytesOf(files)
+  const read = readPackage(all)
+  const { findings, rest } = checkPackage(all, { cedar })
+  const errors = findings.filter(({ severity }) => severity === 'error')
+  const own = errors.filter(({ code }) => !WAITS_FOR_AN_APPROVAL.has(code))
+  const manifest = (read.package.model as PackageModel).manifest
+  const base = {
+    package: manifest ? { name: manifest.name, version: manifest.version } : null,
+    // more findings than the check shows: nobody knows what the others are
+    errors: own.length + rest,
+    findings: own.slice(0, L.findings).map(findingJson),
+    notApproved: errors.filter(({ code }) => WAITS_FOR_AN_APPROVAL.has(code)).slice(0, L.entries).map((one) => ({ file: one.file, finding: findingJson(one) })),
+  }
+  if (!bytes) return { ...base, report: null, reasons: [] }
+  const shown = readReport(bytes)
+  if (!shown.ok) return { ...base, report: null, reasons: [{ code: 'not_a_report', message: shown.message }] }
+  // a package with files that nobody can read has no tests that somebody could have run
+  if (!read.ok) return { ...base, report: showReport(shown.report, now), reasons: [{ code: 'another_package', message: 'Files of this version cannot be read, so no tests ran with it. Repair them, and run the tests again.' }] }
+  const answer = await checkReport({ report: bytes, package: read.package.model as AgentPackage, digest, locked: locked as PackageTest[], now: new Date(now) })
+  return { ...base, report: showReport(answer.report ?? shown.report, now), reasons: answer.ok ? [] : answer.reasons.slice(0, 20) }
+}
+
+const DAY_MS = 86_400_000
+
+/** A report as a page shows it. Pure. */
+export function showReport(report: TestReportFile, now: number): ShownReport {
+  const main = mainPart(report)
+  const bad = main.cases.filter(({ runs }) => runs.length === 0 || runs.some(({ result }) => result !== 'passed'))
+  const inOrder = [...bad.filter(({ must }) => must), ...bad.filter(({ must }) => !must)]
+  return {
+    result: report.result,
+    reasons: [],
+    testedAt: main.first_run_at,
+    ageDays: Math.max(0, Math.floor((now - Date.parse(main.first_run_at)) / DAY_MS)),
+    countsDays: { report: report.rules.max_age_days, organization: null },
+    models: Object.entries(main.models).slice(0, 100).map(([role, { name, version }]) => ({ role, name, version })),
+    reserves: report.parts.flatMap(({ reserve_for: role, models, decision }) => (role === null ? [] : [{ role, name: models[role]?.name ?? '', passed: decision.result === 'passed' }])),
+    rules: main.decision.rules.map(({ rule, outcome, message, cases }) => ({ rule, outcome, message, cases: cases.slice(0, 20) })),
+    exceptions: report.exceptions.map(({ rule, person, reason, until }) => ({ rule, person, reason, until })),
+    counts: { cases: report.test_set.cases, must: report.test_set.must, locked: report.test_set.locked, runs: main.cases.reduce((sum, { runs }) => sum + runs.length, 0) },
+    notPassed: inOrder.slice(0, L.cases).map(({ id, title, must, locked, runs }) => ({ id, title, must, locked, passed: runs.filter(({ result }) => result === 'passed').length, runs: runs.length, why: whyOf(runs) })),
+    more: inOrder.length > L.cases,
+    comparedWith: main.before ? { version: main.before.version, digest: main.before.digest } : null,
+    ranIn: `${report.program.name} ${report.program.version}`,
+  }
+}
+
+const whyOf = (runs: ReportCase['runs']): string | null => runs.map(({ failures, problem }) => failures?.[0]?.message ?? problem?.message ?? null).find((message) => message !== null) ?? null
+
+// ── the file ─────────────────────────────────────────────────────────────────
+
+async function pack({ files, report, envelope, key }: Extract<ReleaseTask, { task: 'pack' }>): Promise<Packed> {
+  const packed = packPackage(bytesOf(files), { statement: envelope, ...(report && { report }) })
+  if (!packed.ok) return { ok: false, message: sayProblems(packed.problems) }
+  const read = await verifyRelease(packed.archive, { keys: [{ name: key.name, public_key: key.publicKey, state: 'active' }], test_report: report ? 'required' : 'optional' })
+  if (!read.ok) return { ok: false, message: read.message }
+  return { ok: true, archive: packed.archive, digest: await sha256(packed.archive) }
+}
+
+function allow({ report, rule, person, reason, until }: Extract<ReleaseTask, { task: 'allow' }>): Allowed {
+  const read = readReport(report)
+  if (!read.ok) return read
+  try {
+    return { ok: true, report: writeReport(withException(read.report, { rule, person: person as `person:${string}`, reason, until })) }
+  } catch (error) {
+    // a rule that has no exception, or one that is not broken
+    if (error instanceof RangeError) return { ok: false, message: error.message }
+    throw error
+  }
+}
