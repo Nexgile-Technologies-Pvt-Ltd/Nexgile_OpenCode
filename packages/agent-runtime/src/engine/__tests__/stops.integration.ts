@@ -28,8 +28,9 @@ afterEach(async () => {
 const ids = (name: string, count: number): string[] => Array.from({ length: count }, (_, i) => `${name}-${i}`)
 
 /** How the runs ended, from what each step wrote down itself, and not from what the engine says about its steps. */
-async function look(runIds: string[]): Promise<{ results: unknown[]; steps: number; interrupted: number; ranAgain: string[] }> {
-  const rows = (await world.sql`select run_id, step from trial_steps where run_id in ${world.sql(runIds)} order by seq`) as Array<{ run_id: string; step: string }>
+async function look(runIds: string[]): Promise<{ results: unknown[]; steps: number; interrupted: number; ranAgain: string[]; stoodStill: number }> {
+  const all = (await world.sql`select run_id, step, stood_still from trial_steps where run_id in ${world.sql(runIds)} order by began_at, seq`) as Array<{ run_id: string; step: string; stood_still: boolean }>
+  const rows = all.filter((r) => !r.stood_still)
   const byRun = Map.groupBy(rows, (r) => r.run_id)
   const steps = runIds.map((id) => (byRun.get(id) ?? []).map((r) => r.step))
   const different = steps.reduce((sum, s) => sum + new Set(s).size, 0)
@@ -39,6 +40,7 @@ async function look(runIds: string[]): Promise<{ results: unknown[]; steps: numb
     steps: different,
     interrupted: rows.length - different,
     ranAgain: steps.flatMap((s, i) => ranAgain(s).map((step) => `${runIds[i]} ${step}`)),
+    stoodStill: all.length - rows.length,
   }
 }
 
@@ -114,7 +116,7 @@ test('two workers: when one is stopped hard, the other ends its runs', async () 
   expect(taken.steps).toBeGreaterThan(0)
 }, 40_000)
 
-test('a worker that stands still until another one has its runs, and then goes on, begins no step that is finished', async () => {
+test('a worker that stands still until another one has its runs, and then goes on, asks for no step that is finished', async () => {
   const runs = ids('still', 30)
   const settings = { rounds: 8, stepMs: 150 }
   const a = world.worker({ workerId: 'still-a', start: { runIds: runs, ...settings } })
@@ -131,7 +133,7 @@ test('a worker that stands still until another one has its runs, and then goes o
   await until(() => ended(runs), { withinMs: 60_000, what: () => world.counts() })
   await Promise.all([a.end(), b.end()])
   const found = await look(runs)
-  console.log(`[engine] 2 workers stood still 3 times each, ${found.steps} steps, ${found.interrupted} of them done twice, because both workers were in them, ${found.ranAgain.length} finished steps ran again`)
+  console.log(`[engine] 2 workers stood still 3 times each, ${found.steps} steps, ${found.interrupted} of them done twice, because both workers were in them, ${found.stoodStill} begun by one that stood still right before them, ${found.ranAgain.length} finished steps ran again`)
   expect(found).toMatchObject({ results: [trialResult(settings.rounds)], ranAgain: [] })
   // Each one did lose its runs in the middle of steps
   for (const [one, other] of [[a, 'still-b'], [b, 'still-a']] as const) expect(one.lines.join()).toContain(`{"kind":"worker_gone","workerId":"${other}"`)

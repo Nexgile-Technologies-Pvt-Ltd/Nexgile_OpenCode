@@ -61,7 +61,7 @@ function place(step: string): { round: number; at: number; branch: number | null
 const before = (a: ReturnType<typeof place>, b: ReturnType<typeof place>): boolean =>
   a.round !== b.round ? a.round < b.round : (a.branch === null || b.branch === null || a.branch === b.branch) && a.at < b.at
 
-/** Steps that began although a later one had begun, which means that they had ended: each one is a finished step that ran twice. */
+/** Steps, in the order in which they began, that began although a later one had begun, which means that they had ended: each one is a finished step that ran twice. */
 export function ranAgain(steps: ReadonlyArray<string>): string[] {
   const again: string[] = []
   const seen = new Map<string, ReturnType<typeof place>>()
@@ -76,5 +76,12 @@ export function ranAgain(steps: ReadonlyArray<string>): string[] {
 }
 
 export async function createTrialTable(sql: SQL): Promise<void> {
-  await sql.unsafe('create table trial_steps (seq bigint generated always as identity primary key, run_id text not null, step text not null, attempt int not null, worker text not null)')
+  await sql.unsafe(`
+    create table trial_steps (
+      seq bigint generated always as identity primary key, run_id text not null, step text not null, attempt int not null, worker text not null,
+      -- by the clock of this machine, because the row of a worker that is stopped can come much later
+      began_at timestamptz not null default clock_timestamp(),
+      -- the worker stood still between the yes of the database and the first line of the work: see worker.ts
+      stood_still boolean not null default false
+    )`)
 }

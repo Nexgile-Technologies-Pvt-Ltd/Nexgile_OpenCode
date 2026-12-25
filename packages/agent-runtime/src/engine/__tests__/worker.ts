@@ -2,6 +2,7 @@
 import { SQL } from 'bun'
 import { FolderObjects } from '../../store/index.ts'
 import { PostgresEngine } from '../index.ts'
+import { EngineTables } from '../tables.ts'
 import { trialProgram } from './trial.ts'
 
 export interface WorkerSettings {
@@ -35,8 +36,20 @@ const engine = new PostgresEngine({
   putAsideAfterMs: settings.putAsideAfterMs,
   onNotice: (notice) => console.log(JSON.stringify(notice)),
 })
+/**
+ * When the database said of a step that this worker may begin it. The work follows at once, unless the process stands still in this very
+ * moment. No question before the work can exclude that (#1534), so the tests have to know it from a worker that begins what it may not.
+ */
+const allowedAt = new Map<string, number>()
+const { beginStep } = EngineTables.prototype
+EngineTables.prototype.beginStep = async function (runId, step, ...rest) {
+  const attempt = await beginStep.call(this, runId, step, ...rest)
+  allowedAt.set(`${runId} ${step}`, performance.now())
+  return attempt
+}
 const began = async (runId: string, step: string, attempt: number) => {
-  await sql`insert into trial_steps (run_id, step, attempt, worker) values (${runId}, ${step}, ${attempt}, ${settings.workerId})`
+  const stoodStill = performance.now() - allowedAt.get(`${runId} ${step}`)! >= settings.deadAfterMs / 2
+  await sql`insert into trial_steps (run_id, step, attempt, worker, began_at, stood_still) values (${runId}, ${step}, ${attempt}, ${settings.workerId}, ${new Date()}, ${stoodStill})`
 }
 engine.register('trial@1', trialProgram(began))
 if (settings.version === '2') engine.register('trial@2', trialProgram(began, true))

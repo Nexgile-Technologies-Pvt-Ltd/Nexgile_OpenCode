@@ -27,7 +27,7 @@ Every process that opens the engine is a worker. Workers share the runs without 
 - A worker that is asked to end (`close({ graceMs })`) begins no step, lets those at work end within `graceMs`, and gives its runs to the others at once.
 - A single worker takes its old runs back after a restart, once its old beat stood still for 10 seconds.
 - A step during which the process stopped 50 times fails, because it may be the step that stops the process.
-- A worker that hangs and wakes up can still be in the middle of a step while another one does the same step. What the first one brings is dropped. It begins no other step of this run: before each attempt it asks the database whether it still holds the run, in the statement that notes the attempt.
+- A worker that hangs and wakes up can still be in the middle of a step while another one does the same step. What the first one brings is dropped. It begins no other step of this run: before each attempt it asks the database whether it still holds the run, in the statement that notes the attempt. One moment stays: it has asked, and hangs before the first line of the step's work. Then it does this one step when it wakes up, although the other one is through with it.
 - The machines of all workers need one time service: a deadline is compared with the clock of the machine that waits.
 
 ## Runs that wait

@@ -323,8 +323,9 @@ export class Execution implements DurableContext {
       const end = begin()
       const asked = performance.now()
       const begun = await tables.beginStep(this.runId, key, settings.workerId, holder)
-      // A worker that stood still for so long that the others took its runs must not begin what they have done. It can stand still here too
-      const isOld = performance.now() - asked >= settings.deadAfterMs
+      // A worker that stood still for so long that the others took its runs must not begin what they have done. It can stand still here too.
+      // They count from its last beat, which is up to half of that time older than the moment in which it stopped (`completeSettings`)
+      const isOld = performance.now() - asked >= settings.deadAfterMs / 2
       if (begun === null || (isOld && !(await tables.holds(this.runId, holder)))) throw new DBOSWorkflowConflictError(this.runId)
       const { attempt, failures, away } = begun
       const interruptions = attempt - 1 - failures - away

@@ -181,7 +181,8 @@ describe('a run that another worker took while this one stood still', () => {
       await tx`select 1 from agent_engine.steps where run_id = 't-late' for update`
       await until(async () => (await world.sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and query like 'insert into agent_engine.steps%'`).length)
       await holder('t-late', SOMEBODY)
-      await Bun.sleep(400)
+      // shorter than `deadAfterMs`: the last beat of a worker that stops is older than its stop
+      await Bun.sleep(160)
     })
     await Bun.sleep(300)
     expect(tries('t-late')).toBe(1)
