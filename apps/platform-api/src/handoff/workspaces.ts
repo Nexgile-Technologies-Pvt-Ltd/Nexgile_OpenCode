@@ -68,8 +68,9 @@ export async function runnableWorkspaces(tx: OrgTx, userId: string, repositoryId
 
 /**
  * The repository the work of an item goes into, as far as its runs say: the one where a run of the item, or of another item
- * of its spec, opened a pull request last, else the one its last run was in. Null without such a run, and for a repository
- * that is not among `repositoryIds` (the project's) any more.
+ * of its spec, opened a pull request last, else the one its last run was in; for the first item of a spec, the one where
+ * the project's last pull request of a run is. Null without such a run, and for a repository that is not among
+ * `repositoryIds` (the project's) any more.
  */
 export async function usualRepository(tx: OrgTx, item: { id: string; projectId: string; specId: string | null }, repositoryIds: readonly string[]): Promise<string | null> {
   if (repositoryIds.length === 0) return null
@@ -77,8 +78,8 @@ export async function usualRepository(tx: OrgTx, item: { id: string; projectId: 
     select x.repository_id as "repositoryId"
     from work_item_runs x join work_items i on i.id = x.work_item_id and i.org_id = x.org_id
     where x.org_id = ${tx.orgId} and x.project_id = ${item.projectId} and x.repository_id = any(${uuidArray(repositoryIds)}::uuid[])
-      and (i.id = ${item.id} or i.spec_id = ${item.specId}::uuid)
-    order by (x.pr_url is not null) desc, (i.id = ${item.id}) desc, x.created_at desc, x.id desc limit 1`
+      and (i.id = ${item.id} or i.spec_id = ${item.specId}::uuid or x.pr_url is not null)
+    order by (i.id = ${item.id} or coalesce(i.spec_id = ${item.specId}::uuid, false)) desc, (x.pr_url is not null) desc, (i.id = ${item.id}) desc, x.created_at desc, x.id desc limit 1`
   return rows[0]?.repositoryId ?? null
 }
 

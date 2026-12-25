@@ -583,11 +583,21 @@ describe('options', () => {
         insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, requested_by, source, budget_usd, mode, status, pr_url, created_at, updated_at, finished_at)
         values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${item.id}, ${WS.dana}, ${repository}, ${P.dana.userId}, 'person', 5, 'code', 'finished', ${prUrl}, ${at}, ${at}, ${at})`
     }
-    // nothing ran: no repository; an item without a spec learns nothing from other items without one
+    // nothing with a pull request ran in the project: no repository
+    await w.t.admin`delete from work_item_runs where project_id = ${projectId} and pr_url is not null and status in ('finished', 'stopped', 'failed')`
+    const other = await newItem()
     expect(await usual(items[1]!.key)).toBeNull()
+    await ran(other, repoId, 90, null)
+    expect(await usual(items[1]!.key)).toBeNull()
+    // the first item of a spec: where the project's last pull request is
+    await ran(other, repoId, 80, 'https://github.com/acme/api/pull/9')
+    expect(await usual(items[1]!.key)).toBe(repoId)
     await ran(items[0]!, otherRepoId, 60, 'https://github.com/acme/other/pull/1')
     expect(await usual(items[1]!.key)).toBe(otherRepoId)
-    expect(await usual((await newItem()).key)).toBeNull()
+    expect(await usual((await newItem()).key)).toBe(otherRepoId)
+    // the spec's own runs are before a newer pull request of the project
+    await ran(other, repoId, 20, 'https://github.com/acme/api/pull/10')
+    expect(await usual(items[1]!.key)).toBe(otherRepoId)
     // a later run in the wrong repository, stopped without a pull request, changes nothing, for this item neither
     await ran(items[1]!, repoId, 10, null)
     expect(await usual(items[1]!.key)).toBe(otherRepoId)
