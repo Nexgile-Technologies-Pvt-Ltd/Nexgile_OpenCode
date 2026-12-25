@@ -67,6 +67,7 @@ describe('an entry', () => {
     // what speaks against an entry is read before what it says, and what speaks for it after that
     const isBefore = (markup: string) => markup.indexOf('data-entry-part="checks"') < markup.indexOf('data-entry-part="says"')
     expect([isBefore(failed), isBefore(view(entry({ checks: { at: AT, results } }))), isBefore(view(entry()))]).toEqual([true, false, false])
+    expect(failed.split('data-entry-part="checks"').length).toBe(2)
   })
 
   test('the words for the checks are those of every check that there is', () => {

@@ -86,6 +86,14 @@ describe('an object is held against its records', () => {
     expect(empty.object!.object!.empty.note).toBe(1)
     expect(empty.says![2]).toContain('"note" is empty in all 12 rows')
   })
+  test('without examples, neither the key of a record nor its day is said', async () => {
+    const all = [...some(3, () => ({ changedAt: '2024-09-01T00:00:00Z' })), { id: 'i0', customer: 'c9', note: 'x', changedAt: '2024-09-01T00:00:00Z' }]
+    const looks = await checkMap({ map: { entries: [invoice()], removed: [] }, databases: new Map(), records: new Map([['invoice', [answers(all, ['id', 'customer', 'note', 'changedAt'])]]]), today: TODAY, examples: false })
+    const said = looks.get('object/invoice')!.results.map(({ note }) => note).join(' ')
+    expect(said).toContain('2 of 4 rows')
+    expect(said).toContain('The newest row is more than 2 years old ("changedAt").')
+    expect(said).not.toMatch(/i0|2024/)
+  })
   test('nothing at all: no read, an empty answer, or one without the key', async () => {
     for (const all of [[], [answers([])], [answers([{ customer: 'c' }], ['customer'])]]) expect((await look(all)).says).toEqual(['records: not_run. No read gave a record of it with its key.'])
     expect((await look([answers(some(1))], invoice({ key: undefined }))).says).toEqual(['records: not_run. No read gave a record of it with its key.'])
