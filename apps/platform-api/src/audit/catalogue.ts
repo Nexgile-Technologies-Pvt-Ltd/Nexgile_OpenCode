@@ -112,6 +112,8 @@ import {
   TEST_RESULTS,
   TEST_RESULT_SOURCES,
   SPECS_AREA_ROLES,
+  STUDIO_GIT_MODES,
+  STUDIO_GIT_PROBLEMS,
   STUDIO_MADE_BY,
   THEME_STATUSES,
   EMPTY_THEME_CASE,
@@ -5879,6 +5881,26 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ version: Count, restoredFrom: Count, changedFiles: Count }),
     description: 'A person took the files of an old version again, as a new version.',
     sample: { version: 9, restoredFrom: 5, changedFiles: 3 },
+  },
+
+  // STU-11: a project's folder in a repository (never its name, the folder's or a file's).
+  'studio.git.connected': {
+    targetType: 'studio_project',
+    details: z.strictObject({ repositoryId: Uuid, mode: z.enum(STUDIO_GIT_MODES), history: z.boolean(), again: z.boolean() }),
+    description: "A person connected a project with a folder of the organisation's repository, or changed the place or the way (`again`): from then on each version is a commit there, at once (`branch`) or with a pull request, and a push that changes the folder is a new version.",
+    sample: { repositoryId: '01934f5e-7a1b-7c3d-8e9f-00000000000b', mode: 'branch', history: false, again: false },
+  },
+  'studio.git.disconnected': {
+    targetType: 'studio_project',
+    details: z.strictObject({ repositoryId: Uuid }),
+    description: 'A person disconnected a project from its repository. The files stay in both.',
+    sample: { repositoryId: '01934f5e-7a1b-7c3d-8e9f-00000000000b' },
+  },
+  'studio.git.decided': {
+    targetType: 'studio_project',
+    details: z.strictObject({ problem: z.enum(STUDIO_GIT_PROBLEMS), take: z.enum(['studio', 'git']), version: Count, files: Count }),
+    description: "A person decided whose files a project and its folder have from now on, where the two did not go together (`problem`): Studio's or Git's; `files` counts those for which it is the other way round.",
+    sample: { problem: 'both_changed', take: 'studio', version: 12, files: 0 },
   },
 
   // ONT-6: decisions about the business map of a project. The entry is its kind and its id, and the digest is that of the content the person saw.

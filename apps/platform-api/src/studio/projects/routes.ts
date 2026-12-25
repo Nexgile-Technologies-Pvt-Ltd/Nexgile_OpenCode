@@ -2,6 +2,7 @@
  * The routes of Studio's projects (STU-2, `STUDIO_PROJECT_ROUTES`; docs/agents/projects.md). Every member may read; Owners, Admins and
  * Editors create, change, delete and bring back. A project of another organisation is 404.
  */
+import { createJobQueue } from '@nexgile/db'
 import type { STUDIO_PROJECT_ROUTES } from '@nexgile/platform-client'
 import { STUDIO_PROJECT_LIMITS as L } from '@nexgile/platform-client'
 import { auditActor } from '../../audit/route-hook.ts'
@@ -38,7 +39,7 @@ export function actorOf(ctx: RequestContext): StudioActor & { userId: string } {
 }
 
 export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PROJECT_ROUTES> {
-  const env: StudioEnv = { audit: deps.auditSink, now: deps.now }
+  const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
   /** A version of a project that is not deleted. */
   const readable = async (ctx: RequestContext, projectId: string, version: number) => {
     const { tx } = orgScope(ctx)

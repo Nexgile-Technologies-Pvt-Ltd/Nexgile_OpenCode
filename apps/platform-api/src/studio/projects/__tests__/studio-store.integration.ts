@@ -5,7 +5,7 @@
  * Run by `bun run test:platform studio` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import type { OrgTx } from '@nexgile/db'
+import { createJobQueue, type OrgTx } from '@nexgile/db'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { STUDIO_PROJECT_LIMITS as L, StudioFileProblem, StudioProject, StudioSaveConflict, StudioSaved, StudioVersion, type StudioFileInput } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
@@ -32,7 +32,7 @@ beforeAll(async () => {
   c = await twoOrgs(w, 'stu2')
   A = c.orgA.id
   B = c.orgB.id
-  env = { audit: w.deps.auditSink, now: () => w.clock.now }
+  env = { audit: w.deps.auditSink, now: () => w.clock.now, queue: createJobQueue(w.t.db) }
 }, 120_000)
 afterAll(() => w?.close(), 60_000)
 

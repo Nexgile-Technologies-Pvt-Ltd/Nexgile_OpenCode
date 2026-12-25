@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { FileContent } from '../../../../test/fakes/git-repository.ts'
 import { azureUnderTest, bitbucketServerUnderTest, bitbucketUnderTest, githubUnderTest, gitlabUnderTest, type HostUnderTest } from '../../../../test/helpers/host-clients.ts'
+import { refusalOf } from '../export.ts'
 import { blobUpTo, gitBlobSha, GitHostBranchMovedError, type GitFileChange, type HistoryPage } from '../git-host.ts'
 import { pathsOfPush } from '../push-files.ts'
 
@@ -290,6 +291,23 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucket
       expect(await h.pullRequest(opened.number)).toEqual({ title: 'Specs of SHOP: Rückgaben & <b>', body: 'First\n\n- a list', head: name, base: 'main' })
       await h.host.updatePullRequestBody(h.ref, opened.number, 'Second')
       expect((await h.pullRequest(opened.number)).body).toBe('Second')
+      // STU-11: how far it is; null for one that is not there
+      expect(await h.host.readPullRequest!(h.ref, opened.number)).toEqual({ state: 'open', branch: name, mergeCommitSha: null })
+      expect(await h.host.readPullRequest!(h.ref, 99_999)).toBeNull()
+    })
+
+    test('STU-11: the repository itself can be read', async () => {
+      expect(await h.host.assertReadable!(h.ref)).toBeUndefined()
     })
   })
 }
+
+test('STU-11: a repository on GitHub that is gone is said as on the other hosts, and is no refusal', async () => {
+  const h = await githubUnderTest()
+  try {
+    const err = await h.host.assertReadable!({ ...h.ref, name: 'not-there' }).then(() => null, (e: unknown) => e)
+    expect(refusalOf(err)).toMatchObject({ code: 'conflict', details: { reason: 'repository_not_there', provider: 'github', githubStatus: 404 } })
+  } finally {
+    await h.stop()
+  }
+})

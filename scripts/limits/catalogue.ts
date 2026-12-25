@@ -172,6 +172,7 @@ import {
   TRACKER_LIMITS,
   CONFIG_TABLE_LIMITS,
   UNUSED_CODE_LIMITS,
+  STUDIO_GIT_LIMITS,
   STUDIO_MAP_LIMITS,
   STUDIO_PROJECT_LIMITS,
   STUDIO_RUNTIME_LIMITS,
@@ -481,6 +482,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['guests.*', 'SGN-2'],
   ['guest.*', 'SGN-2'],
   ['handover.*', 'SGN-9'],
+  ['studio.git.*', 'STU-11'],
   ['studio.home.get', 'STU-1'],
   ['studio.map.*', 'ONT-6'],
   ['studio.projects.*', 'STU-2'],
@@ -1753,12 +1755,13 @@ function runtimeRows(): Limit[] {
 function studioArea(): LimitArea {
   const s = STUDIO_PROJECT_LIMITS
   const m = STUDIO_MAP_LIMITS
+  const g = STUDIO_GIT_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-2' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const files = '400 `validation_failed` naming each file'
   return {
     title: 'Studio',
-    intro: 'STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps. STU-12: the Runtimes that are connected.',
+    intro: 'STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected.',
     limits: [
       row('Projects not deleted', 'organisation', num(s.projects), reached('studio_projects_per_org')),
       row('Versions', 'project', num(s.versions), reached('studio_versions_per_project')),
@@ -1774,6 +1777,9 @@ function studioArea(): LimitArea {
       { what: 'Characters of the reason or the note of a decision', key: 'decision', limit: num(m.note), window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
       { what: 'Decisions, problems and changed fields in the answer about one entry', key: 'answer', limit: `${num(m.history)}, ${num(m.problems)} and ${num(m.changes)}`, window: '—', over: 'the others are left out', owner: 'ONT-6' },
       { what: 'Approvals that are marked as very fast in the list of who approved how many, and in the audit log', key: 'person and project', limit: num(m.fastApprovals), window: duration(m.fastSeconds), over: 'nothing is refused', owner: 'ONT-6' },
+      { what: 'Characters of a folder in a repository and of the name of a branch', key: 'project', limit: `${num(g.folder)} and ${num(g.branch)}`, window: '—', over: '400 `validation_failed`', owner: 'STU-11' },
+      { what: 'Versions whose commits an answer about Git names, and the files and places in it', key: 'answer', limit: `${num(g.commits)} and ${num(g.names)}`, window: '—', over: 'the answer counts all of them', owner: 'STU-11' },
+      { what: 'Looks at a repository whose Git host does not tell of a push', key: 'project', limit: '1', window: duration(g.lookMinutes * 60), over: 'a person can ask for a look at once', owner: 'STU-11' },
       ...runtimeRows(),
     ],
   }

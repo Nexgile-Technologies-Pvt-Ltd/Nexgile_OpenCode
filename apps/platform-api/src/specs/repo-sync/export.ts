@@ -48,7 +48,7 @@ import { parseWorkflowState, specMetaFromWorkflowState } from '@nexgile/spec-mod
 import { lintSpec, parseSpec, type SpecFiles } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
-import { GitHubError, GitHubRateLimitError, isGitHubUnavailable } from '../../modules/git/github/client.ts'
+import { GitHubError, GitHubNotFoundError, GitHubRateLimitError, isGitHubUnavailable } from '../../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../../modules/git/github/tokens.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
@@ -442,6 +442,9 @@ export function refusalOf(err: unknown, what: 'export' | 'import' = 'export', ho
   if (err instanceof GitHubRateLimitError) return new ApiError('unavailable', 'GitHub is limiting calls; try again later.', { details: { reason: 'github_rate_limited', githubStatus: err.status } })
   if (isGitHubUnavailable(err)) {
     return new ApiError('unavailable', 'GitHub did not answer as expected; try again later.', { details: { reason: 'github_unavailable', githubStatus: err.status, endpoint: err.endpoint } })
+  }
+  if (err instanceof GitHubNotFoundError && REPOSITORY_READS.has(err.endpoint)) {
+    return new ApiError('conflict', 'GitHub: The repository is not there, or the App may not see it.', { details: { reason: 'repository_not_there', provider: 'github', githubStatus: err.status } })
   }
   if (err instanceof GitHubError) return new ApiError('conflict', `GitHub refused the ${what}.`, { details: { reason: 'github_refused', githubStatus: err.status, endpoint: err.endpoint } })
   return new ApiError('internal', `The ${what} failed.`, { cause: err })

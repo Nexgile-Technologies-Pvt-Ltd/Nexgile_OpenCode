@@ -229,6 +229,9 @@ import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
 import { registerSkillsLibraryJobs } from './skills-library/jobs.ts'
 import { registerStudioExportPart } from './studio/privacy.ts'
+import { registerStudioGitJobs } from './studio/git/jobs.ts'
+import { registerStudioGitPushes } from './studio/git/pushes.ts'
+import { studioGitEnv } from './studio/git/routes.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closePackageReading } from './studio/reading/index.ts'
 import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
@@ -997,6 +1000,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioJobs(registry)
     registerStudioRuntimeJobs(registry)
     registerStudioExportPart()
+    // STU-11: each version of a connected project is a commit, and a push that changes its folder is a version
+    registerStudioGitJobs(registry, () => studioGitEnv(deps))
     // CAG-2: nexgile-work-item, approved and For everyone, in each new organisation's library
     registerSeedBuiltinJob(registry, () => ({
       library: (log) => ({ db, objects: deps.objects, audit: deps.auditSink, metrics: { publish: deps.metrics.skillsLibraryPublish, bundleBytes: deps.metrics.skillsLibraryBundleBytes }, log }),
@@ -1140,6 +1145,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-13: which documents of specs a push to the default branch changed, for the status line of the spec's page
     const removeRepoSyncPushes = registerRepoSyncPushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     deps.lifecycle.onShutdown('specs.repo_sync.pushes', async () => removeRepoSyncPushes())
+    // STU-11: the same for the folders of Studio's projects, on every branch
+    const removeStudioPushes = registerStudioGitPushes({ bus: deps.git.bus, db, queue: deps.git.queue, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) })
+    deps.lifecycle.onShutdown('studio.git.pushes', async () => removeStudioPushes())
     // PLT-16: billing events applied, the grace period, usage reports, received events deleted after 90 days, and the
     // subscriptions of a deleted organisation cancelled
     registerBillingJobs(registry, deps.billing, logger)

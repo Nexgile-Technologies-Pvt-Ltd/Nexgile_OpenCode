@@ -23,8 +23,11 @@ import { HOST_NAMES, isConnectedHost, type ConnectedHost } from './host-error-ty
 import { hostFailureOf } from './host-errors.ts'
 import { readsFilesOf, type ConnectedRepository } from './store.ts'
 
+/** What a client needs of a connected repository. */
+type RepositoryPlace = Pick<ConnectedRepository, 'installationId' | 'gitRepositoryId'> & { provider: string }
+
 /** GitHub through PLT-05's installation tokens of `permissionSet`, narrowed to the repository, asked per call site and never stored. */
-export function githubHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: ConnectedRepository) => GitHostClient {
+export function githubHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: Pick<RepositoryPlace, 'installationId' | 'gitRepositoryId'>) => GitHostClient {
   return (orgId, repo) => {
     const { tokens } = deps.git.requireApp()
     const token: TokenSource = async ({ fresh }) => {
@@ -148,7 +151,7 @@ export const hostOn =
   }
 
 /** The Git host of a connected repository: GitHub (PLT-05), GitLab (PLT-06, RUN-19), Azure DevOps (RPO-3.2), Bitbucket (RPO-4), or what is kept of an import (DBR-1.2, RPO-17). */
-export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: ConnectedRepository) => GitHostClient {
+export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: RepositoryPlace) => GitHostClient {
   const github = githubHost(deps, permissionSet)
   const gitlab = gitlabHost(deps)
   const parts = (orgId: string) => deps.flags.isEnabled('specs.code_areas', { orgId })

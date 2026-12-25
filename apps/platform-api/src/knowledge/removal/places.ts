@@ -395,12 +395,13 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'studio_project',
-    tables: ['studio_projects', 'studio_versions', 'studio_files', 'studio_map_entries', 'studio_map_decisions'],
+    tables: ['studio_projects', 'studio_versions', 'studio_files', 'studio_git_links', 'studio_map_entries', 'studio_map_decisions'],
     rows: 5,
     // an entry of a business map is JSON that can hold what `jsonb` does not take, so it comes as text
     read: async (tx, after, limit) => (await tx.named('knowledge.places.studio')<ScanRow & { map: string[] | null; out: string[] | null }>`
       select p.id::text as id, p.id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.description,
-        (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is null)) as text,
+        (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is null),
+        (select l.problem from studio_git_links l where l.org_id = p.org_id and l.project_id = p.id)) as text,
         jsonb_build_array((select jsonb_agg(v.message) from studio_versions v where v.org_id = p.org_id and v.project_id = p.id),
           (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is not null),
           (select jsonb_agg(d.note) from studio_map_decisions d where d.org_id = p.org_id and d.project_id = p.id)) as old,

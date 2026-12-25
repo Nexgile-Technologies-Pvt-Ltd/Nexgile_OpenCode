@@ -1,0 +1,216 @@
+/**
+ * The rows of a project that is connected to a folder of a repository (STU-11, migration 0360): where the two stand, what is wanted, and
+ * which job works on it.
+ *
+ * `askGit` is what everybody calls who changed something: it counts `asked` up and queues a job, in the transaction of the change. A job
+ * takes the project for a while (`takeLease`), works until `done` has caught up with `asked`, and lets go. A second job that finds it taken
+ * ends at once, because the first one sees the higher number.
+ */
+import type { JobQueue, OrgTx } from '@nexgile/db'
+import type { StudioGitDecide, StudioGitMode, StudioGitProblem, StudioGitProblemCode } from '@nexgile/platform-client'
+import type { z } from 'zod'
+
+export const SYNC_JOB = 'studio.git.sync'
+
+/** The state of one branch: the commit up to which its folder is taken over, and what stands in the folder there. */
+export interface Place {
+  /** The version that stands there; 0 when none does. */
+  version: number
+  /** Null before the branch was looked at for the first time. */
+  commit: string | null
+  /** Git changed too: the versions up to this one have to go into one commit, with everything that Git has. */
+  together: number | null
+}
+
+/** The branch of the pull request. `number` is null between the first commit and the request. */
+export interface RequestPlace extends Place {
+  commit: string
+  branch: string
+  number: number | null
+  url: string | null
+  open: boolean
+}
+
+export type Problem = StudioGitProblem
+/** `code`: the problem that it answers. */
+export type Decision = z.output<typeof StudioGitDecide> & { code: StudioGitProblemCode }
+
+export interface LinkRow {
+  projectId: string
+  repositoryId: string
+  folder: string
+  branch: string
+  mode: StudioGitMode
+  connectedBy: string | null
+  connectedByName: string | null
+  connectedAt: Date
+  place: Place
+  request: RequestPlace | null
+  others: { total: number; names: string[] }
+  problem: Problem | null
+  decision: Decision | null
+  decidedBy: string | null
+  pushedCommit: string | null
+  pushedBy: string | null
+  asked: number
+  done: number
+  leaseUntil: Date | null
+  lookedAt: Date | null
+  installationId: string
+  provider: string
+  fullName: string
+  defaultBranch: string | null
+  htmlUrl: string | null
+  removed: boolean
+  pushReportedAt: Date | null
+}
+
+const COLUMNS = (tx: OrgTx) => tx.fragment`
+  l.project_id as "projectId", l.repository_id as "repositoryId", l.folder, l.branch, l.mode, l.connected_by as "connectedBy", u.display_name as "connectedByName", l.connected_at as "connectedAt",
+  l.place, l.request, l.others, l.problem, l.decision, l.decided_by as "decidedBy", l.pushed_commit as "pushedCommit", l.pushed_by as "pushedBy", l.asked, l.done, l.lease_until as "leaseUntil",
+  l.looked_at as "lookedAt", r.installation_id as "installationId", r.provider, r.full_name as "fullName", r.default_branch as "defaultBranch", r.html_url as "htmlUrl", (r.removed_at is not null) as removed,
+  r.push_reported_at as "pushReportedAt"
+  from studio_git_links l join repositories r on r.org_id = l.org_id and r.id = l.repository_id left join users u on u.id = l.connected_by`
+
+export async function findLink(tx: OrgTx, projectId: string): Promise<LinkRow | null> {
+  const [row] = await tx.named('studio.git.link')<LinkRow>`select ${COLUMNS(tx)} where l.org_id = ${tx.orgId} and l.project_id = ${projectId}`
+  return row ?? null
+}
+
+export interface NewLink {
+  repositoryId: string
+  folder: string
+  branch: string
+  mode: StudioGitMode
+  place: Place
+  userId: string
+  at: Date
+}
+
+/** Connects the project, or connects it with another place, where everything begins again. */
+export async function putLink(tx: OrgTx, projectId: string, l: NewLink): Promise<void> {
+  await tx.named('studio.git.forget_commits')`delete from studio_git_commits where org_id = ${tx.orgId} and project_id = ${projectId}`
+  await tx.named('studio.git.connect')`
+    insert into studio_git_links (org_id, project_id, repository_id, folder, branch, mode, connected_by, connected_at, place)
+    values (${tx.orgId}, ${projectId}, ${l.repositoryId}, ${l.folder}, ${l.branch}, ${l.mode}, ${l.userId}, ${l.at}, ${l.place}::jsonb)
+    on conflict (org_id, project_id) do update set repository_id = excluded.repository_id, folder = excluded.folder, branch = excluded.branch, mode = excluded.mode, connected_by = excluded.connected_by,
+      connected_at = excluded.connected_at, place = excluded.place, request = null, others = default, problem = null, decision = null, decided_by = null, pushed_commit = null, pushed_by = null, lease_id = null,
+      lease_until = null, looked_at = null, asked = studio_git_links.asked + 1`
+}
+
+/**
+ * From now on another way for new versions. A pull request that is open stays open at the host, and nothing is written to it any more. A
+ * job that works on the project right now stops at its next step.
+ */
+export async function changeMode(tx: OrgTx, projectId: string, mode: StudioGitMode): Promise<void> {
+  await tx.named('studio.git.mode')`update studio_git_links set mode = ${mode}, request = null, lease_id = null, lease_until = null where org_id = ${tx.orgId} and project_id = ${projectId} and mode <> ${mode}`
+}
+
+export async function deleteLink(tx: OrgTx, projectId: string): Promise<boolean> {
+  await tx.named('studio.git.forget_commits')`delete from studio_git_commits where org_id = ${tx.orgId} and project_id = ${projectId}`
+  return (await tx.named('studio.git.disconnect')`delete from studio_git_links where org_id = ${tx.orgId} and project_id = ${projectId} returning 1`).length > 0
+}
+
+/** Whether one of the two is the other, or lies in it. */
+const overlap = (a: string, b: string): boolean => a === b || a === '' || b === '' || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
+
+/**
+ * The other projects whose folder is this one, or is in it or around it: each would read the other's files as its own. A project that was
+ * deleted lets its folder go. One project at a time is connected with a repository, so that no two of them both find it free.
+ */
+export async function overlappingLinks(tx: OrgTx, projectId: string, at: Pick<NewLink, 'repositoryId' | 'branch' | 'folder'>): Promise<Array<{ id: string; title: string; folder: string }>> {
+  await tx.named('studio.git.connect_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-git:${at.repositoryId}`}, 0))`
+  const others = await tx.named('studio.git.folders')<{ id: string; title: string; folder: string; deleted: boolean }>`
+    select p.id, p.title, l.folder, (p.deleted_at is not null) as deleted from studio_git_links l join studio_projects p on p.org_id = l.org_id and p.id = l.project_id
+    where l.org_id = ${tx.orgId} and l.repository_id = ${at.repositoryId} and l.branch = ${at.branch} and l.project_id <> ${projectId} order by l.folder`
+  const taken = others.filter(({ folder }) => overlap(folder, at.folder))
+  for (const { id, deleted } of taken) if (deleted) await deleteLink(tx, id)
+  return taken.filter(({ deleted }) => !deleted).map(({ id, title, folder }) => ({ id, title, folder }))
+}
+
+// ── what is wanted, and who does it ──────────────────────────────────────────
+
+/** Something changed here or there: a job brings the two in step. Nothing for a project that is not connected. */
+export async function askGit(queue: JobQueue, tx: OrgTx, projectId: string, runAt?: Date): Promise<boolean> {
+  const [row] = await tx.named('studio.git.ask')<{ asked: number }>`update studio_git_links set asked = asked + 1 where org_id = ${tx.orgId} and project_id = ${projectId} returning asked`
+  if (!row) return false
+  await queueSync(queue, tx, projectId, String(row.asked), runAt)
+  return true
+}
+
+export async function queueSync(queue: JobQueue, tx: OrgTx, projectId: string, key: string, runAt?: Date): Promise<void> {
+  await queue.enqueue({ kind: SYNC_JOB, payload: { projectId }, dedupeKey: `${SYNC_JOB}:${projectId}:${key}`, ...(runAt && { runAt }) }, tx)
+}
+
+/** Every step at a host is shorter than this: whoever holds a project longer without a sign is gone. */
+export const LEASE_SECONDS = 300
+
+/** Takes the project for one job; null when nothing is left to do, or when another job has it. */
+export async function takeLease(tx: OrgTx, projectId: string, leaseId: string, now: Date): Promise<LinkRow | null> {
+  const [held] = await tx.named('studio.git.lease')`
+    update studio_git_links set lease_id = ${leaseId}, lease_until = ${new Date(now.getTime() + LEASE_SECONDS * 1000)}
+    where org_id = ${tx.orgId} and project_id = ${projectId} and asked <> done and (lease_until is null or lease_until < ${now}) returning 1`
+  return held ? findLink(tx, projectId) : null
+}
+
+/** What a step of a job reached. False when the job does not hold the project any more: somebody connected it with another place. */
+export async function keepStep(tx: OrgTx, projectId: string, leaseId: string, now: Date, to: { place: Place; request: RequestPlace | null; others?: LinkRow['others'] }): Promise<boolean> {
+  const rows = await tx.named('studio.git.step')`
+    update studio_git_links set place = ${to.place}::jsonb, request = ${to.request}::jsonb, others = coalesce(${to.others ?? null}::jsonb, others), lease_until = ${new Date(now.getTime() + LEASE_SECONDS * 1000)}
+    where org_id = ${tx.orgId} and project_id = ${projectId} and lease_id = ${leaseId} returning 1`
+  return rows.length > 0
+}
+
+/** The job is through with what was asked up to `asked`. Answers whether more was asked meanwhile; then it keeps the project. */
+export async function finishRound(tx: OrgTx, projectId: string, leaseId: string, now: Date, asked: number, problem: Problem | null): Promise<boolean> {
+  const [row] = await tx.named('studio.git.finish')<{ more: boolean }>`
+    update studio_git_links set done = ${asked}, problem = ${problem}::jsonb, looked_at = ${now}, lease_until = case when asked = ${asked} then null else lease_until end,
+      decision = case when asked = ${asked} then null else decision end, decided_by = case when asked = ${asked} then null else decided_by end
+    where org_id = ${tx.orgId} and project_id = ${projectId} and lease_id = ${leaseId} returning asked <> ${asked} as more`
+  return row?.more ?? false
+}
+
+/** Lets go without being through: the next attempt of the job goes on. */
+export async function dropLease(tx: OrgTx, projectId: string, leaseId: string, problem: Problem | null): Promise<void> {
+  await tx.named('studio.git.drop_lease')`
+    update studio_git_links set lease_until = null, problem = coalesce(${problem}::jsonb, problem) where org_id = ${tx.orgId} and project_id = ${projectId} and lease_id = ${leaseId}`
+}
+
+export async function putDecision(tx: OrgTx, projectId: string, decision: Decision, userId: string): Promise<void> {
+  await tx.named('studio.git.decide')`
+    update studio_git_links set decision = ${decision}::jsonb, decided_by = ${userId} where org_id = ${tx.orgId} and project_id = ${projectId}`
+}
+
+// ── the commits of the versions ──────────────────────────────────────────────
+
+export interface CommitRow {
+  version: number
+  readCommit: string | null
+  readAuthor: string | null
+  writtenCommit: string | null
+  within: number | null
+}
+
+export async function keepRead(tx: OrgTx, projectId: string, version: number, commit: string, author: string | null): Promise<void> {
+  await tx.named('studio.git.read')`
+    insert into studio_git_commits (org_id, project_id, version, read_commit, read_author) values (${tx.orgId}, ${projectId}, ${version}, ${commit}, ${author})
+    on conflict (org_id, project_id, version) do update set read_commit = excluded.read_commit, read_author = excluded.read_author`
+}
+
+/** `commit` holds `version`, and those of `with` too, which have none of their own. */
+export async function keepWritten(tx: OrgTx, projectId: string, version: number, commit: string, withVersions: readonly number[]): Promise<void> {
+  await tx.named('studio.git.written')`
+    insert into studio_git_commits (org_id, project_id, version, written_commit) values (${tx.orgId}, ${projectId}, ${version}, ${commit})
+    on conflict (org_id, project_id, version) do update set written_commit = excluded.written_commit, within = null`
+  if (withVersions.length === 0) return
+  await tx.named('studio.git.within')`
+    insert into studio_git_commits (org_id, project_id, version, within) select ${tx.orgId}, ${projectId}, v::int, ${version} from jsonb_array_elements_text((${{ versions: withVersions }}::jsonb)->'versions') as v
+    on conflict (org_id, project_id, version) do update set within = excluded.within, written_commit = null`
+}
+
+/** The newest versions, the newest first, with their commits. */
+export function commitsOf(tx: OrgTx, projectId: string, limit: number): Promise<CommitRow[]> {
+  return tx.named('studio.git.commits')<CommitRow>`
+    select version, read_commit as "readCommit", read_author as "readAuthor", written_commit as "writtenCommit", within from studio_git_commits
+    where org_id = ${tx.orgId} and project_id = ${projectId} order by version desc limit ${limit}`
+}

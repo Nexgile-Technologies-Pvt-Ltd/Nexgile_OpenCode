@@ -67,6 +67,7 @@ import { oauthHandlers } from './modules/oauth/handlers.ts'
 import { legalHandlers } from './legal/handlers.ts'
 import { subprocessorListHandlers } from './legal/subprocessor-handlers.ts'
 import { mcpHandlers } from './mcp/route.ts'
+import { studioGitHandlers } from './studio/git/routes.ts'
 import { studioMapHandlers } from './studio/ontology/routes.ts'
 import { studioProjectHandlers } from './studio/projects/routes.ts'
 import { studioLinkHandlers } from './studio/runtimes/link-routes.ts'
@@ -139,6 +140,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...subprocessorListHandlers(deps),
     ...aiSettingsHandlers(deps),
     ...studioHandlers(deps),
+    ...studioGitHandlers(deps),
     ...studioMapHandlers(deps),
     ...studioProjectHandlers(deps),
     ...studioRuntimeHandlers(deps),

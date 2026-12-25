@@ -41,6 +41,8 @@ const WITHOUT: Record<string, string> = {
   studio_files: 'a project of Studio, which is no project of Specs and has no parts: every member with the right sees all of it',
   studio_runtime_orders: 'a try or the tests of a project of Studio (STU-12): the same',
   studio_versions: 'the same',
+  studio_git_links: 'the same',
+  studio_git_commits: 'the same',
   studio_maps: 'the same',
   studio_map_entries: 'the same; the words of a document in it are left out for who cannot open the document (studio/ontology/view.ts)',
   studio_map_decisions: 'the same',

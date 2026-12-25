@@ -15,7 +15,7 @@
  * | `GET …/git/tags/:sha` | RPO-10: a tag object, with what it points at |
  * | `POST …/git/commits` `{ message, tree, parents }` | 201 the commit, by the App's bot at the fake's clock |
  * | `POST …/git/refs` `{ ref, sha }` | 201; 422 "Reference already exists" |
- * | `PATCH …/git/refs/heads/:branch` `{ sha, force? }` | 200; without `force`, 422 "Update is not a fast forward" as on GitHub |
+ * | `PATCH …/git/refs/heads/:branch` `{ sha, force? }` | 200; without `force`, 422 "Update is not a fast forward" as on GitHub; 422 for a protected branch |
  * | `GET …/commits[?sha=&path=&per_page=&page=]` | RPL-4: the commits of a branch or commit, newest first, those that changed `path` when it is given |
  * | `GET …/compare/:base...:head` | BRN-3.2: the files changed from the merge base to `head` (`git diff -M`: `added`, `removed`, `modified`, `renamed` with `previous_filename`, at most 300 on the first page) and the counts; SYNC-1.1: each file's `additions`, `deletions` and `patch` (none for a binary file), and the commits (the newest 250, or a page of them with `per_page` or `page`); 404 for an unknown commit or no common ancestor |
  *
@@ -371,6 +371,8 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     if (!current) return invalid('Reference does not exist')
     if (typeof b0.sha !== 'string' || typeOf(dir, b0.sha) !== 'commit') return invalid('Object does not exist')
     if (b0.force !== true && !isAncestor(dir, current, b0.sha)) return invalid('Update is not a fast forward')
+    const branch = rest.slice(3).join('/')
+    if (s.repo(fullName)?.protectedBranches?.includes(branch)) return invalid('Changes must be made through a pull request.')
     const r = gitBytes(dir, ['update-ref', ref, b0.sha, current])
     // the ref moved meanwhile: GitHub answers the same
     if (r.code !== 0) return invalid('Update is not a fast forward')

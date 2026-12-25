@@ -2,6 +2,7 @@
  * The routes of a project's business map (ONT-6, `STUDIO_MAP_ROUTES`; docs/agents/map-review.md). Every member reads. Who may approve
  * (Owners and Admins) decides, and whoever may edit the package may add drafts. A project of another organisation is 404.
  */
+import { createJobQueue } from '@nexgile/db'
 import type { STUDIO_MAP_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
@@ -25,7 +26,7 @@ const DECIDE = { action: 'studio.entry.approve', orgFrom: 'params.orgId' } as co
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the decision (none when nothing changed)' } as const
 
 export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROUTES> {
-  const env: StudioEnv = { audit: deps.auditSink, now: deps.now }
+  const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
   const caller = (ctx: RequestContext) => callerOf(orgScope(ctx).tx, actorOf(ctx).userId, orgScope(ctx).role)
 
   return {

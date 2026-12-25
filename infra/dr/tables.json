@@ -1085,6 +1085,12 @@
   "studio_files": {
     "optional": true
   },
+  "studio_git_commits": {
+    "optional": true
+  },
+  "studio_git_links": {
+    "optional": true
+  },
   "studio_map_decisions": {
     "optional": true
   },

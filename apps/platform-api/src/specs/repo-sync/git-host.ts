@@ -196,7 +196,7 @@ export interface GitHostClient {
   updatePullRequestBody(repo: RepoRef, number: number, body: string): Promise<void>
   /** Refuses before anything is written when the credential cannot write (a GitLab token without the `api` scope). */
   assertCanWrite?(repo: RepoRef): Promise<void>
-  /** A pull request's state, for the daily follow-up of hosts without a webhook (GitLab); null when there is none. */
+  /** A pull request's state; null when there is none. */
   readPullRequest?(repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null>
   /**
    * BRN-3.2: the files changed from the merge base of `base` and `head` to `head` (renames with their old path), at
@@ -325,6 +325,10 @@ export class GitHubHostClient implements GitHostClient {
       if (err instanceof GitHubAuthError && err.status === 401) return send(true)
       throw err
     }
+  }
+
+  async assertReadable(repo: RepoRef): Promise<void> {
+    await this.call(repo, { endpoint: 'repos.get', path: '' })
   }
 
   async getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null> {
@@ -579,6 +583,18 @@ export class GitHubHostClient implements GitHostClient {
     const made = await this.call<{ number?: unknown; html_url?: unknown }>(repo, { endpoint: 'pulls.create', method: 'POST', path: '/pulls', json: pr })
     if (typeof made.number !== 'number') throw new GitHubRequestError('pulls.create', 201, 'GitHub gave no pull request number', false)
     return { number: made.number, url: String(made.html_url ?? '') }
+  }
+
+  async readPullRequest(repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null> {
+    try {
+      const pr = await this.call<{ state?: unknown; merged?: unknown; merge_commit_sha?: unknown; head?: { ref?: unknown } | null }>(repo, { endpoint: 'pulls.get', path: `/pulls/${number}` })
+      if ((pr.state !== 'open' && pr.state !== 'closed') || typeof pr.head?.ref !== 'string') throw new GitHubRequestError('pulls.get', 200, 'the pull request has no state or branch', false)
+      // an open one has a commit there too: the one with which GitHub tried the merge
+      return { state: pr.merged === true ? 'merged' : pr.state, branch: pr.head.ref, mergeCommitSha: pr.merged === true ? (commitIds([pr.merge_commit_sha])[0] ?? null) : null }
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
   }
 
   async updatePullRequestBody(repo: RepoRef, number: number, body: string): Promise<void> {

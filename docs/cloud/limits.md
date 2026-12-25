@@ -1354,6 +1354,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sso.providers.update` (PATCH /api/v1/orgs/:orgId/sso/providers/:providerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.settings.update` (PATCH /api/v1/orgs/:orgId/sso/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `storage.usage` (GET /api/v1/orgs/:orgId/storage/usage) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
+| `studio.git.connect` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
+| `studio.git.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
+| `studio.git.disconnect` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
+| `studio.git.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
+| `studio.git.look` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.home.get` (GET /api/v1/orgs/:orgId/studio) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-1 |
 | `studio.map.approve` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/approvals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/entries/:kind/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
@@ -2396,7 +2401,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 
 ## Studio
 
-STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps. STU-12: the Runtimes that are connected.
+STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected.
 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
@@ -2414,6 +2419,9 @@ STU-2: projects, and the packages of agents in them. ONT-6: the review of their 
 | Characters of the reason or the note of a decision | decision | 1,000 | — | 400 `validation_failed` | ONT-6 |
 | Decisions, problems and changed fields in the answer about one entry | answer | 50, 100 and 500 | — | the others are left out | ONT-6 |
 | Approvals that are marked as very fast in the list of who approved how many, and in the audit log | person and project | 50 | 2 min | nothing is refused | ONT-6 |
+| Characters of a folder in a repository and of the name of a branch | project | 200 and 200 | — | 400 `validation_failed` | STU-11 |
+| Versions whose commits an answer about Git names, and the files and places in it | answer | 30 and 20 | — | the answer counts all of them | STU-11 |
+| Looks at a repository whose Git host does not tell of a push | project | 1 | 15 min | a person can ask for a look at once | STU-11 |
 | Runtimes | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `studio_runtimes_per_org`) | STU-12 |
 | A code that pairs a Runtime | Runtime | 1 | 15 min | a new one takes its place; it works once | STU-12 |
 | Requests of one Runtime | Runtime | 600 | 1 minute | 429 `rate_limited` with `Retry-After`; the Runtime goes on after it | STU-12 |

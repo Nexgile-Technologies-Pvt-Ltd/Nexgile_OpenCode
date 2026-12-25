@@ -32,6 +32,7 @@ const RIGHTS = Object.entries({
   'studio.entry.approve': 'studio.home.rights.approveEntry',
   'studio.release.approve': 'studio.home.rights.approveRelease',
   'studio.runtime.manage': 'studio.home.rights.manageRuntime',
+  'studio.git.manage': 'studio.home.rights.manageGit',
 } satisfies Record<StudioAction, string>) as [StudioAction, string][]
 
 export interface StudioHomeViewProps {

@@ -3481,6 +3481,27 @@ function studioRuntimeFixture(body?: unknown): IsolationFixture {
   }
 }
 
+/** STU-11: a fixture of a route about the repository of a project of A. The two are not in step, so that there is something to decide. */
+function studioGitFixture(request: { connect?: true; body?: (commit: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const { repoId, fullName } = await aInstallation(ctx)
+      const [folder, commit] = [`a-secret-folder-${++n}`, createHash('sha1').update(p.projectId).digest('hex')]
+      if (!request.connect) {
+        const problem = { code: 'both_changed', since: '2027-01-01T00:00:00.000Z', commit, version: 2, conflicts: [{ file: 'agents/secret-of-a.yaml', path: ['id'], what: 'changed_twice', mine: 'a secret value of A' }], total: 1 }
+        await ctx.world.t.admin`
+          insert into studio_git_links (org_id, project_id, repository_id, folder, branch, mode, connected_by, connected_at, place, problem, done)
+          values (${A(ctx)}, ${p.projectId}, ${repoId}, ${folder}, 'main', 'branch', ${ctx.members.A.owner.userId}, now(), ${{ version: 1, commit, together: null }}::jsonb, ${problem}::jsonb, 1)`
+        await ctx.world.t.admin`insert into studio_git_commits (org_id, project_id, version, written_commit) values (${A(ctx)}, ${p.projectId}, 1, ${commit})`
+      }
+      const body = request.connect ? { repositoryId: repoId, folder } : request.body?.(commit)
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId }, ...(body !== undefined && { body }) })
+      return { input: make(A(ctx)), ids: [...p.ids, repoId, fullName, folder, commit, 'a secret value of A'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** A fixture of a route that names A's running workspace and A's library skill in its path. */
 function libraryWorkspaceFixture(): IsolationFixture {
   return {
@@ -5652,6 +5673,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.versions.restore': studioProjectFixture({ params: { version: '1' }, body: { base: 2 } }),
   'studio.versions.compare': studioProjectFixture({ query: { from: '1', to: '2' } }),
   // ONT-6: the business map of a project of A
+  'studio.git.get': studioGitFixture(),
+  'studio.git.connect': studioGitFixture({ connect: true }),
+  'studio.git.disconnect': studioGitFixture(),
+  'studio.git.look': studioGitFixture(),
+  'studio.git.decide': studioGitFixture({ body: (commit) => ({ commit, version: 2, take: 'studio' }) }),
+
   'studio.map.list': studioMapFixture(),
   'studio.map.settings': studioMapFixture({ body: () => ({ peopleForFinal: 1 }) }),
   'studio.map.reviewers': studioMapFixture(),

@@ -60,7 +60,7 @@ describe('the start page', () => {
       const html = render({ snapshot: ready(homeOf(role)) })
       expect([role, rightsIn(html)]).toEqual([role, Object.fromEntries(STUDIO_ACTIONS.map(action => [action, ROLE_ACTIONS[role].includes(action)]))])
       expect(textOf(html).match(/You can:/g)?.length ?? 0).toBe(ACTIONS(role).length)
-      expect(textOf(html).match(/You can't:/g)?.length ?? 0).toBe(6 - ACTIONS(role).length)
+      expect(textOf(html).match(/You can't:/g)?.length ?? 0).toBe(STUDIO_ACTIONS.length - ACTIONS(role).length)
       expect(html).not.toContain('data-studio-approval')
     }
   })

@@ -8,12 +8,13 @@
  *
  * Every change writes its audit row in its own transaction. No row and no log line holds a text of the package.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { JobQueue, OrgTx } from '@nexgile/db'
 import type { Conflict, TextFiles } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS as L, type StudioConflict, type StudioFileInput, type StudioMadeBy, type StudioProject, type StudioSaveConflict, type StudioSaved } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { askGit } from '../git/links.ts'
 import { packageReading } from '../reading/index.ts'
 import { checkPackage, packageFile, readSent, refuseLimit, type PackageFile } from './files.ts'
 import {
@@ -31,13 +32,19 @@ export interface StudioActor {
 export interface StudioEnv {
   audit: AuditSink
   now: () => number
+  /** A new version of a project that is connected to a repository is written there by a job (`../git`). */
+  queue: JobQueue
 }
 
-interface Change {
+export interface Change {
   base: number
   message: string
   files: readonly StudioFileInput[]
   deleted: readonly string[]
+  /** What the changed files said before the change, when that is no version: Git's folder at an earlier commit (STU-11). */
+  before?: TextFiles
+  /** Whose text a file has when both changes cannot be joined, where a person decided. */
+  decided?: (path: string) => 'theirs' | 'mine' | null
 }
 
 function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, actor: StudioActor, action: A, projectId: string, details: AuditDetailsOf<A>): Promise<void> {
@@ -115,6 +122,7 @@ export async function bringBackProject(env: StudioEnv, tx: OrgTx, actor: StudioA
   if (!project.deletedAt) return projectJson(project)
   if ((await countProjects(tx)) >= L.projects) refuseLimit('projects', `An organisation can have at most ${L.projects} projects. Delete one that nobody needs.`)
   await markDeleted(tx, projectId, null)
+  await askGit(env.queue, tx, projectId)
   await record(env, tx, actor, 'studio.project.brought_back', projectId, { version: project.version })
   return projectJson((await findProject(tx, projectId))!)
 }
@@ -131,7 +139,7 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   const project = await holdProject(tx, projectId)
   if (change.base > project.version) throw new ApiError('not_found', 'This project has no such version.')
   const newest = await sumsOf(tx, projectId, project.version)
-  const base = change.base === project.version ? newest : await sumsOf(tx, projectId, change.base)
+  const base: Sums = change.before ? new Map([...change.before].map(([path, content]) => [path, packageFile(path, content)])) : change.base === project.version ? newest : await sumsOf(tx, projectId, change.base)
 
   const write: PackageFile[] = []
   const gone: string[] = []
@@ -143,8 +151,9 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
     else if (file) write.push(file)
     else gone.push(path)
   }
-  const joinedFiles = bothChanged.length > 0 ? await joinBoth(tx, project, change.base, bothChanged) : []
-  for (const file of joinedFiles) if (file.sha256 !== newest.get(file.path)?.sha256) write.push(file)
+  const joinedFiles = bothChanged.length > 0 ? await joinBoth(tx, project, change, bothChanged) : { files: [], deleted: [] }
+  for (const file of joinedFiles.files) if (file.sha256 !== newest.get(file.path)?.sha256) write.push(file)
+  gone.push(...joinedFiles.deleted.filter((path) => newest.has(path)))
 
   const older = change.base < project.version
   if (write.length === 0 && gone.length === 0) return { saved: false, version: versionJson(await knownVersion(tx, projectId, project.version)), joined: null }
@@ -154,11 +163,13 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   for (const file of write) after.set(file.path, file)
   const version = await nextVersion(tx, project, after, { madeBy, createdBy: actor.userId, createdAt: new Date(env.now()), message: change.message, basedOn: change.base, joined: older, restoredFrom: null }, write.length + gone.length, sizeOf(write))
   await writeFiles(tx, projectId, version.version, [...gone, ...write.filter((file) => newest.has(file.path)).map((file) => file.path)], write)
+  // what came from Git is written back by the job that read it
+  if (madeBy !== 'git') await askGit(env.queue, tx, projectId)
   await record(env, tx, actor, 'studio.version.saved', projectId, { version: version.version, basedOn: change.base, joined: older, madeBy, changedFiles: version.changedCount })
   return {
     saved: true,
     version: versionJson(await knownVersion(tx, projectId, version.version)),
-    joined: older ? { from: change.base + 1, to: project.version, files: joinedFiles.map((file) => file.path) } : null,
+    joined: older ? { from: change.base + 1, to: project.version, files: joinedFiles.files.map((file) => file.path) } : null,
   }
 }
 
@@ -178,15 +189,34 @@ async function nextVersion(
 }
 
 /** The files that this save and a save after `base` changed both, with both changes in them. 409 if one of them cannot be joined. */
-async function joinBoth(tx: OrgTx, project: ProjectRow, base: number, changed: ReadonlyArray<{ path: string; file: PackageFile | null }>): Promise<PackageFile[]> {
+async function joinBoth(
+  tx: OrgTx, project: ProjectRow, { base, before, decided }: Pick<Change, 'base' | 'before' | 'decided'>, changed: ReadonlyArray<{ path: string; file: PackageFile | null }>,
+): Promise<{ files: PackageFile[]; deleted: string[] }> {
   const paths = changed.map(({ path }) => path)
   const texts = async (version: number): Promise<TextFiles> => new Map((await readFiles(tx, project.id, version, paths)).map((file) => [file.path, file.content]))
   const mine: TextFiles = new Map(changed.flatMap(({ path, file }) => (file ? [[path, file.content] as const] : [])))
-  const joined = await packageReading().join(await texts(base), await texts(project.version), mine)
+  const old: TextFiles = before ? new Map(paths.flatMap((path) => (before.has(path) ? [[path, before.get(path)!] as const] : []))) : await texts(base)
+  const theirs = await texts(project.version)
+  let joined = await packageReading().join(old, theirs, mine)
+  const chosen = new Map<string, string>()
+  const open = new Set(paths)
+  if (joined.kind === 'conflict' && decided) {
+    for (const file of new Set(joined.conflicts.map((conflict) => conflict.file))) {
+      const side = decided(file)
+      if (side === null) continue
+      const text = (side === 'theirs' ? theirs : mine).get(file)
+      if (text !== undefined) chosen.set(file, text)
+      open.delete(file)
+    }
+    const undecided = (files: TextFiles): TextFiles => new Map([...files].filter(([path]) => open.has(path)))
+    joined = await packageReading().join(undecided(old), undecided(theirs), undecided(mine))
+  }
   if (joined.kind === 'conflict') {
     refuseConflict({ reason: 'same_place_changed', base, currentVersion: project.version, conflicts: joined.conflicts.slice(0, L.conflicts).map(conflictJson), total: joined.conflicts.length })
   }
-  return [...joined.files].map(([path, content]) => packageFile(path, content))
+  const files = [...joined.files, ...chosen].map(([path, content]) => packageFile(path, content))
+  const stay = new Set(files.map((file) => file.path))
+  return { files, deleted: paths.filter((path) => !stay.has(path)) }
 }
 
 function refuseConflict(details: StudioSaveConflict): never {
@@ -216,6 +246,7 @@ export async function restoreVersion(env: StudioEnv, tx: OrgTx, actor: StudioAct
   const version = await nextVersion(tx, project, old, about, changed, sizeOf(again.map(([, file]) => file)))
   await writeFiles(tx, projectId, version.version, ended, [])
   await takeAgain(tx, projectId, version.version, from, again.map(([path]) => path))
+  await askGit(env.queue, tx, projectId)
   await record(env, tx, actor, 'studio.version.restored', projectId, { version: version.version, restoredFrom: from, changedFiles: changed })
   return { saved: true, version: versionJson(await knownVersion(tx, projectId, version.version)), joined: null }
 }

@@ -15,6 +15,7 @@ import { Id } from './common.ts'
 /** What a person may do in Studio, sorted. Owners and Admins all of it; Editors create, view and edit; Viewers view. */
 export const STUDIO_ACTIONS = [
   'studio.entry.approve',
+  'studio.git.manage',
   'studio.package.edit',
   'studio.project.create',
   'studio.project.view',

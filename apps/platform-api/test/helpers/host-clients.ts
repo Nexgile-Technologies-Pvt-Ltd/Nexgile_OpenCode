@@ -63,7 +63,13 @@ export async function githubUnderTest(): Promise<HostUnderTest> {
   }
 }
 
-export async function gitlabUnderTest(): Promise<HostUnderTest> {
+export interface GitLabUnderTest extends HostUnderTest {
+  /** A person merges a merge request, as one commit with `squash`. */
+  merge(number: number, squash?: boolean): Promise<void>
+  close(number: number): void
+}
+
+export async function gitlabUnderTest(): Promise<GitLabUnderTest> {
   const projectId = 7001
   const fake = createFakeGitLab({ baseUrl: 'https://gitlab.test' })
   const net = createFakeNetwork()
@@ -87,6 +93,13 @@ export async function gitlabUnderTest(): Promise<HostUnderTest> {
     },
     pullRequestUrl: /\/acme\/specs\/-\/merge_requests\/\d+$/,
     stop: () => fake.stop(),
+    async merge(number, squash = false) {
+      const res = await net.fetch(`https://gitlab.test/api/v4/projects/${projectId}/merge_requests/${number}/merge`, { method: 'PUT', headers: { 'private-token': token, 'content-type': 'application/json' }, body: JSON.stringify({ squash }) })
+      if (!res.ok) throw new Error(`the merge answered ${res.status}: ${await res.text()}`)
+    },
+    close(number) {
+      fake.mergeRequest(projectId, number).state = 'closed'
+    },
   }
 }
 

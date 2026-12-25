@@ -2,6 +2,7 @@
  * The routes of the connected Runtimes (STU-12, `STUDIO_RUNTIME_ROUTES`; docs/agents/connect-studio.md). Every member may see them; Owners
  * and Admins connect, rename, take a key back and remove. A Runtime of another organisation is 404.
  */
+import { createJobQueue } from '@nexgile/db'
 import { STUDIO_RUNTIME_LIMITS as L, type STUDIO_RUNTIME_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
@@ -21,7 +22,7 @@ const DAY_MS = 86_400_000
 const day = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
 export function studioRuntimeHandlers(deps: AppDeps): Handlers<typeof STUDIO_RUNTIME_ROUTES> {
-  const env: StudioEnv = { audit: deps.auditSink, now: deps.now }
+  const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
   return {
     'studio.runtimes.list': {
       authz: VIEW,

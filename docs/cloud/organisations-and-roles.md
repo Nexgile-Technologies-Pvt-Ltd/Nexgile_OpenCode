@@ -35,6 +35,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `studio.entry.approve` (approve an entry of the ontology for use in agents; STU-1) | ✓ | ✓ | | |
 | `studio.release.approve` (approve a release, never one of a version the person edited; STU-1) | ✓ | ✓ | | |
 | `studio.runtime.manage` (work in the area Runtime, enter service accounts, place an agent; STU-1) | ✓ | ✓ | | |
+| `studio.git.manage` (connect a Studio project with a repository, disconnect it; STU-11, [Studio and Git](../agents/git.md)) | ✓ | ✓ | | |
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |

@@ -416,6 +416,8 @@ describe('bun run db:migrate', () => {
       'sso_saml_assertions',
       'storage_usage',
       'studio_files',
+      'studio_git_commits',
+      'studio_git_links',
       'studio_map_decisions',
       'studio_map_entries',
       'studio_maps',

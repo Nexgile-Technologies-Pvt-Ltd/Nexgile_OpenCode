@@ -1,7 +1,7 @@
 /**
  * Studio's tables in an organisation's export: every project with all its versions and files (STU-2), its business map with every
- * decision about it (ONT-6), and the connected Runtimes with their numbers (STU-12), as `tables/studio_*.jsonl`. The types only of
- * export-tables.ts are used here: it takes these in.
+ * decision about it (ONT-6), the connected Runtimes with their numbers (STU-12), and a project's folder in a repository with the commits of
+ * its versions (STU-11), as `tables/studio_*.jsonl`. The types only of export-tables.ts are used here: it takes these in.
  */
 import type { TableFile } from './export-tables.ts'
 
@@ -35,6 +35,20 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
         and (${id(after, 'project_id')}::uuid is null
           or (project_id, path, from_version) > (${id(after, 'project_id')}::uuid, ${id(after, 'path')}::text collate "C", ${number(after, 'from_version')}::int))
       order by project_id, path, from_version limit ${limit}`,
+  },
+  studio_git_links: {
+    columns: ['org_id', 'project_id', 'repository_id', 'folder', 'branch', 'mode', 'connected_by', 'connected_at', 'place', 'request', 'others', 'problem', 'decision', 'decided_by', 'pushed_commit', 'pushed_by', 'looked_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_git_links')<Row>`
+      select org_id, project_id, repository_id, folder, branch, mode, connected_by, connected_at, place, request, others, problem, decision, decided_by, pushed_commit, pushed_by, looked_at from studio_git_links
+      where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid)
+      order by project_id limit ${limit}`,
+  },
+  studio_git_commits: {
+    columns: ['org_id', 'project_id', 'version', 'read_commit', 'read_author', 'written_commit', 'within'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_git_commits')<Row>`
+      select org_id, project_id, version, read_commit, read_author, written_commit, within from studio_git_commits where org_id = ${tx.orgId}
+        and (${id(after, 'project_id')}::uuid is null or (project_id, version) > (${id(after, 'project_id')}::uuid, ${number(after, 'version')}::int))
+      order by project_id, version limit ${limit}`,
   },
   studio_maps: {
     columns: ['org_id', 'project_id', 'version', 'people_for_final'],

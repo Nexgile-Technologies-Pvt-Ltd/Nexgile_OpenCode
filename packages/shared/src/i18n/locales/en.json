@@ -30494,6 +30494,7 @@
   "studio.home.rights.approveRelease": "Approve the release of a version that somebody else wrote",
   "studio.home.rights.create": "Make projects",
   "studio.home.rights.edit": "Write and change business agents, and run their tests",
+  "studio.home.rights.manageGit": "Connect a project with a folder in your own Git repository",
   "studio.home.rights.manageRuntime": "Manage where released agents run",
   "studio.home.rights.no": "You can't:",
   "studio.home.rights.title": "What you can do here",

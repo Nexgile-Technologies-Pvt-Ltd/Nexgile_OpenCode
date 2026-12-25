@@ -1,0 +1,432 @@
+/**
+ * One round of bringing a project and its folder in step (STU-11, docs/agents/git.md): first what changed in Git becomes a version, then
+ * the versions that Git lacks become commits, one each.
+ *
+ * The round knows of a branch up to which commit its folder was taken over, and which version stood there (`Place`). So a push is what
+ * changed between two states of the folder, whatever commits brought it, and joining it with what Studio has is the same as joining two
+ * people's saves. Where only a person can say what goes on, it throws `OutOfStep`, and the decision of that person comes back with the
+ * next round. Every step is kept as soon as the host has done it: a job that dies goes on where the last one was, and finds a commit that
+ * nobody noted by its content and the line in its text.
+ */
+import type { TextFiles } from '@nexgile/agent-spec/merge'
+import { secretPlaces } from '@nexgile/agent-spec/secrets'
+import { STUDIO_GIT_LIMITS, STUDIO_PROJECT_LIMITS as L, type StudioGitProblemCode } from '@nexgile/platform-client'
+import { blobUpTo, GitHostBranchMovedError, type GitHostClient, type RepoRef } from '../../specs/repo-sync/git-host.ts'
+import { saveVersion, type Change, type StudioActor, type StudioEnv } from '../projects/service.ts'
+import { findProject, findVersion, findVersions } from '../projects/store.ts'
+import { ATTRIBUTES_FILE, ATTRIBUTES_TEXT, changedBlobs, folderOf, inFolder, sentenceOf, textOf, withLineEndsOf, type Folder } from './folder.ts'
+import { keepRead, keepStep, keepWritten, type Decision, type LinkRow, type Place, type RequestPlace } from './links.ts'
+import { OutOfStep, PASSING, problemOfHost, problemOfSave, type ProblemFacts } from './problems.ts'
+import { branchName, commitText, requestText, versionOfCommit } from './texts.ts'
+import { VersionFiles, type InOrg } from './versions.ts'
+
+/** Somebody connected the project with another place, or disconnected it, while a job worked on it. */
+export class LeaseLost extends Error {
+  override readonly name = 'LeaseLost'
+}
+/** The job worked long enough: another one goes on. */
+export class HandOver extends Error {
+  override readonly name = 'HandOver'
+}
+
+export interface RoundOptions {
+  env: StudioEnv
+  inOrg: InOrg
+  host: GitHostClient
+  ref: RepoRef
+  link: LinkRow
+  leaseId: string
+  title: string
+  /** Where people see the project: it stands in the text of a pull request. */
+  address: string
+  /** Epoch ms after which the round hands over between two commits. */
+  until: number
+}
+
+type At = Place & { commit: string }
+type Head = { commitSha: string; treeSha: string }
+type Blobs = Map<string, string>
+
+/** Files read from a host at once. */
+const AT_ONCE = 8
+const same = (a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean => a.size === b.size && [...a].every(([path, blob]) => b.get(path) === blob)
+/** What a folder holds at the package's paths. A link is none of the package's files, and a file that takes its place replaces it. */
+const heldBy = (folder: Folder): Blobs => new Map([...folder.files, ...folder.links.map((path) => [path, 'link'] as const)])
+
+export class Round {
+  private place: Place
+  private request: RequestPlace | null
+  private others: LinkRow['others'] | undefined
+  private newest = 0
+  private readonly versions: VersionFiles
+
+  constructor(private readonly o: RoundOptions) {
+    this.place = o.link.place
+    this.request = o.link.request
+    this.versions = new VersionFiles(o.inOrg, o.link.projectId)
+  }
+
+  async run(): Promise<void> {
+    this.newest = (await this.o.inOrg((tx) => findProject(tx, this.o.link.projectId)))!.version
+    const merged = await this.followRequest()
+    const head = await this.headOf(this.o.link.branch)
+    if (this.place.commit === null) await this.begin(head)
+    else await this.takeTarget(head, merged)
+    if (this.request?.open) await this.takeRequest(this.request)
+    await this.write()
+  }
+
+  // ── what the host has ──────────────────────────────────────────────────────
+
+  private async headOf(branch: string): Promise<Head> {
+    const { host, ref } = this.o
+    const head = await host.getBranchHead(ref, branch)
+    if (head) return head
+    // the host's own 404 when it is the repository that is gone
+    await host.assertReadable?.(ref)
+    throw new OutOfStep({ code: 'branch_gone' })
+  }
+
+  private async folderAt(treeSha: string): Promise<Folder> {
+    const { host, ref, link } = this.o
+    const { entries, truncated } = await host.readTreeListing(ref, treeSha, link.folder === '' ? undefined : [link.folder])
+    if (truncated) throw new OutOfStep({ code: 'repository_too_large' })
+    return folderOf(entries, link.folder)
+  }
+
+  /** Whether the branch still has the commit up to which it was taken over. */
+  private async holds(earlier: string, head: string): Promise<boolean> {
+    const { host, ref } = this.o
+    return earlier === head || !host.mergeBaseOf || (await host.mergeBaseOf(ref, earlier, head)) === earlier
+  }
+
+  /** The pull request as it is now; true when it was merged since the last look. */
+  private async followRequest(): Promise<boolean> {
+    const { request } = this
+    if (!request?.number) return false
+    const { host, ref } = this.o
+    const now = await host.readPullRequest?.(ref, request.number)
+    if (now?.state === 'merged') return true
+    const open = now?.state === 'open'
+    if (open !== request.open) await this.keep({ request: { ...request, open } })
+    return false
+  }
+
+  // ── from Git to Studio ─────────────────────────────────────────────────────
+
+  /** The first look at the branch. */
+  private async begin(head: Head): Promise<void> {
+    const folder = await this.folderAt(head.treeSha)
+    const { commitSha: commit } = head
+    const others = { total: folder.others.length, names: folder.others.slice(0, STUDIO_GIT_LIMITS.names) }
+    const keep = (place: Place) => this.keep({ place, others })
+    if (folder.files.size === 0 && folder.links.length === 0) return keep({ version: this.place.version, commit, together: this.place.version + 1 })
+    const mine = await this.versions.of(this.newest)
+    if (folder.links.length === 0 && same(mine, folder.files)) return keep({ version: this.newest, commit, together: null })
+    if (mine.size > 0) {
+      if (this.wantsStudio(commit)) return keep(this.over(this.newest, commit))
+      if (!this.decided('both_have_package', commit)) throw this.problem('both_have_package', commit)
+    }
+    this.others = others
+    await this.takeWhole(folder, head, (place) => ({ place }))
+  }
+
+  private async takeTarget(head: Head, merged: boolean): Promise<void> {
+    const { place, request } = this
+    // Git's folder holds now what the pull request had, and maybe more: the reviewers changed it, or others did beside it.
+    const from = merged && request && (request.version > place.version || request.together !== null) ? request : place
+    if (head.commitSha !== place.commit) await this.take(from as At, place.commit!, head, (at) => ({ place: at, ...(merged && { request: null }) }), true)
+    else if (merged) await this.keep({ request: null })
+  }
+
+  /** What reviewers pushed onto the branch of the pull request. */
+  private async takeRequest(request: RequestPlace): Promise<void> {
+    const head = await this.o.host.getBranchHead(this.o.ref, request.branch)
+    if (!head && request.number !== null) await this.keep({ request: { ...request, open: false } })
+    else if (head && head.commitSha !== request.commit) await this.take(request, request.commit, head, (at) => ({ request: { ...request, ...(at as At) } }), false)
+  }
+
+  /** What changed in the folder between `from` and `head` becomes a version. */
+  private async take(from: At, earlier: string, head: Head, to: (place: Place) => Kept, target: boolean): Promise<void> {
+    const commit = head.commitSha
+    const folder = await this.folderAt(head.treeSha)
+    if (target) this.others = { total: folder.others.length, names: folder.others.slice(0, STUDIO_GIT_LIMITS.names) }
+    const before = await this.heldAt(from)
+    const now = heldBy(folder)
+    if (same(before, now)) return this.keep(to({ ...from, commit }))
+
+    const known = await this.knownVersion(folder, commit, from.version)
+    if (known !== null) {
+      return this.keep(to({ version: known.version, commit, together: null }), known.written ? { written: { version: known.version, commit, within: this.between(from, known.version) } } : {})
+    }
+    if (this.wantsStudio(commit)) return this.keep(to(this.over(from.version, commit)))
+    if (now.size === 0) throw this.problem('folder_gone', commit)
+    if (!(await this.holds(earlier, commit))) {
+      if (!this.decided('history_rewritten', commit)) throw this.problem('history_rewritten', commit)
+      return this.takeWhole(folder, head, to)
+    }
+
+    const { changed, gone } = changedBlobs(before, now)
+    let texts = await this.textsOf(folder, changed, commit)
+    const apart = from.together !== null || from.version !== this.newest
+    let old: TextFiles | undefined
+    if (apart) {
+      // The ends of lines are no change of a place that both changed.
+      const theirs = await this.versions.texts(this.newest, [...texts.keys(), ...gone])
+      const adapted = (files: TextFiles): Map<string, string> => new Map([...files].map(([path, text]) => [path, withLineEndsOf(text, theirs.get(path) ?? text)]))
+      texts = adapted(texts)
+      old = adapted(from.together === null ? await this.versions.texts(from.version, [...changed, ...gone]) : await this.readBlobs(before, [...changed, ...gone]))
+    }
+    const exact = from.together === null
+    await this.save({ base: Math.max(1, from.version), files: texts, deleted: gone, before: old }, head, (version, joined) => to(exact && !joined ? { version, commit, together: null } : this.over(from.version, commit, version)))
+  }
+
+  /** The newest version gets the files that Git has, whatever Studio had. */
+  private async takeWhole(folder: Folder, head: Head, to: (place: Place) => Kept): Promise<void> {
+    const commit = head.commitSha
+    const { changed, gone } = changedBlobs(await this.versions.of(this.newest), heldBy(folder))
+    await this.save({ base: this.newest, files: await this.textsOf(folder, changed, commit), deleted: gone }, head, (version, joined) => to(joined ? this.over(this.newest, commit, version) : { version, commit, together: null }))
+  }
+
+  /** What stood at the package's paths when the branch was last taken over. */
+  private async heldAt(at: At): Promise<Blobs> {
+    if (at.together === null) return this.versions.of(at.version)
+    const tree = await this.o.host.getCommit(this.o.ref, at.commit)
+    // a commit that nobody has any more: the version that stood there before it is the next best
+    return tree ? heldBy(await this.folderAt(tree.treeSha)) : this.versions.of(at.version)
+  }
+
+  /**
+   * The version that the folder holds already: the newest one, because somebody made the same change there, or a later one that this
+   * service wrote just before it was stopped.
+   */
+  private async knownVersion(folder: Folder, commit: string, after: number): Promise<{ version: number; written: boolean } | null> {
+    if (folder.links.length > 0) return null
+    const text = await this.o.host.textOfCommit?.(this.o.ref, commit)
+    const written = versionOfCommit(text?.message ?? '')
+    if (written !== null && written > after && written <= this.newest && same(await this.versions.of(written), folder.files)) return { version: written, written: true }
+    return same(await this.versions.of(this.newest), folder.files) ? { version: this.newest, written: false } : null
+  }
+
+  private async readBlobs(blobs: ReadonlyMap<string, string>, paths: readonly string[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>()
+    const wanted = paths.filter((path) => blobs.has(path) && blobs.get(path) !== 'link')
+    for (let i = 0; i < wanted.length; i += AT_ONCE) {
+      const some = wanted.slice(i, i + AT_ONCE)
+      const read = await Promise.all(some.map((path) => blobUpTo(this.o.host, this.o.ref, blobs.get(path)!, L.fileBytes)))
+      read.forEach((bytes, at) => {
+        const text = bytes && textOf(bytes)
+        if (text !== null) out.set(some[at]!, text)
+      })
+    }
+    return out
+  }
+
+  /** The texts of `paths`; `not_readable` with the names of those that are none. */
+  private async textsOf(folder: Folder, paths: readonly string[], commit: string): Promise<Map<string, string>> {
+    if (folder.files.size > L.files) throw this.problem('limit', commit, { said: `A package can have at most ${L.files} files.` })
+    const texts = await this.readBlobs(folder.files, paths)
+    const links = new Set(folder.links)
+    const files = paths.filter((path) => !texts.has(path)).map((path) => ({ path, message: links.has(path) ? 'This is a link. A package has files only.' : `This is not a text in UTF-8 of at most ${L.fileBytes / 1024 / 1024} MB.` }))
+    if (files.length > 0) throw this.problem('not_readable', commit, { files: files.slice(0, STUDIO_GIT_LIMITS.names), total: files.length })
+    return texts
+  }
+
+  private async save(change: { base: number; files: TextFiles; deleted: string[]; before?: TextFiles }, head: Head, to: (version: number, joined: boolean) => Kept): Promise<void> {
+    const { env, inOrg, host, ref, link } = this.o
+    const commit = head.commitSha
+    const text = await host.textOfCommit?.(ref, commit)
+    const decision = this.decided('both_changed', commit)
+    const wanted: Change = {
+      base: change.base,
+      message: sentenceOf(text?.message ?? '', L.message),
+      files: [...change.files].map(([path, content]) => ({ path, content })),
+      deleted: change.deleted,
+      ...(change.before && { before: change.before }),
+      ...(decision && { decided: (path) => ((decision.files.find((file) => file.path === path)?.take ?? decision.take) === 'studio' ? 'theirs' : 'mine') }),
+    }
+    try {
+      this.newest = await inOrg(async (tx) => {
+        const { saved, version, joined } = await saveVersion(env, tx, this.pusherOf(commit), link.projectId, wanted, 'git')
+        if (saved) await keepRead(tx, link.projectId, version.version, commit, text?.author ?? null)
+        await this.keepIn(tx, to(version.version, joined !== null || !saved))
+        return version.version
+      })
+    } catch (err) {
+      const facts = problemOfSave(err)
+      throw facts ? this.problem(facts.code, commit, facts) : err
+    }
+  }
+
+  /** The member whose linked account pushed this commit. A name in a commit proves nothing, so without one the version names nobody. */
+  private pusherOf(commit: string): StudioActor {
+    const { pushedBy, pushedCommit } = this.o.link
+    const userId = pushedCommit === commit ? pushedBy : null
+    return { userId, audit: userId ? { type: 'user', id: userId } : { type: 'webhook', id: null }, meta: { requestId: null, ip: null, userAgent: null } }
+  }
+
+  // ── from Studio to Git ─────────────────────────────────────────────────────
+
+  private async write(): Promise<void> {
+    const { link, host, ref } = this.o
+    const place = this.place as At
+    if (this.inStep(place)) return
+    if (link.mode === 'branch') return this.writeOn(link.branch, place, (at) => ({ place: at }), true)
+
+    if (this.request && !this.request.open) {
+      const decided = this.decided('request_closed', this.request.commit)
+      if (decided?.take === 'git') {
+        const head = await this.headOf(link.branch)
+        await this.takeWhole(await this.folderAt(head.treeSha), head, (at) => ({ place: at, request: null }))
+        return this.write()
+      }
+      if (!decided && this.newest === this.request.version) throw this.problem('request_closed', this.request.commit)
+      await this.keep({ request: null })
+    }
+    if (!this.request) {
+      if (same(await this.heldAt(place), await this.versions.of(this.newest))) return this.keep({ place: { ...place, version: this.newest, together: null } })
+      // kept before there is a branch: a job that is stopped now finds the branch again
+      await this.keep({ request: { ...place, branch: await this.freeBranch(), number: null, url: null, open: true } })
+    }
+    const request = this.request!
+    const before = request.version
+    await this.writeOn(request.branch, request, (at) => ({ request: { ...this.request!, ...(at as At) } }), request.number !== null || request.version !== place.version)
+    const now = this.request!
+    if (now.number !== null && now.version === before) return
+    const rows = await this.o.inOrg((tx) => findVersions(tx, link.projectId, range(place.version + 1, now.version)))
+    const { title, body } = requestText(this.o.title, rows.reverse(), this.o.address)
+    if (now.number !== null) return this.writing(() => host.updatePullRequestBody(ref, now.number!, body))
+    const pull = (await host.findOpenPullRequest(ref, now.branch, link.branch)) ?? (await this.writing(() => host.openPullRequest(ref, { head: now.branch, base: link.branch, title, body })))
+    await this.keep({ request: { ...now, ...pull } })
+  }
+
+  private inStep(at: Place): boolean {
+    return at.together === null && at.version === this.newest
+  }
+
+  private async freeBranch(): Promise<string> {
+    const name = branchName(this.o.title, this.o.link.projectId, this.newest)
+    for (let n = 1; ; n++) {
+      const branch = n === 1 ? name : `${name}-${n}`
+      if (!(await this.o.host.getBranchHead(this.o.ref, branch))) return branch
+    }
+  }
+
+  /** Writes what `branch` lacks: each version as a commit of its own, but those up to `together` as one. */
+  private async writeOn(branch: string, from: At, to: (place: Place) => Kept, isThere: boolean): Promise<void> {
+    let at = from
+    let held = await this.heldAt(at)
+    // an empty folder: nothing says yet how the ends of lines are kept there
+    let fresh = held.size === 0 && this.o.link.folder !== '' && !(await this.hasAttributes(at.commit))
+    for (let version = at.together ?? at.version + 1; version <= this.newest; version++) {
+      if (this.o.env.now() > this.o.until) throw new HandOver()
+      const files = await this.versions.of(version)
+      const { changed, gone } = changedBlobs(held, files)
+      const texts = await this.versions.texts(version, changed)
+      const secrets = [...texts].flatMap(([path, text]) => secretPlaces(text).slice(0, 1).map(([start]) => ({ path, line: text.slice(0, start).split('\n').length })))
+      if (secrets.length > 0) {
+        // It never gets into Git, where it would stay for good: the next version without it holds the rest of this one.
+        if (version < this.newest) continue
+        throw this.problem('secret', null, { files: secrets.slice(0, STUDIO_GIT_LIMITS.names), total: secrets.length })
+      }
+      const within = this.between(at, version)
+      let commit = at.commit
+      if (changed.length + gone.length > 0) {
+        if (fresh) texts.set(ATTRIBUTES_FILE, ATTRIBUTES_TEXT)
+        commit = await this.commit(branch, isThere, at.commit, texts, gone, await this.textFor(version, within, at))
+        isThere = true
+        fresh = false
+      }
+      at = { version, commit, together: null }
+      held = files
+      await this.keep(to(at), { written: { version, commit, within } })
+    }
+  }
+
+  private async hasAttributes(commit: string): Promise<boolean> {
+    const tree = await this.o.host.getCommit(this.o.ref, commit)
+    return tree !== null && (await this.folderAt(tree.treeSha)).hasAttributes
+  }
+
+  private async textFor(version: number, within: readonly number[], at: At): Promise<string> {
+    const { inOrg, link, title } = this.o
+    const [row, earlier] = await inOrg(async (tx) => [(await findVersion(tx, link.projectId, version))!, within.length > 0 ? await findVersions(tx, link.projectId, within) : []] as const)
+    return commitText(row, title, earlier.reverse(), at.together !== null && row.madeBy === 'git' ? at.commit : null)
+  }
+
+  private async commit(branch: string, isThere: boolean, parentSha: string, texts: ReadonlyMap<string, string>, gone: readonly string[], message: string): Promise<string> {
+    const { host, ref, link } = this.o
+    const parent = await host.getCommit(ref, parentSha)
+    if (!parent) throw new GitHostBranchMovedError(branch)
+    const files = [...texts].map(([path, content]) => ({ path: inFolder(link.folder, path), content }))
+    return this.writing(async () => {
+      const { commitSha } = await host.createCommit(ref, { parentSha, baseTreeSha: parent.treeSha, files, deleted: gone.map((path) => inFolder(link.folder, path)), message, branch, ...(link.folder !== '' && { roots: [link.folder] }) })
+      // the other hosts put the commit on the branch themselves
+      if (link.provider !== 'github') return commitSha
+      if (!isThere) await host.createBranch(ref, branch, commitSha)
+      else if ((await host.updateBranch(ref, branch, commitSha)) === 'not_fast_forward') {
+        if ((await host.getBranchHead(ref, branch))?.commitSha !== parentSha) throw new GitHostBranchMovedError(branch)
+        throw new OutOfStep({ code: 'branch_protected' })
+      }
+      return commitSha
+    })
+  }
+
+  /** A host's refusal of something that writes. */
+  private async writing<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await work()
+    } catch (err) {
+      const facts = problemOfHost(err, true)
+      throw facts && !PASSING.has(facts.code) ? new OutOfStep(facts) : err
+    }
+  }
+
+  // ── what is kept ───────────────────────────────────────────────────────────
+
+  /** The folder at `commit` holds other files: one commit makes them those of version `to`. */
+  private over(version: number, commit: string, to = this.newest): Place {
+    return { version: Math.min(version, to - 1), commit, together: to }
+  }
+
+  private between(at: Place, version: number): number[] {
+    return range(at.version + 1, version - 1)
+  }
+
+  /** What a person decided about this commit and the version that is the newest one still. */
+  private decided(code: StudioGitProblemCode, commit: string): Decision | null {
+    const { decision } = this.o.link
+    return decision?.code === code && decision.commit === commit && decision.version === this.newest ? decision : null
+  }
+
+  /** The folder shall have Studio's files, whatever Git has there. */
+  private wantsStudio(commit: string): boolean {
+    return (['both_have_package', 'history_rewritten', 'folder_gone', 'not_readable', 'limit'] as const).some((code) => this.decided(code, commit)?.take === 'studio')
+  }
+
+  private problem(code: StudioGitProblemCode, commit: string | null, facts: Partial<ProblemFacts> = {}): OutOfStep {
+    return new OutOfStep({ version: this.newest, ...facts, code, commit })
+  }
+
+  private async keep(to: Kept, noted: { written?: { version: number; commit: string; within: number[] } } = {}): Promise<void> {
+    await this.o.inOrg(async (tx) => {
+      if (noted.written) await keepWritten(tx, this.o.link.projectId, noted.written.version, noted.written.commit, noted.written.within)
+      await this.keepIn(tx, to)
+    })
+  }
+
+  private async keepIn(tx: Parameters<typeof keepStep>[0], to: Kept): Promise<void> {
+    const next = { place: to.place ?? this.place, request: to.request === undefined ? this.request : to.request, others: to.others ?? this.others }
+    if (!(await keepStep(tx, this.o.link.projectId, this.o.leaseId, new Date(this.o.env.now()), next))) throw new LeaseLost()
+    Object.assign(this, next)
+  }
+}
+
+/** What a step changed of the connection. */
+interface Kept {
+  place?: Place
+  request?: RequestPlace | null
+  others?: LinkRow['others']
+}
+
+const range = (first: number, last: number): number[] => Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i)

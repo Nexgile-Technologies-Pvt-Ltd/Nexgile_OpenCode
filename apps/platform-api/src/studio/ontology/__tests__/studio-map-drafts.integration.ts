@@ -3,6 +3,7 @@
  * Run by `bun run test:platform studio` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createJobQueue } from '@nexgile/db'
 import { STUDIO_MAP_LIMITS as L, StudioMapApproved, StudioMapConflict, StudioMapDrafted, StudioVersionList, type StudioMapDrafts, type StudioMapKey } from '@nexgile/platform-client'
 import { parse } from 'yaml'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
@@ -126,7 +127,7 @@ describe('drafts of a program', () => {
     const fileId = await addKnowledgeFile(m.w.t.admin, { orgId: m.c.orgA.id, projectId: null, name: 'handbook.pdf', createdBy: m.c.members.A.owner.userId, chunks: [] })
     const editor = m.c.members.A.editor
     const find = (quote: string) => ({ kind: 'rule' as const, content: { id: 'refund-limit', title: 'The limit', source: { kind: 'document' as const, ref: 'handbook.pdf', quote } } })
-    const env = { audit: m.w.deps.auditSink, now: () => m.w.clock.now }
+    const env = { audit: m.w.deps.auditSink, now: () => m.w.clock.now, queue: createJobQueue(m.w.t.db) }
     const actor = { userId: editor.userId, audit: { type: 'user' as const, id: editor.userId }, meta: {} } as unknown as Parameters<typeof putDrafts>[2]
     // a program outside of the platform names a document without its file
     await put(id, [find('At most 500 euros.')], editor)
