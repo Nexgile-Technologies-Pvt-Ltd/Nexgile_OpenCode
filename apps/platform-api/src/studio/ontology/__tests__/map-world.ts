@@ -7,8 +7,11 @@ import type { EntryKind } from '@nexgile/agent-ontology'
 import { StudioMapConflict, StudioMapDecided, StudioMapEntry, StudioMapList, StudioPackage, StudioProject, StudioSaved, type StudioFileInput, type StudioMapDecide } from '@nexgile/platform-client'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 
+/** The last day of the rule of `REFUND`. In the example it is the last day of 2027, after which nobody could approve it any more. */
+export const LAST_DAY = 'until: 2099-12-31'
+
 /** The made-up package of refunds, as its files say it: an object, two reads, a rule and an action that cannot be taken back. */
-export const REFUND: StudioFileInput[] = readTree(join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1/refund'))
+export const REFUND: StudioFileInput[] = readTree(join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1/refund')).map((file) => ({ ...file, content: file.content.replace('until: 2027-12-31', LAST_DAY) }))
 
 function readTree(root: string, folder = ''): StudioFileInput[] {
   return readdirSync(join(root, folder), { withFileTypes: true }).flatMap((item) => {

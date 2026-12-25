@@ -16,7 +16,7 @@ import { studioPersonalPart } from '../../privacy.ts'
 import { findProject } from '../../projects/store.ts'
 import { approvedHere, currentMap } from '../catch-up.ts'
 import { readEntry, writeEntries } from '../store.ts'
-import { DRAFTS, keyOf, mapWorld, REFUND, type MapWorld } from './map-world.ts'
+import { DRAFTS, keyOf, LAST_DAY, mapWorld, REFUND, type MapWorld } from './map-world.ts'
 
 setDefaultTimeout(120_000)
 
@@ -268,7 +268,7 @@ describe('approving', () => {
       ['no_owner', (text) => text.replace(/^owner: .*\n/m, '')],
       ['no_source', (text) => text.replace(/^source: .*\n/m, '')],
       ['not_complete', (text) => text.replace('  required: [allowed, reason]', '  required: [allowed, why]')],
-      ['last_day_is_over', (text) => text.replace('until: 2027-12-31', 'until: 2027-01-02').replace('from: 2027-01-01', 'from: 2020-01-01').replace('until: 2027-01-02', 'until: 2020-12-31')],
+      ['last_day_is_over', (text) => text.replace(LAST_DAY, 'until: 2020-12-31').replace('from: 2027-01-01', 'from: 2020-01-01')],
     ]
     for (const [reason, change] of cases) {
       await m.save(id, [changed(change(ruleFile.content))])
@@ -285,7 +285,7 @@ describe('approving', () => {
     m.w.clock.now = Date.parse(`${new Date(m.w.clock.now + 86_400_000).toISOString().slice(0, 10)}T05:00:00Z`)
     const day = (before: number) => new Date(m.w.clock.now - before * 86_400_000).toISOString().slice(0, 10)
     for (const [before, blocks] of [[2, ['last_day_is_over']], [1, []], [0, []]] as const) {
-      await m.save(id, [changed(ruleFile.content.replace('until: 2027-12-31', `until: ${day(before)}`).replace('from: 2027-01-01', 'from: 2020-01-01'))])
+      await m.save(id, [changed(ruleFile.content.replace(LAST_DAY, `until: ${day(before)}`).replace('from: 2027-01-01', 'from: 2020-01-01'))])
       expect({ before, blocks: (await m.entry(id, RULE)).blocks as string[] }).toEqual({ before, blocks: [...blocks] })
     }
   })

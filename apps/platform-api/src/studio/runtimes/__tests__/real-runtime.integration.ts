@@ -138,7 +138,7 @@ const withTests = (text: string, business: string) => `${text.replace(`address: 
 /** The files of the project, as an editor has written them. */
 function packageFiles(): Array<{ path: string; content: string }> {
   const files = new Map([...refundFiles()].filter(([path]) => /^(agent-package|connections|ontology|policies)/.test(path)).map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]))
-  for (const [path, text] of files) if (path.startsWith('ontology/')) files.set(path, text.replace('from: 2027-01-01', 'from: 2026-01-01'))
+  for (const [path, text] of files) if (path.startsWith('ontology/')) files.set(path, text.replace('from: 2027-01-01', 'from: 2026-01-01').replace('until: 2027-12-31', 'until: null'))
   for (const [path, content] of [['workflows/refund.yaml', WORKFLOW], ['tests/small.yaml', TEST], ['policies/refund.cedar', POLICY]] as const) files.set(path, content)
   // as the made-up finance system wants it
   const [action, look] = ['ontology/actions/book-refund.yaml', 'ontology/reads/get-refund.yaml']

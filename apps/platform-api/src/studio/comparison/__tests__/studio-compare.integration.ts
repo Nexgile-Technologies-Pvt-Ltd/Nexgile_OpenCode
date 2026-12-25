@@ -4,7 +4,7 @@
  * Run by `bun run test:platform studio-compare` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { StudioComparison, StudioProject, StudioSaved } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_LIMITS, StudioComparison, StudioProject, StudioSaved } from '@nexgile/platform-client'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { ACTION, AGENT, RULE, WORKFLOW, edit, refund, without, type Files } from './helpers.ts'
 
@@ -141,7 +141,7 @@ describe('the comparison of two versions', () => {
 
   test('versions that are not there, a query that is none, a deleted project', async () => {
     const id = await project([{ files: refund }])
-    for (const [query, status] of [['to=2', 404], ['from=2&to=1', 404], ['from=9&to=9', 404], ['', 400], ['from=1', 400], ['to=0', 400], ['to=x', 400], ['from=0&to=1', 400], ['to=1&more=1', 400], ['to=99999', 400]] as const) {
+    for (const [query, status] of [['to=2', 404], ['from=2&to=1', 404], ['from=9&to=9', 404], ['', 400], ['from=1', 400], ['to=0', 400], ['to=x', 400], ['from=0&to=1', 400], ['to=1&more=1', 400], [`to=${STUDIO_PROJECT_LIMITS.versionNumber}`, 404], [`to=${STUDIO_PROJECT_LIMITS.versionNumber + 1}`, 400]] as const) {
       expect([query, (await w.call(c.members.A.viewer, 'GET', at(id, `/compare?${query}`))).status]).toEqual([query, status])
     }
     expect((await w.call(c.members.A.editor, 'DELETE', at(id))).status).toBe(204)
