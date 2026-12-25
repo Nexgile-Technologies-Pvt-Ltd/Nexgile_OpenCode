@@ -166,13 +166,19 @@ class _Look:
 
     def text(self, shape: Shape, value: object, path: Path) -> str | Decimal | None:
         format = shape.get("format")
-        written = _written(shape, value) if self.way == "out" else None
+        is_number = isinstance(value, int | float) and not isinstance(value, bool)
+        written: str | Problem | None = None
+        if is_number and format == "decimal" and shape.get("sent_as") == "number":
+            # the package says so for a system that wants it and gives it like that
+            written = str(value) if isinstance(value, int) else _digits_of(cast(float, value))
+        elif self.way == "out":
+            written = _written(shape, value)
         if isinstance(written, Problem):
             self.wrong(path, written.message)
             return None
         if written is None:
             if not isinstance(value, str):
-                if format == "decimal" and isinstance(value, float | int) and not isinstance(value, bool):
+                if format == "decimal" and is_number:
                     self.wrong(path, "An amount is a text, so that no digit is lost.")
                     return None
                 self.other_type(shape, value, path)
@@ -183,6 +189,11 @@ class _Look:
             self.wrong(path, problem)
             return None
         return Decimal(written) if self.way == "in" and format == "decimal" else written
+
+
+def _digits_of(value: float) -> str:
+    """The digits of a JSON number, as it was written."""
+    return format(Decimal(repr(float(value))), "f").removesuffix(".0")
 
 
 def _written(shape: Shape, value: object) -> str | Problem | None:
@@ -200,9 +211,6 @@ def _written(shape: Shape, value: object) -> str | Problem | None:
                 return Problem((), f'{text} has more than 6 digits after the point. Say how to round it: value.quantize(Decimal("0.01")).')
             return text
         case "decimal", float():
-            if shape.get("sent_as") == "number":
-                text = format(Decimal(repr(float(value))), "f")
-                return text.removesuffix(".0")
             exact = f'Decimal("{value}")' if value == value and abs(value) < 1e15 else "a Decimal"
             return Problem((), f"An amount is a text or a Decimal, so that no digit is lost: {exact}, and not a float.")
         case "date-time", datetime():

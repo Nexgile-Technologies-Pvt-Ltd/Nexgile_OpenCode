@@ -236,7 +236,7 @@ test.skipIf(!uv)('a function in Python gets and gives what the Runtime takes: bo
   }
   const text = (): DataSchema => {
     const format = one(undefined, undefined, 'decimal', 'decimal', 'date', 'date-time', 'time', 'email', 'uri', 'file') as 'decimal' | undefined
-    if (format === 'decimal') return { type: 'string', format, ...(next(2) && { minimum: one('0', '10.5', '-3.25') }), ...(next(2) && { maximum: one('10.50', '11', '1000') }) }
+    if (format === 'decimal') return { type: 'string', format, ...(next(2) && { minimum: one('0', '10.5', '-3.25') }), ...(next(2) && { maximum: one('10.50', '11', '1000') }), ...(next(3) === 0 && { sent_as: 'number' }) }
     if (format !== undefined) return { type: 'string', format }
     return { type: 'string', ...(next(3) === 0 && { enum: ['open', 'paid'] }), ...(next(3) === 0 && { minLength: next(4) }), ...(next(3) === 0 && { maxLength: 1 + next(4) }) }
   }
@@ -265,7 +265,7 @@ test.skipIf(!uv)('a function in Python gets and gives what the Runtime takes: bo
     }
     if (shape.nullable && next(3) === 0) return null
     switch (shape.type) {
-      case 'string': return one(...TEXTS[shape.format ?? 'none']!)
+      case 'string': return shape.sent_as === 'number' && next(2) ? one(0, 1, 10, 10.5, 10.51, 0.1, -3.25, 1e-7, 1e21, 123456.789) : one(...TEXTS[shape.format ?? 'none']!)
       case 'integer': return one(-3, 0, 1, 2, 3, 9, 10, 30, 2 ** 53 - 1, 2 ** 53)
       case 'boolean': return next(2) === 0
       case 'array': return Array.from({ length: next(4) }, () => value(shape.items, isGiven))
@@ -300,14 +300,18 @@ json.dump([look(case) for case in json.load(sys.stdin)], sys.stdout, default=lam
     const given: unknown = JSON.parse(JSON.stringify(value))
     let ours: unknown
     if (way === 'in') {
-      const problems = checkData(shape, given)
-      ours = problems.length === 0 ? { ok: true, value: given } : { ok: false, places: problems.map(({ path }) => path) }
+      // as in packages/adk/src/worker/run-call.ts
+      const fits = fitData(shape, given)
+      const problems = [...(fits.ok ? [] : fits.problems), ...checkData(shape, given).filter(({ code }) => code === 'unknown_field')]
+      ours = fits.ok && problems.length === 0 ? fits : { ok: false, places: problems.map(({ path }) => path) }
     } else {
       const fits = fitData(shape, given)
       ours = fits.ok ? fits : { ok: false, places: fits.problems.map(({ path }) => path) }
     }
     if ((ours as { ok: boolean }).ok) right++
     const look = amounts(theirs[at])
+    // one lists the fields that nobody knows at the end, the other one where they stand
+    for (const one of [look, ours] as Array<{ places?: unknown[] }>) one.places = one.places?.map((place) => JSON.stringify(place)).sort()
     if (!Bun.deepEquals(look, ours)) expect({ case: cases[at], python: look }).toEqual({ case: cases[at]!, python: ours })
   }
   // both kinds are there

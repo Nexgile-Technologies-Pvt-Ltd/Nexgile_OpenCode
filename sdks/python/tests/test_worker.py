@@ -184,6 +184,16 @@ def test_what_does_not_fit_out(given: Any, says: str) -> None:
     assert says in told(lambda: to_give(EVERYTHING, given), Misfit)
 
 
+def test_an_amount_that_is_sent_as_a_number() -> None:
+    shape = shape_of({"amount": data.decimal(sent_as_number=True, minimum="0.10")})
+    assert repr(taken_in(shape, {"amount": 0.1})) == "{'amount': Decimal('0.1')}"
+    assert repr(taken_in(shape, {"amount": 5})) == "{'amount': Decimal('5')}"
+    assert to_give(shape, {"amount": 12.5}) == {"amount": "12.5"}
+    assert to_give(shape, {"amount": 5.0}) == {"amount": "5"}
+    for wrong in (0.05, 1e-7, 1e30, float("nan"), True):
+        assert told(lambda wrong=wrong: taken_in(shape, {"amount": wrong}), Misfit)  # type: ignore[misc]
+
+
 def test_half_of_a_character_is_still_json() -> None:
     assert in_bytes({"a": "Größe"}) == '{"a":"Größe"}'.encode()
     assert in_bytes({"a": "\ud83d"}) == b'{"a":"\\ud83d"}'
