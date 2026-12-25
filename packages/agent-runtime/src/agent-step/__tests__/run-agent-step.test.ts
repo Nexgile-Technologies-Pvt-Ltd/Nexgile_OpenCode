@@ -693,6 +693,37 @@ describe('the gateway can check nothing', () => {
     expect(await heard('book-refund', [ended, away, away, booked])).toEqual([expect.stringContaining('[unavailable]'), null, 1, 1])
   })
 
+  describe('because something is away', () => {
+    const gone = () => ({ ...away(), isAway: true as const })
+
+    test('the model hears nothing of it, gets what it asked for when it is back, and the wait takes nothing of its time', async () => {
+      for (const tool of ['get-invoice', 'book-refund'] as const) {
+        let asked = 0
+        const gateway = new PlayedGateway({ [tool]: () => (++asked < 9 ? gone() : booked()) })
+        const model = new PlayedModel([says('', calls([tool, tool === 'book-refund' ? { number: 'R-1', amount: '90.00' } : { number: 'A' }])), says(GOOD)])
+        const parts = services(model, gateway)
+        expect(await runAgentStep(stepRequest(), parts)).toMatchObject({ kind: 'done' })
+        expect(model.requests).toHaveLength(2)
+        expect(model.requests[1]!.messages.at(-1)).toMatchObject({ role: 'tool', isError: false, text: expect.stringContaining('booked') })
+        expect(new Set(gateway.requests.map(({ requestKey }) => requestKey)).size).toBe(1)
+        // the pauses get longer, up to half a minute
+        expect(parts.ctx.sleeps).toEqual([500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000])
+      }
+    })
+
+    test('after a try that may have sent it, the same try is made again', async () => {
+      expect(await heard('book-refund', [ended, gone, booked])).toEqual(['done', expect.stringContaining('booked'), 1, 0])
+    })
+
+    test('the time of the run is over meanwhile: the step ends then and no later', async () => {
+      const gateway = new PlayedGateway({ 'get-invoice': gone })
+      const parts = services(new PlayedModel([says('', calls(['get-invoice', { number: 'A' }])), says(GOOD)]), gateway)
+      const begun = parts.ctx.now().getTime()
+      expect(await runAgentStep({ ...stepRequest(), until: new Date(begun + 100_000) }, parts)).toMatchObject({ kind: 'failed', code: 'overdue' })
+      expect(parts.ctx.now().getTime()).toBe(begun + 100_000)
+    })
+  })
+
   test('a read has done nothing in any case', async () => {
     expect(await heard('get-invoice', [ended, away])).toEqual(['done', expect.stringContaining('Refused (unavailable)'), 1, 0])
   })

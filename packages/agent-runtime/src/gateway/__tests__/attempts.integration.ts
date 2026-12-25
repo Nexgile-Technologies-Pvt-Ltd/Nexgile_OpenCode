@@ -598,7 +598,7 @@ describe('no clear answer', () => {
       w.finance.write = async () => away
       const request = book(scope, { amount: '400.00' })
       try {
-        expect(await act(request)).toEqual({ kind: 'refused', code: 'unavailable', message: `${away.message} Nothing was done now. Try it again later.` })
+        expect(await act(request)).toEqual({ kind: 'refused', code: 'unavailable', message: `${away.message} Nothing was done now. Try it again later.`, isAway: true })
       } finally {
         w.finance.write = write
       }
@@ -614,7 +614,7 @@ describe('no clear answer', () => {
       const request: ActionRequest = { ...book(scope), tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-away' } }
       w.finance.invoices.set('inv-away', { invoiceId: 'inv-away', amount: '1.00' })
       w.finance.readsFail = away
-      expect(await act(request)).toEqual({ kind: 'refused', code: 'unavailable', message: expect.stringContaining('Try it again later.') })
+      expect(await act(request)).toEqual({ kind: 'refused', code: 'unavailable', message: expect.stringContaining('Try it again later.'), isAway: true })
       expect(await endsOf(request)).toMatchObject([{ type: 'action.refused', problem: { code: 'unavailable', by: null } }])
       w.finance.readsFail = null
       expect((await act(request)).kind).toBe('done')

@@ -5,7 +5,7 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
-import { type ActionRequest, approvalSignal, type Json, type JsonObject, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal } from '../contracts/index.ts'
+import { type ActionRequest, approvalSignal, type Json, type JsonObject, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
@@ -89,6 +89,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
             const way = run.wayBack(work, result.changed)
             if (way) return { ...way, message: result.message }
           }
+          if (result.isAway) throw new NotNow(`[${result.code}] ${result.message}`)
           if (result.code === 'unavailable' || result.code === 'stopped') throw new Error(`[${result.code}] ${result.message}`)
           throw new StepProblem(result.code, result.message)
         case 'failed':

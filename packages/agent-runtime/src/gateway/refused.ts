@@ -41,3 +41,10 @@ export class WorkerMissing extends Error {
     super('No action worker is there that can do it')
   }
 }
+
+/** Something that a check needs is away: that passes, and the same request can have an answer then. */
+export class RefusedForNow extends Refused {
+  constructor(message: string, details?: JsonObject) {
+    super('unavailable', message, details)
+  }
+}

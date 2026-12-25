@@ -14,9 +14,10 @@ import type { DataSchema, Step } from '@nexgile/agent-spec/schema'
 import { type ContentNote, saysSomething } from '../agent-step/content-step.ts'
 import { pause } from '../clock/index.ts'
 import {
-  type Actor, type DurableContext, type Json, type JsonObject, NothingHappened, type Problem, type SeenBy, StepFailed, type StopQuestion,
+  type Actor, type DurableContext, type Json, type JsonObject, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StopQuestion,
 } from '../contracts/index.ts'
 import { besideTheStep } from '../engine/step-at-work.ts'
+import { isDown } from '../store/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type CheckedWorkflow, hasStop, type Part } from './checked.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
@@ -369,7 +370,8 @@ export class WorkflowRun {
 
   /**
    * A durable step. A `StepProblem` ends it, unless it says that another attempt may go better and the package allows one. Every other error
-   * is none of the step, such as a database that is away for a moment: it is tried again, because all that is done in here can be begun twice.
+   * is none of the step: it is tried again a few times, because all that is done in here can be begun twice. While the database or the object
+   * store is away, it waits.
    */
   durable<T extends Json>(key: string, work: (signal: AbortSignal) => Promise<T>, { attempts = 1, waitMs = 1_000, timeoutMs = 60_000 }: Tries = {}): Promise<T> {
     let failures = 0
@@ -380,7 +382,9 @@ export class WorkflowRun {
           return await work(signal)
         } catch (error) {
           if (error instanceof StepProblem && !(error.again && ++failures < attempts)) throw error
-          throw new NothingHappened(error instanceof Error ? error.message : String(error))
+          if (NotNow.is(error)) throw error
+          const message = error instanceof Error ? error.message : String(error)
+          throw isDown(error) ? new NotNow(message) : new NothingHappened(message)
         }
       },
       { timeoutMs, attempts: attempts + SPARE_ATTEMPTS, backoffMs: waitMs, retryOn: 'before_effect' },

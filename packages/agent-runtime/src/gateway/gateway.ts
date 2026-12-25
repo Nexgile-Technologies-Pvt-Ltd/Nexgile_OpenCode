@@ -33,13 +33,14 @@ import { isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } f
 import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, type LedgerAttempt, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
 import { questionOf } from '../observations/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
+import { SecretUnreadable } from '../secrets/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { HELD_BACK } from '../workers/index.ts'
-import { NO_WORKER } from '../store/index.ts'
+import { isDown, NO_WORKER } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, saidBy, stepOf } from './events.ts'
 import type { Accounts, DocumentRead, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
-import { AccessMissing, Refused, WorkerMissing } from './refused.ts'
+import { AccessMissing, Refused, RefusedForNow, WorkerMissing } from './refused.ts'
 import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { type Asking, errorName, personOf, type Seen, Systems, writeWithinMs } from './systems.ts'
 
@@ -1050,7 +1051,8 @@ export class Gateway implements ActionGateway {
 
   private unavailable(tool: string | null, err: unknown): Refused {
     this.parts.log.warn('gateway_check_failed', { tool, problem: errorName(err) })
-    return new Refused('unavailable', 'A check could not be made, so nothing was done now. Try it again later.', { problem: errorName(err) })
+    const [message, details] = ['A check could not be made, so nothing was done now. Try it again later.', { problem: errorName(err) }]
+    return isDown(err) || (err instanceof SecretUnreadable && err.code === 'away') ? new RefusedForNow(message, details) : new Refused('unavailable', message, details)
   }
 
   private async refuse(asked: Asked, refused: Refused): Promise<ActionResult & { kind: 'refused' }> {
@@ -1062,7 +1064,7 @@ export class Gateway implements ActionGateway {
       this.parts.log.warn('refusal_not_written', { tool: request.tool.id, code: refused.code, problem: errorName(failed) })
     }
     if (request.approvalId !== undefined && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused)
-    return { kind: 'refused', code: refused.code, message: refused.message, ...(refused.changed ? { changed: refused.changed } : {}) }
+    return { kind: 'refused', code: refused.code, message: refused.message, ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }) }
   }
 
   private async tellApprovers({ scope: { areaId, runId }, requestKey, tool }: ActionRequest, approvalId: string, refused: Refused): Promise<void> {
@@ -1145,7 +1147,7 @@ const connectionsOf = (tool: PreparedTool, access?: 'person'): string[] =>
 
 const runOf = ({ scope }: Pick<ActionRequest, 'scope'>, run: RunFacts, timeZone: string): NonNullable<ExprValues['run']> => ({ id: scope.runId, caseId: scope.caseId, startedAt: run.startedAt, timeZone })
 
-const notNow = (why: string): Refused => new Refused('unavailable', `${why} Nothing was done now. Try it again later.`)
+const notNow = (why: string): Refused => new RefusedForNow(`${why} Nothing was done now. Try it again later.`)
 const cannotUndo = (reason: NoUndo, message: string): Refused => new Refused('cannot_undo', message, { reason })
 
 /** The action that takes this one back. */

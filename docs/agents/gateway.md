@@ -31,6 +31,8 @@ A read goes through 1 to 6, without the writer. What it saw is kept as an [obser
 
 When a check could not be made, the code is `unavailable`. An agent reads one sentence that helps it to go on, never the text of a policy. The full reason is in the run record, in `action.refused`.
 
+When it could not be made because the object store, the database or a key service is away, the run waits: the step of a workflow and the call of an agent are tried again after longer and longer pauses, up to half a minute, until it is back or the time of the run is over. That uses up no attempt of the step, and no agent hears of it. For another reason, such as a mistake in the Runtime, a step fails after five more tries, and an agent reads that the check could not be made.
+
 ## What comes back
 
 | Result | Means | What to do |
@@ -95,7 +97,7 @@ The database of the Runtime can be away while a call is out: it starts again, ch
 - The Runtime keeps the answer and writes it down when the database is back. It tries for 10 minutes. After that the result is `unknown` until the next look, which comes by itself.
 - A look that the Runtime could not begin, because it could not read the settings of the connection, does not count as a look.
 - A call of an [action worker](workers.md) goes through this database too. While it is away, the Runtime asks again as long as the call has time. The worker keeps its result and gives it when the Runtime answers.
-- Before the call, a database or a key service that is away is no answer either. The code is `unavailable`, nothing was done, and the step of a workflow is tried again. A secret that is not there, or that the area may not use, is a mistake: the action fails at once with `no_settings`.
+- Before the call, a database or a key service that is away is no answer either. The code is `unavailable`, nothing was done, and the run waits until it is back. A secret that is not there, or that the area may not use, is a mistake: the action fails at once with `no_settings`.
 - When the program is told to end while it waits, it ends. The next one finds out what became of the call.
 
 ## Limits

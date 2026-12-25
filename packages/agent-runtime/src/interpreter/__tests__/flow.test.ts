@@ -1,6 +1,7 @@
 /** How steps go on from each other: failures, loops, runs inside runs, times, people, and what the record says about it. */
 import { describe, expect, test } from 'bun:test'
 import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, continueSignal, type JsonObject, questionSignal, type RunEvent, workerSignal } from '../../contracts/index.ts'
+import { StoreError } from '../../store/index.ts'
 import type { FunctionCall, FunctionResult } from '../index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays, turn } from '../../testing/index.ts'
 import { flow, packageWith, workflowFile } from './made-up.ts'
@@ -217,6 +218,71 @@ describe('retries', () => {
     const workflows = make('- { id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: R-1, amount: "40.00" } }', undefined, { gateway })
     expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
     expect(real.calls).toHaveLength(1)
+  })
+
+  describe('what the gateway needs is away', () => {
+    const BOOK = '- { id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: R-1, amount: "40.00" } }'
+    /** Away until this time, and then it works. */
+    const awayFor = (ms: number, real: ActionGateway = bank()) => {
+      const seen = { asked: 0, now: () => 0, begun: 0 }
+      const gateway: ActionGateway = {
+        act: async (request, signal) => {
+          seen.asked++
+          return seen.now() - seen.begun < ms ? { kind: 'refused', code: 'unavailable', message: 'A check could not be made.', isAway: true } : real.act(request, signal)
+        },
+      }
+      const on = (workflows: MemoryWorkflows) => {
+        seen.now = () => workflows.clock.now().getTime()
+        seen.begun = seen.now()
+        return workflows
+      }
+      return { gateway, seen, on }
+    }
+
+    test('for six hours: a read and an action wait for it, and go on within a minute', async () => {
+      const real = bank()
+      const { gateway, on, seen } = awayFor(6 * HOUR, real)
+      const workflows = on(make(`- ${read('one')}\n${BOOK}`, undefined, { gateway }))
+      expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+      expect(real.calls).toHaveLength(2)
+      expect(workflows.clock.now().getTime() - seen.begun).toBeWithin(6 * HOUR, 6 * HOUR + 60_000)
+      // twice a minute and not without a pause
+      expect(seen.asked).toBeWithin(600, 800)
+    })
+
+    test('the attempts that the package allows are still there afterwards', async () => {
+      let calls = 0
+      const real = bank({ one: () => (++calls < 3 ? no('busy', 'not_sent')() : (undefined as never)) })
+      const { gateway, on } = awayFor(HOUR, real)
+      expect(await on(make(`- ${read('one', ', retry: { attempts: 3, wait: 1s }')}`, undefined, { gateway })).run('flow')).toMatchObject({ result: 'done' })
+      expect(calls).toBe(3)
+    })
+
+    test('the time of the run is over meanwhile: nothing more begins', async () => {
+      const real = bank()
+      const { gateway, on, seen } = awayFor(6 * HOUR, real)
+      const workflows = on(make(BOOK, 'deadline: 2h', { gateway }))
+      expect(await workflows.run('flow')).toMatchObject({ result: 'overdue' })
+      expect(workflows.clock.now().getTime() - seen.begun).toBeWithin(2 * HOUR, 2 * HOUR + 60_000)
+      expect(real.calls).toEqual([])
+    })
+
+    test('a check that cannot be made for another reason ends the step after a while', async () => {
+      const gateway: ActionGateway = { act: async () => ({ kind: 'refused', code: 'unavailable', message: 'A check could not be made.' }) }
+      const workflows = make(BOOK, undefined, { gateway })
+      const begun = workflows.clock.now().getTime()
+      expect(await workflows.run('flow')).toMatchObject({ result: 'failed', problem: { code: 'unavailable' } })
+      expect(workflows.clock.now().getTime() - begun).toBeLessThan(60_000)
+    })
+
+    test('the record itself: the step waits for the store and does not fail', async () => {
+      const workflows = make(BOOK)
+      const { append } = workflows.record
+      let left = 40
+      workflows.record.append = input => (input.event.type === 'step.finished' && left-- > 0 ? Promise.reject(new StoreError('unreachable', 'The object store cannot be reached.')) : append.call(workflows.record, input))
+      expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+      expect((workflows.gateway as MemoryGateway).calls).toHaveLength(1)
+    })
   })
 
   test('a step that is done again after a stop: the run goes on with what stands in its record', async () => {

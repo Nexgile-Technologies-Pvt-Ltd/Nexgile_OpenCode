@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { ActionRequest, ActionResult, RunEvent, RunScope } from '../../contracts/index.ts'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import { InboxClockwork } from '../../people/index.ts'
+import { SecretUnreadable } from '../../secrets/index.ts'
+import { StoreError } from '../../store/index.ts'
 import { refundsPackage } from './package.ts'
 import { book, codeOf, type GatewayWorld, gatewayWorld, STOP } from './world.ts'
 
@@ -60,7 +62,8 @@ describe('when something cannot be asked, nothing is allowed', () => {
       if (part === 'packages') w.restart()
       w.broken.add(part)
       const result = await act(request)
-      expect(codeOf(result)).toBe('refused unavailable')
+      // nobody knows whether this passes by itself
+      expect(result).toEqual({ kind: 'refused', code: 'unavailable', message: expect.any(String) })
       // nobody outside gets to know how the inside is built
       expect(JSON.stringify(result)).not.toContain('does not answer')
       expect(w.finance.writes).toHaveLength(0)
@@ -70,6 +73,26 @@ describe('when something cannot be asked, nothing is allowed', () => {
       expect((await act(request)).kind).toBe('done')
       expect(w.finance.writes).toHaveLength(1)
     })
+
+  test('whoever asks hears when it is only away, and can wait for it: a store or a key service, and not a question that was too slow', async () => {
+    const { whyBroken } = w
+    try {
+      for (const [why, isAway] of [
+        [new StoreError('unreachable', 'gone'), true], [new StoreError('busy', 'gone'), true], [new StoreError('full', 'gone'), true], [new SecretUnreadable('away', 'gone'), true],
+        [new StoreError('too_slow', 'gone'), undefined], [new StoreError('value_lost', 'gone'), undefined], [new SecretUnreadable('not_there', 'gone'), undefined], [new TypeError('gone'), undefined],
+      ] as const) {
+        w.whyBroken = () => why
+        w.broken.add('observations')
+        const read: ActionRequest = { ...book(scope), tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-seen' } }
+        w.finance.invoices.set('inv-seen', { invoiceId: 'inv-seen', amount: '1.00' })
+        expect([why.message, await act(read)]).toEqual(['gone', { kind: 'refused', code: 'unavailable', message: expect.any(String), ...(isAway && { isAway }) }])
+        w.broken.clear()
+        expect((await act(read)).kind).toBe('done')
+      }
+    } finally {
+      w.whyBroken = whyBroken
+    }
+  })
 
   test('a policy that has errors allows nothing, although it says yes', async () => {
     w.policy = () => ({ allowed: true, decidedBy: [], errors: ['refund.cedar: no such attribute'] })
