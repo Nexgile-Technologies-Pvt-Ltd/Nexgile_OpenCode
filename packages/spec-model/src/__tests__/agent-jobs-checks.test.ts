@@ -255,6 +255,26 @@ describe('applyCriterionRewrites', () => {
     expect(to('THE platform SHALL remove the name on that day')).toBe(`1. ${rewrite}`);
   });
 
+  it('keeps the ID that is written before a criterion, whether its rewrite repeats it or not', () => {
+    const at = (written: string) => `# Requirements Document: x\n\n## Requirements\n\n### REQ-CHK-003: One\n\n#### Acceptance Criteria\n\n1. ${written} THE shop SHALL answer soon.\n2. AC-CHK-003.2: THE shop SHALL close.\n`;
+    const rewrite = 'WHEN a guest asks THE shop SHALL answer within 5 seconds.';
+    for (const written of ['AC-CHK-003.1:', '**AC-CHK-003.1:**', 'AC-CHK-003.1']) {
+      for (const text of [rewrite, `AC-CHK-003.1: ${rewrite}`, `1. **AC-CHK-003.1:** ${rewrite}`]) {
+        expect(applyCriterionRewrites(at(written), new Map([['AC-CHK-003.1', text]]))).toEqual({
+          markdown: at(written).replace('THE shop SHALL answer soon.', rewrite),
+          applied: ['AC-CHK-003.1'],
+        });
+      }
+    }
+    const reply = (text: string) =>
+      parseAnalyzeRequirementsJobReply(json({ findings: [{ category: 'ambiguity', severity: 'warning', criterionId: 'AC-CHK-003.1', message: '"soon" is not testable', rewrite: text }] }), {
+        criterionIds: new Set(['AC-CHK-003.1']),
+        requirementIds: new Set(['REQ-CHK-003']),
+      });
+    expect(reply(rewrite)![0]!.rewrite).toBe(rewrite);
+    expect(reply(`AC-CHK-003.1: ${rewrite}`)).toEqual(reply(rewrite));
+  });
+
   const doc = [
     '# Requirements',
     '',

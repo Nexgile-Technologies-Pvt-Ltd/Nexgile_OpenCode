@@ -17,7 +17,7 @@ import { formatRequirementsAnalysis, type FindingCategory, type FindingSeverity,
 import { escapeUntrustedData, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
 import { isEarsStatement, parseRequirementsMd, requirementsPromptGuide } from './ears.ts';
 import { citationsIn, EARS_LANGUAGES, translatedUserStory, type SpecLanguage } from './ears-languages.ts';
-import { DEFAULT_REQUIREMENTS_STANDARD } from './requirement-ids.ts';
+import { DEFAULT_REQUIREMENTS_STANDARD, writtenCriterionId } from './requirement-ids.ts';
 import { parseImplementedVerdict, type SyncFilesVerdict } from './sync.ts';
 
 // ---------------------------------------------------------------------------
@@ -195,9 +195,10 @@ const idOf = (value: unknown): string | undefined => {
   return id ? id : undefined;
 };
 
-/** A rewrite as the criterion's whole text: no list marker or number in front, one line. */
+/** A rewrite as the criterion's whole text: no list marker, number or ID in front, one line. */
 function cleanRewrite(value: string): string {
-  return value.replace(/\s+/g, ' ').trim().replace(/^(?:[-*+]|\d+[.)])\s+/, '').trim();
+  const text = value.replace(/\s+/g, ' ').trim().replace(/^(?:[-*+]|\d+[.)])\s+/, '');
+  return text.slice(writtenCriterionId(text).length).trim();
 }
 
 /**
@@ -259,8 +260,8 @@ function withCitations(rewrite: string, cited: readonly string[]): string {
 /**
  * The requirements Markdown with these criteria's text replaced (SAG-08: an analysis's EARS rewrites, before SAG-01's
  * block diff turns the changed blocks into suggestions). Each criterion is found by its id as `parseRequirementsMd`
- * numbers them (the first criterion of that id); its line keeps its indentation and number, and its continuation
- * lines go. `applied` lists the ids that were replaced; an id the document does not have changes nothing.
+ * numbers them (the first criterion of that id); its line keeps its indentation, its number and the ID written
+ * before its words (`AC-CHK-003.1:`, which designs, tasks and tests cite), and its continuation lines go. `applied` lists the ids that were replaced; an id the document does not have changes nothing.
  */
 export function applyCriterionRewrites(markdown: string, rewrites: ReadonlyMap<string, string>): { markdown: string; applied: string[] } {
   const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
@@ -280,7 +281,7 @@ export function applyCriterionRewrites(markdown: string, rewrites: ReadonlyMap<s
     const rewrite = withCitations(cleanRewrite(text), cited.get(id) ?? []);
     const m = line === undefined ? null : CRITERION_LINE.exec(lines[line]!);
     if (line === undefined || !m || !rewrite) continue;
-    lines[line] = `${m[1]}${rewrite}`;
+    lines[line] = `${m[1]}${writtenCriterionId(lines[line]!.slice(m[1]!.length))}${rewrite}`;
     // The parser's continuation lines: indented, and neither a criterion nor a user story
     for (let i = line + 1; i < lines.length; i++) {
       const next = lines[i]!;

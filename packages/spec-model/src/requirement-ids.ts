@@ -85,6 +85,11 @@ export function parseStableCriterionId(text: string): { requirementId: string; i
   return { requirementId: `REQ-${m[1]!.toUpperCase()}-${m[2]}`, item: Number(m[3]) };
 }
 
+const WRITTEN_CRITERION_ID = new RegExp(`^(?:\\*\\*|__)?${STABLE_CRITERION_ID_SOURCE}(?:\\*\\*|__)?[.):]?(?:\\*\\*|__)?\\s+`, 'i');
+
+/** The stable ID that a criterion's text starts with, as it is written there (`AC-CHK-003.1: `, `**AC-CHK-003.1:** `), or ''. */
+export const writtenCriterionId = (text: string): string => WRITTEN_CRITERION_ID.exec(text)?.[0] ?? '';
+
 /** A criterion ID written in either form, as the grammar keeps it: `AC-…` in capitals, anything else as it is. */
 export function normalizeCriterionId(text: string): string {
   return STABLE_CRITERION.test(text) ? text.toUpperCase() : text;

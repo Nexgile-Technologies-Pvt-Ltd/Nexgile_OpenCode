@@ -155,7 +155,7 @@ Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the **
 - The agent then reads the document and the checks' report and adds its own findings to the same groups. Where it
   proposes a rewrite in EARS form for a criterion it names, the rewrite becomes a suggestion of its own (the
   **Spec agent** badge): only the words that change are marked, and you accept one criterion's and reject the next one's,
-  also in the same list. The finding has **Show suggestion**. A rewrite
+  also in the same list. The criterion keeps its number and its ID. The finding has **Show suggestion**. A rewrite
   that is not in EARS form, names a criterion the document does not have, or cannot be placed is not suggested: its
   finding says **No fix proposed**.
 - When requirements rest on frames in Figma ([figma-frames.md](figma-frames.md)), the agent also reads what these frames show, at
