@@ -518,6 +518,17 @@ describe('a question', () => {
     expect((await post(mia, `/questions/${id}/answer`, { answer: { address: 'new' } })).body).toMatchObject({ outcome: 'taken' })
     expect(await see(otto, id)).toMatchObject({ ...hidden, state: 'answered', answeredBy: 'Mia', you: { may: false, why: 'closed' } })
     for (const caller of [both, ivan, olga]) expect(await see(caller, id)).toMatchObject({ values: 'shown', answer: { address: 'new' } })
+
+    // nobody answers the next one in time: now it is the turn of the stand-in, and still not of the operator
+    const next = await ask(run, { requestKey: 'days/sources-2', same: 'c'.repeat(64), hours: 1 })
+    expect(await see(late, next)).toMatchObject({ values: 'not_yet', text: '' })
+    ahead = 61 * 60_000
+    try {
+      expect(await see(late, next)).toMatchObject({ values: 'shown', text: about.text, details: about.details, you: { may: true, asStandIn: true } })
+      expect(await see(otto, next)).toMatchObject(hidden)
+    } finally {
+      ahead = 0
+    }
   })
 
   test('keeps no card number that a person writes: they see the sign, and so does everybody else', async () => {
