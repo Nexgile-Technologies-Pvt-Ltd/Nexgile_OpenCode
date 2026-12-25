@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { example } from '../../files/__tests__/helpers.ts'
 import { readPackage } from '../../files/index.ts'
 import { PACKAGE_PARTS, type AgentPackage, type PartName } from '../../schema/index.ts'
-import { usesOf } from '../index.ts'
+import { namedBy, usesIn, usesOf } from '../index.ts'
 import { referencesOf } from '../references.ts'
 import { models } from './every-change.ts'
 import { schemasOf, type Schema } from './schemas.ts'
@@ -17,6 +17,19 @@ describe('who uses it', () => {
     const [workflow, , tested] = usesOf(refund, { part: 'rules', id: 'refund-allowed' })
     expect(workflow).toEqual({ part: 'workflows', id: 'refund', title: 'Refund a customer', file: 'workflows/refund.yaml', places: [{ path: ['steps', 2, 'rule'], step: { id: 'decide', title: 'Is the refund allowed?' } }], through: [] })
     expect(tested!.through).toEqual([{ part: 'workflows', id: 'refund', title: 'Refund a customer' }])
+  })
+
+  test('many things of one package, and the opposite: what one of them names', () => {
+    const uses = usesIn(refund)
+    for (const id of ['refund-allowed', 'nothing']) expect(uses({ part: 'rules', id })).toEqual(usesOf(refund, { part: 'rules', id }))
+    expect(namedBy(refund, { part: 'policies', id: 'refund' })).toEqual([
+      { part: 'workflows', id: 'refund', title: 'Refund a customer' }, { part: 'actions', id: 'book-refund', title: 'Book a refund' },
+      { part: 'agents', id: 'letter-reader', title: 'Reads the letter of the customer' }, { part: 'reads', id: 'get-invoice', title: refund.reads['get-invoice']!.title },
+    ])
+    expect(namedBy(refund, { part: 'actions', id: 'book-refund' })).toContainEqual({ part: 'connections', id: 'ledgerly', title: refund.connections!.connections.ledgerly!.title! })
+    // not there, or the name of something that is not there
+    expect(namedBy(refund, { part: 'policies', id: 'none' })).toEqual([])
+    expect(namedBy({ ...refund, agents: {} }, { part: 'policies', id: 'refund' }).some(({ part }) => part === 'agents')).toBe(false)
   })
 
   test('an action, an object, a read, a connection and a model', () => {

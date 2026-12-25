@@ -78,13 +78,19 @@ export function contentOf(format: 'yaml' | 'markdown' | 'text', text: string): C
 
 /** The line and the column of a place in a file, for a problem that another check has found (PKG-4). */
 export function placeIn(files: PackageFiles, { file, path, code }: Pick<PackageProblem, 'file' | 'path' | 'code'>): { line: number; column: number } | undefined {
+  return placesIn(files, file)?.({ path, code })
+}
+/** The same for many places of one file, which is read once. */
+export function placesIn(files: PackageFiles, file: string): ((of: Pick<Problem, 'path' | 'code'>) => { line: number; column: number }) | undefined {
   const bytes = files.get(file)
   const part = partOfPath(file)
   if (!bytes || !part) return undefined
   const decoded = decode(bytes)
   if (!decoded.ok) return undefined
   const content = contentOf(PACKAGE_PARTS[part.part].format, decoded.file.text)
-  return 'message' in content ? undefined : place(placesOf(decoded.file.text), content, { path, code })
+  if ('message' in content) return undefined
+  const at = placesOf(decoded.file.text)
+  return (of) => place(at, content, of)
 }
 function place(at: ReturnType<typeof placesOf>, content: Content, problem: Pick<Problem, 'path' | 'code'>): { line: number; column: number } {
   if (content.bodyStart !== undefined && problem.path[0] === 'body' && problem.code !== 'unknown_field') return at(content.bodyStart)

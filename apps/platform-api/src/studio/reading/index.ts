@@ -6,6 +6,7 @@ import type { FileProblem } from '@nexgile/agent-spec/files'
 import type { Conflict, JoinedPackage, TextFiles } from '@nexgile/agent-spec/merge'
 import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type ThreadRunner } from '../../specs/checks/runner.ts'
+import type { Compared, ComparisonTask } from '../comparison/compare.ts'
 import { runReading, type ReadingResult, type ReadingTask, type Texts } from './tasks.ts'
 
 /** So many characters are read at once, in under 30 ms. */
@@ -13,6 +14,8 @@ export const READ_AT_ONCE = 64 * 1024
 /** Characters of one part, and the longest time for it: ten times what 1 MB of the densest YAML needs. */
 const PART = 1024 * 1024
 const TIMEOUT_MS = 10_000
+/** A comparison reads whole packages. It has threads of its own, so that a save never waits for one. */
+const COMPARISON_TIMEOUT_MS = 20_000
 const WORKERS = 2
 const MAX_QUEUED = 64
 
@@ -26,20 +29,25 @@ export interface PackageReading {
   problems(files: ReadonlyArray<{ path: string; content: string }>): Promise<FileProblem[]>
   /** `joinPackages`. Files that take too long to join are places that a person has to decide. */
   join(base: TextFiles, theirs: TextFiles, mine: TextFiles): Promise<JoinedPackage>
+  /** What is different between two versions, or null when the packages are too large for it. */
+  compare(task: ComparisonTask): Promise<Compared | null>
   close(): void
 }
 
 const size = (texts: Texts): number => texts.reduce((sum, [, content]) => sum + content.length, 0)
 
 export function createPackageReading(options: ReadingOptions = {}): PackageReading {
-  const threads: ThreadRunner<ReadingTask & { id: number }, unknown> = createThreadRunner({
-    timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
-    maxQueued: MAX_QUEUED,
-    workers: WORKERS,
-    createWorker: options.createWorker ?? (() => new Worker(new URL('./worker.ts', import.meta.url).href)),
-  })
+  const runner = (timeoutMs: number): ThreadRunner<ReadingTask & { id: number }, unknown> =>
+    createThreadRunner({
+      timeoutMs: options.timeoutMs ?? timeoutMs,
+      maxQueued: MAX_QUEUED,
+      workers: WORKERS,
+      createWorker: options.createWorker ?? (() => new Worker(new URL('./worker.ts', import.meta.url).href)),
+    })
+  const saves = runner(TIMEOUT_MS)
+  const comparisons = runner(COMPARISON_TIMEOUT_MS)
   /** The result, or null when it took too long. */
-  async function run<T extends ReadingTask>(task: T, characters: number): Promise<ReadingResult<T> | null> {
+  async function run<T extends ReadingTask>(task: T, characters: number, threads = saves): Promise<ReadingResult<T> | null> {
     if (characters <= READ_AT_ONCE) return runReading(task)
     try {
       return (await threads.run(task)) as ReadingResult<T>
@@ -69,7 +77,14 @@ export function createPackageReading(options: ReadingOptions = {}): PackageReadi
       const joined = await run(task, size(task.base) + size(task.theirs) + size(task.mine))
       return joined ?? { kind: 'conflict', conflicts: [...new Set([...theirs.keys(), ...mine.keys()])].sort().map((file): Conflict => ({ file, path: [], what: 'file' })) }
     },
-    close: threads.close,
+    compare(task) {
+      const past = task.histories.reduce((sum, { start, steps }) => sum + (start?.length ?? 0) + steps.reduce((sum, { content }) => sum + (content?.length ?? 0), 0), 0)
+      return run({ task: 'compare', ...task }, size(task.before ?? []) + size(task.after) + past, comparisons)
+    },
+    close() {
+      saves.close()
+      comparisons.close()
+    },
   }
 }
 

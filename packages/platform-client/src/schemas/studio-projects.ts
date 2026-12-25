@@ -21,6 +21,7 @@
  * GET    /:projectId/versions/:version/file      studio.versions.file       studio.project.view
  * GET    /:projectId/versions/:version/package   studio.versions.package    studio.project.view
  * POST   /:projectId/versions/:version/restore   studio.versions.restore    studio.package.edit
+ * GET    /:projectId/compare                     studio.versions.compare    studio.project.view
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -239,6 +240,104 @@ export const StudioVersionsQuery = z.strictObject({
 export const StudioVersionList = z.strictObject({ versions: z.array(StudioVersion).max(100), more: z.boolean() })
 export type StudioVersionList = z.infer<typeof StudioVersionList>
 
+// ── what is different between two versions (STU-7) ───────────────────────────
+
+export const STUDIO_COMPARISON_LIMITS = {
+  /** Changes in one answer, the riskier ones first. `total` counts all. */
+  changes: 2_000,
+  /** Characters of one value. */
+  valueChars: 4_000,
+  /** Of a text up to this length both sides are sent, and of a longer one the words that are different. */
+  shortText: 160,
+  /** Versions that are named for one change. */
+  makers: 20,
+  /** Agents, workflows and tests that are named for one change. */
+  touched: 20,
+} as const
+const C = STUDIO_COMPARISON_LIMITS
+
+/** As `describeChanges` of `@nexgile/agent-spec/changes` says (docs/agents/changes.md). `unclear` belongs beside `riskier`. */
+export const STUDIO_RISKS = ['riskier', 'unclear', 'neutral', 'safer'] as const
+export type StudioRisk = (typeof STUDIO_RISKS)[number]
+export const STUDIO_CHANGE_KINDS = ['added', 'removed', 'changed', 'moved', 'renamed'] as const
+export type StudioChangeKind = (typeof STUDIO_CHANGE_KINDS)[number]
+
+/** `gap`: words that are the same on both sides and were left out. */
+export const StudioTextPiece = z.strictObject({ kind: z.enum(['same', 'removed', 'added', 'gap']), text: z.string() })
+export type StudioTextPiece = z.infer<typeof StudioTextPiece>
+
+/** The words of a source of an entry of the business map. */
+export const StudioQuote = z.strictObject({
+  kind: z.string(),
+  ref: z.string(),
+  place: z.string().optional(),
+  /** Null: this person may not open the source. */
+  text: z.string().nullable(),
+})
+export type StudioQuote = z.infer<typeof StudioQuote>
+
+/** One thing that means something else in the newer version. `key` and `kind` choose the sentence. */
+export const StudioChange = z.strictObject({
+  key: z.string(),
+  kind: z.enum(STUDIO_CHANGE_KINDS),
+  risk: z.enum(STUDIO_RISKS),
+  file: z.string(),
+  /** The kind of the file: `actions`, `workflows`. */
+  part: z.string(),
+  id: z.string().optional(),
+  title: z.string().optional(),
+  /** Inside the file, from the outside to the inside: the step, then the field of its form. */
+  inside: z.array(z.strictObject({ what: z.string(), id: z.string().optional(), title: z.string().optional() })),
+  before: z.unknown().optional(),
+  after: z.unknown().optional(),
+  /** Of a long text, instead of the two values. */
+  words: z.array(StudioTextPiece).optional(),
+  /** For a change of the source of an entry. */
+  quotes: z.strictObject({ before: z.array(StudioQuote), after: z.array(StudioQuote) }).optional(),
+  /** The values or the words are longer than what stands here. */
+  cut: z.literal(true).optional(),
+  /** The line in the file, on each side. */
+  line: z.strictObject({ before: Count.optional(), after: Count.optional() }),
+  /** The versions that made this change, the newest first. `sure` is false when it was one or several of these. */
+  by: z.array(VersionNumber).max(C.makers),
+  sure: z.boolean(),
+  /** Its place in `touched`. */
+  touches: Count,
+})
+export type StudioChange = z.infer<typeof StudioChange>
+
+const Users = z.strictObject({ total: Count, first: z.array(z.strictObject({ id: z.string(), title: z.string().optional() })).max(C.touched) })
+/** What uses the thing that is different, also through something else. */
+export const StudioTouched = z.strictObject({ agents: Users, workflows: Users, tests: Users })
+export type StudioTouched = z.infer<typeof StudioTouched>
+
+/** `raised`: an older format, compared as if it had the newest one. `unknown`: a format that this version of the app does not know. */
+export const STUDIO_SIDE_FORMATS = ['current', 'raised', 'unknown'] as const
+export type StudioSideFormat = (typeof STUDIO_SIDE_FORMATS)[number]
+
+/** `from` may be newer than `to`: then it says what would change by going back. Without `from`, `to` is compared with nothing. */
+export const StudioCompareQuery = z.strictObject({
+  from: z.coerce.number().int().min(1).max(L.versions).optional(),
+  to: z.coerce.number().int().min(1).max(L.versions),
+})
+export const StudioComparison = z.strictObject({
+  from: VersionNumber.nullable(),
+  to: VersionNumber,
+  /** `from`, `to`, and every version that a change names, the newest first. */
+  versions: z.array(StudioVersion),
+  /** `riskier`, `unclear`, `neutral`, `safer`; within one of them actions first, then what else can do something. */
+  changes: z.array(StudioChange).max(C.changes),
+  /** How many of each risk there are, also those that the list has no room for. */
+  total: z.strictObject({ riskier: Count, unclear: Count, neutral: Count, safer: Count }),
+  /** Files that say the same in another way: comments, spaces, the order of fields. */
+  form: z.array(z.string()),
+  /** Files with a mistake on a side, so that nobody can say what changed in them. */
+  unreadable: z.array(z.strictObject({ file: z.string(), before: z.boolean(), after: z.boolean() })),
+  touched: z.array(StudioTouched),
+  format: z.strictObject({ before: z.enum(STUDIO_SIDE_FORMATS).nullable(), after: z.enum(STUDIO_SIDE_FORMATS) }),
+})
+export type StudioComparison = z.infer<typeof StudioComparison>
+
 const PROJECTS = '/api/v1/orgs/:orgId/studio/projects'
 const PROJECT = `${PROJECTS}/:projectId` as const
 const VERSION = `${PROJECT}/versions/:version` as const
@@ -265,4 +364,5 @@ export const STUDIO_PROJECT_ROUTES = {
   'studio.versions.file': defineRoute({ ...own, id: 'studio.versions.file', method: 'GET', path: `${VERSION}/file`, params: ofVersion, query: z.strictObject({ path: Path }), response: StudioFile }),
   'studio.versions.package': defineRoute({ ...own, id: 'studio.versions.package', method: 'GET', path: `${VERSION}/package`, params: ofVersion, response: StudioPackage }),
   'studio.versions.restore': defineRoute({ ...own, id: 'studio.versions.restore', method: 'POST', path: `${VERSION}/restore`, params: ofVersion, body: StudioRestore, response: StudioSaved, idempotency: 'supported' }),
+  'studio.versions.compare': defineRoute({ ...own, id: 'studio.versions.compare', method: 'GET', path: `${PROJECT}/compare`, params: ofProject, query: StudioCompareQuery, response: StudioComparison }),
 } as const

@@ -10,11 +10,12 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { compareProject } from '../comparison/service.ts'
 import { bringBackProject, createProject, deleteProject, knownVersion, openProject, restoreVersion, saveVersion, updateProject, type StudioActor, type StudioEnv } from './service.ts'
 import { changesOf, filesOf, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
-/** Answers with all files of a package. */
+/** Answers with all files of a package, or made of them. */
 const PACKAGES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 /** The canvas saves after each finished change of a person. */
@@ -144,6 +145,16 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       rateLimit: CHANGES,
       audit: OWN_ROWS,
       handle: (ctx, { params, body }) => restoreVersion(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.version, body),
+    },
+    'studio.versions.compare': {
+      authz: VIEW,
+      rateLimit: PACKAGES,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        await openProject(tx, params.projectId)
+        return compareProject(tx, actorOf(ctx).userId, params.projectId, query)
+      },
     },
   }
 }

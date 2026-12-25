@@ -197,6 +197,38 @@ export function changesOf(tx: OrgTx, projectId: string, version: number): Promis
     group by f.path order by f.path`
 }
 
+export interface FileRow {
+  path: string
+  fromVersion: number
+  toVersion: number | null
+  sizeBytes: number
+}
+
+/** Each content that the files `paths` had in the versions from `first` to `last`, the oldest first. */
+export function contentsBetween(tx: OrgTx, projectId: string, first: number, last: number, paths: readonly string[]): Promise<FileRow[]> {
+  return tx.named('studio.files.between')<FileRow>`
+    select f.path, f.from_version as "fromVersion", f.to_version as "toVersion", f.size_bytes as "sizeBytes" from studio_files f
+    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.from_version <= ${last} and (f.to_version is null or f.to_version > ${first})
+      and f.path in (select jsonb_array_elements_text((${{ paths }}::jsonb)->'paths')) order by f.path, f.from_version`
+}
+
+/** The texts of these contents, by path and first version. */
+export async function readContents(tx: OrgTx, projectId: string, rows: ReadonlyArray<Pick<FileRow, 'path' | 'fromVersion'>>): Promise<Map<string, string>> {
+  if (rows.length === 0) return new Map()
+  const found = await tx.named('studio.files.read_contents')<{ path: string; fromVersion: number; content: string }>`
+    select f.path, f.from_version as "fromVersion", f.content from studio_files f
+      join jsonb_to_recordset((${{ rows: rows.map(({ path, fromVersion }) => ({ path, fromVersion })) }}::jsonb)->'rows') as r(path text, "fromVersion" int) on r.path = f.path and r."fromVersion" = f.from_version
+    where f.org_id = ${tx.orgId} and f.project_id = ${projectId}`
+  return new Map(found.map(({ path, fromVersion, content }) => [`${fromVersion} ${path}`, content]))
+}
+
+/** These versions, the newest first. */
+export function findVersions(tx: OrgTx, projectId: string, versions: readonly number[]): Promise<VersionRow[]> {
+  return tx.named('studio.versions.some')<VersionRow>`
+    select ${versionsWith(tx)} where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and v.version in (select jsonb_array_elements_text((${{ versions }}::jsonb)->'versions')::int)
+    order by v.version desc`
+}
+
 /** Characters of content in one statement: the database and this process hold a part of a large save at a time. */
 const PART_CHARS = 4 * 1024 * 1024
 

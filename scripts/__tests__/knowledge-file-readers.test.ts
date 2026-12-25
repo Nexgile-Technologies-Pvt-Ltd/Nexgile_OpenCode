@@ -82,6 +82,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'specs/work-items/context-count.ts': 'how much context an item has, the same number for everyone',
   'modules/storage/handlers.ts': 'how many files of the organisation stay at their source, with their size, for its Owners and Admins',
   'standards/routes.ts': 'how many standards a project has, for the limit',
+  'studio/comparison/sources.ts': 'whether there is a file with the name of a source, to leave out the quote of one that the person may not open (STU-7)',
 }
 
 const uses = (): string[] =>

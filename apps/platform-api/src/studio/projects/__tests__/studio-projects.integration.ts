@@ -61,6 +61,7 @@ describe('who may do what', () => {
     'studio.versions.file': { method: 'GET', rest: (id) => `/${id}/versions/1/file?path=${encodeURIComponent(BILL.path)}`, ok: 200 },
     'studio.versions.package': { method: 'GET', rest: (id) => `/${id}/versions/1/package`, ok: 200 },
     'studio.versions.restore': { method: 'POST', rest: (id) => `/${id}/versions/1/restore`, body: { base: 1 }, ok: 200, writes: true },
+    'studio.versions.compare': { method: 'GET', rest: (id) => `/${id}/compare?to=1`, ok: 200 },
   }
 
   for (const [route, call] of Object.entries(CALLS) as Array<[keyof typeof CALLS, Call]>) {

@@ -24,7 +24,27 @@ export interface Use extends Named {
  * is there once, with the shortest way to it.
  */
 export function usesOf(model: PackageModel, of: { part: PartName; id: string }): Use[] {
+  return usesIn(model)(of)
+}
+/** The same for many things of one package, which is gone through once. */
+export function usesIn(model: PackageModel): (of: { part: PartName; id: string }) => Use[] {
   const users = usersIn(model)
+  return (of) => usesAmong(users, of)
+}
+
+/** The opposite: what this one names, each once. A name that nothing has is left out. */
+export function namedBy(model: PackageModel, { part, id }: { part: PartName; id: string }): Named[] {
+  const value = (model[part] as Record<string, Json> | undefined)?.[id]
+  if (value === undefined) return []
+  const names = new Map<string, Named>()
+  for (const { part: kind, id } of referencesOf(part, value)) {
+    const found = (kind === 'connections' || kind === 'models' ? (model[kind] as Record<string, Record<string, Json>> | undefined)?.[kind] : (model[kind] as Record<string, Json>))?.[id]
+    if (found !== undefined) names.set(nameOf({ part: kind, id }), { part: kind, id, ...titleOf(found) })
+  }
+  return [...names.values()]
+}
+
+function usesAmong(users: ReturnType<typeof usersIn>, of: { part: PartName; id: string }): Use[] {
   const uses: Use[] = []
   const seen = new Set([nameOf(of)])
   let round: { name: string; through: Named[] }[] = [{ name: nameOf(of), through: [] }]
@@ -44,6 +64,10 @@ export function usesOf(model: PackageModel, of: { part: PartName; id: string }):
   return uses
 }
 
+function titleOf(value: Json): { title?: string } {
+  const title = typeof value === 'object' && value !== null && !Array.isArray(value) ? value.title : undefined
+  return typeof title === 'string' ? { title } : {}
+}
 const nameOf = ({ part, id }: { part: PartName; id: string }) => `${part}/${id}`
 
 /** For each thing that is named somewhere, who names it and where. */
@@ -62,8 +86,7 @@ function usersIn(model: PackageModel): Map<string, Map<Named, Use['places']>> {
   for (const part of PART_NAMES) {
     if (PACKAGE_PARTS[part].after === undefined) continue
     for (const [id, value] of Object.entries(model[part] as Record<string, Json>)) {
-      const title = typeof value === 'object' && value !== null && !Array.isArray(value) ? value.title : undefined
-      add({ part, id, ...(typeof title === 'string' && { title }) }, value)
+      add({ part, id, ...titleOf(value) }, value)
     }
   }
   // a model names its reserve

@@ -74,10 +74,32 @@ project of another organisation answers 404. As long as the switch `studio.enabl
 | `GET /:projectId/versions/:version/file?path=` | one file |
 | `GET /:projectId/versions/:version/package` | all files with their content |
 | `POST /:projectId/versions/:version/restore` | a new version with the files of this one; `base` is the newest version that the person saw |
+| `GET /:projectId/compare?from=&to=` | what is different between two versions |
 
 The two routes that save and the one that makes a project take an `Idempotency-Key`: the same request again gets the same answer and makes
 nothing twice. A page takes a new key for each change, also when it saves again after a 409. A page that sends no key is safe too: a save
 whose content already stands in the newest version makes no version and answers `saved: false`.
+
+## What is different between two versions
+
+`compare` takes any two versions of a project, also an older one as `to`: then it says what would change by going back. Without `from`, `to` is
+compared with nothing. The changes are those of [`describeChanges`](changes.md): keys and values, no sentences. The answer adds what only the
+server knows:
+
+- **`by`**: the versions that made the change, the newest first, and `versions` has who made each of them, when, and whether by hand or with
+  the assistant. When a file was changed several times between the two, each of these steps is compared by itself, and only the versions that
+  touched this value are named. `sure: false` means that it was one or more of them: the file could not be read in between, or there are
+  more than 2 MB of older texts to look into.
+- **`touches`**: which agents, workflows and tests use what is different, also through something else. For a policy it is those that it names.
+- **`line`**: the line in the file, on each side.
+- **`words`**: of a long text the words that are different, with a little around them, instead of the two texts.
+- **`quotes`**: for the source of an entry of the business map. When the source is a document in the organisation's Knowledge that the person
+  may not open, `text` is null. It is found by its name (`ref`). The files of a project themselves are open to everybody who may see the
+  project, and so is a quote in them: this only keeps it out of the sentences.
+
+`changes` has at most 2,000 entries, the riskier ones first, and a value has at most 4,000 characters (`cut: true` when it was longer). `total`
+counts all. A package of an older format is raised first, so that only what a person changed is a change (`format`). A comparison that takes
+more than 20 seconds is stopped with 422 `limit_reached`; that needs several MB of YAML. 200 files take less than a second.
 
 ## How it is stored
 

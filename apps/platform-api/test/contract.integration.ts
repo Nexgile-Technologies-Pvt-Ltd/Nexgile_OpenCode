@@ -142,6 +142,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.versions.file': 'src/studio/projects/__tests__/studio-projects.integration.ts',
   'studio.versions.package': 'src/studio/projects/__tests__/studio-projects.integration.ts',
   'studio.versions.restore': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.versions.compare': 'src/studio/comparison/__tests__/studio-compare.integration.ts',
   // OPS-10: an operator route on the internal listener, with the operator token
   'ops.launchStatus': 'internal listener and the operator token: test/launch-status.integration.ts (every answer parsed with its schema)',
 }

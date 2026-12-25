@@ -3425,11 +3425,13 @@ function librarySkillFixture(make: (skillId: string, orgId: string) => { params:
 /** STU-2: a project of A in Studio with two versions, made through the API. */
 async function aStudioProject(ctx: TwoOrgContext): Promise<{ projectId: string; ids: string[] }> {
   const title = `a-secret-studio-project-${++n}`
-  const { editor } = ctx.members.A
+  // One person may make 60 projects in a minute, and each route here needs one for each role
+  const { owner, admin, editor } = ctx.members.A
+  const maker = [owner, admin, editor][n % 3]!
   const path = `/api/v1/orgs/${A(ctx)}/studio/projects`
-  const made = await ctx.world.call(editor, 'POST', path, { title, files: [{ path: 'agents/secret-of-a.yaml', content: 'id: secret-of-a\n' }] })
+  const made = await ctx.world.call(maker, 'POST', path, { title, files: [{ path: 'agents/secret-of-a.yaml', content: 'id: secret-of-a\n' }] })
   const projectId = made.body.id as string
-  await ctx.world.call(editor, 'POST', `${path}/${projectId}/versions`, { base: 1, message: 'a secret sentence of A', files: [{ path: 'agents/secret-of-a.yaml', content: 'id: secret-of-a # again\n' }] })
+  await ctx.world.call(maker, 'POST', `${path}/${projectId}/versions`, { base: 1, message: 'a secret sentence of A', files: [{ path: 'agents/secret-of-a.yaml', content: 'id: secret-of-a # again\n' }] })
   return { projectId, ids: [projectId, title, 'secret-of-a', 'a secret sentence of A'] }
 }
 
@@ -5596,4 +5598,5 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.versions.file': studioProjectFixture({ params: { version: '1' }, query: { path: 'agents/secret-of-a.yaml' } }),
   'studio.versions.package': studioProjectFixture({ params: { version: '1' } }),
   'studio.versions.restore': studioProjectFixture({ params: { version: '1' }, body: { base: 2 } }),
+  'studio.versions.compare': studioProjectFixture({ query: { from: '1', to: '2' } }),
 }

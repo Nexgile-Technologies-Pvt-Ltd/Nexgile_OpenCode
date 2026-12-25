@@ -71,4 +71,24 @@ describe('reading the files of a package', () => {
     expect(await one.problems(files)).toEqual([])
     expect(started).toBe(2)
   })
+
+  test('two versions are compared on threads of their own: a save goes on, and what takes too long has no answer', async () => {
+    const files = (title: string): Array<[string, string]> => [['workflows/a.yaml', workflow(100_000, title)]]
+    const task = { before: files('before'), after: files('after'), histories: [], backwards: false }
+    const one = reading()
+    // a workflow that is no complete one cannot be compared, and the answer says so
+    expect(await one.compare(task)).toMatchObject({ changes: [], unreadable: [{ file: 'workflows/a.yaml', before: true, after: true }] })
+    expect(await reading({ timeoutMs: 50, createWorker: worker('self.onmessage = () => { for (;;); }') }).compare(task)).toBeNull()
+
+    let threads = 0
+    const slow = reading({ createWorker: () => {
+      threads++
+      return worker('self.onmessage = (event) => { if (event.data.task !== "compare") self.postMessage({ id: event.data.id, ok: true, result: [] }) }')()
+    } })
+    const waiting = [slow.compare(task), slow.compare(task), slow.compare(task)]
+    expect(await slow.problems([{ path: 'workflows/a.yaml', content: workflow(100_000) }])).toEqual([])
+    expect(threads).toBe(3)
+    slow.close()
+    expect((await Promise.allSettled(waiting)).map(({ status }) => status)).toEqual(['rejected', 'rejected', 'rejected'])
+  })
 })
