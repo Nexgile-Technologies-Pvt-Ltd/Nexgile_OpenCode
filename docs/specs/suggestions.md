@@ -74,7 +74,11 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
   They come into the document when the outer one is accepted, and go when it is rejected.
 - **Decided** lists the latest accepted, rejected, withdrawn and outdated suggestions with who decided and when.
 - A suggestion becomes **Outdated** when the text it changed was deleted or rewritten by someone else; it can no longer
-  be applied.
+  be applied. When an undo brings the text back within a day, the suggestion waits again; sources that an agent had
+  given with it have to be added again.
+- Text that you copy or cut is the text as it stands, without the suggestions in it: a paragraph that is cut and pasted
+  elsewhere keeps its words, and the suggestions in it become **Outdated**. Moved with the mouse, it keeps them. When you
+  copy nothing but suggested words, you get these words.
 - If a decision could not be applied, the panel says "This change could not be applied. Try again." with **Retry**.
   Nothing was changed: all the suggestions of that decision are still pending.
 

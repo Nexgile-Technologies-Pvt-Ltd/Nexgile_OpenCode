@@ -64,6 +64,7 @@ import { insertEarsSlashPlugin } from '../checks/InsertEarsMenu'
 import { imageUploadsPlugin } from './attachments/image-uploads'
 import { createImageView } from './attachments/image-view'
 import { createEmbedView } from './attachments/embed-view'
+import { suggestionCopyPlugin } from '../suggestions/copy-plugin'
 import { isSuggesting } from '../suggestions/suggest-remote'
 import type { AttachmentUploadDeps } from './attachments/upload'
 import { linkPickerKeysPlugin } from '../design-docs/CodeLinkPicker'
@@ -489,6 +490,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // SPC-14: the highlight of an opened search result (empty until one is opened)
         searchHighlightPlugin(),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),
+        suggestionCopyPlugin(),
         pastedHtmlPlugin(),
         pasteGuardPlugin(setup.onRefused, setup.kind, setup.attachments?.orgId),
         // after the guard: a paste too large is refused before any image of it is uploaded
@@ -531,6 +533,7 @@ const SourceBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused'
       return [
         checkDecorationsPlugin(),
         searchHighlightPlugin(),
+        suggestionCopyPlugin(),
         pasteGuardPlugin(setup.onRefused, setup.kind),
         editableMirrorPlugin(),
         ownBlockCaretPlugin(),

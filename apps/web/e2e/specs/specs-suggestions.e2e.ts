@@ -203,6 +203,32 @@ test('what cannot be suggested is said; Enter in a paragraph is a suggested line
   expect(await storedMarkdown(team, documentId)).toBe(REQUIREMENTS)
 })
 
+test('#1116: a line cut and pasted elsewhere has the text as it stands; undone, its suggestion waits again and can be accepted', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const { target, documentId } = await setUp(team, {})
+  await seedDocument(team, documentId, '# Requirements Document\n\nThe pager waits 10 minutes.\n\nIt calls Ana.\n')
+  const { page } = team.owner
+  await openDocument(page, team, target, 'requirements')
+  await clientOf(team).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId }, body: { kind: 'replace', anchor: { quote: { exact: '10 minutes' } }, text: '5 minutes' } })
+  await expect.poll(() => inserted(page), soon()).toBe('5 minutes')
+
+  await caretAtEndOf(page, 'waits ')
+  await page.keyboard.press('Home')
+  await page.keyboard.press('Shift+End')
+  await page.keyboard.press('ControlOrMeta+x')
+  await expect.poll(async () => (await pending(team, documentId)).length, { timeout: 15_000 }).toBe(0)
+  await caretAtEndOf(page, 'It calls Ana.')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('ControlOrMeta+v')
+  await untilStored(team, documentId, md => md.includes('It calls Ana.\n\nThe pager waits 10 minutes.\n'), 'the line at its new place')
+
+  for (let i = 0; i < 6 && (await inserted(page)) === ''; i++) await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => inserted(page), soon()).toBe('5 minutes')
+  await expect.poll(async () => (await pending(team, documentId)).length, { timeout: 15_000 }).toBe(1)
+  await page.locator('[data-review-accept]').click()
+  await untilStored(team, documentId, md => md.includes('The pager waits 5 minutes.\n\nIt calls Ana.'), 'the accepted suggestion')
+})
+
 test('typing beside a soft line break in Editing keeps it a line break, not a hard one', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
   const target = await editorSpec(team, {})
