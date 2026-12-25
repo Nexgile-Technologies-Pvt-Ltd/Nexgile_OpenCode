@@ -40,7 +40,7 @@ import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { exportedObject, exportLanguageOf } from '@nexgile/shared/codebase-index/readers'
 import { testCodeState } from '@nexgile/shared/codebase-index/test-code'
 import { REDACTED_VALUE, redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { codeLinesOf, codeText, type CodeFinder, type CodeRange } from '@nexgile/spec-model/code-evidence'
+import { codeLinesOf, codeSigns, codeText, type CodeFinder, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { repositoryOf } from '../../code-index/store.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
@@ -293,6 +293,10 @@ async function outcomeOf(piece: Piece, before: FileAt, afterPath: string | null,
   const exported = isExportedPlace(piece.path, piece.routine)
   const compared = after && new Compared(linesIn(before), after.lines)
   const inFile = (range: CodeRange): Place => ({ path: afterPath!, range, file: after! })
+
+  // the very file that the words were read from is back: they stand at their own lines, also words that are too short to be looked for
+  const own = { from: piece.lineFrom, to: piece.lineTo }
+  if (piece.state !== 'checked' && compared && after!.blob !== null && after!.blob === piece.blob && codeSigns(codeText(compared.for(words).after, own)) === codeSigns(words)) return { piece, to: 'here', place: inFile(own) }
 
   const old = compared && at.range && followCode(compared.for(words), words, at.range)
   if (old?.state === 'here') return { piece, to: 'here', place: inFile(old.range) }

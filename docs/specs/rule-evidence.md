@@ -162,6 +162,8 @@ without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hos
 
 - Spaces, tabs and line breaks never count, so a reformatted file changes nothing. Lines that could stand anywhere
   (`return false`) are not looked for in another place.
+- When a later push brings the file back as it was read, such as after a merge that was taken back, all its evidence is right
+  again, those short lines too.
 - The changed lines of a file that was split into two are found where they went, piece by piece; what is found nowhere
   is marked.
 - Evidence that is changed or gone is followed further: when a later push brings the old lines back, it is right again.

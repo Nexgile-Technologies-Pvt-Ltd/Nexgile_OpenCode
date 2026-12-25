@@ -550,6 +550,27 @@ describe.each(HOSTS)('a push on %s', (host) => {
     expect(await leftovers()).toEqual([keep])
   })
 
+  // OSS test (#1111): a merge took two files out and the next one brought them back; of 62 pieces the two shortest stayed gone
+  test('a file that comes back as it was has all its evidence again, also lines that are too short to be looked for', async () => {
+    const f = await aFeature(host)
+    const path = `${f.dir}/groups.ts`
+    const file = (min = 0) => `export function empty(group: Group) {\n  group.min = 0\n}\nexport function start(group: Group) {\n  group.max = 10\n  group.min = ${min}\n}\n`
+    await commit(host, { [path]: file() })
+    const ids = [await name(f.documentId, 1, path, 6, 6), await name(f.documentId, 2, path, 5, 5)]
+    await push(host, { [path]: null })
+    expect(await states(f.documentId, ids)).toEqual(['gone groups.ts:6', 'gone groups.ts:5'])
+    // with another line in it is not the file that was read: such a line could stand anywhere
+    await push(host, { [path]: `// Groups\n${file()}` })
+    expect((await states(f.documentId, ids))[0]).toBe('gone groups.ts:6')
+    await push(host, { [path]: file() })
+    expect(await states(f.documentId, ids)).toEqual(['checked groups.ts:6', 'checked groups.ts:5'])
+    // a change that is taken back
+    await push(host, { [path]: file(2) })
+    expect((await states(f.documentId, ids))[0]).toStartWith('changed')
+    await push(host, { [path]: file() })
+    expect(await states(f.documentId, ids)).toEqual(['checked groups.ts:6', 'checked groups.ts:5'])
+  })
+
   test('DBR-7: a push that switches a test off, moves it, and switches it on again: its lines stay, and count only while it runs', async () => {
     const f = await aFeature(host)
     const path = `${f.dir}/coupons.test.ts`

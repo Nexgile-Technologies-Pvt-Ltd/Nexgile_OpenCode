@@ -84,7 +84,7 @@ describe('what was found', () => {
   test('what the agent would read, and what it costs beside everything', () => {
     const html = view({ recheck: recheck({ items: [changed(), changed()], estimate, allowed: ['start'] }) })
     const text = textOf(html)
-    for (const words of ['Eddie Editor looked on Dec 20, 2026.', '2 features may do something else now', 'different in 5 changed files', 'This costs about $0.20 to $1.00.', 'all 40 features again would cost about $8.00 to $40.00.', 'Let the agent read them', 'May do something else now (2)']) expect(text).toContain(words)
+    for (const words of ['Eddie Editor looked on Dec 20, 2026.', '2 features may do something else now', 'no longer right: 5 changed files, each counted once for every feature', 'This costs about $0.20 to $1.00.', 'all 40 features again would cost about $8.00 to $40.00.', 'Let the agent read them', 'May do something else now (2)']) expect(text).toContain(words)
     expect(text).toContain('acme/shop from aaaaaaa to bbbbbbb')
   })
   test('the groups: what needs a person first and open, the rest closed; a commit that is gone needs one', () => {
