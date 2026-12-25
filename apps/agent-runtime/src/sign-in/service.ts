@@ -49,6 +49,8 @@ export interface Identity {
   /** The address, when the service says that it is verified, or the settings trust it. It can give roles. */
   email: string | null
   groups: string[]
+  /** The service has named the groups, also when there are none. Otherwise it was not asked for them in its own way (docs/agents/runtime.md). */
+  namesGroups: boolean
   /** The service left the groups out because there are too many (Microsoft Entra ID does from 200 on). */
   groupsLeftOut: boolean
   refreshToken: string | null
@@ -181,7 +183,9 @@ export class SignInService {
       const error = Refusal.safeParse(answer).data?.error
       if (error === 'temporarily_unavailable' || error === 'server_error') throw new ServiceDown('The sign-in service says that it cannot answer now.')
       if (error === 'invalid_client' || error === 'unauthorized_client' || status === 401) throw new SignInRefused('wrong_client', 'The sign-in service does not know this Runtime by its client id and secret.')
-      if (error === 'invalid_grant' || error === 'interaction_required' || error === 'login_required' || error === 'consent_required') throw new SignInRefused('ended', 'The sign-in has ended, or was used before.')
+      // a renewal names no scope: Keycloak says so when this program asks for more by now than the person agreed to
+      const wantsMore = form.grant_type === 'refresh_token' && error === 'invalid_scope'
+      if (wantsMore || error === 'invalid_grant' || error === 'interaction_required' || error === 'login_required' || error === 'consent_required') throw new SignInRefused('ended', 'The sign-in has ended, or was used before.')
       throw new SignInRefused('wrong_client', `The sign-in service refuses the request of this Runtime (${status}).`)
     }
     const read = Tokens.safeParse(answer)
@@ -210,6 +214,7 @@ export class SignInService {
       name: text(all.name) ?? text(all.preferred_username) ?? text(all.email) ?? all.sub,
       email: email !== null && /^[^\s@]+@[^\s@]+$/.test(email) && (verified || trustAddresses) ? email : null,
       groups: [...new Set(groups)].slice(0, MOST_GROUPS),
+      namesGroups: given !== undefined,
       groupsLeftOut: groups.length > MOST_GROUPS || (given === undefined && ((isObject(names) && groupsClaim in names) || all.hasgroups === true)),
       refreshToken,
     }

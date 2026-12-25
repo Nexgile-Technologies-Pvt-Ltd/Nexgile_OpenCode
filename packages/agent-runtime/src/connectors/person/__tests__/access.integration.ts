@@ -219,6 +219,7 @@ test('every word that a real service has for "sign in again" ends the access, an
     ['GitHub', 200, { error: 'bad_refresh_token', error_description: 'The refresh token passed is incorrect or expired.' }],
     ['ServiceNow', 401, { error: 'server_error', error_description: 'access_denied' }],
     ['ServiceNow, in other releases', 401, { error: 'access_denied' }],
+    ['Keycloak, when the client asks for more than the person agreed to', 400, { error: 'invalid_scope', error_description: 'Client no longer has requested consent from user' }],
   ]
   for (const [index, [name, status, body]] of words.entries()) {
     instead = null
@@ -246,7 +247,6 @@ test('what is no word for that ends nobody\'s access: a service that is busy, an
     [{ error: 'invalid_client' }, 401, { code: 'sign_in_needed', mayPass: false, message: expect.stringContaining('may be wrong') }],
     [{ error: 'unauthorized_client' }, 400, { code: 'sign_in_needed', mayPass: false }],
     [{ error: 'incorrect_client_credentials' }, 200, { code: 'sign_in_needed', mayPass: false }],
-    [{ error: 'invalid_scope' }, 400, { code: 'sign_in_needed', mayPass: false }],
     [{ error: 'server_error' }, 400, { code: 'sign_in_needed', mayPass: false }],
     [{ error: 'Interaction Required <b>' }, 400, { code: 'sign_in_needed', mayPass: false, message: expect.not.stringContaining('<b>') }],
     [{ error: { code: 'invalid_grant' } }, 400, { code: 'sign_in_needed', mayPass: false }],
@@ -264,12 +264,12 @@ test('what is no word for that ends nobody\'s access: a service that is busy, an
 
 test('a code that does not count any more, and a service that says no to everybody, for a person who has just agreed (#1520)', async () => {
   const kinds: Record<string, string> = {}
-  for (const [status, error] of [[400, 'invalid_grant'], [200, 'bad_verification_code'], [400, 'interaction_required'], [400, 'temporarily_unavailable'], [401, 'invalid_client'], [401, 'server_error'], [401, 'access_denied']] as const) {
+  for (const [status, error] of [[400, 'invalid_grant'], [200, 'bad_verification_code'], [400, 'interaction_required'], [400, 'temporarily_unavailable'], [401, 'invalid_client'], [401, 'server_error'], [401, 'access_denied'], [400, 'invalid_scope']] as const) {
     instead = () => Response.json({ error }, { status })
     kinds[`${status} ${error}`] = await agree('sam', 'rita.requester')
   }
-  // with a code nobody has shown yet that the secret of the client is right, so the last two are a fault of the settings
-  expect(kinds).toEqual({ '400 invalid_grant': 'ended', '200 bad_verification_code': 'ended', '400 interaction_required': 'ended', '400 temporarily_unavailable': 'down', '401 invalid_client': 'wrong', '401 server_error': 'wrong', '401 access_denied': 'wrong' })
+  // with a code nobody has shown yet that the secret of the client is right, so the last three are a fault of the settings
+  expect(kinds).toEqual({ '400 invalid_grant': 'ended', '200 bad_verification_code': 'ended', '400 interaction_required': 'ended', '400 temporarily_unavailable': 'down', '401 invalid_client': 'wrong', '401 server_error': 'wrong', '401 access_denied': 'wrong', '400 invalid_scope': 'wrong' })
   expect(await stateOf('sam')).toBe('none')
 })
 

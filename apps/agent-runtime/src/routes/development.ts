@@ -73,7 +73,7 @@ export const DEVELOPMENT_ROUTES = [
       const person = development!.people.find(({ email }) => email === form.get('person'))
       if (!hasKey) return keyMissingPage(pageOf(ctx))
       if (!person) return peoplePage(pageOf(ctx), development!.people, form.get('to') ?? '')
-      const session = await beginSession(ctx, DEVELOPMENT_ISSUER, { subject: person.email, name: person.name, email: person.email, groups: [], groupsLeftOut: false, refreshToken: null }, KEY_DAYS * 86_400_000)
+      const session = await beginSession(ctx, DEVELOPMENT_ISSUER, { subject: person.email, name: person.name, email: person.email, groups: [], namesGroups: false, groupsLeftOut: false, refreshToken: null }, KEY_DAYS * 86_400_000)
       return redirect(pathAfter(address, form.get('to') ?? undefined), session!)
     },
   }),

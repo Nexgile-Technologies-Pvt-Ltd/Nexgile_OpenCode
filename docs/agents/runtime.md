@@ -223,10 +223,13 @@ Register `<address>/sign-in/callback` at the sign-in service as the address to c
 
 | Service | What to set there and here |
 | --- | --- |
-| Any | Give the client the groups as a claim of the ID token, and refresh tokens. `groupsClaim` can be a way into a claim, such as `realm_access.roles` |
+| Any | Give the client the groups as a claim of the ID token, and refresh tokens. `groupsClaim` can be a way into a claim, such as `company.teams` |
+| Keycloak | Turn "Client authentication" on. In the client's own scope (`nexgile-agents-dedicated`), add the mapper "Group Membership" with the claim name `groups`, "Add to ID token" on and "Full group path" off. With the full path on, a group is called `/it-agents`, with the slash, and has to be written into `roles` like that. To give roles by the roles of the realm instead, turn "Add to ID token" on for the mapper "realm roles" of the client scope `roles`, and write `groupsClaim: realm_access.roles`: without that Keycloak does not tell this program about them |
 | Microsoft Entra ID | Add the claim `groups` to the ID token, best with "groups assigned to the application" only: with more than 200 groups Entra ID leaves all of them out, and the log says `groups_left_out`. The groups are ids, so write the ids into `roles`. Entra ID does not say whether an address is verified, so give roles by group and not by address |
 | Okta | Add a filter for the claim `groups` to the application, and `groups` to `scopes`. Turn the grant "Refresh Token" on |
 | Google | `scopes: [openid, profile, email]` and `parameters: { access_type: offline, prompt: consent }`. Google's token has no groups, so give roles by address |
+
+When people sign in and have no role, look at `groups` in the line `signed_in` of the log. It is the number of groups that the service has named for this person. `null` means that it named none at all: the claim is not in the ID token, or has another name than `groupsClaim`. A number means that the names are others than in `roles`.
 
 A session is a random text in a cookie, which no script can read, which goes over https alone, only to the path of this Runtime, and not with a request that another site makes. The database keeps its hash. It ends after `sessionHours`, when the person signs out (`POST /sign-out`), and when an administrator of the sign-in service ends the person's sign-in there.
 

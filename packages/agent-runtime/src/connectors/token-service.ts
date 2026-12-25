@@ -53,6 +53,12 @@ const OVER: ReadonlySet<string> = new Set(['invalid_grant', 'interaction_require
 /** ServiceNow says 401 `server_error` with "access_denied" to a refresh token that is over, and to a wrong secret of the client alike. */
 const saysNoToAnyone = (status: number, error: string | null): boolean => status === 401 && (error === 'server_error' || error === 'access_denied')
 
+/**
+ * To a renewal, which names no scope, this word can only mean what the person agreed to. Keycloak says it when the client asks for more than
+ * that by now ("Client no longer has requested consent from user"). For a person who has just agreed, it means the settings.
+ */
+const wantsMore = (error: string | null): boolean => error === 'invalid_scope'
+
 export async function askForTokens({ settings, secret, system }: Client, grant: Record<string, string>, { fetch, now, withinMs = ASK_WITHIN_MS }: { fetch: Fetch; now: () => Date; withinMs?: number }): Promise<GivenTokens> {
   const service = `the service that signs in to ${system}`
   const failed = (message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('not_sent', 'sign_in_not_possible', message, mayPass, waitMs)
@@ -87,7 +93,7 @@ export async function askForTokens({ settings, secret, system }: Client, grant: 
     const code = typeof error === 'string' && /^[a-z_]{1,60}$/.test(error) ? error : null
     if (code === 'temporarily_unavailable') throw failed(`${service} says that it cannot answer now (HTTP ${status}, ${code}).`, true)
     // whoever has renewed an access before had the right client, so the access is the likelier reason
-    const isOver = code !== null && (OVER.has(code) || (grant.grant_type === 'refresh_token' && saysNoToAnyone(status, code)))
+    const isOver = code !== null && (OVER.has(code) || (grant.grant_type === 'refresh_token' && (saysNoToAnyone(status, code) || wantsMore(code))))
     const why = isOver ? 'This access is over, or was used before.' : 'The client or its secret in the settings of the connection may be wrong.'
     throw new TokenRefused(isOver, `${service} gives no access (HTTP ${status}${code === null ? '' : `, ${code}`}). ${why}`)
   }

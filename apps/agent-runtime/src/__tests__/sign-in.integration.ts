@@ -193,6 +193,21 @@ describe('the way in', () => {
   })
 })
 
+test('the log says how many groups the service has named, also none, and whether it names them at all', async () => {
+  const signedIn = async (email: string) => {
+    const before = t.lines.length
+    await signIn(new TestBrowser(), email)
+    return t.lines.slice(before).filter(({ event }) => event === 'signed_in').map(({ groups }) => groups)
+  }
+  expect(await signedIn('lea@acme.test')).toEqual([2])
+  groups['lea@acme.test'] = []
+  expect(await signedIn('lea@acme.test')).toEqual([0])
+  // Keycloak writes the roles of the realm only into the token that this program does not read, until somebody changes that
+  claims = { groups: undefined }
+  expect(await signedIn('lea@acme.test')).toEqual([null])
+  expect(JSON.stringify(t.lines)).not.toContain('finance-leads')
+})
+
 describe('what does not get in', () => {
   const back = (url: string) => url.includes('/sign-in/callback')
   /** The address that the service sends the browser back to. */
@@ -355,6 +370,16 @@ describe('while somebody is signed in', () => {
     expect((await me(lea)).status).toBe(200)
     await pass(15 * MINUTE)
     expect((await me(lea)).status).toBe(401)
+  })
+
+  test('the program asks for more by now than the person agreed to, as Keycloak says it: the session ends, and it does not go on with old roles', async () => {
+    const lea = new TestBrowser()
+    await signIn(lea, 'lea@acme.test')
+    broken = (to) => (to.endsWith('/token') ? Promise.resolve(Response.json({ error: 'invalid_scope', error_description: 'Client no longer has requested consent from user' }, { status: 400 })) : null)
+    await pass(15 * MINUTE)
+    expect((await me(lea)).status).toBe(401)
+    // for somebody who has just signed in, the same word is a mistake of the settings
+    expect((await signIn(new TestBrowser(), 'lea@acme.test')).text).toContain('The sign-in is not set up correctly')
   })
 
   test('the service is down: who is signed in goes on until the session ends, new people get a clear page, keys work; then it is asked again', async () => {

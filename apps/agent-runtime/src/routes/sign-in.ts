@@ -53,7 +53,8 @@ export async function beginSession({ runtime, request }: Context, issuer: string
   }, 'sign_in')
   if (!found) return null
   if (person.groupsLeftOut) log.warn('groups_left_out', { person: found.id })
-  log.info('signed_in', { person: found.id, signIn: id, canBeAskedAgain: person.refreshToken !== null })
+  // how many, and not which: null is for a service that does not name them, which nobody sees otherwise
+  log.info('signed_in', { person: found.id, signIn: id, groups: person.namesGroups ? person.groups.length : null, canBeAskedAgain: person.refreshToken !== null })
   return cookie(settings.address, cookieName(settings.address), token, Math.floor(lasts / 1000))
 }
 
