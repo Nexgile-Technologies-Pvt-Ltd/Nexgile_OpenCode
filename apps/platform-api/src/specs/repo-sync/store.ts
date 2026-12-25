@@ -179,7 +179,24 @@ export async function putSyncState(tx: OrgTx, repositoryId: string, s: SyncState
     insert into spec_sync_states (org_id, document_id, repository_id, path, base_markdown, base_blob_sha, base_commit_sha, updated_at)
     values (${tx.orgId}, ${s.documentId}, ${repositoryId}, ${s.path}, ${s.baseMarkdown}, ${s.baseBlobSha}, ${s.baseCommitSha}, now())
     on conflict (org_id, document_id, repository_id) do update
-      set path = excluded.path, base_markdown = excluded.base_markdown, base_blob_sha = excluded.base_blob_sha, base_commit_sha = excluded.base_commit_sha, updated_at = now()`
+      set path = excluded.path, base_markdown = excluded.base_markdown, base_blob_sha = excluded.base_blob_sha, base_commit_sha = excluded.base_commit_sha,
+          changed_there_commit_sha = null, updated_at = now()`
+}
+
+/**
+ * Keeps which documents of a repository are another text at `commitSha`, the head of its default branch (pushes.ts); the
+ * others are not, any more. A document that was synced since its state was read (another blob) is left alone.
+ */
+export async function markChangedThere(tx: OrgTx, repositoryId: string, commitSha: string, changed: ReadonlyArray<Pick<SyncState, 'documentId' | 'baseBlobSha'>>): Promise<void> {
+  const marks = changed.map((s) => ({ document: s.documentId, blob: s.baseBlobSha }))
+  await tx.named('specs.repo_sync.state.changed_there')`
+    update spec_sync_states s
+    set changed_there_commit_sha = case when m.document is null then null else ${commitSha}::text end
+    from spec_sync_states k
+      left join jsonb_to_recordset(${marks}::jsonb) as m (document uuid, blob text) on m.document = k.document_id and m.blob = k.base_blob_sha
+    where s.org_id = ${tx.orgId} and s.repository_id = ${repositoryId}
+      and k.org_id = s.org_id and k.repository_id = s.repository_id and k.document_id = s.document_id
+      and (m.document is not null or s.changed_there_commit_sha is not null)`
 }
 
 // ── exports ─────────────────────────────────────────────────────────────────

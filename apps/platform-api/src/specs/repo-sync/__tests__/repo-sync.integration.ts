@@ -36,6 +36,7 @@ import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, put
 import { EXPORT_JOB } from '../export.ts'
 import { registerRepoSyncJobs } from '../jobs.ts'
 import { exportEnv } from '../routes.ts'
+import { PUSHED_JOB, registerRepoSyncPushes } from '../pushes.ts'
 import { MERGED_JOB, registerRepoSyncPullRequests } from '../webhook.ts'
 
 setDefaultTimeout(60_000)
@@ -50,6 +51,8 @@ let forwarder: ReturnType<typeof Bun.serve>
 let collab: CollabService
 let queue: JobQueue
 let removePulls: () => void = () => {}
+let removePushes: () => void = () => {}
+let syncOn = true
 let sctx: SpecsContext
 let A = ''
 const P = {} as Record<'owner' | 'editor', Person>
@@ -211,6 +214,7 @@ beforeAll(async () => {
   registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
   registerRepoSyncJobs(registry, { env: () => exportEnv(w.deps), enabled: () => true })
   removePulls = registerRepoSyncPullRequests({ bus: w.deps.git.bus, db: w.t.db, logger: log.logger })
+  removePushes = registerRepoSyncPushes({ bus: w.deps.git.bus, db: w.t.db, enabled: () => syncOn })
   const config = { ...w.config.specsCollab, groupCommitMs: 20, materializeDebounceMs: 30, materializeMaxMs: 200 }
   collab = await startCollab({ db: w.t.db, config, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
 
@@ -232,6 +236,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   removePulls()
+  removePushes()
   await collab?.close()
   // no file text, and no token, is ever in a log line
   const lines = log.lines.join('\n')
@@ -379,6 +384,72 @@ describe('export, merge and import through the fake GitHub', () => {
     const agreed = await repoStatus()
     expect(agreed.changedThere).toEqual([])
     expect(agreed.sync).toMatchObject({ ref: 'main', commitSha: shaOf('main') })
+  })
+})
+
+describe('a push to the default branch', () => {
+  const paths = { paths: ['.nexgile/specs/demo'] }
+  /** GitHub's `push` for the newest commit of a branch; how many looks it queued. */
+  const pushed = async (branch = 'main'): Promise<number> => {
+    expect((await fetch(`${gh.apiUrl}/_dev/webhooks/push`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ repository: REPO, branch }) })).status).toBe(200)
+    expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+    const looks = await run(PUSHED_JOB)
+    expect(looks.filter(Boolean)).toEqual([])
+    return looks.length
+  }
+  const design = '.nexgile/specs/demo/design.md'
+
+  test('that changes a document of a spec is said on its page at once, and an import takes it', async () => {
+    const [text, before] = [await markdownOf('design'), shaOf('main')!]
+    expect((await repoStatus()).changedThere).toEqual([])
+    await personCommits('main', { [design]: `${text}\nWritten in the repository.\n` })
+    expect(await pushed()).toBe(1)
+    const status = await repoStatus()
+    expect([status.changedHere, status.changedThere, status.pendingImport]).toEqual([0, [design], null])
+    expect(status.sync).toMatchObject({ commitSha: before })
+
+    w.clock.now = Date.now() + 1_000
+    const plan = await preview(paths)
+    expect((await repoStatus()).pendingImport).toMatchObject({ id: plan.id })
+    expect((await apply(plan.id)).status).toBe('applied')
+    expect((await repoStatus()).changedThere).toEqual([])
+    // the look at the commit that was imported finds nothing
+    expect(await pushed()).toBe(1)
+    expect((await repoStatus()).changedThere).toEqual([])
+  })
+
+  test('after a preview was made puts that preview away: Import reads the repository again', async () => {
+    const text = await markdownOf('design')
+    w.clock.now = Date.now() + 1_000
+    await personCommits('main', { [design]: `${text}\nFirst.\n` })
+    const plan = await preview(paths)
+    await personCommits('main', { [design]: `${text}\nSecond.\n` })
+    expect(await pushed()).toBe(1)
+    expect([(await repoStatus()).changedThere, (await repoStatus()).pendingImport]).toEqual([[design], null])
+    // taken back by a third push: nothing is changed there
+    expect((await w.call(P.owner, 'DELETE', `${org()}/spec-imports/${plan.id}`)).status).toBe(204)
+    await personCommits('main', { [design]: text })
+    expect(await pushed()).toBe(1)
+    expect((await repoStatus()).changedThere).toEqual([])
+  })
+
+  test('that touches no document, goes to another branch, or comes while the sync is off queues nothing', async () => {
+    await personCommits('main', { 'README.md': '# Not a spec\n' })
+    expect(await pushed()).toBe(0)
+    const text = await markdownOf('design')
+    git(['branch', 'aside', 'main'], { cwd: gh.state.gitDir(REPO) })
+    await personCommits('aside', { [design]: `${text}\nAside.\n` })
+    expect(await pushed('aside')).toBe(0)
+    syncOn = false
+    try {
+      await personCommits('main', { [design]: `${text}\nWhile off.\n` })
+      expect(await pushed()).toBe(0)
+    } finally {
+      syncOn = true
+    }
+    await personCommits('main', { [design]: text })
+    expect(await pushed()).toBe(1)
+    expect((await repoStatus()).changedThere).toEqual([])
   })
 })
 

@@ -11,7 +11,8 @@
  *   or that the newest export refused with `repository_changed`, whichever is newer and newer than the last sync; after
  *   an applied import, the documents it left out, whose text in the repository is another one than here. `sync` is then
  *   where those stand, not the commit of that import. After a merge, the files that a reviewer changed on the export's
- *   branch (`specs.repo_sync.merged`, jobs.ts), until an import or another merge brings the two sides together.
+ *   branch (`specs.repo_sync.merged`, jobs.ts), until an import or another merge brings the two sides together. And always
+ *   the files that a push to the default branch changed since the last sync (`specs.repo_sync.pushed`, pushes.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS, type GitProvider, type SpecExportStatus, type SpecRepoStatus, type SpecRepoStatusList } from '@nexgile/platform-client'
@@ -38,8 +39,9 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
   const docs = await tx.named('specs.repo_sync.status.documents')<{ id: string }>`
     select id from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null`
   // the text is compared here, so neither side's text leaves the database
-  const states = await tx.named('specs.repo_sync.status.states')<{ repositoryId: string; documentId: string; path: string; blobSha: string; same: boolean; commitSha: string; at: Date }>`
-    select s.repository_id as "repositoryId", s.document_id as "documentId", s.path, s.base_blob_sha as "blobSha", (s.base_markdown = d.markdown) as same, s.base_commit_sha as "commitSha", s.updated_at as at
+  const states = await tx.named('specs.repo_sync.status.states')<{ repositoryId: string; documentId: string; path: string; blobSha: string; same: boolean; commitSha: string; changedAtCommit: string | null; at: Date }>`
+    select s.repository_id as "repositoryId", s.document_id as "documentId", s.path, s.base_blob_sha as "blobSha", (s.base_markdown = d.markdown) as same, s.base_commit_sha as "commitSha",
+           s.changed_there_commit_sha as "changedAtCommit", s.updated_at as at
     from spec_sync_states s join spec_documents d on d.org_id = s.org_id and d.id = s.document_id
     where s.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.deleted_at is null`
 
@@ -108,6 +110,10 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
       const files = merge.changed as Array<{ path: string; blobSha: string }>
       changedThere = files.filter((f) => mine.some((s) => s.path === f.path && s.blobSha === f.blobSha && s.commitSha === merge.commitSha)).map((f) => f.path)
     }
+    // a preview that waits, unless a push came after the commit it read
+    const pushed = mine.filter((s) => s.changedAtCommit !== null)
+    const waiting = imp && imp.status === 'previewed' && changedThere.length > 0 && changedAt > 0 && !pushed.some((s) => s.changedAtCommit !== imp.commitSha)
+    changedThere = [...new Set([...changedThere, ...pushed.map((s) => s.path)])]
     return {
       repositoryId: repo.id,
       repository: repo.fullName,
@@ -131,7 +137,7 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
           }
         : null,
       changedThere: changedThere.slice(0, REPO_SYNC_LIMITS.filesPerTransfer),
-      pendingImport: imp && imp.status === 'previewed' && changedThere.length > 0 && changedAt > 0 ? { id: imp.id, ref: imp.ref } : null,
+      pendingImport: waiting ? { id: imp.id, ref: imp.ref } : null,
     }
   })
   return { projectId: spec.projectId, repositories }

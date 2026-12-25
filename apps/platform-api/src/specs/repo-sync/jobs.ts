@@ -14,6 +14,7 @@
  * - `specs.repo_sync.merged` (once for each merge) reads the export's files at the merge commit. A reviewer may have changed
  *   some of them on its branch: their paths are kept with the export, and the spec's page says that the repository changed
  *   them, where it would only have said "In sync".
+ * - `specs.repo_sync.pushed` (for a push to the default branch) keeps which documents are another text there (pushes.ts).
  */
 import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
@@ -21,6 +22,7 @@ import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
 import { EXPORT_JOB, EXPORT_MAX_ATTEMPTS, failExport, repoRefOf, rootsOfRepo, runExport, type ExportEnv } from './export.ts'
 import { abandonStaleExports, connectedRepository, getExport, openHostExports, staleExportTargets, syncStates, updateExport } from './store.ts'
 import { closeExports, MERGED_JOB } from './webhook.ts'
+import { registerRepoSyncPushJob } from './pushes.ts'
 
 export const SWEEP_JOB = 'specs.repo_sync.sweep'
 export const SWEEP_EVERY_SECONDS = 3600
@@ -72,6 +74,7 @@ export function registerRepoSyncJobs(registry: JobRegistry, deps: RepoSyncJobDep
       if (deps.enabled(orgId)) await lookAtMerge(deps.env(), orgId, (payload.exportIds as string[]).map(String), String(payload.commitSha))
     },
   })
+  registerRepoSyncPushJob(registry, deps)
   registry.register(FOLLOW_JOB, {
     samplePayload: {},
     schedule: { everySeconds: FOLLOW_EVERY_SECONDS },

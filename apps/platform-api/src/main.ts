@@ -257,6 +257,7 @@ import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
 import { pushLookDeps, wholeCommitOf } from './specs/repo-sync/hosts.ts'
 import { exportEnv } from './specs/repo-sync/routes.ts'
 import { registerDocumentExportedCheck, registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
+import { registerRepoSyncPushes } from './specs/repo-sync/pushes.ts'
 import { registerRepoSyncPullRequests } from './specs/repo-sync/webhook.ts'
 import { registerVersionResolver } from './specs/versions/store.ts'
 import { providerSnapshots, registerPrivacyJobs } from './privacy/index.ts'
@@ -1126,6 +1127,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-13: a merged export pull request sets the sync state of its files (the github.webhook job runs here)
     const removeRepoSyncPulls = registerRepoSyncPullRequests({ bus: deps.git.bus, db, logger })
     deps.lifecycle.onShutdown('specs.repo_sync.pull_requests', async () => removeRepoSyncPulls())
+    // SPC-13: which documents of specs a push to the default branch changed, for the status line of the spec's page
+    const removeRepoSyncPushes = registerRepoSyncPushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    deps.lifecycle.onShutdown('specs.repo_sync.pushes', async () => removeRepoSyncPushes())
     // PLT-16: billing events applied, the grace period, usage reports, received events deleted after 90 days, and the
     // subscriptions of a deleted organisation cancelled
     registerBillingJobs(registry, deps.billing, logger)

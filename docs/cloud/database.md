@@ -1496,6 +1496,9 @@ The base tables:
   there is. Expand only.
 - `0352_search_given_skills_last.sql` ([search](../specs/search.md#searching)) replaces the function `spec_search_languages`: the
   passages of the skills that every project is given come after everything else. No row changes. Expand only.
+- `0353_spec_changed_in_repository.sql` ([repository](../specs/repository.md#in-the-web-app)) adds
+  `spec_sync_states.changed_there_commit_sha`: the commit at which a push to the default branch left another text of a
+  document. Empty for every document there is. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
