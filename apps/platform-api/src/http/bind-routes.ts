@@ -550,8 +550,10 @@ export function pathIdFields(params: unknown): { org_id?: string; workspace_id?:
 async function readInput(c: Context<AppEnv>, route: AnyRouteDef, limit: number): Promise<RouteInput> {
   const params = validate(route.params, route.params ? c.req.param() : undefined, 'params')
   // a route a person or a token calls without a query of its own refuses one, so a typo never passes silently (rest-api.md)
-  const querySchema = route.query ?? (route.auth === 'session' || route.auth === 'session_or_token' ? NO_QUERY : undefined)
-  const query = validate(querySchema, querySchema ? queryObject(c.req.url) : undefined, 'query')
+  if (!route.query && (route.auth === 'session' || route.auth === 'session_or_token')) validate(NO_QUERY, queryObject(c.req.url), 'query')
+  // undefined without a query of its own, as before: it is part of the hash of an Idempotency-Key (requestHash), so a
+  // retry sent after a deployment still finds its first answer
+  const query = validate(route.query, route.query ? queryObject(c.req.url) : undefined, 'query')
   let body: unknown
   let rawBody: Uint8Array | undefined
   let bodyStream: ReadableStream<Uint8Array> | undefined
