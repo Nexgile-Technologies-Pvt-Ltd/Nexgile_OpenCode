@@ -315,14 +315,19 @@ describe('two versions beside each other', () => {
     const runs = ids('mended', 20)
     const newer = world.worker({ workerId: 'mended-2', version: '2', answer: false, start: { runIds: runs, rounds: 0, stepMs: 0, program: 'mended@2' } })
     await newer.open
-    const older = world.engine({ workerId: 'mended-1' })
+    const notices: EngineNotice[] = []
+    const older = world.engine({ workerId: 'mended-1', onNotice: (notice) => notices.push(notice) })
     older.register('trial@1', here('mended-1'))
     await older.open()
     try {
       const resultsOf = () => Promise.all(runs.map((runId) => older.result(runId)))
       await until(async () => (await resultsOf()).every((result) => result?.status === 'failed'))
       for (const runId of runs) await world.sql`insert into trial_steps (run_id, step, attempt, worker) values (${runId}, 'mended', 1, 'somebody')`
+      // the newer one is slow at this moment, so the older one gets all of them first
+      newer.process.kill('SIGSTOP')
       for (const runId of runs) expect(await older.retryStep({ runId, step: 'entry', by: 'otto', reason: 'It is mended.' })).toBe('started')
+      await until(() => notices.filter(({ kind }) => kind === 'program_missing').length === runs.length)
+      newer.process.kill('SIGCONT')
       await until(async () => (await resultsOf()).every((result) => result?.status === 'done'), { withinMs: 10_000, what: resultsOf })
     } finally {
       await older.close()
