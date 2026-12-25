@@ -4,8 +4,9 @@
  */
 import {
   PACKAGE_FORMAT, PACKAGE_LIMITS, PACKAGE_PARTS, PART_NAMES, emptyPackage, filePath, partOfPath, readPackageParts,
-  type AgentPackage, type Manifest, type PackageProblem, type Problem,
+  type AgentPackage, type Manifest, type PackageProblem, type PartName, type Problem,
 } from '../schema/index.ts'
+import type { PackageMemory } from './memory.ts'
 import { pathProblem, samePaths } from './paths.ts'
 import { decode, placesOf } from './text.ts'
 import { offsetOf, quotesHint, readYaml, type YamlFile } from './yaml.ts'
@@ -113,8 +114,11 @@ function freeze<T>(value: T): T {
   return value
 }
 
-/** Reads the files of a package. It gives every problem of every file, and never throws because of what a file holds. */
-export function readPackage(files: PackageFiles): ReadResult {
+/**
+ * Reads the files of a package. It gives every problem of every file, and never throws because of what a file holds. With a `memory` it reads
+ * only the files that are new to it or have a mistake.
+ */
+export function readPackage(files: PackageFiles, memory?: PackageMemory): ReadResult {
   const problems: FileProblem[] = []
   const broken = new Set<string>()
   const refuse = (file: string, code: Problem['code'], message: string, more: Partial<FileProblem> = {}) => {
@@ -138,13 +142,25 @@ export function readPackage(files: PackageFiles): ReadResult {
 
   const contents = new Map<string, { at: ReturnType<typeof placesOf>; content: Content }>()
   const value = emptyPackage(undefined as unknown as Manifest) as unknown as Record<string, unknown>
+  const put = ({ part, id }: { part: PartName; id?: string }, content: unknown) => {
+    if (id === undefined) value[part] = content
+    else Object.defineProperty(value[part] as object, id, { value: content, enumerable: true, configurable: true, writable: true })
+  }
+  const known = new Set<unknown>()
   for (const path of paths) {
     const wrong = pathProblem(path)
     if (wrong) {
       refuse(path, 'wrong_value', wrong)
       continue
     }
-    const { part, id } = partOfPath(path)!
+    const place = partOfPath(path)!
+    const before = memory?.right.get(files.get(path)!)
+    if (before?.path === path) {
+      known.add(before.value)
+      put(place, before.value)
+      continue
+    }
+    const { part } = place
     const decoded = decode(files.get(path)!)
     if (!decoded.ok) {
       refuse(path, decoded.code, decoded.message)
@@ -160,8 +176,7 @@ export function readPackage(files: PackageFiles): ReadResult {
     for (const { offset, ...problem } of content.yaml?.problems ?? []) refuse(path, problem.code, problem.message, { ...problem, ...at(content.yamlStart + offset) })
     if (content.yaml?.unreadable) continue
     contents.set(path, { at, content })
-    if (id === undefined) value[part] = content.value
-    else Object.defineProperty(value[part] as object, id, { value: content.value, enumerable: true, configurable: true, writable: true })
+    put(place, content.value)
   }
 
   // A newer format has fields that this program does not know. One sentence about it is better than one for each field.
@@ -177,7 +192,7 @@ export function readPackage(files: PackageFiles): ReadResult {
 
   const spot = ({ file, path }: PackageProblem) => JSON.stringify([file, path])
   const said = new Set(problems.map(spot))
-  const checked = readPackageParts(value as unknown as AgentPackage)
+  const checked = readPackageParts(value as unknown as AgentPackage, known)
   for (const problem of checked.ok ? [] : checked.problems) {
     const whole = problem.path.length === 0 && problem.code === 'missing' && problem.file === filePath('manifest')
     // The head or the only agent may be a file that cannot be read. That was said already.
@@ -189,7 +204,11 @@ export function readPackage(files: PackageFiles): ReadResult {
     const hint = source?.content.yaml && problem.code === 'wrong_type' && problem.path[0] !== 'body' ? quotesHint(source.content.yaml.document, problem.path) : ''
     problems.push({ ...problem, message: problem.message + hint, ...(source && !whole ? place(source.at, source.content, problem) : {}) })
   }
-  if (problems.length === 0) return { ok: true, package: { model: freeze(value as unknown as AgentPackage), files, broken }, problems: [] }
+  const done = <Model extends PackageModel>(model: Model): Model => {
+    for (const [path, { content }] of contents) if (!broken.has(path)) memory?.right.set(files.get(path)!, { path, value: content.value })
+    return freeze(model)
+  }
+  if (problems.length === 0) return { ok: true, package: { model: done(value as unknown as AgentPackage), files, broken }, problems: [] }
 
   // Files above the largest number of a kind were not checked.
   for (const part of PART_NAMES) {
@@ -203,5 +222,5 @@ export function readPackage(files: PackageFiles): ReadResult {
     else delete (value[place.part] as Record<string, unknown>)[place.id]
   }
   const inOrder = [...problems].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0)))
-  return { ok: false, package: { model: freeze(value as unknown as PackageModel), files, broken }, problems: inOrder }
+  return { ok: false, package: { model: done(value as unknown as PackageModel), files, broken }, problems: inOrder }
 }

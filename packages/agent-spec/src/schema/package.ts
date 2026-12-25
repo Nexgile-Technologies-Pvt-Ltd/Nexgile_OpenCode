@@ -95,10 +95,12 @@ export interface PackageProblem extends Problem {
 /**
  * Checks each file of a package and what one file cannot show: that the id in a file is its name, that there are not too many, and that
  * the package holds something. Whether a name in one file exists in another one is the check of PKG-4.
+ * `known`: values that had no mistake in the same file before, and did not change since.
  */
-export function readPackageParts(value: AgentPackage): { ok: true; value: AgentPackage } | { ok: false; problems: PackageProblem[] } {
+export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown> = new Set()): { ok: true; value: AgentPackage } | { ok: false; problems: PackageProblem[] } {
   const problems: PackageProblem[] = []
   const check = (part: PartName, id: string | undefined, content: unknown) => {
+    if (known.has(content)) return
     const file = filePath(part, id)
     const result: PartResult<unknown> = readPart(PACKAGE_PARTS[part].schema, content)
     if (!result.ok) problems.push(...result.problems.map((problem) => ({ ...problem, file })))

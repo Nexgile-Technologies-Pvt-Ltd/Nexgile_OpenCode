@@ -1,4 +1,4 @@
-import { placeFinder, readPackage, type PackageFiles, type ReadResult } from '../files/index.ts'
+import { placeFinder, readPackage, type PackageFiles, type PackageMemory, type ReadResult } from '../files/index.ts'
 import { checkExpressions } from '../places/index.ts'
 import type { CedarEngine } from '../policy/index.ts'
 import { CODES } from './codes.ts'
@@ -39,8 +39,8 @@ export interface PackageCheck {
  * Without `cedar` it reads only the head of each policy: a wrong field in a condition is then not found, and `ok` does not speak of it.
  * An editor asks for `most`, because the file that is open can be the last one in the list.
  */
-export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, most = MOST_FINDINGS }: { cedar?: CedarEngine | null; most?: number } = {}): PackageCheck {
-  const read = 'problems' in source ? source : readPackage(source)
+export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, most = MOST_FINDINGS, memory }: { cedar?: CedarEngine | null; most?: number; memory?: PackageMemory } = {}): PackageCheck {
+  const read = 'problems' in source ? source : readPackage(source, memory)
   const { files } = read.package
   const { findings, pkg, broken } = readingOf(read.package, read.problems)
   const at = placeFinder(files)
@@ -77,7 +77,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkDocuments(known, add)
   checkRights(known, cedar, add)
   checkPeople(known, add)
-  checkSecrets(files, known, add)
+  checkSecrets(files, known, add, memory)
 
   const sorted = inOrder(findings)
   const errors = sorted.filter(({ severity }) => severity === 'error').length

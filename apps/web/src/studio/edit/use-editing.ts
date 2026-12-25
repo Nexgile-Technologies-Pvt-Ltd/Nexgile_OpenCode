@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { Command, Edited, EditProblem } from '@nexgile/agent-spec/edit'
-import { readPackage, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
+import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import type { StudioProject } from '@nexgile/platform-client'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useKnownSession } from '../../shell/session'
@@ -16,6 +16,7 @@ import { WAIT_FOR_CHECK_MS, within } from '../code/notes'
 import { secretsToSave } from '../code/secrets'
 import { useCheck } from '../code/use-check'
 import type { StudioClient } from '../home-store'
+import { readFiles } from '../project/check'
 import { EditStore, type EditSnapshot, type UndoHistory } from './edit-store'
 
 export type Done = Extract<Edited, { ok: true }>
@@ -72,7 +73,7 @@ export function useEditing({ client, project, version, files: saved, findings: f
   const { files, toDecide, changes } = now.code
   const { checked, findingsOf } = useCheck(files, first)
   page.current = { onReload, findingsOf }
-  const { model } = useMemo(() => readPackage(files), [files]).package
+  const { model } = useMemo(() => readFiles(files), [files]).package
 
   useEffect(() => {
     void store.open()

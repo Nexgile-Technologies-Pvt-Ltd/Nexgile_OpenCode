@@ -91,14 +91,20 @@ export const textOf = (value: unknown): string => (typeof value === 'string' ? v
 const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [])
 const isKnown = (kind: string): kind is StepKind => (STEP_KINDS as readonly string[]).includes(kind)
 
+/** The titles of the files that were read. A file that changes is another array (`PackageMemory`), so only that one is read again. */
+const TITLES = new WeakMap<Uint8Array, string>()
 const WORKFLOW_FILE = /^workflows\/([^/]+)\.yaml$/
 /** The workflows of a package with their titles, those too whose file cannot be read. */
 export function workflowsOf(files: PackageFiles): { id: string; path: string; title: string }[] {
   return [...files.keys()].sort().flatMap((path) => {
     const id = WORKFLOW_FILE.exec(path)?.[1]
     if (!id) return []
-    const value = lookAt(files, path)?.value
-    return [{ id, path, title: (isFields(value) && textOf(value.title)) || id }]
+    const bytes = files.get(path)!
+    if (!TITLES.has(bytes)) {
+      const value = lookAt(files, path)?.value
+      TITLES.set(bytes, isFields(value) ? textOf(value.title) : '')
+    }
+    return [{ id, path, title: TITLES.get(bytes) || id }]
   })
 }
 

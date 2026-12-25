@@ -11,6 +11,7 @@
 export { editYaml } from './edit.ts'
 export { lookAt } from './look.ts'
 export type { FileLook, Lines } from './look.ts'
+export { PackageMemory } from './memory.ts'
 export { MIGRATIONS, migratePackage } from './migrate.ts'
 export type { MigrateResult, Migration } from './migrate.ts'
 export { bytesOfDraft, unreadableBecause, valueOfFile } from './one-file.ts'

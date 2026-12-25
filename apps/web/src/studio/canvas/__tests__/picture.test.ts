@@ -1,7 +1,7 @@
 /** From a file to a tree of steps, also when the file is wrong, and the marks of what a check found. */
 import { describe, expect, test } from 'bun:test'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
-import { pictureOf, type Finding } from '../picture.ts'
+import { pictureOf, workflowsOf, type Finding } from '../picture.ts'
 import { linesOfText } from '../size.ts'
 import { example, FILE, madeUpWorkflow, picture, steps } from './workflows.ts'
 
@@ -80,4 +80,16 @@ describe('the lines of a text', () => {
     expect(linesOfText('確認する'.repeat(10), 244, 14)).toBeGreaterThanOrEqual(3)
     expect(linesOfText('', 244, 14)).toBe(1)
   })
+})
+
+test('the workflows of a package with their titles, also after one of them changes', () => {
+  const bytes = (text: string) => new TextEncoder().encode(text)
+  const files = new Map([['workflows/b.yaml', bytes('title: Second')], ['workflows/a.yaml', bytes('title: First')], ['workflows/none.yaml', bytes('steps: []')], ['workflows/broken.yaml', bytes('title: [')], ['agents/a.yaml', bytes('title: Agent')]])
+  const titles = () => workflowsOf(files).map(({ id, title }) => [id, title])
+  expect(titles()).toEqual([['a', 'First'], ['b', 'Second'], ['broken', 'broken'], ['none', 'none']])
+  expect(titles()).toEqual([['a', 'First'], ['b', 'Second'], ['broken', 'broken'], ['none', 'none']])
+  files.set('workflows/b.yaml', bytes('title: Another'))
+  // the same file under two names, each without a title of its own
+  files.set('workflows/copy.yaml', files.get('workflows/none.yaml')!)
+  expect(titles()).toEqual([['a', 'First'], ['b', 'Another'], ['broken', 'broken'], ['copy', 'copy'], ['none', 'none']])
 })

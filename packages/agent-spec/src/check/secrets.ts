@@ -3,7 +3,7 @@
  * one. No message repeats what was found.
  */
 import { decode, placesOf } from '../files/text.ts'
-import type { PackageFiles } from '../files/index.ts'
+import type { PackageFiles, PackageMemory } from '../files/index.ts'
 import { filePath, pathText, walkSteps, type ProblemPath } from '../schema/index.ts'
 import { secretPlaces } from '../secrets/index.ts'
 import type { Add } from './finding.ts'
@@ -17,14 +17,18 @@ const IN_PROSE = /\b(?:password|passwd|passwort|kennwort|pass\s?phrase|api[ _-]?
 const MESSAGE = 'This looks like a key or a password. Everybody who sees the package could use it, also in every old version.'
 const fixFor = (where: string) => `Take it out of ${where}, and put the secret into the settings of the connection. Then make a new one at the system that gave it, because this one was seen.`
 
-export function checkSecrets(files: PackageFiles, known: Known, add: Add): void {
+export function checkSecrets(files: PackageFiles, known: Known, add: Add, memory?: PackageMemory): void {
   const said = new Set<string>()
   for (const [file, bytes] of files) {
+    if (memory?.withoutSecret.has(bytes)) continue
     const decoded = decode(bytes)
     if (!decoded.ok) continue
     const { text } = decoded.file
     const places = [...secretPlaces(text), ...[...text.matchAll(IN_PROSE)].map((match) => match.indices!.groups!.value!)]
-    if (places.length === 0) continue
+    if (places.length === 0) {
+      memory?.withoutSecret.add(bytes)
+      continue
+    }
     const at = placesOf(text)
     for (const [start] of places) {
       const spot = at(start)

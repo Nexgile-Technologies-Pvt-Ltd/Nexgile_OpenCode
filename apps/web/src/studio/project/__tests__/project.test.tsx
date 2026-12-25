@@ -44,6 +44,21 @@ describe('what the page reads', () => {
     expect(asked()).toEqual(['GET ', 'GET /versions/1/package'])
     expect([store.getSnapshot().open?.version, text(), store.getSnapshot().reading]).toEqual([1, 'größe', false])
   })
+  test('a newer version keeps the files that did not change: what was read of them is known (#1555)', async () => {
+    const { server, store } = setUp()
+    const file = (path: string, content: string) => ({ path, content, sizeBytes: 5, sha256: 'a'.repeat(64), since: 1 })
+    const version = (number: number, files: object[]) => {
+      server.packages[number] = { version: number, files }
+      server.project = { status: 200, body: project(number) }
+    }
+    version(1, [file('a.yaml', 'größe'), file('b.yaml', 'same length 1'), file('gone.yaml', 'x')])
+    await store.read()
+    const before = store.getSnapshot().open!.files
+    version(2, [file('a.yaml', 'größe'), file('b.yaml', 'same length 2'), file('new.yaml', 'größe')])
+    await store.read()
+    const { files } = store.getSnapshot().open!
+    expect([...files].map(([path, bytes]) => [path, new TextDecoder().decode(bytes), bytes === before.get(path)])).toEqual([['a.yaml', 'größe', true], ['b.yaml', 'same length 2', false], ['new.yaml', 'größe', false]])
+  })
   test('coming back asks for the project only, and for the files when there is a newer version', async () => {
     const { server, store, asked, text } = setUp()
     await store.read()

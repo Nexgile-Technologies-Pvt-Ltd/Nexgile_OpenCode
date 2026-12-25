@@ -23,6 +23,14 @@ export interface ProjectSnapshot {
 /** A network that is away for a moment is nothing to tell. After so many looks in a row the page is not up to date, and says so. */
 const MISSED_LOOKS = 3
 
+/** A file that did not change stays the same array: whoever read it knows it again (`PackageMemory`). */
+function sameOr(before: Uint8Array | undefined, now: Uint8Array): Uint8Array {
+  if (before?.length !== now.length) return now
+  // a loop: a package has up to 20 million bytes, and a function for each of them takes ten times as long
+  for (let at = 0; at < now.length; at++) if (before[at] !== now[at]) return now
+  return before
+}
+
 export class ProjectStore {
   private snapshot: ProjectSnapshot = { open: null, error: null, reading: true }
   private reading: Promise<void> | null = null
@@ -64,7 +72,8 @@ export class ProjectStore {
       if (open?.version !== project.version) {
         const { version, files } = await this.client.call('studio.versions.package', { params: { ...params, version: project.version } })
         const encoder = new TextEncoder()
-        open = { project, version, files: new Map(files.map(({ path, content }) => [path, encoder.encode(content)])) }
+        const before = open?.files
+        open = { project, version, files: new Map(files.map(({ path, content }) => [path, sameOr(before?.get(path), encoder.encode(content))])) }
       }
       this.missed = 0
       const { open: before, error } = this.snapshot
