@@ -107,7 +107,10 @@ has nothing of the real work:
 - **The models of the area,** with the roles `reserve` and `judge` when it has them. They cost as in the real work: each case runs three times,
   as often with the release before and with the reserve, and [one agent alone](teams.md) runs them too in the place of a team.
   Nothing in the Runtime limits the money of a day, so give the area a key of its own, with a limit at the provider.
-- **One run after the other** in each program of the Runtime, and each needs as much memory as a second Runtime.
+- **One run after the other** in each program of the Runtime, and each needs as much memory as a second Runtime. The Helm chart allows 1 GiB
+  for a pod (`resources`), which is meant for one Runtime alone.
+- **A temporary folder** for the draft, the locked cases and what the tests store. The Helm chart gives one to each pod. A container that is
+  started by hand with `--read-only` needs `--tmpfs /tmp` too. Without it the page says so, and no test runs.
 - **When the program ends, so do the tests.** The next program begins them again.
 
 What goes wrong is said on the page. The log of the Runtime has the errors of the process with the tests too, with the id of the order, and

@@ -52,7 +52,7 @@ export function createStudioTests({ settings: { file, folder }, env, log, fileOf
       if (over.aborted) isOver()
       await deleteLeftovers()
       const compared = order.before && (await releaseOf(order.before, over))
-      const folder = (own = await mkdtemp(join(tmpdir(), FOLDER)))
+      const folder = (own = await mkdtemp(join(tmpdir(), FOLDER)).catch(noFolder))
       const put = async (name: string, content: Uint8Array | string): Promise<string> => {
         await writeFile(join(folder, name), content, { mode: 0o600 })
         return join(folder, name)
@@ -111,6 +111,11 @@ export function createStudioTests({ settings: { file, folder }, env, log, fileOf
     }
   }
   return run
+}
+
+/** In a container whose file system is only read, somebody has to give the program a folder for this (docs/agents/runtime.md, "The image"). */
+const noFolder = ({ code }: NodeJS.ErrnoException): never => {
+  throw new OrderFailed('could_not_run', `This Runtime cannot write into its temporary folder ${tmpdir()} (${code}), which the tests of a draft need. Its administrator gives it one, in a container with "--tmpfs /tmp".`)
 }
 
 /** The folders of programs that were killed. The program of the tests has one too, for what it stores. */

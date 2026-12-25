@@ -78,8 +78,12 @@ spec:
               exec: { command: [sleep, "5"] }
           {{- end }}
           resources: {{- toYaml .Values.resources | nindent 12 }}
-          volumeMounts: {{- include "agents.mounts" . | nindent 12 }}
+          volumeMounts:
+            # everything else is only read. The tests of a draft lie here while they run (studio.orders)
+            - { name: temporary, mountPath: /tmp }
+            {{- include "agents.mounts" . | nindent 12 }}
       volumes:
+        - { name: temporary, emptyDir: { sizeLimit: 1Gi } }
         - name: settings
           configMap: { name: {{ include "agents.name" . }} }
         {{- include "agents.volumes" . | nindent 8 }}

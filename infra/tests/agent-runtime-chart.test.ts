@@ -77,6 +77,15 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     }
   })
 
+  test('the Runtime alone may write into a temporary folder, for the tests of a draft', () => {
+    const { resources } = render(LEAST)
+    const [runtime, migration] = [find(resources, 'Deployment').spec.template.spec, find(resources, 'Job', 'agents-migrate').spec.template.spec]
+    expect(runtime.containers[0].volumeMounts).toContainEqual({ name: 'temporary', mountPath: '/tmp' })
+    // it goes with the pod, and cannot fill the disk of the machine
+    expect(runtime.volumes).toContainEqual({ name: 'temporary', emptyDir: { sizeLimit: '1Gi' } })
+    expect(migration.containers[0].volumeMounts.map((one: { mountPath: string }) => one.mountPath)).toEqual(['/etc/nexgile-agents'])
+  })
+
   test('two replicas on two machines, which are asked whether they live and whether they can work', () => {
     const { spec } = find(render(LEAST).resources, 'Deployment')
     const [container] = spec.template.spec.containers
@@ -136,12 +145,13 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
       ingress: { enabled: true, host: 'agents.example.com', tlsSecret: 'agents-tls', className: 'nginx' },
     })
     expect(problem).toBe('')
-    for (const pod of [find(resources, 'Deployment').spec.template, find(resources, 'Job', 'agents-migrate').spec.template]) {
+    const deployment = find(resources, 'Deployment').spec.template
+    for (const pod of [deployment, find(resources, 'Job', 'agents-migrate').spec.template]) {
       expect(pod.spec.imagePullSecrets).toEqual([{ name: 'registry' }])
       const [container] = pod.spec.containers
       expect(container.envFrom).toEqual([{ secretRef: { name: 'agents-env' } }])
       expect(container.env).toContainEqual({ name: 'NODE_EXTRA_CA_CERTS', value: '/etc/nexgile-agents-authorities/ca.pem' })
-      expect(container.volumeMounts.map((one: { mountPath: string }) => one.mountPath)).toEqual(['/etc/nexgile-agents', '/etc/nexgile-agents-authorities', '/run/secrets/agents', '/var/lib/nexgile-agents'])
+      expect(container.volumeMounts.map((one: { mountPath: string }) => one.mountPath)).toEqual([...(pod === deployment ? ['/tmp'] : []), '/etc/nexgile-agents', '/etc/nexgile-agents-authorities', '/run/secrets/agents', '/var/lib/nexgile-agents'])
       expect(pod.spec.volumes.map((one: { name: string }) => one.name).sort()).toEqual(container.volumeMounts.map((one: { name: string }) => one.name).sort())
     }
     expect(find(resources, 'Deployment').spec.template.metadata.labels['azure.workload.identity/use']).toBe('true')

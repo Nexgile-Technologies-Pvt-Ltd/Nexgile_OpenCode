@@ -85,6 +85,7 @@ network:
     - namespaceSelector: {}
       podSelector: { matchLabels: { k8s-app: kube-dns } }
 
+# With "tests" in "studio.orders", the tests of a draft need as much memory again while they run
 resources:
   requests: { cpu: 250m, memory: 512Mi }
   limits: { memory: 1Gi }

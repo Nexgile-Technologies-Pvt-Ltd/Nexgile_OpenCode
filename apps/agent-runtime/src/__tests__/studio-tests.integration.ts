@@ -253,6 +253,19 @@ describe('there is no report, and the person in Studio reads why', () => {
     expect(message).not.toMatch(/undefined|\/tmp/)
   }, 60_000)
 
+  test('the program has no temporary folder, as in a container whose file system is only read', async () => {
+    const { TMPDIR: own } = process.env
+    process.env.TMPDIR = join(own!, 'not-there')
+    try {
+      const [code, message] = (await why(order())) as [string, string]
+      expect(code).toBe('could_not_run')
+      expect(message).toContain('--tmpfs /tmp')
+    } finally {
+      process.env.TMPDIR = own
+    }
+    expect((await reportOf(order())).result).toBe('passed')
+  }, 60_000)
+
   test('the login may not make a database', async () => {
     const login = `nexgile_test_agents_${crypto.randomUUID().slice(0, 8)}`
     await postgres.unsafe(`create role ${login} login password 'made-up-password'`)

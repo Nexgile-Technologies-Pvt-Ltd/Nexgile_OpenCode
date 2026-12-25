@@ -62,8 +62,8 @@ signIn: { issuer: https://sign-in.example.test, clientId: agents }
 areas:
   finance: { name: Finance, timeZone: Europe/Berlin, roles: { administrator: { people: [owner@acme.test] } } }
 `
-  /** The options of `docker run` that the guide names: no rights, nothing to write but the folder of the objects. */
-  const closed = [...platform, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--network', name, '-v', `${settings}:/etc/nexgile-agents:ro`]
+  /** The options of `docker run` that the guide names: no rights, nothing to write but the folder of the objects and a temporary one. */
+  const closed = [...platform, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--network', name, '-v', `${settings}:/etc/nexgile-agents:ro`]
   // a named volume takes its owner from the folder in the image
   const itsFolder = ['-v', `${name}:/var/lib/nexgile-agents`]
   // it lies beside the settings
@@ -182,6 +182,11 @@ areas:
     // the address can name the authority too
     expect(migrate('owner', '?sslmode=verify-full&sslrootcert=/etc/nexgile-agents/ca.pem', []).stdout.trim()).toBe('The tables are up to date.')
   }, 120_000)
+
+  test('the tests of a draft have a temporary folder there, so what stops them is an area that is for real work', () => {
+    const run = program(['-e', `DATABASE_URL=${url('program')}`], 'test', '--area', 'finance', '--package', 'none')
+    expect([run.status, run.stderr]).toEqual([2, expect.stringContaining('is for real work. Tests of a draft run only in one that')])
+  }, 60_000)
 
   test('runs with no rights on a file system that is only read: healthy, the Console in the browser, and ends at SIGTERM', async () => {
     const run = docker('run', '-d', '--name', name, ...closed, ...withAuthority, ...itsFolder, '-p', '127.0.0.1::4150', '-e', `DATABASE_URL=${url('program')}`, '-e', `ENCRYPTION_KEY=${key}`, IMAGE)

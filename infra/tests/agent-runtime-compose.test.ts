@@ -16,6 +16,7 @@ interface Service {
   volumes?: string[]
   ports?: string[]
   read_only?: boolean
+  tmpfs?: string[]
   cap_drop?: string[]
   security_opt?: string[]
   privileged?: boolean
@@ -41,7 +42,7 @@ describe(FILE, () => {
   })
 
   test('the Runtime has no right that it does not need, as in a real installation', () => {
-    for (const name of ['runtime', 'migrate']) expect(services[name]).toMatchObject({ read_only: true, cap_drop: ['ALL'], security_opt: ['no-new-privileges'] })
+    for (const name of ['runtime', 'migrate']) expect(services[name]).toMatchObject({ read_only: true, tmpfs: ['/tmp'], cap_drop: ['ALL'], security_opt: ['no-new-privileges'] })
     for (const service of Object.values(services)) expect(service.privileged).toBeUndefined()
   })
 

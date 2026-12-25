@@ -142,7 +142,7 @@ let runtime: Bun.Subprocess | null = null
 
 /** As the guide for administrators starts it: with no right that it does not need. */
 const inContainer = (name: string): string[] => [
-  'docker', 'run', '--rm', '--name', name, '--network', 'host', '--user', `${process.getuid!()}:${process.getgid!()}`, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+  'docker', 'run', '--rm', '--name', name, '--network', 'host', '--user', `${process.getuid!()}:${process.getgid!()}`, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
   '--volume', `${folder}:${folder}`, '--env', `NEXGILE_AGENTS_LISTEN=127.0.0.1:${runtimePort}`, ...Object.keys(secrets).flatMap((name) => ['--env', name]), IMAGE!,
 ]
 /** The program of the Runtime with one of its commands. */

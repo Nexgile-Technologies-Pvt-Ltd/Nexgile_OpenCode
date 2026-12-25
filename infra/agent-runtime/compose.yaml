@@ -11,8 +11,9 @@ name: nexgile-agents-try
 
 x-runtime: &runtime
   image: ${NEXGILE_AGENTS_IMAGE:-nexgile/agent-runtime:dev}
-  # as docs/agents/install.md asks for: no right of the system, and nothing to write but its own folder
+  # as docs/agents/install.md asks for: no right of the system, and nothing to write but its own folder and a temporary one
   read_only: true
+  tmpfs: [/tmp]
   cap_drop: [ALL]
   security_opt: [no-new-privileges]
 
