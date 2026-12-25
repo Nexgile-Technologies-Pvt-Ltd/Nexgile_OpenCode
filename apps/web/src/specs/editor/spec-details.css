@@ -14,7 +14,7 @@
   grid-template-columns: .65fr 1fr 1.55fr 1fr 1.2fr;
 }
 
-.spec-summary dl:not(:has([data-spec-requests])) {
+.spec-summary dl:not(:has(div[data-spec-requests])) {
   grid-template-columns: .65fr 1fr 1.55fr 1fr;
 }
 
@@ -59,7 +59,7 @@
     align-items: stretch;
   }
   .spec-summary dl,
-  .spec-summary dl:not(:has([data-spec-requests])) {
+  .spec-summary dl:not(:has(div[data-spec-requests])) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: .75rem;
   }
@@ -100,7 +100,7 @@
   border-top: 1px solid var(--border);
 }
 
-[data-spec-page] [data-workflow-phase] > div:has([data-step-action]) {
+[data-spec-page] [data-workflow-phase] > div:has(button[data-step-action]) {
   margin-block-start: auto;
 }
 
@@ -251,10 +251,10 @@
     border-inline-end: 1px solid var(--border);
   }
   .spec-summary dl,
-  .spec-summary dl:not(:has([data-spec-requests])) {
+  .spec-summary dl:not(:has(div[data-spec-requests])) {
     grid-template-columns: 1fr 1fr;
   }
-  .spec-summary dl > div:has([data-spec-phase]) {
+  .spec-summary dl > div:has(dd[data-spec-phase]) {
     grid-column: 1 / -1;
   }
   .spec-summary [data-spec-requests] button {

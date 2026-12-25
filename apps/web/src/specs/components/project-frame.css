@@ -165,7 +165,7 @@
 }
 
 /* Group related views and filters without changing their keyboard or reading order. */
-[data-project-page] :is([data-demands] > nav > ul, [role="group"]:has(> [data-change-filter])) {
+[data-project-page] :is([data-demands] > nav > ul, [role="group"]:has(> button[data-change-filter])) {
   width: fit-content;
   max-width: 100%;
   border: 1px solid var(--border);

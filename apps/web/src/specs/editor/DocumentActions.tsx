@@ -40,11 +40,11 @@ function useFlagsVersion(): number {
 }
 
 const groups = {
-  insert: Plus,
-  agent: Sparkles,
-  review: ClipboardCheck,
-  export: Download,
-  share: Share2,
+  insert: { label: 'specs.editor.toolbar.insert', icon: Plus },
+  agent: { label: 'specs.editor.toolbar.agent', icon: Sparkles },
+  review: { label: 'specs.editor.toolbar.review', icon: ClipboardCheck },
+  export: { label: 'specs.editor.toolbar.export', icon: Download },
+  share: { label: 'specs.editor.toolbar.share', icon: Share2 },
 }
 
 function groupOf(id: string): keyof typeof groups {
@@ -64,11 +64,11 @@ export function DocumentToolbar({ ctx, grouped = false }: { ctx: SpecDocumentCon
   return (
     <div className="flex flex-col gap-1" data-document-tools="">
       <div role="toolbar" aria-label={t('specs.editor.toolbar.label')} className="flex flex-wrap gap-1" data-document-toolbar="">
-        {grouped ? Object.entries(groups).map(([group, Icon]) => {
+        {grouped ? Object.entries(groups).map(([group, { label, icon }]) => {
           const items = actions.filter(action => groupOf(action.id) === group)
           if (!items.length) return null
           return (
-            <SpecMenu key={group} label={t(`specs.editor.toolbar.${group}`)} icon={Icon}>
+            <SpecMenu key={group} label={t(label)} icon={icon}>
               {items.map(action => (
                 <Item key={action.id} className={menuRow} data-document-action={action.id} onSelect={() => void run(action)}>
                   {t(action.labelKey)}
