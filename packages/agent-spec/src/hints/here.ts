@@ -35,8 +35,17 @@ export class Here {
   readonly known: Known
   private readonly byPart = new Map<PartName, string[]>()
 
+  private readonly files: PackageFiles
+  readonly part: PartName
+  readonly id: string | undefined
+  readonly file: unknown
+
   /** `file` is what the open file says now, without what is being typed. */
-  constructor(private readonly files: PackageFiles, readonly part: PartName, readonly id: string | undefined, readonly file: unknown) {
+  constructor(files: PackageFiles, part: PartName, id: string | undefined, file: unknown) {
+    this.files = files
+    this.part = part
+    this.id = id
+    this.file = file
     for (const path of files.keys()) {
       const found = partOfPath(path)
       if (found?.id === undefined) continue

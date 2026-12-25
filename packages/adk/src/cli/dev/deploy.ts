@@ -7,8 +7,8 @@ import { digestPackage, keySigner, signRelease } from '@nexgile/agent-spec/relea
 import { bytesOfDraft } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { CommandError } from '../exit.ts'
-import { checkFiles, type Finding, type Hidden } from '../findings.ts'
-import { readFolder } from '../folder.ts'
+import type { Finding, Hidden } from '../findings.ts'
+import { checkFolder, openPackage } from '../folder.ts'
 import type { Surroundings } from '../command.ts'
 import { listed, type Release } from '../releases.ts'
 import type { Person } from './people.ts'
@@ -35,12 +35,13 @@ export interface Source {
 }
 
 export async function readSource(folder: string, around: Surroundings): Promise<Source> {
-  const { files, findings: unread, show } = readFolder(folder, around)
-  const { package: found, findings, hidden } = checkFiles(files, show, unread)
+  const read = await openPackage(folder, around)
+  const { files } = read
+  const { package: found, findings, hidden } = checkFolder(read)
   const digest = found ? await digestPackage(files) : null
   const state = createHash('sha256')
   for (const [path, bytes] of files) state.update(`${path}\0${bytes.length}\0`).update(bytes)
-  for (const { file, message } of unread) state.update(`${file}\0${message}\0`)
+  for (const unread of read.findings) state.update(JSON.stringify(unread))
   return { files, package: digest?.ok ? found : null, findings, hidden, digest: digest?.ok ? digest.digest : '', state: state.digest('hex') }
 }
 

@@ -75,10 +75,13 @@ class Checker {
   private readonly warned = new Set<string>()
   private guesses = 0
 
-  constructor(
-    private readonly types: ExprTypes,
-    private readonly canAsk: boolean,
-  ) {}
+  private readonly types: ExprTypes
+  private readonly canAsk: boolean
+
+  constructor(types: ExprTypes, canAsk: boolean) {
+    this.types = types
+    this.canAsk = canAsk
+  }
 
   readonly complain = (code: ExprCode, message: string, at: Spot): void => {
     this.errors.push({ code, message, from: at.from, to: at.to })

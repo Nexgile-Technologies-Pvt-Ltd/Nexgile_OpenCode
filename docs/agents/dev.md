@@ -29,6 +29,8 @@ L-1: done, after 1.4 s, 0.0005 USD: {"topic":"refund"}
 >
 ```
 
+A package that is [written in TypeScript](kit-typescript.md) works in the same way: start `dev` in the folder of the project. A saved file of the project runs its code again, and a mistake is shown at the line of your code. What your code loads from outside of the folder is not watched.
+
 The first start downloads two images, once, and says how long that took. The link opens the [Console](console.md).
 
 ## Runs in the terminal

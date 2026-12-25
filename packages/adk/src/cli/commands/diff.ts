@@ -6,21 +6,22 @@ import { unpackPackage } from '@nexgile/agent-spec/release'
 import type { Command, Surroundings } from '../command.ts'
 import { EXIT, wrongUse } from '../exit.ts'
 import { checkFiles, findingsOf, type Checked } from '../findings.ts'
-import { readFolder } from '../folder.ts'
+import { checkFolder, openPackage, type PackageFolder } from '../folder.ts'
 import { MOST_RELEASE_BYTES, readNamed } from '../named-file.ts'
 import { difference } from '../text.ts'
 
 interface Side extends Checked {
   files: PackageFiles
   show(file: string): string
+  project?: PackageFolder['project']
 }
 
 /** A folder, or an archive of `build` or `sign`. */
-function readSide(word: string, around: Surroundings): Side {
+async function readSide(word: string, around: Surroundings): Promise<Side> {
   const stat = statSync(resolve(around.cwd, word), { throwIfNoEntry: false })
   if (!stat?.isFile()) {
-    const { files, findings, show } = readFolder(word, around)
-    return { ...checkFiles(files, show, findings), files, show }
+    const read = await openPackage(word, around)
+    return { ...read, ...checkFolder(read) }
   }
   const { bytes, name } = readNamed(word, around, 'an archive', MOST_RELEASE_BYTES)
   const show = (file: string) => (file === '' ? name : `${name}/${file}`)
@@ -58,13 +59,14 @@ export const diff: Command = {
   exits: { 0: 'The two were compared.', 1: 'A file of one of them has an error, or a change is riskier and --refuse-riskier is there.', 2: 'Wrong use, or something that does not exist.' },
   async run({ words, switches }, around) {
     if (words[0] === undefined) throw wrongUse('Say with what to compare: nexgile-agents diff <before> [after].')
-    const [before, after] = [readSide(words[0], around), readSide(words[1] ?? '.', around)]
+    const [before, after] = [await readSide(words[0], around), await readSide(words[1] ?? '.', around)]
     // what only the check of the whole package finds says nothing about the difference, and "check" names it
     if (!before.open || !after.open) return { exit: EXIT.problem, json: {}, findings: [...before.findings, ...after.findings].filter(({ severity }) => severity === 'error') }
 
     const { changes, form } = describeChanges(before.open, after.open)
     const placed = changes.map((change) => {
       const [side, path] = change.path.after ? [after, change.path.after] : [after.files.has(change.file) ? after : before, change.path.before ?? []]
+      if (side.project) return { change, ...side.project.lineOf(change.file, path) }
       return { change, file: side.show(change.file), ...placeIn(side.files, { file: change.file, path, code: 'wrong_value' }) }
     })
     placed.sort((a, b) => RISKS.indexOf(a.change.risk) - RISKS.indexOf(b.change.risk))

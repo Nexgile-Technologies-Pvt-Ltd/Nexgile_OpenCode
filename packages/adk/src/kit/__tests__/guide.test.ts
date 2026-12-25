@@ -64,11 +64,22 @@ describe('the guide for TypeScript', () => {
     // what the guide says that each command prints: the words after "#"
     const said = blocks('sh').flatMap((block) => block.split('\n')).flatMap((line) => (/^bun .*# (.+)$/.exec(line) ?? []).slice(1))
 
-    test('the guide shows the two commands with what they print', () => {
-      expect(said).toEqual(['9 files in .nexgile/package', 'first-agent 1.0.0: 9 files, no findings.'])
+    test('the guide shows the commands with what they print', () => {
+      expect(said).toEqual(['first-agent 1.0.0: 9 files, no findings.', '.nexgile/first-agent-1.0.0.tar.gz', '9 files in .nexgile/package'])
       expect(existsSync(join(EXAMPLE, 'package.json'))).toBe(true)
       expect(JSON.parse(read('packages/adk/examples/first-agent/package.json')).nexgile).toEqual({ entry: 'src/index.ts' })
     })
+
+    test('the command line checks and builds the project, by the entry in its package.json', () => {
+      const run = (command: string, ...more: string[]) => spawnSync(process.execPath, [join(ROOT, 'packages/adk/src/cli/main.ts'), command, ...more], { cwd: EXAMPLE, encoding: 'utf8' })
+      expect(run('check')).toMatchObject({ status: 0, stdout: `${said[0]}\n`, stderr: '' })
+      const out = join(folder, 'first-agent-1.0.0.tar.gz')
+      expect(run('build', '--out', out).status).toBe(0)
+      expect(existsSync(out)).toBe(true)
+      // the place that the guide shows is a line of the example
+      expect(guide).toContain('`src/index.ts:43:31`')
+      expect(code.split('\n')[42]).toStartWith('export const ')
+    }, 60_000)
 
     test('"bun build.ts" writes the package and says so, and the command line finds nothing in what it wrote', () => {
       // a file of an earlier build, of an entry that is no longer there
@@ -78,7 +89,7 @@ describe('the guide for TypeScript', () => {
       expect(made.stderr).toBe('')
       expect(made.status).toBe(0)
       expect(readdirSync(join(folder, '.nexgile/package/policies'))).toEqual(['support.cedar'])
-      expect(made.stdout.trim().replaceAll('\\', '/')).toBe(said[0]!)
+      expect(made.stdout.trim().replaceAll('\\', '/')).toBe(said[2]!)
       expect(readdirSync(join(folder, '.nexgile/package')).sort()).toEqual(['agent-package.yaml', 'agents', 'connections.yaml', 'models.yaml', 'ontology', 'policies', 'tests', 'workflows'])
       // the bytes on the disk are the bytes of build()
       const built = build(firstAgent)
@@ -86,7 +97,7 @@ describe('the guide for TypeScript', () => {
       for (const [path, bytes] of built.files) expect([path, readFileSync(join(folder, '.nexgile/package', path)).equals(Buffer.from(bytes))]).toEqual([path, true])
       const checked = spawnSync(process.execPath, [join(ROOT, 'packages/adk/src/cli/main.ts'), 'check', '.nexgile/package'], { cwd: folder, encoding: 'utf8' })
       expect(checked.status).toBe(0)
-      expect(`${checked.stdout}${checked.stderr}`.trim()).toBe(said[1]!)
+      expect(`${checked.stdout}${checked.stderr}`.trim()).toBe(said[0]!)
     }, 60_000)
   })
 
@@ -176,7 +187,7 @@ describe('the guide for TypeScript', () => {
     const dev = read('packages/adk/src/cli/commands/dev.ts')
     expect(dev).toContain("words: '[folder]'")
     expect(dev).toContain('--run')
-    expect(guide).toContain('`nexgile-agents dev .nexgile/package --run sent-order`')
+    expect(guide).toContain('`nexgile-agents dev --run sent-order`')
   })
 })
 

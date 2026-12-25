@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { Surroundings } from '../../command.ts'
-import { readFolder } from '../../folder.ts'
+import { openFiles } from '../../folder.ts'
 import { rolesIn } from '../deploy.ts'
 import { openPlace, type Place } from '../place.ts'
 import { modelRoles, ownModel, readDevFile, runtimeSettings } from '../settings.ts'
@@ -112,7 +112,7 @@ test('mistakes of the form are found without the Runtime, and no text of the fil
 
 test('the roles of a package: of its models without those that only stand in, and of its people', () => {
   const folder = resolve(import.meta.dir, '../../../../../agent-spec/fixtures/v1/refund')
-  const read = readPackage(readFolder(folder, around()).files)
+  const read = readPackage(openFiles(folder, around()).files)
   if (!read.ok) throw new Error('the example cannot be read')
   expect(modelRoles(read.package.model)).toEqual(['main'])
   expect(rolesIn(read.package.model)).toEqual(['finance-head', 'finance-lead'])

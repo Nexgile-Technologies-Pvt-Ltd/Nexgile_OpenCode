@@ -35,7 +35,10 @@ class Decider {
   private readonly key: CheckedTemplate[]
   readonly expressions: CheckedExpression[]
 
-  constructor(readonly action: Action, pkg: AgentPackage) {
+  readonly action: Action
+
+  constructor(action: Action, pkg: AgentPackage) {
+    this.action = action
     const places = new Map(placesOfAction(action, pkg).map((place) => [place.path.join('.'), place]))
     const checked = <F extends 'expression' | 'template'>(path: string, form: F) => {
       const place = places.get(path)
@@ -181,11 +184,15 @@ function withExample(action: Action, fields: readonly Field[], points: readonly 
 }
 
 class Maker {
-  constructor(
-    private readonly decider: Decider,
-    private readonly fields: readonly Field[],
-    private readonly example: Example | null,
-  ) {}
+  private readonly decider: Decider
+  private readonly fields: readonly Field[]
+  private readonly example: Example | null
+
+  constructor(decider: Decider, fields: readonly Field[], example: Example | null) {
+    this.decider = decider
+    this.fields = fields
+    this.example = example
+  }
 
   /** Null when the action would happen and nobody said what it could change. */
   case(points: readonly Point[], at: string, day: 'usual' | 'before' | 'first' | 'last' | 'after', answer?: 'yes' | 'no' | 'none'): Draft | null {

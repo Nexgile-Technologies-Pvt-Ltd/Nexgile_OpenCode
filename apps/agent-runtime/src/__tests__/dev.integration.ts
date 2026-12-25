@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { startVendors, type MadeUpVendors } from '@nexgile/agent-runtime/testing'
 import { SQL } from 'bun'
-import { cpSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { comeIn, devFolders, type Dev, type DevFolders } from './dev-command.ts'
@@ -181,6 +181,54 @@ describe('one folder', () => {
     expect(existsSync(join(folder, '.nexgile/dev'))).toBe(false)
   })
 })
+
+/** The package of `init` in short, in code. */
+const IN_CODE = `import { agent, agentPackage, money, oneOf, role, text, workflow } from '@nexgile/adk'
+import { MONEY } from './limits.ts'
+
+const reader = agent('reader', { role: 'You sort letters.', instructions: 'Say what the letter is about.', model: 'main', mode: 'read', tools: [], input: { letter: text({ maxLength: 2000 }) }, output: { topic: oneOf('refund', 'other') }, budget: { money: money(MONEY, 'EUR') }, maxModelCalls: 2 })
+const sortLetter = workflow('sort-letter', { timeZone: 'UTC', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: text({ maxLength: 40 }), letter: text({ maxLength: 2000 }) }, deadline: '1h' }, (w) => {
+  const read = w.agent('read', reader, { letter: w.input.letter })
+  w.end('sorted', { message: \`It is about \${read.output.topic}.\` })
+})
+export default agentPackage({ name: 'letters', version: '0.1.0', title: 'Letters', description: 'Sorts letters.', owner: role('support-lead'), models: { main: {} }, contents: [sortLetter] })
+`
+
+test('a package in code: a saved file of the project is in use for the next run, and a mistake leads to its line', async () => {
+  const folder = join(folders.root, 'in code')
+  mkdirSync(join(folder, 'src'), { recursive: true })
+  mkdirSync(join(folders.root, 'node_modules/@nexgile'), { recursive: true })
+  symlinkSync(join(import.meta.dir, '../../../../packages/adk'), join(folders.root, 'node_modules/@nexgile/adk'), 'junction')
+  writeFileSync(join(folder, 'package.json'), '{ "type": "module", "nexgile": { "entry": "src/index.ts" } }')
+  writeFileSync(join(folder, 'src/index.ts'), IN_CODE)
+  const limits = join(folder, 'src/limits.ts')
+  writeFileSync(limits, "export const MONEY = '0.05'\n")
+  writeFileSync(join(folder, '.nexgile-dev.yaml'), priced())
+  const { dev, developer } = await ready(folder, [], KEY)
+  expect((await run(developer, 'C-1')).state).toBe('done')
+
+  // a file that the entry loads: each look runs the code anew, and nothing of the last one is left
+  writeFileSync(limits, "export const MONEY = '0.0001'\n")
+  const [, second] = await dev.line(ACTIVE)
+  const poor = await run(developer, 'C-2')
+  expect({ state: poor.state, version: `letters ${poor.release.version}` }).toEqual({ state: 'failed', version: second! })
+
+  writeFileSync(limits, "export const MONEY = = '0.05'\n")
+  await dev.line(/^in code\/src\/limits\.ts:1:22 project_failed SyntaxError: /)
+  await dev.line(new RegExp(`^1 error\\. New runs still take ${second}\\.$`))
+  writeFileSync(limits, "export const MONEY = '5 cents'\n")
+  await dev.line(/^in code\/src\/index\.ts:4:\d+ wrong_value agents\/reader\.yaml budget\.money\.amount: /)
+  writeFileSync(limits, "export const MONEY = '0.05'\n")
+  await dev.line(ACTIVE)
+  expect((await run(developer, 'C-3')).state).toBe('done')
+  // what was installed is no change: a folder of thousands of files
+  mkdirSync(join(folder, 'node_modules/something'), { recursive: true })
+  writeFileSync(join(folder, 'node_modules/something/index.js'), '')
+  await Bun.sleep(1_500)
+  dev.process.kill('SIGINT')
+  expect(await dev.ended).toBe(0)
+  expect(dev.read().match(/ is active/g)).toHaveLength(3)
+}, 90_000)
 
 describe('two folders', () => {
   test('work at the same time with an address, a database and a key of their own', async () => {

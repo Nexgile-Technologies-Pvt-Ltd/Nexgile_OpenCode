@@ -26,6 +26,12 @@ beforeEach(() => {
 const call = (...args: string[]) => cli.call(args, { cwd })
 const read = (path: string) => readFileSync(join(cwd, path), 'utf8')
 
+// Node.js 22.0 to 22.14 has no such function. A program that imports a name which is not there does not even begin.
+test('the file asks for no name that an earlier Node.js 22 does not have', () => {
+  const imports = [...readFileSync(cli.program, 'utf8').matchAll(/import\s*\{([^{}]*)\}\s*from\s*"(?:node:)?tls"/g)].map((match) => match[1])
+  expect(imports.join()).not.toContain('getCACertificates')
+})
+
 describe('the help', () => {
   test('lists every command, and each has options, exit codes and an example', async () => {
     for (const args of [['--help'], ['-h'], ['help']]) {

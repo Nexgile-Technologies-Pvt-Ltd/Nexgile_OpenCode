@@ -21,8 +21,11 @@ export interface Entry {
 
 /** Why an archive cannot be read. It never leaves this folder: the functions that read archives give it back as a result. */
 export class ArchiveError extends Error {
-  constructor(message: string, readonly file = '') {
+  readonly file: string
+
+  constructor(message: string, file = '') {
     super(message)
+    this.file = file
   }
 }
 

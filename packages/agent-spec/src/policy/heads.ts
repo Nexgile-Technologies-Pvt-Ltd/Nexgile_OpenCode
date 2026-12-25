@@ -41,11 +41,11 @@ const BLANK = /(?:\s|\/\/[^\n]*)+/y
 const SIGN = /::|==|[^\s]/y
 
 class Unreadable extends Error {
-  constructor(
-    message: string,
-    readonly offset: number,
-  ) {
+  readonly offset: number
+
+  constructor(message: string, offset: number) {
     super(message)
+    this.offset = offset
   }
 }
 
@@ -107,7 +107,10 @@ class Reader {
   private readonly tokens: Token[]
   private at = 0
 
-  constructor(private readonly text: string) {
+  private readonly text: string
+
+  constructor(text: string) {
+    this.text = text
     this.tokens = [...tokensOf(text)]
   }
 

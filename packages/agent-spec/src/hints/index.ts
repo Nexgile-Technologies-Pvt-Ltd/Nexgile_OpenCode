@@ -67,7 +67,10 @@ class Writer {
   private readonly ownLine: boolean
   readonly inQuotes: boolean
 
-  constructor(text: string, private readonly place: Place, from: number) {
+  private readonly place: Place
+
+  constructor(text: string, place: Place, from: number) {
+    this.place = place
     const start = text.lastIndexOf('\n', from - 1) + 1
     const before = text.slice(start, from)
     this.ownLine = /^[ \t]*(?:- +)*$/.test(before)

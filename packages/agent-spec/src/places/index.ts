@@ -73,11 +73,14 @@ class WorkflowPlaces {
   /** The steps after all are finished, for the output of the workflow. */
   private readonly atEnd: Record<string, ExprField>
 
-  constructor(
-    private readonly workflow: Workflow,
-    private readonly known: Known,
-    private readonly inWorkflows: readonly string[],
-  ) {
+  private readonly workflow: Workflow
+  private readonly known: Known
+  private readonly inWorkflows: readonly string[]
+
+  constructor(workflow: Workflow, known: Known, inWorkflows: readonly string[]) {
+    this.workflow = workflow
+    this.known = known
+    this.inWorkflows = inWorkflows
     this.input = typeOfData(workflow.input)
     walkSteps(workflow, (step) => this.ids.push(step.id))
     this.list(workflow.steps, ['steps'], { steps: {} })

@@ -90,11 +90,11 @@ export class Replacer {
   private readonly counts = new Map<string, number>()
   private readonly everywhere: { parts: Part[]; whole: Map<string, { kind: PersonalColumn; made: string }> }
 
+  private readonly find: PersonalFinder
+
   /** `names`: they are looked for in every row. */
-  constructor(
-    private readonly find: PersonalFinder,
-    names: readonly string[] = [],
-  ) {
+  constructor(find: PersonalFinder, names: readonly string[] = []) {
+    this.find = find
     this.everywhere = this.partsOf(names.map((value) => ({ kind: 'name', value })))
   }
 
@@ -146,13 +146,18 @@ export class RowReplacer {
   /** How much was replaced, by kind. */
   readonly replaced = new Map<string, number>()
 
-  constructor(
-    private readonly all: Replacer,
-    private readonly find: PersonalFinder,
-    private readonly parts: readonly Part[],
-    /** What a value is as a whole, however short. */
-    private readonly whole: ReadonlyMap<string, { kind: PersonalColumn; made: string }>,
-  ) {}
+  private readonly all: Replacer
+  private readonly find: PersonalFinder
+  private readonly parts: readonly Part[]
+  /** What a value is as a whole, however short. */
+  private readonly whole: ReadonlyMap<string, { kind: PersonalColumn; made: string }>
+
+  constructor(all: Replacer, find: PersonalFinder, parts: readonly Part[], whole: ReadonlyMap<string, { kind: PersonalColumn; made: string }>) {
+    this.all = all
+    this.find = find
+    this.parts = parts
+    this.whole = whole
+  }
 
   /** A value of any shape, without the personal data in its texts. */
   value(value: Json): Json {

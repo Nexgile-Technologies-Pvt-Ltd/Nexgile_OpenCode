@@ -345,7 +345,7 @@ export const largeRefund = testCase('large-refund', {
 })
 // @end
 
-// @example agent.ts agentPackage
+// @example package.ts agentPackage
 export default agentPackage({
   name: 'refund', version: '1.0.0', title: 'Refund a customer', description: 'A customer asks for money back in a letter.',
   owner: role('finance-head'),

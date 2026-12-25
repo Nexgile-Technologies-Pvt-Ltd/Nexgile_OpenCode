@@ -78,7 +78,10 @@ class Chooser {
   private left: number
   private isFull = false
 
-  constructor(private readonly choice: Choice) {
+  private readonly choice: Choice
+
+  constructor(choice: Choice) {
+    this.choice = choice
     this.points = choice.points.map((all) => [...all])
     this.most = Math.max(1, choice.most - choice.others)
     this.left = choice.budget

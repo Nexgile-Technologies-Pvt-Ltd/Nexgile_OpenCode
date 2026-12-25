@@ -48,10 +48,12 @@ export const NEVER_IN_A_CHECK: readonly ExprCode[] = ['endless_number', 'too_lar
 export class Consequences {
   private readonly unknown = new Map<string, ReadonlySet<string>>()
 
-  constructor(
-    private readonly known: Known,
-    private readonly brokenOrders: ReadonlyMap<string, BrokenOrder>,
-  ) {
+  private readonly known: Known
+  private readonly brokenOrders: ReadonlyMap<string, BrokenOrder>
+
+  constructor(known: Known, brokenOrders: ReadonlyMap<string, BrokenOrder>) {
+    this.known = known
+    this.brokenOrders = brokenOrders
     for (const workflow of Object.values(known.pkg.workflows)) {
       const steps = known.stepsOf(workflow).map(({ step }) => step)
       this.unknown.set(filePath('workflows', workflow.id), this.withoutOutput(steps))

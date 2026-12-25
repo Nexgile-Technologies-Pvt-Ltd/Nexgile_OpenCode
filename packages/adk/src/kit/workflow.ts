@@ -329,11 +329,15 @@ class Whole {
   private readonly places = new Map<string, CodePlace | null>()
   /** The lists that are being written, from the outside to the inside. Only the innermost one takes steps. */
   private readonly open: Builder[] = []
-  constructor(
-    readonly id: string,
-    readonly input: Fields,
-    readonly compiler: Compiler,
-  ) {}
+  readonly id: string
+  readonly input: Fields
+  readonly compiler: Compiler
+
+  constructor(id: string, input: Fields, compiler: Compiler) {
+    this.id = id
+    this.input = input
+    this.compiler = compiler
+  }
 
   /** Calls a function of the project that writes steps down, and gives the steps and what the function gave back. */
   list(path: Path, write: unknown, what = 'steps', ...more: unknown[]): { steps: unknown[]; result: unknown; given: unknown } {
@@ -370,10 +374,13 @@ const ids = (after: readonly (Step<unknown> | string)[] | undefined): string[] |
 
 class Builder {
   readonly steps: unknown[] = []
-  constructor(
-    private readonly whole: Whole,
-    private readonly path: Path,
-  ) {}
+  private readonly whole: Whole
+  private readonly path: Path
+
+  constructor(whole: Whole, path: Path) {
+    this.whole = whole
+    this.path = path
+  }
 
   get input() {
     return root('input', this.whole.input, `the input of the workflow "${this.whole.id}"`)

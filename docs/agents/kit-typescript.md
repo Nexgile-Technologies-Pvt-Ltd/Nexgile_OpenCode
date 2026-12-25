@@ -117,7 +117,17 @@ export default agentPackage({
 
 ## Build it and check it
 
-`build()` gives the files of the package, or a list of what is wrong. The file `build.ts` of the example empties its folder, writes the files into it, and runs the checks of the format on them:
+The [command line](command-line.md) takes the folder of a project as it takes a folder of files. It finds the package by the `entry` in `package.json`:
+
+```sh
+cd packages/adk/examples/first-agent
+bun ../../src/cli/main.ts check        # first-agent 1.0.0: 9 files, no findings.
+bun ../../src/cli/main.ts build        # .nexgile/first-agent-1.0.0.tar.gz
+```
+
+`check` names each mistake with the line of your code: `src/index.ts:43:31`. `build` packs the package into one archive, and `sign`, `diff` and [`dev`](dev.md) work on the project in the same way. The same code gives the same bytes on every machine, so the package can be signed and compared.
+
+**In a program of your own**, `build()` gives the files of the package, or a list of what is wrong. The file `build.ts` of the example empties a folder, writes the files into it, and runs the checks of the format on them:
 
 ```ts
 /** Writes the package of this project into the folder ".nexgile/package", and says what the checks find. Run it with: bun build.ts */
@@ -153,12 +163,8 @@ if (findings.some(({ severity }) => severity === 'error')) process.exit(1)
 ```
 
 ```sh
-cd packages/adk/examples/first-agent
-bun build.ts                                        # 9 files in .nexgile/package
-bun ../../src/cli/main.ts check .nexgile/package    # first-agent 1.0.0: 9 files, no findings.
+bun build.ts                           # 9 files in .nexgile/package
 ```
-
-The second line is [`nexgile-agents check`](command-line.md), run from this repository. It runs the same checks on the folder. The same description gives the same bytes on every machine, so the package can be signed and compared.
 
 ## The next step: a decision in a run
 
@@ -199,11 +205,11 @@ The workflow uses the read itself now, so a policy has to allow that to the work
 export const supportSteps = policy('support-steps', 'permit (principal == Workflow::"where-is-it-now", action == Action::"get-order", resource);\n')
 ```
 
-The file exports version 1.1.0 of the package, with both workflows and a test for each way through the new one. To build it, import `./src/next-step.ts` in `build.ts`.
+The file exports version 1.1.0 of the package, with both workflows and a test for each way through the new one. To try it, name `src/next-step.ts` as the `entry` in `package.json`.
 
 ## Run it
 
-- [`nexgile-agents dev`](dev.md) runs a package on your machine, with a model and a database: `nexgile-agents dev .nexgile/package --run sent-order` starts a run with the input of that test.
+- [`nexgile-agents dev`](dev.md) runs a package on your machine, with a model and a database: `nexgile-agents dev --run sent-order` in the folder of the project starts a run with the input of that test, and again after each saved file.
 - The command that runs every test of a package and compares how each one ends is not in the command line yet. It comes with [#1423](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1423).
 
 ## When something is wrong
@@ -216,7 +222,7 @@ A mistake shows at the earliest place that can see it.
 | `build()` | What only shows when the code runs: an id that is there twice, an `if` or a sign of JavaScript on a value of the case | `The id "look" is there twice in this workflow`, each with the file and the line of your code |
 | The checks of the format | What needs the whole package: a read that no policy allows, an action without a way for its failure | `No policy allows the read "get-order" for the agent "order-helper"` |
 
-A finding of the checks names a file of the built package, and says what to write into it. `build.ts` prints the line of your code that wrote the place, and what the finding wants written into `policies/<name>.cedar` goes into a `policy('<name>', '…')` of your `contents`.
+A finding of the checks stands at the line of your code that wrote the place, and names the file of the package behind it. What it wants written into `policies/<name>.cedar` goes into a `policy('<name>', '…')` of your `contents`.
 
 More than thirty wrong programs with the message of each are in `packages/adk/src/kit/__tests__/wrong`.
 

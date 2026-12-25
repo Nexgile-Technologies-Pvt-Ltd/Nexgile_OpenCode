@@ -20,10 +20,13 @@ export class Writes {
   private readonly ofSteps = new Map<Step, readonly Change[]>()
   private readonly ofWorkflows = new Map<string, readonly Change[]>()
 
-  constructor(
-    private readonly known: Known,
-    private readonly add: Add,
-  ) {}
+  private readonly known: Known
+  private readonly add: Add
+
+  constructor(known: Known, add: Add) {
+    this.known = known
+    this.add = add
+  }
 
   check(): void {
     for (const agent of Object.values(this.known.pkg.agents)) this.reader(agent)

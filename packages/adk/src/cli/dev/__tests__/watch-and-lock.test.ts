@@ -19,6 +19,7 @@ describe('the watch', () => {
     const root = join(folder, 'pkg')
     mkdirSync(join(root, 'agents'), { recursive: true })
     mkdirSync(join(root, '.nexgile'))
+    mkdirSync(join(root, 'node_modules/kit'), { recursive: true })
     writeFileSync(join(root, 'agents/a.yaml'), '1')
     const settings = join(root, '.nexgile-dev.yaml')
     const watching = watchFolder(root, [settings], new AbortController().signal)
@@ -44,11 +45,28 @@ describe('the watch', () => {
     const none = next()
     writeFileSync(join(root, '.nexgile/runtime.log'), 'x')
     writeFileSync(join(root, '.hidden'), 'x')
+    writeFileSync(join(root, 'node_modules/kit/index.js'), 'x')
     await new Promise((done) => setTimeout(done, 150))
     expect(seen).toBe(steps.length + 1)
     watching.close()
     await none
   }, 20_000)
+
+  test('sees each file of a project with more files than a package may have', async () => {
+    const root = join(folder, 'large')
+    // two folders, each with more: whichever the system names first, the other one comes after them
+    for (const part of ['made', 'src']) {
+      mkdirSync(join(root, part), { recursive: true })
+      for (let n = 0; n < 2_100; n++) writeFileSync(join(root, part, `${n}.ts`), '1')
+    }
+    const watching = watchFolder(root, [], new AbortController().signal)
+    for (const part of ['made', 'src']) {
+      const told = watching.next()
+      writeFileSync(join(root, part, '7.ts'), '22')
+      expect(await Promise.race([told.then(() => 'told'), Bun.sleep(3_000).then(() => `nothing about ${part}`)])).toBe('told')
+    }
+    watching.close()
+  }, 60_000)
 
   test('waits until a file that is written in pieces is whole', async () => {
     const root = join(folder, 'slow')

@@ -26,7 +26,11 @@ export class Conditions implements Truths {
   private readonly found = new Map<string, Possible>()
   private readonly ofRule = new Map<Rule, Map<string, Possible>>()
 
-  constructor(private readonly known: Known) {}
+  private readonly known: Known
+
+  constructor(known: Known) {
+    this.known = known
+  }
 
   /** Takes a place that was checked (`checkExpressions`). Only conditions of steps and branches matter. */
   see(place: Place & { file: string }, { checked }: PlaceCheck): void {

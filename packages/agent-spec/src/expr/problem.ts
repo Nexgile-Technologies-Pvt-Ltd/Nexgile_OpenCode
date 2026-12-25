@@ -44,13 +44,15 @@ export interface ExprProblem {
 
 /** Thrown inside this folder only. `parseExpression`, `checkExpression` and `evaluate` catch it and give the problem back as a value. */
 export class ExprError extends Error {
-  constructor(
-    readonly code: ExprCode,
-    message: string,
-    readonly from: number,
-    readonly to: number,
-  ) {
+  readonly code: ExprCode
+  readonly from: number
+  readonly to: number
+
+  constructor(code: ExprCode, message: string, from: number, to: number) {
     super(message)
+    this.code = code
+    this.from = from
+    this.to = to
     this.name = 'ExprError'
   }
 

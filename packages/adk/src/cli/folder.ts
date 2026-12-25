@@ -1,20 +1,23 @@
-/** The files of a package on a disk. */
+/** The files of a package on a disk: those of a folder, or those that a project in code writes. */
 import { lstatSync, readdirSync, readFileSync, statSync, type Dirent } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { Surroundings } from './command.ts'
-import { EXIT, CommandError, fileError } from './exit.ts'
-import type { Finding } from './findings.ts'
+import { EXIT, CommandError, fileError, wrongUse } from './exit.ts'
+import { checkFiles, type Checked, type Finding } from './findings.ts'
+import { entryOf, openProject, type Project } from './project.ts'
 import { compareText } from './text.ts'
 
 export interface PackageFolder {
   /** The whole path. */
   folder: string
   files: Map<string, Uint8Array>
-  /** Files that are there and could not be taken. */
+  /** Files that are there and could not be taken, or what is wrong in the code of a project. */
   findings: Finding[]
   /** The path that people see for a path in the package. */
   show(file: string): string
+  /** The package is written in code, and these files stand nowhere on the disk. */
+  project?: Pick<Project, 'lineOf'> & { isWritten: boolean }
 }
 
 /** A path as people see it: from where they stand if it is there or below, else whole. With `/`, which editors on Windows know too. */
@@ -23,11 +26,35 @@ export function shown(path: string, cwd: string): string {
   return (near === '' ? '.' : near.startsWith('..') ? path : near).split(sep).join('/')
 }
 
+/** The package of a folder, whether it is there as files or in code. Every command that only reads a package takes it from here. */
+export async function openPackage(word: string | undefined, around: Surroundings): Promise<PackageFolder> {
+  const folder = resolve(around.cwd, word ?? '.')
+  const entry = entryOf(folder, (file) => shown(file === '' ? folder : join(folder, file), around.cwd))
+  if (entry === null) return readFiles(word, around)
+  const show = (path: string) => shown(path, around.cwd)
+  const { files, findings, lineOf } = await openProject(entry, folder, show, around)
+  return { folder, files: files ?? new Map(), findings, show: () => show(entry), project: { lineOf, isWritten: files !== null } }
+}
+
+/** For a command that writes into the files of a package: a project in code has none. */
+export function openFiles(word: string | undefined, around: Surroundings): PackageFolder {
+  const folder = resolve(around.cwd, word ?? '.')
+  const entry = entryOf(folder, (file) => shown(file === '' ? folder : join(folder, file), around.cwd))
+  if (entry !== null) throw wrongUse(`The package of ${shown(folder, around.cwd)} is written in code (${shown(entry, around.cwd)}). This command changes the files of a package, and here the code would write them again. Change the code instead.`)
+  return readFiles(word, around)
+}
+
+/** Reads and checks it. */
+export function checkFolder({ files, show, findings, project }: PackageFolder): Checked {
+  if (project && !project.isWritten) return { package: null, open: null, findings, hidden: { errors: 0, warnings: 0 } }
+  return checkFiles(files, show, findings, project?.lineOf)
+}
+
 /**
  * Reads the folder. Names that begin with a dot are no part of a package, so `.git` may be there. A link is not followed: it could lead
  * out of the folder, and the other end would not be in the release.
  */
-export function readFolder(word: string | undefined, { cwd }: Surroundings): PackageFolder {
+function readFiles(word: string | undefined, { cwd }: Surroundings): PackageFolder {
   const folder = resolve(cwd, word ?? '.')
   const show = (file: string) => shown(file === '' ? folder : join(folder, file), cwd)
   const stat = statSync(folder, { throwIfNoEntry: false })

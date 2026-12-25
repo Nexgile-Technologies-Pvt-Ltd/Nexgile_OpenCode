@@ -13,11 +13,14 @@ export interface PlacedStep {
 export class Known {
   private readonly steps = new Map<string, PlacedStep[]>()
 
-  constructor(
-    readonly pkg: AgentPackage,
-    /** The files that are there and cannot be read. What they hold is not known, so nothing is said about it a second time. */
-    readonly broken: ReadonlySet<string>,
-  ) {}
+  readonly pkg: AgentPackage
+  /** The files that are there and cannot be read. What they hold is not known, so nothing is said about it a second time. */
+  readonly broken: ReadonlySet<string>
+
+  constructor(pkg: AgentPackage, broken: ReadonlySet<string>) {
+    this.pkg = pkg
+    this.broken = broken
+  }
 
   /** `broken`: there is such a file, and it has mistakes of its own. */
   is(part: Named, id: string): 'there' | 'broken' | 'absent' {

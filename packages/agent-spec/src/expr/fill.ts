@@ -43,12 +43,13 @@ export function fillFromInput(json: Json, input: Json): Filled {
 }
 
 class FillError extends Error {
-  constructor(
-    readonly code: 'missing' | 'wrong_value',
-    message: string,
-    readonly path: (string | number)[],
-  ) {
+  readonly code: 'missing' | 'wrong_value'
+  readonly path: (string | number)[]
+
+  constructor(code: 'missing' | 'wrong_value', message: string, path: (string | number)[]) {
     super(message)
+    this.code = code
+    this.path = path
   }
 }
 

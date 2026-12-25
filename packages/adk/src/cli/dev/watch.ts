@@ -1,18 +1,22 @@
 /** Says when a file of the folder was saved. */
 import { lstatSync, readdirSync, watch } from 'node:fs'
 import { join } from 'node:path'
-import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 
 /** The system tells at once. It does not tell for every kind of disk, such as one of another machine: so somebody also looks. */
 const LOOK_MS = 1_000
 /** An editor can write a file in several steps. The folder has to be the same for so long. */
 const CALM_MS = 40
+/** More files than a package may have (2,000): a project in code also has files that write none. The look takes about 0.1 s then. */
+const MOST_FILES = 20_000
 
 export interface Watch {
   /** Settles after the next change, with when it was seen (`performance.now()`), or when the signal is aborted. */
   next(): Promise<number>
   close(): void
 }
+
+/** Names that nobody looks at: what begins with a dot, and in a project in code what was installed. */
+const isQuiet = (name: string): boolean => name.startsWith('.') || name === 'node_modules'
 
 /** What tells one state of the folder from another without reading it. `extra` are files that are no part of the package. */
 function look(folder: string, extra: readonly string[]): string {
@@ -34,7 +38,7 @@ function look(folder: string, extra: readonly string[]): string {
       return
     }
     for (const entry of entries) {
-      if (entry.name.startsWith('.') || lines.length > PACKAGE_LIMITS.files) continue
+      if (isQuiet(entry.name) || lines.length > MOST_FILES) continue
       const path = join(at, entry.name)
       add(path)
       if (entry.isDirectory()) read(path)
@@ -54,7 +58,7 @@ export function watchFolder(folder: string, extra: readonly string[], signal: Ab
   const watchers = [folder].flatMap((path) => {
     try {
       // what the Runtime writes is below a name with a dot
-      const isOurs = (name: string) => !name.split(/[\\/]/).some((part) => part.startsWith('.')) || extra.includes(join(folder, name))
+      const isOurs = (name: string) => !name.split(/[\\/]/).some(isQuiet) || extra.includes(join(folder, name))
       const watcher = watch(path, { recursive: true, persistent: false }, (_, name) => (name === null || isOurs(String(name)) ? wake() : undefined))
       // too many folders for the system: looking is enough
       watcher.on('error', () => watcher.close())

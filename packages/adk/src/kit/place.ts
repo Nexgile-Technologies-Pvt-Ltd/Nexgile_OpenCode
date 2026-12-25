@@ -7,10 +7,30 @@ export interface CodePlace {
   column: number
 }
 
-/** `at name (file:line:column)`, `at file:line:column` and `name@file:line:column`, with or without `file://`. */
-const FRAME = /(?:\(|@|\s)((?:file:\/\/)?(?:[A-Za-z]:)?[^():\s][^()\s]*?):(\d+):(\d+)\)?\s*$/
+/** The line of the code that made a place in a file of the package. */
+export interface NotedPlace {
+  /** The names of the fields from the outside to the inside. Empty for the whole file. */
+  path: readonly (string | number)[]
+  place: CodePlace
+}
 
-function frames(stack: string | undefined): CodePlace[] {
+/** The line that made this place, or the nearest one around it. */
+export function nearestPlace(noted: readonly NotedPlace[], path: readonly (string | number)[] = []): CodePlace | null {
+  let best: NotedPlace | null = null
+  for (const one of noted) {
+    if (one.path.length <= path.length && one.path.every((part, index) => part === path[index]) && (!best || one.path.length >= best.path.length)) best = one
+  }
+  return best?.place ?? null
+}
+
+/**
+ * `at name (file:line:column)`, `at file:line:column` and `name@file:line:column`. The file is a path or an address, and a path can hold
+ * blanks and brackets: `C:\Users\Mia Smith\agents (new)\src\index.ts`.
+ */
+const FRAME = /^\s*(?:at (?:async )?(?:.*? \()?|.*?@)((?:[a-z][\w+.-]*:|[A-Za-z]:[\\/]|\/|native)[^<>]*?):(\d+):(\d+)\)?\s*$/
+
+/** Every place that a stack names, from the inside to the outside. */
+export function framesOf(stack: string | undefined): CodePlace[] {
   const found: CodePlace[] = []
   for (const line of (stack ?? '').split('\n')) {
     const match = FRAME.exec(line)
@@ -31,7 +51,7 @@ function plainPath(file: string): string {
 
 /** The folder of the kit, or the one file that holds it when it was bundled. Frames from there are the kit's own. */
 const OWN = ((): string => {
-  const own = frames(new Error().stack)[0]?.file ?? ''
+  const own = framesOf(new Error().stack)[0]?.file ?? ''
   return /[\\/]kit[\\/]place\.[cm]?[jt]s$/.test(own) ? own.replace(/place\.[cm]?[jt]s$/, '') : own
 })()
 
@@ -39,7 +59,7 @@ const isOwn = (file: string): boolean => OWN !== '' && file.startsWith(OWN) && !
 
 /** The first place of a stack that is not in the kit: the line of the project that called it. Null when the engine says nothing. */
 export function placeIn(stack: string | undefined): CodePlace | null {
-  return frames(stack).find(({ file }) => !isOwn(file) && !file.startsWith('node:') && !file.startsWith('native')) ?? null
+  return framesOf(stack).find(({ file }) => !isOwn(file) && !file.startsWith('node:') && !file.startsWith('native')) ?? null
 }
 
 /** The line of the project that is calling the kit right now. */

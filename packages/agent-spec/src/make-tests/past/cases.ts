@@ -65,12 +65,13 @@ export interface PastCases {
 }
 
 class NotUsable extends Error {
-  constructor(
-    readonly code: UnusableCode,
-    message: string,
-    readonly column?: string,
-  ) {
+  readonly code: UnusableCode
+  readonly column?: string
+
+  constructor(code: UnusableCode, message: string, column?: string) {
     super(message)
+    this.code = code
+    this.column = column
   }
 }
 

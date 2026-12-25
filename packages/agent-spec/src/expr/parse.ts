@@ -75,10 +75,13 @@ class Parser {
   private depth = 0
   private readonly inBrackets = new WeakSet<Expr>()
 
-  constructor(
-    private readonly text: string,
-    private readonly tokens: Token[],
-  ) {}
+  private readonly text: string
+  private readonly tokens: Token[]
+
+  constructor(text: string, tokens: Token[]) {
+    this.text = text
+    this.tokens = tokens
+  }
 
   parse(): Expr {
     const expr = this.either()

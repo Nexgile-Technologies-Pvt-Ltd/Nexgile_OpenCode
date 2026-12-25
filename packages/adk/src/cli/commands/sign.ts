@@ -3,8 +3,7 @@ import { keySigner, RELEASE_LIMITS, signRelease, type Signer } from '@nexgile/ag
 import { PersonSchema } from '@nexgile/agent-spec/schema'
 import type { Command, Surroundings } from '../command.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
-import { checkFiles } from '../findings.ts'
-import { readFolder, shown } from '../folder.ts'
+import { checkFolder, openPackage, shown } from '../folder.ts'
 import { readNamed } from '../named-file.ts'
 import { writeWhole } from '../whole-file.ts'
 import { assertBeside, BUILD_FOLDER } from './build.ts'
@@ -45,12 +44,13 @@ export const sign: Command = {
     const { signer, notes } = await signerOf(options['key-file'], around)
     const report = options.report === undefined ? undefined : readNamed(options.report, around, 'the report of the tests', RELEASE_LIMITS.reportBytes).bytes
 
-    const { folder, files, findings: unread, show: showFile } = readFolder(words[0], around)
-    const { package: found, findings, hidden } = checkFiles(files, showFile, unread)
+    const read = await openPackage(words[0], around)
+    const { folder, files, project } = read
+    const { package: found, findings, hidden } = checkFolder(read)
     if (!found) return { exit: EXIT.problem, json: {}, findings, hidden }
     const { name, version } = found.manifest
     const path = options.out === undefined ? join(folder, BUILD_FOLDER, `${name}-${version}.release.tar.gz`) : resolve(around.cwd, options.out)
-    assertBeside(folder, path, around)
+    if (!project) assertBeside(folder, path, around)
 
     const signed = await signRelease({ files, released_by: by, signers: [signer], ...(report ? { report } : {}) })
     // the checks above find everything that this refuses

@@ -51,10 +51,13 @@ class Evaluator {
   private work = 0
   private readonly read = new Map<string, Value>()
 
-  constructor(
-    private readonly expression: CheckedExpression,
-    private readonly values: ExprValues,
-  ) {}
+  private readonly expression: CheckedExpression
+  private readonly values: ExprValues
+
+  constructor(expression: CheckedExpression, values: ExprValues) {
+    this.expression = expression
+    this.values = values
+  }
 
   evaluate(expr: Expr): Value {
     switch (expr.kind) {

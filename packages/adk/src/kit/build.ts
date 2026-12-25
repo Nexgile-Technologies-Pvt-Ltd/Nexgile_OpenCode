@@ -6,11 +6,11 @@
  */
 import { writePackage } from '@nexgile/agent-spec/files'
 import { filePath, readPackageParts, PACKAGE_FORMAT, type AgentPackage } from '@nexgile/agent-spec/schema'
-import { CONNECTION_FIELDS, entriesIn, isPackage, MODEL_FIELDS, PACKAGE, PACKAGE_FIELDS, type PackageDescription } from './agent.ts'
+import { CONNECTION_FIELDS, entriesIn, isPackage, MODEL_FIELDS, PACKAGE, PACKAGE_FIELDS, type PackageDescription, type WrittenProject } from './agent.ts'
 import { ShapeError } from './data.ts'
 import { CIRCLE, DescriptionError, ENTRY, isEntry, isGroup, needs, only, said, type Compiler, type Entry, type EntryPart, type Ref } from './entry.ts'
 import { ExpressionError } from './expr.ts'
-import { callerPlace, placeIn, sayPlace, type CodePlace } from './place.ts'
+import { callerPlace, nearestPlace, placeIn, sayPlace, type CodePlace, type NotedPlace } from './place.ts'
 
 export interface BuildProblem {
   /** The file of the package that it is about, such as `ontology/actions/book-refund.yaml`. Empty for the package as a whole. */
@@ -63,10 +63,21 @@ const aPart = (part: EntryPart) => `${'aeiou'.includes(PART_WORDS[part][0]!) ? '
  * else for (const { message, source } of built.problems) console.error(`${source?.file}:${source?.line}: ${message}`)
  */
 export function build(description: PackageDescription): BuildResult {
+  return write(description).result
+}
+
+/** The same for the command line, which runs a project as a process of its own. */
+export function writeProject(description: PackageDescription): WrittenProject {
+  const { result, places } = write(description)
+  return { form: 1, problems: result.ok ? [] : result.problems, files: result.ok ? [...result.files] : [], places: [...places] }
+}
+
+function write(description: PackageDescription): { result: BuildResult; places: Map<string, NotedPlace[]> } {
   if (!isPackage(description)) throw new DescriptionError('build() takes what agentPackage() gave. A project exports it as its default: "export default agentPackage({ … })".')
-  const spec = description[PACKAGE]
+  const { spec, place } = description[PACKAGE]
   const problems: BuildProblem[] = []
-  const places = new Map<string, { path: readonly (string | number)[]; place: CodePlace }[]>()
+  // what no entry makes comes from the line of agentPackage()
+  const places = new Map<string, NotedPlace[]>(place ? (['manifest', 'connections', 'models'] as const).map((part) => [filePath(part), [{ path: [], place }]]) : [])
   const byKey = new Map<string, Entry>()
   const queue: Entry[] = []
   const model: Record<EntryPart, Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, tests: {} }
@@ -111,7 +122,7 @@ export function build(description: PackageDescription): BuildResult {
       run()
     } catch (error) {
       if (!(error instanceof DescriptionError)) throw error
-      problems.push({ file, path: [], code: 'code', message: error.message, source: null })
+      problems.push({ file, path: [], code: 'code', message: error.message, source: place })
     }
   }
   head(() => {
@@ -139,14 +150,14 @@ export function build(description: PackageDescription): BuildResult {
       add(resolve(ref, `contents[${index}]`, []), 'contents', null)
     } catch (error) {
       if (!(error instanceof DescriptionError)) throw error
-      problems.push({ file: '', path: ['contents'], code: 'code', message: error.message, source: null })
+      problems.push({ file: '', path: ['contents'], code: 'code', message: error.message, source: place })
     }
   }
 
   while (queue.length > 0) {
     const entry = queue.shift()!
     const file = filePath(entry.part, entry.id)
-    const noted: { path: readonly (string | number)[]; place: CodePlace }[] = entry[ENTRY].place ? [{ path: [], place: entry[ENTRY].place }] : []
+    const noted: NotedPlace[] = entry[ENTRY].place ? [{ path: [], place: entry[ENTRY].place }] : []
     places.set(file, noted)
     const compiler: Compiler = {
       use: (ref, where, ...parts) => {
@@ -169,13 +180,7 @@ export function build(description: PackageDescription): BuildResult {
     }
   }
 
-  const sourceOf = (file: string, path: readonly (string | number)[] = []): CodePlace | null => {
-    let best: { path: readonly (string | number)[]; place: CodePlace } | null = null
-    for (const noted of places.get(file) ?? []) {
-      if (noted.path.length <= path.length && noted.path.every((part, index) => part === path[index]) && (!best || noted.path.length >= best.path.length)) best = noted
-    }
-    return best?.place ?? null
-  }
+  const sourceOf: Built['sourceOf'] = (file, path) => nearestPlace(places.get(file) ?? [], path)
 
   const failed = problems.length > 0
   const read = readPackageParts(model as unknown as AgentPackage)
@@ -186,11 +191,11 @@ export function build(description: PackageDescription): BuildResult {
       problems.push({ file: problem.file, path: [...problem.path], code: problem.code, message: problem.message, source: sourceOf(problem.file, problem.path) })
     }
   }
-  if (problems.length > 0) return { ok: false, problems }
+  if (problems.length > 0) return { result: { ok: false, problems }, places }
 
   const written = writePackage(model as unknown as AgentPackage)
-  if (!written.ok) return { ok: false, problems: written.problems.map((problem) => ({ file: problem.file, path: [...problem.path], code: problem.code, message: problem.message, source: sourceOf(problem.file, problem.path) })) }
+  if (!written.ok) return { result: { ok: false, problems: written.problems.map((problem) => ({ file: problem.file, path: [...problem.path], code: problem.code, message: problem.message, source: sourceOf(problem.file, problem.path) })) }, places }
   // sorted by path, so that the order of the code does not show in what is listed
   const files = new Map([...written.files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-  return { ok: true, files, package: model as unknown as AgentPackage, sourceOf }
+  return { result: { ok: true, files, package: model as unknown as AgentPackage, sourceOf }, places }
 }

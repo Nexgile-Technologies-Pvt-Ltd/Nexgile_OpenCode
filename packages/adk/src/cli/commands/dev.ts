@@ -19,7 +19,7 @@ import { Traces } from '../dev/traces.ts'
 import { watchFolder } from '../dev/watch.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { countFindings, sayFinding, sayHidden, type Finding } from '../findings.ts'
-import { readFolder, shown } from '../folder.ts'
+import { openPackage, shown } from '../folder.ts'
 import { count } from '../text.ts'
 import { writeWhole } from '../whole-file.ts'
 
@@ -64,8 +64,8 @@ A recording holds true data of the business systems: look through it before you 
     2: 'Wrong use, or there is no package in the folder.',
   },
   async run(call, around) {
-    const { folder: given, files } = readFolder(call.words[0], around)
-    if (!files.has('agent-package.yaml')) throw wrongUse(`There is no package in ${shown(given, around.cwd)}: it has no agent-package.yaml. "nexgile-agents init" makes one.`)
+    const { folder: given, files, project } = await openPackage(call.words[0], around)
+    if (!project && !files.has('agent-package.yaml')) throw wrongUse(`There is no package in ${shown(given, around.cwd)}: it has no agent-package.yaml. "nexgile-agents init" makes one.`)
     const recorded = modeOf(call, given, around)
     if (call.switches.has('forget') && !hasPlace(given) && !hasPlace(given, 'replay')) return { exit: EXIT.ok, json: { folder: shown(given, around.cwd) }, notes: ['There is nothing to delete: "dev" has kept nothing for this folder.'] }
     const stop = around.untilStopped()

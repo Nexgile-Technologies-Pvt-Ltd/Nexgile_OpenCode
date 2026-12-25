@@ -3,6 +3,7 @@ import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { readPackage, type FileProblem, type OpenPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { pathText, type AgentPackage } from '@nexgile/agent-spec/schema'
+import type { Project } from './project.ts'
 import { compareText } from './text.ts'
 
 export interface Finding {
@@ -13,6 +14,8 @@ export interface Finding {
   /** `wrong_value`, `WRITE_WITHOUT_LIMIT`: the same for ever. */
   code: string
   severity: 'error' | 'warning'
+  /** For a package in code: the file of the package that these lines write, such as `workflows/refund.yaml`. */
+  written?: string
   /** The place in the file, such as `limit.max`. Empty for the whole file. */
   place: string
   message: string
@@ -21,8 +24,9 @@ export interface Finding {
 }
 
 /** `refund/actions/book.yaml:12:3 wrong_value limit.max: …`, and below it what repairs it. A warning says so, because most of them are errors. */
-export function sayFinding({ file, line, column, code, severity, place, message, fix }: Finding): string[] {
-  return [`${file}${line === undefined ? '' : `:${line}:${column ?? 1}`} ${severity === 'warning' ? 'warning ' : ''}${code} ${place === '' ? '' : `${place}: `}${message}`, ...(fix === undefined ? [] : [`    ${fix}`])]
+export function sayFinding({ file, line, column, code, severity, written, place, message, fix }: Finding): string[] {
+  const at = [written, place].filter(Boolean).join(' ')
+  return [`${file}${line === undefined ? '' : `:${line}:${column ?? 1}`} ${severity === 'warning' ? 'warning ' : ''}${code} ${at === '' ? '' : `${at}: `}${message}`, ...(fix === undefined ? [] : [`    ${fix}`])]
 }
 
 /** Those that are not shown, because there are more than anybody reads. */
@@ -54,10 +58,16 @@ export interface Checked {
 export const findingsOf = (problems: ReadonlyArray<FileProblem & { fix?: string }>, show: (file: string) => string, severity: Finding['severity'] = 'error'): Finding[] =>
   problems.map(({ file, line, column, code, path, message, fix }) => ({ file: show(file), ...(line === undefined ? {} : { line, column: column ?? 1 }), code, severity, place: pathText(path), message, ...(fix === undefined ? {} : { fix }) }))
 
-export function checkFiles(files: PackageFiles, show: (file: string) => string, before: readonly Finding[] = []): Checked {
+/** `lineOf`: the line of the code that wrote a place, when the package is written in code. */
+export function checkFiles(files: PackageFiles, show: (file: string) => string, before: readonly Finding[] = [], lineOf?: Project['lineOf']): Checked {
   const read = readPackage(files)
   const check = checkPackage(read, { cedar })
-  const shown = check.findings.map(({ severity, path, ...finding }) => ({ ...finding, file: show(finding.file), ...(finding.line === undefined ? {} : { column: finding.column ?? 1 }), severity, place: pathText(path) }))
+  const shown = check.findings.map(({ severity, path, file, line, column, ...finding }): Finding => {
+    // nobody sees the YAML that code writes. A line in a policy or a text is one of the code too
+    const written = line === undefined || file.endsWith('.yaml') ? file : `${file}:${line}`
+    const at = lineOf ? { ...lineOf(file, path), written } : { file: show(file), ...(line === undefined ? {} : { line, column: column ?? 1 }) }
+    return { ...at, ...finding, severity, place: pathText(path) }
+  })
   const findings = [...before, ...shown].sort((a, b) => compareText(a.file, b.file) || (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0))
   const count = (severity: Finding['severity']) => shown.filter((finding) => finding.severity === severity).length
   const isRead = read.ok && before.every(({ severity }) => severity === 'warning')

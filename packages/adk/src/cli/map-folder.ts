@@ -6,7 +6,7 @@ import { joinFiles, MAP_FILE, mapFileText, readMapFile, sameFile, type MapOnDisk
 import type { Surroundings } from './command.ts'
 import { CommandError, EXIT, fileError, wrongUse } from './exit.ts'
 import { findingsOf, type Finding } from './findings.ts'
-import { readFolder, type PackageFolder } from './folder.ts'
+import { openFiles, type PackageFolder } from './folder.ts'
 import { writeWhole } from './whole-file.ts'
 
 export interface MapFolder extends PackageFolder {
@@ -18,7 +18,7 @@ export interface MapFolder extends PackageFolder {
 export type MapRead = { ok: true; folder: MapFolder } | { ok: false; findings: Finding[] }
 
 export async function readMapFolder(word: string | undefined, around: Surroundings, at: string): Promise<MapRead> {
-  const read = readFolder(word, around)
+  const read = openFiles(word, around)
   const { folder, files, findings, show } = read
   if (!files.has('agent-package.yaml')) throw wrongUse(`${show('')} is no folder of a package: there is no agent-package.yaml. "nexgile-agents init" makes one.`)
   if (findings.length > 0) return { ok: false, findings }

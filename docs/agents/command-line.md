@@ -58,7 +58,27 @@ Every command has these options too:
 - `--yes` asks nothing. Without a terminal nothing is ever asked.
 - `--help`
 
-A folder is the one in which `agent-package.yaml` stands; without one, the current folder. Names that begin with a dot, such as `.git` and `.nexgile`, are no part of a package. A link is an error, because its other end would not be in the archive.
+A folder is the one in which `agent-package.yaml` stands, or a [project in TypeScript](#a-project-in-typescript); without one, the current folder. Names that begin with a dot, such as `.git` and `.nexgile`, are no part of a package. A link is an error, because its other end would not be in the archive.
+
+## A project in TypeScript
+
+`check`, `build`, `sign`, `diff` and `dev` also take a package that is [written in code](kit-typescript.md): a folder whose `package.json` names the file that exports it.
+
+```json
+{ "type": "module", "nexgile": { "entry": "src/index.ts" } }
+```
+
+```
+src/index.ts:43:31 wrong_value workflows/where-is-my-order.yaml deadline: Write a whole number and s, m, h or d (seconds, minutes, hours, days). For example "48h".
+```
+
+- **A finding stands at the line of your code**, and then comes the file of the package that this line writes. An error of the code itself has the code `project_failed`.
+- **The command runs your code**, as `npm test` does: in a process of its own, in the folder of the project, for 60 seconds at most. What it prints goes to the error output, and is left out with `--json`. The keys of the command, `NEXGILE_SIGNING_KEY` and `NEXGILE_ACCESS_KEY`, are not in its environment. Do not check a project of somebody whom you do not trust.
+- **Node.js** reads TypeScript since 22.18 (and 22.6 to 22.17 with a flag that the command sets, where it names the line of a wrong sign but not the file), when types are all that it has to take out: no `enum`, and whole names of files, as in `import { order } from './map.ts'`. For everything else, start the command with Bun: `bun ~/bin/nexgile-agents.mjs check`. A project in JavaScript works everywhere.
+- **Commands that write into a package**, such as `map draft` and `tests make`, work on files only. They refuse a project, because its code would write the files again.
+- When there is an `agent-package.yaml` too, the folder is one of files, and nothing of it is run.
+
+A package in [Python](../../sdks/python/README.md) is written to a folder first: `python -m nexgile_adk write refund.py dist/refund`.
 
 ## Draft the business map
 

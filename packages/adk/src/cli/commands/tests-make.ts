@@ -6,7 +6,7 @@ import { filePath, type AgentPackage, type PackageTest } from '@nexgile/agent-sp
 import type { Command } from '../command.ts'
 import { EXIT, wrongUse } from '../exit.ts'
 import { checkFiles, type Checked } from '../findings.ts'
-import { readFolder } from '../folder.ts'
+import { openFiles } from '../folder.ts'
 import { difference } from '../text.ts'
 import { writeWhole } from '../whole-file.ts'
 
@@ -50,7 +50,7 @@ export const testsMake: Command = {
   async run({ words, options, lists, switches }, around) {
     const most = options.most === undefined ? MOST_FOR_ONE : /^[1-9]\d{0,4}$/.test(options.most) ? Number(options.most) : null
     if (most === null) throw wrongUse('--most takes a whole number from 1 on.')
-    const { folder, files, findings: unread, show } = readFolder(words[0], around)
+    const { folder, files, findings: unread, show } = openFiles(words[0], around)
     const read = readPackage(files)
     if (!read.ok || unread.length > 0) return { exit: EXIT.problem, json: {}, ...pick(checkFiles(files, show, unread)) }
     const pkg = read.package.model as AgentPackage

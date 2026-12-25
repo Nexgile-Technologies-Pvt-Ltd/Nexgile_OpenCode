@@ -2,6 +2,8 @@
 import { objectOf, type Described, type Duration, type Shape } from './data.ts'
 import { DescriptionError, headOf, isEntry, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
 import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
+import type { BuildProblem } from './build.ts'
+import type { CodePlace, NotedPlace } from './place.ts'
 
 export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'team', 'budget', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
@@ -195,27 +197,25 @@ export interface PackageSpec {
 }
 
 export const PACKAGE = Symbol('nexgile.adk.package')
+/** The same in every copy of the kit, because the command line takes a project with the copy that the project has. */
+export const WRITES = Symbol.for('nexgile.adk.writes')
 
 /** What `agentPackage` gives and `build` takes. */
 export interface PackageDescription {
   readonly name: string
-  readonly [PACKAGE]: PackageSpec
+  readonly [PACKAGE]: { readonly spec: PackageSpec; readonly place: CodePlace | null }
+  readonly [WRITES]: () => WrittenProject
 }
 
-/**
- * The package: its head, its connections, its models and what it holds. A project exports it as its default, and `build` writes the files.
- *
- * @example
- * export default agentPackage({
- *   name: 'refund', version: '1.0.0', title: 'Refund a customer', description: 'A customer asks for money back in a letter.',
- *   owner: role('finance-head'),
- *   connections: { ledgerly: { kind: 'http', access: 'itself' } }, models: { main: {} },
- *   contents: [refund, largeRefund, refundPolicy],
- * })
- */
-export function agentPackage(spec: PackageSpec): PackageDescription {
-  if (!isGroup(spec)) throw new DescriptionError('agentPackage() takes an object with the head of the package: name, version, title, description, owner and contents.')
-  return Object.freeze({ name: spec.name, [PACKAGE]: spec })
+/** A package as its project sends it to the command line, which runs the project as a process of its own: only values that JSON can hold, and bytes. */
+export interface WrittenProject {
+  /** Another number when who knows only this form would read something wrong. */
+  form: 1
+  problems: BuildProblem[]
+  /** Empty when there are problems. */
+  files: [path: string, bytes: Uint8Array][]
+  /** For each file, which line of the code made which place in it. */
+  places: [file: string, noted: readonly NotedPlace[]][]
 }
 
 export const isPackage = (value: unknown): value is PackageDescription => isGroup(value) && PACKAGE in value

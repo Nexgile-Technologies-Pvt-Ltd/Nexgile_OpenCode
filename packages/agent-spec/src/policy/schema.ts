@@ -98,11 +98,11 @@ export type CedarValue = string | number | boolean | CedarValue[] | { [name: str
 
 /** A value of the input that Cedar cannot hold as it is. No policy may decide about it. */
 export class NotForCedar extends Error {
-  constructor(
-    readonly path: readonly (string | number)[],
-    why: string,
-  ) {
+  readonly path: readonly (string | number)[]
+
+  constructor(path: readonly (string | number)[], why: string) {
     super(`${path.join('.')}: ${why}`)
+    this.path = path
     this.name = 'NotForCedar'
   }
 }

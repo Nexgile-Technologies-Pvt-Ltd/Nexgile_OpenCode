@@ -2,8 +2,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { digestPackage, packPackage } from '@nexgile/agent-spec/release'
 import type { Command, Surroundings } from '../command.ts'
 import { EXIT, wrongUse } from '../exit.ts'
-import { checkFiles } from '../findings.ts'
-import { readFolder, shown } from '../folder.ts'
+import { checkFolder, openPackage, shown } from '../folder.ts'
 import { writeWhole } from '../whole-file.ts'
 
 /** Where archives go without `--out`. The dot keeps them out of the next package. */
@@ -28,12 +27,13 @@ export const build: Command = {
   ],
   exits: { 0: 'The archive is written.', 1: 'The package has an error, or the file cannot be written.', 2: 'Wrong use, or there is no such folder.' },
   async run({ words, options }, around) {
-    const { folder, files, findings: unread, show } = readFolder(words[0], around)
-    const { package: found, findings, hidden } = checkFiles(files, show, unread)
+    const read = await openPackage(words[0], around)
+    const { folder, files, project } = read
+    const { package: found, findings, hidden } = checkFolder(read)
     if (!found) return { exit: EXIT.problem, json: {}, findings, hidden }
     const { name, version } = found.manifest
     const path = options.out === undefined ? join(folder, BUILD_FOLDER, `${name}-${version}.tar.gz`) : resolve(around.cwd, options.out)
-    assertBeside(folder, path, around)
+    if (!project) assertBeside(folder, path, around)
     const [digest, packed] = [await digestPackage(files), packPackage(files)]
     // the check above finds everything that these two refuse
     if (!digest.ok || !packed.ok) throw new Error('A package without findings could not be packed')

@@ -5,7 +5,7 @@
 import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { generateKeys, keySigner, signRelease } from '@nexgile/agent-spec/release'
-import { readFolder } from '../folder.ts'
+import { openFiles } from '../folder.ts'
 import { RUN, STOP, type Mode } from './runtime-double.ts'
 
 export interface ExitCase {
@@ -58,7 +58,7 @@ async function released(folder: string): Promise<void> {
   if (!signed.ok) throw new Error('The example package could not be signed')
   put(folder, 'refund.release.tar.gz', signed.archive)
 }
-const filesIn = (folder: string): Map<string, Uint8Array> => readFolder(folder, { cwd: folder, env: {}, ask: null, windows: false, listen: null, untilStopped: () => new AbortController().signal }).files
+const filesIn = (folder: string): Map<string, Uint8Array> => openFiles(folder, { cwd: folder, env: {}, ask: null, windows: false, listen: null, untilStopped: () => new AbortController().signal }).files
 
 function higherLimit(folder: string): void {
   refund(join(folder, 'before'))

@@ -1,7 +1,8 @@
 /** Calls to a server that somebody named: through the company's proxy, and with the certificates that this machine trusts. */
 import { request as httpRequest, type ClientRequest, type IncomingMessage, type RequestOptions } from 'node:http'
 import { Agent, request as httpsRequest } from 'node:https'
-import { getCACertificates, type ConnectionOptions } from 'node:tls'
+// not by its name: Node.js before 22.15 does not have `getCACertificates`, and a program that names it would not start there
+import * as tls from 'node:tls'
 import { whyNoAnswer } from '../why-no-answer.ts'
 import type { Surroundings } from './command.ts'
 import { CommandError, EXIT, wrongUse } from './exit.ts'
@@ -41,9 +42,9 @@ export function noAnswer(err: unknown, whom: string, env: Surroundings['env']): 
   return new CommandError(EXIT.notReachable, 'not_reachable', `Cannot reach ${whom}: ${why} (${code}).${isBlind ? ` A proxy is set, and Node.js ${process.versions.node} does not use it. Node.js 22.21 and later does.` : ''}`)
 }
 
-function certificates(): ConnectionOptions['ca'] {
+function certificates(): tls.ConnectionOptions['ca'] {
   // also those of the system, where a company puts its own. Node.js alone takes only its own list and NODE_EXTRA_CA_CERTS
-  return typeof getCACertificates === 'function' ? [...getCACertificates('default'), ...getCACertificates('system')] : undefined
+  return typeof tls.getCACertificates === 'function' ? [...tls.getCACertificates('default'), ...tls.getCACertificates('system')] : undefined
 }
 
 export type Send = (path: string, options: RequestOptions, answered: (response: IncomingMessage) => void) => ClientRequest

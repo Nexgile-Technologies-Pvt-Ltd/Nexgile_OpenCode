@@ -69,12 +69,14 @@ class Editor {
 
   private readonly style: Style
 
-  constructor(
-    private readonly text: string,
-    private readonly document: Document.Parsed,
-    private readonly schema: Schema | undefined,
-    lines: boolean,
-  ) {
+  private readonly text: string
+  private readonly document: Document.Parsed
+  private readonly schema: Schema | undefined
+
+  constructor(text: string, document: Document.Parsed, schema: Schema | undefined, lines: boolean) {
+    this.text = text
+    this.document = document
+    this.schema = schema
     this.style = { moved: (value, schema, column) => this.moved(value, schema, column), lines }
   }
 

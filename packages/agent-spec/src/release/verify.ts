@@ -58,8 +58,13 @@ export type VerifyResult =
     }
 
 class Refused extends Error {
-  constructor(readonly reason: ReleaseRefusal, message: string, readonly more: { file?: string; problems?: FileProblem[] } = {}) {
+  readonly reason: ReleaseRefusal
+  readonly more: { file?: string; problems?: FileProblem[] }
+
+  constructor(reason: ReleaseRefusal, message: string, more: { file?: string; problems?: FileProblem[] } = {}) {
     super(message)
+    this.reason = reason
+    this.more = more
   }
 }
 

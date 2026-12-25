@@ -104,7 +104,10 @@ describe('build', () => {
     const lines = ['ontology/objects/invoice.yaml', 'ontology/reads/get-invoice.yaml', 'ontology/actions/book-refund.yaml'].map((path) => here(path)!.line)
     expect(lines).toEqual([...lines].sort((a, b) => a - b))
     expect(new Set(lines).size).toBe(3)
-    expect(here('agent-package.yaml')).toBeNull()
+    // the head, the connections and the models come from the line of agentPackage()
+    for (const path of ['agent-package.yaml', 'connections.yaml']) expect(here(path)?.file).toBe(import.meta.path)
+    expect(here('agent-package.yaml')!.line).toBeGreaterThan(lines.at(-1)!)
+    expect(here('workflows/nowhere.yaml')).toBeNull()
     expect(here('ontology/actions/nope.yaml')).toBeNull()
   })
 
@@ -164,7 +167,7 @@ describe('build', () => {
     expect(messages([invoice], { connections: { ledgerly: { kind: 'http', access: 'itself', url: 'https://ledgerly.test' } } })).toEqual(['The connection "ledgerly" has no field "url". Its fields are: kind, title, description, access.'])
     expect(messages([invoice], { models: { main: { tested_with: 'x' } } })).toEqual(['The model "main" has no field "tested_with". Write "testedWith".'])
     expect(messages([])).toEqual(['This package holds nothing yet. Add an agent in agents/, a workflow in workflows/ or an entry of the business map in ontology/.'])
-    expect(problems([invoice], { version: '1.0' })).toMatchObject([{ file: 'agent-package.yaml', path: ['version'], code: 'wrong_value', source: null }])
+    expect(problems([invoice], { version: '1.0' })).toMatchObject([{ file: 'agent-package.yaml', path: ['version'], code: 'wrong_value', source: { file: import.meta.path } }])
     expect(problems([invoice], { name: 'Refund Package' })).toMatchObject([{ file: 'agent-package.yaml', path: ['name'] }])
   })
 
