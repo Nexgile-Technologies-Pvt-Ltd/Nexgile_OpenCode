@@ -1,0 +1,53 @@
+/** Who goes from a notice to a field stays there (`toast-focus.ts`); a page of a few parts stands for the DOM. `inbox.e2e.ts` has it in a browser. */
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { watchToastFocus } from '../toast-focus'
+
+class FakeElement extends EventTarget {
+  constructor(readonly inList: boolean) { super() }
+  closest() { return this.inList ? this : null }
+  focus() { doc.activeElement = this }
+}
+
+let doc: EventTarget & { activeElement: unknown }
+let notice: FakeElement
+let before: FakeElement
+let next: FakeElement
+const names = ['Element', 'HTMLElement'] as const
+const kept = names.map(name => (globalThis as Record<string, unknown>)[name])
+
+/** The focus leaves `from` for `to`, and the library of the notices has put it back to the field before. */
+function leave(from: FakeElement, to: FakeElement | null) {
+  doc.activeElement = before
+  const event = Object.assign(new Event('focusout'), { relatedTarget: to })
+  Object.defineProperty(event, 'target', { value: from })
+  doc.dispatchEvent(event)
+}
+
+describe('watchToastFocus', () => {
+  let stop: () => void
+  beforeAll(() => { Object.assign(globalThis, { Element: FakeElement, HTMLElement: FakeElement }) })
+  afterAll(() => { names.forEach((name, i) => { (globalThis as Record<string, unknown>)[name] = kept[i] }) })
+  beforeEach(() => {
+    doc = Object.assign(new EventTarget(), { activeElement: null as unknown });
+    [notice, before, next] = [new FakeElement(true), new FakeElement(false), new FakeElement(false)]
+    stop = watchToastFocus(doc as unknown as Document)
+  })
+
+  it('from a notice to a field: the focus is in that field', () => {
+    leave(notice, next)
+    expect(doc.activeElement).toBe(next)
+  })
+
+  it('leaves the focus alone where nobody has chosen a place, within the notices, and between two fields', () => {
+    for (const [from, to] of [[notice, null], [notice, new FakeElement(true)], [next, new FakeElement(false)]] as const) {
+      leave(from, to)
+      expect(doc.activeElement).toBe(before)
+    }
+  })
+
+  it('stops with the page that asked for it', () => {
+    stop()
+    leave(notice, next)
+    expect(doc.activeElement).toBe(before)
+  })
+})

@@ -35,7 +35,7 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
-import type { BrowserContext, Page, Request } from '@playwright/test'
+import type { BrowserContext, Locator, Page, Request } from '@playwright/test'
 import type { NotificationItem, Workspace } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -116,6 +116,46 @@ function recordStreams(context: BrowserContext): Array<{ page: Page | null; at: 
   })
   return streams
 }
+
+test('who goes from a toast to a field stays in it, and gets back to the field before when the toast is closed (#1530)', async ({ page, org }) => {
+  await gotoReady(page, '/orgs/new', () => expect(page.locator('h1').first()).toBeVisible())
+  const [name, slug] = [page.getByLabel(en('web.orgs.create.name'), { exact: true }), page.getByLabel(en('web.orgs.create.slug'), { exact: true })]
+  await name.fill('Example')
+  const intoToast = async (label: string): Promise<Locator> => {
+    await devNotify(org, org.owner.email, 'git.token_expiring', { label })
+    const toast = toasts(page).filter({ hasText: label })
+    await expect(toast).toBeVisible()
+    await slug.focus()
+    // The key of the toasts, which Tab reaches too when they are next on the page
+    await page.keyboard.press('Alt+KeyT')
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => document.activeElement?.closest('[data-sonner-toaster]') !== null)).toBe(true)
+    return toast
+  }
+
+  // Nobody has chosen another place: the field of before
+  const toast = await intoToast('First')
+  await toast.getByRole('button', { name: en('common.dismiss') }).focus()
+  await page.keyboard.press('Enter')
+  await expect(toast).toHaveCount(0)
+  await expect(slug).toBeFocused()
+
+  // With the mouse: what is typed next stands in the field that was clicked
+  await intoToast('Second')
+  await name.click()
+  await expect(name).toBeFocused()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' team')
+  await expect(name).toHaveValue('Example team')
+  await expect(slug).toHaveValue('example-team')
+
+  // With the keyboard: Shift+Tab leaves the toasts for what stands before them on the page, which is not the field of before
+  await intoToast('Third')
+  const before = () => page.evaluate(() => document.activeElement?.closest('[data-sonner-toaster]') === null)
+  for (let press = 0; press < 12 && !(await before()); press++) await page.keyboard.press('Shift+Tab')
+  expect(await before()).toBe(true)
+  await expect(slug).not.toBeFocused()
+})
 
 test('thread.needs_you: the bell goes 0 → 1 within 3 s, a toast shows the title, the count is read out; HTML in a title stays text', async ({ page, org, fakeGithub }) => {
   noDialogs(page)

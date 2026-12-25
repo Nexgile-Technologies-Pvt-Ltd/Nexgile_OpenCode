@@ -4,6 +4,7 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react"
 import { Spinner } from "@nexgile/ui"
 import { useTheme } from "@/context/ThemeContext"
+import { watchToastFocus } from "@/lib/toast-focus"
 import { watchToastHover } from "@/lib/toast-hover"
 import { ROOM_UNDER_DIALOG, TOAST_BOTTOM, TOAST_INSET, toastBottomOver } from "@/lib/toast-place"
 
@@ -121,6 +122,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   const { dialog: dialogBottom, card: cardBottom } = useToastBottom()
   const overDialog = !compact && dialogBottom !== null
   useEffect(() => watchToastHover(), [])
+  useEffect(() => watchToastFocus(), [])
 
   return createPortal(
     <Sonner

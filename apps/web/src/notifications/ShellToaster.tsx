@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert } from 'lucide-react'
 import { toast, Toaster } from '@/lib/host-toast'
+import { watchToastFocus } from '@/lib/toast-focus'
 import { connectRequestToasts } from './request-toasts'
 
 function isDark(): boolean {
@@ -17,6 +18,7 @@ export default function ShellToaster() {
   const { t } = useTranslation()
   const [dark, setDark] = useState(isDark)
   useEffect(() => connectRequestToasts(toast), [])
+  useEffect(() => watchToastFocus(), [])
   useEffect(() => {
     const observer = new MutationObserver(() => setDark(isDark()))
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
