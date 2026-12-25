@@ -14,7 +14,12 @@ const run = {
     { about: 'worker', id: 'c', role: null, people: [], name: 'shop', key: 'get-order', until: null },
   ].map((one) => ({ since: '2026-12-25T05:00:01.000Z', until: '2026-12-27T05:00:01.000Z', ...one })),
 }
-const events = Array.from({ length: 3 }, (_, at) => ({ number: at + 1, at: '2026-12-25T05:00:00.000Z', actor: { kind: 'workflow' }, event: { type: 'step.started', v: 1, step: `s${at + 1}`, kind: 'read' }, values: 'shown' }))
+const called = { type: 'model.called', v: 1, step: 's3', role: 'main', usage: null }
+const events = [
+  ...['s1', 's2', 's3'].map((step) => ({ type: 'step.started', v: 1, step, kind: 'read' })),
+  { ...called, model: { connection: 'claude', model: 'made-up-1', version: null }, costUsd: '0.12', failure: null },
+  { ...called, model: null, costUsd: null, failure: 'not_set_up' },
+].map((event, at) => ({ number: at + 1, at: '2026-12-25T05:00:00.000Z', actor: { kind: 'workflow' }, event, values: 'shown' }))
 const error = (status: number, code: string, message: string): Answer => ({ status, body: { error: { code, message, requestId: 'request-1' } } })
 
 /**

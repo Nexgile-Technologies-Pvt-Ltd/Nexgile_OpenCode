@@ -107,6 +107,7 @@ describe('what a Runtime answers', () => {
     const { exit, out } = await runs(doubles.good.address, {}, RUN)
     expect(exit).toBe(0)
     expect(out).toMatch(/^1 {2}2026-12-25T05:00:00Z {2}step\.started step=s1 kind=read\n2 {2}\S+ {2}step\.started step=s2 kind=read\n3 {2}\S+ {2}step\.started step=s3 kind=read$/m)
+    expect(out).toMatch(/^4 {2}\S+ {2}model\.called step=s3 role=main model=made-up-1 costUsd=0\.12\n5 {2}\S+ {2}model\.called step=s3 role=main failure=not_set_up$/m)
     expect(out).toContain('case       INV-1\\u001b[2J\\u202e\n')
     expect(out).toContain('waits for  approval by finance-lead or Mia until 2026-12-27T05:00:01Z\nwaits for  event invoice-paid until 2026-12-27T05:00:01Z\nwaits for  the time 2026-12-27T05:00:01Z\nwaits for  a worker for shop/get-order\n')
   })

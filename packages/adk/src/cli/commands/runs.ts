@@ -54,10 +54,11 @@ const waits = ({ waitsFor }: Run): string[] => waitsFor.map(({ about, role, peop
 const NAMES = ['workflow', 'step', 'kind', 'rule', 'row', 'role', 'model', 'tool', 'requestKey', 'attemptId', 'receipt', 'approvalId', 'questionId', 'result', 'verdict', 'form', 'failure', 'problem', 'costUsd']
 function eventText({ event }: RunEventLine): string {
   const words = NAMES.flatMap((name) => {
-    const value = event[name] as string | number | null | undefined | { code?: string; kind?: string; id?: string }
+    const value = event[name] as string | number | null | undefined | { code?: string; model?: string; kind?: string; id?: string }
     if (value === null || value === undefined) return []
-    const text = typeof value === 'object' ? (value.code ?? [value.kind, value.id].join(' ')) : String(value)
-    return [`${name}=${/[\s"]/.test(text) ? JSON.stringify(text) : text}`]
+    // a problem has a code, a model its name, and a tool a kind and an id
+    const text = typeof value === 'object' ? (value.code ?? value.model ?? [value.kind, value.id].filter(Boolean).join(' ')) : String(value)
+    return text === '' ? [] : [`${name}=${/[\s"]/.test(text) ? JSON.stringify(text) : text}`]
   })
   return [event.type, ...words].join(' ')
 }
