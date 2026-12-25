@@ -174,8 +174,9 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
     }
     if (subjects.length === 0) return answer
     const uses = new Map()
+    const itself = new Set(subjects.flatMap(subject => (subject.member ? [subject.member.id] : [...withParts(subject.thing.nodes.map(node => node.id))])))
+    for (const id of itself) own.add(id)
     for (const subject of subjects) {
-      for (const id of subject.member ? [subject.member.id] : withParts(subject.thing.nodes.map(node => node.id))) own.add(id)
       const found = usersWithNames(subject)
       answer.more ||= found.more
       answer.column ??= found.column
@@ -201,7 +202,8 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
       exported: subjects.some(({ thing }) => thing.nodes.some(node => node.isExported === true)),
     })
     more ||= answer.more
-    const tests = [...uses].filter(([id, row]) => row.step <= testSteps && !own.has(id) && isTest(row.node.filePath)).map(([, row]) => row.node)
+    // Also a test that is a start of its own, as the evidence of a rule often is: it notices all the same
+    const tests = [...uses].filter(([id, row]) => row.step <= testSteps && !itself.has(id) && isTest(row.node.filePath)).map(([, row]) => row.node)
     const listedThings = listed(subjects.slice(0, MAX_THINGS).map(({ thing }) => thing))
     return {
       ...answer,

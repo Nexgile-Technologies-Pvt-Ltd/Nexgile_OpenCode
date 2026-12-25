@@ -88,6 +88,8 @@ describe('specsProblem', () => {
     expect(specsProblem(error(400, 'validation_failed', { details: [{ path: 'body.key', message: 'x' }] }))).toEqual({ key: 'specs.project.errors.invalidKey', field: 'key' })
     expect(specsProblem(error(400, 'validation_failed', { details: [{ path: 'body.name', message: 'x' }] }))).toEqual({ key: 'specs.project.errors.invalidText', field: 'name' })
     expect(specsProblem(error(400, 'validation_failed', { details: [{ path: 'body.description', message: 'x' }] }))).toEqual({ key: 'specs.project.errors.invalidText' })
+    // `?release=01a2aa95-2cc6` in the address of the Scope board: nobody typed a text
+    expect(specsProblem(error(400, 'validation_failed', { details: [{ path: 'query.releaseId', message: 'Invalid UUID' }] }))).toEqual({ key: 'specs.project.errors.notFound', gone: true })
   })
 
   // the schemas themselves, so that other words of theirs (or of zod) fail here and not on the screen

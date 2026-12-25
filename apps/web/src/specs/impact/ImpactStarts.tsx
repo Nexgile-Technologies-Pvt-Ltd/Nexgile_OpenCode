@@ -24,7 +24,7 @@ function withoutWords(column: NonNullable<ImpactStart['column']>, thing: ImpactS
 /** Starts on the page before **Show all**. */
 const LISTED = 10
 
-function StartRow({ start, names, busy, onNames }: { start: ImpactStart; names: readonly ImpactName[]; busy: boolean; onNames: ((names: ImpactName[]) => void) | null }) {
+function StartRow({ start, partly, names, busy, onNames }: { start: ImpactStart; /** Some repositories were looked at. */ partly: boolean; names: readonly ImpactName[]; busy: boolean; onNames: ((names: ImpactName[]) => void) | null }) {
   const { t } = useTranslation()
   const { rule, things, state } = start
   const added = start.origin === 'name' ? names.find((n) => n.name === start.name) : undefined
@@ -43,7 +43,7 @@ function StartRow({ start, names, busy, onNames }: { start: ImpactStart; names: 
       {start.origin === 'file' && <p className="text-foreground/70">{t('specs.impact.starts.file')}</p>}
       {state === 'found' && <p className="text-foreground/70">{start.total === 0 ? t('specs.impact.starts.unused') : t('specs.impact.starts.found', { count: start.direct, direct: formatNumber(start.direct), total: formatNumber(start.total) })}{(start.risk === 'high' || start.risk === 'critical') && <strong className="font-medium text-foreground"> {t(start.risk === 'high' ? 'specs.impact.risk.high' : 'specs.impact.risk.critical')}</strong>}</p>}
       {state === 'not_found' && <p>{t(start.origin === 'file' ? 'specs.impact.starts.fileNotFound' : start.origin === 'rule' ? 'specs.impact.starts.noCodeThere' : 'specs.impact.starts.notFound')}</p>}
-      {state === 'not_asked' && <p className="text-foreground/70">{t('specs.impact.starts.notAsked')}</p>}
+      {state === 'not_asked' && <p className="text-foreground/70">{t(partly && start.repository === null ? 'specs.impact.starts.notFoundPartly' : 'specs.impact.starts.notAsked')}</p>}
       {start.column && start.column.without > 0 && <p className="text-foreground/70">{t(...withoutWords(start.column, things[0]))}</p>}
       {state === 'choose' && (
         <div className="flex min-w-0 flex-col gap-1.5" data-impact-choose={start.name}>
@@ -99,7 +99,7 @@ export function AddName({ names, busy, onNames }: { names: readonly ImpactName[]
 }
 
 export interface ImpactStartsProps {
-  report: Pick<ImpactReport, 'starts' | 'names'>
+  report: Pick<ImpactReport, 'starts' | 'names' | 'repositories'>
   busy: boolean
   /** Null for people who only read, and in the report of an approval. */
   onNames: ((names: ImpactName[]) => Promise<boolean>) | null
@@ -119,7 +119,7 @@ export function ImpactStarts({ report, busy, onNames }: ImpactStartsProps) {
         ? <HowToStart mayEdit={onNames !== null} />
         : (
             <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-              {shown.map((start, i) => <StartRow key={`${start.origin}:${start.name}:${start.repository ?? ''}:${start.lines?.from ?? ''}:${i}`} start={start} names={report.names} busy={busy} onNames={onNames && ((names) => void onNames(names))} />)}
+              {shown.map((start, i) => <StartRow key={`${start.origin}:${start.name}:${start.repository ?? ''}:${start.lines?.from ?? ''}:${i}`} start={start} partly={report.repositories.length > 0} names={report.names} busy={busy} onNames={onNames && ((names) => void onNames(names))} />)}
             </ul>
           )}
       {shown.length < starts.length && <SecondaryButton className="self-start" onClick={() => setAll(true)} data-impact-all-starts="">{t('specs.impact.starts.showAll', { count: starts.length })}</SecondaryButton>}

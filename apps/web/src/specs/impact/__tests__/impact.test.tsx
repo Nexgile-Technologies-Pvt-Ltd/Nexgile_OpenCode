@@ -223,6 +223,16 @@ test('lines of a rule that no other code can use, such as settings, are not call
   expect(at({ origin: 'name' })).toContain('The code has nothing of this name. Check the spelling.')
 })
 
+test('a name that the repositories that answered do not have was looked at, although another one is missing', () => {
+  const at = (repositories: ImpactReport['repositories'], over: object = {}) => textOf(tab(impact({ report: report({}, { repositories, starts: [{ ...START, origin: 'name', repository: null, state: 'not_asked', things: [], ...over }] }) })))
+  const looked = report().repositories
+  expect(looked).not.toEqual([])
+  expect(at(looked)).toContain('Not found in the code that was looked at.')
+  expect(at([])).toContain('Not looked at. The reason is under')
+  // the file of a rule stands in one repository, and that one is missing
+  expect(at(looked, { origin: 'rule', repository: 'acme/pay' })).toContain('Not looked at. The reason is under')
+})
+
 describe('IMP-2: rules without a test', () => {
   const rule = (over: Partial<ImpactEntry> = {}) => entry({ name: 'An order of 100.00 EUR or more gets 5 percent off.', what: 'REQ-SHOP-003', how: 'changes', in: 'Orders', file: null, line: null, url: null, tested: false, target: target(), ...over })
   const held = (over: Partial<ImpactHold> = {}): ImpactHold => ({ item: 'PAY-12', status: 'ready', testCase: null, tests: [], ...over })

@@ -143,7 +143,7 @@ async function textsOf(tx: OrgTx, side: { releaseId: string | null }, ids: reado
   return new Map(rows.map((r) => [r.id, r.markdown]))
 }
 
-const REQUIREMENT_KINDS: ReadonlySet<string> = new Set(['requirements', 'bugfix'])
+const REQUIREMENT_KINDS: ReadonlySet<string> = new Set(['requirements', 'bugfix', 'feature'])
 
 function requirementJson(d: ReleaseDocumentChange, c: RequirementChange): ReleaseRequirementChange {
   return {

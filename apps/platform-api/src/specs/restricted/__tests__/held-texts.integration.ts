@@ -207,6 +207,8 @@ describe('an answer of Ask the agent', () => {
     expect({ code: nowhere.code, sources: nowhere.result.details }).toEqual({ code: 'source_refused', sources: { sources: [{ index: 0, problem: 'anchor_not_found' }] } })
     expect((await suggests(turn, spec.documentId, undefined, { quote: { exact: 'Words that stand nowhere.' } })).code).toBe('anchor_not_found')
     expect((await tool(turn, 'comment_on_document', { document: spec.documentId, quote: { exact: 'Words that stand nowhere.' }, body: 'Not what the contract says.' })).code).toBe('anchor_not_found')
+    // the person who presses Send anyway cannot correct this one either (#1122)
+    expect((await suggests(turn, spec.documentId, undefined, { kind: 'insert', quote: undefined, at: 'end', text: '##\n\nThe shop SHALL send a reminder.' })).code).toBe('invalid_input')
     expect(await held(P.editor)).toEqual([])
     // the trial wrote nothing, neither a suggestion nor its marks, and one that fits waits as before
     expect(await suggestionTexts(spec.documentId)).toEqual([])

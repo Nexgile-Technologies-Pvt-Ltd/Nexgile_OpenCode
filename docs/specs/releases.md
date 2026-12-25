@@ -98,7 +98,7 @@ An address can be shared: it opens the same release, document and heading for ev
   document is the same one by its identity, not by its name, so a renamed one is never one removed and one added. One
   opens in the view that [compares two versions](versions.md).
 - **Requirements** by their ID: new, changed, removed, or only with a new number, with each criterion's words before and
-  after. `REQ-PAY-003` is the same requirement wherever it stands. A numbered one (`Requirement 3`) is looked for by its
+  after, those of features with an ID too. `REQ-PAY-003` is the same requirement wherever it stands. A numbered one (`Requirement 3`) is looked for by its
   words when the document was numbered again: taking out requirement 2 is one removed, and the rest only have another
   number.
 - **Approvals** given and lost.

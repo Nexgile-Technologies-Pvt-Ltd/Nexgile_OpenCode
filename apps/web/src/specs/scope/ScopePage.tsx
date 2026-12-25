@@ -18,13 +18,13 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SELECT } from '../demands/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useOneAction } from '../hooks/useOneAction'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { placeHref, releasesPath, scopePath, specPath } from '../paths'
+import { placeHref, releasePath, releasesPath, scopePath, specPath } from '../paths'
 import { ChangeDialog, MoveDialog, ScopeSettingsDialog } from './dialogs'
 import { boardIn, COLUMN_KEYS, columnOf, columnsOf, namesOf, queryOf, scopeProblem, type BoardOf, type ScopeCard, type ScopeProblem } from './model'
 import { ScopeColumns } from './ScopeBoard'
@@ -179,7 +179,14 @@ function Board({ org, project, client, of, onTitle }: { org: CurrentOrg; project
   })
 
   if (state.status === 'loading') return <SkeletonRows rows={5} label={t('specs.scope.loading')} />
-  if (state.status === 'error' || !board) return <SpecsProblemNotice problem={problem} onRetry={() => void load()} />
+  if (state.status === 'error' || !board) {
+    return (
+      <div className="flex min-w-0 flex-col items-start gap-2">
+        <SpecsProblemNotice problem={problem} {...(problem?.retryable ? { onRetry: () => void load() } : {})} />
+        {problem?.frozen && <ShellLink href={releasePath(org.slug, project.key, of.id, 'scope')} className="rounded-sm text-label-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-scope-frozen-link="">{t('specs.scope.frozen.open')}</ShellLink>}
+      </div>
+    )
+  }
 
   const editable = board.enabled && project.allowed.includes('document.edit')
   const slugs = new Map(board.specs.map((s) => [s.id, s.slug]))

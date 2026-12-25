@@ -6,7 +6,7 @@
  * (it signs the tab in again): nothing is shown.
  */
 import { ERROR_CODES } from '@nexgile/platform-client'
-import { codeOf, detailNumber, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit } from '../shell/errors'
+import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit } from '../shell/errors'
 import { personalDataErrorKey } from './personal-data/model'
 import { hostProblem } from './repo/host-words'
 
@@ -106,6 +106,8 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (code === 'feature_disabled') return { key: 'specs.project.errors.disabled' }
   if (code === 'validation_failed') {
     const fields = invalidFields(error)
+    // the address of the page names a thing by an ID that is none, such as a link that was cut short
+    if (fields.length > 0 && invalidPaths(error).every(f => /^(?:query|params)\.(?:\w+Id|id)$/.test(f))) return { key: 'specs.project.errors.notFound', gone: true }
     if (fields.some(f => f === 'key' || f.endsWith('.key'))) return { key: 'specs.project.errors.invalidKey', field: 'key' }
     const max = tooLongLimit(error)
     if (max !== undefined) return { key: 'specs.project.errors.tooLong', values: { max }, ...(fields.some(f => f === 'name' || f.endsWith('.name')) ? { field: 'name' as const } : {}) }

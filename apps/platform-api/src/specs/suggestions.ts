@@ -778,7 +778,9 @@ export async function createBlockSuggestion(
     write: () => (tr, id, kind) => {
       const place = placeOf(tr.doc, kind)
       if (!place) return false
-      const blocks = place.markdown ? (parseSpecMarkdown(place.markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
+      // agents begin a text with an empty line to say that it is lines of its own: read, that line is an empty block, which no document takes
+      const markdown = place.markdown.replace(/^(?:[ \t]*\r?\n)+/, '')
+      const blocks = markdown ? (parseSpecMarkdown(markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
       proposeBlocksChange(tr, { id, from: place.from, to: place.to, blocks, numbersStay: kindNamesItems(kind) })
       return true
     },
@@ -787,6 +789,9 @@ export async function createBlockSuggestion(
 
 /** Writes a suggestion's marks into the live document's transaction; false when it does not fit there any more. */
 export type SuggestionWriter = (tr: Parameters<Parameters<CollabDocAdapter['edit']>[2]>[0], id: string, kind: SpecDocumentKind) => boolean
+
+/** Thrown out of the change when nothing is written, so that a trial (`trialEnv`) hears of it as well: one that goes through ends at the end of the change. */
+class NotWritten extends Error {}
 
 /**
  * A suggestion whose marks the caller writes (`createBlockSuggestion`; RUL-1's numbers of rules, one suggestion with an
@@ -827,12 +832,14 @@ export async function createWrittenSuggestion(
     }
     if (skipped || !s) {
       skipped ??= 'empty'
-      return
+      throw new NotWritten()
     }
     // The anchor: the start of the suggestion's first part (a quote holds at most SPEC_QUOTE_LIMITS.exact characters).
     const first = s.parts[0]!
     const anchorTo = Math.min(first.to, first.from + Math.floor(SPEC_QUOTE_LIMITS.exact / 2))
     made = { anchor: adapter.anchorAt(live, kind, first.from, anchorTo), s, sources: placeNew(input.sources, live, adapter, kind, id, input.check) }
+  }).catch((err) => {
+    if (!(err instanceof NotWritten)) throw err
   })
   if (skipped || !made) {
     env.metrics.anchorFailures.inc({ reason: skipped === 'changed' ? 'not_found' : 'not_placed' })

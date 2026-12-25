@@ -115,6 +115,8 @@ describe.skipIf(!hasNode)('what a change reaches', () => {
     // through mayRefund, one step further, for the limit; a test is no test of itself
     expect(await tests()).toEqual([1, 1, 0, 0, 0, 0])
     expect(await tests(1)).toEqual([1, 0, 0, 0, 0, 0])
+    // the test is a start of its own here, as the evidence of another rule is: it counts in whatever order they are said
+    expect((await reach({ starts: [starts[3]!, starts[1]!, starts[0]!], steps: 5 })).starts.map(start => start.tests)).toEqual([0, 1, 1])
   }, 60_000)
 
   it('names the routes that lead to each start, for who can find the tests that send them a request (#1332)', async () => {

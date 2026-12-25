@@ -252,6 +252,8 @@ describe('the forms', () => {
     expect(problem('scope_need_invalid', 422, { reason: 'loop' }).key).toBe('specs.scope.errors.loop')
     expect(problem('scope_need_invalid', 422, { reason: 'itself' }).key).toBe('specs.scope.errors.itself')
     expect(problem('limit_reached', 422, { limit: 'needs_per_requirement' })).toMatchObject({ values: { max: SCOPE_LIMITS.needs } })
+    // a try again helps nobody: the release has a view of its own with what was decided
+    expect(problem('release_frozen', 409)).toEqual({ key: 'specs.releases.errors.frozen', frozen: true })
     for (const [code, status] of [['forbidden', 403], ['not_found', 404], ['feature_disabled', 403], ['internal', 500]] as const) expect(en(problem(code, status).key), code).not.toContain('specs.')
   })
 })

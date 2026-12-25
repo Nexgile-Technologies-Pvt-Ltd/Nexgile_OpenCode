@@ -55,6 +55,16 @@ describe('a text with lines of its own', () => {
     expect([refusal(mixed), textOf(mixed)]).toEqual(['invalid_input', expect.stringContaining('Begin the text with an empty line')])
   })
 
+  // Found in #1122: the rules that an import wrote for an empty feature began with an empty line and were refused, "The text makes no block to add"
+  test('at the end, a text that begins with an empty line is added as any other', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    const made = await suggest(turn, doc, '\n \nA case that nobody keeps is closed.\n\n- by the clerk\n', { quote: undefined, at: 'end' })
+    expect(textOf(made)).toContain('Suggested')
+    good(await accept(made))
+    expect(await markdownOf(doc)).toEndWith(`3. ${LAST}\n\nA case that nobody keeps is closed.\n\n- by the clerk\n`)
+  })
+
   test('a number that the list has is refused with the next free one, also when it only waits', async () => {
     const doc = await newDoc(3)
     const turn = await writer()

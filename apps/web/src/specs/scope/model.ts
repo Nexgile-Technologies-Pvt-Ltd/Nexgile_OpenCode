@@ -235,6 +235,8 @@ export const samePlan = (a: ScopePlan, b: ScopePlan): boolean => a.capacityDays 
 export type ScopeProblem = SpecsProblem & {
   /** Somebody else was first, or the text changed: the board is read again. */
   stale?: boolean
+  /** The board is of a release that was frozen since: the release itself shows what was decided. */
+  frozen?: boolean
 }
 
 export function scopeProblem(error: unknown): ScopeProblem {
@@ -244,6 +246,7 @@ export function scopeProblem(error: unknown): ScopeProblem {
   if (code === 'scope_need_invalid') return { key: details.reason === 'itself' ? 'specs.scope.errors.itself' : 'specs.scope.errors.loop', stale: true }
   if (code === 'limit_reached' && details.limit === 'needs_per_requirement') return { key: 'specs.scope.errors.manyNeeds', values: { max: SCOPE_LIMITS.needs } }
   if (code === 'limit_reached' && details.limit === 'requirements_per_scope') return { key: 'specs.scope.errors.manyRequirements', values: { max: SCOPE_LIMITS.requirements } }
+  if (code === 'release_frozen') return { key: 'specs.releases.errors.frozen', frozen: true }
   return specsProblem(error)
 }
 

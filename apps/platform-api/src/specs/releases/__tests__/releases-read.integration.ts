@@ -291,6 +291,22 @@ describe('comparing', () => {
     expect(await compare(july.id, july.id)).toMatchObject({ documents: [], requirements: [], approvals: [], counts: { documents: { added: 0, removed: 0, changed: 0, unchanged: 12 } } })
   })
 
+  test('the rules of a feature are compared by their IDs too, and a new feature’s are all new', async () => {
+    const p = await project()
+    const checkout = await document(p.id, 'feature', 'checkout', 'Checkout')
+    await setText(checkout, '# Checkout\n\n## Requirements\n\nREQ-CHK-001: An order has a number.\n\nREQ-CHK-002: A voucher counts once.\n')
+    const june = await freeze(p.id, { name: `June ${p.key}` })
+    await setText(checkout, '# Checkout\n\n## Requirements\n\nREQ-CHK-001: An order has a number.\n\nREQ-CHK-002: A voucher counts twice.\n\nREQ-CHK-003: The office can print an order.\n')
+    await setText(await document(p.id, 'feature', 'returns', 'Returns'), '# Returns\n\n## Requirements\n\n- REQ-RET-001: A parcel can come back.\n')
+    const now = await compare(june.id)
+    expect(now.counts.requirements).toEqual({ added: 2, changed: 1, removed: 0, renumbered: 0 })
+    expect(now.requirements.map((r) => [r.documentId === checkout, r.spec, r.change, r.id, r.fromTitle, r.title]).sort((a, b) => String(a[3]).localeCompare(String(b[3])))).toEqual([
+      [true, null, 'changed', 'REQ-CHK-002', 'A voucher counts once.', 'A voucher counts twice.'],
+      [true, null, 'added', 'REQ-CHK-003', null, 'The office can print an order.'],
+      [false, null, 'added', 'REQ-RET-001', null, 'A parcel can come back.'],
+    ])
+  })
+
   test('approvals gained and lost by phase and person; one given again is neither', async () => {
     const p = await project()
     const [a, b] = [await spec(p.id, 'Alpha'), await spec(p.id, 'Beta')]
@@ -407,7 +423,7 @@ describe('the zip', () => {
     const objects = { read: async (_org: string, id: string) => (expect([plan.objectId, logo.objectId]).toContain(id), new Response(PNG).body!) }
     const env = { ...archiveEnv(w.deps), objects: objects as never }
     const archive = await exportRelease(env, A, actorOf(P.viewer), release.id)
-    expect(archive.fileName).toBe(`${p.key.toLowerCase()}-sommer-2027-gro-e.zip`)
+    expect(archive.fileName).toBe(`${p.key.toLowerCase()}-sommer-2027-grosse.zip`)
     const { dir, files } = unpack(archive.bytes)
     try {
       expect(Object.keys(files).sort()).toEqual(

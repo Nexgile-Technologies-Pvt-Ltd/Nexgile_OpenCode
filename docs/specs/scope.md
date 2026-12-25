@@ -86,7 +86,7 @@ number, which does not say which of them it means.
 - **Freezing** a release records what was decided about each of its requirements, with what a size stood for that day. The
   frozen release shows it under **Scope**, the download has it in `CONTENTS.md` and `release.json`, and comparing two releases
   says what was decided differently ([releases](releases.md)). A board of a frozen release cannot be opened: what it holds is
-  decided.
+  decided, and an old link to the board leads to that view.
 - A [change request](change-requests.md) shows what is decided about each requirement it touches, and keeps that with its
   effect. When the decision is another one before the request is decided, the effect is out of date and is worked out again.
 

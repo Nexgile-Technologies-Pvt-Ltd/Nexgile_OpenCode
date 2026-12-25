@@ -7,10 +7,11 @@
  * are nowhere counts as changed under its number. Criteria are paired inside their requirement the same way
  * (`followSourceAnchors`), because an editor numbers a list anew.
  *
- * In a bug report every line with an ID (`C1`, `E2`, `U1`) is a requirement of its own. Other kinds of document have
- * none. Pure and browser-safe.
+ * In a bug report every line with an ID (`C1`, `E2`, `U1`) is a requirement of its own, and in a feature every rule with
+ * an ID (`REQ-CHK-029: …`). Other kinds of document have none. Pure and browser-safe.
  */
 
+import { parseFeatureRules } from './feature-rules.ts';
 import { parseBugfix, parseRequirements } from './grammar/spec/requirements.ts';
 import { isStableRequirementId, normalizeCriterionId } from './requirement-ids.ts';
 import { followSourceAnchors, wordOverlap, wordsOf, type SourceAnchor } from './source-anchors.ts';
@@ -18,9 +19,9 @@ import { followSourceAnchors, wordOverlap, wordsOf, type SourceAnchor } from './
 export interface RequirementItem {
   /** `3`, `REQ-CHK-003`; `E2` in a bug report. */
   id: string;
-  /** Empty in a bug report: its line has no title. */
+  /** Empty in a bug report and in a feature: its line has no title. */
   title: string;
-  /** What the requirement says besides its title and its criteria (the user story, notes); the whole line in a bug report. */
+  /** What the requirement says besides its title and its criteria (the user story, notes); the whole line where there is no title. */
   text: string;
   criteria: Array<{ id: string; text: string }>;
 }
@@ -69,6 +70,8 @@ export function requirementItemsOf(markdown: string, kind: string): RequirementI
     }
   } else if (kind === 'bugfix') {
     for (const c of parseBugfix(markdown).criteria) if (!out.has(c.id)) out.set(c.id, { id: c.id, title: '', text: flat(c.text), criteria: [] });
+  } else if (kind === 'feature') {
+    for (const r of parseFeatureRules(markdown)) if (r.ref && !out.has(r.ref)) out.set(r.ref, { id: r.ref, title: '', text: flat(r.text), criteria: [] });
   }
   return [...out.values()];
 }

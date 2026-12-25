@@ -29,6 +29,17 @@ describe('requirements of a text', () => {
     expect(items[0]!.criteria[0]!.text).toBe(SHOW);
   });
 
+  // Found in #1122: eight rules came into a feature after a baseline, and the comparison counted no new requirement
+  test('a feature has its rules with an ID, wherever they stand, and none for a rule without one', () => {
+    const before = '# Checkout\n\n## Requirements\n\nREQ-CHK-001: An order has a number.\n\n- REQ-CHK-002: A voucher counts **once**.\n- A rule nobody numbered yet.\n';
+    const after = before.replace('counts **once**', 'counts twice').replace('- A rule', '- REQ-CHK-003: The office can print an order.\n- A rule');
+    expect(requirementItemsOf(before, 'feature').map((r) => [r.id, r.title, r.text])).toEqual([['REQ-CHK-001', '', 'An order has a number.'], ['REQ-CHK-002', '', 'A voucher counts once.']]);
+    expect(compareRequirements(requirementItemsOf(before, 'feature'), requirementItemsOf(after, 'feature')).map((c) => [c.change, c.id, c.fromTitle, c.title])).toEqual([
+      ['changed', 'REQ-CHK-002', 'A voucher counts once.', 'A voucher counts twice.'],
+      ['added', 'REQ-CHK-003', null, 'The office can print an order.'],
+    ]);
+  });
+
   test('a bug report has a line for each ID; other kinds and an empty text have none', () => {
     const bug = '# Bugfix: Total\n\n## Current Behavior\n\n- C1: WHEN an item is removed THEN THE SYSTEM keeps its price\n\n## Expected Behavior\n\n- E1: WHEN an item is removed THEN THE SYSTEM SHALL take its price out\n';
     expect(requirementItemsOf(bug, 'bugfix').map((r) => r.id)).toEqual(['C1', 'E1']);
