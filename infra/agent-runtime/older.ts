@@ -49,5 +49,5 @@ export function imageOf({ ref, image }: Pick<OlderVersion, 'ref' | 'image'>): Ve
   const folder = mkdtempSync(join(tmpdir(), 'agents-version-'))
   run('tar', ['-x', '-C', folder], { input: run('docker', ['run', '--rm', '--entrypoint', 'tar', tag, '-c', '-C', `/app/${MIGRATIONS}`, '.']) })
   if (readdirSync(folder).length === 0) throw new Error(`${tag} has no migrations`)
-  return { image: tag, migrations: folder }
+  return { image: tag, migrations: folder, isOlder: true }
 }

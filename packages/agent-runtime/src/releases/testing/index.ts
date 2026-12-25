@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { digestPackage, generateKeys, keySigner, packPackage, prepareRelease, signRelease, STATEMENT_TYPE, type Signer, type TrustedKey, withSignature } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { makeReport, type PartInput, type ReportInput, writeReport } from '@nexgile/agent-spec/test-report'
+import { makeReport, type PartInput, type ReportInput, type TestReportFile, writeReport } from '@nexgile/agent-spec/test-report'
 
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/refund')
 const encoder = new TextEncoder()
@@ -32,8 +32,8 @@ export interface TestReleaseOptions {
   /** Replaces a text that is there exactly once, by the path of its file. */
   change?: Record<string, [from: string, to: string] | null>
   add?: Record<string, string>
-  /** Null: without a test report. Without this field, one in which each test passed three times. */
-  report?: string | null
+  /** Null: without a test report. Without this field, one in which each test passed three times. A function writes that one in another way. */
+  report?: string | null | ((report: TestReportFile) => string)
   /** The model of each role in that report. */
   models?: Record<string, string>
   /** What else that report says. */
@@ -73,7 +73,8 @@ export async function testRelease(keys: TestKey | TestKey[], { files: of = refun
     else replace(path, ...what)
   }
   for (const [path, text] of Object.entries(add)) files.set(path, encoder.encode(text))
-  const tests = report === null ? null : report === undefined ? await madeUpReport(files, models, tested) : encoder.encode(report)
+  const made = async () => await madeUpReport(files, models, tested)
+  const tests = report === null ? null : report === undefined ? await made() : encoder.encode(typeof report === 'string' ? report : report(JSON.parse(decoder.decode(await made())) as TestReportFile))
   const signed = await signRelease({ files, ...(tests && { report: tests }), released_by: 'person:mia@acme.test', time: new Date('2026-12-20T10:00:00Z'), signers: [keys].flat().map(({ signer }) => signer) })
   if (!signed.ok) throw new Error(JSON.stringify(signed.problems))
   return signed.archive

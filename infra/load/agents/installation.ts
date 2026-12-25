@@ -16,6 +16,7 @@ import { testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
 import { FolderObjects, openStore, sha256, type Store } from '@nexgile/agent-runtime/store'
 import { openConnections } from '@nexgile/agent-runtime/store/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
+import type { TestReportFile } from '@nexgile/agent-spec/test-report'
 import { KEY_START } from '../../../apps/agent-runtime/src/http/caller.ts'
 import { cookieName, newSessionToken } from '../../../apps/agent-runtime/src/sign-in/session.ts'
 import type { Behaviour, Books } from './company.ts'
@@ -81,6 +82,8 @@ export interface Version {
   image: string
   /** The folder with the migrations of this version. */
   migrations: string
+  /** From before the commit that lies here. */
+  isOlder?: true
 }
 
 export interface Program {
@@ -222,7 +225,7 @@ export class Installation {
     await this.connect()
     await this.people()
     const { files = loadFiles() } = this.options
-    await this.release(await testRelease(key, { files }), files)
+    await this.release(await testRelease(key, { files, ...(this.options.from?.isOlder && { report: withoutLaterRules }) }), files)
     while (this.programs.length < (this.options.programs ?? 1)) await this.addProgram()
   }
 
@@ -464,6 +467,10 @@ function inContainer(place: Place, env: Record<string, string>, ...args: string[
     '--volume', `${place.folder}:${place.folder}`, '--env', `NEXGILE_AGENTS_LISTEN=127.0.0.1:${place.port}`, ...own.flatMap((name) => ['--env', name]), place.from!.image, ...args,
   ]
 }
+
+/** An older version refuses a report with a rule that it does not know, and those of upgrades.json are from before a team was compared with one agent alone. */
+const withoutLaterRules = ({ one_agent: _, ...report }: TestReportFile): string =>
+  JSON.stringify({ ...report, parts: report.parts.map((part) => ({ ...part, decision: { ...part.decision, rules: part.decision.rules.filter(({ rule }) => rule !== 'better_than_one_agent') } })) })
 
 /** `url` with another host and port. */
 function at(url: string, address: string | undefined): string {
