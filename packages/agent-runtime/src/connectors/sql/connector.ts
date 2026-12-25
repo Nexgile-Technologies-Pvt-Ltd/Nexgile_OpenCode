@@ -26,7 +26,7 @@ export interface SqlConnection {
 export interface SqlConnectorOptions {
   /**
    * The settings and the password of a connection of an area, or null when there is none. It is asked at each read, so a changed password
-   * or address works at once.
+   * or address works at once. When it rejects, nothing was sent.
    */
   connectionOf(areaId: string, connection: string): Promise<SqlConnection | null>
   now?: () => Date
@@ -54,7 +54,13 @@ export function createSqlConnector({ connectionOf, now = () => new Date() }: Sql
   const pools = new Map<string, { digest: string; pool: SessionPool }>()
 
   async function poolOf(areaId: string, name: string): Promise<{ pool: SessionPool; settings: SqlSettings; password: string }> {
-    const connection = await connectionOf(areaId, name)
+    let connection: SqlConnection | null
+    try {
+      connection = await connectionOf(areaId, name)
+    } catch {
+      // the reason can name where a secret is, so it stays with whoever keeps the secrets
+      throw new SqlFailure('not_sent', 'no_settings', `The settings or the password of the connection "${name}" cannot be read at the moment.`)
+    }
     if (!connection) throw new SqlFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
     const problem = settingsProblem(connection.settings)
     if (problem !== null) throw new SqlFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)

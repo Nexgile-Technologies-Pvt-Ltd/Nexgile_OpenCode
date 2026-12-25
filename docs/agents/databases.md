@@ -94,6 +94,26 @@ SQL Server compares in its own way in a rule or a query, and can take a letter f
 
 In a query that a person wrote, the database reads the text of a time itself, and drops its zone when the column has none. Write `:since::timestamptz at time zone 'Europe/Berlin'` on PostgreSQL, and `cast(cast(:since as datetimeoffset) at time zone 'W. Europe Standard Time' as datetime2)` on SQL Server.
 
+## Try a connection and a read
+
+```yaml
+# warehouse.yaml
+settings:
+  system: postgresql
+  host: db.internal.example.com
+  database: sales
+  user: agent_reader
+password: { env: WAREHOUSE_PASSWORD }     # or { file: /run/secrets/warehouse }
+```
+
+```sh
+bun run apps/agent-runtime/src/main.ts try-read --connection warehouse.yaml
+bun run apps/agent-runtime/src/main.ts try-read --connection warehouse.yaml --read shop/ontology/reads/order.yaml --input '{"orderId":"A-1"}'
+bun run apps/agent-runtime/src/main.ts try-read --connection warehouse.yaml --read shop/ontology/reads/my-tickets.yaml --for mia@example.com
+```
+
+The first one says what the account may do. The others read the way an agent reads, and print the rows as JSON, with the time and the notes behind them. The command ends with 1 when the database refuses something, and with 2 when a file or an argument is wrong.
+
 ## What an agent gets
 
 - Each answer has the time when it was read.
