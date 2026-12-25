@@ -99,7 +99,8 @@ class BucketObjects implements ObjectStore {
     const work = async (): Promise<Answer> => {
       const response = await this.service.send(call, again, over.signal)
       const parts: Uint8Array[] = []
-      for await (const part of response.body ?? []) {
+      // the types of a browser, with which the Console reads this file too, do not know that a body can be read so
+      for await (const part of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
         within(this.silenceMs)
         parts.push(part)
       }
