@@ -62,11 +62,11 @@ const LOOKS_ONCE = {
   refuse: lookingText('refuse', 'Say no', 'amount: { type: string, maxLength: 40 }', '  - { id: refused, title: Nothing is paid, kind: end, result: refused, state: failed }'),
 }
 
-/** Workflows that pay by themselves: once, the same in two branches at the same time, and because the invoice LOST could not be read. Above 500 euros a person has to say yes. */
+/** Workflows that pay by themselves: once, the same in two branches at the same time, each of a list, and because the invoice LOST could not be read. Above 500 euros a person has to say yes. */
 const payingText = (id: string, title: string, steps: string) =>
-  lookingText(id, title, 'amount: { type: string, format: decimal, currency: EUR }', `${steps}\n  - { id: paid, title: It is paid, kind: end, result: paid }`).replace('required: [invoiceId]', 'required: [invoiceId, amount]')
-const payStep = (id: string, onFailure: 'stop' | 'continue') =>
-  `{ id: ${id}, title: Pay it, kind: action, action: book-refund, with: { invoiceId: "\${input.invoiceId}", amount: "\${input.amount}" }, on_failure: ${onFailure} }`
+  lookingText(id, title, 'amount: { type: string, format: decimal, currency: EUR }, others: { type: array, maxItems: 9, items: { type: string, maxLength: 40 } }', `${steps}\n  - { id: paid, title: It is paid, kind: end, result: paid }`).replace('required: [invoiceId]', 'required: [invoiceId, amount]')
+const payStep = (id: string, onFailure: 'stop' | 'continue', invoice = 'input.invoiceId') =>
+  `{ id: ${id}, title: Pay it, kind: action, action: book-refund, with: { invoiceId: "\${${invoice}}", amount: "\${input.amount}" }, on_failure: ${onFailure} }`
 const PAYS = {
   pay: payingText('pay', 'Pay once', `  - ${payStep('pay', 'stop')}`),
   twins: payingText('twins', 'Pay the same in two branches', `  - id: both
@@ -75,6 +75,7 @@ const PAYS = {
     branches:
       - { id: one, title: One side, steps: [${payStep('left', 'continue')}] }
       - { id: other, title: The other side, steps: [${payStep('right', 'continue')}] }`),
+  list: payingText('list', 'Pay each of a list', `  - { id: every, title: Each of them, kind: each, items: "\${input.others}", at_once: 2, max: 9, steps: [${payStep('one', 'stop', 'item')}] }`),
   amends: payingText('amends', 'Pay because an invoice is lost', `  - { id: look, title: Read it, kind: read, read: get-invoice, with: { invoiceId: LOST }, on_failure: { steps: [${payStep('good', 'stop')}], then: stop } }`),
 }
 
@@ -89,7 +90,7 @@ export interface BookingOptions {
   looks?: boolean
   /** With the workflows `peek`, `pair` and `refuse`. */
   looksOnce?: boolean
-  /** With the workflows `pay`, `twins` and `amends`. */
+  /** With the workflows `pay`, `twins`, `list` and `amends`. */
   pays?: boolean
   /** Another name for the action `book-refund`, wherever it stands. */
   action?: string

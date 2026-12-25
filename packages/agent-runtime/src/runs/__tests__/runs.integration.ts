@@ -450,15 +450,17 @@ describe('a cancel', () => {
 
 describe('approvals of the real inbox', () => {
   /** What the gateway does with an approval, without the rest of it (GTW-1 #1378). */
-  const gateway = (): ActionGateway => ({
-    act: async ({ scope, requestKey, tool, input, approvalId, observationIds }) => {
+  const gateway = (booked = new Set<string>()): ActionGateway => ({
+    act: async ({ scope, requestKey, tool, input, approvalId, observationIds, retries }) => {
       if (tool.kind === 'read') return { kind: 'done', output: invoice('x'), receipt: 'r' }
+      const digest = sha256(JSON.stringify([scope.runId, tool.id, input]))
       const state = approvalId ? (await w.approvals.get(scope.areaId, approvalId))!.state : null
-      if (state === 'given') return { kind: 'done', output: { refundId: 'G-1' }, receipt: 'r-1' }
+      if (state === 'given' && (await w.approvals.use({ areaId: scope.areaId, approvalId: approvalId!, runId: scope.runId, requestKey, digest })).kind === 'ok') booked.add(digest)
+      if (booked.has(digest)) return { kind: 'done', output: { refundId: 'G-1' }, receipt: 'r-1' }
       if (state !== null && state !== 'open') return { kind: 'refused', code: 'approval_refused', message: state === 'over' ? 'Nobody answered in time. That is a no.' : 'A person said no.' }
       const now = w.clock.now().getTime()
       const approval = await w.approvals.ask({
-        scope, requestKey, digest: sha256(`${scope.runId} ${now}`), actionId: tool.id, input, title: 'Book a refund', amount: { value: '900.00', currency: 'EUR' }, effect: 'final', observationIds: [...observationIds], askedBy: 'refund-above-500', excluded: ['mia'], twoPeople: false,
+        scope, requestKey, digest, ...(retries !== undefined && { retries }), actionId: tool.id, input, title: 'Book a refund', amount: { value: '900.00', currency: 'EUR' }, effect: 'final', observationIds: [...observationIds], askedBy: 'refund-above-500', excluded: ['mia'], twoPeople: false,
         people: { role: 'role:finance-lead', standInRole: 'role:finance-head', deadline: new Date(now + 48 * HOUR).toISOString(), end: new Date(now + 96 * HOUR).toISOString() },
       })
       return { kind: 'waiting', approvalId: approval.approvalId }
@@ -499,6 +501,31 @@ describe('approvals of the real inbox', () => {
     expect(await w.over(runId)).toMatchObject({ result: 'done' })
     expect((await w.steps(runId)).map(({ attempt, state }) => [attempt, state])).toEqual([[1, 'failed'], [2, 'done']])
   }, 30_000)
+
+  test('two of a list that ask for the same, a no, and an operator: people are asked once each time, also when the process ends whenever the run has come a step further', async () => {
+    const runId = await w.start(flow(`- { id: all, title: All, kind: each, items: "\${input.list}", at_once: 2, max: 9, steps: [${book().slice(2)}] }`), { list: ['R-1', 'R-1'] })
+    const approvals = async () => (await w.sql`select id, state from approvals where run_id = ${runId} order by id`) as Array<{ id: string; state: string }>
+    let [kept, stops] = [0, 0]
+    for (;;) {
+      const [steps, open] = [await w.engineSteps(runId), (await approvals()).find(({ state }) => state === 'open')]
+      if (steps !== kept) {
+        kept = steps
+        stops++
+        await w.restart()
+      } else if (open) {
+        const isFirst = (await approvals()).length === 1
+        await w.approvals.decide({ areaId: 'finance', approvalId: open.id, person: 'lea', answer: isFirst ? 'no' : 'yes', reason: 'So.' })
+      } else {
+        const ended = await w.engine.result(runId)
+        if (ended === null) await Bun.sleep(2)
+        else if (ended.status === 'failed') expect(await w.engine.retryStep({ runId, step: ended.step!, by: 'otto', reason: 'They have talked.' })).toBe('started')
+        else break
+      }
+    }
+    expect(await w.over(runId)).toMatchObject({ result: 'done' })
+    expect((await approvals()).map(({ state }) => state)).toEqual(['refused', 'used'])
+    expect(stops).toBeGreaterThan(5)
+  }, 60_000)
 
   test('a signal that nobody of the inbox has sent allows nothing', async () => {
     const runId = await w.start(flow(book()))

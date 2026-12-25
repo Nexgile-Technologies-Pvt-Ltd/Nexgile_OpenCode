@@ -19,9 +19,9 @@ beforeAll(async () => {
   program = await t.start({ env: t.env, fetch: (url, init) => fetch(url, init) })
   otto = await addPerson(program, 'Otto', { finance: ['operator'] })
   lea = await addPerson(program, 'Lea', { finance: ['finance-lead'] })
-  await activeBookings(program, { pays: true, limit: '{ sum_of: "${input.amount}", currency: EUR, max: "10000.00", per: day, for: area }' })
+  await activeBookings(program, { pays: true, limit: '{ sum_of: "${input.amount}", currency: EUR, max: "10600.00", per: day, for: area }' })
   const lastDay = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-  for (const [kind, id] of [['agent', 'refund-booker'], ['workflow', 'pay'], ['workflow', 'twins'], ['workflow', 'amends']] as const) await program.runtime.identities.put('finance', { kind, package: 'bookings', id, sponsor: otto.id, until: lastDay, connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'mia' })
+  for (const [kind, id] of [['agent', 'refund-booker'], ['workflow', 'pay'], ['workflow', 'twins'], ['workflow', 'list'], ['workflow', 'amends']] as const) await program.runtime.identities.put('finance', { kind, package: 'bookings', id, sponsor: otto.id, until: lastDay, connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'mia' })
 })
 afterAll(async () => {
   await t?.drop()
@@ -155,9 +155,52 @@ test('what is paid because a step failed is asked for anew when that step fails 
   outside.refuses.clear()
 })
 
+test('the same invoice stands twice in a list, and the program ends whenever the run has come a little further: people are asked once each time, and it is paid once', async () => {
+  const { arrived } = outside
+  const runId = await begin('list', { invoiceId: 'INV-9', amount: '600.00', others: ['INV-9', 'INV-9'] })
+  const answers: Array<'yes' | 'no'> = ['no', 'yes']
+  let [kept, stops] = [0, 0]
+  for (;;) {
+    const [{ steps } = { steps: 0 }] = (await t.owner`select count(*)::int as steps from agent_engine.steps where run_id = ${runId}`) as Array<{ steps: number }>
+    const open = (await approvalsOf(runId)).filter(({ state }) => state === 'open')
+    expect(open.length).toBeLessThan(2)
+    if (steps < kept || steps > kept + 2) {
+      kept = steps
+      stops++
+      await program.stop()
+      program = await t.start({ env: t.env, fetch: (url, init) => fetch(url, init) })
+    } else if (open[0]) {
+      await say(open[0].id, answers.shift()!)
+    } else {
+      const { state, endedAt, isSettled, goesOnFrom } = await get(runId)
+      if (endedAt === null || !isSettled) await Bun.sleep(5)
+      else if (state === 'failed') await again(runId, goesOnFrom.step)
+      else break
+    }
+  }
+  expect(stops).toBeGreaterThan(2)
+  expect(await get(runId)).toMatchObject({ state: 'done', error: null })
+  expect(await statesOf(runId)).toEqual(['refused', 'used'])
+  expect(outside.arrived).toBe(arrived + 1)
+})
+
+test('nobody answers in time: the step that goes again asks anew', async () => {
+  const runId = await begin('pay', { invoiceId: 'INV-10', amount: '600.00' })
+  const first = await asks(runId, 1)
+  // the stand-in was asked, and the end of their time has come
+  await t.owner`update approvals set stand_in_asked_at = now(), last_step = 'remind_stand_in', next_at = now(), ends_at = now() where id = ${first}`
+  expect(await ends(runId)).toMatchObject({ state: 'failed', error: { code: 'approval_refused' } })
+  await again(runId, 'pay')
+  const second = await asks(runId, 1)
+  expect(second).not.toBe(first)
+  await say(second, 'no')
+  await ends(runId)
+  expect(await statesOf(runId)).toEqual(['over', 'refused'])
+})
+
 test('there was no room after the yes: the approval says so also when the run is over, and the step that goes again asks anew', async () => {
   const { arrived } = outside
-  // 1,000 are left of the 10,000 by now
+  // 1,000 are left of the 10,600 by now
   const [first, second] = [await begin('pay', { invoiceId: 'INV-6', amount: '900.00' }), await begin('pay', { invoiceId: 'INV-7', amount: '900.00' })]
   const approvals = [await asks(first, 1), await asks(second, 1)] as const
   await say(approvals[0], 'yes')
