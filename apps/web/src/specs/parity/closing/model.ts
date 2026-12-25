@@ -151,7 +151,8 @@ export function fileFault(file: Pick<File, 'name' | 'type' | 'size'> | null): st
   if (!file) return 'specs.closing.proof.fileMissing'
   if (file.size > ATTACHMENT_LIMITS.maxBytes) return 'specs.editor.attachments.tooLarge'
   const type = attachmentContentType(file.name, file.type)
-  return file.size === 0 || !(ATTACHMENT_CONTENT_TYPES as readonly string[]).includes(type) ? 'specs.editor.attachments.typeNotAllowed' : null
+  if (!(ATTACHMENT_CONTENT_TYPES as readonly string[]).includes(type)) return 'specs.editor.attachments.typeNotAllowed'
+  return file.size === 0 ? 'specs.editor.attachments.empty' : null
 }
 
 /** Whether this person can be the second one: somebody else gave the proof. */

@@ -28,7 +28,7 @@ describe('where a point stands', () => {
     expect(fileFault(null)).toBe('specs.closing.proof.fileMissing')
     for (const [name, type] of [['record.pdf', 'application/pdf'], ['shot.png', 'image/png'], ['notes.md', ''], ['table.csv', 'text/csv']] as const) expect([name, file(name, type)]).toEqual([name, null])
     for (const [name, type] of [['tool.exe', 'application/x-msdownload'], ['page.html', 'text/html'], ['film.mp4', 'video/mp4'], ['noname', '']] as const) expect([name, file(name, type)]).toEqual([name, 'specs.editor.attachments.typeNotAllowed'])
-    expect(file('empty.txt', 'text/plain', 0)).toBe('specs.editor.attachments.typeNotAllowed')
+    expect(file('empty.txt', 'text/plain', 0)).toBe('specs.editor.attachments.empty')
     expect(file('large.pdf', 'application/pdf', 10 * 1024 * 1024)).toBeNull()
     expect(file('large.pdf', 'application/pdf', 10 * 1024 * 1024 + 1)).toBe('specs.editor.attachments.tooLarge')
   })

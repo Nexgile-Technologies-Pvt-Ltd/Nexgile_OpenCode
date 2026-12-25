@@ -156,7 +156,7 @@ describe('uploadAttachment', () => {
   test('refused before any request: too large, empty, and a non-image to a document', async () => {
     const w = world()
     expect((await failure(uploadAttachment(w.deps, docTarget, file('big.png', ATTACHMENT_LIMITS.maxBytes + 1, 'image/png')))).reason).toBe('tooLarge')
-    expect((await failure(uploadAttachment(w.deps, itemTarget, file('empty.log', 0, '')))).reason).toBe('typeNotAllowed')
+    expect((await failure(uploadAttachment(w.deps, itemTarget, file('empty.log', 0, '')))).reason).toBe('empty')
     expect((await failure(uploadAttachment(w.deps, docTarget, file('notes.pdf', 10, 'application/pdf')))).reason).toBe('typeNotAllowed')
     expect(w.calls).toEqual([])
     // exactly the limit goes through; a PDF to a work item too

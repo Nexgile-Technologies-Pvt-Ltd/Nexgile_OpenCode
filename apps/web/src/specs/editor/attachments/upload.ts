@@ -37,6 +37,7 @@ export type AttachmentFailure =
   | 'uploadsPaused'
   | 'tooLarge'
   | 'typeNotAllowed'
+  | 'empty'
   | 'secretFound'
   | 'imageTooLarge'
   | 'limitReached'
@@ -67,6 +68,7 @@ const FAILURE_KEYS: Record<AttachmentFailure, string> = {
   uploadsPaused: 'specs.editor.attachments.uploadsPaused',
   tooLarge: 'specs.editor.attachments.tooLarge',
   typeNotAllowed: 'specs.editor.attachments.typeNotAllowed',
+  empty: 'specs.editor.attachments.empty',
   secretFound: 'specs.editor.attachments.secretFound',
   imageTooLarge: 'specs.editor.attachments.imageTooLarge',
   limitReached: 'specs.editor.attachments.limitReached',
@@ -229,7 +231,7 @@ export async function uploadAttachment(deps: AttachmentUploadDeps, target: Uploa
           : isAttachmentEmbedType(contentType)
   if (refused) throw new AttachmentUploadError('typeNotAllowed')
   if (file.size > attachmentMaxBytes(contentType)) throw new AttachmentUploadError('tooLarge')
-  if (file.size === 0) throw new AttachmentUploadError('typeNotAllowed')
+  if (file.size === 0) throw new AttachmentUploadError('empty')
   const sleep = deps.sleep ?? ((ms: number) => defaultSleep(ms, signal))
   const now = deps.now ?? Date.now
   let attachmentId: string | undefined

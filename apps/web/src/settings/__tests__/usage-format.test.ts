@@ -7,9 +7,15 @@ import { describe, expect, test } from 'bun:test'
 import { USAGE_METERS } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { barWidth, currencyDigits, formatBytes, formatDay, formatDuration, formatLimitValue, formatMeterValue, formatMicroUsd, formatPrice, meterLevel } from '../usage-format'
-import { chartValue, DAILY_GROUPS, dailyGroupsOf, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, LIMIT_KEYS, METER_KEYS, REST_KEY, restKeyOf, shownInSpace, usageExportFileName, withRest } from '../pages/usage-model'
+import { chartValue, DAILY_GROUPS, dailyGroupsOf, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, LIMIT_KEYS, METER_KEYS, meterNoteKey, REST_KEY, restKeyOf, shownInSpace, usageExportFileName, withRest } from '../pages/usage-model'
 
 const words = en as Record<string, string>
+
+test("the AI cost says what counts towards its limit, and only when it has one: use of the organisation's own keys does not", () => {
+  expect(words[meterNoteKey({ meter: 'ai.cost_estimate_microusd', limit: 1_000_000 })!]).toContain('Use of your own keys is never limited')
+  expect(meterNoteKey({ meter: 'ai.cost_estimate_microusd', limit: null })).toBeNull()
+  expect(meterNoteKey({ meter: 'runner.seconds', limit: 360_000 })).toBeNull()
+})
 
 describe('formatMeterValue', () => {
   test('runner.seconds: hours and minutes, seconds under a minute', () => {

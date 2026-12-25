@@ -48,6 +48,7 @@ import {
   METER_KEYS,
   REST_KEY,
   restKeyOf,
+  meterNoteKey,
   shownInSpace,
   usageExportFileName,
   withRest,
@@ -182,9 +183,13 @@ function MetersTable({ summary }: { summary: Summary }) {
             const estimate = m.meter === 'ai.cost_estimate_microusd'
             const used = formatMeterValue(m.meter, m.used, locale)
             const limit = m.limit === null ? null : formatMeterValue(m.meter, m.limit, locale)
+            const note = meterNoteKey(m)
             return (
               <tr key={m.meter} className="border-t border-border align-middle" data-usage-meter={m.meter} data-usage-used={m.used} data-usage-limit-value={m.limit ?? ''} data-usage-percent={m.percent ?? ''} data-usage-level={level}>
-                <th scope="row" className="px-3 py-2 font-normal">{METER_KEYS[m.meter] ? t(METER_KEYS[m.meter]!) : m.meter}</th>
+                <th scope="row" className="px-3 py-2 font-normal">
+                  {METER_KEYS[m.meter] ? t(METER_KEYS[m.meter]!) : m.meter}
+                  {note && <span className="block max-w-80 text-secondary" data-usage-note="">{t(note)}</span>}
+                </th>
                 <td className="px-3 py-2 text-right tabular-nums">{estimate ? t('web.settings.usage.estimate', { amount: used }) : used}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{limit ?? t('web.settings.usage.noLimit')}</td>
                 <td className="px-3 py-2">

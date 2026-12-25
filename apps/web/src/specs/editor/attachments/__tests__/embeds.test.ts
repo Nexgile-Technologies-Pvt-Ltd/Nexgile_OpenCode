@@ -283,7 +283,7 @@ describe('refused before any request (the server answers the same)', () => {
     const w = world()
     expect(await reason(uploadAttachment(w.deps, itemTarget, html()))).toBe('typeNotAllowed')
     expect(await reason(uploadAttachment(w.deps, { ...itemTarget, targetType: 'comment' }, mp4()))).toBe('typeNotAllowed')
-    expect(await reason(uploadAttachment(w.deps, docTarget, file('empty.html', 0, 'text/html')))).toBe('typeNotAllowed')
+    expect(await reason(uploadAttachment(w.deps, docTarget, file('empty.html', 0, 'text/html')))).toBe('empty')
     expect(await reason(uploadAttachment(w.deps, docTarget, file('film.mov', 10, 'video/quicktime')))).toBe('typeNotAllowed')
     expect(await reason(uploadAttachment(w.deps, docTarget, file('notes.pdf', 10, 'application/pdf')))).toBe('typeNotAllowed')
     expect(w.calls).toEqual([])

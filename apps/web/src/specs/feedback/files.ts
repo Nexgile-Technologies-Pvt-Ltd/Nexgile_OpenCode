@@ -80,7 +80,8 @@ export async function uploadFeedbackFile(
   const { signal, onProgress } = options
   const contentType = feedbackFileType(file)
   // refused here, before any byte is read (the server would answer the same)
-  if (!(FEEDBACK_ATTACHMENT_TYPES as readonly string[]).includes(contentType) || file.size === 0) throw new AttachmentUploadError('typeNotAllowed')
+  if (!(FEEDBACK_ATTACHMENT_TYPES as readonly string[]).includes(contentType)) throw new AttachmentUploadError('typeNotAllowed')
+  if (file.size === 0) throw new AttachmentUploadError('empty')
   if (file.size > FEEDBACK_ATTACHMENT_LIMITS.maxBytes) throw new AttachmentUploadError('tooLarge')
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
   const now = deps.now ?? Date.now

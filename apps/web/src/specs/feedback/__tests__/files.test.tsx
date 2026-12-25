@@ -96,7 +96,7 @@ describe('the upload', () => {
   test('a file an item does not take, an empty one and one over 10 MB are refused before anything is sent', async () => {
     const { client, calls } = fakeClient([[]])
     expect(await reasonOf(send(client, file('page.html', 'text/html')))).toBe('typeNotAllowed')
-    expect(await reasonOf(send(client, file('empty.txt', 'text/plain', '')))).toBe('typeNotAllowed')
+    expect(await reasonOf(send(client, file('empty.txt', 'text/plain', '')))).toBe('empty')
     const big = { name: 'big.txt', type: 'text/plain', size: FEEDBACK_ATTACHMENT_LIMITS.maxBytes + 1, slice: () => new Blob() } as unknown as File
     expect(await reasonOf(send(client, big))).toBe('tooLarge')
     expect(calls).toEqual([])

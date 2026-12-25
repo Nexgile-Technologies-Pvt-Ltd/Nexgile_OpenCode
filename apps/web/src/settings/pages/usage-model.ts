@@ -22,6 +22,14 @@ export const METER_KEYS: Readonly<Record<string, string>> = {
   members: 'web.settings.usage.meter.members',
 }
 
+/**
+ * What a meter's row says under its name, or null: with a limit on the AI cost, that use of the organisation's own keys
+ * does not count towards it. Without it a row can read "$1.01 of $1.00: 0%".
+ */
+export function meterNoteKey(m: { meter: string; limit: number | null }): string | null {
+  return m.meter === 'ai.cost_estimate_microusd' && m.limit !== null ? 'web.settings.usage.meter.aiCostOfLimit' : null
+}
+
 export const LIMIT_KEYS: Readonly<Record<string, string>> = {
   'members.max': 'web.settings.usage.limit.members',
   'guests.max': 'web.settings.usage.limit.guests',
