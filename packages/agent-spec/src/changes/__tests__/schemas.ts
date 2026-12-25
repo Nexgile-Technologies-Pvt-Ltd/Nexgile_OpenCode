@@ -49,5 +49,12 @@ const literal = (schema: Schema): unknown => (defOf(schema).type === 'literal' ?
 
 const description = (schema: Schema): string | undefined => z.globalRegistry.get(schema)?.description ?? (['optional', 'nullable'].includes(defOf(schema).type) ? description(defOf(schema).innerType!) : undefined)
 
-export const schemasOf = { open, description, isOptional, optionsOf, shapeOf, itemOf, inside, literal, step: StepSchema as unknown as Schema, data: DataSchemaSchema as unknown as Schema }
+const pattern = (schema: Schema): string | undefined => (z.globalRegistry.get(schema) as { pattern?: string } | undefined)?.pattern ?? (schema._zod.parent ? pattern(schema._zod.parent as Schema) : undefined)
+/** The schemas right under this one, a field with its name. */
+function children(schema: Schema): [string | undefined, Schema][] {
+  const { shape, options, element, valueType, items } = defOf(schema)
+  return [...Object.entries(shape ?? {}), ...[...(options ?? []), ...(items ?? []), element, valueType].flatMap((one) => (one ? [[undefined, one] as [undefined, Schema]] : []))]
+}
+
+export const schemasOf = { open, description, pattern, children, isOptional, optionsOf, shapeOf, itemOf, inside, literal, step: StepSchema as unknown as Schema, data: DataSchemaSchema as unknown as Schema }
 export const ACTION_CALLS = optionsOf(ActionCallSchema)

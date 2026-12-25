@@ -10,7 +10,7 @@ import { byId, compareFields, note, pairNamed, thing, type At, type Sink } from 
 import type { Weight } from './risk.ts'
 import { STEP, type JsonObject } from './table.ts'
 import type { Risk, Standing, Thing, ValuePath } from './types.ts'
-import { canonical, movedAmong, pairBy } from './values.ts'
+import { canonical, movedAmong } from './values.ts'
 
 type Agents = AgentPackage['agents']
 
@@ -212,9 +212,18 @@ export function renamedSteps(before: Workflow, after: Workflow): RenamedSteps {
   const is = stepsOf(after)
   for (;;) {
     const was = stepsOf(workflow)
-    const [removed, added] = [[...was.values()].filter(({ id }) => !is.has(id)), [...is.values()].filter(({ id }) => !was.has(id))]
+    const waiting = new Map<string, Step[]>()
+    const says = (step: Step) => canonical(step as unknown as Json, 'id')
+    for (const step of is.values()) if (!was.has(step.id)) waiting.set(says(step), [...(waiting.get(says(step)) ?? []), step])
     // a step that names another one with a new id is only the same when that one has its new id
-    const round = new Map(pairBy(removed, added, (step) => canonical(step as unknown as Json, 'id')).pairs.map(([b, a]) => [b.id, a.id]))
+    const round = new Map<string, string>()
+    if (waiting.size > 0) {
+      for (const step of was.values()) {
+        if (is.has(step.id)) continue
+        const now = waiting.get(says(round.size === 0 ? step : mapSteps({ ...workflow, steps: [inNewWords(step, round)] }, (one) => withNewId(one, round, round)).steps[0]!))?.shift()
+        if (now) round.set(step.id, now.id)
+      }
+    }
     let found = false
     if (round.size > 0) {
       workflow = withNewIds(workflow, round, after)
@@ -265,16 +274,26 @@ function namedSteps(workflow: Workflow): Set<string> {
   return names
 }
 
+/** Every text with the new ids in its references. */
+function inNewWords<T>(value: T, ids: ReadonlyMap<string, string>): T {
+  const texts = (inner: unknown): unknown => {
+    if (typeof inner === 'string') return inner.includes('${steps.') ? inner.replace(REFERENCE, (all, id: string) => (ids.has(id) ? `\${steps.${ids.get(id)}` : all)) : inner
+    if (Array.isArray(inner)) return inner.map(texts)
+    if (inner === null || typeof inner !== 'object') return inner
+    return Object.fromEntries(Object.entries(inner).map(([name, one]) => [name, texts(one)]))
+  }
+  return texts(value) as T
+}
+const withNewId = (step: Step, own: ReadonlyMap<string, string>, named: ReadonlyMap<string, string>): Step => ({
+  ...step,
+  id: own.get(step.id) ?? step.id,
+  ...(step.after && { after: step.after.map((id) => named.get(id) ?? id) }),
+})
+
 /** The workflow with other ids for some steps, also where they are named: unless `later` still names an old one, or the new one was named before. */
 function withNewIds(workflow: Workflow, all: ReadonlyMap<string, string>, later: Workflow): Workflow {
   const [had, has] = [namedSteps(workflow), namedSteps(later)]
   const ids = new Map([...all].filter(([from, to]) => !has.has(from) && !had.has(to)))
-  const texts = (value: unknown): unknown => {
-    if (typeof value === 'string') return value.includes('${steps.') ? value.replace(REFERENCE, (all, id: string) => (ids.has(id) ? `\${steps.${ids.get(id)}` : all)) : value
-    if (Array.isArray(value)) return value.map(texts)
-    if (value === null || typeof value !== 'object') return value
-    return Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, texts(inner)]))
-  }
-  return mapSteps(texts(workflow) as Workflow, (step) => ({ ...step, id: all.get(step.id) ?? step.id, ...(step.after && { after: step.after.map((id) => ids.get(id) ?? id) }) }))
+  return mapSteps(inNewWords(workflow, ids), (step) => withNewId(step, all, ids))
 }
 

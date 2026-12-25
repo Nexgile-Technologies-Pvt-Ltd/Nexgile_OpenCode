@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { bytes, example, textOf } from '../../files/__tests__/helpers.ts'
 import { placeIn, readPackage } from '../../files/index.ts'
-import { describeChanges, type Change, type PackageChanges, type Risk } from '../index.ts'
+import type { Step } from '../../schema/index.ts'
+import { changedWords, describeChanges, type Change, type PackageChanges, type Risk, type Version } from '../index.ts'
 
 const refund = example('v1/refund')
 const [ACTION, WORKFLOW, AGENT, RULE, CONNECTIONS] = ['ontology/actions/book-refund.yaml', 'workflows/refund.yaml', 'agents/letter-reader.yaml', 'ontology/rules/refund-allowed.yaml', 'connections.yaml']
@@ -129,6 +130,25 @@ describe('more is riskier, less is safer', () => {
     says(AGENT, [['required: [invoiceId, letter]', 'required: [invoiceId]']], ['neutral data.required removed input letter'])
   })
 
+  test('the other safety fields of an action', () => {
+    says(ACTION, [['effect: final ', 'effect: reversible '], ['undo: null', 'undo: take-back']], ['safer action.effect changed', 'safer action.undo changed'])
+    says(ACTION, [['key: ["${run.caseId}", "${input.invoiceId}"]', 'key: ["${input.invoiceId}"]']], ['safer action.key changed'])
+    says(ACTION, [['key: ["${run.caseId}", "${input.invoiceId}"]', 'key: ["${input.invoiceId}", "${input.amount}"]']], ['unclear action.key changed'])
+    says(ACTION, [['key_sent_as: { header: Idempotency-Key }', 'key_sent_as: none']], ['riskier action.key_sent_as changed'])
+    says(ACTION, [["== 'booked'\"", "== 'booked' or ${output.status} == 'open'\", late: 1h"]], ['riskier check.expect changed', 'riskier check.late changed'])
+    says(ACTION, [['state: approved', 'depends_on: [status]\nstate: draft']], ['riskier action.depends_on added', 'safer entry.state changed'])
+    says(ACTION, [['valid: { from: 2027-01-01, until: null }', 'valid: { from: 2026-12-01, until: 2027-06-30 }']], ['riskier entry.valid.from changed', 'safer entry.valid.until changed'])
+    says(ACTION, [['connection: ledgerly', 'connection: other-ledger'], ['path: /refunds', 'path: /payments']], ['unclear action.connection changed', 'unclear call.path changed'])
+  })
+
+  test('a start, its limit, and the time of a workflow', () => {
+    says(WORKFLOW, [['  - id: by-hand\n', '  - id: each-morning\n    kind: schedule\n    cron: 0 6 * * 1-5\n    input: { invoiceId: a, letter: b }\n  - id: by-hand\n']], ['riskier trigger added each-morning'])
+    says(WORKFLOW, [['at_once: 10', 'at_once: 20']], ['riskier trigger.limit.at_once changed from-mailbox'])
+    says(WORKFLOW, [['    limit: { at_once: 10 }\n', '']], ['riskier trigger.limit.at_once removed from-mailbox'])
+    says(WORKFLOW, [['deadline: 10d', 'deadline: 240h'], ['keep: 30d', 'keep: 7d']], ['riskier workflow.case.keep changed'])
+    says(WORKFLOW, [['deadline: 10d', 'deadline: 11d']], ['riskier workflow.deadline changed'])
+  })
+
   test('a rule and its table', () => {
     const change = only(says(RULE, [['when: { status: paid, amount: { at_most: "5000.00" } }', 'when: { status: paid, amount: { at_most: "8000.00" } }']], ['unclear row.when changed paid amount']))
     expect([change.before, change.after]).toEqual([{ at_most: '5000.00' }, { at_most: '8000.00' }])
@@ -228,6 +248,36 @@ describe('steps', () => {
   })
 })
 
+describe('large packages', () => {
+  const model = read(refund).model
+  const version = (steps: unknown[]): Version => ({ model: { ...model, workflows: { refund: { ...model.workflows.refund!, steps: steps as Step[] } } }, files: new Map(), broken: new Set() })
+  /** 200 steps, each with the answer of the one before it. */
+  const steps = (name: string) => Array.from({ length: 200 }, (_, index) => ({ id: `${name}${index}`, title: `Step ${index}`, kind: 'read', read: 'get-invoice', with: { invoiceId: index === 0 ? '${input.invoiceId}' : `\${steps.${name}${index - 1}.output.invoiceId}` } }))
+  function timed<T>(work: () => T): { result: T; ms: number } {
+    // the first runs are those of a program that has just started
+    for (let round = 0; round < 3; round++) work()
+    const start = performance.now()
+    return { result: work(), ms: performance.now() - start }
+  }
+
+  test('200 steps with 20 changes in less than 200 milliseconds', () => {
+    const [before, after] = [steps('s'), structuredClone(steps('s'))]
+    for (let index = 0; index < 16; index++) after[index * 12]!.title += ', again'
+    after.push({ ...after[0]!, id: 'new', title: 'New' })
+    after.splice(100, 0, ...after.splice(20, 1))
+    after.splice(150, 2)
+    const { result, ms } = timed(() => describeChanges(version(before), version(after)))
+    expect(result.changes).toHaveLength(20)
+    expect(ms).toBeLessThan(200)
+  })
+
+  test('200 steps with other names, each named by the next one', () => {
+    const { result, ms } = timed(() => describeChanges(version(steps('s')), version(steps('t'))))
+    expect(result.changes.map(({ kind }) => kind)).toEqual(Array.from({ length: 200 }, () => 'renamed'))
+    expect(ms).toBeLessThan(200)
+  })
+})
+
 describe('the whole package', () => {
   test('the first version, and the last one', () => {
     const [first, last] = [describeChanges(null, read(refund)), describeChanges(read(refund), null)]
@@ -269,12 +319,13 @@ describe('the whole package', () => {
   })
 
   test('one other word in 20,000 characters', () => {
-    const words = (word: string) => `instructions: |\n  ${Array.from({ length: 2_800 }, (_, index) => (index === 1_400 ? word : `word${index % 97}`)).join(' ').slice(0, 19_900)}\n`
+    const words = (word: string) => `instructions: |\n  ${Array.from({ length: 2_900 }, (_, index) => (index === 1_500 ? word : `word${index % 97}`)).join(' ')}\n`
     const instructions = /instructions: \|\n(?: .*\n|\n)+/.exec(textOf(refund, AGENT))![0]
     const [before, after] = [edited(AGENT, [[instructions, words('always')]]), edited(AGENT, [[instructions, words('never')]])]
     const change = only(between(before, after).changes)
     expect(line(change)).toBe('neutral agent.instructions changed')
-    expect([(change.before as string).length, (change.after as string).length].every((length) => length > 16_000)).toBe(true)
+    expect((change.before as string).length).toBeGreaterThan(18_000)
+    expect(changedWords(change.before as string, change.after as string).filter(({ kind }) => kind !== 'same')).toEqual([{ kind: 'removed', text: 'always' }, { kind: 'added', text: 'never' }])
   })
 
   test('each change has its line in both files', () => {

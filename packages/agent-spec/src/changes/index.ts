@@ -4,6 +4,9 @@
  *   const { changes, form, unreadable } = describeChanges(before.package, after.package)
  *   // { key: 'action.limit', kind: 'changed', risk: 'riskier', id: 'book-refund', before: { max: '5000.00', … }, after: { max: '8000.00', … } }
  *
+ *   changedWords(change.before, change.after)        // the words of a long text that are different
+ *   usesOf(after.package.model, { part: 'rules', id: 'refund-allowed' })   // who uses it, also through others
+ *
  * Nothing here is a sentence. A page has one for each pair of `CHANGE_KEYS`, in each of its languages.
  */
 import { changeKeys } from './table.ts'
@@ -14,6 +17,10 @@ export type { ConditionChange } from './conditions.ts'
 export { describeChanges } from './describe.ts'
 export type { Version } from './describe.ts'
 export { CHANGE_KINDS, RISKS } from './types.ts'
+export { usesOf } from './uses.ts'
+export type { Named, Use } from './uses.ts'
+export { changedWords } from './words.ts'
+export type { TextPiece } from './words.ts'
 export type { Change, ChangeKind, PackageChanges, Risk, Standing, Thing, ValuePath } from './types.ts'
 
 /** Every key that a change can have, with its kinds. */
