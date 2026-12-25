@@ -141,6 +141,7 @@
   "runs.printed": "Written down for {{who}} on {{at}}.",
   "runs.problem.approval_refused": "The approval was refused, is over, or belongs to something else.",
   "runs.problem.bad_input": "The input does not fit.",
+  "runs.problem.cannot_undo": "This action cannot be taken back.",
   "runs.problem.content": "A check of the content does not let it through.",
   "runs.problem.data_changed": "What the decision rests on had changed since it was read.",
   "runs.problem.key_reused": "The same key was used before with another input.",

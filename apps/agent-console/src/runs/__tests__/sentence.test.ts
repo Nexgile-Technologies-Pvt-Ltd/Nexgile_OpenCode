@@ -14,7 +14,7 @@ const EVENT_NAMES = all<EventName>({
   'run.started v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.retried v1': true, 'rule.decided v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.refused v1': true,
   'action.failed v1': true, 'action.unknown v1': true, 'approval.asked v1': true, 'approval.decided v1': true, 'question.asked v1': true, 'question.answered v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true,
 })
-const REFUSALS = all<Refusal>({ stopped: true, not_valid: true, not_named: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, key_reused: true, approval_refused: true, data_changed: true, over_limit: true, unavailable: true })
+const REFUSALS = all<Refusal>({ stopped: true, cannot_undo: true, not_valid: true, not_named: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, key_reused: true, approval_refused: true, data_changed: true, over_limit: true, unavailable: true })
 const CONTENT_KINDS = all<ContentKind>({ card: true, iban: true, us_ssn: true, email: true, phone: true, secret: true })
 const CONTENT_MARKS = all<ContentMarkKind>({ speaks_to_model: true, invisible_characters: true, unseen_text: true, coded_part: true, foreign_sign: true })
 const CONTENT_GAPS = all<ContentGapKind>({ picture: true, outside_check_failed: true, too_deep: true })

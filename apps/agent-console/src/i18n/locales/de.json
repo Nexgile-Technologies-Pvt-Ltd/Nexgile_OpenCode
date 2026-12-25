@@ -141,6 +141,7 @@
   "runs.printed": "Festgehalten für {{who}} am {{at}}.",
   "runs.problem.approval_refused": "Die Freigabe wurde abgelehnt, ist abgelaufen oder gehört zu etwas anderem.",
   "runs.problem.bad_input": "Die Eingabe passt nicht.",
+  "runs.problem.cannot_undo": "Diese Aktion kann nicht rückgängig gemacht werden.",
   "runs.problem.content": "Eine Prüfung des Inhalts lässt es nicht durch.",
   "runs.problem.data_changed": "Die Daten, auf denen die Entscheidung beruht, hatten sich seit dem Lesen geändert.",
   "runs.problem.key_reused": "Derselbe Schlüssel wurde schon mit einer anderen Eingabe verwendet.",
