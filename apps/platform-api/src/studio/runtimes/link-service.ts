@@ -59,8 +59,8 @@ export interface StudioLinkDeps {
   now(): number
   enabled(orgId: string): boolean
   releases?: ReleaseList
-  /** What becomes of the answers to each kind of order. Left out: they are stored as they came. */
-  keepers?: OrderKeepers
+  /** What becomes of the answers to each kind of order. Those of a kind that is left out are stored as they came. */
+  keepers: OrderKeepers
   metrics?: { asked(result: 'news' | 'nothing'): void; refused(reason: string): void; answered(kind: string, result: string): void }
 }
 
@@ -403,7 +403,7 @@ export class StudioLinkService {
         where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and id = ${orderId} for update`
       if (!order) throw new ApiError('not_found', 'There is no such order.')
       if (order.state !== 'taken') return null
-      const kept = (await keepers?.[order.kind]?.(tx, order, answer)) ?? answer
+      const kept = (await keepers[order.kind]?.(tx, order, answer)) ?? answer
       const failed = 'failed' in kept ? kept.failed : null
       const encrypted = packEncrypted(await encryptForOrg(tx, { label: ANSWER_LABEL, id: orderId }, JSON.stringify(kept)))
       await tx.named('studio.link.answer')`

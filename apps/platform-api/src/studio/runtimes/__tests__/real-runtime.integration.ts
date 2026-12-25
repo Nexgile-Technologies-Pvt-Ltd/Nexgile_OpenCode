@@ -4,13 +4,17 @@
  *
  * It works a day with Studio, and a day without, on releases that people of Studio asked for, approved and signed (STU-8). Its settings have
  * nothing of Studio but the public half of the key that signs there. Everything that arrives here from it is kept and searched for what must
- * not leave the company. Run by `bun run test:platform studio/runtimes/__tests__/real` with TEST_DATABASE_URL; it needs openssl.
+ * not leave the company. It also runs the tests of a draft that somebody starts in Studio (#1470).
+ *
+ * Run by `bun run test:platform studio/runtimes/__tests__/real` with TEST_DATABASE_URL; it needs openssl.
  */
+import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
+import { createJobQueue } from '@nexgile/db'
 import { StudioRelease, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
@@ -23,6 +27,7 @@ import type { OrgsWorld, Person, TwoOrgContext, WorldApp } from '../../../../tes
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { releasesWorld, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
 import { RELEASES } from '../../releases/list.ts'
+import { reportKeeper } from '../../releases/test-runs.ts'
 import { StudioLinkService } from '../link-service.ts'
 
 setDefaultTimeout(180_000)
@@ -113,7 +118,22 @@ steps:
 deadline: 20d
 `
 const POLICY = 'permit (\n  principal == Workflow::"refund",\n  action == Action::"book-refund",\n  resource\n);\n'
-const TEST = 'id: small\ntitle: A small refund\nworkflow: refund\ninput: { invoiceId: INV-1, amount: "10.00", letter: Broken. }\nanswers:\n  - { step: ask, by: role:finance-lead, value: { note: Yes. } }\nmust: true\nexpect: { result: booked }\n'
+const TEST = 'id: small\ntitle: A small refund\nworkflow: refund\ninput: { invoiceId: INV-1, amount: "10.00", letter: Broken. }\nanswers:\n  - { step: ask, by: role:finance-lead, value: { note: Yes. } }\nmust: true\nexpect:\n  result: booked\n  actions:\n    - { action: book-refund, times: 1 }\nstart:\n  ledgerly:\n    customers: [{ id: cus-1 }]\n    invoices: [{ id: INV-1, customerId: cus-1, total: "120.00", description: Lamp }]\n'
+
+/** What the operator adds for the tests of drafts: a server for their databases, and an area whose systems make a world for each test. */
+const withTests = (text: string, business: string) => `${text.replace(`address: https://${HOST}\n`, (line) => `${line}  orders: [releases, tests]\n  testDatabase: { url: { env: TESTS_URL }, ownerUrl: { env: TESTS_OWNER_URL } }\n`)}  try-out:
+    name: Versuchsfeld Nordstern
+    timeZone: Europe/Berlin
+    forTests: true
+    connections:
+      ledgerly:
+        kind: http
+        settings: { url: ${business}/ledgerly, sign_in: { header: X-Api-Key } }
+        secret: { env: LEDGERLY_KEY }
+        test: { worlds: ${business}/_dev/worlds, system: ledgerly }
+    roles:
+      administrator: { people: [administrator@nordstern.test] }
+`
 
 /** The files of the project, as an editor has written them. */
 function packageFiles(): Array<{ path: string; content: string }> {
@@ -260,7 +280,7 @@ beforeAll(async () => {
   Object.defineProperty(w.clock, 'now', { get: () => Date.now() + moved, set: (at: number) => { moved = Math.round(at - Date.now()) } })
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    releases: RELEASES,
+    releases: RELEASES, keepers: { tests: reportKeeper({ audit: w.deps.auditSink, now: () => w.clock.now, queue: createJobQueue(w.t.db) }) },
     encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
   })
   app = w.app({ deps: { studioLink: link } })
@@ -499,4 +519,81 @@ test.skipIf(!hasOpenssl)('a clock that is ten minutes wrong, a key that was take
     await w.t.admin`update organizations set deleted_at = null where id = ${c.orgA.id}`
   }
   expect(await stop()).toBe(0)
+})
+
+test.skipIf(!hasOpenssl)('the tests of a draft run in it beside the work, also when the program is killed, and their report lets the release be asked for', async () => {
+  await command('studio', 'leave')
+  const [before, beside] = [settings, (url: string) => Object.assign(new URL(url), { pathname: '/postgres' }).href]
+  Object.assign(t.env, { TESTS_URL: beside(t.env.DB_URL!), TESTS_OWNER_URL: beside(t.env.DB_OWNER_URL!) })
+  Object.assign(environment, t.env)
+  settings = withTests(before, business.url)
+  writeFileSync(settingsFile, settings)
+  const databases = async () => (await w.t.admin`select datname from pg_database where datname like 'nexgile_tests_%'`).map(({ datname }) => datname as string)
+  const work = new SQL(t.env.DB_OWNER_URL!, { max: 1 })
+  const runs = async () => [...(await work`select id from runs order by id`)]
+  const runsBefore = await runs()
+  arrived.length = 0
+  const { id, code, shown } = await makeRuntime('Westwind')
+  const first = await startRuntime()
+  expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+  await untilShown('Studio hears what it takes', async () => (await shown()).areas.length === 3)
+  expect((await shown()).takes).toEqual(['releases', 'tests'])
+
+  const editor = await r.fresh(c.members.A.editor)
+  const draft = await r.approved(packageFiles())
+  await r.lockedCases(draft)
+  const place = { runtimeId: id, area: 'try-out' }
+  expect((await r.page(draft)).tests.places).toEqual(['sandbox', 'try-out'].map((area) => ({ ...place, area, name: 'Westwind', isThere: true })))
+  const press = async () => {
+    const answer = await r.call(editor, 'POST', draft, '/test-runs', { version: (await r.files(draft)).version, ...place })
+    expect([answer.status, answer.body.error]).toEqual([201, undefined])
+    return answer.body.id as string
+  }
+  const now = async () => (await r.page(draft)).tests.last!
+  const isRunning = async () => {
+    await untilShown('the tests run', async () => (await now()).state === 'running')
+    await until('they have a database of their own', async () => (await databases()).length === 1)
+  }
+
+  // ── somebody stops them, and nothing of them is left
+  const stopped = await press()
+  await isRunning()
+  expect((await r.call(editor, 'POST', draft, `/test-runs/${stopped}/stop`)).body.state).toBe('stopped')
+  await until('their database is gone', async () => (await databases()).length === 0, 40_000)
+  expect(await r.page(draft)).toMatchObject({ report: null, tests: { last: { id: stopped, state: 'stopped' } } })
+
+  // ── the program is killed in the middle, and the next one runs them again
+  const run = await press()
+  await isRunning()
+  expect(await first.stop('SIGKILL')).not.toBe(0)
+  await until('the tests end with it', async () => (await databases()).length === 0, 40_000)
+  const second = await startRuntime()
+  pass(3 * MINUTE)
+  await untilShown('the report came', async () => (await now()).state !== 'running' && (await now()).state !== 'waiting', 60_000)
+  expect(await now()).toMatchObject({ id: run, state: 'done', message: null })
+  const { report } = await r.page(draft)
+  expect(report?.notPassed).toEqual([])
+  expect(report).toMatchObject({ source: 'runtime', result: 'passed', reasons: [], counts: { cases: 3, locked: 2 }, comparedWith: null })
+  expect((await w.t.admin`select count(*)::int as n from studio_test_reports where project_id = ${draft}`)[0]).toEqual({ n: 1 })
+
+  // ── so it can be released, and the next version is compared with it
+  const [admin, owner] = [await r.fresh(c.members.A.admin), await r.fresh(c.members.A.owner)]
+  const asked = await r.ask(draft, {}, editor)
+  await r.approve(draft, asked.id, admin)
+  const one = await r.sign(draft, asked.id, owner)
+  await r.number(draft, '1.1.0', editor)
+  await press()
+  await untilShown('the second report came', async () => (await now()).state === 'done', 60_000)
+  expect((await r.page(draft)).report).toMatchObject({ source: 'runtime', result: 'passed', comparedWith: { version: one.version, digest: one.digest } })
+
+  // ── beside the work: none of these runs is in the database of the Runtime, and no word of the company left with a report
+  expect(second.log.filter(({ level }) => level === 'error')).toEqual([])
+  expect(await runs()).toEqual(runsBefore)
+  await work.close()
+  const all = arrived.map(({ text }) => text).join('\n')
+  expect(all).toContain('nexgile-studio')
+  const secrets = Object.entries(environment).filter(([name]) => /KEY|LOGIN|URL/.test(name)).map(([, value]) => value)
+  for (const word of ['Nordstern', 'nordstern.test', business.url, t.folder, 'nexgile_tests_', ...secrets]) expect([word, all.includes(word)]).toEqual([word, false])
+  expect(await second.stop()).toBe(0)
+  expect(await databases()).toEqual([])
 })
