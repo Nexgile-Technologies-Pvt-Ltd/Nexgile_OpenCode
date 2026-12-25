@@ -1,6 +1,6 @@
 /**
  * The connector against the two official libraries for servers, which other people wrote: the one of the protocol 2026-07-28 and the one of
- * 2025-11-25 with its sessions. They are only for tests.
+ * 2025-11-25 with its sessions. The older one is only for tests; the newer one also carries the open door (`src/open-door`).
  */
 import { McpServer as OlderServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'

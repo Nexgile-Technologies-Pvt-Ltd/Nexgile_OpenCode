@@ -1,0 +1,330 @@
+/**
+ * The open door over the wire (ADK-7): clients that other people wrote speak to it, one of the protocol 2026-07-28 and two of the older
+ * way with `initialize`. The libraries of the clients are only for tests.
+ */
+import { Client as NewerClient, StreamableHTTPClientTransport as NewerTransport } from '@modelcontextprotocol/client'
+import { Client as OlderClient } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport as OlderTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { afterEach, describe, expect, test } from 'bun:test'
+import type { JsonObject } from '../../contracts/index.ts'
+import { APPROVAL_TOOL, CASE_HEADER, CLOSE_TOOL, createDoorHandler, MOST_BODY_BYTES } from '../mcp.ts'
+import { CLERK, refund, world, type World } from './world.ts'
+
+/** A made-up access key. The real ones are checked by the Runtime's program; here the test server stands for it. */
+const KEY = 'made-up-key-of-the-clerk'
+
+interface Tool { name: string; title?: string; description?: string; inputSchema: unknown; annotations?: { readOnlyHint?: boolean } }
+interface Result { content: Array<{ type: string; text?: string }>; structuredContent?: Record<string, unknown>; isError?: boolean }
+interface Speaker {
+  /** The version that client and server agreed on. */
+  version: string | undefined
+  list(): Promise<Tool[]>
+  call(name: string, input: JsonObject): Promise<Result>
+  close(): Promise<void>
+}
+
+const CLIENTS: Record<string, (url: string, headers: Record<string, string>) => Promise<Speaker>> = {
+  'the official client of 2026-07-28': async (url, headers) => {
+    const client = new NewerClient({ name: 'a-kit', version: '1.0.0' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } })
+    await client.connect(new NewerTransport(new URL(url), { requestInit: { headers } }))
+    return { version: client.getNegotiatedProtocolVersion(), list: async () => (await client.listTools()).tools as Tool[], call: async (name, input) => (await client.callTool({ name, arguments: input })) as Result, close: () => client.close() }
+  },
+  'the official client of 2026-07-28 that greets first, as before': async (url, headers) => {
+    const client = new NewerClient({ name: 'a-kit', version: '1.0.0' }, { versionNegotiation: { mode: 'legacy' } })
+    await client.connect(new NewerTransport(new URL(url), { requestInit: { headers } }))
+    return { version: client.getNegotiatedProtocolVersion(), list: async () => (await client.listTools()).tools as Tool[], call: async (name, input) => (await client.callTool({ name, arguments: input })) as Result, close: () => client.close() }
+  },
+  'the official client of 2025-11-25': async (url, headers) => {
+    const client = new OlderClient({ name: 'a-kit', version: '1.0.0' })
+    const transport = new OlderTransport(new URL(url), { requestInit: { headers } })
+    await client.connect(transport)
+    return { version: transport.protocolVersion, list: async () => (await client.listTools()).tools as Tool[], call: async (name, input) => (await client.callTool({ name, arguments: input })) as Result, close: () => client.close() }
+  },
+}
+
+const closing: Array<() => Promise<void>> = []
+afterEach(async () => {
+  for (const close of closing.splice(0).reverse()) await close()
+})
+
+/** The door of a made-up area behind a port of this machine. */
+function served(w: World = world()): { w: World; url: string; errors: Error[]; seen: Array<{ method: string; version: string | null; mcpMethod: string | null }> } {
+  const errors: Error[] = []
+  const seen: Array<{ method: string; version: string | null; mcpMethod: string | null }> = []
+  const handler = createDoorHandler(w.door, { version: '0.0.0-test', onError: (error) => void errors.push(error) })
+  const http = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch(request) {
+      if (request.headers.get('authorization') !== `Bearer ${KEY}`) return new Response(null, { status: 401 })
+      seen.push({ method: request.method, version: request.headers.get('mcp-protocol-version'), mcpMethod: request.headers.get('mcp-method') })
+      return handler.fetch(request, CLERK)
+    },
+  })
+  closing.push(() => http.stop(true))
+  return { w, url: `http://127.0.0.1:${http.port}/mcp`, errors, seen }
+}
+
+async function speaker(kind: string, url: string, caseId?: string): Promise<Speaker> {
+  const one = await CLIENTS[kind]!(url, { authorization: `Bearer ${KEY}`, ...(caseId === undefined ? {} : { [CASE_HEADER]: caseId }) })
+  closing.push(() => one.close())
+  return one
+}
+
+const answerOf = (result: Result): Record<string, unknown> => {
+  // the same answer twice: as text for a model, and as data for a program
+  expect(result.content.length).toBe(1)
+  expect(JSON.parse(result.content[0]!.text!)).toEqual(result.structuredContent)
+  return result.structuredContent!
+}
+
+for (const kind of Object.keys(CLIENTS)) {
+  describe(kind, () => {
+    test('speaks the version that it is made for', async () => {
+      const { url, seen } = served()
+      const client = await speaker(kind, url)
+      await client.list()
+      expect(client.version).toEqual(kind.includes('2025') ? '2025-11-25' : kind.includes('greets') ? expect.stringMatching(/^2025-/) : '2026-07-28')
+      // the newer way knows no greeting; the older one begins with it
+      expect(seen.some(({ mcpMethod }) => mcpMethod !== null)).toBe(kind === 'the official client of 2026-07-28')
+    })
+
+    test('sees the tools of its agent with the words and the schemas of the package, and the two tools of the door', async () => {
+      const { w, url } = served()
+      const tools = await (await speaker(kind, url, 'case-1')).list()
+      expect(tools.map(({ name }) => name)).toEqual(['get-invoice', 'book-refund', APPROVAL_TOOL, CLOSE_TOOL])
+      expect(tools[0]).toMatchObject({ title: 'Read an invoice', description: 'Gives one invoice by its id, with its total and what was paid back already.', annotations: { readOnlyHint: true } })
+      expect(tools[1]).toMatchObject({ title: 'Book a refund', annotations: { readOnlyHint: false } })
+      expect(tools[0]!.inputSchema).toEqual(w.pkg.reads['get-invoice']!.input as never)
+      expect(tools[1]!.inputSchema).toEqual(w.pkg.actions['book-refund']!.input as never)
+      // without a case there is nothing to close
+      expect((await (await speaker(kind, url)).list()).map(({ name }) => name)).toEqual(['get-invoice', 'book-refund', APPROVAL_TOOL])
+    })
+
+    test('the refund task: the small refund is done, the large one waits and is done after the yes, the one above the limit is refused', async () => {
+      const { w, url, errors } = served()
+      const client = await speaker(kind, url, 'case-1')
+      const invoice = await client.call('get-invoice', { invoiceId: 'inv-1' })
+      expect(answerOf(invoice)).toEqual({ state: 'done', output: { id: 'inv-1', customerId: 'cus-1', total: '900.00', currency: 'EUR', status: 'paid', refunded: '0.00' }, receipt: 'observation-1' })
+      expect(invoice.isError ?? false).toBe(false)
+
+      const small = await client.call('book-refund', refund('inv-1', '120.00'))
+      expect(answerOf(small)).toEqual({ state: 'done', output: { id: 'rf-1' }, receipt: expect.any(String) })
+      expect(w.gateway.requests[1]).toMatchObject({ agentId: 'refund-clerk', scope: { areaId: 'finance', caseId: 'case-1' }, observationIds: ['observation-1'] })
+
+      const large = await client.call('book-refund', refund('inv-2', '700.00'))
+      expect(answerOf(large)).toEqual({ state: 'waits_for_approval', approvalId: 'approval-1', message: expect.any(String) })
+      // waiting is no error: a kit that stops at an error would give up here
+      expect(large.isError ?? false).toBe(false)
+      expect(answerOf(await client.call(APPROVAL_TOOL, { approvalId: 'approval-1' }))).toMatchObject({ state: 'waits_for_approval', approvalId: 'approval-1' })
+      expect(w.booked.length).toBe(1)
+      w.gateway.decide('approval-1', 'given')
+      expect(answerOf(await client.call(APPROVAL_TOOL, { approvalId: 'approval-1' }))).toEqual({ state: 'done', output: { id: 'rf-2' }, receipt: expect.any(String) })
+
+      const over = await client.call('book-refund', refund('inv-3', '250.00'))
+      expect(answerOf(over)).toMatchObject({ state: 'refused', code: 'over_limit' })
+      expect(over.isError).toBe(true)
+      expect(w.booked).toEqual([refund('inv-1', '120.00'), refund('inv-2', '700.00')])
+
+      expect(answerOf(await client.call(CLOSE_TOOL, {}))).toEqual({ state: 'done', output: null, receipt: 'case-1' })
+      expect(errors).toEqual([])
+    })
+
+    test('the same call again, as a kit sends it after its own timeout, books once', async () => {
+      const { w, url } = served()
+      const client = await speaker(kind, url, 'case-1')
+      const answers = [await client.call('book-refund', refund('inv-1', '120.00')), await client.call('book-refund', refund('inv-1', '120.00')), await (await speaker(kind, url, 'case-1')).call('book-refund', refund('inv-1', '120.00'))]
+      expect(answers.map((answer) => answerOf(answer))).toEqual(Array.from({ length: 3 }, () => ({ state: 'done', output: { id: 'rf-1' }, receipt: expect.any(String) })))
+      expect(w.booked.length).toBe(1)
+    })
+
+    test('the header says the case: the calls of one case share a run, and without it each call has its own', async () => {
+      const { w, url } = served()
+      const first = await speaker(kind, url, 'refund 17')
+      await first.call('get-invoice', { invoiceId: 'inv-1' })
+      await first.call('get-invoice', { invoiceId: 'inv-2' })
+      // another connection of the same program with the same case
+      await (await speaker(kind, url, 'refund 17')).call('get-invoice', { invoiceId: 'inv-3' })
+      const none = await speaker(kind, url)
+      await none.call('get-invoice', { invoiceId: 'inv-1' })
+      await none.call('get-invoice', { invoiceId: 'inv-1' })
+      expect(w.gateway.requests.map(({ scope }) => [scope.runId, scope.caseId])).toEqual([['door-run-1', 'refund 17'], ['door-run-1', 'refund 17'], ['door-run-1', 'refund 17'], ['door-run-2', 'door-call-2'], ['door-run-3', 'door-call-3']])
+    })
+
+    test('a tool that is not named for the agent cannot be called, and the gateway hears nothing of it', async () => {
+      const { w, url } = served()
+      w.pkg.actions['delete-invoice'] = { ...w.pkg.actions['book-refund']!, id: 'delete-invoice' }
+      const client = await speaker(kind, url, 'case-1')
+      for (const name of ['delete-invoice', 'pay-salary', 'read.get-invoice', '']) {
+        const said = await client.call(name, { invoiceId: 'inv-1' }).then((result) => (result.isError ? 'refused' : 'done'), () => 'refused')
+        expect([name, said]).toEqual([name, 'refused'])
+      }
+      // and the tool to close a case is not there for a client that named none
+      expect(await (await speaker(kind, url)).call(CLOSE_TOOL, {}).then((result) => (result.isError ? 'refused' : 'done'), () => 'refused')).toBe('refused')
+      expect(w.gateway.requests).toEqual([])
+      expect(w.runs.runs).toEqual([])
+    })
+
+    test('an input that does not fit goes to the gateway, which refuses it and has it on record', async () => {
+      const { w, url } = served()
+      const client = await speaker(kind, url, 'case-1')
+      for (const input of [{}, { invoiceId: 'inv-1' }, { invoiceId: 'inv-1', amount: 120, reason: 'broken' }, { ...refund('inv-1', '120.00'), more: true }] as JsonObject[]) {
+        const result = await client.call('book-refund', input)
+        expect([input, answerOf(result).state, answerOf(result).code, result.isError]).toEqual([input, 'refused', 'bad_input', true])
+      }
+      expect(w.gateway.requests.length).toBe(4)
+      expect(w.booked).toEqual([])
+    })
+
+    test('the tool for approvals wants the id of an approval of this agent', async () => {
+      const { w, url } = served()
+      const client = await speaker(kind, url)
+      for (const input of [{}, { approvalId: '' }, { approvalId: 7 }, { approvalId: 'x'.repeat(201) }] as JsonObject[]) expect([input, answerOf(await client.call(APPROVAL_TOOL, input)).code]).toEqual([input, 'bad_input'])
+      expect(answerOf(await client.call(APPROVAL_TOOL, { approvalId: 'approval-1' }))).toEqual({ state: 'refused', code: 'not_valid', message: 'There is no such approval for you.' })
+      expect(w.gateway.requests).toEqual([])
+    })
+
+    test('100 calls at the same moment: each is booked once, the limit of the day is full to the cent, and the next one is refused', async () => {
+      const { w, url, errors } = served()
+      for (let n = 1; n <= 101; n++) w.refunded.set(`many-${n}`, '0.00')
+      const clients = await Promise.all(Array.from({ length: 10 }, (_, n) => speaker(kind, url, `case-${n}`)))
+      const results = await Promise.all(Array.from({ length: 100 }, (_, n) => clients[n % 10]!.call('book-refund', refund(`many-${n + 1}`, '10.00'))))
+      expect(results.map((result) => answerOf(result).state)).toEqual(Array.from({ length: 100 }, () => 'done'))
+      expect(new Set(w.booked.map(({ invoiceId }) => invoiceId)).size).toBe(100)
+      expect(w.booked.length).toBe(100)
+      expect(answerOf(await clients[0]!.call('book-refund', refund('many-101', '0.01')))).toMatchObject({ state: 'refused', code: 'over_limit' })
+      expect(w.runs.runs.length).toBe(10)
+      expect(errors).toEqual([])
+    })
+  })
+}
+
+describe('the wire', () => {
+  const META = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'by-hand', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} }
+  const post = (url: string, body: string, headers: Record<string, string> = {}) => fetch(url, { method: 'POST', headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body })
+  /** A request as the protocol 2026-07-28 writes it. */
+  const newer = (url: string, method: string, params: JsonObject = {}) => post(url, JSON.stringify({ jsonrpc: '2.0', id: 7, method, params: { ...params, _meta: META } }), { 'mcp-protocol-version': '2026-07-28', 'mcp-method': method, ...(typeof params.name === 'string' ? { 'mcp-name': params.name } : {}) })
+  /** The message of an answer, which is one JSON body or the one event of a stream. */
+  type Message = { result?: Record<string, any>; error?: { code: number; message: string } }
+  const said = async (answer: Response): Promise<Message> => messageIn(answer, await answer.text())
+  function messageIn(answer: Response, text: string): Message {
+    if (!answer.headers.get('content-type')?.startsWith('text/event-stream')) return JSON.parse(text)
+    const events = text.split('\n').filter((line) => line.startsWith('data: '))
+    expect(events.length).toBe(1)
+    return JSON.parse(events[0]!.slice(6))
+  }
+
+  test('no session is kept: an older client is greeted without one, and nothing can be listened to or ended', async () => {
+    const { url, errors } = served()
+    const greeting = await post(url, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'by-hand', version: '1' } } }))
+    expect(greeting.status).toBe(200)
+    expect(greeting.headers.get('mcp-session-id')).toBeNull()
+    expect((await said(greeting)).result).toMatchObject({ protocolVersion: '2025-11-25', serverInfo: { name: 'nexgile-open-door', version: '0.0.0-test' }, capabilities: { tools: { listChanged: false } }, instructions: expect.stringContaining('waits_for_approval') })
+    for (const method of ['GET', 'DELETE']) {
+      const answer = await fetch(url, { method, headers: { authorization: `Bearer ${KEY}`, accept: 'text/event-stream' } })
+      expect([method, answer.status]).toEqual([method, 405])
+      await answer.body?.cancel()
+    }
+    // the newer way to listen is refused too: the door tells nobody when its list changes, and says so
+    const discovered = (await said(await newer(url, 'server/discover'))).result!
+    expect(discovered).toMatchObject({ supportedVersions: ['2026-07-28'], capabilities: { tools: { listChanged: false } } })
+    const listen = await newer(url, 'subscriptions/listen')
+    expect(listen.headers.get('content-type')).toContain('application/json')
+    expect((await said(listen)).error).toMatchObject({ code: -32603 })
+    expect(errors.map(({ message }) => message)).toEqual(['subscriptions/listen refused: subscription limit reached (0)'])
+  })
+
+  test('a client of 2026-07-28 gets one JSON body for each request', async () => {
+    const { url } = served()
+    const list = await newer(url, 'tools/list')
+    expect([list.status, list.headers.get('content-type')]).toEqual([200, 'application/json'])
+    expect((await said(list)).result!.tools.map(({ name }: { name: string }) => name)).toEqual(['get-invoice', 'book-refund', APPROVAL_TOOL])
+    const call = await newer(url, 'tools/call', { name: 'get-invoice', arguments: { invoiceId: 'inv-1' } })
+    expect([call.status, call.headers.get('content-type')]).toEqual([200, 'application/json'])
+    expect((await said(call)).result).toMatchObject({ structuredContent: { state: 'done', receipt: 'observation-1' } })
+    // what the door does not have is said in the words of the protocol
+    for (const method of ['resources/list', 'prompts/list', 'tasks/list', 'made/up']) expect([method, (await said(await newer(url, method))).error?.code]).toEqual([method, -32601])
+  })
+
+  test('a body that is no request of the protocol gets an error of the protocol, and the next request is answered', async () => {
+    const { w, url } = served()
+    const call = (more: JsonObject) => JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'book-refund', ...more } })
+    for (const [body, code] of [['', -32700], ['{', -32700], ['[]', -32600], ['"text"', -32600], [JSON.stringify({ jsonrpc: '2.0', id: 1 }), -32600], [call({ arguments: 'no object' }), -32602], [call({ arguments: [1, 2] }), -32602], [call({ arguments: null }), -32602]] as const) {
+      const answer = await post(url, body)
+      expect([body, answer.status < 500, (await said(answer)).error?.code]).toEqual([body, true, code])
+    }
+    for (const more of [{ arguments: 'no object' }, { arguments: [1, 2] }] as JsonObject[]) expect((await said(await newer(url, 'tools/call', { name: 'book-refund', ...more }))).error?.code).toBe(-32602)
+    expect(w.gateway.requests).toEqual([])
+    const client = await speaker('the official client of 2026-07-28', url)
+    expect(answerOf(await client.call('get-invoice', { invoiceId: 'inv-1' })).state).toBe('done')
+  })
+
+  test('a body of more than a megabyte is refused before it is read', async () => {
+    const { w, url } = served()
+    const body = (bytes: number) => JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'book-refund', arguments: { invoiceId: 'inv-1', amount: '1.00', reason: 'x'.repeat(bytes) } } })
+    expect((await post(url, body(MOST_BODY_BYTES))).status).toBe(413)
+    expect(w.gateway.requests).toEqual([])
+    // just under it the gateway gets the request, and decides
+    const under = await post(url, body(MOST_BODY_BYTES - 200))
+    expect(under.status).toBe(200)
+    await under.text()
+    expect(w.gateway.requests.length).toBe(1)
+  })
+
+  test('a call without a tool, or with the arguments left out, changes nothing', async () => {
+    const { w, url } = served()
+    expect((await said(await newer(url, 'tools/call', {}))).error).toBeDefined()
+    // no arguments are an empty input, which the gateway refuses for this action
+    const none = (await said(await newer(url, 'tools/call', { name: 'book-refund' }))).result!
+    expect(none).toMatchObject({ isError: true, structuredContent: { state: 'refused', code: 'bad_input' } })
+    expect(w.booked).toEqual([])
+  })
+
+  test('a case id that cannot be one is refused before anything is asked', async () => {
+    const { w, url } = served()
+    for (const caseId of ['x'.repeat(201), 'a\tb']) {
+      const client = await speaker('the official client of 2026-07-28', url, caseId)
+      expect((await client.list()).map(({ name }) => name)).not.toContain(CLOSE_TOOL)
+      const result = await client.call('get-invoice', { invoiceId: 'inv-1' })
+      expect([caseId, result.isError, answerOf(result).code]).toEqual([caseId, true, 'bad_input'])
+    }
+    expect(w.gateway.requests).toEqual([])
+    // blanks around an id are not the id: HTTP itself takes them away. A header with only blanks is no case id
+    await (await speaker('the official client of 2026-07-28', url, ' case-1 ')).call('get-invoice', { invoiceId: 'inv-1' })
+    await (await speaker('the official client of 2026-07-28', url, ' ')).call('get-invoice', { invoiceId: 'inv-1' })
+    expect(w.gateway.requests.map(({ scope }) => scope.caseId)).toEqual(['case-1', 'door-call-2'])
+  })
+
+  test('what goes wrong inside is not told to the agent in its own words, and is reported for the log', async () => {
+    const { w, url, errors } = served()
+    const act = w.gateway.act.bind(w.gateway)
+    const secret = new Error('the password of the database is made-up-secret')
+    w.gateway.act = async () => {
+      throw secret
+    }
+    for (const send of [() => newer(url, 'tools/call', { name: 'get-invoice', arguments: { invoiceId: 'inv-1' } }), () => post(url, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'book-refund', arguments: refund('inv-1', '10.00') } }))]) {
+      const answer = await send()
+      const text = await answer.text()
+      expect(text).not.toContain('made-up-secret')
+      expect(messageIn(answer, text).result).toMatchObject({ isError: true, structuredContent: { state: 'failed', code: 'unavailable', message: 'This could not be answered now. Ask for the same again later: it is done at most once.' } })
+    }
+    expect(errors).toEqual([secret, secret])
+    // the same request later is answered, and done once
+    w.gateway.act = act
+    expect((await said(await newer(url, 'tools/call', { name: 'book-refund', arguments: refund('inv-1', '10.00') }))).result).toMatchObject({ structuredContent: { state: 'done' } })
+    expect(w.booked.length).toBe(1)
+
+    // also when the list of tools cannot be made: no list, no words of the error, and no empty list that looks like "you have no tools"
+    w.hasDoor = false
+    w.door.tools = async () => {
+      throw secret
+    }
+    for (const send of [() => newer(url, 'tools/list'), () => newer(url, 'tools/call', { name: 'get-invoice', arguments: { invoiceId: 'inv-1' } }), () => post(url, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }))]) {
+      const answer = await send()
+      const text = await answer.text()
+      expect(text).not.toContain('made-up-secret')
+      expect(text).not.toContain('"tools"')
+      expect([answer.status >= 500 || text.includes('"error"'), text.includes('"result"')]).toEqual([true, false])
+    }
+  })
+})

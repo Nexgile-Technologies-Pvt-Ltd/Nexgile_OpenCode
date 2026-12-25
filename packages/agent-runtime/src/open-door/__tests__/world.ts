@@ -1,0 +1,128 @@
+/**
+ * A made-up area for the tests of the open door: the example package `examples/refund-clerk`, the gateway double with a made-up finance
+ * system behind it, and the runs of outside agents in memory.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { readPackage } from '@nexgile/agent-spec/files'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { JsonObject, RunScope, Stop } from '../../contracts/index.ts'
+import { ManualClock } from '../../testing/manual-clock.ts'
+import { MemoryGateway, SystemSays } from '../../testing/memory-gateway.ts'
+import { OpenDoor, type DoorRelease, type DoorRun, type DoorRuns, type OutsideAgent, type WaitingRequest } from '../door.ts'
+
+const FOLDER = resolve(import.meta.dir, '../../../examples/refund-clerk')
+
+/** The example package, read from its files each time: a test may change its copy. */
+export function examplePackage(): AgentPackage {
+  const files = new Map(readdirSync(FOLDER, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(FOLDER, path)).isFile()).map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(FOLDER, path)))]))
+  const read = readPackage(files)
+  if (!read.ok) throw new Error(JSON.stringify(read.problems))
+  // the package is frozen: a test gets a copy that it can change
+  return structuredClone(read.package.model) as AgentPackage
+}
+
+export const DIGEST = 'c'.repeat(64)
+export const CLERK: OutsideAgent = { areaId: 'finance', package: 'refund-clerk', agentId: 'refund-clerk', workflowId: 'refunds-by-clerk' }
+
+/** The runs of outside agents, kept in memory. It holds what `DoorRuns` promises. */
+export class MemoryDoorRuns implements DoorRuns {
+  readonly runs: Array<DoorRun & { agent: OutsideAgent; isOpen: boolean }> = []
+  private last = 0
+
+  async open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun> {
+    const open = caseId === null ? undefined : this.runs.find((run) => run.isOpen && sameAgent(run.agent, agent) && run.scope.caseId === caseId)
+    if (open) return open
+    const number = ++this.last
+    const run = { agent, isOpen: true, scope: { areaId: agent.areaId, runId: `door-run-${number}`, caseId: caseId ?? `door-call-${number}`, releaseDigest: release.digest }, observationIds: [], isOfOneCall: caseId === null }
+    this.runs.push(run)
+    return run
+  }
+
+  async saw(scope: RunScope, observationId: string): Promise<void> {
+    const run = this.runs.find((one) => one.scope.runId === scope.runId)
+    if (run && !run.observationIds.includes(observationId)) run.observationIds.push(observationId)
+  }
+
+  async find(agent: OutsideAgent, runId: string): Promise<DoorRun | null> {
+    return this.runs.find((run) => run.scope.runId === runId && sameAgent(run.agent, agent)) ?? null
+  }
+
+  async close(scope: RunScope): Promise<void> {
+    const run = this.runs.find((one) => one.scope.runId === scope.runId)
+    if (run) run.isOpen = false
+  }
+
+  async closeCase(agent: OutsideAgent, caseId: string): Promise<boolean> {
+    const run = this.runs.find((one) => one.isOpen && sameAgent(one.agent, agent) && one.scope.caseId === caseId)
+    if (run) run.isOpen = false
+    return run !== undefined
+  }
+}
+
+const sameAgent = (one: OutsideAgent, other: OutsideAgent): boolean => one.areaId === other.areaId && one.package === other.package && one.agentId === other.agentId
+
+export interface World {
+  door: OpenDoor
+  gateway: MemoryGateway
+  runs: MemoryDoorRuns
+  clock: ManualClock
+  /** The package of the area. A test changes it to try what the door shows then. */
+  pkg: AgentPackage
+  /** The invoices of the made-up finance system, and what was paid back of each. */
+  refunded: Map<string, string>
+  /** The refunds that the system booked, in their order. */
+  booked: JsonObject[]
+  /** A stop of the area holds, or not. */
+  stop(isStopped: boolean): void
+  /** The agent has its door, or not. */
+  hasDoor: boolean
+  /** What the made-up system does with the next booking. */
+  next: 'refused' | 'not_known' | null
+}
+
+/** A limit of 1,000 euros a day for the agent, and a person above 500 euros: as `ontology/actions/book-refund.yaml` of the example says. */
+export function world(): World {
+  const clock = new ManualClock()
+  const runs = new MemoryDoorRuns()
+  let stop: Stop | null = null
+  const w = { pkg: examplePackage(), refunded: new Map<string, string>([['inv-1', '0.00'], ['inv-2', '0.00'], ['inv-3', '0.00'], ['inv-4', '0.00']]), booked: [] as JsonObject[], hasDoor: true, next: null as World['next'] }
+  const gateway = new MemoryGateway({
+    clock,
+    stops: { covering: async () => stop },
+    reads: {
+      'get-invoice': {
+        run: (input) => {
+          const id = String(input.invoiceId)
+          if (!w.refunded.has(id)) throw new SystemSays('refused', 'not_found', 'There is no such invoice.')
+          return { id, customerId: 'cus-1', total: '900.00', currency: 'EUR', status: 'paid', refunded: w.refunded.get(id)! }
+        },
+      },
+    },
+    actions: {
+      'book-refund': {
+        key: ['invoiceId'],
+        refuses: ({ input }) => (typeof input.invoiceId === 'string' && typeof input.amount === 'string' && /^\d+\.\d\d$/.test(input.amount) && typeof input.reason === 'string' && Object.keys(input).length === 3 ? null : 'bad_input'),
+        needsApproval: (input) => Number(input.amount) > 500,
+        limits: (input) => [{ counter: 'book-refund/agent:refund-clerk/day', amount: input.amount as string, max: '1000.00', currency: 'EUR', per: 'day', timeZone: 'Europe/Berlin' }],
+        run: (input) => {
+          const said = w.next
+          w.next = null
+          if (said === 'refused') throw new SystemSays('refused', 'invoice_closed', 'The invoice is closed.')
+          w.booked.push(input)
+          w.refunded.set(String(input.invoiceId), String(input.amount))
+          if (said === 'not_known') throw new SystemSays('not_known', 'no_answer')
+          return { id: `rf-${w.booked.length}` }
+        },
+      },
+    },
+  })
+  const waiting = async (areaId: string, approvalId: string): Promise<WaitingRequest | null> => {
+    const approval = gateway.approvals.find((one) => one.approvalId === approvalId && one.request.scope.areaId === areaId)
+    return approval ? { state: approval.state, scope: approval.request.scope, requestKey: approval.request.requestKey, actionId: approval.request.tool.id, input: approval.request.input, observationIds: approval.request.observationIds } : null
+  }
+  const door = new OpenDoor({ gateway, runs, waiting, clock, release: async (agent) => (w.hasDoor && agent.areaId === 'finance' && agent.package === 'refund-clerk' ? { digest: DIGEST, pkg: w.pkg, today: '2027-01-04' } : null) })
+  return Object.assign(w, { door, gateway, runs, clock, stop: (isStopped: boolean) => void (stop = isStopped ? { stopId: 'stop-1', covers: 'area', id: 'finance', form: 'pause', allowsReserve: false, reason: 'made up', by: 'ivan', at: '2027-01-04T08:00:00.000Z' } : null) })
+}
+
+export const refund = (invoiceId: string, amount: string, reason = 'broken'): JsonObject => ({ invoiceId, amount, reason })

@@ -1,0 +1,233 @@
+/**
+ * The open door (ADK-7): an agent that was made with another kit uses the reads and actions of an area, and each call takes the way of the
+ * gateway. So the same stops, policies, limits, approvals and records hold for it as for an agent that the Runtime runs itself.
+ *
+ * The agent is an agent of a package, like every other: its file names the tools that it may use. What is different is where it thinks:
+ * outside. The door does not know its model, its instructions or its steps, and promises nothing about them.
+ *
+ * This file knows nothing about MCP. `./mcp.ts` puts it behind an MCP server.
+ */
+import { createHash } from 'node:crypto'
+import { whyNotInUse, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
+import type { ActionGateway, ActionResult, ApprovalState, Clock, Json, JsonObject, RunScope, ToolRef } from '../contracts/index.ts'
+import { canonicalJson } from '../ledger/key.ts'
+
+/** An agent of another kit, as its area knows it. */
+export interface OutsideAgent {
+  areaId: string
+  /** The name of its package. */
+  package: string
+  agentId: string
+  /** The workflow whose cases it works on: its agent step is done outside. */
+  workflowId: string
+}
+
+/** The release that an outside agent works with now. */
+export interface DoorRelease {
+  digest: string
+  pkg: AgentPackage
+  /** Today in the time zone of the area, as `2027-01-31`: an entry holds from a day until a day. */
+  today: string
+}
+
+/** The run that the calls of one case belong to. */
+export interface DoorRun {
+  scope: RunScope
+  /** What the reads of this run have seen so far. An action rests on all of it. */
+  observationIds: string[]
+  /** The agent named no case, so this run is for one call alone. */
+  isOfOneCall: boolean
+}
+
+/** A request that waits for a person, as the approvals keep it. */
+export interface WaitingRequest {
+  state: ApprovalState
+  scope: RunScope
+  requestKey: string
+  actionId: string
+  input: JsonObject
+  observationIds: string[]
+}
+
+/** The runs of outside agents. One case of one agent has one open run at a time. */
+export interface DoorRuns {
+  /**
+   * The open run of this agent for the case, or a new one. Without a case, each call gets a run and a case of its own.
+   *
+   * - Repeat: the same agent and case give the same run, as long as it is open. Two calls at the same moment get the same one.
+   * - Restart: the run is there.
+   */
+  open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun>
+  /** A read of this run gave an observation. */
+  saw(scope: RunScope, observationId: string): Promise<void>
+  /** The run of this agent with this id, open or over. Null: there is none, or it belongs to somebody else. */
+  find(agent: OutsideAgent, runId: string): Promise<DoorRun | null>
+  /** Nothing more comes for this run. Repeat: a run that is over stays as it is. */
+  close(scope: RunScope): Promise<void>
+  /** The agent says that its case is done: its open run ends. False: no run of this agent was open for the case. */
+  closeCase(agent: OutsideAgent, caseId: string): Promise<boolean>
+}
+
+export interface DoorParts {
+  gateway: ActionGateway
+  /** Null: the agent has no door in its area any more, or its package has no active release. */
+  release(agent: OutsideAgent): Promise<DoorRelease | null>
+  runs: DoorRuns
+  /** Null: there is no such approval in the area. */
+  waiting(areaId: string, approvalId: string): Promise<WaitingRequest | null>
+  clock: Pick<Clock, 'now'>
+}
+
+/** A tool as an outside agent sees it: a read or an action of the package, with the words of the package. */
+export interface DoorTool {
+  /** The name over the wire. The id of the entry, or `read.<id>` and `action.<id>` when a read and an action share one. */
+  name: string
+  ref: ToolRef
+  title: string
+  description: string
+  /** The schema of the input, as the package has it. */
+  input: JsonObject
+}
+
+/**
+ * What a call gives. It is the result of the gateway in words for a program that we did not write.
+ *
+ * - `done`: it happened. `receipt` is its number in the ledger, or of what was seen.
+ * - `refused`: nothing happened, and `message` says what helps to go on.
+ * - `waits_for_approval`: a person has to say yes. Ask with `approvalId` later; nothing is held open until then.
+ * - `needs_access`: a person has to connect their account first.
+ * - `failed`: proven that nothing happened. It can be asked again.
+ * - `unknown`: nobody can say whether it happened. A person looks. Do not ask again.
+ */
+export type DoorAnswer =
+  | { state: 'done'; output: Json; receipt: string; notes?: string[] }
+  | { state: 'refused'; code: string; message: string }
+  | { state: 'waits_for_approval'; approvalId: string; message: string }
+  | { state: 'needs_access'; message: string }
+  | { state: 'failed'; code: string; message: string }
+  | { state: 'unknown'; message: string }
+
+/** The answer when the door itself says no, before anything reaches the gateway. */
+const noDoor = (): DoorAnswer => ({ state: 'refused', code: 'not_valid', message: 'This agent has no access here now.' })
+
+/** The longest id of a case that an agent may send. */
+export const MOST_CASE_ID = 200
+/** A case id is one line of text that can be printed. */
+export function isCaseId(text: string): boolean {
+  return text.length > 0 && text.length <= MOST_CASE_ID && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(text) && text.trim() === text
+}
+
+export class OpenDoor {
+  constructor(private readonly parts: DoorParts) {}
+
+  /**
+   * What this agent may use now: the reads and actions that its file names and that are approved and hold today. An agent that only reads
+   * gets no action. Empty when it has no door any more.
+   */
+  async tools(agent: OutsideAgent): Promise<DoorTool[]> {
+    const release = await this.parts.release(agent)
+    return release ? toolsOf(agent, release) : []
+  }
+
+  /**
+   * One call of a tool. `caseId` null: the call is a case of its own.
+   *
+   * - Repeat: the same tool with the same input in the same case is the same request. An action is not done twice: the first result comes back.
+   * - Cancel: as the gateway says. Before the call to the business system nothing happens.
+   */
+  async call(agent: OutsideAgent, call: { tool: string; input: JsonObject; caseId: string | null }, signal?: AbortSignal): Promise<DoorAnswer> {
+    const release = await this.parts.release(agent)
+    if (!release) return noDoor()
+    const tool = toolsOf(agent, release).find(({ name }) => name === call.tool)
+    // the same words as for a tool that is there and not named for this agent: nobody learns from the answer what else the package has
+    if (!tool) return { state: 'refused', code: 'not_named', message: `There is no tool "${call.tool}" for you.` }
+    if (call.caseId !== null && !isCaseId(call.caseId)) return { state: 'refused', code: 'bad_input', message: `The id of a case is one line of at most ${MOST_CASE_ID} characters.` }
+    const run = await this.parts.runs.open(agent, release, call.caseId)
+    const requestKey = requestKeyOf(tool.ref, call.input)
+    const result = await this.parts.gateway.act({ scope: run.scope, requestKey, tool: tool.ref, input: call.input, agentId: agent.agentId, forPerson: null, observationIds: [...run.observationIds] }, signal)
+    if (result.kind === 'done' && tool.ref.kind === 'read') await this.parts.runs.saw(run.scope, result.receipt)
+    // a call without a case is over with its answer, unless a person still has to decide about it
+    if (run.isOfOneCall && result.kind !== 'waiting' && result.kind !== 'needs_access') await this.parts.runs.close(run.scope)
+    return answerOf(result)
+  }
+
+  /**
+   * How an approval stands that an earlier call was told to wait for. When the person has said yes, this call does the action and gives
+   * its result: nothing else would do it, because nobody keeps a connection open for days.
+   *
+   * - Repeat: asking again changes nothing. After the yes, the action is done once, whoever asks and how often.
+   */
+  async approval(agent: OutsideAgent, approvalId: string, signal?: AbortSignal): Promise<DoorAnswer> {
+    const notKnown: DoorAnswer = { state: 'refused', code: 'not_valid', message: 'There is no such approval for you.' }
+    const waiting = await this.parts.waiting(agent.areaId, approvalId)
+    if (!waiting || waiting.scope.areaId !== agent.areaId) return notKnown
+    // an approval of another agent, or of a run that the Runtime runs itself, is not there for this one
+    const run = await this.parts.runs.find(agent, waiting.scope.runId)
+    if (!run) return notKnown
+    if (waiting.state === 'open') return { state: 'waits_for_approval', approvalId, message: 'Nobody has decided yet. Ask again later.' }
+    // given: do it now. Refused, over, withdrawn or used: the gateway says what became of the request, and never does it twice
+    const result = await this.parts.gateway.act(
+      { scope: waiting.scope, requestKey: waiting.requestKey, tool: { kind: 'action', id: waiting.actionId }, input: waiting.input, agentId: agent.agentId, forPerson: null, observationIds: [...waiting.observationIds], approvalId },
+      signal,
+    )
+    if (run.isOfOneCall && result.kind !== 'waiting' && result.kind !== 'needs_access') await this.parts.runs.close(run.scope)
+    return answerOf(result)
+  }
+
+  /** The agent says that its case is done. Later calls with the same case id begin a new run of the same case. */
+  async closeCase(agent: OutsideAgent, caseId: string): Promise<DoorAnswer> {
+    if (!(await this.parts.release(agent))) return noDoor()
+    if (!isCaseId(caseId)) return { state: 'refused', code: 'bad_input', message: `The id of a case is one line of at most ${MOST_CASE_ID} characters.` }
+    const wasOpen = await this.parts.runs.closeCase(agent, caseId)
+    return wasOpen ? { state: 'done', output: null, receipt: caseId } : { state: 'refused', code: 'not_valid', message: 'Nothing is open for this case.' }
+  }
+}
+
+/**
+ * Names a request within its run by what is asked: the same tool with the same input is the same request, so a kit that sends a call
+ * again after its own timeout does not ask for a second thing. Fields in another order are the same input.
+ */
+export function requestKeyOf(tool: ToolRef, input: JsonObject): string {
+  return `door/${tool.kind}/${tool.id}/${createHash('sha256').update(canonicalJson(input)).digest('hex').slice(0, 32)}`
+}
+
+function toolsOf(agent: OutsideAgent, { pkg, today }: DoorRelease): DoorTool[] {
+  const file = Object.hasOwn(pkg.agents, agent.agentId) ? pkg.agents[agent.agentId] : undefined
+  if (!file) return []
+  const named: Array<{ ref: ToolRef; entry: Read | Action }> = []
+  for (const tool of file.tools) {
+    const [kind, id] = [tool.slice(0, tool.indexOf(':')), tool.slice(tool.indexOf(':') + 1)]
+    // a rule is decided inside the Runtime and reaches no business system: it is no tool of the door
+    if (kind !== 'read' && kind !== 'action') continue
+    if (kind === 'action' && file.mode !== 'act') continue
+    const entries: Record<string, Read | Action> = kind === 'read' ? pkg.reads : pkg.actions
+    const entry = Object.hasOwn(entries, id) ? entries[id] : undefined
+    if (!entry || whyNotInUse(entry, today) !== null) continue
+    named.push({ ref: { kind, id }, entry })
+  }
+  const ids = named.map(({ ref }) => ref.id)
+  return named.map(({ ref, entry }) => ({
+    name: ids.filter((id) => id === ref.id).length > 1 ? `${ref.kind}.${ref.id}` : ref.id,
+    ref,
+    title: entry.title,
+    description: entry.description ?? entry.title,
+    input: entry.input as unknown as JsonObject,
+  }))
+}
+
+function answerOf(result: ActionResult): DoorAnswer {
+  switch (result.kind) {
+    case 'done':
+      return { state: 'done', output: result.output, receipt: result.receipt, ...(result.notes && result.notes.length > 0 ? { notes: result.notes } : {}) }
+    case 'refused':
+      return { state: 'refused', code: result.code, message: result.message }
+    case 'waiting':
+      return { state: 'waits_for_approval', approvalId: result.approvalId, message: 'A person has to say yes first. Nothing has happened yet. Ask later how it stands, with this approvalId.' }
+    case 'needs_access':
+      return { state: 'needs_access', message: 'A person has to connect their account first. They were asked. Nothing has happened yet. Ask again later with the same input.' }
+    case 'failed':
+      return { state: 'failed', code: result.code, message: result.message }
+    case 'unknown':
+      return { state: 'unknown', message: 'Nobody can say whether this happened. A person looks at it. Do not ask for it again.' }
+  }
+}

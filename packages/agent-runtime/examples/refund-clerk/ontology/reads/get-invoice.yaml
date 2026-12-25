@@ -1,0 +1,26 @@
+id: get-invoice
+title: Read an invoice
+description: Gives one invoice by its id, with its total and what was paid back already.
+object: invoice
+connection: ledgerly
+call: { method: GET, path: "/invoices/{invoiceId}" }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 80 }
+  required: [invoiceId]
+output:
+  type: object
+  properties:
+    id: { type: string }
+    customerId: { type: string }
+    total: { type: string, format: decimal, currency_field: currency }
+    currency: { type: string, enum: [EUR, USD, GBP] }
+    status: { type: string, enum: [open, paid, cancelled] }
+    description: { type: string }
+    refunded: { type: string, format: decimal, currency_field: currency }
+  required: [id, customerId, total, currency, status, refunded]
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /invoices/{invoiceId}" }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,9 @@
+# The example of an agent that was made with another kit (docs/agents/open-door.md). The agent "refund-clerk" thinks outside of the
+# Runtime, in LangGraph or in the Microsoft Agent Framework. What it reads and books in the finance system Ledgerly goes through the
+# open door of the Runtime, so the limit, the approval and the record of this package hold for it.
+format: nexgile.agents/v1
+name: refund-clerk
+version: "1.0.0"
+title: Refunds by an agent of another kit
+description: An agent that runs outside of the Runtime looks at an invoice and books the refund. A large refund waits for a person, and the limit of a day holds.
+owner: role:finance-head

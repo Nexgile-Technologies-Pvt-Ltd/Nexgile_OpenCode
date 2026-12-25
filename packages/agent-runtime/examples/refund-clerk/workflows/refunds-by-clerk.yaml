@@ -1,0 +1,33 @@
+id: refunds-by-clerk
+title: Refunds by the clerk
+time_zone: Europe/Berlin
+case:
+  # One request for money back is one case. The agent names it with each call (the header "nexgile-case").
+  key: ${input.invoiceId}
+  keep: 30d
+triggers:
+  - id: by-hand
+    kind: manual
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 80 }
+    amount: { type: string, format: decimal, currency: EUR, minimum: "0.01" }
+    reason: { type: string, enum: [broken, late, wrong-item, other] }
+  required: [invoiceId, amount, reason]
+steps:
+  # This step is the work of the agent. For an agent of another kit it is done outside, and its calls come through the open door.
+  - id: work
+    title: The clerk books the refund
+    kind: agent
+    agent: refund-clerk
+    with:
+      invoiceId: ${input.invoiceId}
+      amount: ${input.amount}
+      reason: ${input.reason}
+
+  - id: done
+    title: Done
+    kind: end
+    result: done
+deadline: 3d

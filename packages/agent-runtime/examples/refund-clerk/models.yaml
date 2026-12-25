@@ -1,0 +1,4 @@
+# Stands for the model of the agent. The agent has its own outside, and the Runtime never calls this one for it.
+models:
+  main:
+    description: The model of the clerk, which is not ours.

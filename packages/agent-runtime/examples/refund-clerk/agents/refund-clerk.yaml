@@ -1,0 +1,31 @@
+id: refund-clerk
+title: Books refunds, from outside
+# The Runtime does not send these words to a model: the agent has its own. They say to a person what the agent is for.
+role: You work in the finance team of a shop and pay money back to customers.
+instructions: |
+  Look at the invoice with the tool get-invoice before you book anything.
+  Book the refund with the tool book-refund. When the answer says that a person has to approve it, say so and ask later how it stands.
+  When the answer says no, do not try it another way.
+model: main
+mode: act
+# Everything that the agent may use. The open door shows it these tools and no others.
+tools:
+  - read:get-invoice
+  - action:book-refund
+knows:
+  - object:invoice
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 80 }
+    amount: { type: string, format: decimal, currency: EUR, minimum: "0.01" }
+    reason: { type: string, enum: [broken, late, wrong-item, other] }
+  required: [invoiceId, amount, reason]
+output:
+  type: object
+  properties:
+    result: { type: string, enum: [booked, waits, refused] }
+  required: [result]
+budget:
+  money: { amount: "0.20", currency: EUR }
+max_model_calls: 8
