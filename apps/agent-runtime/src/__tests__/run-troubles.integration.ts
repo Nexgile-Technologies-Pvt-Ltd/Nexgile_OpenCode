@@ -63,6 +63,13 @@ test('an operator lets the failed step run again: the run goes on, and the recor
   expect(JSON.stringify(t.lines)).not.toContain('The bank answers again')
 }, 30_000)
 
+test('a step that failed after an approval goes again by the name that the page of the run shows', async () => {
+  const runId = await failedTestRun(program, 'finance', 'approves@test')
+  expect((await retry(operator, runId, { step: 'boo', reason: 'x' })).status).toBe(409)
+  expect((await retry(operator, runId)).status).toBe(204)
+  await until('the run ends', async () => (await status(runId)) === 'done')
+}, 30_000)
+
 test('no other run and no other step is touched, a reason is needed, and one of two people is first', async () => {
   const runId = await failedTestRun(program)
   // Their own area, but a run of another one

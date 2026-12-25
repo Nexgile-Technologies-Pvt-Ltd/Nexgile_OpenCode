@@ -27,14 +27,15 @@ function firstTime(program: Program): Map<string, Promise<string>> {
       throw err
     }
   })
+  engine.register('approves@test', (ctx: DurableContext) => ctx.step('book@approval-1', book, ONCE))
   engine.register('tries@test', (ctx: DurableContext) => ctx.step('book', book, { ...ONCE, attempts: 50, backoffMs: 3_600_000, retryOn: 'any_error' }))
   const made = new Map<string, Promise<string>>()
   releases.set(program, made)
   return made
 }
 
-/** `books@test` ends at the first error, `tries@test` tries again after an hour. */
-export async function startTestRun(program: Program, area: string, name: 'books@test' | 'tries@test'): Promise<string> {
+/** `books@test` ends at the first error, `approves@test` too, in the second step of the engine for one step of the workflow; `tries@test` tries again after an hour. */
+export async function startTestRun(program: Program, area: string, name: 'books@test' | 'approves@test' | 'tries@test'): Promise<string> {
   const made = releases.get(program) ?? firstTime(program)
   if (!made.has(area)) made.set(area, addTestRelease(program.runtime.store, area))
   const releaseId = await made.get(area)!
@@ -50,9 +51,9 @@ export async function startTestRun(program: Program, area: string, name: 'books@
 }
 
 /** A run that failed at its step `book`. */
-export async function failedTestRun(program: Program, area = 'finance'): Promise<string> {
+export async function failedTestRun(program: Program, area = 'finance', name: 'books@test' | 'approves@test' = 'books@test'): Promise<string> {
   bank.answers = false
-  const runId = await startTestRun(program, area, 'books@test')
+  const runId = await startTestRun(program, area, name)
   await until('the run fails', async () => (await program.runtime.engine.status(runId)) === 'failed')
   bank.answers = true
   return runId

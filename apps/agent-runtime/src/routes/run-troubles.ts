@@ -73,7 +73,10 @@ export const runTroubleRoutes = [
       if (!run) throw new HttpError('not_found', 'There is no such run in this area.')
       const { step, reason } = body
       // The engine may have forgotten a run of long ago
-      const did = (await runtime.engine.status(runId)) === null ? 'not_failed' : await runtime.engine.retryStep({ runId, step, by, reason })
+      const ended = await runtime.engine.result(runId)
+      // A step is several ones for the engine, such as `book` and `book@approval-1`. The page of the run knows the first name only
+      const failed = ended?.status === 'failed' && ended.step?.startsWith(`${step}@`) ? ended.step : step
+      const did = ended === null ? 'not_failed' : await runtime.engine.retryStep({ runId, step: failed, by, reason })
       if (did === 'not_failed') throw new HttpError('conflict', 'The run did not fail at this step, or it goes on already.')
       runtime.log.info('step_runs_again', { run: runId, step, by })
     },
