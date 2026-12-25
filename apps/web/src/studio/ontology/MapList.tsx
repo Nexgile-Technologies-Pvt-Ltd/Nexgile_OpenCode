@@ -111,7 +111,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
             {entries.length === 0 && !reading && (
               <p className="py-6 text-label" data-map-empty="">{t(isWhole ? 'studio.map.empty.map' : filters.state === 'open' && filterCount(filters) === 0 && filters.search === '' ? 'studio.map.empty.open' : 'studio.map.empty.filter')}</p>
             )}
-            <ul role="list" aria-label={t('studio.map.list')} className="flex min-w-0 flex-col gap-1.5">
+            <ul role="list" aria-label={t('studio.map.listLabel')} className="flex min-w-0 flex-col gap-1.5">
               {entries.map((item) => {
                 const key = keyText(item)
                 const isOpen = sameKey(open, item)

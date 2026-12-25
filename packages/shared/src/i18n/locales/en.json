@@ -30859,7 +30859,7 @@
   "studio.map.kind.object": "Business object",
   "studio.map.kind.read": "Lookup",
   "studio.map.kind.rule": "Rule",
-  "studio.map.list": "Entries of the map",
+  "studio.map.listLabel": "Entries of the map",
   "studio.map.loading": "Loading…",
   "studio.map.more": "Show more ({{number}} left)",
   "studio.map.names.missing": "“{{name}}” is not in the map.",
