@@ -40,7 +40,7 @@ async function aSource(team: SpecsTeam, key: string): Promise<SpecProjectDetail>
   const params = { orgId: team.orgId, projectId: project.id }
   await client.call('specs.projectDocs.create', { params, body: { kind: 'product', name: 'vision', title: 'Vision' } })
   const spec = await createSpec(team, project.id, { name: 'Login flow', type: 'feature' })
-  await client.call('specs.automations.create', { params, body: { name: 'Morning refine', trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'UTC' }, action: { type: 'agent_job', kind: 'refine', instruction: 'Tighten the criteria' } } })
+  await client.call('specs.automations.create', { params, body: { name: 'Morning refine', trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'UTC' }, action: { type: 'agent_job', kind: 'refine', target: 'steering-tech', instruction: 'Tighten the criteria' } } })
   await client.call('specs.automations.create', { params, body: { name: 'New login items', trigger: { type: 'work_item_created', specId: spec.id }, action: { type: 'agent_job', kind: 'refine', instruction: 'Tighten the criteria' } } })
   await client.call('specs.phases.create', { params, body: { name: 'Alpha', startDate: '2026-01-05', targetDate: '2026-02-05' } })
   return project

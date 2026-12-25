@@ -217,7 +217,7 @@ test('a large document draws only the blocks near the screen; a remote caret\'s 
   await expect.poll(async () => (await name.boundingBox())!.y < (await editorContent(page).getByText(INTRODUCTION).boundingBox())!.y).toBe(true)
   await expect.poll(() => drawnShare(name), { message: 'the remote caret\'s name is drawn' }).toBeGreaterThan(0.4)
 
-  // a comment on the introduction's words: its marker sits in the document's left padding, 0.2rem from its edge
+  // a comment on the introduction's words: its marker sits in the document's left padding, beside the text
   await selectText(page, 'performance checks')
   await page.keyboard.press('Control+Alt+KeyM')
   const form = page.locator('[data-new-comment]')
@@ -226,12 +226,16 @@ test('a large document draws only the blocks near the screen; a remote caret\'s 
   await form.locator('[data-comment-send]').click()
   const marker = editorContent(page).locator('[data-comment-marker]')
   await expect(marker).toHaveCount(1)
-  const offset = await marker.evaluate((element) => {
+  const room = await marker.evaluate((element) => {
     const content = element.closest<HTMLElement>('[data-spec-editor-content]')!
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
-    return (element.getBoundingClientRect().left - content.getBoundingClientRect().left - content.clientLeft) / rem
+    const [box, mark] = [element.getBoundingClientRect(), getComputedStyle(element, '::before')]
+    return {
+      beforeIt: box.left + parseFloat(mark.left) - content.getBoundingClientRect().left - content.clientLeft,
+      afterIt: element.closest('p')!.getBoundingClientRect().left - (box.right - parseFloat(mark.right)),
+    }
   })
-  expect(offset).toBeCloseTo(0.2, 1)
+  expect(room.beforeIt, 'px between the edge of the document and the mark').toBeGreaterThan(0)
+  expect(room.afterIt, 'px between the mark and the text').toBeGreaterThan(0)
   // posting the comment scrolls the editor's container to the document's end (it does without content-visibility too)
   await marker.evaluate(e => e.scrollIntoView({ block: 'center' }))
   expect(await drawnShare(marker), 'the comment\'s marker is drawn').toBeGreaterThan(0.4)

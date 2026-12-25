@@ -80,7 +80,7 @@ test('DOC-6: the Checkout feature’s Connected tab lists its two specs, their d
   await client.call('specs.workItems.create', { params: at, body: { title: 'Search index', specId: other.id, status: 'ready' } })
   // the system design it links to, and its code links (stored after the feature's next revision)
   await client.call('specs.projectDocs.create', { params: at, body: { kind: 'system_design', name: 'billing', title: 'Billing', scope: 'service' } })
-  await seedDocument(team, checkout.id, '# Checkout\n\nCharges through [billing](design-billing.md). Code: [cart.ts](../../src/cart.ts#L10-L20) and [pay.ts](../../src/pay.ts).\n')
+  await seedDocument(team, checkout.id, '# Checkout\n\nCharges through [billing](../steering/design-billing.md). Code: [cart.ts](../../src/cart.ts#L10-L20) and [pay.ts](../../src/pay.ts).\n')
 
   // the Editor opens Checkout and writes a word: its links are stored
   await openFeature(editor, team, 'CONN', 'checkout')

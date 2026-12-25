@@ -226,17 +226,25 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     opts.onStatus?.(s)
   }
 
+  /** The page may leave the document while its offline copy is still being read or written. The copy is closed then, which is no error. */
+  const unlessClosed = (copy: IndexeddbPersistence) => (error: unknown) => {
+    if (!copy._destroyed) throw error
+  }
+  const inCopy = (use: (copy: IndexeddbPersistence) => Promise<unknown>) => {
+    if (persistence) void use(persistence).catch(unlessClosed(persistence))
+  }
+
   const markUnsent = (update: Uint8Array) => {
-    if (noteUnsent(unsentFrom, update)) void persistence?.set(UNSENT_FROM, JSON.stringify([...unsentFrom]))
+    if (noteUnsent(unsentFrom, update)) inCopy((copy) => copy.set(UNSENT_FROM, JSON.stringify([...unsentFrom])))
     if (oldestUnsentAt !== null) return
-    oldestUnsentAt = now()
-    void persistence?.set(OLDEST_UNSENT, oldestUnsentAt)
+    const at = (oldestUnsentAt = now())
+    inCopy((copy) => copy.set(OLDEST_UNSENT, at))
   }
 
   const markAllSent = () => {
     pending = 0
     oldestUnsentAt = null
-    void persistence?.del(OLDEST_UNSENT)
+    inCopy((copy) => copy.del(OLDEST_UNSENT))
   }
 
   const canSend = () => socket !== null && socket.readyState === OPEN && ready && access === 'write'
@@ -291,7 +299,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
         }
         const from = await p.get(UNSENT_FROM)
         if (typeof from === 'string') unsentFrom = new Map([...(JSON.parse(from) as [number, number][]), ...unsentFrom])
-      })
+      }).catch(unlessClosed(p))
     }
   }
 
@@ -388,7 +396,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
         if (access === 'write' && unsentFrom.size > 0) {
           removed = removedText(doc, typed) ?? removed
           unsentFrom = new Map()
-          void persistence?.del(UNSENT_FROM)
+          inCopy((copy) => copy.del(UNSENT_FROM))
         }
         synced = true
         attempt = 0
@@ -562,8 +570,8 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     sendStale() {
       if (!staleHold) return
       staleHold = false
-      oldestUnsentAt = now()
-      void persistence?.set(OLDEST_UNSENT, oldestUnsentAt)
+      const at = (oldestUnsentAt = now())
+      inCopy((copy) => copy.set(OLDEST_UNSENT, at))
       void connect()
     },
     discardStale() {

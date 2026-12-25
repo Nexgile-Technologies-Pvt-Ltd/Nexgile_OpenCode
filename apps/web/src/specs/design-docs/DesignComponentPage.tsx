@@ -54,7 +54,7 @@ function IntegrationSheet({ details, missing }: { details: IntegrationDetails; m
                     ))}
                   </ul>
                 ) : row.href ? (
-                  <a href={row.href} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-2">{row.value}</a>
+                  <a href={row.href} target="_blank" rel="noopener noreferrer" className="inline-block min-h-6 break-all underline underline-offset-2">{row.value}</a>
                 ) : (
                   row.value
                 )}

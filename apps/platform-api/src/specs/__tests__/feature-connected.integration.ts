@@ -208,7 +208,7 @@ describe('the Connected tab of a feature', () => {
       [
         '# Checkout',
         '',
-        `Charges through [billing](design-billing.md) and [ledger](design-ledger.md); see [cart.ts](../../src/cart.ts#L10-L20) and [pay.ts](../../src/pay.ts).`,
+        `Charges through [billing](../steering/design-billing.md) and [ledger](../steering/design-ledger.md); see [cart.ts](../../src/cart.ts#L10-L20) and [pay.ts](../../src/pay.ts).`,
         `Docs: [Stripe](https://stripe.test/docs). People said [THM-${slow.number}](https://app.nexgile.test/o/${slug}/specs/${p.key}/feedback/themes/THM-${slow.number}).`,
         '',
       ].join('\n'),
@@ -304,7 +304,7 @@ describe('the Connected tab of a feature', () => {
     const item = await anItem(p, pay.id, 'Card form', 'done')
     await anItem(p, keep.id, 'Kept', 'ready')
     const billing = await aDocument(p, { kind: 'system_design', name: 'billing', title: 'Billing', scope: 'service' })
-    await write(checkout.id, '# Checkout\n\n[billing](design-billing.md) and [cart.ts](../../src/cart.ts).\n')
+    await write(checkout.id, '# Checkout\n\n[billing](../steering/design-billing.md) and [cart.ts](../../src/cart.ts).\n')
     await write(billing.id, `# Billing\n\n[Checkout](${pageOf(p, 'checkout')}).\n`)
     await requirementsOf(pay.id)
     const tc = (await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/test-cases`, { title: 'Pay', steps: [{ action: 'Pay', expected: 'Paid' }], criteria: [`${pay.slug}:1.1`] })).body.testCase
@@ -319,7 +319,7 @@ describe('the Connected tab of a feature', () => {
     expect((await w.call(P.owner, 'DELETE', `${org()}/documents/${billing.id}`)).status).toBe(204)
     out = await connected(checkout.id)
     expect(out.systemDesigns).toEqual([])
-    expect(out.codeLinks.map((l) => l.href)).toEqual(['design-billing.md', '../../src/cart.ts'])
+    expect(out.codeLinks.map((l) => l.href)).toEqual(['../steering/design-billing.md', '../../src/cart.ts'])
     // the spec deleted: its design and work item leave with it
     expect((await w.call(P.owner, 'DELETE', `${org()}/specs/${pay.id}`)).status).toBe(204)
     out = await connected(checkout.id)

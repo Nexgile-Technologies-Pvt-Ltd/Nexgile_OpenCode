@@ -57,7 +57,7 @@ async function annsWork(team: SpecsTeam): Promise<{ billing: SpecProjectDetail; 
   await createSpec(team, billing.id, { name: 'Invoices', type: 'feature' }, { as: team.people[ANN]! })
   const { automation } = await ann.call('specs.automations.create', {
     params: { orgId: team.orgId, projectId: billing.id },
-    body: { name: 'Morning refine', trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'UTC' }, action: { type: 'agent_job', kind: 'refine', instruction: 'Tighten the criteria' } },
+    body: { name: 'Morning refine', trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'UTC' }, action: { type: 'agent_job', kind: 'refine', target: 'steering-tech', instruction: 'Tighten the criteria' } },
   })
   const { chat } = await ann.call('specs.agentChats.create', { params: { orgId: team.orgId, projectId: billing.id }, body: {} }, { idempotencyKey: crypto.randomUUID() })
   await ann.call('specs.agentChats.update', { params: { orgId: team.orgId, chatId: chat.id }, body: { title: CHAT } })

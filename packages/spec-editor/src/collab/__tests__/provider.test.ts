@@ -435,6 +435,30 @@ describe('offline copy', () => {
     expect(md(server.doc)).toContain(`Typed ${'x'.repeat(keystrokes)}`)
   })
 
+  it('a document that is left while its copy is still being read, or written, is no error', async () => {
+    const errors: string[] = []
+    const heard = (error: unknown) => void errors.push(String(error))
+    // this package's types know Bun's own events of a process only
+    const events = process as unknown as Record<'on' | 'off', (name: string, listener: typeof heard) => void>
+    events.on('unhandledRejection', heard)
+    try {
+      for (let turns = 0; turns < 60; turns++) {
+        const server = new FakeServer()
+        const documentId = `0b8f7a64-3c1e-4d2a-9f00-${String(turns).padStart(12, '0')}`
+        const { provider } = start(server, { offline: { storage: 'indexeddb', userId: USER }, documentId })
+        append(provider.doc(), 'Typed at once.')
+        // fake-indexeddb answers one step for each turn, so this leaves after each step of the load
+        for (let turn = 0; turn < turns; turn++) await new Promise((resolve) => setImmediate(resolve))
+        append(provider.doc(), 'Typed last.')
+        provider.destroy()
+      }
+      await tick(50)
+    } finally {
+      events.off('unhandledRejection', heard)
+    }
+    expect(errors).toEqual([])
+  })
+
   it('clearOfflineCopies deletes that person’s copies only', async () => {
     const server = new FakeServer()
     const other = 'c1d2e3f4-0000-4000-8000-000000000002'
