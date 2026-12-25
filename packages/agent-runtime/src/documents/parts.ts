@@ -9,6 +9,7 @@ const MOST_PLACE = 200
 export interface Part {
   /** "Returns > Exceptions", "Page 4" or "Line 12", as the document allows. */
   place: string
+  /** What the document quotes from elsewhere begins its lines with "> ", as in an email. */
   text: string
 }
 
@@ -32,7 +33,8 @@ export function partsOf({ blocks, head }: Pick<FileText, 'blocks' | 'head'>): Pa
     // two pages or two chapters never share a part; lines of one text do, and the first one names it
     const isApart = block.page !== undefined || headings.length > 0 ? here !== place : false
     if (isApart || text.length + block.text.length > PART_CHARACTERS) flush()
-    for (const piece of piecesOf(block.text)) {
+    for (const words of piecesOf(block.text)) {
+      const piece = block.isQuoted ? words.replace(/^(?!> )/gm, '> ') : words
       if (text !== '' && text.length + piece.length > PART_CHARACTERS) flush()
       if (text === '') place = here
       text += text === '' ? piece : `\n${piece}`

@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import type { ContentAnswer, FoundWrite, Json, JsonObject, RunScope, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
+import type { ApprovedVersion, ContentAnswer, FoundDocument, FoundWrite, Json, JsonObject, RunScope, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
 import type { Evidence } from '../ledger/index.ts'
 import { BY_SYSTEM } from './events.ts'
 import type { Accounts, GatewayParts } from './parts.ts'
@@ -22,7 +22,7 @@ export const writeWithinMs = (tool: PreparedAction): number => whole(tool, WRITE
 const GRACE_MS = 5_000
 
 /** `shown` is what an agent, the record and an observation get: with signs in place of hidden values. Null: a check refuses to show anything. */
-export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string } | Exclude<ToolOutcome, { kind: 'done' }>
+export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string; documents: FoundDocument[] } | Exclude<ToolOutcome, { kind: 'done' }>
 
 /** For whom something is asked, and who gets to know what the checks of the content found. When that cannot be noted, `note` rejects. */
 export interface Asking {
@@ -42,14 +42,25 @@ type Parts = Pick<GatewayParts, 'aroundCalls' | 'connectors' | 'content' | 'log'
 export class Systems {
   constructor(private readonly parts: Parts) {}
 
-  /** One read. Rejects when the content of the answer cannot be checked. */
-  async read(asking: Asking, tool: PreparedRead, input: JsonObject, forPerson: string | null): Promise<Seen> {
-    const outcome = await this.call('read', asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: whole(tool, READ_WITHIN_MS) })
+  /** One read. Rejects when the content of the answer cannot be checked. `onlyPages`: for a decision, the approved documents that may be in the answer. */
+  async read(asking: Asking, tool: PreparedRead, input: JsonObject, forPerson: string | null, onlyPages?: readonly ApprovedVersion[]): Promise<Seen> {
+    const outcome = await this.call('read', asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: whole(tool, READ_WITHIN_MS), ...(onlyPages && { onlyPages }) })
     if (outcome.kind !== 'done') return { ...outcome, message: await this.words(asking, outcome.message) }
+    // one that does not tell its documents has not heard that only some of them may be used
+    if (onlyPages && !outcome.documents) return { kind: 'refused', code: 'no_documents', message: `The connection "${tool.connection.name}" cannot say which documents it gives, so nothing of it can be used for a decision.` }
     const fits = fitData(tool.output, outcome.output)
     if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
     const { version, at, notes, more } = outcome
-    return { kind: 'done', output: fits.value, shown: await this.shown(asking, fits.value), version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes) }
+    const [shown, documents] = [await this.shown(asking, fits.value), await this.documents(asking, outcome.documents ?? [])]
+    return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [] }
+  }
+
+  /** Names and texts of documents come from outside, as the answer does. Null: a check refuses to show them. */
+  private async documents(asking: Asking, documents: readonly FoundDocument[]): Promise<FoundDocument[] | null> {
+    if (documents.length === 0) return []
+    const texts = documents.map(({ title, address, parts }) => ({ title, address, parts: parts.map(({ place, text }) => ({ place, text })) }))
+    const shown = await this.shown(asking, texts)
+    return shown && documents.map((one, i) => ({ ...one, ...(shown.value as typeof texts)[i]! }))
   }
 
   /** The call of an action. */
@@ -146,7 +157,7 @@ export class Systems {
     return answer.verdict === 'refuse' ? null : { value: answer.value }
   }
 
-  private async call(way: 'read' | 'write', asking: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs'>): Promise<ToolOutcome> {
+  private async call(way: 'read' | 'write', asking: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>): Promise<ToolOutcome> {
     const to = await this.wayTo(asking, tool, given)
     if ('code' in to) return to
     const { aroundCalls } = this.parts
@@ -155,7 +166,7 @@ export class Systems {
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
-  private async wayTo({ scope: { areaId, runId }, requestKey, accounts }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs'>): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
+  private async wayTo({ scope: { areaId, runId }, requestKey, accounts }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
     const { name, kind } = tool.connection
     const account = accounts.get(name)
     if (account === undefined) return { kind: 'not_sent', code: 'no_access', message: `Nobody here may use the connection "${name}".` }

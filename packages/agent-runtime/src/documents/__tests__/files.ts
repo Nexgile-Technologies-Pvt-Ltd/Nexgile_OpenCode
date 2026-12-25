@@ -12,7 +12,8 @@ export const heading = (text: string, level = 1) => paragraph(text, `<w:pStyle w
 export const table = (rows: string[][]) => `<w:tbl>${rows.map((row) => `<w:tr>${row.map((cell) => `<w:tc>${cell.startsWith('<') ? cell : paragraph(cell)}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`
 export const STYLES = `<w:styles ${NAMES}>${[1, 2, 3].map((n) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:pPr><w:outlineLvl w:val="${n - 1}"/></w:pPr></w:style>`).join('')}
   <w:style w:type="paragraph" w:styleId="CompanyHeading"><w:name w:val="Company heading"/><w:basedOn w:val="Heading2"/></w:style>
-  <w:style w:type="paragraph" w:styleId="RoundA"><w:basedOn w:val="RoundB"/></w:style><w:style w:type="paragraph" w:styleId="RoundB"><w:basedOn w:val="RoundA"/></w:style></w:styles>`
+  <w:style w:type="paragraph" w:styleId="RoundA"><w:basedOn w:val="RoundB"/></w:style><w:style w:type="paragraph" w:styleId="RoundB"><w:basedOn w:val="RoundA"/></w:style>
+  <w:style w:type="paragraph" w:styleId="Zitat"><w:name w:val="Quote"/></w:style><w:style w:type="paragraph" w:styleId="OldRule"><w:name w:val="Old rule"/><w:basedOn w:val="Zitat"/></w:style></w:styles>`
 
 /** `more`: other parts of the file, by their names. */
 export function docxFile(body: string, { main = 'word/document.xml', more = {} }: { main?: string; more?: Record<string, string> } = {}): Uint8Array {

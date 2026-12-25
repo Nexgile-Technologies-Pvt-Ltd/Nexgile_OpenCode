@@ -1112,6 +1112,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     ofFile: (request, driveId, id, rest) => itemRoutes(request, drives.get(driveId)!, drives.get(driveId)!.items.get(id)!, rest, 'read', ''),
     pages: () => [...sites.values()].flatMap((site) => site.content.pages(siteGrants(site.name))),
     ofPage: (request, siteId, path) => siteOf(siteId).content.answer(request, path, false) ?? notFound(),
+    ofSite: (siteId) => ({ status: 200, body: siteJson(siteOf(siteId)) }),
   })
 
   const fake: FakeGraph = {

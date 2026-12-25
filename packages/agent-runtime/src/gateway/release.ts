@@ -6,8 +6,8 @@
 import type { CheckedExpression, CheckedTemplate, CheckedValue } from '@nexgile/agent-spec/expr'
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import {
-  type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, durationMs, limitsOf, type NeededApproval, needsApproval, type ObjectData, type Read, type SumLimit,
-  type ToolKind, toolOf, walkSteps,
+  type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, type NeededApproval, needsApproval, type ObjectData, type Read, type SumLimit,
+  type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { Counts, JsonObject, ToolRef } from '../contracts/index.ts'
 import { limitNames } from './limit-names.ts'
@@ -35,6 +35,8 @@ export interface PreparedRead extends Tool {
   kind: 'read'
   id: string
   output: DataSchema
+  /** What the documents that it finds are for. Null: it reads none. */
+  use: DocumentUse | null
 }
 
 export interface PreparedLimit {
@@ -183,6 +185,7 @@ export class PreparedRelease {
       object: read.object ?? null,
       input: read.input,
       output: read.output,
+      use: useOf(read),
       connection: this.connection(read.connection),
       operation: read.call as Read['call'] & JsonObject,
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],

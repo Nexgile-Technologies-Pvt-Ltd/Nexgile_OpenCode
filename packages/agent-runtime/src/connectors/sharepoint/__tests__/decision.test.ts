@@ -1,0 +1,182 @@
+/** What a search gives when something is decided with it (KDL-5): only pages that their owner has approved, each in exactly this version. */
+import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { ApprovedVersion, FoundDocument, ToolOutcome } from '../../../contracts/index.ts'
+import { callOf, closeDocuments, own, partsOf, settingsFor, titlesOf, World } from './world.ts'
+
+let w: World
+beforeEach(async () => {
+  w = await World.open()
+})
+/** A page of the site that everybody may read. */
+function sitePage(title: string, html: string, role: 'read' | 'write' = 'read') {
+  const page = w.site.page(title, { parts: [{ html }] })
+  page.permissions([{ everyoneExceptExternal: true, role }])
+  return page
+}
+afterAll(closeDocuments)
+
+const found = (outcome: ToolOutcome): FoundDocument[] => (outcome.kind === 'done' ? outcome.documents! : [])
+/** Each found document with the reason why nothing of it is in the answer. */
+const why = (outcome: ToolOutcome) => Object.fromEntries(found(outcome).map((one) => [one.title, one.why]))
+const decide = (onlyPages: readonly ApprovedVersion[], { question = 'lantern', person = 'mia', limit = 10 } = {}) => w.connector().read(callOf(question, { forPerson: person, onlyPages }, limit))
+/** All documents about lanterns as they are now, as whoever approves them finds them. */
+async function pages(person = 'mia'): Promise<Record<string, ApprovedVersion>> {
+  return Object.fromEntries(found(await decide([], { person })).map(({ title, page, version }) => [title, { page, version }]))
+}
+const look = (page: string, { person = 'mia', withText = true } = {}) => w.connector().document!({ areaId: 'support', connection: 'handbook', forPerson: person, timeoutMs: 30_000, page, withText })
+
+describe('a search for a decision', () => {
+  test('gives the parts of approved pages, and names the others without a word of them', async () => {
+    w.library.addFile('Rules.md', '# Returns\n\nA lantern comes back within 30 days.')
+    w.library.addFile('Old rules.md', '# Returns\n\nA lantern comes back within 14 days.')
+    sitePage('Lantern page', '<h2>Returns</h2><p>A lantern comes back within 7 days.</p>')
+    const all = await pages()
+    expect(Object.keys(all).sort()).toEqual(['Lantern page', 'Old rules.md', 'Rules.md'])
+    expect(JSON.stringify(await decide([]))).not.toContain('comes back')
+
+    const outcome = await decide([all['Rules.md']!])
+    expect(partsOf(outcome).map(({ title, text }) => [title, text])).toEqual([['Rules.md', 'A lantern comes back within 30 days.']])
+    expect(why(outcome)).toEqual({ 'Rules.md': null, 'Old rules.md': 'not_approved', 'Lantern page': 'not_approved' })
+    expect(found(outcome)[0]).toMatchObject({ title: 'Rules.md', version: '1.0', address: `${w.site.address}/Documents/Rules.md`, parts: [{ place: 'Returns', text: 'A lantern comes back within 30 days.' }] })
+    for (const word of ['14 days', '7 days']) expect(JSON.stringify(outcome)).not.toContain(word)
+    // a page of the site has a number of its own, too
+    expect(partsOf(await decide([all['Lantern page']!])).map(({ title }) => title)).toEqual(['Lantern page'])
+  })
+
+  test('a new version is not used, whatever stands in it, and another name or place changes nothing', async () => {
+    w.library.addFile('Rules.txt', 'A lantern comes back within 30 days.')
+    const { 'Rules.txt': approved } = await pages()
+    w.library.rename('Rules.txt', 'Return rules.txt')
+    expect(why(await decide([approved!]))).toEqual({ 'Return rules.txt': null })
+    w.library.change('Return rules.txt', 'A lantern comes back within 90 days.')
+    const outcome = await decide([approved!])
+    expect(partsOf(outcome)).toEqual([])
+    expect(JSON.stringify(outcome)).not.toContain('90')
+    expect(found(outcome)).toMatchObject([{ page: approved!.page, version: '2.0', why: 'other_version', parts: [] }])
+  })
+
+  test('nobody can approve a version that SharePoint does not tell', async () => {
+    w.library.addFile('Rules.txt', 'A lantern comes back within 30 days.')
+    const { 'Rules.txt': approved } = await pages()
+    expect(why(await decide([{ page: approved!.page, version: 'unknown' }]))).toEqual({ 'Rules.txt': 'other_version' })
+  })
+
+  test('a page that this person may not read is not there, and nothing says that it exists', async () => {
+    w.library.addFile('Rules.txt', 'A lantern comes back within 30 days.')
+    const { 'Rules.txt': approved } = await pages()
+    w.library.permissions('Rules.txt', [{ person: w.mia, role: 'read' }])
+    expect(titlesOf(await decide([approved!]))).toEqual(['Rules.txt'])
+    const outcome = await decide([approved!], { person: 'victor' })
+    expect([partsOf(outcome), found(outcome), outcome.kind === 'done' && outcome.notes]).toEqual([[], [], []])
+  })
+
+  test('each approved page gives a part before one gives a second one, and all of them are told with the best of theirs', async () => {
+    const chapters = Array.from({ length: 9 }, (_, i) => `## Lantern ${i}\n\nThe lantern and the lantern, rule ${i}.`)
+    w.library.addFile('Long.md', chapters.join('\n\n'))
+    w.library.addFile('Short.txt', 'Something about many other things, and at the end: a lantern comes back within 5 days.')
+    const outcome = await decide(Object.values(await pages()), { limit: 2 })
+    expect(titlesOf(outcome)).toEqual(['Long.md', 'Short.txt'])
+    expect(outcome).toMatchObject({ more: true })
+    expect(found(outcome).map(({ title, parts }) => [title, parts.length]).sort()).toEqual([['Long.md', 6], ['Short.txt', 1]])
+    // with room for one part only, the other page is still told, with its text
+    const one = await decide(Object.values(await pages()), { limit: 1 })
+    expect(new Set(Object.values(why(one)))).toEqual(new Set([null, 'no_room']))
+    expect(found(one).every(({ parts }) => parts.length > 0)).toBe(true)
+  })
+
+  test('an approved page behind forty old ones is found', async () => {
+    for (let i = 0; i < 40; i++) w.library.addFile(`Old ${i}.txt`, 'lantern '.repeat(20))
+    w.library.addFile('Rules.txt', 'A lantern comes back within 30 days.')
+    const [rules] = found(await w.ask('lantern days')).filter(({ title }) => title === 'Rules.txt')
+    const outcome = await decide([rules!])
+    expect(titlesOf(outcome)).toEqual(['Rules.txt'])
+    // the others are named, but not all forty
+    expect(found(outcome)).toHaveLength(11)
+  })
+
+  test('when one approved page cannot be read now, there is no answer: it may say something else', async () => {
+    w.library.addFile('Rules.txt', 'A lantern comes back within 30 days.')
+    w.library.addFile('More rules.txt', 'A lantern never comes back.')
+    const all = Object.values(await pages())
+    /** Microsoft does not give out the first of the two files, however often it is asked. */
+    const failing = () => {
+      let broken: string | null = null
+      return w.connector({
+        fetch: async (address, init) => {
+          const file = /\/items\/([^/]+)\/content$/.exec(String(address))?.[1]
+          if (file) broken ??= file
+          return file && file === broken ? Response.json({ error: { code: 'generalException' } }, { status: 500 }) : w.fetch(address, init)
+        },
+      })
+    }
+    expect((await failing().read(callOf('lantern', { onlyPages: all }))).kind).toBe('not_known')
+    // for an answer that a person reads, the other one is good enough: it says that one is missing
+    const outcome = await failing().read(callOf('lantern'))
+    expect([titlesOf(outcome).length, outcome.kind === 'done' && outcome.notes]).toEqual([1, [expect.stringContaining('One more document was found')]])
+  })
+
+  test('a file without a text says so, also when it is approved', async () => {
+    w.library.addFile('Prices.xlsx', 'no text', { words: 'lantern' })
+    const all = await pages()
+    const outcome = await decide(Object.values(all))
+    expect(why(outcome)).toEqual({ 'Prices.xlsx': 'not_read' })
+    expect(partsOf(outcome)).toMatchObject([{ title: 'Prices.xlsx', is_read: false }])
+  })
+})
+
+describe('a draft', () => {
+  test('that a writer of a file sees changes nothing: the approved version is the published one', async () => {
+    const library = w.site.library('Drafts', { drafts: true })
+    library.permissions('', [{ everyoneExceptExternal: true, role: 'write' }])
+    library.addFile('Rules.txt', 'A lantern comes back within 30 days.', { published: true })
+    const { 'Rules.txt': approved } = await pages()
+    library.change('Rules.txt', 'A lantern comes back within 90 days.')
+    expect(await pages()).toEqual({ 'Rules.txt': approved! })
+    expect(why(await decide([approved!]))).toEqual({ 'Rules.txt': null })
+    library.publish('Rules.txt')
+    expect(why(await decide([approved!]))).toEqual({ 'Rules.txt': 'other_version' })
+  })
+
+  test('of a page of the site cannot be used by whoever writes it, and says why', async () => {
+    const page = sitePage('Lamps', '<p>The lantern is green.</p>', 'write')
+    const { Lamps: approved } = await pages()
+    page.change({ parts: [{ html: '<p>The lantern is red.</p>' }] })
+    const outcome = await decide([approved!])
+    expect([partsOf(outcome), why(outcome)]).toEqual([[], { Lamps: 'draft' }])
+  })
+})
+
+describe('one document by its number', () => {
+  test('comes with all of its parts, or only with its name and its version', async () => {
+    w.library.addFile('Rules.md', '# Returns\n\nA lantern comes back.\n\n# Prices\n\nIt costs nothing.')
+    sitePage('Lantern page', '<h2>Returns</h2><p>A lantern comes back within 7 days.</p>')
+    const all = await pages()
+    expect(await look(all['Rules.md']!.page)).toMatchObject({ kind: 'done', document: { title: 'Rules.md', version: '1.0', why: null, address: `${w.site.address}/Documents/Rules.md`, parts: [{ place: 'Returns', text: 'A lantern comes back.' }, { place: 'Prices', text: 'It costs nothing.' }] } })
+    expect(await look(all['Rules.md']!.page, { withText: false })).toMatchObject({ kind: 'done', document: { ...all['Rules.md']!, parts: [] } })
+    const page = await look(all['Lantern page']!.page)
+    expect(page).toMatchObject({ kind: 'done', document: { title: 'Lantern page', address: expect.stringMatching(/^https:\/\/[^ ]+\/SitePages\/.+\.aspx$/), parts: [{ place: 'Returns', text: 'A lantern comes back within 7 days.' }] } })
+    expect(page).toMatchObject({ document: { address: found(await decide([all['Lantern page']!])).find(({ title }) => title === 'Lantern page')!.address } })
+  })
+
+  test('is not there for whoever may not read it, after it was deleted, with a wrong number, and in a site that the settings do not name', async () => {
+    w.library.addFile('Rules.txt', 'A lantern comes back.')
+    sitePage('Lantern page', '<p>A lantern.</p>')
+    const { 'Rules.txt': file, 'Lantern page': page } = await pages()
+    const nothing = { kind: 'done', document: null }
+    w.library.permissions('Rules.txt', [{ person: w.mia, role: 'read' }])
+    expect(await look(file!.page, { person: 'victor' })).toMatchObject(nothing)
+    for (const wrong of ['', 'file/a', 'file/a/b/c', 'page/x/y', '../me', `other/${file!.page}`]) expect(await look(wrong)).toMatchObject(nothing)
+    const before = w.settings
+    w.settings = settingsFor([w.docs.graph.site(`/sites/${own('other')}`, 'Other').address])
+    for (const one of [file!, page!]) expect(await look(one.page)).toMatchObject(nothing)
+    w.settings = before
+    w.library.remove('Rules.txt')
+    expect(await look(file!.page)).toMatchObject(nothing)
+  })
+})
+
+test('what a document quotes from an older one begins with ">"', async () => {
+  sitePage('Lantern page', '<p>Until last year, this stood here:</p><blockquote><p>A lantern comes back within 14 days.</p><p>Without a bill.</p></blockquote><p>Now it is 30 days.</p>')
+  const [page] = Object.values(await pages())
+  expect(found(await decide([page!]))[0]!.parts.map(({ text }) => text)).toEqual(['Until last year, this stood here:\n> A lantern comes back within 14 days.\n> Without a bill.\nNow it is 30 days.'])
+})

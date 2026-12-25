@@ -40,6 +40,12 @@ describe('HTML', () => {
     expect(await partsIn('html', '<p>Refunds within <s>14 </s><del>working</del> <strike> </strike>30 days</p>')).toEqual([': Refunds within [struck out: 14 working] 30 days'])
   })
 
+  test('what is quoted from elsewhere begins its lines with ">"', async () => {
+    expect(await partsIn('html', '<p>Until 2025:</p><blockquote><p>Within 14 days.</p><ul><li>No food</li></ul><blockquote>Within 7 days.<br>&gt; Always.</blockquote></blockquote><p>Now 30 days.</p>')).toEqual([': Until 2025:\n> Within 14 days.\n> - No food\n> Within 7 days.\n> Always.\nNow 30 days.'])
+    // a sentence with a quote in it is the document's own
+    expect(await partsIn('html', '<p>We say <q>30 days</q>.</p>')).toEqual([': We say 30 days.'])
+  })
+
   test('a page that is not closed properly is read, and one without words is empty', async () => {
     expect(await partsIn('html', '<p>One<p>Two<br>Three<table><tr><td>a<td>b</table>Four</span></div>')).toEqual([': One\nTwo\nThree\na | b\nFour'])
     expect(await read('html', '<html><body><img src="x.png"></body></html>')).toEqual({ kind: 'unreadable', why: 'empty' })
@@ -61,6 +67,11 @@ describe('Word', () => {
   test('headings by the style, by a style that is made from another, and by the paragraph itself', async () => {
     const file = docxFile(heading('Returns') + paragraph('Within 30 days.') + paragraph('Exceptions', '<w:pStyle w:val="CompanyHeading"/>') + paragraph('No food.') + paragraph('Bills', '<w:outlineLvl w:val="0"/>') + paragraph('By mail.') + paragraph('Still text.', '<w:pStyle w:val="RoundA"/>'))
     expect(await partsIn('docx', file)).toEqual(['Returns: Within 30 days.', 'Returns > Exceptions: No food.', 'Bills: By mail.\nStill text.'])
+  })
+
+  test('a paragraph with the style of a quote, or with one that is made from it, begins with ">"', async () => {
+    const file = docxFile(paragraph('Until 2025:') + paragraph('Within 14 days.', '<w:pStyle w:val="Zitat"/>') + paragraph('Within 7 days.', '<w:pStyle w:val="OldRule"/>') + paragraph('Now 30 days.'))
+    expect(await partsIn('docx', file)).toEqual([': Until 2025:\n> Within 14 days.\n> Within 7 days.\nNow 30 days.'])
   })
 
   test('deleted, moved and hidden words are not on the page; new ones are, and struck ones say so', async () => {

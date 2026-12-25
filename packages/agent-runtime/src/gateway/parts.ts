@@ -4,6 +4,7 @@
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { ActionRequest, Approvals, Clock, ContentChecks, Observations, PolicyDecider, RunRecord, Stops, Time, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
+import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 
@@ -104,6 +105,8 @@ export interface GatewayParts {
   aroundCalls?: AroundCalls
   /** Without it, no system is used with the account of a person. */
   personAccess?: PeopleAccess
+  /** Without them, no document is approved, so a search for a decision finds nothing that may be used. */
+  pages?: ApprovedPages
   /** Without them, what cannot be told after a restore is refused. */
   operators?: Operators
   clock: Clock

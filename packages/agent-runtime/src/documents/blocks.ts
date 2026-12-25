@@ -8,6 +8,8 @@ export interface Block {
   page?: number
   /** Where it begins, in a file that has only lines. */
   line?: number
+  /** The document quotes it from elsewhere: what it says is not what this document says. */
+  isQuoted?: boolean
 }
 
 /**

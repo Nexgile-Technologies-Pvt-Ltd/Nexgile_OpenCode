@@ -72,6 +72,8 @@ export interface Inside {
   ofFile(request: SourceRequest, driveId: string, id: string, rest: string): SourceAnswer
   pages(): Iterable<PageOfSite>
   ofPage(request: SourceRequest, siteId: string, path: string): SourceAnswer
+  /** The answer about a site itself. */
+  ofSite(siteId: string): SourceAnswer
 }
 
 export interface FakeGraphPeople {
@@ -300,6 +302,16 @@ export function graphPeople(inside: Inside): FakeGraphPeople {
       const page = [...inside.pages()].find((p) => p.siteId.toLowerCase() === siteId && p.id === decodeURIComponent(onSite[3]!).toLowerCase())
       if (!page) return notFound()
       return may(READS_PAGES) && mayReadPage(person, page) ? inside.ofPage(request, page.siteId, onSite[2]!) : denied()
+    }
+    // GET /sites/{id}: https://learn.microsoft.com/en-us/graph/api/site-get
+    const site = /^\/sites\/([^/:]+)$/.exec(path)
+    if (site) {
+      const siteId = decodeURIComponent(site[1]!).toLowerCase()
+      const [pages, files] = [[...inside.pages()].filter((p) => p.siteId.toLowerCase() === siteId), [...inside.files()].filter((f) => f.siteId.toLowerCase() === siteId)]
+      if (pages.length + files.length === 0) return notFound()
+      // Not documented: what somebody needs who was given only one file or page of it. Here that is enough.
+      const isOpen = pages.some((p) => mayReadPage(person, p)) || files.some((f) => mayReadFile(person, f))
+      return may(READS_PAGES) && isOpen ? inside.ofSite((pages[0] ?? files[0])!.siteId) : denied()
     }
     return error(400, 'BadRequest', `The made-up Microsoft answers nothing to a person at '${path}'.`)
   }

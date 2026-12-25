@@ -69,6 +69,11 @@ export interface AgentStepRequest {
   withheld: readonly WithheldEntry[]
   time: RunTime
   input: Json
+  /**
+   * What the work is about, as the workflow says it: pages that were approved for some cases only are compared with it. For a helper it is
+   * the input of the agent of the workflow, because the helper's own comes from a model.
+   */
+  about?: JsonObject
   documents: readonly SourceText[]
   /** What the input and the documents rest on. */
   observationIds: readonly string[]

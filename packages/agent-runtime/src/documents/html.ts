@@ -18,10 +18,11 @@ export function addHtml(html: string, blocks: Blocks): void {
   let hidden = 0
   const open: boolean[] = []
   let preformatted = 0
+  let quoted = 0
   let struckOut = 0
 
   const flush = () => {
-    blocks.add({ text, ...(level === undefined ? {} : { level }) })
+    blocks.add({ text, ...(level === undefined ? {} : { level }), ...(quoted > 0 ? { isQuoted: true } : {}) })
     text = ''
   }
   const parser = new Parser({
@@ -35,6 +36,7 @@ export function addHtml(html: string, blocks: Blocks): void {
       else if (name === 'img' && attributes.alt) text += ` [picture: ${attributes.alt}] `
       else if (!IN_LINE.has(name)) flush()
       if (name === 'li') text += '- '
+      if (name === 'blockquote') quoted++
       if (name === 'pre') preformatted++
       if (STRUCK.has(name)) struckOut++
       const heading = /^h([1-6])$/.exec(name)
@@ -50,6 +52,7 @@ export function addHtml(html: string, blocks: Blocks): void {
       if (hidden === 0) {
         // what is in a cell stands on one line with its neighbours
         if (!IN_LINE.has(name) && name !== 'br') flush()
+        if (name === 'blockquote') quoted--
         if (name === 'pre') preformatted--
         if (STRUCK.has(name)) struckOut--
         if (/^h[1-6]$/.test(name)) level = undefined

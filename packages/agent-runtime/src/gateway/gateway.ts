@@ -25,9 +25,10 @@
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
-  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type Stop, undoKey,
+  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, undoKey,
 } from '../contracts/index.ts'
 import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../connectors/failure.ts'
+import { notesFor, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
 import { type AttemptTools, carryOut, compareAmounts, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { HELD_BACK } from '../workers/index.ts'
@@ -36,8 +37,8 @@ import { plainAmounts } from './amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, saidBy, stepOf } from './events.ts'
 import type { Accounts, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
 import { AccessMissing, Refused, WorkerMissing } from './refused.ts'
-import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedTool } from './release.ts'
-import { type Asking, errorName, personOf, Systems, writeWithinMs } from './systems.ts'
+import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
+import { type Asking, errorName, personOf, type Seen, Systems, writeWithinMs } from './systems.ts'
 
 export interface GatewayOptions {
   /** Aborted when the program ends: calls that are out get their answer, and nothing new begins. */
@@ -305,7 +306,7 @@ export class Gateway implements ActionGateway {
     p.signal?.throwIfAborted()
 
     await this.noteAsked(p)
-    const seen = await this.systems.read(this.asking(p), tool, input.value, personOf(tool, request.forPerson))
+    const seen = await this.readNow(p, this.asking(p), tool, input.value, personOf(tool, request.forPerson))
     p.signal?.throwIfAborted()
     const { requestKey } = request
     if (seen.kind !== 'done') {
@@ -320,7 +321,29 @@ export class Gateway implements ActionGateway {
     if (!seen.shown) throw new Refused('content', 'A check of the content refuses the answer of the system, so it cannot be shown.')
     const output = seen.shown.value
     const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output })
-    return this.end(p, `done/${observationId}`, { type: 'action.done', v: 3, requestKey, receipt: observationId, output, allowedBy, saw: null, notes: seen.notes, documents: [] }, doneWith(output, observationId, seen.notes))
+    const { sources, notes } = seen
+    const documents = sources.map(({ parts: _, ...one }) => one)
+    return this.end(p, `done/${observationId}`, { type: 'action.done', v: 3, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents }, doneWith(output, observationId, notes, sources))
+  }
+
+  /** One read. For a decision, only documents that their owner has approved are in the answer (KDL-5). */
+  private async readNow(p: Passage, asking: Asking, tool: PreparedRead, input: JsonObject, forPerson: string | null): Promise<(Extract<Seen, { kind: 'done' }> & { sources: SourceDocument[] }) | Exclude<Seen, { kind: 'done' }>> {
+    if (tool.use === null) {
+      const seen = await this.systems.read(asking, tool, input, forPerson)
+      return seen.kind === 'done' ? { ...seen, sources: [] } : seen
+    }
+    const { agentId, scope: { areaId }, about } = p.request
+    const { pages } = this.parts
+    const connection = p.accounts.get(tool.connection.name)!
+    // the input of a read comes from the model when an agent asks, and no model says which pages are approved for the case
+    const here = { day: this.today(p), about: about ?? (agentId === null ? p.request.input : {}) }
+    const approvals = (await pages?.of(areaId, connection)) ?? []
+    const seen = await this.systems.read(asking, tool, input, forPerson, tool.use === 'decide' ? usableOf(approvals, here) : undefined)
+    if (seen.kind !== 'done') return seen
+    const sources = sourcesOf(seen.documents, approvals, tool.use, here)
+    // the answer has nothing of another version, so it stays right when this cannot be noted. The next read notes it
+    await pages?.seen(areaId, connection, versionsOf(seen.documents)).catch((err: unknown) => this.parts.log.warn('page_versions_not_noted', { connection, problem: errorName(err) }))
+    return { ...seen, sources, notes: tool.use === 'decide' ? [...seen.notes, ...notesFor(sources)] : seen.notes }
   }
 
   private async change(p: Passage): Promise<ActionResult> {
@@ -486,7 +509,7 @@ export class Gateway implements ActionGateway {
   private async state(p: Passage, { holder, caller }: Who, tool: PreparedTool): Promise<void> {
     const { areaId } = p.request.scope
     const entries = tool.kind === 'action' ? [...tool.entries, ...holder.rules, ...(caller?.rules ?? [])] : tool.entries
-    const day = windowOf('day', this.parts.clock.now(), p.run.timeZone, null).key.slice('day:'.length)
+    const day = this.today(p)
     for (const entry of entries) {
       if (!entry.isApproved) throw new Refused('not_approved', `Nobody approved "${entry.entry}", so it cannot be used.`)
       if (!holdsOn(entry, day)) throw new Refused('outdated', `"${entry.entry}" does not hold today.`, { from: entry.valid.from, until: entry.valid.until, day })
@@ -494,6 +517,11 @@ export class Gateway implements ActionGateway {
     const [bad] = await this.parts.facts.notUsable(areaId, p.release.name, entries)
     if (bad?.state === 'outdated') throw new Refused('outdated', `"${bad.entry}" is outdated. Its owner has to confirm it first.`, { reason: bad.reason })
     if (bad) throw new Refused('not_approved', `Nobody approved "${bad.entry}", so it cannot be used.`, { state: bad.state, reason: bad.reason })
+  }
+
+  /** In the time zone of the area. */
+  private today({ run }: Pick<Passage, 'run'>): string {
+    return windowOf('day', this.parts.clock.now(), run.timeZone, null).key.slice('day:'.length)
   }
 
   private async input(p: Passage, tool: PreparedTool): Promise<CheckedInput> {
@@ -634,7 +662,7 @@ export class Gateway implements ActionGateway {
         // a stop of this system, or of this read, says nothing about the action, and holds the call all the same
         await this.stop({ ...p, request: { ...p.request, tool: { kind: 'read', id: again.id } } }, again)
         await this.worker(p, again, question)
-        const seen = await this.systems.read(asking, again, question, personOf(again, observation.forPerson))
+        const seen = await this.readNow(p, asking, again, question, personOf(again, observation.forPerson))
         if (seen.kind === 'done') {
           const isIts = seen.version !== null && trueInput !== null && (await this.systems.isSameRecord(asking, { tool: again, input: question }, { tool, input: trueInput }))
           return seen.shown && { output: seen.shown.value, version: isIts ? seen.version : null }
@@ -951,7 +979,7 @@ export class Gateway implements ActionGateway {
 }
 
 const isOwn = ({ request }: Pick<Passage, 'request'>, { scope, requestKey }: Pick<LedgerAttempt, 'scope' | 'requestKey'>): boolean => scope.runId === request.scope.runId && requestKey === request.requestKey
-const doneWith = (output: Json, receipt: string, notes: string[]): ActionResult => ({ kind: 'done', output, receipt, ...(notes.length > 0 ? { notes } : {}) })
+const doneWith = (output: Json, receipt: string, notes: string[], documents: SourceDocument[] = []): ActionResult => ({ kind: 'done', output, receipt, ...(notes.length > 0 ? { notes } : {}), ...(documents.length > 0 ? { documents } : {}) })
 const agentOf = ({ agentId, calledBy }: Pick<ActionRequest, 'agentId' | 'calledBy'>): Extract<Actor, { kind: 'agent' }> | null => (agentId === null ? null : { kind: 'agent', id: agentId, ...(calledBy !== undefined && { calledBy }) })
 /** What the action counts against. A limit for each agent holds for the one that asked too: with helpers it would have as many as it likes. */
 const countedFor = ({ calledBy }: Pick<ActionRequest, 'calledBy'>, { limits }: PreparedAction): Array<{ limit: PreparedLimit; agent: string | null }> => [

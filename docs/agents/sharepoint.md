@@ -96,6 +96,8 @@ A package takes the fields that it needs. When the items of `output` are texts (
 
 **How it searches.** The words of the question go to the search of Microsoft: first the documents that hold all of them, then those that hold some. The ten best are read, cut at their headings, and the parts that fit the question best come back, at most `limit`. Signs that mean something to that search (`"`, `*`, `OR`, `site:`) are only letters here: nobody can widen the search to another site with a question.
 
+**For a decision.** With `use: decide` beside `call`, only pages that their owner has approved come back, in exactly the approved version. The others are counted, and nothing of their text leaves the connector: [knowledge.md](knowledge.md).
+
 ## What an agent hears
 
 | What happened | What comes back |
@@ -117,7 +119,7 @@ The [notes](gateway.md#notes) stand in the record of the run, and an agent takes
 
 **What is read:** PDF, Word (`.docx`), web pages, pages of SharePoint, Markdown and plain text. **What is not:** Excel, PowerPoint, OneNote, pictures, and Word files from before 2007. These are found and named.
 
-**What is missing in a text that was read:** the numbers that Word gives to headings by itself, headers, footers and comments. What somebody deleted while changes are recorded is left out, and so is hidden text. A text that is only struck through comes as `[struck out: …]`. White letters on white paper are read like all others: the [content checks](content-checks.md) look at every text before a model sees it.
+**What is missing in a text that was read:** the numbers that Word gives to headings by itself, headers, footers and comments. What somebody deleted while changes are recorded is left out, and so is hidden text. A text that is only struck through comes as `[struck out: …]`. What a document quotes from elsewhere begins its lines with `> `. White letters on white paper are read like all others: the [content checks](content-checks.md) look at every text before a model sees it.
 
 ## Who else sees the text
 

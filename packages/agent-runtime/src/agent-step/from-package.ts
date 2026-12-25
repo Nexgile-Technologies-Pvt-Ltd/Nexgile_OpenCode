@@ -44,6 +44,8 @@ export interface AgentRequestInput {
   forPerson: string | null
   input: JsonObject
   observationIds: readonly string[]
+  /** For a helper: the input of the agent of the workflow. */
+  about?: JsonObject
   /** When the run was started. Its day decides which entries of the business map hold. */
   startedAt: Time
 }
@@ -68,6 +70,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   if (problem) throw new Error(problem)
   const agent = pkg.agents[agentId]!
   const time: RunTime = { startedAt, timeZone: pkg.workflows[workflowId]!.time_zone }
+  const about = input.about ?? input.input
   const day = windowOf('day', new Date(startedAt), time.timeZone, null).key.slice('day:'.length)
   const helpers = (agent.team?.helpers ?? []).map((helper) => ({ ...helper, ref: `agent:${helper.agent}` }))
   const names = toolNames([...agent.tools, ...helpers.map(({ ref }) => ref)])
@@ -80,6 +83,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     workflowId,
     forPerson: input.forPerson,
     input: input.input,
+    about,
     observationIds: input.observationIds,
     documents: [],
     knowledge,
@@ -94,7 +98,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       skills,
       ...(agent.team && {
         team: {
-          helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, ...call, agentId: id }, dollarsFor))),
+          helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, about, ...call, agentId: id }, dollarsFor))),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },
       }),

@@ -2,18 +2,20 @@
  * The connector for documents in SharePoint (KDL-2). A person asks, and gets the parts of documents that fit, from the sites that the
  * settings name and only as far as this person may read them now. Nothing is kept: not a document, not a result, not a list of rights. So a
  * right that ends counts at the next question. (docs/agents/sharepoint.md)
+ *
+ * For a decision (`onlyPages`), only pages that their owner has approved give a text, in exactly the approved version. The others are named.
  */
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import { SearchReadCallSchema } from '@nexgile/agent-spec/schema'
-import type { JsonObject, ToolConnector } from '../../contracts/index.ts'
+import type { ApprovedVersion, FoundDocument, JsonObject, LeftOut, ToolConnector } from '../../contracts/index.ts'
 import { createDocumentReader, type DocumentReader } from '../../documents/index.ts'
 import { CallFailure, NO_PERSON_ACCESS } from '../failure.ts'
 import { HttpWay, type HttpWayOptions } from '../http/way.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
-import { answerOf } from './answer.ts'
+import { answerOf, bestParts } from './answer.ts'
 import { Graph, type Hit } from './graph.ts'
 import { queryOf, searchWords } from './query.ts'
-import { readDocument, type Document, type Reading } from './read.ts'
+import { numberOf, readDocument, readNumbered, UNKNOWN, type Document, type Reading } from './read.ts'
 import { SharePointSettingsSchema } from './settings.ts'
 import { Sites } from './sites.ts'
 
@@ -25,6 +27,8 @@ export interface SharePointConnectorOptions extends HttpWayOptions {
 const MOST_DOCUMENTS = 10
 /** Some hits are folders, or lie in a site below a named one. */
 const SEARCH_SIZE = 25
+/** The most that Microsoft gives at once: an approved page can stand behind a hundred old ones. */
+const SEARCH_SIZE_FOR_A_DECISION = 500
 const DOCUMENTS_AT_ONCE = 4
 /** After this part of the time no more is read: what is there then is better than nothing. */
 const READING_ENDS_AT = 0.8
@@ -36,7 +40,8 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
   const way = new HttpWay(SharePointSettingsSchema, options)
   const { now = () => new Date() } = options
 
-  async function readAll(hits: readonly Hit[], { graph, sites, signal, forMs, system }: Pick<Reading, 'graph' | 'sites' | 'signal'> & { forMs: number; system: string }): Promise<{ documents: Document[]; notes: string[] }> {
+  /** `isNeeded`: when one of them cannot be read, there is no answer at all, because it may say something else than the others. */
+  async function readAll(hits: readonly Hit[], { graph, sites, signal, forMs, system, withText = true, isNeeded = false }: Pick<Reading, 'graph' | 'sites' | 'signal'> & { forMs: number; system: string; withText?: boolean; isNeeded?: boolean }): Promise<{ documents: Document[]; notes: string[] }> {
     const late = new AbortController()
     const timer = setTimeout(() => late.abort(new Error('The time for reading is over.')), forMs)
     // when one ends the call, the others stop
@@ -50,9 +55,9 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
       while (next < hits.length) {
         const at = next++
         try {
-          results[at] = await readDocument(hits[at]!, reading)
+          results[at] = await readDocument(hits[at]!, reading, { withText })
         } catch (error) {
-          if (error instanceof CallFailure && !ENDS_THE_CALL.includes(error.code)) results[at] = error
+          if (error instanceof CallFailure && !isNeeded && !ENDS_THE_CALL.includes(error.code)) results[at] = error
           else if (late.signal.aborted && !signal.aborted && !failed.signal.aborted) lateOnes++
           else {
             failed.abort(error)
@@ -68,9 +73,10 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
     }
     const documents = results.filter((one): one is Document => one !== null && !(one instanceof CallFailure))
     const failures = results.filter((one) => one instanceof CallFailure)
+    if (isNeeded && lateOnes > 0) throw new CallFailure('not_known', 'timeout', `${system} did not give out all approved documents in time.`)
     // nothing at all is no answer: an agent would take it for "there is no such document"
-    if (documents.length === 0 && failures.length > 0) throw failures[0]!
-    if (documents.length === 0 && lateOnes > 0) throw new CallFailure('not_known', 'timeout', `${system} found documents and did not give out one of them in time.`)
+    if (withText && documents.length === 0 && failures.length > 0) throw failures[0]!
+    if (withText && documents.length === 0 && lateOnes > 0) throw new CallFailure('not_known', 'timeout', `${system} found documents and did not give out one of them in time.`)
     return {
       documents,
       notes: [
@@ -94,17 +100,61 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
         const at = now()
         const graph = new Graph(system)
         const sites = new Sites(system.settings.sites)
-        const { hits, more } = await searched(graph, words, sites)
-        const { documents, notes } = await readAll(hits.slice(0, MOST_DOCUMENTS), { graph, sites, signal: system.signal, forMs: call.timeoutMs * READING_ENDS_AT - (performance.now() - begun), system: system.name })
-        const found = answerOf(question, documents, limit, schema)
-        return { kind: 'done', output: fitted(schema, found.output, system.name), at: at.toISOString(), version: null, more: found.more || more, notes: [...found.notes, ...notes] }
+        const { hits, more } = await searched(graph, words, sites, call.onlyPages === undefined ? { size: SEARCH_SIZE, enough: MOST_DOCUMENTS } : { size: SEARCH_SIZE_FOR_A_DECISION, enough: Infinity })
+        const reading = () => ({ graph, sites, signal: system.signal, forMs: call.timeoutMs * READING_ENDS_AT - (performance.now() - begun), system: system.name })
+        const result = { kind: 'done' as const, at: at.toISOString(), version: null }
+        if (call.onlyPages === undefined) {
+          const { documents, notes } = await readAll(hits.slice(0, MOST_DOCUMENTS), reading())
+          const found = answerOf(question, documents, limit, schema)
+          const why = (one: Document): LeftOut | null => ('unread' in one ? 'not_read' : found.shown.has(one) ? null : 'no_room')
+          return { ...result, output: fitted(schema, found.output, system.name), more: found.more || more, notes: [...found.notes, ...notes], documents: documents.map((one) => foundOf(one, why(one))) }
+        }
+
+        const { approved, others } = sorted(hits, call.onlyPages, sites)
+        const first = approved.slice(0, MOST_DOCUMENTS)
+        const { documents } = await readAll(first, { ...reading(), isNeeded: true })
+        const holds = documents.filter((one) => call.onlyPages!.some(({ page, version }) => page === one.page && version === one.version && version !== UNKNOWN) && !one.isDraft)
+        const found = answerOf(question, holds, limit, schema, { isForDecision: true })
+        // a name of the others is good to have, and no more
+        const named = await readAll([...approved.slice(MOST_DOCUMENTS), ...others].slice(0, MOST_DOCUMENTS), { ...reading(), withText: false }).catch((error: unknown) => {
+          if (error instanceof CallFailure && !ENDS_THE_CALL.includes(error.code)) return { documents: [], notes: [] }
+          throw error
+        })
+        const why = (one: Document): LeftOut | null => {
+          if (one.isDraft) return 'draft'
+          if (!holds.includes(one)) return approved.some((hit) => numberOf(hit, sites) === one.page) && documents.includes(one) ? 'other_version' : 'not_approved'
+          return 'unread' in one ? 'not_read' : found.shown.has(one) ? null : 'no_room'
+        }
+        return {
+          ...result, output: fitted(schema, found.output, system.name), more: found.more || more || approved.length > first.length, notes: found.notes,
+          documents: [...documents.map((one) => foundOf(one, why(one), holds.includes(one) && 'parts' in one ? bestParts(question, one) : [])), ...named.documents.map((one) => foundOf(one, why(one)))],
+        }
       }, outer)
+    },
+    async document({ page, withText, ...call }, outer) {
+      const outcome = await way.run('read', call, async (system) => {
+        const at = now()
+        const document = await readNumbered(page, { graph: new Graph(system), sites: new Sites(system.settings.sites), reader, signal: system.signal }, { withText })
+        const [notes, parts] = document === null || 'unread' in document ? [[], []] : [document.notes, document.parts]
+        return { kind: 'done', output: null, at: at.toISOString(), version: null, more: false, notes, documents: document === null ? [] : [foundOf(document, document.isDraft ? 'draft' : 'unread' in document ? 'not_read' : null, parts)] }
+      }, outer)
+      if (outcome.kind !== 'done') return outcome
+      return { kind: 'done', at: outcome.at, document: outcome.documents![0] ?? null, notes: outcome.notes }
     },
     write(call) {
       operationOf(call.operation)
       return Promise.resolve({ kind: 'refused', code: 'read_only', message: 'SharePoint is only read. No document is changed from here.' })
     },
   }
+}
+
+const foundOf = ({ page, title, address, version, changedAt }: Document, why: LeftOut | null, parts: FoundDocument['parts'] = []): FoundDocument => ({ page, title, address, version, changedAt, why, parts })
+
+/** Those that somebody has approved, in any version, and the others. */
+function sorted(hits: readonly Hit[], onlyPages: readonly ApprovedVersion[], sites: Sites): { approved: Hit[]; others: Hit[] } {
+  const pages = new Set(onlyPages.map(({ page }) => page))
+  const { approved = [], others = [] } = Object.groupBy(hits, (hit) => (pages.has(numberOf(hit, sites)) ? 'approved' : 'others'))
+  return { approved, others }
 }
 
 function operationOf(operation: JsonObject): { search: string; limit: number } {
@@ -119,19 +169,21 @@ function questionOf(search: string, input: JsonObject): string {
   return typeof filled.value === 'string' ? filled.value : JSON.stringify(filled.value)
 }
 
-/** First the documents that have every word, then those that have some of them. `more`: others have every word, too. */
-async function searched(graph: Graph, words: readonly string[], sites: Sites): Promise<{ hits: Hit[]; more: boolean }> {
+/**
+ * First the documents that have every word, then those that have some of them, until there are `enough`. `more`: others have every word, too.
+ */
+async function searched(graph: Graph, words: readonly string[], sites: Sites, { size, enough }: { size: number; enough: number }): Promise<{ hits: Hit[]; more: boolean }> {
   const found = new Map<string, Hit>()
   let more = false
   for (const how of ['all', 'any'] as const) {
-    if (how === 'any' && (words.length === 1 || found.size >= MOST_DOCUMENTS)) break
-    const answer = await graph.search(queryOf(words, how, sites.addresses), SEARCH_SIZE)
+    if (how === 'any' && (words.length === 1 || found.size >= enough)) break
+    const answer = await graph.search(queryOf(words, how, sites.addresses), size)
     if (how === 'all') more = answer.more
     for (const hit of answer.hits) {
       const key = JSON.stringify([hit.driveId, hit.id])
       if (sites.mayHold(hit.address) && !found.has(key)) found.set(key, hit)
     }
-    if (how === 'all') more ||= found.size > MOST_DOCUMENTS
+    if (how === 'all') more ||= found.size > enough
   }
   return { hits: [...found.values()], more }
 }

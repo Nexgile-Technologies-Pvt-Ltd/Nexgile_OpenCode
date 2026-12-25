@@ -16,6 +16,7 @@
  * - A modern page: `GET /sites/{id}/pages/{id}/microsoft.graph.sitePage?$expand=canvasLayout`, which needs `Sites.Read.All`.
  *   https://learn.microsoft.com/en-us/graph/api/sitepage-get (19 April 2024). Its id is the one that a result has as `listItemUniqueId`: both
  *   stand in the `eTag` of the page.
+ * - A site by its id: `GET /sites/{id}`, whose `webUrl` is its address: https://learn.microsoft.com/en-us/graph/api/site-get (read on the same day).
  * - 429 and 503 come with `Retry-After`, and a program names itself in `User-Agent`:
  *   https://learn.microsoft.com/en-us/sharepoint/dev/general-development/how-to-avoid-getting-throttled-or-blocked-in-sharepoint-online
  *   (10 August 2026).
@@ -48,6 +49,8 @@ const PageSchema = z.object({
   title: text, name: text, webUrl: z.string(), lastModifiedDateTime: text, publishingState: z.object({ level: text, versionId: text }).nullish(),
   canvasLayout: z.object({ horizontalSections: z.array(z.object({ columns: z.array(z.object({ webparts })).nullish() })).nullish(), verticalSection: z.object({ webparts }).nullish() }).nullish(),
 })
+
+const SiteSchema = z.object({ webUrl: z.string() })
 
 export interface Hit {
   /** The id of the file in its library. */
@@ -147,6 +150,12 @@ export class Graph {
 
   async page(siteId: string, pageId: string): Promise<SitePage | null> {
     return this.orNull(this.json(PageSchema, this.get(`/sites/${siteId.split(',').map(encodeURIComponent).join(',')}/pages/${encodeURIComponent(pageId)}/microsoft.graph.sitePage?$expand=canvasLayout`)))
+  }
+
+  /** Where a site lies. */
+  async siteAddress(siteId: string): Promise<string | null> {
+    const site = await this.orNull(this.json(SiteSchema, this.get(`/sites/${siteId.split(',').map(encodeURIComponent).join(',')}?$select=id,webUrl`)))
+    return site?.webUrl ?? null
   }
 
   private get(path: string): HttpRequest {

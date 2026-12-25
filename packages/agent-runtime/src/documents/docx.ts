@@ -26,9 +26,17 @@ function read(xml: string, handler: { open?(name: string, attributes: Attributes
   parser.end()
 }
 
-/** The level of a heading by the id of its style. A style takes it over from the one that it is made from. */
-function headingsOf(styles: string): Map<string, number> {
-  const own = new Map<string, { level?: number; from?: string }>()
+/** What the styles of a document say, by their ids. */
+interface Styles {
+  /** The level of a heading. */
+  headings: ReadonlyMap<string, number>
+  /** Those of a quote. */
+  quotes: ReadonlySet<string>
+}
+
+/** A style takes over from the one that it is made from. */
+function stylesOf(styles: string): Styles {
+  const own = new Map<string, { level?: number; from?: string; isQuote?: boolean }>()
   let id: string | undefined
   read(styles, {
     open(name, attributes) {
@@ -43,6 +51,8 @@ function headingsOf(styles: string): Map<string, number> {
         const heading = /^heading ([1-9])$/i.exec(value)
         if (heading) style.level = Number(heading[1])
         else if (/^title$/i.test(value)) style.level = 1
+        // Word keeps the English names of its own styles in the file, whatever language it shows them in
+        else if (/^(?:intense )?quote$/i.test(value)) style.isQuote = true
       } else if (name === 'outlineLvl') style.level = Number(value) + 1
       else if (name === 'basedOn') style.from = value
     },
@@ -50,19 +60,21 @@ function headingsOf(styles: string): Map<string, number> {
       if (name === 'style') id = undefined
     },
   })
-  const levels = new Map<string, number>()
+  const headings = new Map<string, number>()
+  const quotes = new Set<string>()
   for (const start of own.keys()) {
+    const line: { level?: number; isQuote?: boolean }[] = []
     const seen = new Set<string>()
     for (let at: string | undefined = start; at !== undefined && !seen.has(at); at = own.get(at)?.from) {
       seen.add(at)
-      const level = own.get(at)?.level
-      if (level === undefined) continue
-      // 10 is the text itself
-      if (level <= 9) levels.set(start, level)
-      break
+      line.push(own.get(at) ?? {})
     }
+    const level = line.find((style) => style.level !== undefined)?.level
+    // 10 is the text itself
+    if (level !== undefined && level <= 9) headings.set(start, level)
+    if (line.some(({ isQuote }) => isQuote)) quotes.add(start)
   }
-  return levels
+  return { headings, quotes }
 }
 
 /** Deleted, moved to another place, and the older form of a drawing that stands beside its new one. */
@@ -75,9 +87,10 @@ interface Paragraph {
   text: string
   level: number | undefined
   isInCell: boolean
+  isQuoted: boolean
 }
 
-function addDocument(xml: string, headings: ReadonlyMap<string, number>, blocks: Blocks): void {
+function addDocument(xml: string, { headings, quotes }: Styles, blocks: Blocks): void {
   const paragraphs: Paragraph[] = []
   /** The rows of tables that are open, one in another. */
   const rows: string[][] = []
@@ -98,14 +111,18 @@ function addDocument(xml: string, headings: ReadonlyMap<string, number>, blocks:
       const paragraph = paragraphs.at(-1)
       switch (name) {
         case 'p':
-          paragraphs.push({ text: mark, level: undefined, isInCell: rows.length > 0 })
+          paragraphs.push({ text: mark, level: undefined, isInCell: rows.length > 0, isQuoted: false })
           mark = ''
           return
         case 'pPr':
           isProperties = true
           return
         case 'pStyle':
-          if (paragraph) paragraph.level = headings.get(valueOf(attributes, 'val') ?? '')
+          if (paragraph) {
+            const style = valueOf(attributes, 'val') ?? ''
+            paragraph.level = headings.get(style)
+            paragraph.isQuoted = quotes.has(style)
+          }
           return
         case 'outlineLvl':
           if (paragraph && Number(valueOf(attributes, 'val')) < 9) paragraph.level = Number(valueOf(attributes, 'val')) + 1
@@ -160,7 +177,7 @@ function addDocument(xml: string, headings: ReadonlyMap<string, number>, blocks:
         const row = rows.at(-1)
         const text = done.text === '- ' ? '' : done.text
         if (done.isInCell && row && row.length > 0) row[row.length - 1] += `${row.at(-1) === '' ? '' : ' '}${text.replaceAll('\n', ' ').trim()}`
-        else blocks.add({ text: done.level === undefined ? text : text.replace(/^- /, ''), ...(done.level === undefined ? {} : { level: done.level }) })
+        else blocks.add({ text: done.level === undefined ? text : text.replace(/^- /, ''), ...(done.level === undefined ? {} : { level: done.level }), ...(done.isQuoted ? { isQuoted: true } : {}) })
       } else if (name === 'tr') {
         const cells = rows.pop() ?? []
         const line = cells.map((cell) => cell.trim()).join(' | ')
@@ -203,8 +220,8 @@ export function convertDocx(bytes: Uint8Array): Converted {
   const document = parts[main]
   if (!document) return unreadable('damaged')
   const blocks = new Blocks()
-  addDocument(strFromU8(document), headingsOf(parts[STYLES] ? strFromU8(parts[STYLES]) : ''), blocks)
-  if (parts[FOOTNOTES]) addDocument(strFromU8(parts[FOOTNOTES]), new Map(), blocks)
+  addDocument(strFromU8(document), stylesOf(parts[STYLES] ? strFromU8(parts[STYLES]) : ''), blocks)
+  if (parts[FOOTNOTES]) addDocument(strFromU8(parts[FOOTNOTES]), stylesOf(''), blocks)
   return blocks.result()
 }
 
