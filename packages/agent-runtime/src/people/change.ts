@@ -74,7 +74,7 @@ export async function finishApproval(deps: PeopleDeps, tx: AreaTx, row: Approval
   await endApproval(tx, row.id, { state, reason, at: now })
   const votes = votesOf(await listDecisions(tx, row.id))
   const last = votes.at(-1)
-  await deps.record.append(tx, {
+  await deps.record.appendIn(tx, {
     scope: scopeOf(tx, row),
     eventKey: `approval.decided:${row.id}:${state}`,
     actor: last && (state === 'given' || state === 'refused') ? { kind: 'person', id: last.person } : { kind: 'system' },
@@ -90,7 +90,7 @@ export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: Question
   await endQuestion(tx, row, { state: end.state, reason: end.reason, answer: end.answer, at: now })
   // What an approver asked back is a part of the approval, and its event has the whole of it
   if (row.about === null) {
-    await deps.record.append(tx, {
+    await deps.record.appendIn(tx, {
       scope: scopeOf(tx, row),
       eventKey: `question.answered:${row.id}`,
       actor: end.person ? { kind: 'person', id: end.person.id } : { kind: 'system' },

@@ -389,6 +389,7 @@
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
         "@nexgile/redaction": "workspace:*",
+        "nodemailer": "10.6.1",
         "pg": "8.16.3",
         "zod": "4.6.7",
       },

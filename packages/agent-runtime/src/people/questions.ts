@@ -45,7 +45,7 @@ export class PostgresQuestions implements Questions {
       )
       if (isOver) return newId
       const row = (await getQuestion(tx, { id: newId }))!
-      await this.deps.record.append(tx, {
+      await this.deps.record.appendIn(tx, {
         scope: scopeOf(tx, row),
         eventKey: `question.asked:${newId}`,
         actor: { kind: 'system' },

@@ -25,6 +25,7 @@
     "@nexgile/db": "workspace:*",
     "@nexgile/redaction": "workspace:*",
     "pg": "8.16.3",
+    "nodemailer": "10.6.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

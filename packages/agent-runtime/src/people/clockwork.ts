@@ -1,0 +1,160 @@
+/**
+ * The clockwork of the inbox: reminders, stand-ins, last ends, the signals that a run has not heard yet, and the emails.
+ *
+ * Everything it does is written in the rows, and each row is held while it is changed. So it does not matter how many programs run it, or
+ * whether one stops in the middle: the next round goes on. It does nothing that a decision depends on. A person who answers after the last
+ * end is too late, also when no round has been there yet.
+ */
+import type { Clock } from '../contracts/index.ts'
+import { deleteOldNotices, getApproval, getQuestion, listAreas, listDue, listSignalsDue, type InboxKind } from '../store/index.ts'
+import { stepApproval, stepQuestion } from './change.ts'
+import type { PeopleDeps } from './deps.ts'
+import { sendNext, type OutboxOptions } from './mail/outbox.ts'
+import { tellRun } from './signals.ts'
+
+const DAY = 24 * 3_600_000
+const PAGE = 100
+/** Between two rounds. An email "at once" is an email after this time. */
+const PAUSE_MS = 10_000
+const KEEP_NOTICES_MS = 30 * DAY
+/** With so many failures in a row, the other side does not answer, and the next round tries again. */
+const MOST_FAILURES = 3
+
+export interface ClockworkOptions {
+  /** Without a mail server nobody gets an email. The inbox shows everything all the same. */
+  mail: OutboxOptions | null
+  pauseMs?: number
+}
+
+export interface Round {
+  steps: number
+  signals: number
+  mails: number
+}
+
+/** `nothing`: somebody else did it, or is doing it. */
+type Done = 'done' | 'nothing' | 'failed'
+
+export class InboxClockwork {
+  private cleanedAt = 0
+
+  constructor(
+    private readonly deps: PeopleDeps & { clock: Pick<Clock, 'now' | 'waitUntil'> },
+    private readonly options: ClockworkOptions,
+  ) {}
+
+  /** Works until `signal` is aborted. A round that fails is logged, and the next one begins after the pause. */
+  async run(signal: AbortSignal): Promise<void> {
+    while (!signal.aborted) {
+      try {
+        await this.round(signal)
+      } catch (error) {
+        this.failed('people.round_failed', error, {})
+      }
+      await this.deps.clock.waitUntil(new Date(this.deps.clock.now().getTime() + (this.options.pauseMs ?? PAUSE_MS)), signal).catch(() => {})
+    }
+  }
+
+  /** Does what is due now in every area. */
+  async round(signal?: AbortSignal): Promise<Round> {
+    const areas = await this.deps.store.asAdministrator(tx => listAreas(tx), 'inbox.areas')
+    const done: Round = { steps: 0, signals: 0, mails: 0 }
+    const isCleaning = this.deps.clock.now().getTime() - this.cleanedAt > DAY / 24
+    for (const { id } of areas) {
+      // What goes wrong in one area does not stop the others
+      try {
+        done.steps += await this.steps(id, signal)
+        done.signals += await this.signals(id, signal)
+        if (isCleaning) await this.deps.store.inArea(id, tx => deleteOldNotices(tx, new Date(this.deps.clock.now().getTime() - KEEP_NOTICES_MS)), 'notices.clean')
+      } catch (error) {
+        this.failed('people.area_failed', error, { area: id })
+      }
+    }
+    // Last, because a mail server can be slow, and nobody's deadline waits for it
+    if (this.options.mail !== null) {
+      for (const { id } of areas) done.mails += await this.mails(id, this.options.mail, signal)
+    }
+    if (isCleaning) this.cleanedAt = this.deps.clock.now().getTime()
+    return done
+  }
+
+  private async steps(areaId: string, signal?: AbortSignal): Promise<number> {
+    return await this.each(areaId, tx => listDue(tx, this.deps.clock.now(), PAGE), 'inbox.due', signal, async ({ kind, id }) => {
+      return await this.deps.store.inArea(areaId, async (tx): Promise<Done> => {
+        // `skip`: somebody decides it at this moment, or another program is at it
+        const now = this.deps.clock.now()
+        if (kind === 'approval') {
+          const row = await getApproval(tx, id, 'skip')
+          return row !== null && (await stepApproval(this.deps, tx, row, now)) !== row ? 'done' : 'nothing'
+        }
+        const row = await getQuestion(tx, { id }, 'skip')
+        return row !== null && (await stepQuestion(this.deps, tx, row, now)) !== row ? 'done' : 'nothing'
+      }, 'inbox.step')
+    })
+  }
+
+  private async signals(areaId: string, signal?: AbortSignal): Promise<number> {
+    return await this.each(areaId, tx => listSignalsDue(tx, PAGE), 'inbox.signals', signal, async ({ kind, id }) => ((await tellRun(this.deps, areaId, kind, id)) ? 'done' : 'failed'))
+  }
+
+  /**
+   * Works on page after page, until one brings nothing that was not tried in this round: what fails stays due, and must not keep the round
+   * from ending. A page is worked on in no order, so that a few that always fail do not stand in front of the others.
+   */
+  private async each(
+    areaId: string,
+    list: (tx: Parameters<Parameters<PeopleDeps['store']['inArea']>[1]>[0]) => Promise<Array<{ kind: InboxKind; id: string }>>,
+    name: string,
+    signal: AbortSignal | undefined,
+    work: (item: { kind: InboxKind; id: string }) => Promise<Done>,
+  ): Promise<number> {
+    const tried = new Set<string>()
+    let done = 0
+    let failures = 0
+    while (!signal?.aborted) {
+      const items = (await this.deps.store.inArea(areaId, list, name)).filter(item => !tried.has(item.id))
+      if (items.length === 0) break
+      shuffle(items)
+      for (const item of items) {
+        if (signal?.aborted || failures >= MOST_FAILURES) return done
+        tried.add(item.id)
+        let result: Done = 'failed'
+        try {
+          result = await work(item)
+        } catch (error) {
+          this.failed('people.step_failed', error, { about: item.kind, id: item.id })
+        }
+        failures = result === 'failed' ? failures + 1 : 0
+        if (result === 'done') done++
+      }
+    }
+    return done
+  }
+
+  private async mails(areaId: string, options: OutboxOptions, signal?: AbortSignal): Promise<number> {
+    let sent = 0
+    let failures = 0
+    try {
+      while (!signal?.aborted && failures < MOST_FAILURES) {
+        const result = await sendNext(this.deps, areaId, options)
+        if (result === 'nothing') break
+        failures = result === 'failed' ? failures + 1 : 0
+        if (result === 'sent') sent++
+      }
+    } catch (error) {
+      this.failed('people.mails_failed', error, { area: areaId })
+    }
+    return sent
+  }
+
+  private failed(event: string, error: unknown, details: Record<string, string>): void {
+    this.deps.log.warn(event, { ...details, error: error instanceof Error ? error.name : 'unknown' })
+  }
+}
+
+function shuffle(items: unknown[]): void {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[items[i], items[j]] = [items[j], items[i]]
+  }
+}

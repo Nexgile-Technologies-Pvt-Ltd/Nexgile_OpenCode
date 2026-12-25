@@ -5,9 +5,12 @@
  * started unless the package says so with a reason.
  */
 export { MOST_ASKED_BACK, PostgresApprovals } from './approvals.ts'
+export { InboxClockwork, type ClockworkOptions, type Round } from './clockwork.ts'
 export { OPERATOR_ROLE, type PeopleDeps, type PeopleLog, type RecordInTx } from './deps.ts'
 export { approvalDigest, changedParts, digestOf, subjectDigests, SUBJECT_PARTS, wholeDigest, type SubjectDigests } from './digest.ts'
 export { checkAnswer, FORM_LIMITS, formProblem, type AnswerProblem, type AnswerProblemCode, type Checked } from './form.ts'
+export { fileMailer, MailDelayed, MailRefused, smtpMailer, type Mail, type Mailer, type SmtpOptions } from './mail/mailer.ts'
+export { COLLECT_MS, inboxLink, MOST_TRIES, type OutboxOptions } from './mail/outbox.ts'
 export { PostgresQuestions } from './questions.ts'
 export { LONGEST_REASON, type Refused } from './refusals.ts'
 export { EFFECT_WORDS, shownText, type AskedBack } from './shown.ts'

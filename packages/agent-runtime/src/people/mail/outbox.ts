@@ -1,0 +1,109 @@
+/**
+ * Sends the emails that the inbox put into its outbox (`notices`). One person gets one email for everything that waits at that moment: the
+ * first goes out at once, and what comes in the next minutes is collected, so 5,000 approvals are not 5,000 emails.
+ *
+ * Whether an email is still needed is looked up when it is sent: nobody gets one about what is decided, or what they may not decide any
+ * more. An email can come twice when the program stops right after the mail server took it. It has the same id then.
+ */
+import {
+  delayNotices, endNotices, getApproval, getArea, getPersonInArea, getQuestion, listDecisions, takeNotices,
+  type ApprovalRow, type AreaRow, type AreaTx, type NoticeRow, type PersonInArea, type QuestionRow,
+} from '../../store/index.ts'
+import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
+import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
+import { mayDecide } from '../who.ts'
+import { MailRefused, type Mailer } from './mailer.ts'
+import { mailText, MOST_LINES, type Line } from './texts.ts'
+
+const MINUTE = 60_000
+/** After an email, the next one to the same person waits as long. */
+export const COLLECT_MS = 10 * MINUTE
+/** Longer than any mail server takes. After it, another program may try. */
+const LEASE_MS = 5 * MINUTE
+/** With the waits between them, about ten hours. */
+export const MOST_TRIES = 8
+const FIRST_WAIT_MS = 5 * MINUTE
+
+export interface OutboxOptions {
+  mailer: Mailer
+  /** Where people open the Console, such as `https://agents.example.com`. */
+  address: string
+}
+
+export const inboxLink = (address: string, areaId: string, id?: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/inbox${id === undefined ? '' : `/${encodeURIComponent(id)}`}`
+
+type Taken = { person: PersonInArea; area: AreaRow; lines: Line[]; hasMore: boolean; ids: string[]; tries: number }
+/** `dropped`: nobody needed this email. */
+export type SendResult = 'sent' | 'dropped' | 'failed' | 'nothing'
+
+/** Sends the next email of an area. */
+export async function sendNext(deps: PeopleDeps, areaId: string, options: OutboxOptions): Promise<SendResult> {
+  const now = deps.clock.now()
+  const taken = await deps.store.inArea(areaId, async (tx): Promise<Taken | 'nothing' | 'dropped'> => {
+    const next = await takeNotices(tx, now, new Date(now.getTime() - COLLECT_MS), new Date(now.getTime() + LEASE_MS))
+    if (next === null) return 'nothing'
+    const person = (await getPersonInArea(tx, next.person))!
+    const area = (await getArea(tx))!
+    const needed: NoticeRow[] = []
+    const lines = new Map<string, Line>()
+    let hasMore = false
+    for (const notice of next.notices) {
+      if (lines.size === MOST_LINES && !lines.has(notice.aboutId)) {
+        // the email sends the person to the inbox, which knows best what is still there
+        hasMore = true
+        needed.push(notice)
+        continue
+      }
+      const until = await stillWaits(tx, notice, person)
+      if (until === null) continue
+      needed.push(notice)
+      // the last word about a thing: a reminder says all that the first notice says
+      lines.set(notice.aboutId, { about: notice.about, kind: notice.kind, until, link: inboxLink(options.address, areaId, notice.aboutId) })
+    }
+    const ids = needed.map(n => n.id)
+    const isNeeded = new Set(ids)
+    await endNotices(tx, next.notices.filter(n => !isNeeded.has(n.id)).map(n => n.id), 'not_needed', now)
+    if (needed.length === 0) return 'dropped'
+    if (person.email === null) {
+      await endNotices(tx, ids, 'no_address', now)
+      deps.log.warn('people.no_address', { person: person.id })
+      return 'dropped'
+    }
+    return { person, area, lines: [...lines.values()], hasMore, ids, tries: needed.reduce((most, n) => Math.max(most, n.tries), 1) }
+  }, 'notices.take')
+  if (typeof taken === 'string') return taken
+
+  const { subject, text } = mailText({ area: taken.area, lines: taken.lines, hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) })
+  try {
+    await options.mailer.send({ id: taken.ids[0]!, to: taken.person.email!, subject, text })
+  } catch (error) {
+    const isRefused = error instanceof MailRefused
+    const isLast = taken.tries >= MOST_TRIES
+    deps.log.warn('people.mail_failed', { person: taken.person.id, tries: taken.tries, isGivenUp: String(isRefused || isLast), error: error instanceof Error ? error.message : 'unknown' })
+    await deps.store.inArea(areaId, async tx => {
+      if (isRefused || isLast) await endNotices(tx, taken.ids, isRefused ? 'refused' : 'given_up', deps.clock.now())
+      else await delayNotices(tx, taken.ids, new Date(deps.clock.now().getTime() + FIRST_WAIT_MS * 2 ** (taken.tries - 1)))
+    }, 'notices.delay')
+    return 'failed'
+  }
+  await deps.store.inArea(areaId, tx => endNotices(tx, taken.ids, 'sent', deps.clock.now()), 'notices.sent')
+  return 'sent'
+}
+
+/** Until when the person can do something about it, or null when there is nothing left for them. */
+async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea): Promise<Date | null> {
+  if (!person.active) return null
+  const row = notice.about === 'approval' ? await getApproval(tx, notice.aboutId) : await getQuestion(tx, { id: notice.aboutId })
+  if (row === null || row.state !== 'open') return null
+  const isForOperators = notice.kind === 'nobody' || notice.kind === 'nobody_else'
+  const may = isForOperators ? person.roles.includes(OPERATOR_ROLE) : notice.about === 'approval' ? await canStillDecide(tx, row as ApprovalRow, person) : canStillAnswer(row as QuestionRow, person)
+  if (!may) return null
+  return isForOperators || row.standInAskedAt !== null ? row.endsAt : row.deadlineAt
+}
+
+async function canStillDecide(tx: AreaTx, row: ApprovalRow, person: PersonInArea): Promise<boolean> {
+  return mayDecide(askedOf(row), person).may && !votesOf(await listDecisions(tx, row.id)).some(d => d.person === person.id)
+}
+
+const canStillAnswer = (row: QuestionRow, person: PersonInArea): boolean =>
+  (row.toPeople?.includes(person.id) && person.roles.length > 0) || mayDecide(askedOfQuestion(row), person).may

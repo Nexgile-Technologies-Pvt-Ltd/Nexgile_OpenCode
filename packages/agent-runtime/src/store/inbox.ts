@@ -190,7 +190,7 @@ export async function endApproval(tx: AreaTx, id: string, end: { state: 'given' 
   const sql = sqlOf(tx)
   await sql`
     update approvals set state = ${end.state}, ended_at = coalesce(ended_at, ${end.at}), ended_reason = ${end.reason}, next_at = null, signal_due = ${end.state !== 'withdrawn'}
-    where area_id = ${tx.area} and id = ${id} and state in ('open', 'given')`
+    where area_id = ${tx.area} and id = ${id} and (state = 'open' or (state = 'given' and ${end.state}::text = 'withdrawn'))`
   await sql`
     update questions set state = 'withdrawn', ended_at = ${end.at}, ended_reason = 'The approval is closed.', next_at = null
     where area_id = ${tx.area} and about_approval = ${id} and state = 'open'`
@@ -522,22 +522,27 @@ export interface NoticeRow {
   tries: number
 }
 
+/** For one email. The rest comes with the next one. */
+const MOST_NOTICES = 10_000
+
 /**
  * Takes the notices of one person that are due, so that one email says all of them: whose oldest one has waited longest, and who got no
  * email after `quietSince`. Nobody else takes them until `leaseUntil`; when this process stops before it is done, somebody tries again
  * then.
  */
-export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, leaseUntil: Date, limit?: number): Promise<{ person: string; notices: NoticeRow[] } | null> {
+export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, leaseUntil: Date): Promise<{ person: string; notices: NoticeRow[] } | null> {
   const sql = sqlOf(tx)
+  // one program after the other, or two would share what waits for a person, and send two emails
+  await sql`select pg_advisory_xact_lock(hashtextextended(${`notices:${tx.area}`}, 0))`
   const [next] = await sql<{ person: string }>`
     select n.person_id as person from notices n
     where n.area_id = ${tx.area} and n.next_at <= ${now}
       and not exists (select 1 from notices s where s.area_id = n.area_id and s.person_id = n.person_id and s.result = 'sent' and s.ended_at > ${quietSince})
-    order by n.next_at, n.id limit 1 for update skip locked`
+    order by n.next_at, n.id limit 1`
   if (!next) return null
   const notices = await sql<NoticeRow>`
     update notices set next_at = ${leaseUntil}, tries = tries + 1
-    where area_id = ${tx.area} and id in (select id from notices where area_id = ${tx.area} and person_id = ${next.person} and next_at <= ${now} order by created_at, id limit ${pageSize(limit, 1000, 1000)} for update skip locked)
+    where area_id = ${tx.area} and id in (select id from notices where area_id = ${tx.area} and person_id = ${next.person} and next_at <= ${now} order by created_at, id limit ${MOST_NOTICES})
     returning id, person_id as person, about, about_id as "aboutId", kind, created_at as "createdAt", tries`
   return { person: next.person, notices: notices.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1)) }
 }

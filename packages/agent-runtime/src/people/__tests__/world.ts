@@ -1,7 +1,8 @@
 /** A small company with a database of its own, a clock that only the test moves, and an engine that writes down what it is told. */
 import { SQL } from 'bun'
-import type { ApprovalRequest, Json, QuestionRequest } from '../../contracts/index.ts'
-import { appendRunEvent, listRunEvents, sha256, type Kept, type RunEventRow } from '../../store/index.ts'
+import type { Actor, ApprovalRequest, Json, QuestionRequest } from '../../contracts/index.ts'
+import { StoredRunRecord } from '../../record/index.ts'
+import { sha256 } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { PostgresApprovals, PostgresQuestions, type PeopleDeps, type RecordInTx } from '../index.ts'
 
@@ -37,12 +38,10 @@ export interface PeopleWorld {
   newRun(area?: string): Promise<string>
   give(person: string, role: string): Promise<void>
   take(person: string, role: string): Promise<void>
-  events(runId: string): Promise<Array<{ type: string; actor: RunEventRow['actor']; details: { [name: string]: Json } }>>
+  events(runId: string): Promise<Array<{ type: string; actor: Actor; details: { [name: string]: Json } }>>
   notices(aboutId: string): Promise<string[]>
   drop(): Promise<void>
 }
-
-const inline = (kept: Kept | undefined): Json => (kept !== undefined && 'inline' in kept ? kept.inline : null)
 
 export async function peopleWorld(options: { connections?: number } = {}): Promise<PeopleWorld> {
   const t = await createTestStore({ connections: options.connections ?? 20, acquireTimeoutMs: 60_000 })
@@ -75,15 +74,12 @@ export async function peopleWorld(options: { connections?: number } = {}): Promi
       return 'taken'
     },
   }
-  // The rows are the real ones; RTM-8 puts the digests over them
+  const stored = new StoredRunRecord({ store: t.store, clock, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) } })
   const record: PeopleWorld['record'] = {
     isDown: false,
-    async append(tx, { scope, eventKey, actor, event }) {
+    async appendIn(tx, input) {
       if (record.isDown) throw new Error('the record cannot be written')
-      const { type, v, ...details } = event
-      return await appendRunEvent(tx, scope.runId, eventKey, place => ({
-        at: clock.now(), type, v, actor, releaseDigest: scope.releaseDigest, details: { inline: details as unknown as Json }, digest: sha256(`${place.previousDigest} ${JSON.stringify(event)}`),
-      }))
+      return await stored.appendIn(tx, input)
     },
   }
   const warnings: PeopleWorld['warnings'] = []
@@ -97,8 +93,8 @@ export async function peopleWorld(options: { connections?: number } = {}): Promi
       await sql`delete from area_roles where person_id = ${person} and role = ${role}`
     },
     async events(runId) {
-      const rows = await t.store.inArea('finance', tx => listRunEvents(tx, runId))
-      return rows.map(row => ({ type: row.type, actor: row.actor, details: inline(row.details) as { [name: string]: Json } }))
+      const events = await stored.read({ areaId: 'finance', runId, after: 0, limit: 100 })
+      return events.map(({ actor, event: { type, v: _v, ...details } }) => ({ type, actor, details: details as unknown as { [name: string]: Json } }))
     },
     async notices(aboutId) {
       const rows = (await sql`select kind, person_id from notices where about_id = ${aboutId} order by created_at, kind, person_id`) as Array<{ kind: string; person_id: string }>

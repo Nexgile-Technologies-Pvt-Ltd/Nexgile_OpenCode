@@ -62,7 +62,7 @@ export class PostgresApprovals implements Approvals {
       )
       const row = (await getApproval(tx, id))!
       if (isOver) return { row, votes: [] }
-      await this.deps.record.append(tx, {
+      await this.deps.record.appendIn(tx, {
         scope: scopeOf(tx, row),
         eventKey: `approval.asked:${id}`,
         actor: { kind: 'system' },
