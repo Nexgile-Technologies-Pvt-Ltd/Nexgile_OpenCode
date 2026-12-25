@@ -37,6 +37,7 @@ import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useFocusWhenFree } from '../knowledge/useRowForm'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** Where the file stands, as this tab says it. */
@@ -200,8 +201,11 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
   }, [client, org.orgId, project.id, onNotAllowed])
 
   /** After a replace form closes, the row's Replace button takes the focus back (keyboard). */
+  const replaced = useRef('')
+  const focusButton = useFocusWhenFree(replacing !== null, () => root.current?.querySelector<HTMLElement>(`[data-test-account-replace="${CSS.escape(replaced.current)}"]`) ?? null)
   const focusReplace = (key: string) => {
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-test-account-replace="${CSS.escape(key)}"]`)?.focus())
+    replaced.current = key
+    focusButton()
   }
 
   const answered = (answer: TestAccountsAnswer) => {

@@ -21,6 +21,7 @@ import { ShellLink } from '../components/parts'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { projectKeyOfPage } from '../features/ChangesPanel'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useFocusWhenFree } from '../knowledge/useRowForm'
 import { featurePath } from '../paths'
 import { ACTION_CHOICE_KEYS, actionKey, ruleLabel, specStateWords } from './model'
 import { RULE_FIELD_CLASS, RulesError, rulesProblemKey } from './RulesPanel'
@@ -356,11 +357,12 @@ export function RuleChangesPanel({ ctx, client = platform }: { ctx: SpecDocument
     setForm({ editing })
     if (!editing) void loadFeatures()
   }
+  // the button is there again after the form is gone
+  const focusOpener = useFocusWhenFree(busy !== null, () => opener.current ?? box.current)
   const close = () => {
     setForm(null)
     setFormError(null)
-    // the button is there again after the form is gone
-    requestAnimationFrame(() => (opener.current ?? box.current)?.focus())
+    focusOpener()
   }
 
   /** Runs one change at a time: a double click sends one request. */
