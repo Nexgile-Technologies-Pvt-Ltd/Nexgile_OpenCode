@@ -27,6 +27,7 @@ export type RunEvent =
   | ActionUnknown
   | ActionLookedFor
   | ApprovalAsked
+  | ApprovalSaid
   | ApprovalDecided
   | QuestionAsked
   | QuestionAnswered
@@ -311,9 +312,35 @@ interface ApprovalAsked2 extends Omit<ApprovalAsked1, 'v'> {
   v: 2
 }
 
-type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2
+/** Says how many people have to say yes, so that a request that was changed later to need fewer is found. */
+interface ApprovalAsked3 extends Omit<ApprovalAsked2, 'v'> {
+  v: 3
+  peopleNeeded: number
+}
 
-interface ApprovalDecided {
+type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3
+
+/**
+ * One person said yes or no, written at that moment. Of two people the first one ends nothing, so without this event nothing but a row of
+ * the database would say that they were there.
+ */
+interface ApprovalSaid {
+  type: 'approval.said'
+  v: 1
+  approvalId: string
+  requestKey: string
+  person: string
+  answer: 'yes' | 'no'
+  /** The role with which they were asked: that of the approver, or of the stand-in. */
+  role: string
+  /** How many more people have to say yes. 0: this one ended it, and `approval.decided` comes next. */
+  moreNeeded: number
+  reason: string | null
+  /** What stood on the page for this person, word for word. */
+  saw: string
+}
+
+interface ApprovalDecided1 {
   type: 'approval.decided'
   v: 1
   approvalId: string
@@ -329,6 +356,13 @@ interface ApprovalDecided {
   /** What stood on the page when they decided, word for word. */
   saw: string
 }
+
+/** Each of `people` has an `approval.said` before it. Version 1 is from the time before there was such an event. */
+interface ApprovalDecided2 extends Omit<ApprovalDecided1, 'v'> {
+  v: 2
+}
+
+type ApprovalDecided = ApprovalDecided1 | ApprovalDecided2
 
 interface QuestionAsked {
   type: 'question.asked'
@@ -421,8 +455,9 @@ export const RUN_EVENTS = {
   'action.failed': [1, 2],
   'action.unknown': [1, 2],
   'action.looked_for': [1],
-  'approval.asked': [1, 2],
-  'approval.decided': [1],
+  'approval.asked': [1, 2, 3],
+  'approval.said': [1],
+  'approval.decided': [1, 2],
   'question.asked': [1],
   'question.answered': [1],
   'content.checked': [1],

@@ -143,7 +143,7 @@ test(`the same output, messages and record, whether or not the process is killed
     'content.checked', 'model.called', 'rule.decided', 'action.asked', 'action.done',
     'model.called', 'action.asked', 'action.refused',
     'model.called', 'question.asked', 'question.answered', 'rule.decided',
-    'model.called', 'action.asked', 'approval.asked', 'approval.decided', 'action.done',
+    'model.called', 'action.asked', 'approval.asked', 'approval.said', 'approval.decided', 'action.done',
     'model.called', 'model.called',
   ])
   for (const one of stopped) {

@@ -759,6 +759,80 @@
       },
       "private": "AAH12IJNNavAIid5z/nB+EQDIm/3og+NFqI+JEczErGtQd8NU0kS5dP3yTQ9kaAGhiA6nxkTnUE6h0tyJekRz5ua6fO8+B0WaRqiS5jCORcbq+EQjDf5Gamsa2QYNQNGPkKEvQaX1dEx+vH58iMpAGoHSiYL3Ik2DK7xJgZ4VufLz8EL2wcHo3rQ8EClMQXSk2i3cwUFaZNRjvPTkMukFGfTYf+RVxj+5gEA9yemJ5vLtEMWFIh+pOGJvOoLjyVRbaKXR9suna5AUBASCPuc6zP1iXBYU3P+ZJp6CTfhx/YmROyT5PMIPv3LxQjwVaAhXoXoug/Wo0tw+A/ZDfQPdNzAfdZAw5V0gIrHLiocLCQFtdnRWh7usp0I0CsPHVs1FOS/EMx43uMqff6mJmXINn/bSqpNMhPOU8HpMOyA+mIE088TaS60cQuZIzoD5SmD6d7UtwKFHuMnWV8he7KkALt2y7KBNIb1XHVgfJYWWGIJ2ozaJrJDdcZnmozZWBqwK3NcrAp2H38RtSGa+X1qohaMfSItAM3PEjUkpCOVvOdDQAiet5ZTSa1f714fMYFjMvlrpP8e5ymPcWQD/e+t9+Wyd1Zj2wh9Fsqx+pFyTVHFmHX2aMkse+wWV6EFOdniVDiak+UPspSjnZYa0VgIW/PIwh4pqJGuj9fap1A1o+qrpthWuNiwx9ifdZUrYydIy6OFPYiz7mCOZTpQWn1Kc6akKJhMvKagZmXXzKLMbfFS01owAQ76cewi9jIzPGEDjSj1DqyvMTN6/DPH41ybAE6i+6sNJbTX+0C0+Qi52Emp0dIRdJAWae49WW76xp6Y7SzZVcsXA653MGprJL6QwVvjv7waE6cXfEJg4xMplaSuAJEYzJyKmzFWswImKBuE0nFMK14GRU7Zx1RffbV1mNBteLhKEtUrL1y6xY2bguBiPs+87bbT6bjereYHj985DvMYUkdtY7TWg5qYIIse8g2yvTPr/HQEQR1p0gCN9Uz4lngRrKxBZDXbDBJ8wcxKlGGM6U/zjDPajlQ7ni+ecmXWg60LkZhaMs6uzGgOLabwuFsCb+Q=",
       "digest": "367b131665a60fd5ec7d07faab0a15c82b52ba95874e112ef4de5df3a0e22104"
+    },
+    {
+      "number": 31,
+      "key": "example-31",
+      "at": "2026-12-04T10:00:31.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "approval.asked",
+      "v": 3,
+      "previousDigest": "367b131665a60fd5ec7d07faab0a15c82b52ba95874e112ef4de5df3a0e22104",
+      "details": {
+        "type": "approval.asked",
+        "v": 3,
+        "approvalId": "approval-1",
+        "requestKey": "pay/1",
+        "role": "finance-lead",
+        "deadline": "2026-12-04T10:30:00.000Z",
+        "askedBy": "over-250",
+        "peopleNeeded": 2
+      },
+      "private": "AAEoBKHiS0Mn2zRJmTJB4BzdYDA6IInwrXvlxRtPTp2eNMcpvr5f/B0jMv1cg4cftmqlevUap9q+euG5mM/53iwf93NGoZuWt9iAtNH3VQeye+XuL9pVuz/YNKQFfhualo0IYLwSNtbEl+J69Kx9mAqsu7VTl+yN/bQEz9If9DbGaadSC71uMOaMAPV4lZrKT8c6/3I=",
+      "digest": "db97b8948db423643e59a5aae6a953d18c86b4778ef05a7729bfbe60a8a59684"
+    },
+    {
+      "number": 32,
+      "key": "example-32",
+      "at": "2026-12-04T10:00:32.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "approval.said",
+      "v": 1,
+      "previousDigest": "db97b8948db423643e59a5aae6a953d18c86b4778ef05a7729bfbe60a8a59684",
+      "details": {
+        "type": "approval.said",
+        "v": 1,
+        "approvalId": "approval-1",
+        "requestKey": "pay/1",
+        "person": "person-3",
+        "answer": "yes",
+        "role": "finance-lead",
+        "moreNeeded": 1
+      },
+      "private": "AAGIVSKytIcmZ/TLaRLDbekh7mYNdr9OaZ6d/coHZZu13HxmD1ZoX+VRCTcRLDQyDBqo5PfePL6/NBZN1YBsu7POytDZpMz6ubuoJZ7o4NXLwpUEnsmDEOJtsulIw0lWAT0wjxvdoL5bIvhen8/k7ccF+sQnIjjlG2SHfmRh",
+      "digest": "553ba2dacb9addda6b2e5981ce726d9d0fdccca9124bde265d60ff3676b9ef3a"
+    },
+    {
+      "number": 33,
+      "key": "example-33",
+      "at": "2026-12-04T10:00:33.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "approval.decided",
+      "v": 2,
+      "previousDigest": "553ba2dacb9addda6b2e5981ce726d9d0fdccca9124bde265d60ff3676b9ef3a",
+      "details": {
+        "type": "approval.decided",
+        "v": 2,
+        "approvalId": "approval-1",
+        "requestKey": "pay/1",
+        "result": "given",
+        "people": [
+          "person-3",
+          "person-2"
+        ],
+        "askedBy": "over-250"
+      },
+      "private": "AAGPYG3UReVg/0+zJXD5TD4LxyIq/3ukNnHXPu6RBABq78uX1ngTvoVpfE4IIs/91wuSJVf7A5iaPSpm7eJyZDQYIGG+PB1gr8FMFah4rY5bbW6ewfHa/hQol+BqmpjUUVVVvRGdRPP+gM3le4CIfTdApiBY49mHsZYqiw1jCL75viiU8Ry7ShcAU+OV+o7r3Z+yy8FVJcBwkBwBy88c8SsSbUkalh6FiSjJs3CeNnBFBa+mceOkaCXrzaAvrS+5EutQpN1jsP4zNd+TM8vmynSWXDQF1uephzP4PvDvtTTUobq8+1IXVKle+qs3t+r4LkLXAQKScd5lCN50w8nnJbjTspWOcFey8CJBzGZ6TzYoXjuHsskS9u61OwK9E6/ns4jxBWWFqmYnVeAlFhvdFwlgEYJtvlzQHH5L1WarntHZ9ahk3txeWWkbPvhYag==",
+      "digest": "c328668f6912c5f5143276d39c7786db4fbee4ac4af2204d5f90a2e8683238c1"
     }
   ]
 }

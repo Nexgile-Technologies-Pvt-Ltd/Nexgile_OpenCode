@@ -213,7 +213,7 @@ describe('the refund task through the program', () => {
     const listed = await call(program, operator, 'GET', '/api/v1/areas/finance/runs')
     expect(listed.body.runs.filter(({ workflow }: { workflow: string }) => workflow === 'refunds-by-clerk').length).toBeGreaterThanOrEqual(3)
     const [{ id: runId }] = (await runsOfDoor()).filter(({ key: caseKey }) => caseKey === 'letter 18')
-    expect(await typesOf(runId)).toEqual(['run.started', 'action.asked', 'approval.asked', 'approval.decided', 'action.done'])
+    expect(await typesOf(runId)).toEqual(['run.started', 'action.asked', 'approval.asked', 'approval.said', 'approval.decided', 'action.done'])
     // the record names the key of the agent as the one who began, by the name that the administrator gave it
     const told = await call(program, auditor, 'GET', `/api/v1/areas/finance/runs/${runId}/events`)
     expect(Object.values(told.body.keys)).toEqual(['The refund clerk of the other kit'])

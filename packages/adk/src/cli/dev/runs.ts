@@ -234,6 +234,9 @@ export class Runs {
         return `nobody knows whether it happened${why()}. The Console lets somebody say what they found`
       case 'approval.asked':
         return `waits for a yes of ${roleText(event.role)}: ${event.title}`
+      case 'approval.said':
+        // the word that ends it is told by the next event
+        return event.moreNeeded > 0 ? `${people[event.person as string] ?? event.person} said yes, and ${event.moreNeeded === 1 ? 'one more person has' : `${event.moreNeeded} more people have`} to` : null
       case 'approval.decided': {
         const by = (event.people as string[]).map((id) => people[id] ?? id).join(' and ')
         if (event.result === 'given') return `${by} said yes`

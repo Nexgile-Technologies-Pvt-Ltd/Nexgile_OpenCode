@@ -95,7 +95,7 @@ describe('the refund task', () => {
     expect(runs.slice(-3).map(({ state, agent, named, key, by }) => ({ state, agent, named, key, by }))).toEqual([a, b, c].map(({ caseId }) => ({ state: 'running', agent: 'refund-agent', named: true, key: caseId, by: 'api:key-clerk' })))
     const [first, second, third] = runs.slice(-3)
     expect(await eventsOf(first!.id)).toEqual(['run.started', 'action.asked', 'action.done'])
-    expect(await eventsOf(second!.id)).toEqual(['run.started', 'action.asked', 'approval.asked', 'approval.decided', 'action.done'])
+    expect(await eventsOf(second!.id)).toEqual(['run.started', 'action.asked', 'approval.asked', 'approval.said', 'approval.decided', 'action.done'])
     expect(await eventsOf(third!.id)).toEqual(['run.started', 'action.asked', 'action.refused'])
     const asked = (await w.events(first!.id)).find(({ type }) => type === 'action.asked')!
     expect(asked).toMatchObject({ agentId: 'refund-agent', tool: { kind: 'action', id: 'book-refund' } })

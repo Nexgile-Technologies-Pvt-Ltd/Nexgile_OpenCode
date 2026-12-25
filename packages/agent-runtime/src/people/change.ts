@@ -82,7 +82,7 @@ export async function finishApproval(deps: PeopleDeps, tx: AreaTx, row: Approval
     eventKey: `approval.decided:${row.id}:${state}`,
     actor: last && (state === 'given' || state === 'refused') ? { kind: 'person', id: last.person } : { kind: 'system' },
     event: {
-      type: 'approval.decided', v: 1, approvalId: row.id, requestKey: row.requestKey, result: state, people: votes.map(d => d.person), reason, askedBy: row.rule,
+      type: 'approval.decided', v: 2, approvalId: row.id, requestKey: row.requestKey, result: state, people: votes.map(d => d.person), reason, askedBy: row.rule,
       decisions: votes.map(toDecision), saw: last?.saw ?? '',
     },
   })

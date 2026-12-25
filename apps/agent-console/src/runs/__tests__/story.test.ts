@@ -64,6 +64,17 @@ describe('a run from its start to its end', () => {
     expect(receiptOf([undo('undo:R-1'), done('undo:R-1', 'R-2')], ['book-refund', 'cancel-refund'])).toEqual([])
   })
 
+  test('of two people the first yes is told, and the last word is not told twice', () => {
+    const askedOfTwo: RunEvent = { ...approvalAsked, v: 3, peopleNeeded: 2 }
+    const said = (person: string, answer: 'yes' | 'no', moreNeeded: number): RunEvent => ({ type: 'approval.said', v: 1, approvalId: 'approval-1', requestKey: 'book', person, answer, role: 'finance-lead', moreNeeded, reason: null, saw: 'Pay back 300 EUR' })
+    const ofTwo = (...last: RunEvent[]) => tell(views([started, begin('book', 'action'), asked('book', 'book'), askedOfTwo, ...last])).slice(2)
+    const wanted = '  “Refund to the customer” needed an approval by 2 people, because “When a refund is allowed” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.'
+    const first = '  Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.'
+    expect(ofTwo(said('person-2', 'yes', 1))).toEqual([wanted.replace('  ', '… '), first])
+    expect(ofTwo(said('person-2', 'yes', 1), said('person-3', 'yes', 0), { ...approvalGiven, v: 2, people: ['person-2', 'person-3'] } as RunEvent)).toEqual([wanted, first, expect.stringMatching(/^\+ Olivia Owner and .+ approved “Refund to the customer”\.$/)])
+    expect(ofTwo(said('person-2', 'yes', 1), said('person-3', 'no', 0), { ...approvalGiven, v: 2, result: 'refused', people: ['person-2', 'person-3'] } as RunEvent)).toEqual([wanted, first, expect.stringContaining('said no to')])
+  })
+
   test('at every moment of it the story has a sentence for what goes on now, and what was told stays', () => {
     const all = views(REFUND)
     const now = all.map((_, index) => tell(all.slice(0, index + 1)).at(-1)!)

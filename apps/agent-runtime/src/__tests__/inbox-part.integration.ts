@@ -99,7 +99,7 @@ test('a run asks: the email has the address of this Runtime and nothing of the r
   const { engine, record } = running.runtime
   await until('the run ends', async () => (await engine.status(runId)) === 'done')
   expect(await engine.result(runId)).toMatchObject({ output: 'ok' })
-  expect((await record.read({ areaId: 'finance', runId, after: 0, limit: 10 })).map(({ event }) => event.type)).toEqual(['approval.asked', 'approval.decided'])
+  expect((await record.read({ areaId: 'finance', runId, after: 0, limit: 10 })).map(({ event }) => event.type)).toEqual(['approval.asked', 'approval.said', 'approval.decided'])
   expect(server.mails.length).toBeGreaterThan(0)
 }, 60_000)
 

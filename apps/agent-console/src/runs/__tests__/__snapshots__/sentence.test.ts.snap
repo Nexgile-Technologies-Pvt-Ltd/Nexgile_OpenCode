@@ -465,6 +465,53 @@ exports[`every event has a sentence in every language en 1`] = `
     Version: refund 1.4.0"
 ,
   
+"approval.asked: “Refund to the customer” needed an approval, because “When a refund is allowed” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.
+    (waiting)
+    Request: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.asked: “Refund to the customer” needed an approval by 2 people, because “When a refund is allowed” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.
+    (waiting)
+    Request: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 2 more people have to say yes.
+    (plain)
+    Reason: Ada Example has called.
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”.
+    (good)
+    Reason: Ada Example has called.
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said no to “Refund to the customer”.
+    (bad)
+    Reason: Ada Example has called.
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.decided: Olivia Owner and Eddie Editor approved “Refund to the customer”.
+    (good)
+    Reason of Olivia Owner: Ada Example was paid
+    Reason of Eddie Editor: Ada Example was paid
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
 "step.finished: The run goes back, reads again what “Book the refund” rests on, and decides anew.
     (plain)
     Details: This has changed since it was read: INV-1 status.
@@ -960,6 +1007,53 @@ exports[`every event has a sentence in every language de 1`] = `
 "approval.asked: „Refund to the customer“ brauchte eine Freigabe, weil „When a refund is allowed“ das verlangt. „finance lead“ hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
     (waiting)
     Anfrage: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.asked: „Refund to the customer“ brauchte eine Freigabe, weil „When a refund is allowed“ das verlangt. „finance lead“ hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
+    (waiting)
+    Anfrage: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.asked: „Refund to the customer“ brauchte die Freigabe von 2 Personen, weil „When a refund is allowed“ das verlangt. „finance lead“ hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
+    (waiting)
+    Anfrage: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 2 weitere Personen müssen noch zustimmen.
+    (plain)
+    Begründung: Ada Example has called.
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt.
+    (good)
+    Begründung: Ada Example has called.
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ abgelehnt.
+    (bad)
+    Begründung: Ada Example has called.
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.decided: Freigabe für „Refund to the customer“ erteilt von Olivia Owner und Eddie Editor.
+    (good)
+    Begründung von Olivia Owner: Ada Example was paid
+    Begründung von Eddie Editor: Ada Example was paid
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
     Version: refund 1.4.0"
 ,
   

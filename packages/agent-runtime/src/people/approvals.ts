@@ -75,8 +75,8 @@ export class PostgresApprovals implements Approvals {
         eventKey: `approval.asked:${id}`,
         actor: { kind: 'system' },
         event: {
-          type: 'approval.asked', v: 2, approvalId: id, requestKey: row.requestKey, title: row.title, digest: row.digest, role: request.people.role,
-          deadline: row.deadlineAt.toISOString(), askedBy: row.rule,
+          type: 'approval.asked', v: 3, approvalId: id, requestKey: row.requestKey, title: row.title, digest: row.digest, role: request.people.role,
+          deadline: row.deadlineAt.toISOString(), askedBy: row.rule, peopleNeeded: row.peopleNeeded,
         },
       })
       await askFirst(tx, 'approval', row, now)
@@ -120,8 +120,16 @@ export class PostgresApprovals implements Approvals {
         id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer, reason, wanted, role: may.role, ownReason: may.ownReason, saw, seenDigest: sha256(saw),
         asStandIn: may.role !== row.role, at: now,
       })
+      const moreNeeded = answer === 'yes' ? Math.max(0, row.peopleNeeded - before.length - 1) : 0
+      // The row alone could be from anybody who can write into the database. The check of the record looks for this event (`record/decided.ts`)
+      await this.deps.record.appendIn(tx, {
+        scope: scopeOf(tx, row),
+        eventKey: `approval.said:${row.id}:${input.person}`,
+        actor: { kind: 'person', id: input.person },
+        event: { type: 'approval.said', v: 1, approvalId: row.id, requestKey: row.requestKey, person: input.person, answer, role: may.role, moreNeeded, reason, saw },
+      })
       if (answer === 'no') return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'refused', reason, now) }
-      if (before.length + 1 < row.peopleNeeded) return { kind: 'taken', row }
+      if (moreNeeded > 0) return { kind: 'taken', row }
       return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'given', null, now) }
     })
   }

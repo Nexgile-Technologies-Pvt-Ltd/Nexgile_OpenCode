@@ -134,7 +134,14 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: A
       return say('plain', sentence('runs.story.actionLookedFor', { who: words.person(event.person), tool: toolOf(event.requestKey) }), fact('runs.fact.lookedAt', event.where), fact('runs.fact.seen', event.words))
     case 'approval.asked': {
       const values = { tool: toolOf(event.requestKey), rule: words.rule(event.askedBy), role: words.role(event.role), deadline: words.times.moment(event.deadline) }
-      return say('waiting', sentence('runs.story.approvalAsked', values), fact('runs.fact.request', event.title), words.version())
+      const text = event.v === 3 && event.peopleNeeded > 1 ? sentence('runs.story.approvalAskedOfMany', { ...values, number: String(event.peopleNeeded) }) : sentence('runs.story.approvalAsked', values)
+      return say('waiting', text, fact('runs.fact.request', event.title), words.version())
+    }
+    case 'approval.said': {
+      const values = { who: words.person(event.person), tool: toolOf(event.requestKey) }
+      const more = [fact('runs.fact.reason', event.reason), fact('runs.fact.saw', event.saw), words.version()]
+      if (event.answer === 'no') return say('bad', sentence('runs.story.saidNo', values), ...more)
+      return event.moreNeeded > 0 ? say('plain', sentence('runs.story.saidYesFirst', { ...values, count: event.moreNeeded }), ...more) : say('good', sentence('runs.story.saidYes', values), ...more)
     }
     case 'approval.decided': {
       const tool = toolOf(event.requestKey)

@@ -39,13 +39,16 @@ describe('an approval is used once', () => {
     expect(codeOf(await use(a, { requestKey: 'refund/2' }))).toBe('used_before')
 
     const events = await w.events(a.runId)
-    expect(events.map(e => e.type)).toEqual(['approval.asked', 'approval.decided'])
-    expect(events[1]!.actor).toEqual({ kind: 'person', id: 'ada' })
+    expect(events.map(e => e.type)).toEqual(['approval.asked', 'approval.said', 'approval.decided'])
+    const [asking, said, decided] = [events[0]!, events[1]!, events[2]!]
+    expect(asking.details).toMatchObject({ peopleNeeded: 1 })
+    expect(said).toEqual({ type: 'approval.said', actor: { kind: 'person', id: 'ada' }, details: { approvalId: a.id, requestKey: 'refund/1', person: 'ada', answer: 'yes', role: 'finance-lead', moreNeeded: 0, reason: 'It is right.', saw: decided.details.saw! } })
+    expect(decided.actor).toEqual({ kind: 'person', id: 'ada' })
     // person, time, rule and the text that was seen
-    expect(events[1]!.details).toMatchObject({ result: 'given', people: ['ada'], askedBy: 'refund-above-500', decisions: [{ person: 'ada', at: w.clock.now().toISOString() }] })
-    expect(events[1]!.details.saw).toContain('Amount: 800.00 EUR')
+    expect(decided.details).toMatchObject({ result: 'given', people: ['ada'], askedBy: 'refund-above-500', decisions: [{ person: 'ada', at: w.clock.now().toISOString() }] })
+    expect(decided.details.saw).toContain('Amount: 800.00 EUR')
     const [row] = await w.sql`select saw, seen_digest, role, as_stand_in from decisions where approval_id = ${a.id}`
-    expect(row).toEqual({ saw: events[1]!.details.saw, seen_digest: digestOfText(row.saw), role: 'finance-lead', as_stand_in: false })
+    expect(row).toEqual({ saw: decided.details.saw, seen_digest: digestOfText(row.saw), role: 'finance-lead', as_stand_in: false })
   })
 
   test('two workers that use it for different actions at the same moment: exactly one gets it', async () => {
@@ -335,7 +338,7 @@ describe('taken back', () => {
     const before = await w.events(a.runId)
     await w.approvals.withdraw('finance', a.runId, 'The run was canceled.')
     expect(await w.events(a.runId)).toEqual(before)
-    expect(before.map(e => e.details.result ?? 'asked')).toEqual(['asked', 'asked', 'given', 'withdrawn', 'withdrawn'])
+    expect(before.map(e => e.details.result ?? e.type)).toEqual(['approval.asked', 'approval.asked', 'approval.said', 'given', 'withdrawn', 'withdrawn'])
   })
 
   test('a request that comes after the end of its run is over from the beginning', async () => {
@@ -426,6 +429,81 @@ describe('the run hears how it ended', () => {
       w.engine.unknown = false
     }
     expect((await w.sql`select signal_due from approvals where id = ${a.id}`)[0]).toEqual({ signal_due: false })
+  })
+})
+
+describe('each word of a person has an event of its own', () => {
+  const saidIn = async (runId: string) => (await w.events(runId)).filter(e => e.type === 'approval.said').map(({ actor, details: { person, answer, role, moreNeeded, reason } }) => [actor, person, answer, role, moreNeeded, reason])
+  const by = (id: string) => ({ kind: 'person' as const, id })
+
+  test('of two people the first one too, at that moment, with what they saw', async () => {
+    const a = await asked({ twoPeople: true })
+    await decide(a.id, 'ada', 'yes', 'I know her.')
+    const first = await w.events(a.runId)
+    expect(first.map(e => e.type)).toEqual(['approval.asked', 'approval.said'])
+    expect(first[0]!.details).toMatchObject({ peopleNeeded: 2 })
+    // what somebody asks about it stands on the page of the second person, and did not on that of the first one
+    expect((await w.approvals.askBack({ ...area, approvalId: a.id, person: 'ben', question: 'Which order?' })).kind).toBe('taken')
+    await decide(a.id, 'ben')
+    expect(await saidIn(a.runId)).toEqual([[by('ada'), 'ada', 'yes', 'finance-lead', 1, 'I know her.'], [by('ben'), 'ben', 'yes', 'finance-lead', 0, null]])
+    const events = await w.events(a.runId)
+    expect(events.map(e => e.type)).toEqual(['approval.asked', 'approval.said', 'approval.said', 'approval.decided'])
+    expect(events[1]!.details.saw).not.toContain('Which order?')
+    expect(events[2]!.details.saw).toContain('Which order?')
+    // word for word what the rows say
+    expect((await w.sql`select saw from decisions where approval_id = ${a.id} and answer = 'yes' order by at, person_id`).map((row: { saw: string }) => row.saw).sort()).toEqual([events[1]!.details.saw, events[2]!.details.saw].sort() as string[])
+  })
+
+  test('a no after a yes, a no alone, and one of the stand-in', async () => {
+    const a = await asked({ twoPeople: true })
+    await decide(a.id, 'ada')
+    await decide(a.id, 'ben', 'no', 'Too much.')
+    expect(await saidIn(a.runId)).toEqual([[by('ada'), 'ada', 'yes', 'finance-lead', 1, null], [by('ben'), 'ben', 'no', 'finance-lead', 0, 'Too much.']])
+    // the first of two people says no: nobody else is needed any more
+    const b = await asked({ twoPeople: true })
+    await decide(b.id, 'ada', 'no', 'No.')
+    expect(await saidIn(b.runId)).toEqual([[by('ada'), 'ada', 'no', 'finance-lead', 0, 'No.']])
+    const c = await asked()
+    await w.approvals.handOver({ ...area, approvalId: c.id, person: 'ada' })
+    await decide(c.id, 'cora')
+    expect(await saidIn(c.runId)).toEqual([[by('cora'), 'cora', 'yes', 'finance-head', 0, null]])
+  })
+
+  test('and nobody else has one: not who said it twice, came late, may not decide, only asked back, or never answered', async () => {
+    const a = await asked({ twoPeople: true })
+    await Promise.all([decide(a.id, 'ada'), decide(a.id, 'ada'), decide(a.id, 'ada')])
+    await decide(a.id, 'ada', 'no', 'Oh no.')
+    await decide(a.id, 'sam')
+    await w.approvals.askBack({ ...area, approvalId: a.id, person: 'ben', question: 'Which order?' })
+    expect((await saidIn(a.runId)).map(([, person]) => person)).toEqual(['ada'])
+    await w.approvals.withdraw('finance', a.runId, 'The run was canceled.')
+    await decide(a.id, 'ben')
+    expect((await saidIn(a.runId)).map(([, person]) => person)).toEqual(['ada'])
+    const over = await asked()
+    w.clock.forward(200 * HOUR)
+    await use(over)
+    expect(await saidIn(over.runId)).toEqual([])
+  })
+
+  test('two people at the same moment: one of them ended it', async () => {
+    for (let round = 0; round < 5; round++) {
+      const a = await asked({ twoPeople: true })
+      await Promise.all([decide(a.id, 'ada'), decide(a.id, 'ben')])
+      const said = await saidIn(a.runId)
+      expect([said.map(([, person]) => person).sort(), said.map(([, , , , moreNeeded]) => moreNeeded)]).toEqual([['ada', 'ben'], [1, 0]])
+    }
+  })
+
+  test('the first yes of two that the record cannot take is no yes, and can be said again', async () => {
+    const a = await asked({ twoPeople: true })
+    w.record.isDown = true
+    const failed = await decide(a.id, 'ada').then(() => null, (err: Error) => err.message)
+    w.record.isDown = false
+    expect(failed).toBe('the record cannot be written')
+    expect((await w.approvals.get('finance', a.id))!.decisions).toEqual([])
+    expect(await saidIn(a.runId)).toEqual([])
+    expect((await decide(a.id, 'ada')).kind).toBe('taken')
+    expect(await saidIn(a.runId)).toHaveLength(1)
   })
 })
 
