@@ -2,7 +2,7 @@
  * Tells a run how its approval or question ended, once that is written. When the process stops in between, or the engine does not answer,
  * the row still says that a signal is due, and the clockwork sends it. The engine knows a signal by its id, so twice is once.
  */
-import { approvalSignal, questionSignal, type Json, type JsonObject, type Question } from '../contracts/index.ts'
+import { approvalSignal, questionSignal, type Json, type JsonObject, type Question, type QuestionRequest } from '../contracts/index.ts'
 import { endSignal, getApproval, getQuestion, type InboxKind, type QuestionRow } from '../store/index.ts'
 import { scopeOf } from './change.ts'
 import type { PeopleDeps } from './deps.ts'
@@ -35,9 +35,11 @@ export async function tellRun(deps: PeopleDeps, areaId: string, kind: InboxKind,
   return true
 }
 
+type Asked = Pick<QuestionRequest, 'title' | 'text' | 'form' | 'details'>
+
 /** What the person reads. The request never changes. */
-export async function askedIn(deps: Pick<PeopleDeps, 'store'>, areaId: string, row: Pick<QuestionRow, 'request'>): Promise<{ title: string; text: string; form: JsonObject }> {
-  const { fields = [], ...asked } = (await deps.store.load(areaId, row.request)) as unknown as { title: string; text: string; form: JsonObject; fields?: string[] }
+export async function askedIn(deps: Pick<PeopleDeps, 'store'>, areaId: string, row: Pick<QuestionRow, 'request'>): Promise<Asked> {
+  const { fields = [], ...asked } = (await deps.store.load(areaId, row.request)) as unknown as Asked & { fields?: string[] }
   const { properties } = asked.form as { properties?: JsonObject }
   if (!properties || fields.length === 0) return asked
   // jsonb forgets the order of the fields, and a person fills them in from the top to the bottom
@@ -52,11 +54,11 @@ export async function toQuestion(deps: Pick<PeopleDeps, 'store'>, areaId: string
   }, 'questions.get')
   if (found === null) return null
   const { row, scope } = found
-  const { title, text, form } = await askedIn(deps, areaId, row)
+  const { title, text, form, details } = await askedIn(deps, areaId, row)
   return {
     questionId,
     request: {
-      scope, requestKey: row.requestKey, title, text, form,
+      scope, requestKey: row.requestKey, title, text, form, ...(details && { details }),
       people: { role: row.role ?? '', standInRole: row.standIn, deadline: row.deadlineAt.toISOString(), end: row.endsAt.toISOString() },
     },
     state: row.state,

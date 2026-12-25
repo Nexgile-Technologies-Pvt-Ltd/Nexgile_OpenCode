@@ -74,7 +74,7 @@ An email links to `inbox/<id>`, an approval or a question.
 
 ### A question
 
-The page makes the form from the `form` of the step, in the order of the package. What does not fit is said beside the field. A number that can be read in two ways, such as "1.250", is not sent. A file goes to the Runtime when it is chosen, and becomes a part of the answer when the answer is sent.
+The page makes the form from the `form` of the step, in the order and with the words of the package: labels, help, the words of each choice, the possible days, and which files. What does not fit is said beside the field. A number that can be read in two ways, such as "1.250", is not sent. A file goes to the Runtime when it is chosen, and becomes a part of the answer when the answer is sent.
 
 ### A result that nobody knows
 

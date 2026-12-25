@@ -10,7 +10,7 @@ import {
 } from '../store/index.ts'
 import { askedOfQuestion, askFirst, finishQuestion, scopeOf, stepQuestion } from './change.ts'
 import type { PeopleDeps } from './deps.ts'
-import { checkAnswer, FORM_LIMITS, formProblem, isFileField, type AnswerProblem } from './form.ts'
+import { checkAnswer, detailsOf, FORM_LIMITS, formProblem, isFileField, takesKind, type AnswerProblem } from './form.ts'
 import { MAY_NOT, NOT_FOUND, refused, type Refused } from './refusals.ts'
 import { askedIn, tellRun, toQuestion } from './signals.ts'
 import { planOf } from './times.ts'
@@ -68,7 +68,7 @@ export class PostgresQuestions implements Questions {
     const asked = await askedIn(this.deps, areaId, seen.row)
     // A large answer goes to the object store before its row names it; what does not fit is never kept
     const files = seen.files.filter(f => f.personId === input.person)
-    const checked = checkAnswer(asked.form as unknown as ObjectData, input.answer, files)
+    const checked = checkAnswer(asked.form as unknown as ObjectData, input.answer, files, asked.details)
     const kept = checked.ok ? await this.deps.store.keep(areaId, `runs/${seen.row.runId}`, checked.answer) : null
 
     const result = await this.deps.store.inArea(areaId, async tx => {
@@ -114,13 +114,16 @@ export class PostgresQuestions implements Questions {
     if (name === null) return refused('file_name', 'This file has no name that can be saved. Rename it, and choose it again.')
     const question = await this.deps.store.inArea(areaId, tx => getQuestion(tx, { id: questionId }), 'questions.get')
     if (question === null) return NOT_FOUND
-    const { form } = await askedIn(this.deps, areaId, question)
+    const { form, details = {} } = await askedIn(this.deps, areaId, question)
     const look = async (tx: AreaTx, hold: 'no' | 'wait') => {
       const row = (await getQuestion(tx, { id: questionId }, hold))!
       const may = await this.mayAnswer(tx, row, input.person)
       if (!may.may) return refused(may.why, MAY_NOT[may.why])
       if (row.state !== 'open') return { kind: 'late' as const }
       if (!isFileField(form as unknown as ObjectData, input.field)) return refused('unknown_field', 'The question has no such field for a file.')
+      const { maxBytes, ...kinds } = detailsOf(details, input.field)
+      if (!takesKind(kinds, input.type)) return refused('file_kind', `This question does not take such a file, only ${kinds.types!.join(', ')}.`)
+      if (maxBytes !== undefined && input.bytes.length > maxBytes) return refused('file_too_large', `This file is larger than ${maxBytes} bytes.`)
       return { kind: 'open' as const, row }
     }
     // Before the bytes are kept, and once more when they are: nobody without a right fills the store, and no row is about a closed question

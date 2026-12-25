@@ -78,7 +78,7 @@ function Standing({ view, times }: { view: Question; times: Times }) {
 
 function Answered({ view, times }: { view: Question; times: Times }) {
   const { t } = useTexts()
-  const fields = fieldsOf(view.form)
+  const fields = fieldsOf(view.form, view.details)
   return (
     <Section title={t('inbox.question.answer')}>
       <OutsideBox source={t('inbox.question.from', { who: visible(view.answeredBy ?? '') || t('inbox.somebody') })}>

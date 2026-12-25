@@ -1,23 +1,26 @@
 /** The form of a question. The Runtime checks the answer; what it says stands beside the field, in the words of the page. */
 import { useId, useRef, useState, type FormEvent } from 'react'
-import type { TextKey } from '../../i18n/index.ts'
+import type { Language, TextKey } from '../../i18n/index.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { answerOf, fieldsOf, type FormField, type Written } from '../answer.ts'
+import { dayIn } from '../../ui/time.ts'
+import { answerOf, fieldsOf, wordsOf, type FormField, type Written } from '../answer.ts'
 import { isBlocked, useSend } from '../use-send.ts'
 import { problemText, type Question } from '../words.ts'
 import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
 
 /** A file of 50 MB through a slow line. */
 const UPLOAD_MS = 15 * 60_000
+/** What the Runtime takes when the form names no size. */
+const MOST_BYTES = '50 MB'
 type Given = Question['files'][number]
 
 export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; view: Question; at: number | null; refresh(): Promise<void> }) {
   const texts = useTexts()
-  const { t } = texts
+  const { t, language } = texts
   const { client } = useConsole()
   const { state, send } = useSend(refresh)
   const form = useRef<HTMLFormElement>(null)
@@ -27,7 +30,7 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [said, setSaid] = useState<string | null>(null)
   const params = { area: place.area.id, question: view.id }
-  const fields = fieldsOf(view.form)
+  const fields = fieldsOf(view.form, view.details)
   const isOff = isBlocked(state, at)
 
   const show = (found: Record<string, string>): void => {
@@ -50,14 +53,23 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
     }
     await refresh()
   }
-  const fieldProblem = (code: string, field: FormField | undefined): string => t(`inbox.field.${code}` as TextKey, { least: field?.least ?? '', most: field?.most ?? '20000' })
+  const fieldProblem = (code: string, field: FormField | undefined): string => {
+    const limits = { least: limitText(language, field, field?.least ?? ''), most: limitText(language, field, field?.most ?? '20000') }
+    if (field?.kind === 'date' && (code === 'too_small' || code === 'too_large')) return t(code === 'too_small' ? 'inbox.field.from' : 'inbox.field.until', limits)
+    return t(`inbox.field.${code}` as TextKey, limits)
+  }
   const give = async (field: string, file: File): Promise<void> => {
     const { [field]: _, ...others } = problems
     setProblems(others)
     const result = await send(() => client('questions.add_file', { params, query: { field, name: file.name, type: file.type }, body: file }, { timeoutMs: UPLOAD_MS }))
     if (result === null) return
     if (result.file) setFiles((all) => ({ ...all, [field]: result.file! }))
-    else setProblems({ ...others, [field]: result.outcome === 'late' ? t('inbox.late') : problemText(texts, result.problem?.code ?? 'answer_refused') })
+    else {
+      const code = result.problem?.code ?? 'answer_refused'
+      const most = fields.find(({ name }) => name === field)?.maxBytes ?? null
+      const size = code === 'file_too_large' ? ` ${t('inbox.field.size', { size: most === null ? MOST_BYTES : sizeOf(most) })}` : ''
+      setProblems({ ...others, [field]: result.outcome === 'late' ? t('inbox.late') : problemText(texts, code) + size })
+    }
   }
   const notices = (
     <div role="alert" className="space-y-2 empty:hidden">
@@ -104,10 +116,14 @@ interface FieldProps {
 const INPUTS = { date: 'date', 'date-time': 'datetime-local', time: 'time', email: 'email', uri: 'url' } as const
 
 function Field({ field, value, file, error, isOff, onWrite, onFile }: FieldProps) {
-  const { t } = useTexts()
+  const { t, language } = useTexts()
   const id = useId()
-  const { name, kind, title, description, isRequired, options, currency } = field
-  const hint = [description && visible(description), kind === 'decimal' && t('inbox.field.decimal'), kind === 'date-time' && t('inbox.field.zone', { zone: new Intl.DateTimeFormat().resolvedOptions().timeZone })].filter(Boolean).join(' ')
+  const { name, kind, title, description, isRequired, options, currency, least, most, types, maxBytes } = field
+  const days = kind === 'date' && (least !== null || most !== null)
+  const hint = [
+    description && visible(description), days && t(least === null ? 'inbox.field.until' : most === null ? 'inbox.field.from' : 'inbox.field.between', { least: limitText(language, field, least ?? ''), most: limitText(language, field, most ?? '') }),
+    types && t('inbox.field.types', { types: visible(types.join(', ')) }), maxBytes !== null && t('inbox.field.size', { size: sizeOf(maxBytes) }), kind === 'decimal' && t('inbox.field.decimal'), kind === 'date-time' && t('inbox.field.zone', { zone: new Intl.DateTimeFormat().resolvedOptions().timeZone }),
+  ].filter(Boolean).join(' ')
   const said = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   const label = (
     <>
@@ -131,7 +147,7 @@ function Field({ field, value, file, error, isOff, onWrite, onFile }: FieldProps
   )
   const many = Array.isArray(value) ? (value as readonly string[]) : []
   if (kind === 'yes_no' || kind === 'many' || (kind === 'choice' && options.length <= 5)) {
-    const shown = kind === 'yes_no' ? (['yes', 'no'] as const).map((one) => ({ one, words: t(one === 'yes' ? 'runs.yes' : 'runs.no') })) : options.map((one) => ({ one, words: visible(one) }))
+    const shown = kind === 'yes_no' ? (['yes', 'no'] as const).map((one) => ({ one, words: t(one === 'yes' ? 'runs.yes' : 'runs.no') })) : options.map((one) => ({ one, words: visible(wordsOf(field, one)) }))
     return (
       <fieldset data-field={name} aria-describedby={said} aria-invalid={error !== null}>
         <legend className="mb-1 text-label font-medium">{label}</legend>
@@ -166,6 +182,7 @@ function Field({ field, value, file, error, isOff, onWrite, onFile }: FieldProps
           <input
             {...shared}
             type="file"
+            accept={types?.join(',')}
             disabled={isOff}
             className="block w-full text-label file:me-3 file:min-h-8 file:rounded-md file:border file:border-control file:bg-paper file:px-3 pointer-coarse:file:min-h-11"
             onChange={(event) => {
@@ -182,7 +199,7 @@ function Field({ field, value, file, error, isOff, onWrite, onFile }: FieldProps
           <option value="">{t('inbox.field.choose')}</option>
           {options.map((one) => (
             <option key={one} value={one}>
-              {visible(one)}
+              {visible(wordsOf(field, one))}
             </option>
           ))}
         </select>
@@ -191,12 +208,16 @@ function Field({ field, value, file, error, isOff, onWrite, onFile }: FieldProps
       ) : kind === 'integer' || kind === 'decimal' ? (
         <input {...shared} inputMode={kind === 'integer' ? 'numeric' : 'decimal'} autoComplete="off" value={text} onChange={write} />
       ) : (
-        <input {...shared} type={INPUTS[kind]} value={text} onChange={write} />
+        <input {...shared} type={INPUTS[kind]} {...(kind === 'date' && { min: least ?? undefined, max: most ?? undefined })} value={text} onChange={write} />
       )}
       {wrong}
     </div>
   )
 }
+
+/** A day as the person reads days, and everything else as the form has it. */
+const limitText = (language: Language, field: FormField | undefined, limit: string): string =>
+  field?.kind === 'date' && limit !== '' ? dayIn(language, limit) : limit
 
 /** `1.4 MB`: enough to see that it is the right file. */
 const sizeOf = (bytes: number): string => (bytes < 1000 ? `${bytes} B` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)} kB` : `${(bytes / 1_000_000).toFixed(1)} MB`)

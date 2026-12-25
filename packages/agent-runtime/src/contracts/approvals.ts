@@ -125,6 +125,18 @@ export interface Approvals {
   withdraw(areaId: string, runId: string, reason: string): Promise<void>
 }
 
+/** What a schema has no words for: `formDetails` of `@nexgile/agent-spec/schema` makes it from the form of a step. */
+export interface QuestionFieldDetails {
+  /** What the person reads for each choice, by its value. */
+  options?: Record<string, string>
+  /** The first and the last possible day. */
+  min?: string
+  max?: string
+  /** Which kinds of files are taken, such as "application/pdf" or "image/*", and how large one may be. */
+  types?: string[]
+  maxBytes?: number
+}
+
 export interface QuestionRequest {
   scope: RunScope
   requestKey: string
@@ -133,6 +145,8 @@ export interface QuestionRequest {
   text: string
   /** The form as a JSON Schema: choice, number, date, text or a file. The answer has to fit it. */
   form: JsonObject
+  /** What the schema cannot say about a field, by its name. */
+  details?: Record<string, QuestionFieldDetails>
   people: AskedPeople
 }
 

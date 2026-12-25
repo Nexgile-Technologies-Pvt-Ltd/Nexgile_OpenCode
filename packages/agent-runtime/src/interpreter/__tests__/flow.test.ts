@@ -675,6 +675,25 @@ describe('agents', () => {
   })
 })
 
+describe('a question', () => {
+  test('is asked with the words of its form, and with what a file or a day has to be', async () => {
+    const form = "[{ id: why, label: Why so?, help: One is enough., kind: choice, options: [{ value: a, label: The first }, { value: b, label: The second }] }, { id: day, label: Day, kind: date, min: '2027-01-01' }, { id: proof, label: Proof, kind: file, types: [image/*], max_bytes: 1000 }]"
+    const workflows = make(`- { id: it, title: It, kind: ask, to: role:finance-lead, question: Why?, form: ${form}, deadline: 1d }`)
+    let seen: unknown = null
+    await workflows.run('flow', {}, async ({ questions }) => {
+      const [open] = questions.open
+      if (!open) return false
+      seen = open.request
+      await questions.answer({ areaId: 'finance', questionId: open.questionId, person: 'lea', answer: { why: 'a' } })
+      return true
+    })
+    expect(seen).toMatchObject({
+      form: { properties: { why: { title: 'Why so?', description: 'One is enough.', enum: ['a', 'b'] }, day: { title: 'Day' }, proof: { title: 'Proof' } } },
+      details: { why: { options: { a: 'The first', b: 'The second' } }, day: { min: '2027-01-01' }, proof: { types: ['image/*'], maxBytes: 1000 } },
+    })
+  })
+})
+
 describe('content', () => {
   const hides = { check: async ({ value }: { value: unknown }) => ({ verdict: 'pass' as const, value: JSON.parse(JSON.stringify(value).replace('4111', '[card 1 x]')), found: [{ kind: 'card' as const, rule: 'hide' as const, count: 1, paths: ['/why'] }], marks: [], raisesApproval: false, gaps: [] }) }
   const why = '- { id: it, title: It, kind: ask, to: role:finance-lead, question: Why?, form: [{ id: why, label: Why, kind: text }], deadline: 1d }'

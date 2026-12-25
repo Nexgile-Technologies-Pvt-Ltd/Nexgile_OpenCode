@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { ObjectDataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
+import { takesKind } from '../form.ts'
 import { checkAnswer, FORM_LIMITS, formProblem } from '../index.ts'
 
 const form: ObjectData = {
@@ -96,6 +97,24 @@ describe('an answer', () => {
     expect(codes({ ...good, photo: 'file-1' }, form, files)).toEqual([])
     expect(codes({ ...good, photo: 'file-2' }, form, files)).toEqual(['photo: file_unknown'])
     expect(codes({ ...good, photo: '../../etc/passwd' }, form, files)).toEqual(['photo: file_unknown'])
+  })
+
+  test('a day has to be one of the possible days, with the first and the last', () => {
+    const days: ObjectData = { type: 'object', properties: { from: { type: 'string', format: 'date' }, other: { type: 'string', format: 'date' } } }
+    const said = (from: string) => {
+      const checked = checkAnswer(days, { from, other: '1999-01-01' }, [], { from: { min: '2027-01-10', max: '2027-02-09' } })
+      return checked.ok ? [] : checked.problems.map(({ field, code }) => `${field}: ${code}`)
+    }
+    for (const day of ['2027-01-10', '2027-01-31', '2027-02-09']) expect([day, said(day)]).toEqual([day, []])
+    for (const day of ['2027-01-09', '2026-12-31']) expect([day, said(day)]).toEqual([day, ['from: too_small']])
+    for (const day of ['2027-02-10', '2028-01-15']) expect([day, said(day)]).toEqual([day, ['from: too_large']])
+    expect(said('2027-02-30')).toEqual(['from: not_possible'])
+  })
+
+  test('a kind of file is taken by its name, or by its group', () => {
+    const takes = (types: string[] | undefined, type: string) => takesKind({ types }, type)
+    expect([takes(undefined, ''), takes(['image/*'], 'IMAGE/JPEG'), takes(['image/*', 'application/pdf'], 'application/pdf; version=2')]).toEqual([true, true, true])
+    for (const type of ['', 'imagery/png', 'text/image/png', 'application/pdfx', 'application/*']) expect([type, takes(['image/*', 'application/pdf'], type)]).toEqual([type, false])
   })
 
   test('fields named __proto__ and constructor are fields like others', () => {

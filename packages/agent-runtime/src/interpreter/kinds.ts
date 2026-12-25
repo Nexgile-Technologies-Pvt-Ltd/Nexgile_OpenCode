@@ -1,11 +1,11 @@
 /** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
 import {
-  type ActionStep, type AgentStep, type AskStep, type ChooseStep, type CodeStep, type EachStep, type EndStep, fitData, formShape, type ObjectData, type ParallelStep, type ReadStep,
+  type ActionStep, type AgentStep, type AskStep, type ChooseStep, type CodeStep, type EachStep, type EndStep, fitData, formDetails, formShape, type ObjectData, type ParallelStep, type ReadStep,
   type RepeatStep, type Retry, type RuleStep, type Step, type WaitStep, type WorkflowStep,
 } from '@nexgile/agent-spec/schema'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
-import { type ActionRequest, approvalSignal, type Json, type JsonObject, type Problem, type Question, questionSignal, type RunEvent } from '../contracts/index.ts'
+import { type ActionRequest, approvalSignal, type Json, type JsonObject, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent } from '../contracts/index.ts'
 import { startOfDay } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
 import { lengthOf } from './checked.ts'
@@ -202,7 +202,7 @@ function ask(run: WorkflowRun, work: Work<AskStep>): Promise<Done> {
   const { step, frame } = work
   const deadlineMs = lengthOf(step.deadline)
   return askPerson(run, work, {
-    text: run.text(step, frame, 'question'), form: formShape(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up),
+    text: run.text(step, frame, 'question'), form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up),
   })
 }
 
@@ -242,7 +242,7 @@ async function ruleDecided(run: WorkflowRun, { step, name }: Work<RuleStep>, dec
 async function askPerson(
   run: WorkflowRun,
   work: Work,
-  asks: { text: Read<string>; form: ObjectData; to: string; standIn: string | null; deadlineMs: number; endMs: number },
+  asks: { text: Read<string>; form: ObjectData; details?: Record<string, QuestionFieldDetails>; to: string; standIn: string | null; deadlineMs: number; endMs: number },
   decided?: (output: Json, person: string | null) => Promise<void>,
 ): Promise<Done> {
   const { name, frame, step } = work
@@ -250,7 +250,7 @@ async function askPerson(
   const ask = (requestKey: string) => async () => {
     const now = services.clock.now()
     const { questionId } = await services.questions.ask({
-      scope, requestKey, title: step.title, text: (asks.text as { value: string }).value, form: asks.form as unknown as JsonObject,
+      scope, requestKey, title: step.title, text: (asks.text as { value: string }).value, form: asks.form as unknown as JsonObject, ...(asks.details && { details: asks.details }),
       people: { role: asks.to, standInRole: asks.standIn, deadline: later(now, asks.deadlineMs).toISOString(), end: later(now, asks.endMs).toISOString() },
     })
     await services.journal.stepWaits(scope, name)

@@ -6,7 +6,7 @@
  * Every problem is found at once, with the field it belongs to: the page shows each sentence beside its field.
  */
 import { compareDecimals, dateProblem, decimalProblem, momentProblem, timeOfDayProblem, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
-import type { Json, JsonObject } from '../contracts/index.ts'
+import type { Json, JsonObject, QuestionFieldDetails } from '../contracts/index.ts'
 
 export const FORM_LIMITS = {
   fields: 30,
@@ -68,7 +68,7 @@ const lengthOf = (text: string, most: number) => (text.length <= most ? text.len
 const option = (values: ReadonlyArray<string | number>, value: unknown): Found | null =>
   values.includes(value as string | number) ? null : { code: 'not_an_option', message: 'Choose one of the answers of the list.' }
 
-function valueProblem(name: string, field: DataSchema, value: unknown, files: ReadonlyArray<GivenFile>): Found | null {
+function valueProblem(name: string, field: DataSchema, value: unknown, files: ReadonlyArray<GivenFile>, details: QuestionFieldDetails): Found | null {
   switch (field.type) {
     case 'boolean':
       return typeof value === 'boolean' ? null : { code: 'wrong_kind', message: 'Say yes or no.' }
@@ -108,7 +108,11 @@ function valueProblem(name: string, field: DataSchema, value: unknown, files: Re
     case 'date-time':
     case 'time': {
       const problem = (field.format === 'date' ? dateProblem : field.format === 'time' ? timeOfDayProblem : momentProblem)(value)
-      return problem === null ? null : { code: 'not_possible', message: problem }
+      if (problem !== null) return { code: 'not_possible', message: problem }
+      // days in this form stand in the order of their letters
+      if (field.format === 'date' && details.min !== undefined && value < details.min) return { code: 'too_small', message: `The first possible day is ${details.min}.` }
+      if (field.format === 'date' && details.max !== undefined && value > details.max) return { code: 'too_large', message: `The last possible day is ${details.max}.` }
+      return null
     }
     case 'email':
       return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 320 ? null : { code: 'not_possible', message: 'Write an email address, such as mia@example.com.' }
@@ -130,8 +134,17 @@ const isPlainText = (field: DataSchema) => field.type === 'string' && field.form
 const isEmpty = (field: DataSchema, value: unknown) =>
   value === undefined || value === null || (typeof value === 'string' && (isPlainText(field) ? value.trim() : value) === '') || (Array.isArray(value) && value.length === 0)
 
+/** What one field has in `details`, also when it has the name of something that every object has. */
+export const detailsOf = (details: Record<string, QuestionFieldDetails>, name: string): QuestionFieldDetails => (Object.hasOwn(details, name) ? details[name]! : {})
+
+/** Whether the form takes a file of this kind. It is what the browser says by the name of the file, so it helps a person and protects nothing. */
+export function takesKind({ types }: QuestionFieldDetails, type: string): boolean {
+  const given = type.toLowerCase().split(';')[0]!.trim()
+  return types === undefined || types.some(kind => (kind.endsWith('/*') ? given.startsWith(kind.slice(0, -1)) : given === kind))
+}
+
 /** Checks what a person sent against the form. */
-export function checkAnswer(form: ObjectData, sent: unknown, files: ReadonlyArray<GivenFile> = []): Checked {
+export function checkAnswer(form: ObjectData, sent: unknown, files: ReadonlyArray<GivenFile> = [], details: Record<string, QuestionFieldDetails> = {}): Checked {
   if (typeof sent !== 'object' || sent === null || Array.isArray(sent)) {
     return { ok: false, problems: [{ field: '', code: 'wrong_kind', message: 'An answer is an object with the fields of the form.' }] }
   }
@@ -145,7 +158,7 @@ export function checkAnswer(form: ObjectData, sent: unknown, files: ReadonlyArra
       if (form.required?.includes(name)) problems.push({ field: name, code: 'missing', message: 'This needs an answer.' })
       continue
     }
-    const problem = valueProblem(name, field, value, files)
+    const problem = valueProblem(name, field, value, files, detailsOf(details, name))
     if (problem !== null) problems.push({ field: name, ...problem })
     else fields.push([name, value as Json])
   }

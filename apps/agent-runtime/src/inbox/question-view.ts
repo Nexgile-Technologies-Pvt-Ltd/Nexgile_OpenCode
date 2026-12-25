@@ -20,6 +20,8 @@ export const QuestionView = z.object({
   text: z.string(),
   /** An object of a package (`docs/agents/packages.md`): each field with its kind, its title and its limits. */
   form: z.record(z.string(), z.unknown()),
+  /** What the form cannot say about a field, by its name: the words of the choices, the possible days, and which files are taken. */
+  details: z.record(z.string(), z.object({ options: z.record(z.string(), z.string()).optional(), min: z.string().optional(), max: z.string().optional(), types: z.array(z.string()).optional(), maxBytes: z.int().optional() })),
   answer: z.unknown(),
   answeredBy: z.string().nullable(),
   /** The files that this person has given for an answer. Afterwards: those of the answer. */
@@ -80,7 +82,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
   const request = shows ? await askedIn({ store }, area, row) : null
   const isOpen = row.state === 'open'
   return {
-    id, state: row.state, values, title: shows ? row.title : '', text: request?.text ?? '', form: request?.form ?? {},
+    id, state: row.state, values, title: shows ? row.title : '', text: request?.text ?? '', form: request?.form ?? {}, details: request?.details ?? {},
     answer: shows && row.answer ? ((await store.load(area, row.answer)) satisfies Json) : null, answeredBy: row.answeredBy?.name ?? null,
     files: shows ? found.files.filter((file) => file.personId === (isOpen ? personId : row.answeredBy?.id)).map(({ id, field, name, type, size, addedAt }) => ({ id, field, name, type, size, addedAt })) : [],
     role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, to: (row.toPeople ?? []).map((one) => names[one] ?? one),

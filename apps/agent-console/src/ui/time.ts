@@ -10,6 +10,9 @@ export const clockIn = (language: Language, at: number, timeZone?: string): stri
 export const momentIn = (language: Language, at: number, timeZone?: string): string =>
   new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'long', timeStyle: 'short', timeZone }).format(at)
 
+/** `4 Dec 2026`, for a day that has no time and so no time zone: `2026-12-04`. */
+export const dayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeZone: 'UTC' }).format(Date.parse(day))
+
 /** `3 minutes ago` */
 export const agoIn = (language: Language, ms: number): string => relativeIn(language, ms, -1)
 

@@ -9,7 +9,7 @@ export const LONGEST_REASON = 2_000
 export const INBOX_REFUSALS = [
   'not_found', 'not_here', 'not_asked', 'not_yet', 'own', 'wanted',
   'reason_missing', 'question_missing', 'too_long', 'bad_character', 'wanted_with_yes', 'wanted_unusable', 'said_before', 'too_many_questions', 'no_stand_in',
-  'answer_refused', 'unknown_field', 'file_empty', 'file_too_large', 'file_name',
+  'answer_refused', 'unknown_field', 'file_empty', 'file_too_large', 'file_kind', 'file_name',
   'changed', 'used_before', 'said_no', 'nobody_answered', 'withdrawn',
   'stopped',
 ] as const

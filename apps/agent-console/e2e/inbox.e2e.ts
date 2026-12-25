@@ -430,7 +430,11 @@ test('a question: every kind of field, what does not fit beside its field, and a
     },
     required: ['address', 'ok', 'amount'],
   }
-  const { id } = await bench.tell('question', { role, form })
+  const details = {
+    address: { options: { old: 'The address of last year', new: 'The one in <b>your mail</b>' } }, country: { options: { CH: 'Switzerland' } }, from: { min: '2026-12-31', max: '2027-01-31' },
+    letter: { types: ['text/plain', 'image/*'], maxBytes: 1000 },
+  }
+  const { id } = await bench.tell('question', { role, form, details })
   const { page } = await open(bench, context, role, id)
   await expect(h1(page)).toHaveText('Which address is right?')
   // the order of the package
@@ -440,23 +444,26 @@ test('a question: every kind of field, what does not fit beside its field, and a
   const send = page.getByRole('button', { name: 'Send the answer' })
   await send.click()
   await expect(page.getByText('This needs an answer.')).toHaveCount(3)
-  await expect(page.getByRole('radio', { name: 'old' })).toBeFocused()
+  await expect(page.getByRole('radio', { name: 'The address of last year' })).toBeFocused()
 
-  await page.getByRole('radio', { name: 'new' }).check()
+  await page.getByRole('radio', { name: 'The one in <b>your mail</b>' }).check()
   await page.getByRole('radio', { name: 'no', exact: true }).check()
   await page.getByLabel('How much?').fill('1.250')
   await send.click()
   await expect(page.getByText('This can be read in two ways.')).toBeVisible()
   await expect(page.getByLabel('How much?')).toBeFocused()
   await page.getByLabel('How much?').fill('3000')
+  await page.getByLabel('From when?').fill('2027-02-01')
+  await expect(page.getByLabel('From when?')).toHaveAccessibleDescription('Between 31 Dec 2026 and 31 Jan 2027.')
   await send.click()
+  await expect(page.getByText('31 Jan 2027 or earlier.')).toBeVisible()
   await expect(page.getByLabel('How much?')).toHaveAccessibleDescription(/The most here is 2000\.00\./)
   await expectAccessible(page)
 
   await page.getByLabel('How much?').fill('1250,5')
   await page.getByRole('checkbox', { name: 'wall' }).check()
   await page.getByRole('checkbox', { name: 'door' }).check()
-  await page.getByLabel('Which country?').selectOption('CH')
+  await page.getByLabel('Which country?').selectOption({ label: 'Switzerland' })
   await page.getByLabel('How many?').fill('3')
   await page.getByLabel('From when?').fill('2026-12-31')
   await page.getByLabel('When did they call?').fill('2026-12-24T14:30')
@@ -466,6 +473,11 @@ test('a question: every kind of field, what does not fit beside its field, and a
   await page.getByLabel('Anything else?').fill('They called twice.')
   await page.getByLabel('The letter').setInputFiles({ name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) })
   await expect(page.getByText('This file is empty.')).toBeVisible()
+  await expect(page.getByLabel('The letter')).toHaveAccessibleDescription(/Only these kinds of files: text\/plain, image\/\*\. At most 1 kB\./)
+  await page.getByLabel('The letter').setInputFiles({ name: 'letter.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') })
+  await expect(page.getByText('This question does not take such a file.')).toBeVisible()
+  await page.getByLabel('The letter').setInputFiles({ name: 'long.txt', mimeType: 'text/plain', buffer: Buffer.alloc(1001, 'x') })
+  await expect(page.getByText('This file is too large. At most 1 kB.')).toBeVisible()
   await page.getByLabel('The letter').setInputFiles({ name: 'Brief ä.txt', mimeType: 'text/plain', buffer: Buffer.from('Dear all') })
   await expect(page.getByText('Brief ä.txt (8 B) is here.')).toBeVisible()
   // what was given stays when the page is loaded again, and nothing else was sent yet
@@ -476,7 +488,7 @@ test('a question: every kind of field, what does not fit beside its field, and a
   await expect(page.getByText('Mia answered this.')).toBeVisible()
   const answer = page.getByRole('figure', { name: 'Written by Mia' })
   // with the words of the form, in its order
-  await expect(answer).toHaveText(/Which address is right\?new.*Did they agree\?no.*Which parts\?door, wall.*How much\?1250\.5.*When did they call\?24 Dec 2026, 14:30.*09:15.*mia@example\.com.*https:\/\/example\.com\/a.*The letterBrief ä\.txt.*They called twice\./s)
+  await expect(answer).toHaveText(/Which address is right\?The one in <b>your mail<\/b>.*Did they agree\?no.*Which parts\?door, wall.*Which country\?Switzerland.*How much\?1250\.5.*When did they call\?24 Dec 2026, 14:30.*09:15.*mia@example\.com.*https:\/\/example\.com\/a.*The letterBrief ä\.txt.*They called twice\./s)
   await expect(send).toHaveCount(0)
 })
 

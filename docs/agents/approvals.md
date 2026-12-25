@@ -61,7 +61,10 @@ A step of the kind `ask` has a form: choices, numbers, dates, texts, yes or no, 
 | --- | --- |
 | Fields in a form | 30, without fields inside of fields |
 | A text | 20,000 characters |
-| A file | 1 byte to 50 MB. Kept in the object store with its run, and only usable by the person who gave it |
+| A day | From the first to the last day that the form names, with both |
+| A file | 1 byte to 50 MB, or to `max_bytes` of the field, and only of its `types`. The type is what the browser says, so it helps a person and is no check of the content. Kept in the object store with its run, and only usable by the person who gave it |
+
+The words of the form go with the question: the label and the help of a field are its `title` and `description`, and `details` holds the words of each choice, the possible days, and the kinds and the size of a file (`formDetails` in `@nexgile/agent-spec/schema`).
 
 Numbers with decimals are text (`"300.00"`), so that no amount is rounded.
 

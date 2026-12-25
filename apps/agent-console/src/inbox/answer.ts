@@ -1,5 +1,6 @@
 /** The form of a question: which kind of field each one is, and what a person wrote as the Runtime wants to have it. */
 import type { ObjectData } from '@nexgile/agent-spec/schema'
+import type { Question } from './words.ts'
 
 type FieldSchema = ObjectData['properties'][string]
 export type FieldKind = 'choice' | 'many' | 'yes_no' | 'integer' | 'decimal' | 'date' | 'date-time' | 'time' | 'email' | 'uri' | 'file' | 'text'
@@ -11,13 +12,20 @@ export interface FormField {
   description: string | null
   isRequired: boolean
   options: string[]
+  /** What a person reads for an option, when the form has words for it. */
+  words: ReadonlyMap<string, string>
   /** The options are whole numbers. */
   isNumber: boolean
   currency: string | null
   /** As the form has them, for the sentence that says what does not fit. */
   least: string | null
   most: string | null
+  /** Of a file: its kinds and its size in bytes. Null: any. */
+  types: readonly string[] | null
+  maxBytes: number | null
 }
+
+export type FieldDetails = Question['details'][string]
 
 /** What stands in the fields: a text, or the chosen ones of a list of many. */
 export type Written = Record<string, string | readonly string[]>
@@ -31,16 +39,18 @@ function kindOf(schema: FieldSchema): FieldKind {
 }
 
 /** The fields in their order. What the form does not say is left out, never guessed. */
-export function fieldsOf(form: Record<string, unknown>): FormField[] {
+export function fieldsOf(form: Record<string, unknown>, details: Question['details'] = {}): FormField[] {
   const { properties = {}, required = [] } = form as Partial<ObjectData>
   return Object.entries(properties).map(([name, schema]) => {
     const kind = kindOf(schema)
     const options = schema.type === 'array' ? (schema.items.type === 'string' ? (schema.items.enum ?? []) : []) : kind === 'choice' && 'enum' in schema ? (schema.enum ?? []).map(String) : []
     const { minimum, maximum, minLength, maxLength, minItems, maxItems, currency } = schema as unknown as Record<string, unknown>
     const text = (value: unknown): string | null => (value === undefined ? null : String(value))
+    const more: FieldDetails = Object.hasOwn(details, name) ? details[name]! : {}
     return {
       name, kind, options, title: schema.title ?? name, description: schema.description ?? null, isRequired: required.includes(name), isNumber: schema.type === 'integer',
-      currency: typeof currency === 'string' ? currency : null, least: text(minimum ?? minLength ?? minItems), most: text(maximum ?? maxLength ?? maxItems),
+      currency: typeof currency === 'string' ? currency : null, least: text(more.min ?? minimum ?? minLength ?? minItems), most: text(more.max ?? maximum ?? maxLength ?? maxItems),
+      words: new Map(Object.entries(more.options ?? {})), types: more.types ?? null, maxBytes: more.maxBytes ?? null,
     }
   })
 }
@@ -89,11 +99,18 @@ function valueOf(kind: FieldKind, text: string): unknown {
   }
 }
 
-/** An answer as people read it: in the order of the form, which the database forgets, with a file by its name and a moment in their own time. */
+/** What a person reads for an option. */
+export const wordsOf = ({ words }: Pick<FormField, 'words'>, option: string): string => words.get(option) ?? option
+
+/** An answer as people read it: in the order of the form, which the database forgets, with the words of a choice, a file by its name and a moment in their own time. */
 export function readAnswer(fields: readonly FormField[], answer: unknown, files: readonly { id: string; name: string }[], moment: (at: string) => string): unknown {
   if (typeof answer !== 'object' || answer === null) return answer
   const given = new Map(Object.entries(answer))
-  const read = (kind: FieldKind, value: unknown): unknown =>
-    typeof value !== 'string' ? value : kind === 'file' ? (files.find(({ id }) => id === value)?.name ?? value) : kind === 'date-time' ? moment(value) : value
-  return Object.fromEntries(fields.filter(({ name }) => given.has(name)).map(({ name, kind }) => [name, read(kind, given.get(name))]))
+  const read = (field: FormField, value: unknown): unknown => {
+    if (typeof value !== 'string') return value
+    if (field.kind === 'choice') return wordsOf(field, value)
+    if (field.kind === 'file') return files.find(({ id }) => id === value)?.name ?? value
+    return field.kind === 'date-time' ? moment(value) : value
+  }
+  return Object.fromEntries(fields.filter(({ name }) => given.has(name)).map((field) => [field.name, read(field, given.get(field.name))]))
 }

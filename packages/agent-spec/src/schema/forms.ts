@@ -90,8 +90,41 @@ function answerShape(field: FormField): DataSchema {
   }
 }
 
-/** The shape of the answers of a form: the output of its step. The first and last day of a date field are not in it. */
+/**
+ * The shape of the answers of a form: the output of its step, with the words that stand above and below each field. What it cannot say about
+ * a field is in `formDetails`.
+ */
 export function formShape(fields: readonly FormField[]): ObjectData {
   const required = fields.filter((field) => field.required === true).map((field) => field.id)
-  return { type: 'object', properties: Object.fromEntries(fields.map((field) => [field.id, answerShape(field)])), ...(required.length > 0 && { required }) }
+  const shape = (field: FormField): DataSchema => ({ ...answerShape(field), title: field.label, ...(field.help !== undefined && { description: field.help }) })
+  return { type: 'object', properties: Object.fromEntries(fields.map((field) => [field.id, shape(field)])), ...(required.length > 0 && { required }) }
+}
+
+/** What the shape of an answer cannot say about a field of a form. */
+export interface FormFieldDetails {
+  /** What the person reads for each choice, by its value. */
+  options?: Record<string, string>
+  /** The first and the last possible day. */
+  min?: string
+  max?: string
+  /** Which kinds of files are taken, such as "application/pdf" or "image/*", and how large one may be. */
+  types?: string[]
+  maxBytes?: number
+}
+
+/** By the id of the field, for those that have any. */
+export function formDetails(fields: readonly FormField[]): Record<string, FormFieldDetails> {
+  const details = (field: FormField): FormFieldDetails => {
+    switch (field.kind) {
+      case 'choice':
+        return { options: Object.fromEntries(field.options.map(({ value, label }) => [value, label])) }
+      case 'date':
+        return { ...(field.min !== undefined && { min: field.min }), ...(field.max !== undefined && { max: field.max }) }
+      case 'file':
+        return { ...(field.types !== undefined && { types: field.types }), ...(field.max_bytes !== undefined && { maxBytes: field.max_bytes }) }
+      default:
+        return {}
+    }
+  }
+  return Object.fromEntries(fields.map((field) => [field.id, details(field)] as const).filter(([, one]) => Object.keys(one).length > 0))
 }

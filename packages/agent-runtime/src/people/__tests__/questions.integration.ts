@@ -120,6 +120,17 @@ describe('a file in an answer', () => {
     expect(await w.sql`select 1 from question_files where question_id = ${a.id}`).toHaveLength(0)
   })
 
+  test('is refused when the form names other kinds or a smaller size, and the question says what it takes', async () => {
+    const details = { photo: { types: ['image/*'], maxBytes: 10 }, reason: { options: { broken: 'It is broken' } } }
+    const a = await asked({ details })
+    expect((await w.questions.get('finance', a.id))!.request.details).toEqual(details)
+    expect(codeOf(await addFile(a.id, new Uint8Array(1), { type: 'application/pdf' }))).toBe('file_kind')
+    expect(codeOf(await addFile(a.id, new Uint8Array(1), { type: '' }))).toBe('file_kind')
+    expect(codeOf(await addFile(a.id, new Uint8Array(11)))).toBe('file_too_large')
+    expect(await w.sql`select 1 from question_files where question_id = ${a.id}`).toHaveLength(0)
+    expect((await addFile(a.id, new Uint8Array(10))).kind).toBe('taken')
+  })
+
   test('only by who may answer, only while it is open, and only for the person who gave it', async () => {
     const a = await asked()
     expect(codeOf(await addFile(a.id, new Uint8Array(1), { person: 'ada' }))).toBe('not_asked')

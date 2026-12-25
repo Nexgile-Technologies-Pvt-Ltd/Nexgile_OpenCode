@@ -13153,6 +13153,7 @@
                                 "unknown_field",
                                 "file_empty",
                                 "file_too_large",
+                                "file_kind",
                                 "file_name",
                                 "changed",
                                 "used_before",
@@ -14277,6 +14278,7 @@
                                 "unknown_field",
                                 "file_empty",
                                 "file_too_large",
+                                "file_kind",
                                 "file_name",
                                 "changed",
                                 "used_before",
@@ -15382,6 +15384,7 @@
                                 "unknown_field",
                                 "file_empty",
                                 "file_too_large",
+                                "file_kind",
                                 "file_name",
                                 "changed",
                                 "used_before",
@@ -16914,6 +16917,7 @@
                                       "unknown_field",
                                       "file_empty",
                                       "file_too_large",
+                                      "file_kind",
                                       "file_name",
                                       "changed",
                                       "used_before",
@@ -17140,6 +17144,44 @@
                         "type": "string"
                       },
                       "additionalProperties": {}
+                    },
+                    "details": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "options": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "string"
+                            }
+                          },
+                          "min": {
+                            "type": "string"
+                          },
+                          "max": {
+                            "type": "string"
+                          },
+                          "types": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "maxBytes": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "additionalProperties": false
+                      }
                     },
                     "answer": {},
                     "answeredBy": {
@@ -17386,6 +17428,7 @@
                     "title",
                     "text",
                     "form",
+                    "details",
                     "answer",
                     "answeredBy",
                     "files",
@@ -17569,6 +17612,7 @@
                                 "unknown_field",
                                 "file_empty",
                                 "file_too_large",
+                                "file_kind",
                                 "file_name",
                                 "changed",
                                 "used_before",
@@ -17655,6 +17699,44 @@
                             "type": "string"
                           },
                           "additionalProperties": {}
+                        },
+                        "details": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "options": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "min": {
+                                "type": "string"
+                              },
+                              "max": {
+                                "type": "string"
+                              },
+                              "types": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "maxBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "additionalProperties": false
+                          }
                         },
                         "answer": {},
                         "answeredBy": {
@@ -17901,6 +17983,7 @@
                         "title",
                         "text",
                         "form",
+                        "details",
                         "answer",
                         "answeredBy",
                         "files",
@@ -18126,6 +18209,7 @@
                                 "unknown_field",
                                 "file_empty",
                                 "file_too_large",
+                                "file_kind",
                                 "file_name",
                                 "changed",
                                 "used_before",

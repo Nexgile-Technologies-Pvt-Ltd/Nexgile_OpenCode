@@ -1,6 +1,6 @@
 /** What a person writes into the form of a question. Whether the Runtime takes it, e2e/inbox.e2e.ts tests with the real one. */
 import { expect, test } from 'bun:test'
-import { answerOf, fieldsOf, readAnswer, type Written } from '../answer.ts'
+import { answerOf, fieldsOf, readAnswer, wordsOf, type Written } from '../answer.ts'
 
 const FORM = {
   type: 'object',
@@ -60,4 +60,12 @@ test('an answer is read in the order of the form, with the name of a file and th
   expect(Object.entries(read as object)).toEqual([['address', 'file-1'], ['ok', false], ['count', 7], ['at', 'at 2026-12-31'], ['letter', 'letter.pdf']])
   expect(readAnswer(fields, null, [], String)).toBeNull()
   expect(readAnswer(fields, { letter: 'file-2' }, [], String)).toEqual({ letter: 'file-2' })
+})
+
+test('the words of the form for its choices, its days and its files stand in the field, and in the answer that somebody reads', () => {
+  const form = { type: 'object', properties: { address: { type: 'string', enum: ['old', 'constructor'], title: 'Which address?' }, from: { type: 'string', format: 'date' }, letter: { type: 'string', format: 'file' }, toString: { type: 'string' } } }
+  const [address, from, letter, odd] = fieldsOf(form, { address: { options: { old: 'The one of last year' } }, from: { min: '2027-01-01' }, letter: { types: ['image/*'], maxBytes: 10 } })
+  expect([wordsOf(address!, 'old'), wordsOf(address!, 'constructor')]).toEqual(['The one of last year', 'constructor'])
+  expect([from!.least, from!.most, letter!.types, letter!.maxBytes, odd!.types, odd!.least]).toEqual(['2027-01-01', null, ['image/*'], 10, null, null])
+  expect(readAnswer([address!, odd!], { address: 'old', toString: 'old' }, [], String)).toEqual({ address: 'The one of last year', toString: 'old' } as never)
 })

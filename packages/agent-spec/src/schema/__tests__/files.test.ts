@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ConnectionsSchema, FormSchema, ManifestSchema, ModelsSchema, PACKAGE_LIMITS as L, PolicySchema, SkillSchema, TestSchema, testedBy, checkData, formShape } from '../index.ts'
+import { ConnectionsSchema, FormSchema, ManifestSchema, ModelsSchema, PACKAGE_LIMITS as L, PolicySchema, SkillSchema, TestSchema, testedBy, checkData, formDetails, formShape } from '../index.ts'
 import { long } from './examples.ts'
 import { onlyProblem, places, valid, without } from './helpers.ts'
 
@@ -86,7 +86,21 @@ describe('a form', () => {
       { id: 'proof', label: 'Proof', kind: 'file' },
     ])
     expect(checkData(shape, { what: 'yes', amount: '0.1', day: '2028-02-29', words: 'five!', proof: 'file-1' })).toEqual([])
+    expect(shape.properties).toMatchObject({ what: { title: 'What', enum: ['yes', 'no'] }, amount: { title: 'Amount', maximum: '300' }, words: { title: 'Words' } })
     expect(checkData(shape, { amount: '300.01', day: '2027-02-29', words: 'six...' }).map((problem) => problem.path[0])).toEqual(['what', 'amount', 'day', 'words'])
+  })
+
+  test('what the shape cannot say: the words of a choice, the possible days, and which files', () => {
+    const fields = FormSchema.parse([
+      { id: 'what', label: 'What', help: 'Ask the customer.', kind: 'choice', options: [{ value: 'y', label: 'Yes, all of it' }, { value: 'constructor', label: 'No' }] },
+      { id: 'day', label: 'Day', kind: 'date', min: '2027-01-01', max: '2027-01-31' },
+      { id: 'later', label: 'Later', kind: 'date' },
+      { id: 'amount', label: 'Amount', kind: 'number', min: '0' },
+      { id: 'words', label: 'Words', kind: 'text' },
+      { id: 'proof', label: 'Proof', kind: 'file', types: ['image/*'], max_bytes: 1000 },
+    ])
+    expect(formDetails(fields)).toEqual({ what: { options: { y: 'Yes, all of it', constructor: 'No' } }, day: { min: '2027-01-01', max: '2027-01-31' }, proof: { types: ['image/*'], maxBytes: 1000 } })
+    expect(formShape(fields).properties.what).toEqual({ type: 'string', enum: ['y', 'constructor'], title: 'What', description: 'Ask the customer.' })
   })
 })
 
