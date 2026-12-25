@@ -1,5 +1,6 @@
 /** Answers one request: finds its route, asks who calls and whether they may, reads what was sent, and calls the route. */
 import type { z } from 'zod'
+import type { ConsoleFiles } from '../console.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { MAX_BODY, readJson } from './body.ts'
@@ -17,13 +18,15 @@ const SAFE_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff',
 }
 
-/** The headers that every answer has, unless the route has set its own. */
-function finish(response: Response, runtime: Runtime, requestId: string): Response {
+/** The headers that every answer has, unless the route has set its own. `build`: only for a caller whom the Runtime knows. */
+function finish(response: Response, runtime: Runtime, requestId: string, build: string | null): Response {
   const { headers } = response
   for (const [name, value] of Object.entries(SAFE_HEADERS)) if (!headers.has(name)) headers.set(name, value)
   if (runtime.settings.address.secure) headers.set('strict-transport-security', 'max-age=31536000')
   if (runtime.stopping) headers.set('connection', 'close')
   headers.set('x-request-id', requestId)
+  // A page of the Console that was opened with another build sees that it is old
+  if (build !== null) headers.set('x-runtime-build', build)
   return response
 }
 
@@ -86,7 +89,8 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
   return Response.json(route.answer.parse(result), { status: route.status ?? 200 })
 }
 
-export function requestHandler(runtime: Runtime, table: RouteTable, identify: Identify): (request: Request) => Promise<Response> {
+export function requestHandler(runtime: Runtime, table: RouteTable, identify: Identify, consoleFiles: ConsoleFiles | null = null): (request: Request) => Promise<Response> {
+  const build = consoleFiles?.build ?? runtime.version
   return async (request) => {
     const began = performance.now()
     const requestId = Bun.randomUUIDv7()
@@ -95,7 +99,11 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     let response: Response
     try {
       const url = new URL(request.url)
-      const found = table.find(request.method === 'HEAD' ? 'GET' : request.method, pathBelow(url.pathname, runtime.settings.address.path))
+      const method = request.method === 'HEAD' ? 'GET' : request.method
+      const path = pathBelow(url.pathname, runtime.settings.address.path)
+      const found = table.find(method, path)
+      const page = found === null && method === 'GET' ? (consoleFiles?.answer(request, path) ?? null) : null
+      if (page) return finish(page, runtime, requestId, null)
       if (!found) throw new HttpError('not_found', 'There is nothing at this address.')
       if ('allow' in found) throw new HttpError('method_not_allowed', `This address takes ${found.allow.join(', ')}.`, { headers: { allow: found.allow.join(', ') } })
       const { route, params } = found
@@ -111,6 +119,6 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     if (!routeId.startsWith('health.')) {
       runtime.log.info('request', { request: requestId, route: routeId, method: request.method, status: response.status, ms: Math.round(performance.now() - began), caller: caller.kind, ...(caller.kind === 'nobody' ? {} : { callerId: caller.id }) })
     }
-    return finish(response, runtime, requestId)
+    return finish(response, runtime, requestId, caller.kind === 'nobody' ? null : build)
   }
 }

@@ -1,0 +1,141 @@
+/** What happens to an open page: the Runtime goes away, the session ends, and another version comes. */
+import type { BrowserContext, Page } from '@playwright/test'
+import { expectAccessible } from './support/axe.ts'
+import { expect, test, type Bench } from './support/bench.ts'
+
+/** The person at the page of the development sign-in. */
+const pick = (page: Page, name: string) => page.getByRole('link', { name: new RegExp(name) }).or(page.getByRole('button', { name: new RegExp(name) })).click()
+
+/** Marks the document, so that a test sees whether the page was loaded again. */
+const mark = (page: Page) => page.evaluate(() => void Object.assign(window, { marked: true }))
+const isMarked = (page: Page) => page.evaluate(() => 'marked' in window)
+
+test('sign in at the sign-in service, back to the wanted page, and sign out', async ({ page, bench }) => {
+  await page.goto(`${bench.address}/areas/finance/access?from=mail`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Nexgile Console' })).toBeVisible()
+  await expectAccessible(page)
+  await page.getByRole('link', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL(new RegExp(`^${bench.signIn}/authorize`))
+  await pick(page, 'Olivia Owner')
+  await expect(page).toHaveURL(`${bench.address}/areas/finance/access?from=mail`)
+  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
+  await expect(page.getByRole('banner').getByText('Olivia Owner')).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
+  await expect(page).toHaveURL(`${bench.address}/`)
+  await page.goBack()
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByText('Olivia Owner')).toHaveCount(0)
+})
+
+test('a session that ends in the middle: the page stays, and goes on after the sign-in in another tab', async ({ page, context, bench }) => {
+  await signInAtService(page, bench)
+  const { id } = await me(context, bench)
+  await mark(page)
+  await bench.tell('endSessions', { id })
+  await page.getByRole('link', { name: 'People and keys' }).click()
+  const dialog = page.getByRole('dialog', { name: 'You are signed out' })
+  await expect(dialog).toBeVisible()
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  const [other] = await Promise.all([context.waitForEvent('page'), dialog.getByRole('link', { name: 'Sign in again' }).click()])
+  await pick(other, 'Olivia Owner')
+  await expect(other.getByRole('heading', { level: 1, name: 'You are signed in again' })).toBeVisible()
+  await expectAccessible(other)
+  await other.close()
+  await expect(dialog).toBeHidden({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { level: 2, name: 'People' })).toBeVisible()
+  expect(await isMarked(page)).toBe(true)
+})
+
+test('another person signs in there: nothing of the first one stays', async ({ page, context, bench }) => {
+  await signInAtService(page, bench)
+  const { id } = await me(context, bench)
+  await mark(page)
+  await bench.tell('endSessions', { id })
+  await page.getByRole('link', { name: 'People and keys' }).click()
+  const [other] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Sign in again' }).click()])
+  await pick(other, 'Nora Nobody')
+  await expect(other.getByRole('heading', { level: 1, name: 'You are signed in again' })).toBeVisible()
+  await other.close()
+  await expect(page.getByRole('heading', { level: 1, name: 'You have no role here yet' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('Olivia Owner')).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('while the Runtime is away, the page says since when, keeps what it shows with its age, and goes on by itself', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'], sales: ['auditor'] })
+  await page.goto(`${bench.address}/areas/finance/access`)
+  await expect(page.getByRole('main').getByText('Ada', { exact: true })).toBeVisible()
+  await mark(page)
+  await bench.tell('stop')
+  // It asks when it is looked at, and not only by the clock
+  await page.getByRole('combobox', { name: 'Area' }).selectOption('Sales')
+  const status = page.getByRole('status')
+  await expect(status).toContainText('The Runtime has not answered since')
+  await expect(page.getByText('Nothing came yet. It goes on when the Runtime answers.')).toBeVisible()
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Area' }).selectOption('Finance')
+  await expect(page.getByRole('main').getByText('Ada', { exact: true })).toBeVisible()
+  await expect(page.getByText(/^This is from \d\d:\d\d \(.+ ago\)\.$/)).toBeVisible()
+  await bench.tell('start')
+  await expect(status).toBeEmpty({ timeout: 30_000 })
+  await expect(page.getByText(/^This is from/)).toHaveCount(0)
+  await expect(page.getByRole('main').getByText('Ada', { exact: true })).toBeVisible()
+  expect(await isMarked(page)).toBe(true)
+})
+
+test('a new version while the page is open: a notice, and a page whose code is gone loads everything again', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+  await mark(page)
+  await bench.tell('stop')
+  await bench.tell('start', { next: true })
+  try {
+    await page.getByRole('link', { name: 'People and keys' }).click()
+    await expect(page.getByRole('status')).toContainText('There is a new version of this page')
+    await expect(page.getByRole('alert')).toContainText('This page could not be loaded')
+    await expectAccessible(page)
+    expect(await isMarked(page)).toBe(true)
+    await page.getByRole('alert').getByRole('button', { name: 'Load again' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
+    await expect(page.getByRole('status')).toBeEmpty()
+    expect(await isMarked(page)).toBe(false)
+  } finally {
+    await bench.tell('stop')
+    await bench.tell('start')
+  }
+})
+
+test('a page whose code does not come because the Runtime is away opens when it is back', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+  await bench.tell('stop')
+  await page.getByRole('link', { name: 'People and keys' }).click()
+  await expect(page.getByRole('alert')).toContainText('The Runtime does not answer. The page opens when it is back.')
+  await bench.tell('start')
+  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible({ timeout: 30_000 })
+})
+
+test('a page that opens while the Runtime is away says so, and opens when it is back', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
+  // The document is there, and then nothing more: as when the Runtime goes in this very moment
+  await page.route('**/api/**', (route) => route.abort())
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  await expect(page.getByText('This page opens by itself when it is back.')).toBeVisible()
+  await expectAccessible(page)
+  await page.unroute('**/api/**')
+  await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible({ timeout: 20_000 })
+})
+
+async function signInAtService(page: Page, bench: Bench): Promise<void> {
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  await page.getByRole('link', { name: 'Sign in' }).click()
+  await pick(page, 'Olivia Owner')
+  await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+}
+
+const me = async (context: BrowserContext, bench: Bench): Promise<{ id: string }> => (await context.request.get(`${bench.address}/api/v1/me`)).json()

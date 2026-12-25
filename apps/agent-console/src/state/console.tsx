@@ -1,0 +1,146 @@
+/** What every page of the Console works with: the Runtime, the address, the language. Made once in `main.tsx`, and by tests for themselves. */
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createClient, type Answer, type CallInput, type Client, type ClientOptions } from '../api/client.ts'
+import type { RouteId } from '../api/routes.ts'
+import { languageOf, LANGUAGES, textsOf, type Language, type Texts } from '../i18n/index.ts'
+import { Address, type AddressOptions, type Place } from './address.ts'
+import { Answers, type Known } from './answers.ts'
+import { Connection, type ConnectionOptions, type ConnectionState } from './connection.ts'
+import { createMemory, type Memory } from './storage.ts'
+
+export interface Console {
+  client: Client
+  connection: Connection
+  answers: Answers
+  address: Address
+  memory: Memory
+}
+
+export interface ConsoleOptions {
+  /** The address of the Runtime with its path and a slash at the end. */
+  base: string
+  build: string
+  memory?: Memory
+  fetch?: ClientOptions['fetch']
+  window?: AddressOptions['window']
+  connection?: Pick<ConnectionOptions, 'now' | 'firstMs' | 'longestMs'>
+}
+
+export function createConsole({ base, build, memory = createMemory(), ...options }: ConsoleOptions): Console {
+  const client = createClient({ base, fetch: options.fetch, onAnswer: (answer) => connection.heard(answer) })
+  const connection = new Connection({ build, probe: () => client('me.get'), ...options.connection })
+  return { client, connection, answers: new Answers(client, options.connection?.now), address: new Address({ base: new URL(base).pathname, window: options.window }), memory }
+}
+
+interface Shared extends Console {
+  texts: Texts
+  setLanguage(language: Language): void
+}
+const Context = createContext<Shared | null>(null)
+
+export function ConsoleProvider({ console, children }: { console: Console; children: ReactNode }) {
+  const { memory, connection } = console
+  const [language, setOwn] = useState<Language>(() => LANGUAGES.find((one) => one === memory.get('language')) ?? languageOf(globalThis.navigator?.languages ?? []))
+  useEffect(() => {
+    document.documentElement.lang = language
+  }, [language])
+  // Somebody who comes back to the page does not wait for the next question of the clock
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState === 'visible') connection.askNow()
+    }
+    window.addEventListener('online', back)
+    window.addEventListener('focus', back)
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      window.removeEventListener('online', back)
+      window.removeEventListener('focus', back)
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [connection])
+  const shared = useMemo<Shared>(
+    () => ({
+      ...console,
+      texts: textsOf(language),
+      setLanguage(next) {
+        memory.set('language', next)
+        setOwn(next)
+      },
+    }),
+    [console, language, memory],
+  )
+  return <Context.Provider value={shared}>{children}</Context.Provider>
+}
+
+export function useConsole(): Shared {
+  const shared = useContext(Context)
+  if (!shared) throw new Error('A page of the Console stands outside of its ConsoleProvider')
+  return shared
+}
+
+export const useTexts = (): Texts => useConsole().texts
+
+export function useConnection(): ConnectionState {
+  const { connection } = useConsole()
+  return useSyncExternalStore(connection.subscribe, connection.get, connection.get)
+}
+
+export function usePlace(): Place {
+  const { address } = useConsole()
+  return useSyncExternalStore(address.subscribe, address.get, address.get)
+}
+
+/** How old an answer may be when a page opens and shows it without asking anew. */
+const FRESH_MS = 2000
+export const EVERY_MS = 30_000
+
+export interface Shown<T> extends Known<T> {
+  /** Asks now, for example after a change. It never rejects: how it went is in `error` and in the state of the connection. */
+  refresh(): Promise<void>
+}
+
+/**
+ * What a route answers, asked again every 30 seconds while somebody looks at the page, and at once when the Runtime answers again. While it
+ * does not answer, `data` stays with its age in `at`. For what changes something, call `useConsole().client`.
+ */
+export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, options: { every?: number } = {}): Shown<Answer<Id>> {
+  const { answers, connection } = useConsole()
+  const { every = EVERY_MS } = options
+  const key = Answers.key(id, input)
+  const ask = useCallback(() => answers.ask(id, input), [answers, key]) // `key` has the route and the input in it
+  const known = useSyncExternalStore(
+    useCallback((listener: () => void) => answers.subscribe(key, listener), [answers, key]),
+    () => answers.get(key),
+    () => answers.get(key),
+  )
+  useEffect(() => {
+    const { at } = answers.get(key)
+    if (at === null || Date.now() - at > FRESH_MS) void ask()
+    const timer = setInterval(() => {
+      const { awaySince, signedOut } = connection.get()
+      if (document.visibilityState === 'visible' && awaySince === null && !signedOut) void ask()
+    }, every)
+    const seen = () => {
+      const last = answers.get(key).at
+      if (document.visibilityState === 'visible' && (last === null || Date.now() - last > every)) void ask()
+    }
+    document.addEventListener('visibilitychange', seen)
+    const off = connection.onBack(() => void ask())
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', seen)
+      off()
+    }
+  }, [answers, connection, key, ask, every])
+  return { ...(known as Known<Answer<Id>>), refresh: ask }
+}
+
+/** The time of the browser, anew every `everyMs`: for ages such as "3 minutes ago". */
+export function useNow(everyMs = 10_000): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), everyMs)
+    return () => clearInterval(timer)
+  }, [everyMs])
+  return now
+}

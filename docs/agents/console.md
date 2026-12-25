@@ -1,0 +1,44 @@
+# The Console
+
+The Console is the web page of the Runtime: people sign in there, choose an area and see what their roles allow. The Runtime serves it at its own address (`address` in the [settings](runtime.md#settings)), so there is nothing else to install, and it loads nothing from another host. It works in the [supported browsers](../cloud/supported-browsers.md), in English and German.
+
+`apps/agent-console` holds its code: React, Tailwind and the design tokens of `packages/ui`. It is built into `apps/agent-console/dist`, which the Runtime reads once when it starts. Without that folder the Runtime works and its log says `no_console`.
+
+```sh
+bun run agents:dev --detach                      # the whole stack; open http://127.0.0.1:5182 and pick a person
+cd apps/agent-console
+bun run build                                    # fails when a start needs more than 200 KB, compressed
+bun run test                                     # units
+TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e --project=chromium   # the built Console on the real Runtime
+```
+
+## What it does by itself
+
+| When | Then |
+| --- | --- |
+| Nobody is signed in | A page with **Sign in**. After it, the person is at the address that they opened, such as that of a link in an email |
+| The session ends while a page is open | A dialog. The person signs in in another tab, and the page goes on with what was written into it. When it is another person, it starts anew |
+| The Runtime does not answer | A notice since when. What is shown stays, with its age. The page asks again after 1 second, then more and more seldom up to 15 seconds, and at once when the person comes back to the tab |
+| Another version of the Runtime answers | A notice with **Load again**. Nothing is loaded anew without a click. The answers of the Runtime to a signed-in caller have their build in the header `x-runtime-build` |
+| The browser forbids storage | The language and the last area last as long as the tab |
+
+The address says which area and which page are open, `<address>/areas/<area>/<page>`, so each tab can have another area. Only the language and the last area are kept in the browser. The page shows what a person's roles allow; what they may do, the Runtime decides with each request.
+
+## A new page
+
+1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.
+2. Add a line to `PAGES` in `src/pages/index.ts`: its `path`, its title, and in `needs` the route whose callers see it. Its code is loaded when somebody opens it.
+3. Put its texts into `src/i18n/locales/en.json` and `de.json`.
+4. Add a test in `e2e/`, with `expectAccessible(page)` on each state of the page. `bench.signInAs(context, 'Ada', { finance: ['auditor'] })` signs a person in.
+
+| Name | From | Use |
+| --- | --- | --- |
+| `useAnswer(id, input, { every })` | `src/state/console.tsx` | What a `GET` route answers: `data`, `at` (when it came), `error`, `isLoading`, `refresh()`. It asks every 30 seconds while somebody looks at the page, and again when the Runtime is back |
+| `useConsole().client(id, input)` | `src/state/console.tsx` | One request, for what changes something. It throws `ApiError` when the Runtime says no, and `Unreachable` when no answer came. With `mayHaveHappened` in it, nobody knows whether the change was done: read what holds before you send it again |
+| `useTexts()` | `src/state/console.tsx` | `t(key, values)` and the `language` |
+| `useConsole().address.go(areaPath(area, 'inbox', id))`, `<Link to={…}>` | `src/state/address.ts`, `src/ui/Link.tsx` | To another page |
+| `Page`, `Button`, `ButtonLink`, `Notice`, `ErrorNotice` | `src/ui` | The parts of a page. `Page` shows the heading, the age of old data, and what stands there without an answer |
+
+The routes and their types are in `src/api/routes.ts`, which `bun run openapi` in `apps/agent-runtime` writes together with the [description of the API](runtime-openapi.json).
+
+The document allows no script and no style that is written into it (`style={…}` works, `dangerouslySetInnerHTML` does not), and nothing from another host. `src/__tests__/borders.test.ts` holds this.

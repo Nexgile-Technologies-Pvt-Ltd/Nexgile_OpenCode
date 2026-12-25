@@ -1,0 +1,78 @@
+/** Loads the code of a page and shows it. A mistake in one page leaves the frame around it, with the way to the other pages. */
+import { Component, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import type { ConsolePage, ConsolePageProps } from '../pages/index.ts'
+import { useConnection, useConsole, useTexts } from '../state/console.tsx'
+import { Button } from '../ui/Button.tsx'
+import { Notice } from '../ui/Notice.tsx'
+
+const loaded = new Map<string, ComponentType<ConsolePageProps>>()
+
+export function OpenPage({ page, ...props }: ConsolePageProps & { page: ConsolePage }) {
+  const [Loaded, setLoaded] = useState<ComponentType<ConsolePageProps> | null>(() => loaded.get(page.path) ?? null)
+  const [hasFailed, setFailed] = useState(false)
+  useEffect(() => {
+    if (Loaded) return
+    let isGone = false
+    page.load().then(
+      (component) => {
+        loaded.set(page.path, component)
+        if (!isGone) setLoaded(() => component)
+      },
+      () => {
+        if (!isGone) setFailed(true)
+      },
+    )
+    return () => {
+      isGone = true
+    }
+  }, [page, Loaded])
+  if (hasFailed) return <NotLoaded />
+  if (!Loaded) return null
+  return (
+    <PageGuard fallback={<Broken />}>
+      <Loaded {...props} />
+    </PageGuard>
+  )
+}
+
+/** Its files are those of another version, or the Runtime is away. Loading everything anew loses nothing: this page never opened. */
+function NotLoaded() {
+  const { t } = useTexts()
+  const { client, connection } = useConsole()
+  const { awaySince } = useConnection()
+  useEffect(() => {
+    // Its answer, or that there is none, says which of the two it is
+    client('me.get').catch(() => undefined)
+    return connection.onBack(() => location.reload())
+  }, [client, connection])
+  return (
+    <div role="alert">
+      <Notice kind="bad" title={t('shell.pageNotLoaded')}>
+        <p className="mb-3">{t(awaySince === null ? 'shell.pageNotLoaded.version' : 'shell.pageNotLoaded.away')}</p>
+        <Button onClick={() => location.reload()}>{t('shell.reload')}</Button>
+      </Notice>
+    </div>
+  )
+}
+
+function Broken() {
+  const { t } = useTexts()
+  return (
+    <div role="alert">
+      <Notice kind="bad" title={t('shell.pageBroken')}>
+        <p className="mb-3">{t('shell.pageBroken.more')}</p>
+        <Button onClick={() => location.reload()}>{t('shell.reload')}</Button>
+      </Notice>
+    </div>
+  )
+}
+
+export class PageGuard extends Component<{ children: ReactNode; fallback: ReactNode }, { isBroken: boolean }> {
+  override state = { isBroken: false }
+  static getDerivedStateFromError(): { isBroken: boolean } {
+    return { isBroken: true }
+  }
+  override render(): ReactNode {
+    return this.state.isBroken ? this.props.fallback : this.props.children
+  }
+}

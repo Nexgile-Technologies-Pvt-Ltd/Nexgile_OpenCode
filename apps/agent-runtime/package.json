@@ -8,7 +8,7 @@
   "main": "src/main.ts",
   "scripts": {
     "start": "bun run src/main.ts run",
-    "openapi": "bun run scripts/openapi.ts",
+    "openapi": "bun run scripts/openapi.ts && bun run --cwd ../agent-console api",
     "typecheck": "tsc --noEmit",
     "test": "bun test src",
     "lint": "eslint src/"

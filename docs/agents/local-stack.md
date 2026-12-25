@@ -14,11 +14,11 @@ Without `--detach` the command stays in the foreground until Ctrl+C. A second st
 
 | Part | Address | What it is |
 | --- | --- | --- |
-| Runtime | http://127.0.0.1:4150 | `apps/agent-runtime`, the real program ([runtime.md](runtime.md)). `/health/ready` says whether it works, `/sign-in` signs you in, `/api/v1/me` says who you are |
+| Runtime | http://127.0.0.1:4150 | `apps/agent-runtime`, the real program ([runtime.md](runtime.md)). `/health/ready` says whether it works, `/api/v1` is its API |
 | Made-up business systems | http://127.0.0.1:4151 | `infra/dev/fake-business.ts`. `/_dev` says what is there |
 | Scripted model | http://127.0.0.1:4152/v1 | `infra/dev/fake-llm.ts`: speaks like the API of OpenAI, takes no key, and answers what a test tells it |
 | Sign-in | http://127.0.0.1:4153 | The development sign-in of the cloud stack (`apps/platform-api/scripts/dev-oidc.ts`): a page that lists the test people, without a password |
-| Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode |
+| Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` |
 
 Everything listens on `127.0.0.1` only and holds made-up data only.
@@ -43,7 +43,7 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
 | `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test`, `member@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test` |
 | `support` | `owner@globex.test` | `owner@globex.test` | `member@globex.test` | `owner@globex.test` | `viewer@globex.test` | none |
 
-To sign in, open http://127.0.0.1:4150/sign-in and pick a person. The Runtime sends the browser to the sign-in page on port 4153 and takes the person back with the roles of the table. A person of one area gets 404 for the other area. The settings name the client of the sign-in as that one prints it at its start, and its secret reaches the Runtime through the environment of its process, not through the file.
+To sign in, open the console at http://127.0.0.1:5182 and pick a person. The Runtime sends the browser to the sign-in page on port 4153 and takes the person back with the roles of the table. The console's address is the `address` of the Runtime's settings, so links in emails lead there, and a change that a page of another address sends is refused. A person of one area gets 404 for the other area. The settings name the client of the sign-in as that one prints it at its start, and its secret reaches the Runtime through the environment of its process, not through the file.
 
 ## The made-up business systems
 

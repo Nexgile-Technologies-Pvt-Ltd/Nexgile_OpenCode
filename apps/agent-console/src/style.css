@@ -1,0 +1,47 @@
+/*
+ * The look of the Console: the tokens of packages/ui, the system's own fonts, and the utilities that the files here name. Nothing comes
+ * from another host, and there is no style in a document: the Runtime's Content-Security-Policy allows neither.
+ */
+@import "tailwindcss" source(none);
+@import "@nexgile/ui/styles/tokens.css";
+@source "./**/*.{ts,tsx}";
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+
+  html {
+    background: var(--surface-navigator);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: var(--fs-copy);
+    line-height: var(--lh-copy);
+    color: var(--text);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* The heading and the main part take the focus when a page opens, so that a screen reader reads on from there */
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+  }
+
+  dialog::backdrop {
+    background: var(--scrim);
+  }
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}

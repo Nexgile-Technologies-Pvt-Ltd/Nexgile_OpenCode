@@ -95,6 +95,8 @@ infra/load/results/local/
 # The web suite against the local stack (WEB-11): results, reports and the run's cached sign-ins
 apps/web/e2e/test-results/
 apps/web/e2e/playwright-report/
+apps/agent-console/e2e/test-results/
+apps/agent-console/e2e/playwright-report/
 apps/web/e2e/blob-report/
 apps/web/e2e/.auth/
 # SPC-18's Phase 4 journey step log (CI uploads it)

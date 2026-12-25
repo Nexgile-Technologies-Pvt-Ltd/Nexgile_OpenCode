@@ -1,0 +1,65 @@
+/** What holds for all code of the Console: one way to the Runtime, nothing from another host, and nothing that its policy refuses. */
+import { expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { currentRoutesText, ROUTES_FILE } from '../../scripts/api-routes.ts'
+import { startSize } from '../../scripts/size-budget.ts'
+import { API_ROUTES } from '../api/routes.ts'
+import { maySee, PAGES } from '../pages/index.ts'
+
+const SRC = join(import.meta.dir, '..')
+const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+  .filter((file) => /\.(?:tsx?|css|html)$/.test(file) && !file.includes('__tests__'))
+  .map((file) => ({ file: file.replaceAll('\\', '/'), text: readFileSync(join(SRC, file), 'utf8') }))
+/** Where something stands, without the comments. */
+const placesOf = (what: RegExp, except: string[] = []): string[] =>
+  files.filter(({ file, text }) => !except.includes(file) && what.test(text.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ''))).map(({ file }) => file)
+
+test('the routes are those of the API of the Runtime; if not: bun run api', () => {
+  expect(readFileSync(ROUTES_FILE, 'utf8').replace(/\r\n/g, '\n')).toBe(currentRoutesText())
+})
+
+test('only the client asks the Runtime', () => {
+  expect(placesOf(/\bfetch\s*\(|XMLHttpRequest|EventSource|WebSocket|sendBeacon/, ['api/client.ts'])).toEqual([])
+})
+
+test('nothing comes from another host, and nothing is written into a document that its policy refuses', () => {
+  expect(placesOf(/(?:https?:)?\/\/[a-z0-9-]+\.[a-z]{2,}/i)).toEqual([])
+  expect(placesOf(/dangerouslySetInnerHTML|innerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|\sstyle=["']/)).toEqual([])
+})
+
+test('the document has the two places that the Runtime writes into', () => {
+  const { text } = files.find(({ file }) => file === 'index.html')!
+  expect(text).toContain('<base href="/">')
+  expect(text).toContain('<meta name="runtime-build" content="">')
+  expect(text).not.toMatch(/<script(?![^>]* src=)|<style/)
+})
+
+test('each page has an address of its own, and shows for the roles that may ask for what is on it', async () => {
+  expect(new Set(PAGES.map(({ path }) => path)).size).toBe(PAGES.length)
+  for (const page of PAGES) {
+    expect(page.path).toMatch(/^[a-z]+(?:-[a-z]+)*$/)
+    expect(typeof (await page.load())).toBe('function')
+    for (const role of ['builder', 'approver', 'operator', 'auditor', 'administrator']) expect([page.path, role, maySee(page, [role])]).toEqual([page.path, role, API_ROUTES[page.needs].roles!.includes(role)])
+    expect(maySee(page, [])).toBe(false)
+  }
+})
+
+test('the size of a start: the document, its code with what that needs, the styles, and the largest page', () => {
+  const chunk = (code: string, more: object = {}) => ({ type: 'chunk' as const, code, imports: [], isEntry: false, isDynamicEntry: false, ...more })
+  const random = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('hex')
+  const [entry, shared, small, large, css] = [2000, 1000, 100, 3000, 500].map(random) as [string, string, string, string, string]
+  const alone = startSize({ 'index.html': { type: 'asset', source: '' }, 'a.js': chunk(entry, { isEntry: true }) }).bytes
+  const all = startSize({
+    'index.html': { type: 'asset', source: '' },
+    'a.js': chunk(entry, { isEntry: true, imports: ['shared.js'], viteMetadata: { importedCss: new Set(['a.css']) } }),
+    'shared.js': chunk(shared),
+    'a.css': { type: 'asset', source: css },
+    'small.js': chunk(small, { isDynamicEntry: true, imports: ['shared.js'] }),
+    'large.js': chunk(large, { isDynamicEntry: true, imports: ['shared.js', 'a.js'] }),
+  })
+  expect(all.page).toBe('large.js')
+  // hexadecimal digits of random bytes shrink to a little more than half
+  expect(all.bytes - alone).toBeGreaterThan(4500)
+  expect(all.bytes - alone).toBeLessThan(5600)
+})

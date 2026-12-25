@@ -1,6 +1,6 @@
 /**
- * The table of routes. Every route says in it who may call it and in which area; the server answers no route that is not in the
- * table, and the OpenAPI file is made from it. To add one: write it with `route` in a file of `src/routes`, add that to
+ * The table of routes. Every route says in it who may call it and in which area; beside them, the server has only the files of the
+ * Console (`src/console.ts`), and the OpenAPI file is made from it. To add one: write it with `route` in a file of `src/routes`, add that to
  * `src/routes/index.ts`, and give it a line in `src/__tests__/route-fixtures.ts`, which says who may call it a second time.
  */
 import { ROLES, type Role } from '@nexgile/agent-runtime/store'

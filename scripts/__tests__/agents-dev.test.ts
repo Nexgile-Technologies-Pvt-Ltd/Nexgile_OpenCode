@@ -702,7 +702,8 @@ describe('the settings that the Runtime gets', () => {
 
   test('the Runtime\'s own reader takes the file without a complaint', () => {
     const settings = read(runtimeSettings(ports, 'a-client'))
-    expect(settings.address).toEqual({ origin: 'http://127.0.0.1:4150', path: '', secure: false })
+    // People open the console
+    expect(settings.address).toEqual({ origin: 'http://127.0.0.1:5182', path: '', secure: false })
     expect(settings.listen).toEqual({ host: '127.0.0.1', port: 4150 })
     expect(settings.database.url).toBe('postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime')
     expect(settings.database.ownerUrl).toBe('postgres://nexgile@127.0.0.1:5443/agent_runtime')
@@ -717,9 +718,9 @@ describe('the settings that the Runtime gets', () => {
   })
 
   test('it listens on this machine only, on the port of the command', () => {
-    const settings = read(runtimeSettings({ ...ports, runtime: 4250 }, 'a-client'))
+    const settings = read(runtimeSettings({ ...ports, runtime: 4250, console: 5282 }, 'a-client'))
     expect(settings.listen).toEqual({ host: '127.0.0.1', port: 4250 })
-    expect(settings.address.origin).toBe('http://127.0.0.1:4250')
+    expect(settings.address.origin).toBe('http://127.0.0.1:5282')
   })
 
   test('nothing secret stands in the file: no address of a database, no key and no secret of the sign-in', () => {
@@ -815,24 +816,24 @@ describe('the guide docs/agents/local-stack.md', () => {
 })
 
 /**
- * Signs a test person in to the Runtime as a browser does: to the Runtime, on to the sign-in service, and back with a
+ * Signs a test person in to the Runtime as a browser does: at the console, on to the sign-in service, and back with a
  * code. The answer asks the Runtime with the session of that person.
  */
 async function signIn(ports: AgentsPorts, email: string): Promise<(path: string) => Promise<{ status: number; body: unknown }>> {
-  const runtime = `http://127.0.0.1:${ports.runtime}`
+  const console = `http://127.0.0.1:${ports.console}`
   const cookies = (response: Response) => response.headers.getSetCookie().map(line => line.split(';')[0] as string)
-  const begun = await fetch(`${runtime}/sign-in`, { redirect: 'manual' })
+  const begun = await fetch(`${console}/sign-in`, { redirect: 'manual' })
   const toService = new URL(begun.headers.get('location') ?? '')
   expect(toService.origin).toBe(`http://127.0.0.1:${ports.signIn}`)
   // The page with the people is skipped: the hint names the person, as a click on their button does
   toService.searchParams.set('login_hint', email)
   const back = (await fetch(toService, { redirect: 'manual' })).headers.get('location') ?? ''
-  expect(back).toStartWith(`${runtime}/sign-in/callback?`)
+  expect(back).toStartWith(`${console}/sign-in/callback?`)
   const done = await fetch(back, { redirect: 'manual', headers: { cookie: cookies(begun).join('; ') } })
   expect(done.status).toBe(302)
   const session = cookies(done).filter(pair => !pair.endsWith('=')).join('; ')
   return async (path) => {
-    const answer = await fetch(`${runtime}${path}`, { headers: { cookie: session } })
+    const answer = await fetch(`${console}${path}`, { headers: { cookie: session } })
     return { status: answer.status, body: await answer.json() }
   }
 }

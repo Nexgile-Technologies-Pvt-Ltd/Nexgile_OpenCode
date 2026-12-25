@@ -8,18 +8,24 @@
   "main": "src/main.tsx",
   "scripts": {
     "dev": "vite",
+    "api": "bun run scripts/api-routes.ts",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "bun test src",
-    "lint": "eslint src/"
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "lint": "eslint src/ e2e/ scripts/"
   },
   "dependencies": {
     "@nexgile/agent-spec": "workspace:*",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "tailwindcss": "^4.1.18"
   },
   "devDependencies": {
-    "@nexgile/agent-runtime": "workspace:*"
+    "@nexgile/agent-runtime": "workspace:*",
+    "@nexgile/ui": "workspace:*",
+    "@playwright/test": "1.63.0",
+    "axe-core": "4.14.0"
   }
 }

@@ -7,6 +7,7 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { createEngine, enginePart } from './engine-part.ts'
 import { keyCaller } from './http/caller.ts'
 import { requestHandler } from './http/handler.ts'
@@ -38,6 +39,8 @@ export interface ProgramOptions {
   /** Other parts and routes, for tests. Without the part `engine`, several programs can run in one process: its library allows one engine. */
   parts?: (base: PartsBase) => Part[]
   routes?: readonly Route[]
+  /** Where the built Console lies. */
+  consoleFolder?: string
 }
 
 export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'log' | 'clock'> & { inbox: Part; recordKeeper: Part }
@@ -120,8 +123,11 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const runtime: Runtime = { settings, store, record, recordCheck, engine, approvals, questions, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
+    const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })
+    if (consoleFiles === null) log.warn('no_console', { why: 'it is not built: cd apps/agent-console && bun run build' })
+
     let running = 0
-    const answer = requestHandler(runtime, table, async (request) => (await keyCaller(runtime, request.headers.get('authorization'))) ?? (await sessionCaller(runtime, request)) ?? { kind: 'nobody' })
+    const answer = requestHandler(runtime, table, async (request) => (await keyCaller(runtime, request.headers.get('authorization'))) ?? (await sessionCaller(runtime, request)) ?? { kind: 'nobody' }, consoleFiles)
     let server: ReturnType<typeof Bun.serve>
     try {
       server = Bun.serve({

@@ -1,0 +1,179 @@
+/** What everybody meets in the Console: the start, the areas, the languages, and a new version. */
+import { devices } from '@playwright/test'
+import { expectAccessible } from './support/axe.ts'
+import { expect, test } from './support/bench.ts'
+
+const ALL_AREAS = ['finance', 'sales', 'purchasing', 'legal', 'support', 'logistics', 'personnel', 'quality', 'marketing', 'services']
+const LONG_NAME = 'Kundendienst und Ersatzteilversorgung Donaudampfschifffahrt Süd-Ost'
+
+test('it starts with nothing from another host, and with less than 200 KB', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
+  const hosts = new Set<string>()
+  let bytes = 0
+  page.on('request', (request) => hosts.add(new URL(request.url()).host))
+  page.on('response', async (response) => {
+    if (!response.url().includes('/api/')) bytes += Number((await response.allHeaders())['content-length'] ?? 0)
+  })
+  await page.goto(bench.address)
+  await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+  await page.getByRole('link', { name: 'People and keys' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'People' })).toBeVisible()
+  expect([...hosts]).toEqual([new URL(bench.address).host])
+  expect(bytes).toBeGreaterThan(20_000)
+  expect(bytes).toBeLessThan(200_000)
+})
+
+test('the address of the Runtime works without its slash, and so does a page that is opened by its address', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
+  for (const address of [bench.address, `${bench.address}/`]) {
+    await page.goto(address)
+    await expect(page).toHaveURL(`${bench.address}/areas/finance/overview`)
+    await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+  }
+  await page.goto(`${bench.address}/areas/finance/access`)
+  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'People and keys' })).toHaveAttribute('aria-current', 'page')
+  await page.goBack()
+  await page.goForward()
+  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
+})
+
+test('ten areas: a list to choose from, then the last one', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', Object.fromEntries(ALL_AREAS.map((id) => [id, ['auditor']])))
+  await page.goto(bench.address)
+  await expect(page.getByRole('main').getByRole('link')).toHaveCount(10)
+  await page.getByRole('link', { name: LONG_NAME }).click()
+  await expect(page.getByRole('heading', { level: 1, name: LONG_NAME })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Area' }).selectOption('Legal')
+  await expect(page.getByRole('heading', { level: 1, name: 'Legal' })).toBeVisible()
+  await page.goto(bench.address)
+  await expect(page).toHaveURL(`${bench.address}/areas/legal/overview`)
+  // the page stays when the area changes, where the roles allow it there too
+  await page.goto(`${bench.address}/areas/legal/access`)
+  await page.getByRole('combobox', { name: 'Area' }).selectOption('Sales')
+  await expect(page).toHaveURL(`${bench.address}/areas/sales/access`)
+})
+
+test('two tabs have two areas', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['auditor'], sales: ['approver'] })
+  await page.goto(`${bench.address}/areas/finance`)
+  const other = await context.newPage()
+  await other.goto(`${bench.address}/areas/sales`)
+  await expect(other.getByRole('heading', { level: 1, name: 'Sales' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'People and keys' })).toBeVisible()
+  await expect(other.getByRole('link', { name: 'People and keys' })).toHaveCount(0)
+})
+
+test('no role, an area that is not theirs, a page that is not there, and one that the role does not allow', async ({ page, context, bench, browser }) => {
+  const { id } = await bench.signInAs(context, 'Nora', {})
+  await page.goto(bench.address)
+  await expect(page.getByRole('heading', { level: 1, name: 'You have no role here yet' })).toBeVisible()
+  await expect(page.getByText(`${id}@acme.test`)).toBeVisible()
+  await expectAccessible(page)
+
+  const second = await browser.newContext({ locale: 'en-GB' })
+  await bench.signInAs(second, 'Ben', { finance: ['approver'] })
+  const own = await second.newPage()
+  for (const area of ['sales', 'nowhere', '%3Cscript%3E']) {
+    await own.goto(`${bench.address}/areas/${area}/overview`)
+    await expect(own.getByRole('heading', { level: 1, name: 'There is no such area, or you have no role in it' })).toBeVisible()
+  }
+  for (const path of ['areas/finance/access', 'areas/finance/nothing', 'something/else', 'areas/%E0%A4%A']) {
+    await own.goto(`${bench.address}/${path}`)
+    await expect(own.getByRole('heading', { level: 1, name: 'There is no such page' })).toBeVisible()
+  }
+  await second.close()
+})
+
+test('two languages: that of the browser first, then the chosen one, which stays', async ({ bench, browser }) => {
+  const context = await browser.newContext({ locale: 'de-DE' })
+  await bench.signInAs(context, 'Ada', { finance: ['operator'] })
+  const page = await context.newPage()
+  await page.goto(bench.address)
+  await expect(page.getByRole('heading', { level: 2, name: 'Was Sie hier dürfen' })).toBeVisible()
+  expect(await page.locator('html').getAttribute('lang')).toBe('de')
+  await page.getByRole('combobox', { name: 'Sprache' }).selectOption('English')
+  await expect(page.getByRole('heading', { level: 2, name: 'What you may do here' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 2, name: 'What you may do here' })).toBeVisible()
+  expect(await page.locator('html').getAttribute('lang')).toBe('en')
+  await context.close()
+})
+
+test('a browser that forbids storage', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['auditor'], sales: ['auditor'] })
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('The operation is insecure.', 'SecurityError')
+      },
+    })
+  })
+  await page.goto(bench.address)
+  await page.getByRole('link', { name: 'Sales' }).click()
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(page.getByRole('heading', { level: 2, name: 'Was Sie hier dürfen' })).toBeVisible()
+  await page.getByRole('link', { name: 'Personen und Schlüssel' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Personen und Schlüssel' })).toBeVisible()
+})
+
+test('the keyboard: over the navigation to the content, and on to the heading of the next page', async ({ page, context, bench, browserName }) => {
+  test.skip(browserName === 'webkit', 'Safari takes links only with the Option key, a setting of the system')
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
+  await page.goto(bench.address)
+  await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Go to the content' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Go to the content' })).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+  await page.getByRole('link', { name: 'People and keys' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeFocused()
+  await expect(page).toHaveTitle('People and keys · Nexgile Console')
+})
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`${colorScheme}: no serious finding of axe on any page, also 320 px wide and at 200%`, async ({ bench, browser }) => {
+    // 1280 px at a zoom of 200% are 640 px of the page
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 640, height: 400 }, { width: 320, height: 640 }]) {
+      const context = await browser.newContext({ colorScheme, viewport, locale: 'de-DE' })
+      const page = await context.newPage()
+      const fits = async () => {
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+        await expectAccessible(page)
+      }
+      await page.goto(bench.address)
+      await expect(page.getByRole('link', { name: 'Anmelden' })).toBeVisible()
+      await fits()
+      await bench.signInAs(context, 'Theodora-Wilhelmina Oberverwaltungsgerichtsratswitwe', Object.fromEntries(ALL_AREAS.map((id) => [id, ['administrator', 'auditor', 'operator', 'approver', 'builder']])))
+      await bench.tell('key', { area: 'services', role: 'auditor' })
+      await page.goto(bench.address)
+      await expect(page.getByRole('main').getByRole('link')).toHaveCount(10)
+      await fits()
+      await page.goto(`${bench.address}/areas/services/overview`)
+      await expect(page.getByRole('heading', { level: 1, name: LONG_NAME })).toBeVisible()
+      await expect(page.getByText('Asia/Tokyo')).toBeVisible()
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toContain(colorScheme)
+      await fits()
+      await page.goto(`${bench.address}/areas/services/access`)
+      await expect(page.getByRole('heading', { level: 2, name: 'Zugangsschlüssel von Programmen' })).toBeVisible()
+      await fits()
+      await context.close()
+    }
+  })
+}
+
+test('on a phone, everything to press is large enough for a finger', async ({ bench, browser, browserName }) => {
+  test.skip(browserName === 'firefox', 'Playwright has no phone with Firefox')
+  const context = await browser.newContext({ ...devices[browserName === 'webkit' ? 'iPhone 13' : 'Pixel 7'], locale: 'en-GB' })
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'], sales: ['auditor'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/finance/access`)
+  await expect(page.getByRole('heading', { level: 2, name: 'People' })).toBeVisible()
+  for (const target of await page.locator('nav a, header select, header button').all()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await context.close()
+})

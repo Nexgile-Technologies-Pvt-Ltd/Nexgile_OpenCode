@@ -1,0 +1,82 @@
+/**
+ * What the Runtime answered last, by route and input. A page shows it at once when somebody comes back to it, and goes on to show it while
+ * the Runtime does not answer, with its age.
+ */
+import { ApiError, type Answer, type CallInput, type Client } from '../api/client.ts'
+import type { RouteId } from '../api/routes.ts'
+
+export interface Known<T> {
+  data: T | undefined
+  /** When `data` came, in the time of the browser. */
+  at: number | null
+  /** The Runtime said no to the last question. `data` is gone then: perhaps the person may not see it any more. */
+  error: ApiError | null
+  isLoading: boolean
+}
+
+interface Entry extends Known<unknown> {
+  listeners: Set<() => void>
+  question: number
+  shown: Known<unknown>
+}
+
+/** Pages that nobody looks at any more are forgotten, the oldest first. */
+const KEPT = 100
+const NOTHING: Known<unknown> = { data: undefined, at: null, error: null, isLoading: true }
+
+export class Answers {
+  private readonly entries = new Map<string, Entry>()
+
+  constructor(
+    private readonly client: Client,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  static key(id: RouteId, input: unknown): string {
+    return `${id} ${JSON.stringify(input ?? {})}`
+  }
+
+  get(key: string): Known<unknown> {
+    return this.entries.get(key)?.shown ?? NOTHING
+  }
+
+  subscribe(key: string, listener: () => void): () => void {
+    const entry = this.entry(key)
+    entry.listeners.add(listener)
+    return () => entry.listeners.delete(listener)
+  }
+
+  /** Asks the Runtime. Of two answers, that to the later question counts. */
+  async ask<Id extends RouteId>(id: Id, input: CallInput<Id> | undefined): Promise<void> {
+    const entry = this.entry(Answers.key(id, input))
+    const question = ++entry.question
+    if (!entry.isLoading) this.show(entry, { isLoading: true })
+    try {
+      const data = await (this.client as (id: RouteId, input: unknown) => Promise<Answer<Id>>)(id, input)
+      if (question === entry.question) this.show(entry, { data, at: this.now(), error: null, isLoading: false })
+    } catch (err) {
+      if (question !== entry.question) return
+      // A session that ended says nothing about the data: the page stays behind the question to sign in again
+      if (err instanceof ApiError && err.status !== 401) this.show(entry, { data: undefined, at: null, error: err, isLoading: false })
+      else this.show(entry, { isLoading: false })
+    }
+  }
+
+  private entry(key: string): Entry {
+    let entry = this.entries.get(key)
+    if (entry) return entry
+    for (const [old, { listeners }] of this.entries) {
+      if (this.entries.size < KEPT) break
+      if (listeners.size === 0) this.entries.delete(old)
+    }
+    entry = { ...NOTHING, listeners: new Set(), question: 0, shown: NOTHING }
+    this.entries.set(key, entry)
+    return entry
+  }
+
+  private show(entry: Entry, change: Partial<Known<unknown>>): void {
+    Object.assign(entry, change)
+    entry.shown = { data: entry.data, at: entry.at, error: entry.error, isLoading: entry.isLoading }
+    for (const listener of entry.listeners) listener()
+  }
+}

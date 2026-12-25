@@ -1,0 +1,214 @@
+import { describe, expect, test } from 'bun:test'
+import { ApiError, Unreachable, type Client } from '../api/client.ts'
+import { Address, areaPath, placeOf } from '../state/address.ts'
+import { Answers } from '../state/answers.ts'
+import { Connection, type Answered } from '../state/connection.ts'
+import { createMemory } from '../state/storage.ts'
+
+const WELL: Answered = { reached: true, signedOut: false, build: 'b1' }
+const AWAY: Answered = { reached: false, signedOut: false, build: null }
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+describe('the connection', () => {
+  test('away since the first request without an answer; then it asks by itself, and says once that the Runtime is back', async () => {
+    let now = 1000
+    let left = 3
+    let probes = 0
+    let backs = 0
+    const connection: Connection = new Connection({ build: 'b1', firstMs: 2, longestMs: 4, now: () => now, probe: async () => (probes++, connection.heard(left-- > 0 ? AWAY : WELL)) })
+    connection.onBack(() => backs++)
+    connection.heard(WELL)
+    expect(backs).toBe(0)
+    connection.heard(AWAY)
+    now = 5000
+    connection.heard(AWAY)
+    expect(connection.get().awaySince).toBe(1000)
+    await sleep(80)
+    expect(connection.get().awaySince).toBeNull()
+    expect({ probes, backs }).toEqual({ probes: 4, backs: 1 })
+    connection.close()
+  })
+  test('the waits get longer, up to the longest, and are short again after an answer', async () => {
+    const at: number[] = []
+    const connection: Connection = new Connection({ build: '', firstMs: 8, longestMs: 32, probe: async () => (at.push(performance.now()), connection.heard(AWAY)) })
+    const began = performance.now()
+    connection.heard(AWAY)
+    await sleep(170)
+    connection.close()
+    const waits = at.map((one, i) => one - (at[i - 1] ?? began))
+    expect(waits.length).toBeGreaterThanOrEqual(4)
+    expect(waits.length).toBeLessThanOrEqual(8)
+    expect(waits[3]!).toBeGreaterThan(waits[0]!)
+  })
+  test('a session that is over stays known while the Runtime is away, and goes on after a sign-in', () => {
+    let backs = 0
+    const connection = new Connection({ build: 'b1', firstMs: 60_000, probe: async () => undefined })
+    connection.onBack(() => backs++)
+    connection.heard({ ...WELL, signedOut: true, build: null })
+    expect(connection.get().signedOut).toBe(true)
+    connection.heard(AWAY)
+    expect(connection.get()).toMatchObject({ signedOut: true })
+    connection.heard(WELL)
+    expect(connection.get()).toEqual({ awaySince: null, signedOut: false, isOldPage: false })
+    expect(backs).toBe(1)
+    connection.close()
+  })
+  test('another build makes the page old for good; an answer without a build, and the development server, do not', () => {
+    const connection = new Connection({ build: 'b1', probe: async () => undefined })
+    connection.heard({ ...WELL, build: null })
+    expect(connection.get().isOldPage).toBe(false)
+    connection.heard({ ...WELL, build: 'b2' })
+    connection.heard(WELL)
+    expect(connection.get().isOldPage).toBe(true)
+    const inDevelopment = new Connection({ build: '', probe: async () => undefined })
+    inDevelopment.heard({ ...WELL, build: 'b2' })
+    expect(inDevelopment.get().isOldPage).toBe(false)
+  })
+  test('somebody who comes back to the page does not wait, and asks nothing when all is well', async () => {
+    let probes = 0
+    const connection: Connection = new Connection({ build: '', firstMs: 60_000, probe: async () => (probes++, connection.heard(WELL)) })
+    connection.askNow()
+    expect(probes).toBe(0)
+    connection.heard(AWAY)
+    connection.askNow()
+    connection.askNow()
+    await sleep(1)
+    expect(probes).toBe(1)
+    expect(connection.get().awaySince).toBeNull()
+    connection.close()
+  })
+})
+
+describe('what the Runtime answered last', () => {
+  /** Each question waits until the test answers it. */
+  function asked() {
+    const open: Array<{ answer(value: unknown): void; fail(err: unknown): void }> = []
+    const answers = new Answers((() => new Promise((answer, fail) => open.push({ answer, fail }))) as Client, () => 77)
+    return { answers, open, key: Answers.key('me.get', undefined) }
+  }
+  test('of two answers, that to the later question counts', async () => {
+    const { answers, open, key } = asked()
+    const first = answers.ask('me.get', undefined)
+    const second = answers.ask('me.get', undefined)
+    open[1]!.answer('new')
+    await second
+    open[0]!.answer('old')
+    await first
+    expect(answers.get(key)).toEqual({ data: 'new', at: 77, error: null, isLoading: false })
+  })
+  test('without an answer, and after the session ended, what was there stays with its age; after a refusal it is gone', async () => {
+    const { answers, open, key } = asked()
+    const ask = async (how: (one: (typeof open)[number]) => void) => {
+      const question = answers.ask('me.get', undefined)
+      how(open.at(-1)!)
+      await question
+      return answers.get(key)
+    }
+    await ask((one) => one.answer('known'))
+    expect(await ask((one) => one.fail(new Unreachable(false)))).toEqual({ data: 'known', at: 77, error: null, isLoading: false })
+    expect(await ask((one) => one.fail(new ApiError(401, 'not_signed_in', '', [], null)))).toMatchObject({ data: 'known', error: null })
+    const forbidden = new ApiError(403, 'forbidden', '', [], null)
+    expect(await ask((one) => one.fail(forbidden))).toEqual({ data: undefined, at: null, error: forbidden, isLoading: false })
+    expect(await ask((one) => one.answer('again'))).toMatchObject({ data: 'again', error: null })
+  })
+  test('the same input has the same place, another input another one', () => {
+    expect(Answers.key('area.get', { params: { area: 'a' } })).toBe(Answers.key('area.get', { params: { area: 'a' } }))
+    expect(Answers.key('area.get', { params: { area: 'a' } })).not.toBe(Answers.key('area.get', { params: { area: 'b' } }))
+    expect(Answers.key('me.get', undefined)).toBe(Answers.key('me.get', {}))
+  })
+  test('of many pages, those that nobody looks at are forgotten, and those that are open stay', async () => {
+    const answers = new Answers((async (_: string, input: { params: { area: string } }) => input.params.area) as unknown as Client)
+    const input = (n: number) => ({ params: { area: `a${n}` } })
+    const key = (n: number) => Answers.key('area.get', input(n))
+    answers.subscribe(key(0), () => undefined)
+    for (let n = 0; n < 150; n++) await answers.ask('area.get', input(n))
+    expect(answers.get(key(0)).data as unknown).toBe('a0')
+    expect(answers.get(key(1)).data).toBeUndefined()
+    expect(answers.get(key(149)).data as unknown).toBe('a149')
+  })
+})
+
+describe('the address', () => {
+  test('names the area, the page and what is on it, below the path of the Runtime', () => {
+    for (const base of ['/', '/agents/', '/tools/agents/']) {
+      expect(placeOf(base, base)).toEqual({ kind: 'start' })
+      expect(placeOf(`${base}areas/finance`, base)).toEqual({ kind: 'area', area: 'finance', page: '', rest: [] })
+      expect(placeOf(`${base}areas/finance/inbox/a%2F1/x/`, base)).toEqual({ kind: 'area', area: 'finance', page: 'inbox', rest: ['a/1', 'x'] })
+      expect(placeOf(`${base}signed-in`, base)).toEqual({ kind: 'signed_in' })
+      for (const path of ['areas', 'inbox', 'signed-in/x', 'areas/%E0%A4%A']) expect(placeOf(base + path, base)).toEqual({ kind: 'unknown' })
+    }
+    expect(placeOf('/agents', '/agents/')).toEqual({ kind: 'start' })
+    expect(placeOf('/agents-2/areas/finance', '/agents/')).toEqual({ kind: 'unknown' })
+  })
+  test('what is written into it comes out again', () => {
+    for (const parts of [['finance', 'inbox', 'a/b?c#d'], ['ä ö', 'runs', '100%']]) expect(placeOf(`/agents/${areaPath(parts[0]!, ...parts.slice(1))}`, '/agents/')).toEqual({ kind: 'area', area: parts[0]!, page: parts[1]!, rest: parts.slice(2) })
+  })
+
+  /** As much of a window as the address needs. */
+  function windowAt(url: string) {
+    const steps = [new URL(url)]
+    let at = 0
+    let popped: () => void = () => undefined
+    return {
+      steps: () => steps.map(({ pathname, search }) => pathname + search),
+      back() {
+        at--
+        popped()
+      },
+      get location() {
+        return steps[at]! as unknown as Location
+      },
+      history: {
+        pushState: (_: unknown, __: string, to: string) => void (steps.splice(++at, Infinity, new URL(to, steps[0])), undefined),
+        replaceState: (_: unknown, __: string, to: string) => void (steps[at] = new URL(to, steps[0])),
+      } as unknown as History,
+      addEventListener: ((_: string, listener: () => void) => void (popped = listener)) as Window['addEventListener'],
+      removeEventListener: (() => undefined) as Window['removeEventListener'],
+    }
+  }
+  test('a step forward, a replaced one and one back; the same page twice is one step', () => {
+    const window = windowAt('https://tools.example.com/agents/')
+    const address = new Address({ base: '/agents/', window })
+    let changes = 0
+    address.subscribe(() => changes++)
+    address.go('areas/finance/overview', { replace: true })
+    expect(address.hasMoved).toBe(false)
+    address.go('areas/finance/access')
+    address.go('areas/finance/access')
+    expect(address.hasMoved).toBe(true)
+    expect(window.steps()).toEqual(['/agents/areas/finance/overview', '/agents/areas/finance/access'])
+    window.back()
+    expect(address.get()).toMatchObject({ page: 'overview' })
+    expect(changes).toBe(4)
+  })
+  test('where a sign-in comes back to', () => {
+    expect(new Address({ base: '/agents/', window: windowAt('https://tools.example.com/agents') }).here()).toBe('/')
+    expect(new Address({ base: '/agents/', window: windowAt('https://tools.example.com/agents/areas/finance/inbox?tab=2') }).here()).toBe('/areas/finance/inbox?tab=2')
+  })
+})
+
+describe('what the browser remembers', () => {
+  test('across tabs when it may, and within the tab when the browser forbids it or is full', () => {
+    const kept = new Map<string, string>()
+    const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) }
+    createMemory(() => storage).set('area', 'finance')
+    expect(createMemory(() => storage).get('area')).toBe('finance')
+    const forbidden = createMemory(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError')
+    })
+    expect(forbidden.get('area')).toBeNull()
+    forbidden.set('area', 'sales')
+    expect(forbidden.get('area')).toBe('sales')
+    const full = createMemory(() => ({ ...storage, setItem: () => { throw new DOMException('full', 'QuotaExceededError') } }))
+    full.set('area', 'legal')
+    expect(full.get('area')).toBe('legal')
+  })
+  test('a tab keeps the area that it went to, also when another tab went to another one', () => {
+    const kept = new Map<string, string>()
+    const storage = () => ({ getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) })
+    const [one, two] = [createMemory(storage), createMemory(storage)]
+    one.set('area', 'finance')
+    two.set('area', 'sales')
+    expect(one.get('area')).toBe('finance')
+  })
+})

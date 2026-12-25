@@ -1,0 +1,31 @@
+/**
+ * The Console in real browsers, served by the real Runtime (CNS-1, docs/agents/console.md):
+ *
+ *   cd apps/agent-console && bun run build && bun run test:e2e --project=chromium
+ *
+ * It needs `TEST_DATABASE_URL`, an admin URL of a PostgreSQL on this machine. Each worker has a Runtime and a database of its own
+ * (e2e/support/bench.ts), so a test may stop it. Playwright runs on Node; the Runtime runs on Bun beside it.
+ */
+import { defineConfig, devices } from '@playwright/test'
+
+const isCI = !!process.env.CI
+
+export default defineConfig({
+  testDir: import.meta.dirname,
+  testMatch: '**/*.e2e.ts',
+  outputDir: 'test-results',
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  retries: isCI ? 1 : 0,
+  workers: 2,
+  fullyParallel: true,
+  forbidOnly: isCI,
+  reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }], ...(isCI ? [['github'] as ['github']] : [])],
+  use: { trace: 'retain-on-failure', locale: 'en-GB' },
+  projects: [
+    { name: 'chromium', use: devices['Desktop Chrome'] },
+    // Firefox's handling of the opener policy off: Playwright's driver loses navigations with it (apps/web/e2e/support/firefox.ts)
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: { firefoxUserPrefs: { 'browser.tabs.remote.useCrossOriginOpenerPolicy': false } } } },
+    { name: 'webkit', use: devices['Desktop Safari'] },
+  ],
+})

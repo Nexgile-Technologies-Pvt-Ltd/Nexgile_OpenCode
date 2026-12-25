@@ -1,0 +1,41 @@
+/**
+ * The pages of the Console, in the order of the navigation. To add one: a line here, and a component that takes `ConsolePageProps` and
+ * begins with `<Page title=…>` of `src/ui/Page.tsx`. Its code is loaded when somebody opens it.
+ */
+import type { ComponentType } from 'react'
+import { API_ROUTES, type RouteId } from '../api/routes.ts'
+import type { TextKey } from '../i18n/index.ts'
+
+export interface AreaOfMe {
+  id: string
+  name: string
+  roles: readonly string[]
+}
+
+export interface ConsolePageProps {
+  area: AreaOfMe
+  /** The person who is signed in. */
+  me: { id: string; name: string }
+  /** The parts of the address after the page: `['a1']` for `areas/finance/inbox/a1`. */
+  rest: readonly string[]
+}
+
+export interface ConsolePage {
+  /** In the address: `areas/finance/<path>`. Emails and other pages point to it, so it stays. */
+  path: string
+  title: TextKey
+  /** Who sees it in the navigation: whoever may call this route. */
+  needs: RouteId
+  load(): Promise<ComponentType<ConsolePageProps>>
+}
+
+export const PAGES: readonly ConsolePage[] = [
+  { path: 'overview', title: 'overview.title', needs: 'area.get', load: async () => (await import('./Overview.tsx')).Overview },
+  { path: 'access', title: 'access.title', needs: 'people.list', load: async () => (await import('./Access.tsx')).Access },
+]
+
+/** What the Console shows. What somebody may do, the Runtime decides with each request. */
+export function maySee(page: Pick<ConsolePage, 'needs'>, roles: readonly string[]): boolean {
+  const needed = API_ROUTES[page.needs].roles
+  return needed === null || needed.some((role) => roles.includes(role))
+}

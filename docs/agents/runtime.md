@@ -1,6 +1,6 @@
 # The Runtime as a program
 
-The Runtime runs agent packages in the customer's own cloud. This page is for the people who install and run it: its settings, how it starts and stops, and how to see whether it works. Its database is described in [database.md](database.md).
+The Runtime runs agent packages in the customer's own cloud. This page is for the people who install and run it: its settings, how it starts and stops, and how to see whether it works. Its database is described in [database.md](database.md), and the web page that people open at its address in [console.md](console.md).
 
 It needs PostgreSQL 16 or later, a folder or a bucket for large values, and a sign-in service that speaks OpenID Connect. It does not need Nexgile Studio to be reachable.
 

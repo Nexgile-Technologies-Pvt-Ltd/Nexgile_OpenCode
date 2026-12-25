@@ -44,7 +44,7 @@ beforeAll(async () => {
       const path = behind.cuts ? url.pathname.slice('/tools/agents'.length) || '/' : url.pathname
       const headers = new Headers(request.headers)
       headers.set('host', 'inside.example')
-      return fetch(`${behind.url}${path}${url.search}`, { method: request.method, headers, body: await request.arrayBuffer().then((body) => (body.byteLength ? body : undefined)), redirect: 'manual' })
+      return fetch(`${behind.url}${path}${url.search}`, { method: request.method, headers, body: await request.arrayBuffer().then((body) => (body.byteLength ? body : undefined)), redirect: 'manual', decompress: false })
     },
   })
   address = `http://localhost:${proxy.port}/tools/agents`

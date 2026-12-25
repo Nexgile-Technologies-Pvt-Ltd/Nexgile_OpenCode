@@ -1,0 +1,125 @@
+/**
+ * The only place of the Console that asks the Runtime for something (`src/__tests__/borders.test.ts` holds it). A page names a route and
+ * gets its answer with its type. What went wrong is one of two: the Runtime said no (`ApiError`), or nobody knows (`Unreachable`).
+ */
+import { API_ROUTES, type ApiRoutes, type RouteId } from './routes.ts'
+
+export type Answer<Id extends RouteId> = ApiRoutes[Id]['answer']
+
+type Given<Name extends string, Value> = [Value] extends [undefined] ? { [K in Name]?: undefined } : Record<never, never> extends Value ? { [K in Name]?: Value } : { [K in Name]: Value }
+export type CallInput<Id extends RouteId> = Given<'params', ApiRoutes[Id]['params']> & Given<'query', ApiRoutes[Id]['query']> & Given<'body', ApiRoutes[Id]['body']>
+type CallArguments<Id extends RouteId> = Record<never, never> extends CallInput<Id> ? [input?: CallInput<Id>, options?: CallOptions] : [input: CallInput<Id>, options?: CallOptions]
+
+export interface CallOptions {
+  signal?: AbortSignal
+}
+
+/** The Runtime said no, and why. `code` is for the program and `message` is English, so a page says it in its own words when it knows the code. */
+export class ApiError extends Error {
+  override readonly name = 'ApiError'
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    /** What is wrong with the request, by the name of its field. */
+    readonly fields: ReadonlyArray<{ field: string; message: string }>,
+    /** The number under which the log of the Runtime has it. */
+    readonly requestId: string | null,
+  ) {
+    super(message)
+  }
+}
+
+/**
+ * No answer of the Runtime, or one of something in between. After a request that changes something (`mayHaveHappened`), nobody knows whether
+ * it was done: ask what holds before you ask for it again.
+ */
+export class Unreachable extends Error {
+  override readonly name = 'Unreachable'
+  constructor(readonly mayHaveHappened: boolean) {
+    super('The Runtime does not answer')
+  }
+}
+
+export interface ClientOptions {
+  /** The address of the Runtime with its path: `https://tools.example.com/agents/`. */
+  base: string
+  fetch?: (url: string, init: RequestInit) => Promise<Response>
+  /** Longer than that nobody waits. */
+  timeoutMs?: number
+  /** After each request: whether the Runtime answered, and with which build. A caller who gave up says nothing about it. */
+  onAnswer?(answer: { reached: boolean; signedOut: boolean; build: string | null }): void
+}
+
+export type Client = <Id extends RouteId>(id: Id, ...rest: CallArguments<Id>) => Promise<Answer<Id>>
+
+/** The address of a route, below the address of the Runtime. */
+export function addressOf(id: RouteId, params: Record<string, unknown> = {}, query: Record<string, unknown> = {}): string {
+  const path = API_ROUTES[id].path.slice(1).replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = params[name]
+    if (typeof value !== 'string' || value === '') throw new TypeError(`${id} needs ${name}`)
+    // A browser takes `.` and `..` for a way through the folders, also when they are written as %2E
+    if (/^\.{1,2}$/.test(value)) throw new TypeError(`${name} is no name`)
+    return encodeURIComponent(value)
+  })
+  const given = Object.entries(query).filter(([, value]) => value !== undefined && value !== null)
+  return given.length === 0 ? path : `${path}?${new URLSearchParams(given.map(([name, value]) => [name, String(value)])).toString()}`
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+/** The error in an answer of the Runtime, or null when the answer is of something else, such as a proxy. */
+function errorIn(status: number, body: unknown): ApiError | null {
+  const error = isObject(body) ? body.error : null
+  if (!isObject(error) || typeof error.code !== 'string' || typeof error.message !== 'string') return null
+  const fields = Array.isArray(error.fields) ? error.fields.filter(isObject).map((one) => ({ field: String(one.field), message: String(one.message) })) : []
+  return new ApiError(status, error.code, error.message, fields, typeof error.requestId === 'string' ? error.requestId : null)
+}
+
+export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {
+  const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
+  return async (id, ...[input, { signal } = {}]) => {
+    const { method } = API_ROUTES[id]
+    const { params, query, body } = (input ?? {}) as { params?: Record<string, unknown>; query?: Record<string, unknown>; body?: unknown }
+    const url = new URL(addressOf(id, params, query), base).href
+    const lost = () => {
+      signal?.throwIfAborted()
+      onAnswer({ reached: false, signedOut: false, build: null })
+      return new Unreachable(method !== 'GET')
+    }
+    let response: Response
+    let text: string
+    try {
+      const time = AbortSignal.timeout(timeoutMs)
+      response = await send(url, {
+        method,
+        headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: 'same-origin',
+        // A sign-in page of a proxy in front would answer 200 with a document
+        redirect: 'error',
+        cache: 'no-store',
+        signal: signal ? AbortSignal.any([signal, time]) : time,
+      })
+      text = response.status === 204 ? '' : await response.text()
+    } catch {
+      throw lost()
+    }
+    let answer: unknown = null
+    try {
+      if (text !== '') answer = JSON.parse(text)
+    } catch {
+      throw lost()
+    }
+    if (!response.ok) {
+      const error = errorIn(response.status, answer)
+      // The Runtime is there and cannot do its work now: its database is away
+      if (error === null || error.code === 'unavailable') throw lost()
+      onAnswer({ reached: true, signedOut: response.status === 401, build: response.headers.get('x-runtime-build') })
+      throw error
+    }
+    if (text === '' && response.status !== 204) throw lost()
+    onAnswer({ reached: true, signedOut: false, build: response.headers.get('x-runtime-build') })
+    return answer as Answer<typeof id>
+  }
+}

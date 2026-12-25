@@ -189,7 +189,8 @@ export function signInClient(log: string): { id: string; secret: string } | null
 export function runtimeSettings(ports: AgentsPorts, signInClientId: string): string {
   return `# Written by \`bun run agents:dev\` at each start: change scripts/agents-dev.ts, not this file.
 # The settings of the Runtime on this machine. docs/agents/runtime.md explains each field.
-address: http://127.0.0.1:${ports.runtime}
+# People open the console, which passes on what it does not have itself, so sign-ins and links in emails lead there
+address: http://127.0.0.1:${ports.console}
 listen: 127.0.0.1:${ports.runtime}
 database:
   url: { env: ${RUNTIME_DATABASE_VARIABLE} }
@@ -342,7 +343,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       name: 'runtime',
       label: 'Runtime',
       port: 'runtime',
-      where: `${local(ports.runtime)}   (sign in at /sign-in; who you are: /api/v1/me)`,
+      where: `${local(ports.runtime)}   (its API: /api/v1; people sign in at the console)`,
       health: local(ports.runtime, '/health/ready'),
       cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'run', '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)],
       cwd: repoRoot,
@@ -355,11 +356,11 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       name: 'console',
       label: 'console',
       port: 'console',
-      where: local(ports.console),
+      where: `${local(ports.console)}   (sign in here; a saved file of apps/agent-console shows at once)`,
       health: local(ports.console, '/'),
       cmd: [BUN, 'run', 'dev', '--port', String(ports.console), '--strictPort'],
       cwd: join(repoRoot, 'apps', 'agent-console'),
-      env: {},
+      env: { RUNTIME_URL: local(ports.runtime) },
     },
   ]
 }

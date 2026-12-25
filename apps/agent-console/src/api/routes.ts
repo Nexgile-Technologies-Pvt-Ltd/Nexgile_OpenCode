@@ -1,0 +1,446 @@
+/**
+ * The routes of the Runtime, written by scripts/api-routes.ts from docs/agents/runtime-openapi.json. Do not change it by hand:
+ * run `bun run api` in apps/agent-console.
+ */
+export interface ApiRoutes {
+  /** Whether the program lives. Start it anew when it does not answer. */
+  'health.live': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: {
+      live: boolean
+    }
+  }
+  /** Whether the database, the object store and the engine answer, and the program is not stopping. 503 when not. */
+  'health.ready': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: {
+      ready: boolean
+      stopping: boolean
+      parts: Record<string, "ok" | "down">
+    }
+  }
+  /** The description of this API in OpenAPI 3.1. */
+  'api.describe': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
+  /** Sends the browser to the sign-in service. `to` is the page to come back to, a path below this Runtime. */
+  'sign_in.begin': {
+    params: undefined
+    query: {
+      to?: string
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** Where the sign-in service sends the browser back to. Register this address there. */
+  'sign_in.complete': {
+    params: undefined
+    query: {
+      state?: string
+      code?: string
+      error?: string
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** Ends the session of this browser at once. The session at the sign-in service goes on. */
+  'sign_in.end': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
+  /** Who is signed in or whose access key this is, with the areas and the roles there. */
+  'me.get': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: {
+      kind: "person" | "access_key"
+      id: string
+      name: string
+      email: string | null
+      areas: Array<{
+        id: string
+        name: string
+        roles: Array<string>
+      }>
+      version: string
+    }
+  }
+  /** The name and the time zone of an area. */
+  'area.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      name: string
+      timeZone: string
+    }
+  }
+  /** Everybody who has a role in the area, by name, and where each role comes from. */
+  'people.list': {
+    params: {
+      area: string
+    }
+    query: {
+      role?: string
+    }
+    body: undefined
+    answer: {
+      people: Array<{
+        id: string
+        name: string
+        email: string | null
+        lastSeenAt: string | null
+        roles: Array<{
+          role: string
+          source: "group" | "hand"
+        }>
+      }>
+      more: boolean
+    }
+  }
+  /** Those who have signed in here with an email address, to give them a role. */
+  'people.find': {
+    params: {
+      area: string
+    }
+    query: {
+      email: string
+    }
+    body: undefined
+    answer: {
+      people: Array<{
+        id: string
+        name: string
+        email: string | null
+        lastSeenAt: string | null
+      }>
+    }
+  }
+  /** Gives a person a role in the area by hand. The person has to have signed in once. */
+  'people.give_role': {
+    params: {
+      area: string
+      person: string
+      role: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** Takes back a role that was given by hand. The last administrator of an area stays. */
+  'people.take_role': {
+    params: {
+      area: string
+      person: string
+      role: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      staysThroughSettings: boolean
+    }
+  }
+  /** The access keys of the area, the newest first, also those that have ended. Never the key itself. */
+  'access_keys.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      keys: Array<{
+        id: string
+        name: string
+        start: string
+        role: "builder" | "approver" | "operator" | "auditor" | "administrator"
+        createdBy: string
+        createdByName: string | null
+        createdAt: string
+        endsAt: string
+        lastUsedAt: string | null
+        revokedAt: string | null
+      }>
+      more: boolean
+    }
+  }
+  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. */
+  'access_keys.create': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      name: string
+      role: "builder" | "operator" | "auditor" | "administrator"
+      endsAt: string
+    }
+    answer: {
+      id: string
+      key: string
+      endsAt: string
+    }
+  }
+  /** Ends an access key at once. It stays in the list. */
+  'access_keys.revoke': {
+    params: {
+      area: string
+      key: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** Open runs that hang or have a step that fails, the oldest first, 100 at most. */
+  'runs.in_trouble': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      runs: Array<{
+        id: string
+        package: string
+        workflow: string
+        startedAt: string
+        trouble: "program_missing" | "no_worker" | "step_fails" | "step_is_slow"
+        steps: Array<{
+          step: string
+          attempt: number
+          failures: number
+          since: string
+          error: string | null
+        }>
+      }>
+      more: boolean
+    }
+  }
+  /** Lets the step at which a run failed run again, and the run go on after it. The name and the reason stand in the record of the run. */
+  'runs.retry_step': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      step: string
+      reason: string
+    }
+    answer: null
+  }
+  /** The runs of the area, the newest first. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
+  'runs.list': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      state?: string
+      package?: string
+      workflow?: string
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      runs: Array<{
+        id: string
+        caseKey: string
+        package: string
+        workflow: string
+        state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+        startedBy: {
+          kind: "person" | "api" | "schedule" | "event" | "workflow"
+          id: string
+          name: string | null
+        }
+        isTest: boolean
+        createdAt: string
+        endedAt: string | null
+        deadlineAt: string | null
+        costUsd: string
+        waitsFor: Array<{
+          about: "approval" | "question"
+          id: string
+          role: string | null
+          people: Array<string>
+          since: string
+          until: string
+        }>
+      }>
+      next: string | null
+    }
+  }
+  /** One run: its state, its release, the names of what is in it, and how many events it has. */
+  'runs.get': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      caseKey: string
+      package: string
+      workflow: string
+      state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+      startedBy: {
+        kind: "person" | "api" | "schedule" | "event" | "workflow"
+        id: string
+        name: string | null
+      }
+      isTest: boolean
+      createdAt: string
+      endedAt: string | null
+      deadlineAt: string | null
+      costUsd: string
+      waitsFor: Array<{
+        about: "approval" | "question"
+        id: string
+        role: string | null
+        people: Array<string>
+        since: string
+        until: string
+      }>
+      release: {
+        version: string
+        digest: string
+        state: "installed" | "retired" | "revoked"
+      }
+      parentRunId: string | null
+      children: Array<{
+        id: string
+        package: string
+        workflow: string
+        state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+      }>
+      error: {
+        code: string
+        step: string | null
+      } | null
+      events: number
+      lastEventAt: string | null
+      values: "shown" | "hidden" | "deleted"
+      recordDeleted: boolean
+      names: {
+        workflows: Record<string, string>
+        steps: Record<string, {
+          title: string
+          kind: string
+          parent: string | null
+          branch?: string
+        }>
+        tools: Record<string, string>
+        rules: Record<string, {
+          title: string
+          notes: Record<string, string>
+        }>
+        agents: Record<string, string>
+      }
+    }
+  }
+  /** What happened in a run, in its order, after the event with the number `after`. Ask again with the last number to follow a run. */
+  'runs.events': {
+    params: {
+      area: string
+      run: string
+    }
+    query: {
+      after?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      events: Array<{
+        number: number
+        at: string
+        actor: {
+          kind: "person" | "agent" | "workflow" | "schedule" | "system"
+          id?: string
+        }
+        event: {
+          type: string
+          v: number
+          [name: string]: unknown
+        }
+        values: "shown" | "hidden" | "deleted"
+      }>
+      people: Record<string, string>
+      keys: Record<string, string>
+      state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+      more: boolean
+    }
+  }
+  /** Reads every event of the run and checks that nobody has changed, added or taken away one since it was written. */
+  'runs.check': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      events: number
+      notListed: number
+      isDeleted: boolean
+      problem: {
+        code: string
+        number: number | null
+        message: string
+      } | null
+      checkedAt: string
+    }
+  }
+  /** The whole record of a run as one JSON file: the result of its check, and every event with its digest. */
+  'runs.export': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
+}
+
+export type RouteId = keyof ApiRoutes
+
+/** `roles`: who may call the route in an area; null for a route of no area. The Runtime decides, and this is only what the Console shows. */
+export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; roles: readonly string[] | null } } = {
+  'health.live': { method: 'GET', path: '/health/live', roles: null },
+  'health.ready': { method: 'GET', path: '/health/ready', roles: null },
+  'api.describe': { method: 'GET', path: '/api/v1/openapi.json', roles: null },
+  'sign_in.begin': { method: 'GET', path: '/sign-in', roles: null },
+  'sign_in.complete': { method: 'GET', path: '/sign-in/callback', roles: null },
+  'sign_in.end': { method: 'POST', path: '/sign-out', roles: null },
+  'me.get': { method: 'GET', path: '/api/v1/me', roles: null },
+  'area.get': { method: 'GET', path: '/api/v1/areas/{area}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'people.list': { method: 'GET', path: '/api/v1/areas/{area}/people', roles: ['administrator', 'auditor'] },
+  'people.find': { method: 'GET', path: '/api/v1/areas/{area}/find-person', roles: ['administrator'] },
+  'people.give_role': { method: 'PUT', path: '/api/v1/areas/{area}/people/{person}/roles/{role}', roles: ['administrator'] },
+  'people.take_role': { method: 'DELETE', path: '/api/v1/areas/{area}/people/{person}/roles/{role}', roles: ['administrator'] },
+  'access_keys.list': { method: 'GET', path: '/api/v1/areas/{area}/access-keys', roles: ['administrator', 'auditor'] },
+  'access_keys.create': { method: 'POST', path: '/api/v1/areas/{area}/access-keys', roles: ['administrator'] },
+  'access_keys.revoke': { method: 'DELETE', path: '/api/v1/areas/{area}/access-keys/{key}', roles: ['administrator'] },
+  'runs.in_trouble': { method: 'GET', path: '/api/v1/areas/{area}/runs/in-trouble', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'runs.retry_step': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/retry-step', roles: ['operator'] },
+  'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'runs.check': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/check', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'runs.export': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/export', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+}

@@ -3,16 +3,34 @@
  * serves (#1431).
  */
 import { resolve } from 'node:path'
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { sizeBudget } from './scripts/size-budget.ts'
 import { DEV_PORT } from './src/port.ts'
+
+/** The Runtime of `bun run agents:dev`. */
+const RUNTIME = process.env.RUNTIME_URL ?? 'http://127.0.0.1:4150'
 
 export default defineConfig({
   root: resolve(import.meta.dirname, 'src'),
-  // Relative: the Runtime serves the files below a path of its settings
+  // Relative to the <base> of the document, into which the Runtime writes the path of its settings
   base: './',
-  plugins: [react()],
+  plugins: [react(), tailwindcss(), sizeBudget()],
   cacheDir: resolve(import.meta.dirname, 'node_modules/.vite'),
-  build: { outDir: resolve(import.meta.dirname, 'dist'), emptyOutDir: true, target: 'es2022' },
-  server: { host: '127.0.0.1', port: DEV_PORT, strictPort: true },
+  build: {
+    outDir: resolve(import.meta.dirname, 'dist'),
+    emptyOutDir: true,
+    target: 'es2022',
+    // The policy allows no `data:` but for pictures
+    assetsInlineLimit: 0,
+    modulePreload: { polyfill: false },
+  },
+  server: {
+    host: '127.0.0.1',
+    port: DEV_PORT,
+    strictPort: true,
+    // What the Runtime answers itself. The address in its settings is that of this server (docs/agents/local-stack.md)
+    proxy: { '/api': RUNTIME, '/sign-in': RUNTIME, '/sign-out': RUNTIME },
+  },
 })
