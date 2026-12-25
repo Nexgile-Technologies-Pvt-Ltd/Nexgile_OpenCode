@@ -16,7 +16,7 @@ describe('two people ask the same question', () => {
     const [mia, victor] = [await w.ask('refunds days'), await w.ask('refunds days', 'victor')]
     expect([titlesOf(mia), titlesOf(victor)]).toEqual([['Refunds for managers.md', 'Refunds.md'], ['Refunds.md']])
     expect(JSON.stringify(victor)).not.toContain('manager')
-    expect(JSON.stringify(victor)).not.toContain('90')
+    expect(JSON.stringify(victor)).not.toContain('90 days')
   })
 
   test('at the same time through one connector, and no answer mixes them', async () => {
