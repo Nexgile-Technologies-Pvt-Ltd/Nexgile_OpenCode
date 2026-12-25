@@ -159,6 +159,7 @@
   "agents.change.read": "Abfrage",
   "agents.change.read.connection": "Verbindung",
   "agents.change.read.object": "Was sie liest",
+  "agents.change.read.use": "Wofür ihre Dokumente sind (explain = erklären, decide = entscheiden)",
   "agents.change.row": "Zeile",
   "agents.change.row.note": "Notiz",
   "agents.change.row.then": "Ergebnis",

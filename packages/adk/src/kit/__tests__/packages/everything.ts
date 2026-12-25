@@ -100,6 +100,7 @@ export const bySearch = read('by-search', {
   title: 'By a search',
   connection: 'handbook',
   call: ({ input }) => ({ search: input.question, limit: 5 }),
+  use: 'decide',
   input: { question: optional('text') },
   output: list('text'),
   ...TESTED,

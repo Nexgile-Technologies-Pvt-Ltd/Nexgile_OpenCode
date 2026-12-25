@@ -4,7 +4,7 @@
  * The types of the kit are written by hand. That this file compiles shows that they take each value that the format takes.
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
-import { action, agent, agentPackage, date, dateTime, email, file, link, money, object, read, role, rule, testCase, time, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, date, dateTime, email, file, link, list, money, object, read, role, rule, testCase, time, workflow } from '@nexgile/adk'
 
 const LEAD = role('store-lead')
 const OWNED = { owner: LEAD, valid: { from: '2027-01-01', until: null } } as const
@@ -54,6 +54,8 @@ export const findParts = read('find-parts', {
   ...OWNED,
   source: FOUND,
 })
+
+export const readManual = read('read-manual', { connection: 'manuals', call: ({ input }) => ({ search: input.partId, limit: 3 }), use: 'explain', input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND })
 
 export const findByQuery = read('find-by-query', { connection: 'warehouse', call: { query: 'select PART_NO as "partId" from store.parts where PART_NO = :partId', person: 'row_rules', limit: 1 }, input: PART_ID, output: { partId: 'text' }, state: 'approved', ...OWNED, source: FOUND })
 
@@ -148,7 +150,7 @@ export default agentPackage({
   title: 'Each value',
   description: 'Each fixed value and each form of a value that the format takes.',
   owner: LEAD,
-  connections: { stock: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' } },
+  connections: { stock: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, partShelf, shelfPart, partPart, waits],
+  contents: [store, partShelf, shelfPart, partPart, readManual, waits],
 })

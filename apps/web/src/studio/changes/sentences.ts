@@ -87,6 +87,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.sent_as', { as: v.word('sentAs') }),
   ...all('entry.state', { as: v.word('state') }),
   ...all('link.many', { as: v.word('many') }),
+  ...all('read.use', { as: v.word('use') }),
   ...all('step.on_failure', { as: v.word('failure') }),
   ...all('step.retry.errors', { as: v.word('errors') }),
   ...all('step.state test.expect.state', { as: v.word('end') }),

@@ -159,6 +159,7 @@
   "agents.change.read": "Read",
   "agents.change.read.connection": "Connection",
   "agents.change.read.object": "What it reads",
+  "agents.change.read.use": "What its documents are for (explain or decide)",
   "agents.change.row": "Row",
   "agents.change.row.note": "Note",
   "agents.change.row.then": "Result",

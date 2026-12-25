@@ -150,7 +150,7 @@ by_query = read(
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 by_search = read(
-    "by-search", title="By a search", connection=handbook, call=call.search(lambda c: c.input.question, limit=5),
+    "by-search", title="By a search", connection=handbook, call=call.search(lambda c: c.input.question, limit=5), use="decide",
     input={"question": data.text(optional=True)}, output=data.list(data.text()),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip

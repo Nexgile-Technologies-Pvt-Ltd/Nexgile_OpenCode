@@ -297,7 +297,7 @@ const LINK: Shape = {
 const READ: Shape = {
   name: 'read',
   and: ENTRY,
-  fields: { object: value(neutral, optional), connection: value(unclear), call: { as: 'group', shape: READ_CALL }, input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' } },
+  fields: { object: value(neutral, optional), connection: value(unclear), call: { as: 'group', shape: READ_CALL }, use: value(less(level((use) => (use === 'decide' ? 1 : 0))), absent('explain')), input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' } },
 }
 
 const ROW: Shape = { name: 'row', what: 'row', fields: { id, when: { as: 'values', one: unclear, expressions: 'cell', covers: ['more', 'at_least', 'less', 'at_most', 'expr'] }, then: { as: 'values', one: unclear }, note: optionalText } }

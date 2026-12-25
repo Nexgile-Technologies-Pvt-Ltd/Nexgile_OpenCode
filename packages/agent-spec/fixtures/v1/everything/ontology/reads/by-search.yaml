@@ -2,6 +2,7 @@ id: by-search
 title: By a search
 connection: handbook
 call: { search: "${input.question}", limit: 5 }
+use: decide
 input: { type: object, properties: { question: { type: string } } }
 output: { type: array, items: { type: string } }
 state: tested

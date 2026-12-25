@@ -220,6 +220,7 @@ def read(
     object: BusinessObject | str | None = None,
     connection: Connection | str,
     call: ReadCall | AnyCall,
+    use: Literal["explain", "decide"] | None = None,
     input: Fields,
     output: Fields | Shape,
     state: State = "draft",
@@ -238,11 +239,14 @@ def read(
             input={"invoiceId": data.text(max=40)}, output={"amount": data.decimal("EUR"), "status": data.choice("open", "paid")},
             source=source("service", "ledgerly"), owner=role("finance-head"), valid_from="2027-01-01",
         )
+
+    ``use`` is only for ``call.search``: ``"explain"`` gives every document that the person may read, for an answer that a person reads, and
+    ``"decide"`` only pages that their owner has approved, in exactly this version. ``"explain"`` when nothing is written.
     """
     used = Used()
     value = {
         **_head(id, "a read", title, description),
-        **written(object=used.id(object), connection=used.id(connection), call=call.value, input=shape_of(input), output=shape_of(output)),
+        **written(object=used.id(object), connection=used.id(connection), call=call.value, use=use, input=shape_of(input), output=shape_of(output)),
         **_rest(state, source, owner, valid_from, valid_until, approved),
     }
     return Read(id, value, place_of_caller(), tuple(used.parts))

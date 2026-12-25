@@ -864,6 +864,7 @@ valid: { from: 2027-01-01, until: null }
 | `object` |  | text | The business object that it gives. Left out when it gives something else, such as parts of documents. |
 | `connection` | yes | text | A name in connections.yaml. |
 | `call` | yes | [call](#calls) | How the system is read. |
+| `use` |  | `explain`, `decide` | Only for "search". "explain": every document that the person may read, for an answer that a person reads. "decide": only pages that their owner has approved, in exactly this version. "explain" when nothing is written. |
 | `input` | yes | [shape](#shapes-of-data) of the type `object` | What the read needs, such as the number of the invoice. |
 | `output` | yes | [shape](#shapes-of-data) | What it gives. Fields that are not named here are left out. |
 

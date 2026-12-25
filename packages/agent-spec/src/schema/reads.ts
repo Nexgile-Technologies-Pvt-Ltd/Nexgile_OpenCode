@@ -5,15 +5,31 @@ import { DataSchemaSchema, ObjectDataSchema } from './data.ts'
 import { entryFields, entryHead } from './entry.ts'
 import { IdSchema } from './text.ts'
 
+/** What the parts of documents are for that a read gives. */
+export const DOCUMENT_USES = ['explain', 'decide'] as const
+export type DocumentUse = (typeof DOCUMENT_USES)[number]
+
 export const ReadSchema = z
   .strictObject({
     ...entryHead,
     object: IdSchema.describe('The business object that it gives. Left out when it gives something else, such as parts of documents.').optional(),
     connection: IdSchema.describe('A name in connections.yaml.'),
     call: ReadCallSchema.describe('How the system is read.'),
+    use: z
+      .enum(DOCUMENT_USES)
+      .describe('Only for "search". "explain": every document that the person may read, for an answer that a person reads. "decide": only pages that their owner has approved, in exactly this version. "explain" when nothing is written.')
+      .optional(),
     input: ObjectDataSchema.describe('What the read needs, such as the number of the invoice.'),
     output: DataSchemaSchema.describe('What it gives. Fields that are not named here are left out.'),
     ...entryFields,
   })
+  .superRefine((value, ctx) => {
+    if (value.use === undefined) return
+    if (!('search' in value.call)) ctx.addIssue({ code: 'custom', message: 'Only a read of documents ("search") says what its documents are for.', path: ['use'] })
+    else if (value.use === 'decide' && (value.output.type !== 'array' || (value.output.minItems ?? 0) > 0)) ctx.addIssue({ code: 'custom', message: 'A read for a decision gives a list that can be empty: nobody may have approved what was found.', path: ['output'] })
+  })
   .meta({ id: 'Read', title: 'Read' })
 export type Read = z.infer<typeof ReadSchema>
+
+/** What the documents of a read are for, or null when it reads no documents. */
+export const useOf = (read: Pick<Read, 'call' | 'use'>): DocumentUse | null => ('search' in read.call ? (read.use ?? 'explain') : null)

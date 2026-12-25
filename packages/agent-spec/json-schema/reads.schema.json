@@ -40,6 +40,14 @@
           "description": "How the system is read.",
           "$ref": "#/$defs/ReadCall"
         },
+        "use": {
+          "type": "string",
+          "enum": [
+            "explain",
+            "decide"
+          ],
+          "description": "Only for \"search\". \"explain\": every document that the person may read, for an answer that a person reads. \"decide\": only pages that their owner has approved, in exactly this version. \"explain\" when nothing is written."
+        },
         "input": {
           "description": "What the read needs, such as the number of the invoice.",
           "$ref": "#/$defs/ObjectData"

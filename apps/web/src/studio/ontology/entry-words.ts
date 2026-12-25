@@ -90,6 +90,7 @@ const HOW: Readonly<Record<string, Lines>> = {
   connection: one(v.plain),
   call: callLines,
   key_sent_as: one(v.keySent),
+  use: one(v.word('use')),
   owner: one(v.who),
   valid: validLines,
 }
@@ -98,7 +99,7 @@ const HOW: Readonly<Record<string, Lines>> = {
 const ORDER: Readonly<Record<StudioMapKind, readonly string[]>> = {
   object: ['description', 'fields', 'key', 'table'],
   link: ['description', 'from', 'to', 'many', 'when'],
-  read: ['description', 'object', 'input', 'output', 'connection', 'call'],
+  read: ['description', 'object', 'use', 'input', 'output', 'connection', 'call'],
   rule: ['description', 'expressions', 'table', 'decided_by', 'input', 'output'],
   action: ['description', 'object', 'effect', 'undo', 'limit', 'approval', 'input', 'check', 'depends_on', 'output', 'key', 'key_sent_as', 'connection', 'call'],
 }

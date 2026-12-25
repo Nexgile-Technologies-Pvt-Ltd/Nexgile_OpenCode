@@ -11,7 +11,7 @@ export const MAP_FIELDS = {
   link: ['from', 'to', 'many', 'when', ...ENTRY_FIELDS],
   linkEnd: ['object', 'fields'],
   linkWhen: ['field', 'equals'],
-  read: ['object', 'connection', 'call', 'input', 'output', ...ENTRY_FIELDS],
+  read: ['object', 'connection', 'call', 'use', 'input', 'output', ...ENTRY_FIELDS],
   rule: ['input', 'output', 'expressions', 'table', 'decidedBy', ...ENTRY_FIELDS],
   table: ['fits', 'rows', 'otherwise'],
   row: ['id', 'when', 'then', 'note'],
@@ -233,6 +233,11 @@ export interface ReadSpec<I extends Shape, O extends FieldSpec> extends EntryFie
   connection: string
   /** How the system is read. */
   call: CallOf<ReadCall, I>
+  /**
+   * Only for "search". 'explain': every document that the person may read, for an answer that a person reads. 'decide': only pages that their
+   * owner has approved, in exactly this version. 'explain' when nothing is written.
+   */
+  use?: 'explain' | 'decide'
   /** What the read needs, such as the number of the invoice. */
   input: Described<I>
   /** What it gives. Fields that are not named here are left out. */
@@ -260,7 +265,7 @@ export function read<const I extends Shape, const O extends FieldSpec>(id: strin
     needs(spec, 'connection', 'call', 'input', 'output')
     only(spec, 'A read', MAP_FIELDS.read)
     const object = spec.object === undefined ? undefined : compiler.use(spec.object, 'object', 'objects').id
-    return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: callOf(spec.call, spec.input, `the read "${id}"`, 'read'), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
+    return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: callOf(spec.call, spec.input, `the read "${id}"`, 'read'), ...said({ use: spec.use }), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
   })
 }
 

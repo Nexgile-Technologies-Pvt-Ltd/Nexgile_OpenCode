@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { LinkSchema, ObjectSchema, PACKAGE_LIMITS as L, ReadSchema, RuleSchema, holdsOn, sourcesOf, whyNotInUse, type BusinessObject, type Link, type Read, type Rule } from '../index.ts'
+import { LinkSchema, ObjectSchema, PACKAGE_LIMITS as L, ReadSchema, RuleSchema, holdsOn, sourcesOf, useOf, whyNotInUse, type BusinessObject, type Link, type Read, type Rule } from '../index.ts'
 import { bookRefund, digest, long } from './examples.ts'
 import { onlyProblem, places, problemsOf, valid, without } from './helpers.ts'
 
@@ -43,6 +43,21 @@ describe('a read', () => {
     expect(places(ReadSchema, conditions(L.conditions + 1))).toEqual(['call.where too_large'])
   })
 
+  test('what the documents of a search are for: "decide" gives a list that can be empty', () => {
+    const search = (more: object) => ({ ...read, call: { search: '${input.q}', limit: 5 }, output: { type: 'array', items: { type: 'string' } }, ...more })
+    for (const use of ['explain', 'decide']) valid(ReadSchema, search({ use }))
+    valid(ReadSchema, search({}))
+    expect(useOf(search({}) as never)).toBe('explain')
+    expect(useOf(search({ use: 'decide' }) as never)).toBe('decide')
+    expect(useOf(read as never)).toBeNull()
+    expect(onlyProblem(ReadSchema, { ...read, use: 'decide' }, 'use')).toBe('Only a read of documents ("search") says what its documents are for.')
+    expect(onlyProblem(ReadSchema, { ...read, use: 'explain' }, 'use')).toBe('Only a read of documents ("search") says what its documents are for.')
+    const NONE = 'A read for a decision gives a list that can be empty: nobody may have approved what was found.'
+    expect(onlyProblem(ReadSchema, search({ use: 'decide', output: { type: 'object', properties: {} } }), 'output')).toBe(NONE)
+    expect(onlyProblem(ReadSchema, search({ use: 'decide', output: { type: 'array', items: { type: 'string' }, minItems: 1 } }), 'output')).toBe(NONE)
+    valid(ReadSchema, search({ use: 'explain', output: { type: 'array', items: { type: 'string' }, minItems: 1 } }))
+    expect(places(ReadSchema, search({ use: 'Decide' }))).toHaveLength(1)
+  })
   test('something that is no call at all', () => {
     expect(onlyProblem(ReadSchema, call('GET /a'), 'call')).toContain('Say how the system is read')
     expect(places(ReadSchema, call({ tool: 'x', digest: digest.toUpperCase() }))).toEqual(['call.digest wrong_value'])
