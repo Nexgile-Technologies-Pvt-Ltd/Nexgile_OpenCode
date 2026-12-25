@@ -376,12 +376,12 @@ export function AutomationForm(p: AutomationFormProps) {
     const { index, field } = fieldKeyParts(f)
     // AUTO-3: a trigger the same as another is named by its number
     if (field === 'triggerType') return t('specs.automations.editor.triggerSame', { n: index + 1 })
+    // the address itself is fine, but it is one of a private network: say so, before asking for its host in the list
+    const address = field === 'url' ? webhookIpAddress(d) : field === 'webhookAllowedHosts' ? webhookLocalName(d) : null
+    if (address !== null) return t('specs.automations.editor.urlPrivate', { host: address })
     // the webhook's own host is not in the list: say which one
     const host = field === 'webhookAllowedHosts' ? hostToAllow(d) : null
     if (host !== null) return t('specs.automations.editor.hostMissing', { host })
-    // the address itself is fine, but it is one of a private network: say so
-    const address = field === 'url' ? webhookIpAddress(d) : field === 'webhookAllowedHosts' ? webhookLocalName(d) : null
-    if (address !== null) return t('specs.automations.editor.urlPrivate', { host: address })
     if (isEmptyField(d, f)) return t('specs.automations.editor.empty')
     // a time that is over cannot come again: say that, not only that something is wrong with it
     if (field === 'runAt' && isPast((index === 0 ? d : d.moreTriggers[index - 1])?.runAt)) return t('specs.automations.editor.runAtPast')

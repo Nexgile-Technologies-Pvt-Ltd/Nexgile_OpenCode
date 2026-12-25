@@ -812,6 +812,9 @@ describe('the editor form', () => {
     expect(webhookLocalName(webhook)).toBe('localhost')
     expect([webhookLocalName({ ...webhook, url: 'https://hooks.acme.test/x' }), webhookLocalName({ ...webhook, url: 'https://[2001:db8::1]/x' }), webhookLocalName({ ...webhook, url: '' })]).toEqual([null, null, null])
     expect(textOf(form({ draft: webhook, fields: ['webhookAllowedHosts'] }))).toContain(en('specs.automations.editor.urlPrivate').replace('{{host}}', 'localhost'))
+    // nobody is asked to put it into the list first
+    expect(textOf(form({ draft: { ...webhook, webhookAllowedHosts: '' }, fields: ['webhookAllowedHosts'] }))).toContain(en('specs.automations.editor.urlPrivate').replace('{{host}}', 'localhost'))
+    expect(textOf(form({ draft: { ...webhook, url: 'https://8.8.8.8/x', webhookAllowedHosts: '' }, fields: ['webhookAllowedHosts'] }))).toContain(en('specs.automations.editor.hostMissing').replace('{{host}}', '8.8.8.8'))
     const blank = { ...webhook, name: '  ', moreTriggers: [{ ...newTriggerDraft(webhook, 'UTC'), triggerType: 'schedule' as const, cron: '' }] }
     expect((['name', 'url', 'triggers.1.cron', 'triggers.1.timezone'] as const).map((f) => isEmptyField(blank, f))).toEqual([true, false, true, false])
     expect(textOf(form({ draft: blank, fields: ['name'] }))).toContain(en('specs.automations.editor.empty'))

@@ -958,3 +958,36 @@ test('while a run is going the page reads the automation again and the form keep
   await expect(page.locator('[data-specs-problem]')).toContainText(en('specs.automations.errors.dailyLimit'))
   await expect(page.locator('[data-automation-saved]')).toHaveCount(0)
 })
+
+test('somebody else saves an automation that is not running: Cancel reads their version, and the change can be made again', async ({ consoleGuard }) => {
+  const project = await createProject(team, { name: 'Two at once', key: 'TWO' })
+  const client = clientOf(team)
+  const { automation } = await client.call('specs.automations.create', {
+    params: { orgId: team.orgId, projectId: project.id },
+    body: {
+      name: 'Read the news',
+      enabled: false,
+      trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Europe/London' },
+      action: { type: 'agent_prompt', instructions: 'Read the open comments.' },
+      restrictions: { maxCostUsdPerRun: 1, maxRunsPerDay: 24, cloudTaskPermissionMode: 'safe', mayChangeWorkItemStatus: false, mayOpenPullRequests: false, webhookAllowedHosts: [], allowedSourceSlugs: [] },
+    },
+  })
+  const page = team.owner.page
+  await page.goto(`${automationsPath(team.orgSlug, project.key)}/${automation.id}`)
+  await expect(field(page, 'name')).toHaveValue('Read the news')
+  await client.call('specs.automations.update', { params: { orgId: team.orgId, automationId: automation.id }, body: { name: 'Renamed by somebody' } })
+
+  await field(page, 'maxRunsPerDay').fill('7')
+  // the browser logs the refused save as a failed request
+  consoleGuard.allow(/409/)
+  await page.locator('[data-automation-save]').click()
+  await expect(page.getByText(en('specs.automations.errors.versionConflict'))).toBeVisible()
+  await page.locator('[data-automation-cancel]').click()
+  await expect(field(page, 'name')).toHaveValue('Renamed by somebody')
+  await expect(page.getByText(en('specs.automations.errors.versionConflict'))).toHaveCount(0)
+  await field(page, 'maxRunsPerDay').fill('7')
+  await page.locator('[data-automation-save]').click()
+  await expect(page.locator('[data-automation-saved]')).toHaveText(en('specs.automations.editor.saved'))
+  const { automation: now } = await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId: automation.id } })
+  expect([now.name, now.restrictions.maxRunsPerDay]).toEqual(['Renamed by somebody', 7])
+})

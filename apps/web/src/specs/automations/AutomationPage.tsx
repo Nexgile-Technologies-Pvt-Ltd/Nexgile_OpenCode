@@ -262,6 +262,9 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
   return { members, specs, repositories, releaseBranches, skills, knowledgeFiles }
 }
 
+/** What a save says when somebody else changed the automation since this page read it. */
+const VERSION_CONFLICT = 'specs.automations.errors.versionConflict'
+
 function AutomationScreen({ org, project, automationId, client }: { org: CurrentOrg; project: SpecProjectDetail; automationId: string | null; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
   const { session } = useSession()
@@ -592,6 +595,15 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 onRemoveTrigger={removeTrigger}
                 onCancel={() => {
                   if (!automation) return navigateShell(automationsPath(org.slug, project.key))
+                  // somebody else saved meanwhile: read what they made of it, which this page does not have yet
+                  if (problem?.key === VERSION_CONFLICT) {
+                    void act(async () => {
+                      const answer = await client.call('specs.automations.get', { params: { orgId: org.orgId, automationId: automation.id } })
+                      refill(answer.automation, answer.orgPause)
+                      setFields([])
+                    })
+                    return
+                  }
                   setForm(filledForm(automation, me, browserTimezone()))
                   setFields([])
                   setProblem(null)
