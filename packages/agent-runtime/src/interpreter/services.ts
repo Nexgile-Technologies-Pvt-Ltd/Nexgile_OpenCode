@@ -1,7 +1,7 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
 import type { StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, BudgetLimits, Budgets } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, BudgetLimits, Budgets, RulesInUse } from '../agent-step/index.ts'
 import type { ContentNote } from '../agent-step/content-step.ts'
 import type {
   ActionGateway, Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, Stops, Time,
@@ -221,6 +221,8 @@ export interface InterpreterServices {
   agents: AgentRequests
   models: ModelClient
   gateway: ActionGateway
+  /** Whether a rule of the business map may decide now, in a step of its own and as a tool of an agent. */
+  rules: RulesInUse
   functions: Functions
   questions: Questions
   approvals: Pick<Approvals, 'withdraw'>

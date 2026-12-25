@@ -4,6 +4,7 @@
  */
 
 import { createHash } from 'node:crypto'
+import type { Rule } from '@nexgile/agent-spec/schema'
 import { evaluateRule, type CheckedRule } from '@nexgile/agent-spec/tables'
 import { signsIn } from '../content-checks/signs.ts'
 import {
@@ -37,7 +38,9 @@ export interface StepRule {
   /** JSON Schema of the input. */
   input: JsonObject
   decides: CheckedRule
-  /** Why it cannot be asked in this run, such as "Nobody has approved it yet.", or null. */
+  /** How it stands in the release: who approved which text of it, and from when until when it holds. */
+  standing: RuleStanding
+  /** Why it cannot be asked in any run of this release, such as "Nobody has approved it yet.", or null. Whether it holds today is asked at each call. */
   closed: string | null
 }
 
@@ -55,6 +58,17 @@ export interface RunTime {
   timeZone: string
 }
 
+export type RuleStanding = Pick<Rule, 'id' | 'state' | 'valid' | 'approved'>
+
+/** Which rules of the business map may decide now. */
+export interface RulesInUse {
+  /**
+   * Why this rule must not decide now, as a sentence for people and for models, or null. Asked when it is to decide, and not when the run
+   * began: a run can wait over the last day of a rule. Today is the day in the time zone of the area, as at the gateway.
+   */
+  whyNot(scope: RunScope, rule: RuleStanding): Promise<string | null>
+}
+
 /** How long a person has for a rule that a person decides, because a rule names no time. */
 const ANSWER_MS = 2 * 86_400_000
 
@@ -62,6 +76,7 @@ export interface RuleCall {
   ctx: DurableContext
   questions: Questions
   record: RunRecord
+  rules: RulesInUse
   scope: RunScope
   actor: Actor
   time: RunTime
@@ -78,9 +93,11 @@ export interface RuleCall {
 
 export async function askRule(call: RuleCall): Promise<ToolOutcome> {
   const { rule } = call
-  if (rule.closed !== null) return refused(`The rule "${rule.id}" cannot be used. ${rule.closed}`)
+  if (rule.closed !== null) return refused(cannotUse(rule, rule.closed))
   return rule.decides.way.by === 'person' ? askPerson(call, rule.decides.way.role) : decide(call, rule.decides.way.by)
 }
+
+const cannotUse = ({ id }: StepRule, why: string): string => `The rule "${id}" cannot be used. ${why}`
 
 async function decide(call: RuleCall, by: 'expressions' | 'table'): Promise<ToolOutcome> {
   const { ctx, scope, time, rule, key, input } = call
@@ -93,6 +110,8 @@ async function decide(call: RuleCall, by: 'expressions' | 'table'): Promise<Tool
     key,
     async (): Promise<Json> => {
       const started = performance.now()
+      const why = await call.rules.whyNot(scope, rule.standing)
+      if (why !== null) return { ...refused(cannotUse(rule, why)) }
       const result = evaluateRule(rule.decides, input, { id: scope.runId, caseId: scope.caseId, ...time })
       if (!result.ok) return { ...refused(`The rule gave no decision (${result.code}). ${result.message}`) }
       const { output, row = null } = result
@@ -131,9 +150,11 @@ async function answerOf(call: RuleCall, role: string): Promise<{ output: JsonObj
   const { ctx, questions, scope, rule, key, input, until } = call
   const asks = ctx.now().getTime()
   const facts = Object.entries(input).map(([field, is]) => `${field}: ${typeof is === 'string' ? is : JSON.stringify(is)}`)
-  const questionId = await ctx.step(
+  const begun = (await ctx.step(
     key,
     async (): Promise<Json> => {
+      const why = await call.rules.whyNot(scope, rule.standing)
+      if (why !== null) return { problem: cannotUse(rule, why) }
       const asked = await questions.ask({
         scope,
         requestKey: key,
@@ -150,8 +171,9 @@ async function answerOf(call: RuleCall, role: string): Promise<{ output: JsonObj
       return asked.questionId
     },
     RECORD_OPTIONS,
-  )
-  const signal = await ctx.waitFor(questionSignal(questionId as string), until ? { until } : {})
+  )) as string | { problem: string }
+  if (typeof begun !== 'string') return begun
+  const signal = await ctx.waitFor(questionSignal(begun), until ? { until } : {})
   if (signal.kind === 'deadline') return { problem: 'The time of the run was over before a person decided.' }
   const { state, answer, answeredBy } = signal.value as unknown as Pick<Question, 'state' | 'answer' | 'answeredBy'>
   return state === 'answered' ? { output: answer as JsonObject, person: answeredBy } : { problem: 'Nobody decided in time.' }

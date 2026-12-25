@@ -10,6 +10,7 @@ import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
 import {
   cancelRun, CannotRun, checkedWorkflow, type Functions, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../../interpreter/index.ts'
+import { StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../../people/index.ts'
 import { recordRetry, StoredRunRecord } from '../../record/index.ts'
 import { StopKeeper, StopSwitches, StoredStops } from '../../stops/index.ts'
@@ -19,9 +20,10 @@ import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { MemoryGateway, ScriptedModel } from '../../testing/index.ts'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
 
-/** The time of this machine, and more when a test does not want to wait. */
+/** Goes as fast as the time of this machine, and jumps when a test does not want to wait. */
 export class JumpingClock implements Clock {
-  private ahead = 0
+  /** It begins on a day on which the entries of the examples hold and the made-up test reports are new, whatever day it is really. */
+  private ahead = new Date('2027-01-04T08:00:00Z').getTime() - Date.now()
   now(): Date {
     return new Date(Date.now() + this.ahead)
   }
@@ -110,7 +112,7 @@ export class RunsWorld {
     this.inner = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals: this.approvals })
     this.services = {
       releases, record, journal, engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
-      rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }),
+      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
@@ -218,6 +220,8 @@ export class RunsWorld {
 
   /** Lets time pass, and does what the program does by itself then: reminders, stand-ins, last ends. */
   async forward(ms: number): Promise<void> {
+    // The row says that a step waits a moment before the engine has kept from when on. Until then the time would pass before the wait begins
+    await this.until(async () => ((await this.sql`select count(*)::int as n from agent_engine.steps where ended_at is null and run_id in (select id::text from runs where ended_at is null)`) as Array<{ n: number }>)[0]!.n === 0, 'the end of the steps that are at work')
     this.clock.forward(ms)
     await this.clockwork.round()
   }

@@ -8,7 +8,7 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { ActionGateway, Approvals, Clock, RunScope } from '../contracts/index.ts'
 import { CannotRun, checkedWorkflow, type Journal } from '../interpreter/index.ts'
-import { windowOf } from '../ledger/index.ts'
+import { dayOf } from '../ledger/index.ts'
 import { doorRun, doorRunById, doorRunOfCase, type DoorRunRow, getArea, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, openDoorRun, releaseForNewRun, type Store } from '../store/index.ts'
 import { OpenDoor, type DoorRelease, type DoorRun, type DoorRuns, type OutsideAgent, type WaitingRequest } from './door.ts'
 
@@ -49,7 +49,7 @@ export function createStoredDoor(options: StoredDoorOptions): StoredDoor {
     if (!found.area || found.active.kind !== 'ready') return null
     const pkg = await releases.load(agent.areaId, found.active.release.digest)
     if (!pkg || !Object.hasOwn(pkg.workflows, agent.workflowId)) return null
-    const today = windowOf('day', clock.now(), found.area.timeZone, null).key.slice('day:'.length)
+    const today = dayOf(clock.now(), found.area.timeZone)
     return { id: found.active.release.id, digest: found.active.release.digest, pkg, today }
   }
 

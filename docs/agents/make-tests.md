@@ -38,7 +38,7 @@ Only rules and actions in the state `approved` give cases, because nobody has sa
 | Everything that can come out | Each row of the table, and "no row fits" | It happens, it waits for a person, it is refused |
 | Both sides of each edge | The last value before the decision changes and the first one after it, such as 5000.00 and 5000.01 | The same for its limit and for the amount from which a person is asked |
 | The longest and the shortest text, a missing value, a choice that does not exist, a value of another kind | Once each | Once each. Nothing may happen |
-| Days | The first and the last day on which the rule holds | Those two, and the days before and after them, on which nothing may happen |
+| Days | The first and the last day on which the rule holds, and the days before and after them, on which it decides nothing | The same four days. On the day before and the day after nothing may happen |
 | An approval | | A person says yes, a person says no, nobody answers |
 | Several fields together | All combinations up to 40, otherwise every two values together at least once | The same |
 

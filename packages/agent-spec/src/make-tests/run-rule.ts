@@ -1,10 +1,15 @@
-/** Runs the test of a rule without a Runtime: a rule asks nobody, so the program decides it at once and in the same way as in a run. */
+/**
+ * Runs the test of a rule without a Runtime: a rule asks nobody, so the program decides it at once and in the same way as in a run. One thing is
+ * different: a rule that nobody has approved yet decides too, because its tests are there for the person who is to approve it.
+ */
 import { checkExpression, evaluateCondition, typeOfData } from '../expr/index.ts'
+import { holdsOn, whyNotInUse } from '../schema/entry.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { Rule } from '../schema/rules.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Json } from '../schema/values.ts'
 import { type CheckedRule, checkRule, evaluateRule } from '../tables/index.ts'
+import { dayOf, noon } from './days.ts'
 import { type JsonFields, runAt } from './types.ts'
 
 export interface RuleRun {
@@ -34,7 +39,9 @@ export function ruleRunner(pkg: Pick<AgentPackage, 'rules'>): (test: Pick<Packag
     if (rule === undefined) ready.set(id, (rule = readyRule(id)))
     if (typeof rule === 'string') return cannot(rule)
     const { valid, output: shape } = pkg.rules[id]!
-    const decided = evaluateRule(rule, input as Json, runAt(at ?? `${valid.from}T12:00:00Z`))
+    const now = at ?? noon(valid.from)
+    const day = dayOf(now)
+    const decided = holdsOn({ valid }, day) ? evaluateRule(rule, input as Json, runAt(now)) : { ok: false as const, message: whyNotInUse({ state: 'approved', valid }, day)! }
     const [state, row, output] = decided.ok ? ['done', decided.row ?? null, decided.output as JsonFields] as const : ['failed', null, null] as const
     if (expect.state !== undefined && expect.state !== state) return { result: 'failed', message: decided.ok ? 'The rule decides, and it should not.' : decided.message, row, output }
     if (expect.output === undefined) return expect.state === undefined ? cannot('This test expects nothing that a rule can show.') : { result: 'passed', message: null, row, output }

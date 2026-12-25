@@ -11,4 +11,4 @@ export { carryOut, openAttemptOf, resolveAttempt, sweepArea, type AttemptTools, 
 export { nextLookIn, SETTLED_LOOKS_MS, STALE_CLAIM_MS, UNKNOWN_LOOKS_MS } from './schedule.ts'
 export { ATTEMPT_WAYS, LATE_ANSWER_MS, mayFollow, MOST_SENDS, nextMove, REPEAT_WITH_KEY_MS, reservationOf, type NextMove, type OpenAttempt, type ReservationState } from './states.ts'
 export type { ClaimOptions, Contradiction, ContradictionKind, CouldNotTell, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
-export { isTimeZone, LIMIT_WINDOWS, windowOf, type LimitWindow, type Window } from './window.ts'
+export { dayOf, isTimeZone, LIMIT_WINDOWS, windowOf, type LimitWindow, type Window } from './window.ts'

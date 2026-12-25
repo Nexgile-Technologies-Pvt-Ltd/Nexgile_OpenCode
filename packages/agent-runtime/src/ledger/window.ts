@@ -76,6 +76,12 @@ export function startOfDay(year: number, month: number, day: number, timeZone: s
 const two = (n: number): string => String(n).padStart(2, '0')
 const name = (d: Date): string => `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())}`
 
+/** The day of the calendar on which `at` is, such as 2027-03-28. */
+export function dayOf(at: Date, timeZone: string): string {
+  const { year, month, day } = localOf(at.getTime(), timeZone)
+  return name(new Date(Date.UTC(year, month - 1, day)))
+}
+
 /** The window of `per` that `at` is in. A week begins on Monday. */
 export function windowOf(per: LimitWindow, at: Date, timeZone: string, caseId: string | null): Window {
   if (per === 'case') {

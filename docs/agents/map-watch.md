@@ -24,7 +24,7 @@ When agents have [accounts of their own](identities.md#an-account-of-its-own) fo
 | What was found | What happens |
 | --- | --- |
 | Something new: a column, a table, an operation, a paragraph | Nothing, and nobody is told |
-| Something that the entry needs is **gone or of another sort**: a column is gone, a number is a text, a service needs a field that is not sent, a sentence is not there | The entry is `outdated` at once. The gateway refuses each read and each action that uses it, in all runs of the area, also in one that waits for an approval |
+| Something that the entry needs is **gone or of another sort**: a column is gone, a number is a text, a service needs a field that is not sent, a sentence is not there | The entry is `outdated` at once. The gateway refuses each read and each action that uses it, in all runs of the area, also in one that waits for an approval. A rule [decides nothing](interpreter.md#when-a-rule-must-not-decide) |
 | **A whole table** is gone | A second look after 30 minutes, because a deployment can take a table away. When it is still gone then, the entry is `outdated` |
 | **Something else** about it has changed: a description, a list of values, a limit, the words around a sentence | The owner is asked. The entry stays in use for `confirmWithinDays` of the area (14 without this [setting](runtime.md#settings)), and is `outdated` after that |
 | The last day of the entry is over | The entry is `outdated` until a new version names a later day |

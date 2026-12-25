@@ -12,7 +12,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import type { DurableContext, Json, RunScope, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { PostgresEngine } from '../../engine/index.ts'
-import { attemptEvents, Gateway, StoredFacts } from '../../gateway/index.ts'
+import { attemptEvents, Gateway, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings } from '../../models/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
@@ -104,9 +104,11 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   const stops = { covering: async () => null }
   const finance = madeUpFinance(sql, now)
   const rights = new StoredRights({ store, clock })
+  const facts = new StoredFacts(store)
+  const rules = new StoredRulesInUse({ facts, releases: { open: async () => pkg }, clock })
   const gateway = new Gateway({
     packages: { load: async () => pkg },
-    facts: new StoredFacts(store),
+    facts,
     policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }) },
     ledger: new PostgresLedger({ store, now, onChange: attemptEvents(record, store) }),
     observations: new StoredObservations({ store, keys: KEYS }),
@@ -114,7 +116,7 @@ async function work(settings: RealWorkerSettings): Promise<void> {
     rights,
     content, stops, approvals, record, clock, log: { warn: () => {} },
   })
-  const services = { models, record, questions, content, stops, gateway, rights, budgets: new StoredBudgets({ store, clock }) }
+  const services = { models, record, questions, content, stops, gateway, rules, rights, budgets: new StoredBudgets({ store, clock }) }
   const { requestFor } = agentRequests({ dollarsFor: dollarsFor(reading.settings) })
 
   engine.register(PROGRAM, async (ctx, input) => {

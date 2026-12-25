@@ -29,7 +29,7 @@ import {
 } from '../contracts/index.ts'
 import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../connectors/failure.ts'
 import { notesFor, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
-import { type AttemptTools, carryOut, compareAmounts, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
+import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt } from '../ledger/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { HELD_BACK } from '../workers/index.ts'
@@ -525,7 +525,7 @@ export class Gateway implements ActionGateway {
 
   /** In the time zone of the area. */
   private today({ run }: Pick<Passage, 'run'>): string {
-    return windowOf('day', this.parts.clock.now(), run.timeZone, null).key.slice('day:'.length)
+    return dayOf(this.parts.clock.now(), run.timeZone)
   }
 
   private async input(p: Passage, tool: PreparedTool): Promise<CheckedInput> {

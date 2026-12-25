@@ -271,16 +271,22 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
   const { pkg } = run.checked
   const checked = run.checked.rule(step.rule)
   const input = run.input(work, checked.rule.input)
+  /** Asked in the durable step that begins the work: a run can wait for days before it comes here, and after a restart the answer stays the same. */
+  const mayDecide = async () => {
+    const why = await run.services.rules.whyNot(run.scope, pkg.rules[step.rule]!)
+    if (why !== null) throw new StepProblem('rule_not_in_use', `The rule "${step.rule}" cannot be used. ${why}`)
+  }
   if (checked.way.by === 'person') {
     const { title, description } = pkg.rules[step.rule]!
     const problem = formProblem(checked.rule.output)
     const asks = (value: JsonObject) => [description ?? title, ...Object.entries(value).map(([field, is]) => `${field}: ${typeof is === 'string' ? is : JSON.stringify(is)}`)].join('\n')
     const text: Read<string> = problem !== null ? { problem: new StepProblem('needs_person', problem) } : 'problem' in input ? input : { value: asks(input.value), rests: input.rests }
     const decided = (output: Json, person: string | null) => ruleDecided(run, work, { by: 'person', row: null, person, input: (input as { value: JsonObject }).value, output: output as JsonObject })
-    return askPerson(run, work, { text, form: checked.rule.output, to: checked.way.role, standIn: null, deadlineMs: RULE_ANSWER_MS, endMs: 2 * RULE_ANSWER_MS }, decided)
+    return askPerson(run, work, { text, form: checked.rule.output, to: checked.way.role, standIn: null, deadlineMs: RULE_ANSWER_MS, endMs: 2 * RULE_ANSWER_MS }, { mayAsk: mayDecide, decided })
   }
   const { by } = checked.way
   const done = await run.first(work, input, async () => {
+    await mayDecide()
     const { value, rests } = input as Extract<typeof input, { value: unknown }>
     const { scope: { runId: id, caseId }, startedAt } = run.start
     const result = evaluateRule(checked, value, { id, caseId, startedAt, timeZone: run.checked.workflow.time_zone })
@@ -302,11 +308,16 @@ async function askPerson(
   run: WorkflowRun,
   work: Work,
   asks: { text: Read<string>; form: ObjectData; details?: Record<string, QuestionFieldDetails>; to: string; standIn: string | null; deadlineMs: number; endMs: number },
-  decided?: (output: Json, person: string | null) => Promise<void>,
+  { mayAsk, decided }: { mayAsk?: () => Promise<void>; decided?: (output: Json, person: string | null) => Promise<void> } = {},
 ): Promise<Done> {
   const { name, frame, step } = work
   const { ctx, services, scope } = run
-  const ask = (requestKey: string) => async () => {
+  const ask = (requestKey: string) => async (signal: AbortSignal) => {
+    if (mayAsk) {
+      await mayAsk()
+      // canceled in the meantime: nobody is asked for a run that is over
+      signal.throwIfAborted()
+    }
     const now = services.clock.now()
     const { questionId } = await services.questions.ask({
       scope, requestKey, title: step.title, text: (asks.text as { value: string }).value, form: asks.form as unknown as JsonObject, ...(asks.details && { details: asks.details }),

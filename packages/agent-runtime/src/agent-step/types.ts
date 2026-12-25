@@ -21,7 +21,7 @@ import type { Budgets, SharedBudget } from './budget.ts'
 import type { StepHelper } from './helper-step.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
-import type { RunTime, StepRule, StepSkill } from './own-tools.ts'
+import type { RulesInUse, RunTime, StepRule, StepSkill } from './own-tools.ts'
 import type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './prompt.ts'
 import type { SameQuestions } from './same-questions.ts'
 
@@ -95,6 +95,8 @@ export interface AgentStepServices {
   /** For an area that wants a person to decide whether a kind of value may go to a model. */
   questions: Questions
   gateway: ActionGateway
+  /** Whether a rule may decide now. An action asks the same at the gateway. */
+  rules: RulesInUse
   record: RunRecord
   stops: Stops
   /** Who may change what in a case. An agent hands its right over to a helper for one call. */

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
 import { type AgentPackage, type PackageTest, type Step, walkSteps, type Workflow } from '../../schema/index.ts'
 import { makeTests, ruleRunner, surelyReached, untouched } from '../index.ts'
+import { decidedNow } from '../rule-cases.ts'
 import { rule } from './helpers.ts'
 
 const pkg = fixture('refund')
@@ -105,6 +106,18 @@ describe('a test of a rule runs without a Runtime', () => {
     expect(of(paid, { state: 'done' }, { rule: 'gone' })).toMatchObject({ result: 'could_not_run', message: 'There is no rule "gone" any more.' })
     expect(of({}, { state: 'done' }, { rule: 'person' }).result).toBe('could_not_run')
   })
+  test('outside of its days it decides nothing, as in a run, and without a day the first one counts', () => {
+    const yes: PackageTest['expect'] = { state: 'done', output: ['${output.allowed} == true'] }
+    const late = 'It held until 2027-12-31, and it is 2028-01-01.'
+    for (const at of [undefined, '2027-01-01T00:00:00Z', '2027-12-31T23:59:59Z', '2028-01-01T00:30:00+02:00']) expect(of(paid, yes, { at }).result).toBe('passed')
+    expect(of(paid, yes, { at: '2028-01-01T00:00:00Z' })).toEqual({ result: 'failed', message: late, row: null, output: null })
+    expect(of(paid, { output: yes.output }, { at: '2028-01-01T00:00:00Z' })).toEqual({ result: 'failed', message: late, row: null, output: null })
+    expect(of(paid, { state: 'failed' }, { at: '2026-12-31T23:59:59Z' }).result).toBe('passed')
+  })
+  test('decides also when nobody has approved it yet: its tests are for the person who is to approve it', () => {
+    const draft = ruleRunner({ rules: { 'refund-allowed': { ...pays, state: 'draft' } } })
+    expect(draft({ rule: 'refund-allowed', input: paid, expect: { output: ['${output.allowed} == true'] } }).result).toBe('passed')
+  })
 })
 
 test('10,000 tests of a rule and a workflow of 500 steps take a few seconds', () => {
@@ -116,3 +129,13 @@ test('10,000 tests of a rule and a workflow of 500 steps take a few seconds', ()
   expect(performance.now() - started).toBeLessThan(10_000)
   expect(found.workflows.map(({ id }) => id)).toEqual(['refund'])
 }, 30_000)
+
+test('a case that was made before is compared with what the rule does on its day: outside of its days nothing', () => {
+  const pays = pkg.rules['refund-allowed']!
+  const now = (at: string) => decidedNow(pays, { amount: '10.00', status: 'paid' }, at)
+  for (const at of ['2027-01-01T12:00:00Z', '2027-12-31T12:00:00Z']) expect(now(at)).toMatchObject({ state: 'done' })
+  for (const at of ['2026-12-31T12:00:00Z', '2028-01-01T12:00:00Z']) expect(now(at)).toEqual({ state: 'failed' })
+  // what a person decides, no program can say, on no day
+  const asks = rule({ id: 'asks', input: { type: 'object', properties: {} }, decided_by: 'role:finance-head' } as unknown as Parameters<typeof rule>[0])
+  for (const at of ['1999-01-01T12:00:00Z', '2027-06-01T12:00:00Z', '2999-01-01T12:00:00Z']) expect(decidedNow(asks, {}, at)).toBeNull()
+})

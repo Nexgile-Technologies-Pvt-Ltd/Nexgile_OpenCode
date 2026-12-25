@@ -1,6 +1,6 @@
 /** What an operator sees of the agents of an area: who answers for each, whether it may work, what it did today, and what is wrong. */
 import { needsOf, type ShownIdentity } from '@nexgile/agent-runtime/identity'
-import { windowOf } from '@nexgile/agent-runtime/ledger'
+import { dayOf } from '@nexgile/agent-runtime/ledger'
 import type { ModelSettings } from '@nexgile/agent-runtime/models'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
 import { type AreaTx, type Cost, type Costs, countOpenRunsOfWorkflows, countUnknownOfAgents, getArea, sumCosts } from '@nexgile/agent-runtime/store'
@@ -56,7 +56,6 @@ export interface AreaOverview {
   limits: UsedLimits
 }
 
-export const dayIn = (at: Date, timeZone: string): string => windowOf('day', at, timeZone, null).key.slice('day:'.length)
 
 /** The actions of the agent itself. */
 export const actionsOf = ({ agent, pkg }: AgentInUse): Action[] =>
@@ -109,7 +108,7 @@ interface Numbers {
 
 async function numbersOf(tx: AreaTx, now: Date): Promise<Numbers> {
   const { timeZone } = (await getArea(tx))!
-  const day = dayIn(now, timeZone)
+  const day = dayOf(now, timeZone)
   return {
     timeZone, day,
     costs: await sumCosts(tx, { from: day, to: day, timeZone }),

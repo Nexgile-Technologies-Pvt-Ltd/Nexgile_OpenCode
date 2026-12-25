@@ -163,7 +163,8 @@ const looks = async () => (await t.owner`select kind, source, failures from sour
 
 test('a renamed column stops the refunds of three workflows at the next look, people go on with the cases, and the owner reads why', async () => {
   expect((await stateOf(await start('inv-1001', '20.00'), 'done')).error).toBeNull()
-  await until('the first look at each source', async () => (await looks()).filter(({ failures }) => failures === 0).length === 3, 60_000)
+  // a look that has begun says when the next one comes only at its end
+  await until('the end of the first look at each source', async () => (await t.owner`select 1 from source_looks where failures = 0 and next_at > started_at + interval '12 hours'`).length === 3, 60_000)
   expect(await looks()).toEqual([{ kind: 'database', source: 'erp', failures: 0 }, { kind: 'document', source: 'refund-policy.pdf', failures: 0 }, { kind: 'service', source: 'ledgerly', failures: 0 }])
   expect(await changes()).toEqual({ changes: [], more: false, unseen: [] })
 

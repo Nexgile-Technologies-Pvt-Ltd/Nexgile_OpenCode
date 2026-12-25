@@ -33,11 +33,18 @@ describe('the cases of the refund example', () => {
     expect([allowed('4999.99'), allowed('5000.00'), allowed('5000.01')]).toEqual(['${output.allowed} == true', '${output.allowed} == true', '${output.allowed} == false'])
   })
 
-  test('each row, a missing value, a choice that does not exist, the first and the last day', () => {
+  test('each row, a missing value, a choice that does not exist', () => {
     for (const { id } of pkg.rules['refund-allowed']!.table!.rows) expect(ofRule.some(({ description }) => description!.startsWith(`The row "${id}" decides.`))).toBe(true)
-    expect(ofRule.filter(({ expect: { state } }) => state === 'failed').map(({ input }) => input)).toEqual([{ status: 'open' }, { amount: '2500.00', status: 'something else' }, { amount: '2500.00' }])
-    expect(ofRule.map(({ at }) => at)).toContain('2027-01-01T12:00:00Z')
-    expect(ofRule.map(({ at }) => at)).toContain('2027-12-31T12:00:00Z')
+    expect(ofRule.filter(({ at, expect: { state } }) => at === '2027-01-15T12:00:00Z' && state === 'failed').map(({ input }) => input)).toEqual([{ status: 'open' }, { amount: '2500.00', status: 'something else' }, { amount: '2500.00' }])
+  })
+
+  test('the same input on the first and the last day on which the rule holds, and on the days around them, on which it decides nothing', () => {
+    const days = ofRule.filter(({ at }) => at !== '2027-01-15T12:00:00Z')
+    expect(days.map(({ at, title, expect: { state } }) => [at, title.split(', ').at(-1), state])).toEqual([
+      ['2026-12-31T12:00:00Z', 'a day too early', 'failed'], ['2027-01-01T12:00:00Z', 'on the first day', 'done'], ['2027-12-31T12:00:00Z', 'on the last day', 'done'], ['2028-01-01T12:00:00Z', 'a day too late', 'failed'],
+    ])
+    expect(new Set(days.map(({ input }) => JSON.stringify(input))).size).toBe(1)
+    expect(days.map(({ description }) => description!.split('. ')[0])).toEqual(['The rule does not hold yet, so it decides nothing.', 'The row "not-paid" decides', 'The row "not-paid" decides', 'The rule does not hold any more, so it decides nothing.'])
   })
 
   test('the approval, the limit and the days of the action', () => {

@@ -5,6 +5,9 @@ import type { Validity } from '../schema/entry.ts'
 /** In the middle of the day it is the same day nearly everywhere, whatever the time zone of the area is. */
 export const noon = (day: string): string => `${day}T12:00:00Z`
 
+/** The day of a case. Its cases are at noon, so the time zone makes no difference. */
+export const dayOf = (at: string): string => new Date(at).toISOString().slice(0, 10)
+
 const plus = (day: string, days: number): string => writeDay(parseDay(day)! + days)
 /** So far from the first day that nothing which counts back a week falls before it. */
 const DAYS_IN = 14

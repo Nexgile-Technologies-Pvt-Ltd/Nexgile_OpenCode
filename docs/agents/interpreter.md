@@ -19,7 +19,7 @@ The code is in `packages/agent-runtime/src/interpreter`. It runs on the [durable
 | `read` | The gateway gave the data, in the shape that the package says | The gateway or the system refused, or was not there after all attempts |
 | `action` | The business system has done it. While a person decides, the step waits | It was refused, by a rule, a limit, a person or the system (`approval_refused` when nobody answered in time), or nobody knows whether it happened |
 | `agent` | The answer has the shape of the agent's `output` | A limit was reached, or the answer was wrong again after the repairs. `retry` starts the agent anew |
-| `rule` | The rule was decided. A rule with `decided_by` that has no answer of its own asks this role, for 2 days | No row fits, or nobody answered |
+| `rule` | The rule was decided. A rule with `decided_by` that has no answer of its own asks this role, for 2 days | No row fits, nobody answered, or the rule must not decide now (`rule_not_in_use`) |
 | `ask` | A person answered. After `deadline` the stand-in is asked once more | Nobody answered: `no_answer` |
 | `code` | The [function of the customer](workers.md#use-it-in-a-package) gave a result in the shape of `output`. While no worker has it, the step waits | It failed, or its result has another shape |
 | `wait` | The time has come, or the event with this `key` | No event until `deadline`: `no_event`. An empty key: `empty_key` |
@@ -40,6 +40,17 @@ An event that comes before the step waits for it is heard by nobody. Let the eve
 4. When nobody does, the steps in `on_failure` of the workflow run, and the run ends as `failed`. When these steps fail too, the first failure is the one that is shown.
 
 A person with the role operator can let the failed step of a run go again ([engine.md](engine.md#for-the-operator)). The run goes on from there, what was done stays done, and a question, a refused approval or an event is asked and waited for anew.
+
+## When a rule must not decide
+
+A run can wait for weeks before it comes to a rule. So a step `rule` asks at the moment of the decision, and not when the run began, whether the rule may decide:
+
+- today, in the time zone of the area, is not before `valid.from` and not after `valid.until`. The last day counts to its end;
+- the release has it as `approved`, and the [map watch](map-watch.md) has not made it `outdated` since then.
+
+Otherwise the step fails with `rule_not_in_use` and a sentence that says why, such as "It held until 2027-12-31, and it is 2028-01-15.". The rule decides nothing, `rule.decided` is not written, and a rule with `decided_by` asks nobody. `on_failure` can give the case to a person. What was decided before stays decided, also after a restart. The [gateway](gateway.md) looks once more at the rules an action rests on, and an [agent](agent-step.md) that asks a rule gets the same sentence.
+
+In a test, the day is the one of its field `at`.
 
 ## When the data has changed
 

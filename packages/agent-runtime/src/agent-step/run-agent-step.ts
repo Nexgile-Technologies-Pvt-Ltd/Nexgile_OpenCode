@@ -277,7 +277,7 @@ class AgentStep {
   }
 
   private ruleTool(rule: StepRule): Omit<Offered, 'check'> {
-    const { ctx, questions, record } = this.services
+    const { ctx, questions, record, rules } = this.services
     const { key: step, scope, time, until = null } = this.request
     const { name, description, input } = rule
     return {
@@ -285,7 +285,7 @@ class AgentStep {
       name,
       description,
       input,
-      call: (key, given) => askRule({ ctx, questions, record, scope, actor: this.actor, time, until, step, key, rule, input: given, sameQuestions: this.sameQuestions }),
+      call: (key, given) => askRule({ ctx, questions, record, rules, scope, actor: this.actor, time, until, step, key, rule, input: given, sameQuestions: this.sameQuestions }),
     }
   }
 

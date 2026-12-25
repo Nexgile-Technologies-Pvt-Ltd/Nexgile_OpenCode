@@ -10,6 +10,7 @@ import { MemoryGateway } from './memory-gateway.ts'
 import { MemoryJournal } from './memory-journal.ts'
 import { MemoryQuestions } from './memory-people.ts'
 import { MemoryRecord } from './memory-record.ts'
+import { MemoryRules } from './memory-rules.ts'
 import { MemoryBudgets, MemoryRights } from './memory-teams.ts'
 import { ScriptedModel } from './scripted-model.ts'
 
@@ -38,6 +39,7 @@ export class MemoryWorkflows {
   readonly clock = new ManualClock()
   readonly record = new MemoryRecord(this.clock)
   readonly journal = new MemoryJournal(this.record)
+  readonly rules = new MemoryRules(this.clock)
   readonly rights = new MemoryRights()
   readonly budgets = new MemoryBudgets(this.clock)
   readonly questions = new MemoryQuestions(() => this.engine)
@@ -63,6 +65,7 @@ export class MemoryWorkflows {
       agents: options.agents ?? agentRequests({ dollarsFor: () => '1.10' }),
       models: options.models ?? new ScriptedModel([]),
       gateway: this.gateway,
+      rules: this.rules,
       functions: { call: options.functions ?? (async () => ({ kind: 'failed', code: 'no_worker', message: 'No function was made up.', again: false })) },
       questions: this.questions,
       approvals: { withdraw: (areaId, runId) => this.questions.withdraw(areaId, runId) },

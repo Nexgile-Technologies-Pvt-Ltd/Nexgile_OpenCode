@@ -2,13 +2,13 @@
 import { describe, expect, test } from 'bun:test'
 import type { JsonObject, ModelAnswer, RunEvent } from '../../contracts/index.ts'
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
-import { type AgentStepRequest, agentRequests, runAgentStep } from '../index.ts'
+import { MemoryRules } from '../../testing/memory-rules.ts'
+import { type AgentStepRequest, type AgentStepServices, agentRequests, runAgentStep } from '../index.ts'
 import { calls, KeptRecord, nothingKept, PlayedGateway, PlayedModel, PlayedQuestions, ProcessStopped, says, services, TestContext } from './support.ts'
 
 const ANSWER = '{"amount":"20.00","reason":"late"}'
 
-function request(change: Record<string, unknown> = {}, startedAt = '2027-01-04T09:00:00Z'): AgentStepRequest {
-  const pkg = structuredClone(packageWith())
+function request(change: Record<string, unknown> = {}, startedAt = '2027-01-04T09:00:00Z', pkg = structuredClone(packageWith())): AgentStepRequest {
   Object.assign(pkg.agents['letter-reader']!, { tools: ['read:get-invoice', 'rule:refund-allowed', 'rule:goodwill'], ...change })
   return agentRequests({ dollarsFor: () => '1.10' }).requestFor({
     pkg,
@@ -23,9 +23,9 @@ function request(change: Record<string, unknown> = {}, startedAt = '2027-01-04T0
   })
 }
 
-async function oneCall(name: string, input: JsonObject, asked: AgentStepRequest = request()) {
+async function oneCall(name: string, input: JsonObject, asked: AgentStepRequest = request(), more: Partial<AgentStepServices> = {}) {
   const model = new PlayedModel([says('', calls([name, input])), says(ANSWER)])
-  const parts = services(model)
+  const parts = services(model, undefined, more)
   const result = await runAgentStep(asked, parts)
   const events = [...parts.record.events.values()].filter(({ type }) => type !== 'model.called')
   return { result, model, told: result.messages[2]!, events, gateway: parts.gateway as PlayedGateway }
@@ -58,10 +58,41 @@ describe('a rule as a tool', () => {
     expect(missing.events).toEqual([])
   })
 
-  test('that does not hold on the day of the run decides nothing', async () => {
-    const { told, events } = await oneCall('refund-allowed', { amount: '1.00', status: 'paid' }, request({}, '2026-12-30T09:00:00Z'))
-    expect(told).toMatchObject({ isError: true, text: 'The rule "refund-allowed" cannot be used. It holds from 2027-01-01 on, and it is 2026-12-30.' })
-    expect(events).toEqual([])
+  // midnight in Berlin is an hour before midnight in UTC
+  test.each([
+    ['2026-12-31T22:59:59Z', 'It holds from 2027-01-01 on, and it is 2026-12-31.'],
+    ['2026-12-31T23:00:00Z', null],
+    ['2027-12-31T22:59:59Z', null],
+    ['2027-12-31T23:00:00Z', 'It held until 2027-12-31, and it is 2028-01-01.'],
+  ])('is asked on the day of the decision, however long the run has waited: at %s', async (now, why) => {
+    // the day on which the run began decides nothing: a day before the rule holds, one on which it holds, and one after
+    for (const startedAt of ['2026-12-01T09:00:00Z', '2027-06-01T09:00:00Z', '2028-06-01T09:00:00Z']) {
+      const { told, events } = await oneCall('refund-allowed', { amount: '1.00', status: 'paid' }, request({}, startedAt), { rules: new MemoryRules({ now: () => new Date(now) }) })
+      if (why === null) expect(told).toMatchObject({ isError: false })
+      else expect(told).toMatchObject({ isError: true, text: `The rule "refund-allowed" cannot be used. ${why}` })
+      expect(events.map(({ type }) => type)).toEqual(why === null ? ['rule.decided'] : [])
+    }
+  })
+
+  test('whose answer no form can bring asks nobody, and the model hears why', async () => {
+    const questions = new PlayedQuestions()
+    const pkg = structuredClone(packageWith())
+    pkg.rules.goodwill!.output = { type: 'object', properties: { inner: { type: 'object', properties: { much: { type: 'boolean' } } } } }
+    const { told, events } = await oneCall('goodwill', { invoiceId: 'R-1' }, request({}, undefined, pkg), { questions })
+    expect(told).toMatchObject({ isError: true, text: expect.stringMatching(/^The rule "goodwill" cannot be used\. ./) })
+    expect([events, questions.asked]).toEqual([[], []])
+  })
+
+  test('whose source has changed since the release decides nothing, and no person is asked for it', async () => {
+    const rules = new MemoryRules({ now: () => new Date('2027-01-04T09:00:00Z') })
+    rules.changed.add('refund-allowed').add('goodwill')
+    const questions = new PlayedQuestions()
+    for (const [rule, input] of [['refund-allowed', { amount: '1.00', status: 'paid' }], ['goodwill', { invoiceId: 'R-1' }]] as const) {
+      const { told, events } = await oneCall(rule, input, request(), { rules, questions })
+      expect(told).toMatchObject({ isError: true, text: `The rule "${rule}" cannot be used. Its source has changed since it was approved.` })
+      expect(events).toEqual([])
+    }
+    expect(questions.asked).toEqual([])
   })
 
   test('does not decide about a sign that stands for a hidden value', async () => {

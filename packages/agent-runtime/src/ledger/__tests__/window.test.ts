@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isTimeZone, windowOf, type LimitWindow } from '../window.ts'
+import { dayOf, isTimeZone, windowOf, type LimitWindow } from '../window.ts'
 
 const at = (iso: string) => new Date(iso)
 const key = (per: LimitWindow, iso: string, zone: string) => windowOf(per, at(iso), zone, null).key
@@ -16,6 +16,17 @@ describe('the windows of a limit', () => {
     expect(key('day', '2027-01-04T18:29:59Z', 'Asia/Kolkata')).toBe('day:2027-01-04')
     expect(key('day', '2027-01-04T18:30:00Z', 'Asia/Kolkata')).toBe('day:2027-01-05')
     expect(span('day', '2027-01-04T12:00:00Z', 'Europe/Berlin')).toEqual(['day:2027-01-04', '2027-01-03T23:00:00.000Z', '2027-01-04T23:00:00.000Z'])
+  })
+
+  test('the day of an entry of the business map is the same as that of a limit, also around midnight, a new year and a new clock', () => {
+    for (const zone of ['Europe/Berlin', 'UTC', 'Asia/Kolkata', 'Pacific/Auckland', 'America/St_Johns', 'Pacific/Kiritimati'])
+      for (const day of ['2027-12-31', '2028-02-29', '2027-03-28', '2027-10-31'])
+        for (let hour = 0; hour < 24; hour++)
+          for (const minute of ['00:00.000', '29:59.999', '30:00.000', '59:59.999']) {
+            const iso = `${day}T${String(hour).padStart(2, '0')}:${minute}Z`
+            expect(`day:${dayOf(at(iso), zone)}`).toBe(key('day', iso, zone))
+          }
+    expect([dayOf(at('2027-12-31T22:59:59.999Z'), 'Europe/Berlin'), dayOf(at('2027-12-31T23:00:00Z'), 'Europe/Berlin')]).toEqual(['2027-12-31', '2028-01-01'])
   })
 
   test('the day the clock goes forward has 23 hours, the day it goes back has 25', () => {

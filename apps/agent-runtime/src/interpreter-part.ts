@@ -5,6 +5,7 @@
 import { agentRequests } from '@nexgile/agent-runtime/agent-step'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
+import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -26,8 +27,8 @@ export interface InterpreterBase {
   models: ModelClient
   stops: Stops
   releases: Releases
-  /** For the functions of the customer. */
-  facts: WorkerFunctionsDeps['facts']
+  /** For the functions of the customer, and for the rules that decide. */
+  facts: WorkerFunctionsDeps['facts'] & RulesInUseParts['facts']
   workers: WorkerFunctionsDeps['exchange']
   clock: Clock
   /** What stands around the calls of functions, such as a recording. */
@@ -52,6 +53,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     ...base,
     functions: base.around?.(functions) ?? functions,
     agents: agentRequests({ dollarsFor: dollarsFor(base.settings.models) }),
+    rules: new StoredRulesInUse({ facts: base.facts, releases, clock }),
     rights: new StoredRights({ store, clock }),
     budgets: new StoredBudgets({ store, clock }),
     journal, events, runs,

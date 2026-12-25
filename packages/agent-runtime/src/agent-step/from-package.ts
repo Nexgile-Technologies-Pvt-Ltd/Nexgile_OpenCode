@@ -18,7 +18,7 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { checkRule } from '@nexgile/agent-spec/tables'
 import type { Decimal, Json, JsonObject, RunScope, Time } from '../contracts/index.ts'
-import { windowOf } from '../ledger/window.ts'
+import { dayOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
 import type { StepHelper } from './helper-step.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
@@ -73,7 +73,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   const agent = pkg.agents[agentId]!
   const time: RunTime = { startedAt, timeZone: pkg.workflows[workflowId]!.time_zone }
   const about = input.about ?? input.input
-  const day = windowOf('day', new Date(startedAt), time.timeZone, null).key.slice('day:'.length)
+  const day = dayOf(new Date(startedAt), time.timeZone)
   const helpers = (agent.team?.helpers ?? []).map((helper) => ({ ...helper, ref: `agent:${helper.agent}` }))
   const names = toolNames([...agent.tools, ...helpers.map(({ ref }) => ref)])
   const skills = (agent.skills ?? []).map((id) => pkg.skills[id]!)
@@ -218,7 +218,8 @@ function ruleOf(rule: Rule, name: string, day: string): StepRule {
     question: rule.description ?? rule.title,
     input: jsonSchemaOf(rule.input),
     decides,
-    closed: whyNotInUse(rule, day) ?? (byPerson ? formProblem(rule.output) : null),
+    standing: { id: rule.id, state: rule.state, valid: rule.valid, ...(rule.approved && { approved: rule.approved }) },
+    closed: rule.state === 'approved' ? (byPerson ? formProblem(rule.output) : null) : whyNotInUse(rule, day),
   }
 }
 

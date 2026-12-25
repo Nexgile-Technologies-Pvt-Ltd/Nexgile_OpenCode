@@ -1,7 +1,8 @@
 /** The agents of an area, what each may do and did, and what the models cost. docs/agents/console.md shows the pages that use them. */
+import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { getArea, listAgentActions, sumCosts } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
-import { AGENT_PROBLEMS, type AgentOverview, dayIn, overviewOf } from '../agents/overview.ts'
+import { AGENT_PROBLEMS, type AgentOverview, overviewOf } from '../agents/overview.ts'
 import { agentsInUse } from '../agents/in-use.ts'
 import { rightsOf } from '../agents/rights.ts'
 import { HttpError } from '../http/errors.ts'
@@ -234,7 +235,7 @@ export const agentRoutes = [
       const agents = await agentsInUse(runtime, area)
       const { timeZone, today, from, to, costs } = await runtime.store.inArea(area, async (tx) => {
         const { timeZone } = (await getArea(tx))!
-        const today = dayIn(runtime.clock.now(), timeZone)
+        const today = dayOf(runtime.clock.now(), timeZone)
         const to = query.to ?? today
         const from = query.from ?? to
         const days = (Date.parse(to) - Date.parse(from)) / DAY_MS + 1

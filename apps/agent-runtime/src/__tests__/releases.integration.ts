@@ -21,10 +21,11 @@ const MODELS = `models:
     finance:
       main: { connection: claude, model: made-up, prices: { input: "3.00", output: "15.00" } }
 `
-/** Ten times as fast, so that nobody waits for the looks into the folder. */
+/** Ten times as fast, so that nobody waits for the looks into the folder. It begins on a day on which the rule of the example holds. */
 const began = Date.now()
+const firstDay = new Date('2027-01-04T09:00:00Z').getTime()
 const quick = {
-  now: () => new Date(began + (Date.now() - began) * 10),
+  now: () => new Date(firstDay + (Date.now() - began) * 10),
   waitUntil: (time: Date, signal?: AbortSignal) =>
     new Promise<void>((resolve, reject) => {
       if (signal?.aborted) return reject(signal.reason)

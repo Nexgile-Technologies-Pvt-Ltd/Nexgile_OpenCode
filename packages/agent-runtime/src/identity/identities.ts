@@ -6,7 +6,7 @@
  * by themselves when an administrator has repaired it.
  */
 import type { Clock, JsonObject } from '../contracts/index.ts'
-import { windowOf } from '../ledger/index.ts'
+import { dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { nameOf, type StopSwitches } from '../stops/index.ts'
 import {
@@ -139,7 +139,7 @@ export class Identities {
   }
 
   private async today(tx: AreaTx): Promise<string> {
-    return windowOf('day', this.deps.clock.now(), (await getArea(tx))!.timeZone, null).key.slice('day:'.length)
+    return dayOf(this.deps.clock.now(), (await getArea(tx))!.timeZone)
   }
 }
 

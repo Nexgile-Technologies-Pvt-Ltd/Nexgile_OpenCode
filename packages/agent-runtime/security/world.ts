@@ -16,7 +16,7 @@ import { PersonAccess } from '../src/connectors/person/index.ts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../src/content-checks/index.ts'
 import type { Approval, Clock, ContentChecks, Json, JsonObject, KeptEvent, RunEvent, RunScope } from '../src/contracts/index.ts'
 import { migrateEngine, PostgresEngine } from '../src/engine/index.ts'
-import { attemptEvents, Gateway, type GatewayParts, StoredFacts } from '../src/gateway/index.ts'
+import { attemptEvents, Gateway, type GatewayParts, StoredFacts, StoredRulesInUse } from '../src/gateway/index.ts'
 import { cancelRun, PROGRAM, registerInterpreter, type InterpreterServices, type RunResult, type RunStart } from '../src/interpreter/index.ts'
 import { PostgresLedger } from '../src/ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings, type ModelSettings } from '../src/models/index.ts'
@@ -117,8 +117,9 @@ export class World {
     this.connectors = connectorsOf({ store, secretOf, people: personAccess })
     this.ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: KEYS })
     const rights = new StoredRights({ store, clock })
+    const facts = new StoredFacts(store)
     const gateway = (this.gateway = new Gateway({
-      packages: releases, facts: new StoredFacts(store), stops, content, approvals, ledger: this.ledger, record, clock, log, observations: new StoredObservations({ store, keys: KEYS }), connectors: this.connectors, personAccess, rights,
+      packages: releases, facts, stops, content, approvals, ledger: this.ledger, record, clock, log, observations: new StoredObservations({ store, keys: KEYS }), connectors: this.connectors, personAccess, rights,
       policy: createPolicyDecider({ packages: releases }),
     }))
     const models = createModelClient({
@@ -128,7 +129,7 @@ export class World {
     const journal = new StoredJournal({ store, record, clock })
     this.services = {
       releases, record, journal, engine, clock, questions, approvals, stops, content, models, gateway,
-      rights, budgets: new StoredBudgets({ store, clock }),
+      rules: new StoredRulesInUse({ facts, releases, clock }), rights, budgets: new StoredBudgets({ store, clock }),
       agents: {
         requestFor: (input) => agentRequests({ dollarsFor: dollarsFor(this.models) }).requestFor(input),
         budgetOf: (budget) => agentRequests({ dollarsFor: dollarsFor(this.models) }).budgetOf(budget),

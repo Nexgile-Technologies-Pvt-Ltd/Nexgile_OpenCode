@@ -23,6 +23,7 @@ import {
   type Stops,
 } from '../../contracts/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues } from '../../content-checks/index.ts'
+import { MemoryRules } from '../../testing/memory-rules.ts'
 import { MemoryBudgets, MemoryRights } from '../../testing/memory-teams.ts'
 import { type AgentStepRequest, type AgentStepResult, type AgentStepServices, runAgentStep, type StepTool } from '../index.ts'
 
@@ -335,8 +336,9 @@ export function services(
   gateway: ActionGateway = new PlayedGateway({}),
   more: Partial<AgentStepServices> = {},
 ): AgentStepServices & { ctx: TestContext; record: KeptRecord } {
+  const ctx = more.ctx ?? new TestContext(nothingKept())
   return {
-    ctx: new TestContext(nothingKept()),
+    ctx,
     models: model,
     gateway,
     record: new KeptRecord(),
@@ -344,6 +346,7 @@ export function services(
     // the real ones, with the values in memory
     content: createContentChecks({ values: new MemoryHiddenValues(), policyOf: () => DEFAULT_CONTENT_POLICY }),
     questions: new PlayedQuestions(),
+    rules: new MemoryRules({ now: () => ctx.now() }),
     rights: new MemoryRights(),
     budgets: new MemoryBudgets({ now: () => new Date(0) }),
     ...more,

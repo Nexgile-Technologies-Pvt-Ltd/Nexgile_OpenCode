@@ -1,11 +1,12 @@
-/** The cases of one rule: each row, each edge, what is missing or wrong, and the first and the last day. */
+/** The cases of one rule: each row, each edge, what is missing or wrong, the first and the last day on which it holds, and the days around them. */
 import type { CheckedExpression } from '../expr/index.ts'
 import { evaluateCondition } from '../expr/index.ts'
 import { checkData } from '../schema/data-check.ts'
+import { holdsOn } from '../schema/entry.ts'
 import type { Row, Rule } from '../schema/rules.ts'
 import { type CheckedRule, checkRule, evaluateRule, type RuleResult } from '../tables/index.ts'
 import { type Case, chooseCases, inputOf } from './choose.ts'
-import { daysOf, noon } from './days.ts'
+import { dayOf, daysOf, noon } from './days.ts'
 import { expectedOutput } from './expect.ts'
 import { type Field, fieldsOf, MISSING, type Point, pointsOf } from './points.ts'
 import { sayInput, sayPoints, titleOf } from './say.ts'
@@ -35,7 +36,7 @@ export function casesOfRule(rule: Rule, { most }: MakeOptions): Drafts {
 
   const drafts = cases.map((one) => draftOf(checked, fields, one, at, 'usual'))
   const [base] = [...bases.values()].filter(({ mark }) => !isFailure(mark))
-  if (base) for (const [day, which] of [[days.first, 'first'], [days.last, 'last']] as const) if (day !== null && day !== days.usual) drafts.push(draftOf(checked, fields, base, noon(day), which))
+  if (base) for (const which of ['before', 'first', 'last', 'after'] as const) if (days[which] !== null && days[which] !== days.usual) drafts.push(draftOf(checked, fields, base, noon(days[which]), which))
 
   const unreached = isComplete ? rows.filter(({ id }) => !bases.has(`row ${id}`)).map(({ id }) => `"${id}"`) : []
   if (unreached.length > 0) notes.push(`No case was found in which ${unreached.length === 1 ? 'the row' : 'one of the rows'} ${unreached.slice(0, 10).join(', ')}${unreached.length > 10 ? ` and ${unreached.length - 10} more` : ''} decides. Look at whether it can.`)
@@ -76,15 +77,15 @@ function markOf({ rule, way }: CheckedRule, result: RuleResult): string {
   return `gives ${told.join(' ')}`
 }
 
-function draftOf(checked: CheckedRule, fields: readonly Field[], { points }: Pick<Case, 'points'>, at: string, day: 'usual' | 'first' | 'last'): Draft {
+function draftOf(checked: CheckedRule, fields: readonly Field[], { points }: Pick<Case, 'points'>, at: string, day: 'usual' | 'before' | 'first' | 'last' | 'after'): Draft {
   const input = inputOf(fields, points)
-  const result = evaluateRule(checked, input, runAt(at))
-  const { decided, expect } = expectOf(checked, result)
-  const when = day === 'usual' ? '' : `, on the ${day} day`
+  const holds = day !== 'before' && day !== 'after'
+  const { decided, expect } = holds ? expectOf(checked, evaluateRule(checked, input, runAt(at))) : { decided: `The rule does not hold ${day === 'before' ? 'yet' : 'any more'}, so it decides nothing.`, expect: FAILED }
+  const when = { usual: '', before: ', a day too early', first: ', on the first day', last: ', on the last day', after: ', a day too late' }[day]
   return {
     same: { input, day },
     title: titleOf(checked.rule.id, fields, points, when),
-    description: [decided, ...sayPoints(fields, points), ...(day === 'usual' ? [] : [`This is the ${day} day on which the rule holds.`])].join(' ').slice(0, 2_000),
+    description: [decided, ...sayPoints(fields, points), ...(day === 'first' || day === 'last' ? [`This is the ${day} day on which the rule holds.`] : [])].join(' ').slice(0, 2_000),
     at,
     input,
     expect,
@@ -101,6 +102,7 @@ function expectOf({ rule }: CheckedRule, result: RuleResult): { decided: string;
 /** What the rule expects now for the input of a case that was made before. */
 export function decidedNow(rule: Rule, input: JsonFields, at: string): Draft['expect'] | null {
   const { checked } = checkRule(rule)
+  if (checked && checked.way.by !== 'person' && !holdsOn(rule, dayOf(at))) return FAILED
   return checked && checked.way.by !== 'person' ? expectOf(checked, evaluateRule(checked, input, runAt(at))).expect : null
 }
 
