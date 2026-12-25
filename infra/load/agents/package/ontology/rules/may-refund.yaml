@@ -1,0 +1,10 @@
+id: may-refund
+title: When money may be paid back
+description: Every amount above zero.
+input: { type: object, properties: { amount: { type: string, format: decimal, currency: EUR } }, required: [amount] }
+output: { type: object, properties: { allowed: { type: boolean } }, required: [allowed] }
+expressions: { allowed: "${input.amount} > 0" }
+state: approved
+source: { kind: document, ref: finance-rules.pdf }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

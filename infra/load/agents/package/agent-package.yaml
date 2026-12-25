@@ -1,0 +1,7 @@
+# What the load scenarios A1 to A3 run (infra/load/README.md): a refund with 8 steps, in the shape of a real one.
+format: nexgile.agents/v1
+name: load
+version: "1.0.0"
+title: Refunds, many of them
+description: Three calls of a model, two reads and one action for each case. One case in ten waits for a person.
+owner: role:finance-head

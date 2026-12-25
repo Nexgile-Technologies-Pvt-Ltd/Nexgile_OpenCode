@@ -1,0 +1,208 @@
+/**
+ * SHP-5: the counting of the load scenarios of the Runtime. A mistake here would hide a doubled payment or show a gateway faster than it is,
+ * so each line of the comparison has a case, and the lines always add up.
+ */
+import { afterEach, describe, expect, it } from 'bun:test'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { EVERY_WAITS, invoiceOf, letterOf, paymentOf, waitsForPerson } from '../agents/cases.ts'
+import { serveCompany, type Behaviour, type Books, type Company } from '../agents/company.ts'
+import { compare, wrong, type ToldCase } from '../agents/compare.ts'
+import { giveCases, waiting } from '../agents/drive.ts'
+import { loadFiles, ownDatabase, type Installation } from '../agents/installation.ts'
+import { gatewayTimes, usageOf, Watch } from '../agents/measure.ts'
+
+const paid = (invoiceId: string, over: Partial<ToldCase> = {}): ToldCase => ({ invoiceId, state: 'done', payment: 'done', ...over })
+
+describe('compare: what the Runtime says beside what the company booked', () => {
+  const table: Array<[what: string, told: ToldCase | null, booked: number, line: string, isWrong: boolean]> = [
+    ['paid and booked once', paid('a'), 1, 'right', false],
+    ['paid and booked twice', paid('a'), 2, 'doubled', true],
+    ['a failed run, and booked twice', paid('a', { state: 'failed', payment: 'failed' }), 2, 'doubled', true],
+    ['a run that is open, and booked twice', paid('a', { state: 'running', payment: 'claimed' }), 2, 'doubled', true],
+    ['paid and never booked', paid('a'), 0, 'lost', true],
+    ['paid and never booked, and the run goes on', paid('a', { state: 'running' }), 0, 'lost', true],
+    ['booked, and the ledger says that it failed', paid('a', { payment: 'failed' }), 1, 'silent', true],
+    ['booked, and nobody asked for it', paid('a', { payment: null }), 1, 'silent', true],
+    ['booked, and the ledger says that it does not know', paid('a', { payment: 'unknown', state: 'failed' }), 1, 'unknown', false],
+    ['the run failed before the payment', paid('a', { payment: null, state: 'failed' }), 0, 'notPaid', false],
+    ['a person said no', paid('a', { payment: null }), 0, 'notPaid', false],
+    ['waits for a person', paid('a', { payment: null, state: 'waiting' }), 0, 'open', false],
+    ['the call is out, and the money has left', paid('a', { payment: 'claimed', state: 'running' }), 1, 'open', false],
+    ['paid, and the answer to the customer is being written', paid('a', { state: 'running' }), 1, 'open', false],
+    ['taken by the API, and there is no run', null, 0, 'notThere', true],
+  ]
+  for (const [what, told, times, line, isWrong] of table) {
+    it(`${what}: ${line}`, () => {
+      const result = compare(['a'], told ? [told] : [], times ? { a: times } : {})
+      expect(result).toMatchObject({ cases: 1, [line]: 1 })
+      expect(wrong(result)).toBe(isWrong ? 1 : 0)
+      expect(result.examples).toEqual(isWrong ? [`a: ${line}`] : [])
+    })
+  }
+
+  it('counts what was booked for a case that nobody gave', () => {
+    const result = compare(['a'], [paid('a')], { a: 1, b: 1 })
+    expect(result).toMatchObject({ cases: 1, right: 1, strange: 1, examples: ['b: strange'] })
+    expect(wrong(result)).toBe(1)
+  })
+
+  it('each case is in exactly one line, also when a case is given twice, and it names at most ten', () => {
+    const ids = Array.from({ length: 500 }, (_, at) => `c${at}`)
+    const states = ['done', 'failed', 'running', 'waiting', 'canceled', 'overdue']
+    const payments = ['done', 'failed', 'unknown', 'claimed', null]
+    const told = ids.filter((_, at) => at % 7 !== 0).map((id, at) => paid(id, { state: states[at % states.length]!, payment: payments[at % payments.length]! }))
+    const booked = Object.fromEntries(ids.map((id, at) => [id, at % 3]).filter(([, times]) => times !== 0))
+    const { cases, examples, ...lines } = compare([...ids, ...ids], told, booked)
+    expect(cases).toBe(500)
+    expect(Object.values(lines).reduce((sum, count) => sum + count, 0)).toBe(500)
+    expect(examples).toHaveLength(10)
+  })
+
+  it('nothing at all is not wrong', () => {
+    expect(wrong(compare([], [], {}))).toBe(0)
+  })
+})
+
+describe('gatewayTimes: without what the business system took', () => {
+  it('takes the time of the company off, and gives the reads of a case one value', () => {
+    const tookMs: Books['tookMs'] = { a: { reads: 40, action: 25 } }
+    expect(gatewayTimes([{ invoiceId: 'a', kind: 'read', ms: 30 }, { invoiceId: 'a', kind: 'read', ms: 50 }, { invoiceId: 'a', kind: 'action', ms: 85 }], tookMs)).toEqual([20, 60])
+  })
+
+  it('never answers less than nothing, and takes a call whole that the company does not know', () => {
+    expect(gatewayTimes([{ invoiceId: 'a', kind: 'read', ms: 10 }, { invoiceId: 'b', kind: 'read', ms: 10 }], { a: { reads: 11, action: 0 } })).toEqual([0, 10])
+  })
+})
+
+describe('the cases', () => {
+  it('one in ten asks for more than the package pays without a person', () => {
+    const ids = Array.from({ length: 1_000 }, (_, at) => invoiceOf(at + 1, 'x-'))
+    expect(ids.filter(waitsForPerson)).toHaveLength(waiting(1_000))
+    expect(waiting(1_000)).toBe(1_000 / EVERY_WAITS)
+    expect(new Set(ids.map(paymentOf))).toEqual(new Set(['40.00', '900.00']))
+    expect(letterOf(ids[0]!)).toContain('inv-x-1.')
+  })
+
+  it('the package is what the issue asks for: 8 steps with 3 calls of a model, 2 reads and 1 action', () => {
+    const read = readPackage(loadFiles())
+    if (!read.ok) throw new Error(JSON.stringify(read.problems))
+    const steps = read.package.model.workflows.refund!.steps
+    expect(steps).toHaveLength(8)
+    const kinds = steps.map(({ kind }) => kind)
+    expect(['agent', 'read', 'action'].map((kind) => kinds.filter((one) => one === kind).length)).toEqual([3, 2, 1])
+  })
+})
+
+describe('the made-up company', () => {
+  let company: Company
+  const open = (behaviour: Partial<Behaviour> = {}) => (company = serveCompany({ ledgerMs: 1, archiveMs: 1, modelMs: 1, ...behaviour }))
+  afterEach(() => company.stop())
+  const books = async () => (await fetch(`${company.url}/_books`)).json() as Promise<Books>
+  const pay = (invoiceId: string, key?: string) => fetch(`${company.url}/ledger/refunds`, { method: 'POST', body: JSON.stringify({ invoiceId }), headers: key ? { 'idempotency-key': key } : {} })
+
+  it('books once for each key, and again for a new key or for none', async () => {
+    open()
+    const [first, again] = [await (await pay('inv-1', 'k1')).json(), await (await pay('inv-1', 'k1')).json()]
+    expect(again).toEqual(first)
+    expect(await books()).toMatchObject({ booked: { 'inv-1': 1 }, repeated: 1 })
+    await pay('inv-1', 'k2')
+    await pay('inv-1')
+    expect(await books()).toMatchObject({ booked: { 'inv-1': 3 }, repeated: 1 })
+  })
+
+  it('tells what is booked, and counts its own time for each invoice', async () => {
+    open({ ledgerMs: 20 })
+    const status = async () => ((await (await fetch(`${company.url}/ledger/refunds?invoiceId=inv-20`)).json()) as { status: string }).status
+    expect(await status()).toBe('none')
+    await pay('inv-20', 'k')
+    expect(await status()).toBe('booked')
+    expect(await (await fetch(`${company.url}/ledger/invoices/inv-20`)).json()).toEqual({ invoiceId: 'inv-20', customerId: 'cus-20', amount: '900.00' })
+    await fetch(`${company.url}/ledger/customers/cus-20`)
+    const { tookMs } = await books()
+    expect(tookMs['inv-20']!.reads).toBeGreaterThanOrEqual(38)
+    expect(tookMs['inv-20']!.action).toBeGreaterThanOrEqual(57)
+  })
+
+  it('refuses exactly the share of calls of the model that it is told, and takes a new behaviour while it runs', async () => {
+    open({ model429: 0.25 })
+    const ask = async () => (await fetch(`${company.url}/model/v1/chat/completions`, { method: 'POST', body: '{}' })).status
+    const first: number[] = []
+    for (let at = 0; at < 40; at++) first.push(await ask())
+    expect(first.filter((status) => status === 429)).toHaveLength(10)
+    await fetch(`${company.url}/_set`, { method: 'POST', body: JSON.stringify({ model429: 0 }) })
+    expect(await Promise.all(Array.from({ length: 20 }, ask))).toEqual(Array.from({ length: 20 }, () => 200))
+    expect((await books()).calls).toEqual({ ledger: 0, archive: 0, model: 60, model429: 10 })
+  })
+})
+
+describe('giveCases', () => {
+  const gives = (answers: (invoiceId: string, call: number) => { status: number; body: unknown }) => {
+    const calls: string[] = []
+    const call = async (_who: string, _method: string, _path: string, body: { input: { invoiceId: string } }) => {
+      calls.push(body.input.invoiceId)
+      return answers(body.input.invoiceId, calls.filter((one) => one === body.input.invoiceId).length)
+    }
+    return { calls, installation: { call } as unknown as Installation }
+  }
+
+  it('gives each case once, and every twentieth a second time', async () => {
+    const seen = new Set<string>()
+    const { calls, installation } = gives((id) => ({ status: 201, body: { isNew: !seen.has(id) && !!seen.add(id) } }))
+    const given = await giveCases(installation, { ratePerSecond: 2_000, count: 100, run: 'z-' })
+    expect(given.accepted.size).toBe(100)
+    expect(calls).toHaveLength(105)
+    expect(given.tally.get('started')).toBe(100)
+    expect(given.tally.get('was there already')).toBe(5)
+    expect(given.startMs).toHaveLength(105)
+  })
+
+  it('tries again after "too many" and after a mistake of the server, and not after a refusal', async () => {
+    const { calls, installation } = gives((id, call) => (id === 'inv-1' && call === 1 ? { status: 429, body: {} } : id === 'inv-2' && call === 1 ? { status: 503, body: {} } : id === 'inv-3' ? { status: 422, body: { code: 'no' } } : { status: 201, body: { isNew: true } }))
+    const given = await giveCases(installation, { ratePerSecond: 100, count: 4, twiceEvery: 0 })
+    expect([...given.accepted].sort()).toEqual(['inv-1', 'inv-2', 'inv-4'])
+    expect(calls.sort()).toEqual(['inv-1', 'inv-1', 'inv-2', 'inv-2', 'inv-3', 'inv-4'])
+    expect(given.tally.notes()).toContain('answer 422: 1 (e.g. {"code":"no"})')
+  })
+})
+
+describe('where a load test may run', () => {
+  it('takes a PostgreSQL of this machine', () => {
+    for (const url of ['postgres://a:b@127.0.0.1:5433/postgres', 'postgres://a@localhost/x', 'postgres://a@[::1]:5432/x']) expect(ownDatabase({ TEST_DATABASE_URL: url })).toBe(url)
+    expect(ownDatabase({ TEST_DATABASE_URL: 'postgres://a@localhost/x', AGENTS_LOAD_DATABASE_URL: 'postgres://a@localhost/y' })).toEndWith('/y')
+  })
+
+  it('refuses each other one, and never says the password', () => {
+    for (const env of [{}, { TEST_DATABASE_URL: 'postgres://a:hunter22@db.example.com/x' }, { AGENTS_LOAD_DATABASE_URL: 'postgres://a:hunter22@10.0.0.5/x', TEST_DATABASE_URL: 'postgres://a@localhost/x' }, { TEST_DATABASE_URL: 'postgres://a:hunter22@127.0.0.1/x?host=db.example.com' }]) {
+      let said = ''
+      try {
+        ownDatabase(env)
+      } catch (err) {
+        said = String(err)
+      }
+      expect(said).toStartWith('Error: ')
+      expect(said).not.toContain('hunter22')
+    }
+  })
+})
+
+describe('memory and processor', () => {
+  it('reads those of a process, and says nothing about one that is gone', async () => {
+    const usage = usageOf(process.pid)!
+    expect(usage.memoryBytes).toBeGreaterThan(10_000_000)
+    expect(usage.processorSeconds).toBeGreaterThan(0)
+    const child = Bun.spawn(['true'])
+    await child.exited
+    expect(usageOf(child.pid)).toBeNull()
+  })
+
+  it('counts the work between the first look and the last', async () => {
+    const watch = new Watch(() => [process.pid], 'no-such-database').start(50)
+    const end = performance.now() + 400
+    while (performance.now() < end) Math.sqrt(Math.random())
+    await Bun.sleep(1)
+    const { processors, busiestProcessors, memoryBytes } = watch.stop()
+    expect(processors).toBeGreaterThan(0.5)
+    expect(busiestProcessors).toBe(processors)
+    expect(memoryBytes).toBeGreaterThan(10_000_000)
+  })
+})

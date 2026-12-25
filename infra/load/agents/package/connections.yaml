@@ -1,0 +1,3 @@
+connections:
+  ledger: { kind: http, title: The finance system, access: itself }
+  archive: { kind: http, title: An old system that can be slow, access: itself }

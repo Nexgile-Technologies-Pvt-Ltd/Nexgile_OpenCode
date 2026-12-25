@@ -1,0 +1,10 @@
+id: find-old-letter
+title: Look into the archive
+connection: archive
+call: { method: GET, path: "/letters/{letterId}" }
+input: { type: object, properties: { letterId: { type: string, minLength: 1, maxLength: 200 } }, required: [letterId] }
+output: { type: object, properties: { letterId: { type: string } }, required: [letterId] }
+state: approved
+source: { kind: document, ref: finance-rules.pdf }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

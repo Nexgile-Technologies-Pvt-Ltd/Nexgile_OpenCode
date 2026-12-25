@@ -1,0 +1,15 @@
+id: old-letter
+title: A look into the archive
+time_zone: Europe/Berlin
+case: { key: "${input.invoiceId}", keep: 30d }
+triggers: [{ id: by-program, kind: api }]
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, maxLength: 200 }
+    letter: { type: string, maxLength: 100000 }
+  required: [invoiceId, letter]
+steps:
+  - { id: find, title: Look into the archive, kind: read, read: find-old-letter, with: { letterId: "${input.invoiceId}" } }
+output: { letterId: "${steps.find.output.letterId}" }
+deadline: 1d

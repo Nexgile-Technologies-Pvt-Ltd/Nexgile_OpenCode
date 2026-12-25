@@ -1,0 +1,12 @@
+id: reader
+title: Reads the letter
+role: You read letters.
+instructions: Say in one sentence what the customer wants.
+model: main
+mode: read
+tools: []
+input: { type: object, properties: { letter: { type: string, maxLength: 100000 } }, required: [letter] }
+output: { type: object, properties: { summary: { type: string, maxLength: 20000 } }, required: [summary] }
+budget: { money: { amount: "1.00", currency: EUR } }
+max_model_calls: 4
+timeout: 1h

@@ -1,0 +1,30 @@
+id: refund
+title: A refund with eight steps
+time_zone: Europe/Berlin
+case: { key: "${input.invoiceId}", keep: 30d }
+triggers: [{ id: by-program, kind: api }]
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, maxLength: 200 }
+    letter: { type: string, maxLength: 100000 }
+  required: [invoiceId, letter]
+steps:
+  - { id: read, title: Read the letter, kind: agent, agent: reader, with: { letter: "${input.letter}" } }
+  - { id: invoice, title: Read the invoice, kind: read, read: get-invoice, with: { invoiceId: "${input.invoiceId}" } }
+  - { id: customer, title: Read the customer, kind: read, read: get-customer, with: { customerId: "${steps.invoice.output.customerId}" } }
+  - { id: judge, title: Look at the customer, kind: agent, agent: judge, with: { letter: "${steps.read.output.summary}" } }
+  - { id: allowed, title: May it be paid back?, kind: rule, rule: may-refund, with: { amount: "${steps.invoice.output.amount}" } }
+  - id: pay
+    title: Pay it back
+    kind: action
+    action: book-refund
+    with: { invoiceId: "${input.invoiceId}", amount: "${steps.invoice.output.amount}" }
+    on_failure:
+      steps:
+        - { id: not-paid, title: It was not paid, kind: end, result: not-paid, message: Nothing was paid back. }
+      then: stop
+  - { id: answer, title: Write the answer, kind: agent, agent: writer, with: { letter: "${steps.judge.output.summary}" } }
+  - { id: paid, title: It is paid, kind: end, result: paid, message: The money is paid back. }
+output: { refundId: "${steps.pay.output.refundId}" }
+deadline: 60d

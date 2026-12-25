@@ -37,7 +37,7 @@ import { createTestDatabase, NOT_REACHABLE_MESSAGE, testDatabaseReachable } from
 import { databasePassword } from '../packages/db/src/url.ts'
 
 /** Folders searched for `*.integration.ts`; later issues add theirs. */
-export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dr', 'scripts/deploy']
+export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dr', 'infra/load/agents', 'scripts/deploy']
 
 export const ROOT = resolve(import.meta.dir, '..')
 

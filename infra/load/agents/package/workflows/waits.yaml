@@ -1,0 +1,23 @@
+id: waits
+title: A case that waits for a person
+time_zone: Europe/Berlin
+case: { key: "${input.invoiceId}", keep: 30d }
+triggers: [{ id: by-program, kind: api }]
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, maxLength: 200 }
+    letter: { type: string, maxLength: 100000 }
+  required: [invoiceId, letter]
+steps:
+  - id: pay
+    title: Pay it back
+    kind: action
+    action: book-refund
+    with: { invoiceId: "${input.invoiceId}", amount: "900.00" }
+    on_failure:
+      steps:
+        - { id: not-paid, title: It was not paid, kind: end, result: not-paid, message: Nothing was paid back. }
+      then: stop
+output: { refundId: "${steps.pay.output.refundId}" }
+deadline: 60d
