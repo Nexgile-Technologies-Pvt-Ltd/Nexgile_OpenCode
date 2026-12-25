@@ -314,7 +314,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       name: 'business',
       label: 'made-up systems',
       port: 'business',
-      where: `${local(ports.business, '/_dev')}   (Ledgerly at /ledgerly; faults: POST /_dev/faults; the true state: GET /_dev/state)`,
+      where: `${local(ports.business, '/_dev')}   (Ledgerly at /ledgerly, Servicely at /servicely; faults: POST /_dev/faults; the true state: GET /_dev/state)`,
       health: local(ports.business, '/healthz'),
       isOurs: body => body.includes('"fake-business"'),
       cmd: [BUN, '--no-env-file', 'infra/dev/fake-business.ts', '--port', String(ports.business)],

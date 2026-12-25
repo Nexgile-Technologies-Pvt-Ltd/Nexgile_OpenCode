@@ -244,7 +244,7 @@ describe('ordering faults', () => {
       [{ fault: 'error_500', retry_after: 5 }, 'retry_after goes with the fault limit_429 only'],
       [{ fault: 'twice', as: 'text' }, 'as goes with the fault wrong_shape only'],
       [{ fault: 'wrong_shape', as: 'xml' }, 'as is one of json, text, broken_json'],
-      [{ fault: 'late', system: 'sap' }, 'system is one of ledgerly'],
+      [{ fault: 'late', system: 'sap' }, 'system is one of ledgerly, servicely'],
       [{ fault: 'late', method: 'POST /refunds' }, 'method is a method of HTTP such as POST'],
       [{ fault: 'late', path: '' }, 'path is a part of a path such as /refunds, at most 200 characters'],
       [[{ fault: 'late' }], 'the body is a JSON object such as { "fault": "lost_answer", "times": 1 }'],
@@ -273,7 +273,7 @@ describe('ordering faults', () => {
 describe('the true state', () => {
   it('shows what is in the systems, also what no answer said', async () => {
     const start = (await dev('GET', '/_dev/state')).body
-    expect(Object.keys(start)).toEqual(['ledgerly', 'calls', 'waiting'])
+    expect(Object.keys(start)).toEqual(['ledgerly', 'servicely', 'calls', 'waiting'])
     expect([start.ledgerly.customers.length, start.ledgerly.invoices.length, start.ledgerly.refunds.length, start.ledgerly.suppliers.length]).toEqual([6, 12, 2, 4])
     expect(start.calls).toEqual({ total: 0, worked: 0 })
 

@@ -4,6 +4,7 @@
  * NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nothing.
  *
  *   /ledgerly    a made-up finance system: REST, described by OpenAPI 3.1 at /ledgerly/openapi.json (`fake-business/ledgerly.ts`)
+ *   /servicely   a made-up service desk in the shape of the Table API of ServiceNow, with rights for each user (`fake-business/servicely.ts`)
  *
  * No real system answers late, twice or not at all on request. These do. A test orders a fault for the next calls and
  * then compares what the agent said with what was really done:
@@ -14,7 +15,7 @@
  *   GET    /_dev/state          the true state: everything that is in the systems now, and what still waits
  *   GET    /_dev/calls          the last 500 calls: what was asked, the fault, how often the work was done, the status (0: no answer)
  *   POST   /_dev/settle         does the work of every `late` call now, so that a test need not wait
- *   POST   /_dev/expire_tokens  every access token of Ledgerly ends now
+ *   POST   /_dev/expire_tokens  every access token of Ledgerly and of Servicely ends now
  *   POST   /_dev/reset          back to what it starts with
  *   POST   /_dev/worlds         { "start"?: { "ledgerly": { "customers": […], "invoices": […] } } } makes a world: a set of all systems
  *                               below an address of its own (`url`), with its own state, faults, calls and `/_dev`
@@ -30,10 +31,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { BadOrder, BadStart, FAULTS, FaultQueue, isRecord, jsonOf, SYSTEM_NAMES, toJson, wrongShape, type Answer, type Call, type FaultKind, type FaultOrder, type MadeUpSystem, type SystemName } from './fake-business/core.ts'
 import { createLedgerly, DEV_LEDGERLY, type Ledgerly } from './fake-business/ledgerly.ts'
+import { createServicely, DEV_SERVICELY, SERVICELY_RIGHTS, SERVICELY_TABLES, type Servicely } from './fake-business/servicely.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export { FAULT_KINDS, FAULTS, LATE_AFTER_MS, RETRY_AFTER_SECONDS, type FaultKind, type FaultOrder, type SystemName } from './fake-business/core.ts'
 export { DEV_LEDGERLY, OPERATIONS as LEDGERLY_OPERATIONS } from './fake-business/ledgerly.ts'
+export { DEV_SERVICELY, SERVICELY_RIGHTS, SERVICELY_TABLES } from './fake-business/servicely.ts'
 
 export const FAKE_BUSINESS_PORT = 4151
 export const FAKE_BUSINESS_PORT_VARIABLE = 'NEXGILE_DEV_BUSINESS_PORT'
@@ -65,6 +68,7 @@ export interface SeenCall {
 
 export interface BusinessState {
   ledgerly: unknown
+  servicely: unknown
   calls: { total: number; worked: number }
   waiting: { faults: FaultOrder[]; late: number }
 }
@@ -73,7 +77,7 @@ export interface FakeBusiness {
   readonly port: number
   /** `http://127.0.0.1:<port>`. */
   readonly url: string
-  /** Where each system is reached: `http://127.0.0.1:<port>/ledgerly`. */
+  /** Where each system is reached: `http://127.0.0.1:<port>/ledgerly`, `http://127.0.0.1:<port>/servicely`. */
   readonly urls: Readonly<Record<SystemName, string>>
   /** The last 20,000 calls to the systems, in order. */
   readonly calls: SeenCall[]
@@ -140,7 +144,8 @@ function send(response: ServerResponse, answer: Answer, head = false): void {
 function createSystems(options: FakeBusinessOptions, base: () => string, start: WorldStart = {}, more: Record<string, string> = {}) {
   const now = options.now ?? (() => new Date())
   const ledgerly: Ledgerly = createLedgerly(start.ledgerly)
-  const systems: Record<SystemName, MadeUpSystem> = { ledgerly }
+  const servicely: Servicely = createServicely(start.servicely)
+  const systems: Record<SystemName, MadeUpSystem> = { ledgerly, servicely }
   const faults = new FaultQueue()
   const calls: SeenCall[] = []
   let total = 0
@@ -167,12 +172,19 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
     worked = 0
   }
 
-  const state = (): BusinessState => ({ ledgerly: ledgerly.state(), calls: { total, worked }, waiting: { faults: faults.waiting(), late: late.size } })
+  const state = (): BusinessState => ({ ledgerly: ledgerly.state(), servicely: servicely.state(), calls: { total, worked }, waiting: { faults: faults.waiting(), late: late.size } })
 
   const help = () => ({
     what: 'Made-up business systems for tests of agents. Nothing here is a real company, person or account.',
     systems: {
       ledgerly: { url: `${base()}/ledgerly`, description: `${base()}/ledgerly/openapi.json`, signIn: { 'X-Api-Key': DEV_LEDGERLY.apiKeys, basic: DEV_LEDGERLY.basic, oauthClientCredentials: { ...DEV_LEDGERLY.oauth, tokenUrl: `${base()}/ledgerly${DEV_LEDGERLY.oauth.tokenPath}` } } },
+      servicely: {
+        url: `${base()}/servicely`,
+        tables: Object.fromEntries(SERVICELY_TABLES.map(table => [table.name, `${base()}/servicely/api/now/table/${table.name}`])),
+        fields: `${base()}/servicely/api/now/table/sys_dictionary (the fields of a table: name=<table>; a table that extends another has that one's fields too, see sys_db_object)`,
+        signIn: { basic: DEV_SERVICELY.users, oauthPassword: { ...DEV_SERVICELY.oauth, tokenUrl: `${base()}/servicely${DEV_SERVICELY.oauth.tokenPath}` } },
+        rights: SERVICELY_RIGHTS,
+      },
     },
     faults: FAULTS,
     commands: {
@@ -182,7 +194,7 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
       'GET /_dev/state': 'the true state: everything that is in the systems now, and what still waits',
       'GET /_dev/calls': `the last ${CALLS_SHOWN} calls to the systems`,
       'POST /_dev/settle': 'does the work of every late call now',
-      'POST /_dev/expire_tokens': 'every access token of Ledgerly ends now',
+      'POST /_dev/expire_tokens': 'every access token of Ledgerly and of Servicely ends now',
       'POST /_dev/reset': 'back to what it starts with',
       ...more,
     },
@@ -216,7 +228,7 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
       case '/_dev/settle':
         return takes(['POST'], () => ({ status: 200, body: { done: settle() } }))
       case '/_dev/expire_tokens':
-        return takes(['POST'], () => ({ status: 200, body: { ended: ledgerly.expireTokens() } }))
+        return takes(['POST'], () => ({ status: 200, body: { ended: ledgerly.expireTokens() + servicely.expireTokens() } }))
       case '/_dev/reset':
         return takes(['POST'], () => {
           reset()
@@ -295,13 +307,13 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
     }
   }
 
-  return { faults, calls, state, settle, reset, expireTokens: () => ledgerly.expireTokens(), answer }
+  return { faults, calls, state, settle, reset, expireTokens: () => ledgerly.expireTokens() + servicely.expireTokens(), answer }
 }
 
 interface Asked { method: string; path: string; search: string; body: Uint8Array }
 
 const WORLD_COMMANDS = {
-  'POST /_dev/worlds': '{ start? } makes a world: a set of all systems for one test, below an address of its own, with its own state, faults, calls and commands. `start` names what a system begins with: { ledgerly: { customers, invoices, refunds, suppliers } }',
+  'POST /_dev/worlds': '{ start? } makes a world: a set of all systems for one test, below an address of its own, with its own state, faults, calls and commands. `start` names what a system begins with: { ledgerly: { customers, invoices, refunds, suppliers }, servicely: { incident, sc_request, sysapproval_approver, kb_knowledge } }',
   'GET /_dev/worlds': 'the worlds that there are',
   'DELETE /_dev/worlds/<id>': 'takes one away',
 }
@@ -322,7 +334,7 @@ export async function startFakeBusiness(options: FakeBusinessOptions = {}): Prom
     const world: World = {
       id,
       url,
-      urls: { ledgerly: `${url}/ledgerly` },
+      urls: { ledgerly: `${url}/ledgerly`, servicely: `${url}/servicely` },
       calls: systems.calls,
       state: systems.state,
       close: () => {
@@ -397,7 +409,7 @@ export async function startFakeBusiness(options: FakeBusinessOptions = {}): Prom
   return {
     port,
     url: origin,
-    urls: { ledgerly: `${origin}/ledgerly` },
+    urls: { ledgerly: `${origin}/ledgerly`, servicely: `${origin}/servicely` },
     calls: main.calls,
     fault: order => main.faults.order(order),
     clearFaults: () => main.faults.clear(),
@@ -438,7 +450,7 @@ if (import.meta.main) {
     const args = parseArgs(process.argv.slice(2))
     const business = await startFakeBusiness({ port: args.port, hostname: args.hostname, log: line => console.log(line) })
     if (args.json) console.log(JSON.stringify({ url: business.url, pid: process.pid }))
-    console.log(`[fake-business] listening on ${business.url}: Ledgerly at /ledgerly; the sign-ins, the faults and the commands: ${business.url}/_dev`)
+    console.log(`[fake-business] listening on ${business.url}: Ledgerly at /ledgerly, Servicely at /servicely; the sign-ins, the faults and the commands: ${business.url}/_dev`)
     const stop = async () => {
       await business.stop()
       process.exit(0)

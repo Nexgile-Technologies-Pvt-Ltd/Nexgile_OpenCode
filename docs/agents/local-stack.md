@@ -69,6 +69,76 @@ curl -X POST http://127.0.0.1:4151/ledgerly/refunds \
 
 Amounts are texts with two decimal places (`"10.00"`), never numbers. A refund has a `journalNumber` of 19 digits, which is more than a JavaScript number holds: a client that reads it as a number loses its last digits.
 
+### Servicely, a made-up service desk
+
+A REST API at `http://127.0.0.1:4151/servicely` in the shape of the Table API of ServiceNow, as its documentation describes it, so that a connector for a service desk can be built and tested without an instance. It is not a copy of that product: it has the few tables and rules that a test of an agent needs.
+
+| Call | What it does |
+| --- | --- |
+| `GET /api/now/table/{table}` | A list, with `sysparm_query`, `sysparm_fields`, `sysparm_limit`, `sysparm_offset`, `sysparm_display_value`, `sysparm_exclude_reference_link`, `sysparm_no_count` and `sysparm_suppress_pagination_header` |
+| `POST /api/now/table/{table}` | Makes a record: 201 with the header `Location` |
+| `GET /api/now/table/{table}/{sys_id}` | One record |
+| `PATCH /api/now/table/{table}/{sys_id}` | Changes the fields that the body names. `PUT` does the same |
+| `DELETE /api/now/table/{table}/{sys_id}` | An administrator only: 204 |
+| `POST /oauth_token.do` | A token for a user, for 1800 seconds: a form with `grant_type=password` or `grant_type=refresh_token` |
+
+The tables are `incident` and `sc_request` (both extend `task`), `sysapproval_approver`, `kb_knowledge`, `sys_user` and `sys_user_group`, and four that can only be read: `sys_db_object` (the tables), `sys_dictionary` (the fields of each table), `sys_choice` (the texts of the choices) and `sys_journal_field` (the comments and work notes). It starts with 12 incidents, 5 requests, 5 approvals, 5 knowledge articles, 8 users and 3 groups, with the same ids after each start. Three incidents name an invoice of Ledgerly in `u_invoice_no`.
+
+A call signs in with a user name and a password (`Authorization: Basic`) or with a token. The users are made up, and so are their passwords, which `GET /_dev` lists. Five of them are the people of the area `finance`, to be found by their address:
+
+| User | Roles | Address | Time zone |
+| --- | --- | --- | --- |
+| `adam.admin` | `admin` | `admin@acme.test` | Europe/Berlin |
+| `olivia.owner` | `itil` | `owner@acme.test` | Europe/Berlin |
+| `eddie.editor` | `itil` | `editor@acme.test` | America/Chicago |
+| `victor.viewer` | `itil`, `snc_read_only` | `viewer@acme.test` | Europe/London |
+| `mia.member` | none | `member@acme.test` | Europe/Berlin |
+| `rita.requester` | none | `rita@servicely.test` | Asia/Kolkata |
+| `svc.agents` | `itil` | `agents@servicely.test` | UTC |
+
+Who may do what (`SERVICELY_RIGHTS` in `infra/dev/fake-business/servicely.ts`, which `GET /_dev` shows too):
+
+- admin: reads and writes every record, and is the only one who deletes.
+- itil (an agent of the desk): reads every incident, request, approval and knowledge article, with the field work_notes. Makes and changes incidents, requests and articles. An incident that is closed or cancelled is changed by an administrator only.
+- snc_read_only: writes nothing, whatever other role the user has.
+- A user without a role (a requester): reads the incidents they called or opened and the requests that are for them or that they opened, without the field work_notes. Makes an incident or a request, which is then their own. Changes of their own records only a few fields (short_description, description, urgency, category, u_invoice_no, comments; of a request short_description, special_instructions, comments). Reads knowledge articles that are published and have no role.
+- An approval is changed by its approver alone (state and comments), and by an administrator.
+- Every user reads the users and the groups. A user without a role sees only active users, and not the field mobile_phone.
+- Every user reads sys_db_object, sys_dictionary and sys_choice. Nobody writes them.
+- sys_journal_field: admin and itil read every entry. Others read the comments of the records that they may read, never the work notes.
+
+It is quiet where a connector expects an error. Each row is what the documentation of the real system says, or what such a desk does, and each has its test in `infra/dev/__tests__/servicely.test.ts`:
+
+| What it does | What that means for a connector |
+| --- | --- |
+| The limit is applied before the rights. `sysparm_limit` is 10,000 when it is not given | A page can have fewer rows than the limit, or none, although later pages have rows for this user. Only a page without the link `rel="next"` is the last one |
+| `X-Total-Count` counts what the query finds, before the rights | It is not the number of rows that the user will get |
+| A part of `sysparm_query` that is not valid is ignored: a field that does not exist, or a journal field | The query finds more than was meant. `categori=billing^state=1` finds every new incident |
+| A `^` ends a value | A text from a person that goes into a query has to be checked first: `^ORstate=7` in it is a condition |
+| A name in `sysparm_fields` that does not exist is ignored | The record comes without that field, with 200 |
+| A list has no order of its own | Pages need `ORDERBY` in the query |
+| There is no key against repeats, and the header `Idempotency-Key` means nothing | A `POST` that is sent twice makes two records. Write an id of the attempt into `correlation_id` and search for it before a second try |
+| A write never fails because of one field: a field that does not exist, that the system fills or that the user may not write is left out | The answer is 200 or 201. Compare the record in the answer with what was sent |
+| A rule changes a field back: `priority` follows from `impact` and `urgency`, `active` from `state` | The same |
+| A text that is too long is cut (`short_description` after 160 characters) | The same |
+| A rule can refuse the whole write: an incident in the state 6 or 7 needs `close_code` and `close_notes` | 403 with `Data Policy Exception`, and nothing is changed |
+| Nothing compares versions | Of two changes of one record the later one wins. `sys_mod_count` and `sys_updated_on` say that somebody was there |
+| A field that the user may not read is missing in the answer | Missing is not empty: a requester gets no key `work_notes` at all |
+| A record that the user may not read answers 404, like one that does not exist | A 404 does not say that the record is not there |
+| `comments` and `work_notes` take text and give back an empty text | The entries are in `sys_journal_field`, and in the display value of the field |
+| Every value is a string, and a reference is `{ link, value }` (an empty one is `""`) | `"true"`, `"3"` and `"2026-12-01 01:15:00"` are texts |
+| Times are stored in UTC. A display value is in the time zone of the user who asks | The same incident is opened on 1 December for one user and on 30 November for another |
+| `sys_dictionary` lists the fields of `incident` under two names: its own under `incident`, the shared ones under `task` | Who reads only `name=incident` gets 6 of its fields. `sys_db_object.super_class` leads to the rest |
+| An error has the shape `{ "error": { "message", "detail" }, "status": "failure" }` | Also 401, 403, 404 and the faults on request |
+
+```sh
+# SERVICELY_PASSWORD: the made-up password of svc.agents, as GET /_dev lists it
+curl -u "svc.agents:$SERVICELY_PASSWORD" \
+  'http://127.0.0.1:4151/servicely/api/now/table/incident?sysparm_query=category=billing^ORDERBYnumber&sysparm_fields=number,state,caller_id.email&sysparm_limit=5'
+```
+
+`GET /_dev/state` shows under `servicely` every record with its stored values, the entries of the journal, and under `ignored` the last 200 parts of queries, of field lists and of bodies that were left out without a word, each with its reason. A test reads there what its connector did not notice.
+
 ### Faults on request
 
 A test asks for a fault for the next calls, and the made-up systems behave like a business system on a bad day:
@@ -101,10 +171,16 @@ Tests that run side by side must not see each other. `POST /_dev/worlds` makes a
 ```sh
 curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/json' \
   -d '{ "start": { "ledgerly": { "customers": [{ "id": "cus-1" }], "invoices": [{ "id": "inv-1", "customerId": "cus-1", "total": "120.00" }] } } }'
-# { "id": "…", "url": "http://127.0.0.1:4151/_worlds/…", "urls": { "ledgerly": "http://127.0.0.1:4151/_worlds/…/ledgerly" } }
+# { "id": "…", "url": "http://127.0.0.1:4151/_worlds/…", "urls": { "ledgerly": "http://127.0.0.1:4151/_worlds/…/ledgerly", "servicely": "http://127.0.0.1:4151/_worlds/…/servicely" } }
 ```
 
 - A system that `start` does not name begins as always. In one that it names, a list that is left out is empty. A field that is left out gets a plain value (`EUR`, `paid`), and a row that the system could not hold is refused with a sentence.
+- For Servicely, `start` names the records of `incident`, `sc_request`, `sysapproval_approver` and `kb_knowledge`. The users and the groups are always the made-up ones. A record names fields of its table with their stored values, as texts, and what it leaves out is what a new record has. A reference is a `sys_id`, or what a person would write: the `user_name` of a user, the `name` of a group, the `number` of an incident or a request of the same start. `comments` and `work_notes` take a text, which becomes one entry of the journal. An incident with a caller, and a request for somebody, is opened and made by that user when the start does not say by whom. A start is strict where a write is quiet: a field that the table does not have, a choice that is none, or a `priority` that does not follow from `impact` and `urgency` is refused with a sentence.
+
+  ```json
+  { "start": { "servicely": { "incident": [{ "short_description": "Refund for invoice inv-1 has not arrived", "caller_id": "rita.requester", "category": "billing", "u_invoice_no": "inv-1", "sys_created_on": "2026-12-17 09:30:00", "comments": "Where is my money?" }] } } }
+  ```
+
 - All commands of `/_dev` are there again below `url`, for this world alone: `<url>/_dev/faults`, `<url>/_dev/state`, `<url>/_dev/settle`.
 - `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
 
@@ -217,4 +293,4 @@ NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_A
 
 ## What is not there yet
 
-These come with the next parts of [#1357](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1357): Servicely (a made-up service desk) and the example package `packages/agent-runtime/examples/refund`.
+This comes with the next part of [#1357](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1357): the example package `packages/agent-runtime/examples/refund`.

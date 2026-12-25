@@ -12,7 +12,8 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseSettings } from '../../apps/agent-runtime/src/settings.ts'
-import { DEV_LEDGERLY, FAULT_KINDS } from '../../infra/dev/fake-business.ts'
+import { DEV_LEDGERLY, DEV_SERVICELY, FAULT_KINDS, SERVICELY_RIGHTS, SERVICELY_TABLES } from '../../infra/dev/fake-business.ts'
+import { createServicely, SERVICELY_DEFAULT_LIMIT } from '../../infra/dev/fake-business/servicely.ts'
 import { isStockly, STOCKLY_DATABASE, STOCKLY_DAY, STOCKLY_LOGINS, STOCKLY_MOVES_SEEN, STOCKLY_OBJECTS, STOCKLY_PERSON_SETTING, STOCKLY_WRONG, stocklyUrl } from '../../infra/dev/fake-business/stockly.ts'
 import {
   AGENTS_DEV_USAGE,
@@ -841,6 +842,26 @@ describe('the guide docs/agents/local-stack.md', () => {
     expect(code).toContain('Stockly, the made-up database, could not be installed')
   })
 
+  test('what it says about Servicely is what Servicely says', () => {
+    // The table of its users: each user with the roles, the address and the time zone of the code, and no row more
+    const rows = Object.entries(DEV_SERVICELY.users).map(([name, user]) => `| \`${name}\` | ${user.roles.length > 0 ? user.roles.map(role => `\`${role}\``).join(', ') : 'none'} | \`${user.email}\` | ${user.timeZone} |`)
+    for (const row of rows) expect(guide).toContain(row)
+    expect(guide.split('\n').filter(line => /^\| `[a-z]+\.[a-z]+` \| /.test(line))).toEqual(rows)
+    // Who may do what: the sentences of the code, word for word
+    for (const right of SERVICELY_RIGHTS) expect(guide).toContain(`\n- ${right}\n`)
+    for (const table of SERVICELY_TABLES) expect(guide).toContain(`\`${table.name}\``)
+    // What it starts with
+    const tables = (createServicely().state() as { tables: Record<string, unknown[]> }).tables
+    const count = (table: string) => tables[table]?.length
+    expect(guide).toContain(`It starts with ${count('incident')} incidents, ${count('sc_request')} requests, ${count('sysapproval_approver')} approvals, ${count('kb_knowledge')} knowledge articles, ${count('sys_user')} users and ${count('sys_user_group')} groups`)
+    expect(guide).toContain(`\`sysparm_limit\` is ${SERVICELY_DEFAULT_LIMIT.toLocaleString('en-US')} when it is not given`)
+    expect(guide).toContain(`A token for a user, for ${DEV_SERVICELY.oauth.expiresIn} seconds`)
+    expect(guide).toContain(`\`POST ${DEV_SERVICELY.oauth.tokenPath}\``)
+    // The made-up passwords stand in the code and in the answer of /_dev, not in the guide
+    for (const user of Object.values(DEV_SERVICELY.users)) expect(guide).not.toContain(user.password)
+    expect(guide).not.toContain(DEV_SERVICELY.oauth.clientSecret)
+  })
+
   test('the people of its table of areas are the ones of the settings', () => {
     const settings = runtimeSettings(agentsPorts({}), 'a-client')
     for (const person of new Set(settings.match(/[a-z]+@[a-z]+\.test/g))) expect(guide).toContain(`\`${person}\``)
@@ -956,6 +977,16 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         expect(booked.status).toBe(201)
         const state = (await (await fetch(`http://127.0.0.1:${ports.business}/_dev/state`)).json()) as { ledgerly: { refunds: Array<{ invoiceId: string; amount: string }> } }
         expect(state.ledgerly.refunds.filter(refund => refund.invoiceId === 'inv-1001').map(refund => refund.amount)).toEqual(['10.00'])
+        // Servicely answers at its own path, to a made-up user, with what it starts with. This is the call of the guide
+        expect(first.out.find(line => line.includes('made-up systems'))).toContain('Servicely at /servicely')
+        const desk = await fetch(`http://127.0.0.1:${ports.business}/servicely/api/now/table/incident?sysparm_query=category=billing^ORDERBYnumber&sysparm_fields=number,state,caller_id.email&sysparm_limit=5`, { headers: { authorization: `Basic ${Buffer.from(`svc.agents:${DEV_SERVICELY.users['svc.agents'].password}`).toString('base64')}` } })
+        expect([desk.status, desk.headers.get('x-total-count')]).toEqual([200, '3'])
+        expect(((await desk.json()) as { result: unknown[] }).result).toEqual([
+          { number: 'INC0010001', state: '2', 'caller_id.email': 'rita@servicely.test' },
+          { number: 'INC0010003', state: '3', 'caller_id.email': 'rita@servicely.test' },
+          { number: 'INC0010010', state: '1', 'caller_id.email': 'rita@servicely.test' },
+        ])
+        expect((await fetch(`http://127.0.0.1:${ports.business}/servicely/api/now/table/incident`)).status).toBe(401)
         expect((await fetch(`http://127.0.0.1:${ports.model}/v1/models`)).status).toBe(200)
         const page = await fetch(`http://127.0.0.1:${ports.console}/`)
         expect(page.status).toBe(200)
