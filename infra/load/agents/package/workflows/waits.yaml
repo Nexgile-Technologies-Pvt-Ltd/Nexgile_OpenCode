@@ -20,4 +20,4 @@ steps:
         - { id: not-paid, title: It was not paid, kind: end, result: not-paid, message: Nothing was paid back. }
       then: stop
 output: { refundId: "${steps.pay.output.refundId}" }
-deadline: 60d
+deadline: 61d

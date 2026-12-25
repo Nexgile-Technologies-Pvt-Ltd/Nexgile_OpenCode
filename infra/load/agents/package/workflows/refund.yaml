@@ -27,4 +27,4 @@ steps:
   - { id: answer, title: Write the answer, kind: agent, agent: writer, with: { letter: "${steps.judge.output.summary}" } }
   - { id: paid, title: It is paid, kind: end, result: paid, message: The money is paid back. }
 output: { refundId: "${steps.pay.output.refundId}" }
-deadline: 60d
+deadline: 61d

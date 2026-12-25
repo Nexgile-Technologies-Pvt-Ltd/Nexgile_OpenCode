@@ -161,6 +161,10 @@ output:
     repair: [swap(COMPLAINT, '    until: len(${steps.draft.output.answer}) < 2000\n', '    until: len(${steps.draft.output.answer}) < 2000\n    max: 3\n')],
   },
   {
+    code: 'NO_TIME_LEFT', name: 'the-stand-in-is-asked-after-the-end', base: 'complaints', at: { file: COMPLAINT, path: 'steps[4].deadline' },
+    changes: [swap(COMPLAINT, 'deadline: 24h', 'deadline: 14d')],
+  },
+  {
     code: 'PARALLEL_WRITES', name: 'two-branches-change-the-same-object', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].branches[1]' },
     changes: [
       swap(COMPLAINT, `  - id: write

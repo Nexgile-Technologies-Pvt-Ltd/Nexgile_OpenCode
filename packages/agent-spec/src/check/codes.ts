@@ -113,6 +113,11 @@ export const CODES = codes({
     says: 'A loop does not say after how many rounds it stops.',
     why: 'It could go on without an end, and pay for each round.',
   },
+  NO_TIME_LEFT: {
+    group: 'order', severity: 'warning',
+    says: 'A person, an event or a wait has as much time as the whole case, or more.',
+    why: 'The deadline of the workflow ends the case first. The stand-in is never asked, and what should happen without an answer never does. A test with a quick answer does not show it.',
+  },
   PARALLEL_WRITES: {
     group: 'order', severity: 'warning',
     says: 'Two steps that run at the same time change the same object.',

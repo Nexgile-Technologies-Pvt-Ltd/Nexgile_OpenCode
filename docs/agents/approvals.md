@@ -47,6 +47,8 @@ With a deadline of 48 hours:
 - When fewer people are left than are needed, the operators hear it, as at the beginning. A yes that somebody gave before they left counts.
 - What an approver asked back goes to the operators when nobody of those who started the run is here any more.
 
+**The whole case needs more time than that.** The `deadline` of the workflow counts from the moment when the case was taken, and it ends every question that is still open. With `deadline: 48h` here and in the workflow, the stand-in is never asked, and with `4d` in the workflow the steps of `on_failure` never begin. The check of the package says it, and counts the waits before the step too ([NO_TIME_LEFT](checks.md#no_time_left)).
+
 Without a stand-in the deadline is the last end. When no program ran at the deadline, the stand-in is asked when one runs again, and has the whole time from then on. A decision after the last end is too late, also when no program has looked at it yet.
 
 ## What a person can say

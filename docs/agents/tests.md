@@ -57,7 +57,7 @@ answers:
 **When a step asks for several items at the same time**, such as `each` with `at_once: 5`, the answers for this step go to them in the order of the list:
 the first answer belongs to the first item that waits. This holds also when each item is a run of a workflow of its own. When an approval needs two people, their two answers stand together.
 
-**A question** gets `value`, with the fields of its form: `{ step: ask-finance, value: { note: We told them. } }`. `answer: none` says of a question too that nobody answers it in time.
+**A question** gets `value`, with the fields of its form: `{ step: ask-finance, value: { note: We told them. } }`. `answer: none` says of a question too that nobody answers it in time. The [check of the package](checks.md) says when the answer does not fit the form.
 
 What can fail, the weightiest first:
 
@@ -71,7 +71,7 @@ What can fail, the weightiest first:
 | `output` | The output is not as expected |
 | `judge` | A model answered a question about the output with no |
 
-**Compare with rules, not with fixed texts.** Ids and times differ in each run: write `"${output.refundId} != ''"`, and `with: { invoiceId: inv-1 }` for the fields that matter.
+**Compare with rules, not with fixed texts.** Ids and times differ in each run: write `"${output.refundId} != ''"`, and `with: { invoiceId: inv-1 }` for the fields that matter. A field that the action does not have would never be found, so the [check of the package](checks.md) refuses it.
 
 **Name a value that the area hides as it is**: the test compares true values, also where the record of the actions and the run hold [a sign](content-checks.md) such as `[iban 1 kfzqt]`. Write a card number or an IBAN without spaces, because this is how a business system gets it. A key or a password stays its sign, here too, and a model that judges gets the input and the output with the signs. Test files hold made-up values only.
 

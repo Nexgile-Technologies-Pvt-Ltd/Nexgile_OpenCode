@@ -381,11 +381,26 @@ function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | un
   }
 }
 
+/** The forms that people fill in. The Runtime takes only what fits. Which form is meant by the name of a step that starts a workflow is not known here. */
+function answersOfTest(test: PackageTest, known: Known): Place[] {
+  const workflow = test.workflow === undefined ? undefined : own(known.workflows, test.workflow)
+  if (!workflow || !test.answers) return []
+  const forms = new Map<string, ObjectData>()
+  walkSteps(workflow, (step) => {
+    if (step.kind === 'ask') forms.set(step.id, formShape(step.form))
+  })
+  return test.answers.flatMap(({ step, value }, index): Place[] => {
+    const into = forms.get(step)
+    return into && value ? [{ form: 'value', path: ['answers', index, 'value'], value, types: {}, into }] : []
+  })
+}
+
 export function placesOfTest(test: PackageTest, known: Known): Place[] {
   const { schema, output } = sidesOfTest(test, known)
   const input = schema ? typeOfData(schema) : UNKNOWN
   return [
     ...(schema ? [{ form: 'value' as const, path: ['input'], value: test.input, types: {}, into: schema }] : []),
+    ...answersOfTest(test, known),
     ...(test.expect.systems ?? []).flatMap((system, index): Place[] => {
       const read = own(known.reads, system.read)
       const path = ['expect', 'systems', index]
@@ -393,6 +408,11 @@ export function placesOfTest(test: PackageTest, known: Known): Place[] {
         ...(system.with ? [{ form: 'value' as const, path: [...path, 'with'], value: system.with, types: { input }, ...(read && { into: read.input }) }] : []),
         { form: 'expression', path: [...path, 'expect'], text: system.expect, types: { input, output: read ? typeOfData(read.output) : UNKNOWN }, result: CONDITION },
       ]
+    }),
+    // compared with what the ledger holds as it is written: every field counts that is named, and nothing has to be named
+    ...(test.expect.actions ?? []).flatMap(({ action, with: only }, index): Place[] => {
+      const entry = own(known.actions, action)
+      return entry && only ? [{ form: 'value', path: ['expect', 'actions', index, 'with'], value: only, types: {}, into: withoutLimits(entry.input) }] : []
     }),
     ...(test.expect.output ?? []).map((text, index): Place => ({ form: 'expression', path: ['expect', 'output', index], text, types: { input, output }, result: CONDITION })),
   ]

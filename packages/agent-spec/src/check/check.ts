@@ -15,6 +15,7 @@ import { checkRights } from './rights.ts'
 import { checkSecrets } from './secrets.ts'
 import { checkTables } from './tables.ts'
 import { checkTeams } from './teams.ts'
+import { checkTimes } from './times.ts'
 import { Unfilled } from './unfilled.ts'
 import { Unsent } from './unsent.ts'
 import { Writes } from './writes.ts'
@@ -76,6 +77,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   writes.checkKeys()
   unsent.check()
   unfilled.check()
+  checkTimes(known, brokenOrders, add)
   checkTables(known, add)
   checkTeams(known, add)
   checkDocuments(known, add)

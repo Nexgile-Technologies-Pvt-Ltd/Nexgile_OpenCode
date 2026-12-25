@@ -471,6 +471,22 @@ A loop does not say after how many rounds it stops. It could go on without an en
 - **The check says:** This loop does not say after how many rounds it stops.
 - **Repair:** Write "max" at "steps[3]" in workflows/complaint.yaml, with the most rounds that make sense: from 1 to 50.
 
+### NO_TIME_LEFT
+
+**A warning.** A person, an event or a wait has as much time as the whole case, or more. The deadline of the workflow ends the case first. The stand-in is never asked, and what should happen without an answer never does. A test with a quick answer does not show it.
+
+`workflows/complaint.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - { id: send, label: What happens with it?, kind: choice, required: true, options: [{ value: send, label: Send it }, { value: stop, label: Do not send it }] }
+-deadline: 14d
++deadline: 24h
+ stand_in: role:service-head
+```
+
+- **The check says:** The step "look" asks "role:service-head" when nobody has answered after 14d. The whole case has 10d, so it is over first. The stand-in is never asked.
+- **Repair:** Write a shorter "deadline" in line 57 of workflows/complaint.yaml, or a longer "deadline" for the workflow.
+
 ### PARALLEL_WRITES
 
 **A warning.** Two steps that run at the same time change the same object. Which one comes last is chance. That is right only when they never mean the same one.
