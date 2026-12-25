@@ -118,6 +118,19 @@ Only `done` says that something happened, and only `failed` and `refused` say th
 
 Ask for the state of an approval once a minute at most. People take hours.
 
+## Too many requests
+
+One access key may send 300 requests through the door in a minute. Who runs the Runtime can set another number for an area, from 1 to 100000: `areas.<id>.doorRequestsPerMinute` in the [settings](runtime.md#settings).
+
+An agent that runs in a circle and names no case makes a case and a run with each call. This number holds it to so many that a person can still look at them. It is no limit for money or for actions: those are in the package, for the agent and the day.
+
+- **Every request counts:** a call, the list of the tools, and the hello of a client. A client of the version `2026-07-28` says hello with one request, one of the version `2025-11-25` with two.
+- **A minute is a minute of the clock.** When it is over, the count begins again. So around a full minute up to twice the number can come within a few seconds.
+- **A request too many gets the HTTP answer 429** with the code `too_many`, the reason `door_requests` and the header `retry-after`: the seconds until the next minute begins. It did nothing: no case, no run, no line in a record. It is no answer of a tool, so a kit shows it as an error of the connection and not to the model. Wait as the header says, then send the same again.
+- **Each key has its own count.** An agent with two keys has two.
+- **Each process of the Runtime counts for itself,** and in its memory. With three processes behind one address a key can send up to three times the number, and after a restart a process begins at zero.
+- The log of the Runtime gets one line for each key and minute in which a request was sent back (`door_too_many_requests`), with the id of the key and never the key itself.
+
 ## In the Console
 
 Operators see a governed agent where they see every agent, on the page [Agents](console.md#agents):

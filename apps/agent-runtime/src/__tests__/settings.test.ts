@@ -210,6 +210,16 @@ describe('the releases', () => {
     for (const days of ['0', '366', '1.5', 'soon']) expect(problems(but('  finance:\n', `  finance:\n    confirmWithinDays: ${days}\n`)).map(({ field }) => field)).toEqual(['areas.finance.confirmWithinDays'])
   })
 
+  test('how many requests one key of an agent of another kit may send through the open door in a minute', () => {
+    const of = (text: string) => read(text).areas.map(({ doorRequestsPerMinute }) => doorRequestsPerMinute)
+    expect(of(SOUND)).toEqual([300, 300])
+    expect(of(but('  finance:\n', '  finance:\n    doorRequestsPerMinute: 20\n'))).toEqual([20, 300])
+    expect(of(but('  finance:\n', '  finance:\n    doorRequestsPerMinute: 1\n'))).toEqual([1, 300])
+    expect(of(but('  finance:\n', '  finance:\n    doorRequestsPerMinute: 100000\n'))).toEqual([100_000, 300])
+    // none at all would close the door without a word in the settings that says so: a key is taken back for that
+    for (const most of ['0', '-5', '100001', '2.5', 'many']) expect(problems(but('  finance:\n', `  finance:\n    doorRequestsPerMinute: ${most}\n`)).map(({ field }) => field)).toEqual(['areas.finance.doorRequestsPerMinute'])
+  })
+
   test('the roles that may own pages: nobody without them', () => {
     const of = (text: string) => read(text).areas.map(({ pageOwners }) => pageOwners)
     expect(of(SOUND)).toEqual([[], []])

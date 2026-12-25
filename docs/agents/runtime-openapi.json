@@ -27234,7 +27234,7 @@
     "/api/v1/door/mcp": {
       "post": {
         "operationId": "door.mcp",
-        "summary": "The open door, a server of the Model Context Protocol over Streamable HTTP for the versions 2026-07-28 and 2025-11-25, without a session. An agent of another kit lists its tools (`tools/list`) and calls them (`tools/call`). The header `Nexgile-Case` says which case its calls belong to.",
+        "summary": "The open door, a server of the Model Context Protocol over Streamable HTTP for the versions 2026-07-28 and 2025-11-25, without a session. An agent of another kit lists its tools (`tools/list`) and calls them (`tools/call`). The header `Nexgile-Case` says which case its calls belong to. A key that sends more requests in a minute than the settings of its area allow (`doorRequestsPerMinute`, 300 without it) gets 429 with `retry-after`.",
         "description": "Only for the access key of an agent of another kit, of the role agent.",
         "responses": {
           "200": {
@@ -27252,6 +27252,16 @@
           },
           "403": {
             "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
             "content": {
               "application/json": {
                 "schema": {

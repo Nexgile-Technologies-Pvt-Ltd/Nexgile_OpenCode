@@ -20,6 +20,7 @@ import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/stu
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
 import { connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
+import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 
 export const DEFAULT_PORT = 4150
@@ -53,6 +54,8 @@ export interface AreaSettings {
   documentsFolder: string | null
   /** For so many days an entry of the map stays in use while its owner is asked whether it is still right. */
   confirmWithinDays: number
+  /** So many requests in a minute may one access key of an agent of another kit send through the open door. */
+  doorRequestsPerMinute: number
   /** The roles that may say which documents agents may decide with. Empty: nobody may, and an agent that has to decide finds nothing. */
   pageOwners: string[]
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
@@ -375,6 +378,7 @@ function schemas({ folder, env }: SettingsSource) {
     documentsFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).nullish().transform((v) => [...new Set(v ?? [])]),
     confirmWithinDays: z.int().min(1).max(365).nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
+    doorRequestsPerMinute: z.int().min(1).max(100_000).nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
     forTests: z.boolean().default(false),
     roles: z.record(z.string(), holders),
   })

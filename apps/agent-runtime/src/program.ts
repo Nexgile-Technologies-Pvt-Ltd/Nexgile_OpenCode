@@ -247,7 +247,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)
     // the open door for agents of other kits (ADK-7): they act through the same gateway
-    const { door, part: doorPart } = createDoor({ store, record, gateway, approvals, releases, clock, log })
+    const { door, part: doorPart } = createDoor({ settings, store, record, gateway, approvals, releases, clock, log })
     await lookAtEventSecrets(settings, secretsOf, log)
     const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const { part: triesPart, tries } = createTries({ settings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, workflows, systems: trySystems, clock, log }, options.tryTimes)

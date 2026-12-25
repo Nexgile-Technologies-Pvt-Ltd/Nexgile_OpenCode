@@ -6,6 +6,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { Client as OlderClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport as OlderTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { addAccessKey, sha256 } from '@nexgile/agent-runtime/store'
+import { ManualClock } from '@nexgile/agent-runtime/testing'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -45,9 +46,9 @@ interface Agent {
 }
 
 /** The agent of another kit: a program with the official MCP client, which says the case in a header. */
-async function agent(caseId: string | null, more: { key?: string; older?: boolean } = {}): Promise<Agent> {
+async function agent(caseId: string | null, more: { key?: string; older?: boolean; at?: Program } = {}): Promise<Agent> {
   const headers = { authorization: `Bearer ${more.key ?? key}`, ...(caseId === null ? {} : { 'nexgile-case': caseId }) }
-  const url = new URL(`${program.url}/api/v1/door/mcp`)
+  const url = new URL(`${(more.at ?? program).url}/api/v1/door/mcp`)
   const client = more.older ? new OlderClient({ name: 'a-kit', version: '1.0.0' }) : new Client({ name: 'a-kit', version: '1.0.0' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } })
   if (client instanceof OlderClient) await client.connect(new OlderTransport(url, { requestInit: { headers } }))
   else await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers } }))
@@ -81,7 +82,7 @@ const until = async (what: string, look: () => Promise<boolean>): Promise<void> 
 
 beforeAll(async () => {
   business = await startFakeBusiness({ port: 0 })
-  ledgerly = business.openWorld({ ledgerly: { customers: [{ id: 'cus-1' }], invoices: Array.from({ length: 12 }, (_, n) => ({ id: `inv-${n + 1}`, customerId: 'cus-1', total: '900.00', description: 'Sofa' })) } })
+  ledgerly = business.openWorld({ ledgerly: { customers: [{ id: 'cus-1' }], invoices: Array.from({ length: 13 }, (_, n) => ({ id: `inv-${n + 1}`, customerId: 'cus-1', total: '900.00', description: 'Sofa' })) } })
   t = await createInstallation((text) =>
     // the package names a model for its agent, so the area must have one; the Runtime never calls it for an agent of another kit
     `${text}network: { noProxy: [127.0.0.1] }\nmodels:\n  connections:\n    own: { kind: openai-compatible, address: "http://127.0.0.1:1/v1", key: none }\n  areas:\n    finance:\n      main: { connection: own, model: made-up }\n`.replace(
@@ -404,6 +405,35 @@ describe('more than one key of an agent (#1473)', () => {
   })
 })
 
+describe('a yes for a run that is ended (#1473)', () => {
+  test('a person says yes, and an operator ends the run before the agent asks again: the yes is taken back, nothing is booked, and the agent hears a no', async () => {
+    await t.owner`update limit_counters set reserved = 0, spent = 0`
+    const before = booked().length
+    const clerk = await agent('letter 88')
+    // an invoice that no other test of this file has a refund for: a second refund of one invoice is another matter (`key_reused`)
+    expect((await clerk.call('get-invoice', { invoiceId: 'inv-13' })).state).toBe('done')
+    const large = await clerk.call('book-refund', refund('inv-13', '650.00'))
+    const approvalId = large.approvalId!
+    expect([large.state, large.code]).toEqual(['waits_for_approval', undefined])
+    const runId = (await runsOfDoor()).find(({ key: caseKey }) => caseKey === 'letter 88')!.id
+    const yes = await call(program, lead, 'POST', `/api/v1/areas/finance/approvals/${approvalId}/decide`, { answer: 'yes' })
+    expect([yes.status, yes.body.outcome]).toEqual([200, 'taken'])
+
+    const end = await call(program, operator, 'POST', '/api/v1/areas/finance/stops', { covers: 'run', id: runId, form: 'end', reason: 'This letter was a mistake.' })
+    expect([end.status, end.body.error]).toEqual([201, undefined])
+    await until('the run is canceled', async () => (await runsOfDoor()).find(({ id }) => id === runId)!.state === 'canceled')
+    await until('the stop of the run that is over is closed', async () => ((await call(program, operator, 'GET', '/api/v1/areas/finance/stops')).body.stops as Array<{ stopId: string }>).every(({ stopId }) => stopId !== end.body.stop.stopId))
+
+    expect(await clerk.call('state_of_approval', { approvalId })).toMatchObject({ state: 'refused', code: 'approval_refused', isError: true })
+    expect(booked().length).toBe(before)
+    expect((await t.owner`select state from approvals where id = ${approvalId}`) as Array<{ state: string }>).toEqual([{ state: 'withdrawn' }])
+    // the record has the yes, the end by the operator, that the yes was taken back, and the no to the agent
+    expect((await typesOf(runId)).slice(4)).toEqual(['approval.asked', 'approval.said', 'approval.decided', 'run.stopped', 'approval.decided', 'run.finished', 'action.refused'])
+    // nothing of the limit of the day is used or held
+    expect((await t.owner`select reserved, spent from limit_counters`) as Array<{ reserved: string; spent: string }>).toEqual([{ reserved: expect.stringMatching(/^0(\.0+)?$/), spent: expect.stringMatching(/^0(\.0+)?$/) }])
+  })
+})
+
 describe('a new release while a case is open (#1473)', () => {
   test('the list of the open case keeps the fields of its release and its calls go through as that list says, and a new case gets the new fields', async () => {
     await t.owner`update limit_counters set reserved = 0, spent = 0`
@@ -501,3 +531,101 @@ describe('what the Console is told about it', () => {
   })
 })
 
+describe('too many requests of one key (#1473)', () => {
+  const MOST = 5
+  const accept = { accept: 'application/json, text/event-stream' }
+  const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' }
+  /** A call whose input does not fit: without a case id each one is a case and a run of its own, and nothing ever makes two of them the same. */
+  const doesNotFit = (n: number) => ({ jsonrpc: '2.0', id: n, method: 'tools/call', params: { name: 'book-refund', arguments: { invoiceId: n } } })
+  const ask = (at: Program, bearer: string, body: unknown) => call(at, { id: '', headers: { authorization: `Bearer ${bearer}` } }, 'POST', '/api/v1/door/mcp', body, accept)
+  const newKey = async (name: string): Promise<{ id: string; key: string }> => {
+    const made = await call(program, administrator, 'POST', '/api/v1/areas/finance/access-keys', { name, role: 'agent', agent: GRANT, endsAt: new Date(Date.now() + 86_400_000).toISOString() })
+    expect(made.status).toBe(201)
+    return { id: made.body.id, key: made.body.key }
+  }
+  /** The message of the protocol in an answer: a client that names no version gets it as the one event of a stream. */
+  const messageOf = (body: unknown): { result?: unknown } => (typeof body === 'string' ? JSON.parse(body.split('\n').find((line) => line.startsWith('data: '))!.slice('data: '.length)) : body) as { result?: unknown }
+  const linesOf = (keyId: string) => t.lines.filter(({ event, key: of }) => event === 'door_too_many_requests' && of === keyId)
+
+  /** A second process of the same installation, whose area lets a key send five requests in a minute. Its clock stands ten seconds after a full minute. */
+  let small: Program
+  let clock: ManualClock
+  beforeAll(async () => {
+    clock = new ManualClock(new Date((Math.floor(Date.now() / 60_000) + 1) * 60_000 + 10_000))
+    small = await t.start({ clock, env: t.env, parts: () => [] }, t.settings((text) => text.replace('areas:\n  finance:\n', `areas:\n  finance:\n    doorRequestsPerMinute: ${MOST}\n`)))
+    expect(small.runtime.settings.areas.map(({ id, doorRequestsPerMinute }) => [id, doorRequestsPerMinute])).toEqual([['finance', MOST], ['sales', 300]])
+  })
+
+  test('100 calls at once that do not fit and name no case: five make a run, 95 get 429 with the seconds that are left of the minute and make nothing', async () => {
+    const circle = await newKey('A clerk that runs in a circle')
+    const [runsBefore, eventsBefore] = [(await runsOfDoor()).length, ((await t.owner`select count(*)::int as n from run_events`) as Array<{ n: number }>)[0]!.n]
+    const answers = await Promise.all(Array.from({ length: 100 }, (_, n) => ask(small, circle.key, doesNotFit(n + 1))))
+    const went = answers.filter(({ status }) => status === 200)
+    const sentBack = answers.filter(({ status }) => status === 429)
+    expect([went.length, sentBack.length]).toEqual([MOST, 100 - MOST])
+    // what went on was answered by the gateway, as before: the input does not fit
+    for (const { body } of went) expect(messageOf(body).result).toMatchObject({ isError: true, structuredContent: { state: 'refused', code: 'bad_input' } })
+    for (const { headers, body } of sentBack) {
+      expect(headers.get('retry-after')).toBe('50')
+      expect(body.error).toMatchObject({ code: 'too_many', reason: 'door_requests', message: 'This access key has sent 5 requests in this minute. That is the most for one key. Ask again in 50 seconds.' })
+    }
+    const made = (await runsOfDoor()).slice(runsBefore)
+    expect(made.map(({ by }) => by)).toEqual(Array.from({ length: MOST }, () => `api:${circle.id}`))
+    // the 95 left nothing: no case, no run, no line in a record. The log of the program has one line for the key, not 95
+    const events = ((await t.owner`select count(*)::int as n from run_events where run_id = any(${made.map(({ id }) => id)})`) as Array<{ n: number }>)[0]!.n
+    expect(((await t.owner`select count(*)::int as n from run_events`) as Array<{ n: number }>)[0]!.n - eventsBefore).toBe(events)
+    expect(linesOf(circle.id)).toEqual([expect.objectContaining({ level: 'warn', area: 'finance', key: circle.id, package: 'refund-clerk', agent: 'refund-clerk', mostInAMinute: MOST })])
+    expect(JSON.stringify(linesOf(circle.id))).not.toContain(circle.key)
+
+    // the other key of the same agent has its own count, and the other process counts for itself
+    expect((await ask(small, key, list)).status).toBe(200)
+    expect((await ask(program, circle.key, list)).status).toBe(200)
+
+    // a list counts like a call. One second before the minute is over the answer says one second, and then the key has five again
+    await clock.advance(49_000)
+    expect([(await ask(small, circle.key, list)).status, (await ask(small, circle.key, list)).headers.get('retry-after')]).toEqual([429, '1'])
+    await clock.advance(1000)
+    const next = []
+    for (let n = 0; n < MOST + 2; n += 1) next.push(await ask(small, circle.key, list))
+    expect(next.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200, 429, 429])
+    expect(next.at(-1)!.headers.get('retry-after')).toBe('60')
+    expect(linesOf(circle.id)).toHaveLength(2)
+    expect((await runsOfDoor()).length).toBe(runsBefore + MOST)
+    expect((await call(program, administrator, 'DELETE', `/api/v1/areas/finance/access-keys/${circle.id}`)).status).toBe(204)
+  })
+
+  test('a request with a key that is not valid is refused as before and uses up nothing of anybody', async () => {
+    const mine = await newKey('A clerk beside a stranger')
+    await clock.advance(60_000)
+    const wrong = `nxd_${'z'.repeat(43)}`
+    const strangers = await Promise.all(Array.from({ length: 30 }, () => ask(small, wrong, list)))
+    expect([...new Set(strangers.map(({ status }) => status))]).toEqual([401])
+    const own = []
+    for (let n = 0; n < MOST; n += 1) own.push((await ask(small, mine.key, list)).status)
+    expect(own).toEqual([200, 200, 200, 200, 200])
+    // a key that was taken back is told so, and not to come again later
+    expect((await call(program, administrator, 'DELETE', `/api/v1/areas/finance/access-keys/${mine.id}`)).status).toBe(204)
+    expect((await ask(small, mine.key, list)).status).toBe(401)
+  })
+
+  test('the official clients of both versions get an error of the connection and no answer of a tool, and go on in the next minute', async () => {
+    for (const older of [false, true]) {
+      const mine = await newKey(`A clerk with the ${older ? 'older' : 'newer'} client`)
+      await clock.advance(60_000)
+      const clerk = await agent(`letter 9${older ? 1 : 2}`, { key: mine.key, older, at: small })
+      const told: string[] = []
+      for (let n = 0; n < MOST + 1; n += 1) told.push(await clerk.call('get-invoice', { invoiceId: 'inv-11' }).then(({ state }) => state, (error: Error) => `error: ${error.message}`))
+      // a client says hello before its first call: the newer one with one request, the older one with two. They count too
+      const done = MOST - (older ? 2 : 1)
+      expect(told.slice(0, done)).toEqual(Array.from({ length: done }, () => 'done'))
+      for (const words of told.slice(done)) expect(words).toMatch(/^error: .*(429|too_many|Too Many)/i)
+      await clock.advance(60_000)
+      expect((await clerk.call('get-invoice', { invoiceId: 'inv-11' })).state).toBe('done')
+      expect((await call(program, administrator, 'DELETE', `/api/v1/areas/finance/access-keys/${mine.id}`)).status).toBe(204)
+    }
+  })
+
+  test('without a setting a key has 300 requests in a minute, so 100 calls at once go through', async () => {
+    expect(program.runtime.settings.areas.map(({ doorRequestsPerMinute }) => doorRequestsPerMinute)).toEqual([300, 300])
+  })
+})

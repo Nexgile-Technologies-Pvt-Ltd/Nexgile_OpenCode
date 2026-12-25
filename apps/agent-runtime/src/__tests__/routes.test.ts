@@ -65,6 +65,6 @@ describe('the description of the API', () => {
     const door = api.paths['/api/v1/door/mcp']!.post
     expect(door).toMatchObject({ description: 'Only for the access key of an agent of another kit, of the role agent.', security: [{ accessKey: [] }] })
     expect(door['x-roles']).toBeUndefined()
-    expect(Object.keys(door.responses)).toEqual(['200', '401', '403', '500', '503'])
+    expect(Object.keys(door.responses)).toEqual(['200', '401', '403', '429', '500', '503'])
   })
 })

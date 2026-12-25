@@ -21,7 +21,8 @@ export const doorRoutes = [
     path: '/api/v1/door/mcp',
     who: { kind: 'outside_agent' },
     summary:
-      'The open door, a server of the Model Context Protocol over Streamable HTTP for the versions 2026-07-28 and 2025-11-25, without a session. An agent of another kit lists its tools (`tools/list`) and calls them (`tools/call`). The header `Nexgile-Case` says which case its calls belong to.',
+      'The open door, a server of the Model Context Protocol over Streamable HTTP for the versions 2026-07-28 and 2025-11-25, without a session. An agent of another kit lists its tools (`tools/list`) and calls them (`tools/call`). The header `Nexgile-Case` says which case its calls belong to. A key that sends more requests in a minute than the settings of its area allow (`doorRequestsPerMinute`, 300 without it) gets 429 with `retry-after`.',
+    errors: ['too_many'],
     answer: { own: 'A message of the Model Context Protocol: one JSON body, or for a client of the older version one event of a stream that ends at once.' },
     handle: async ({ runtime, request, caller }) => {
       // else the agent would get the answer of a program that is about to go
