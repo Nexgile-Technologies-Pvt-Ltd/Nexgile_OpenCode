@@ -43,6 +43,14 @@ export function kindHasLanguageOnly(kind: SpecDocumentKind): boolean {
   return kind === 'requirements' || kind === 'bugfix'
 }
 
+/**
+ * Kinds in which tests, tasks and people name an item of a list by its number or its ID (criterion 4.2 of the
+ * requirements, REQ-PAY-003 of a feature): it stays when an item comes or goes.
+ */
+export function kindNamesItems(kind: SpecDocumentKind): boolean {
+  return kind === 'requirements' || kind === 'bugfix' || kind === 'feature'
+}
+
 /** The largest spec document the Specs product stores, in UTF-8 bytes (512 KB, SPC-01). */
 export const SPECS_MAX_DOCUMENT_BYTES = 512 * 1024
 

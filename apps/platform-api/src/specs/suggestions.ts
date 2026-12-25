@@ -70,6 +70,7 @@ import {
   newLinesPlace,
   ownInsertedText,
   parseSpecMarkdown,
+  kindNamesItems,
   proposeBlockSuggestion,
   proposeSuggestion,
   replacesNothing,
@@ -761,7 +762,7 @@ export type BlockSuggestionSkip = 'changed' | SuggestionTargetReason | 'misfit'
 /**
  * A suggestion on top-level blocks (SAG-01's agent jobs; SPC-15's `proposeBlocksChange`): the same checks, limits, record,
  * activity and notifications as `createSuggestion`, for blocks the agent deletes, replaces or adds. Where only words of
- * them change, or a list gets more items at its end, these alone are marked. Answers the record, or why it was skipped
+ * them change, or a list gets or loses items, these alone are marked. Answers the record, or why it was skipped
  * (nothing is written then).
  */
 export async function createBlockSuggestion(
@@ -778,7 +779,7 @@ export async function createBlockSuggestion(
       const place = placeOf(tr.doc, kind)
       if (!place) return false
       const blocks = place.markdown ? (parseSpecMarkdown(place.markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
-      proposeBlocksChange(tr, { id, from: place.from, to: place.to, blocks })
+      proposeBlocksChange(tr, { id, from: place.from, to: place.to, blocks, numbersStay: kindNamesItems(kind) })
       return true
     },
   })

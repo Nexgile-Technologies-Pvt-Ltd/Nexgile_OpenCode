@@ -726,6 +726,11 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
       'Keep every block the instruction does not need to change exactly as it is, character for character, so that only real changes become suggestions.',
     );
   }
+  if (input.target === 'requirements' || input.target === 'bugfix') {
+    lines.push(
+      'Designs, tasks and tests name a requirement and a criterion by its number, so keep every number that the document has. A new criterion goes after the last one of its list with the next number, also when it is about another one of them, and a new requirement goes after the last one. The number of what you take out stays free.',
+    );
+  }
   if (input.kind === 'refine' && !instruction) lines.push('The person gave no instruction: improve clarity, gaps, testability and consistency with the other documents.');
   lines.push('');
 

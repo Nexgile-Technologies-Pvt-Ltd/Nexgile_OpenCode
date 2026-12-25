@@ -10,12 +10,12 @@ const ID = '0192a000-0000-7000-8000-000000000001'
 const nodesOf = (markdown: string) => specSchema('requirements').nodeFromJSON(parseSpecMarkdown(markdown, 'requirements').doc)
 
 /** Suggests that `was` becomes `now`; what the suggestion says, and the text once it is accepted or rejected. */
-function change(was: string, now: string) {
+function change(was: string, now: string, numbersStay = false) {
   const doc = nodesOf(was)
   const wanted = nodesOf(now)
   const start = () => {
     const tr = EditorState.create({ doc }).tr
-    proposeBlocksChange(tr, { id: ID, from: 0, to: doc.content.size, blocks: wanted.children })
+    proposeBlocksChange(tr, { id: ID, from: 0, to: doc.content.size, blocks: wanted.children, numbersStay })
     return tr
   }
   const s = suggestionsIn(start().doc, ID).get(ID)!
@@ -129,10 +129,48 @@ describe('proposeBlocksChange', () => {
     expect(write(criteria('10 minutes', second.replace('a log', 'a list')))).toMatchObject({ deleted: 'log', inserted: 'list' })
   })
 
-  test('more than words is the whole block: an item in the middle or one less, a mark, a level, a link', () => {
+  const five = ['WHEN an operator pauses a contract THE SYSTEM SHALL stop the monthly fee.', 'THE SYSTEM SHALL keep the number.', 'IF the contract is locked THEN THE SYSTEM SHALL refuse the pause.', 'THE SYSTEM SHALL write the pause to the bill.', 'THE SYSTEM SHALL tell the subscriber.']
+  const numbered = (items: readonly string[], between = '\n', from = 1) => `${items.map((item, i) => `${from + i}. ${item}`).join(between)}\n`
+  const instalments = 'WHILE a phone is paid in instalments THE SYSTEM SHALL go on with them.'
+
+  test('a new criterion in the middle comes at the end, so that the ones after it keep the numbers that tests and tasks name', () => {
+    for (const between of ['\n', '\n\n']) {
+      const now = numbered([...five.slice(0, 2), instalments, ...five.slice(2)], between)
+      const c = change(numbered(five, between), now, true)
+      expect(c).toMatchObject({ parts: 1, deleted: '', inserted: instalments, pending: numbered(five, between), accepted: numbered([...five, instalments], between), rejected: numbered(five, between) })
+      // two of them, in the order they were written, beside words that change in another one
+      const more = change(numbered(five, between), numbered(['THE SYSTEM SHALL ask first.', five[0]!, five[1]!.replace('number', 'SIM card'), instalments, ...five.slice(2)], between), true)
+      expect(more).toMatchObject({ deleted: 'number', inserted: 'SIM card\nTHE SYSTEM SHALL ask first.\n' + instalments, accepted: numbered([five[0]!, five[1]!.replace('number', 'SIM card'), ...five.slice(2), 'THE SYSTEM SHALL ask first.', instalments], between) })
+    }
+  })
+
+  test('a new rule between rules that have an ID comes at the end too, and steps of a sequence keep their order', () => {
+    const rules = '- REQ-PAY-001: A refund has a number.\n- REQ-PAY-002: A refund is logged.\n'
+    expect(change(rules, rules.replace('- REQ-PAY-002', '- REQ-PAY-003: A refund is counted.\n- REQ-PAY-002'), true)).toMatchObject({ whole: true, deleted: '', inserted: 'REQ-PAY-003: A refund is counted.', accepted: `${rules}- REQ-PAY-003: A refund is counted.\n` })
+    for (const [was, now] of [
+      ['1. Open the app.\n2. Pay.\n', '1. Open the app.\n2. Sign in.\n3. Pay.\n'],
+      ['- One.\n- Two.\n', '- One.\n- Between.\n- Two.\n'],
+    ] as const) {
+      expect(change(was, now, true)).toMatchObject({ accepted: now, rejected: was, deleted: was.trim().replace(/^(?:\d\.|-) /gm, '') })
+    }
+  })
+
+  test('an item that goes is struck through alone, and the others keep their numbers', () => {
+    const left = `1. ${five[0]}\n2. ${five[1]}\n4. ${five[3]}\n5. ${five[4]}\n`
+    // the numbers of the text that is suggested may close the gap or not
+    for (const now of [left, numbered(five.filter((_, i) => i !== 2))]) {
+      expect(change(numbered(five), now)).toMatchObject({ parts: 1, whole: false, deleted: five[2], inserted: '', pending: numbered(five), accepted: left, rejected: numbered(five) })
+    }
+    expect(change(numbered(five), numbered([five[0]!, five[1]!, five[3]!.replace('bill', 'invoice'), five[4]!, instalments]))).toMatchObject({
+      deleted: `${five[2]}\nbill`, inserted: `invoice\n${instalments}`, accepted: `${left.replace('bill', 'invoice')}6. ${instalments}\n`,
+    })
+    expect(change('- One.\n- Two **and** three.\n  - Below.\n- Four.\n', '- One.\n- Four.\n')).toMatchObject({ whole: false, deleted: 'Two and three.\nBelow.', accepted: '- One.\n- Four.\n' })
+  })
+
+  test('more than words is the whole block: a new item in the middle, the first number of a list, a mark, a level, a link', () => {
     for (const [was, now] of [
       [list('12'), list('12').replace('2. THE SYSTEM', '2. THE SYSTEM SHALL log it.\n3. THE SYSTEM')],
-      [list('12'), list('12').split('2. ')[0]!],
+      [list('12'), `1. ${list('12').split('2. ')[1]!}`],
       ['One two three.\n', 'One **two** three.\n'],
       ['One two.\n', 'One two and **three**.\n'],
       ['### A\n', '#### A\n'],

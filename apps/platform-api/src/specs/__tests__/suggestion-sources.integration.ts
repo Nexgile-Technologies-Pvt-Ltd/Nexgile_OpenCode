@@ -215,14 +215,9 @@ describe('deciding a suggestion that names sources', () => {
     expect(now[1]!.suggestionId).toBe(three)
   })
 
-  test('a new criterion in the middle: the sources of the text around it follow, its own stands at its number', async () => {
-    const doc = await newDoc()
-    const last = await replace(doc, 'the original card', 'the card that paid', [named('1.3')])
-    expect((await decide(last, 'accept')).status).toBe(200)
-    const fresh = 'WHEN the item was used THE SYSTEM SHALL refuse.'
-    const now = [C1, fresh, C2, C3.replace('the original card', 'the card that paid')]
-    const made = await createBlockSuggestion(env, agent, A, doc, {
-      // the list, as a Refine job replaces it
+  /** The list of criteria, as a Refine job writes it again. */
+  const listBecomes = (doc: string, now: readonly string[], sources: Parameters<typeof createBlockSuggestion>[4]['sources']) =>
+    createBlockSuggestion(env, agent, A, doc, {
       place: (d) => {
         let at: { from: number; to: number } | null = null
         d.descendants((node, pos) => {
@@ -232,14 +227,32 @@ describe('deciding a suggestion that names sources', () => {
         return { ...at!, markdown: `${now.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n` }
       },
       note: 'n',
-      sources: { strict: false, items: (await checked([named('1.1', GIFT), named('1.7', GIFT)])).items.map((s, i) => ({ ...s, anchorText: i === 0 ? fresh : 'Nothing like it' })) },
+      sources,
     })
+
+  test('a new criterion between two others: it goes to the end with its source, and theirs stay at their numbers', async () => {
+    const doc = await newDoc()
+    const last = await replace(doc, 'the original card', 'the card that paid', [named('1.3')])
+    expect((await decide(last, 'accept')).status).toBe(200)
+    const fresh = 'WHEN the item was used THE SYSTEM SHALL refuse.'
+    const sources = { strict: false, items: (await checked([named('1.2', GIFT), named('1.7', GIFT)])).items.map((s, i) => ({ ...s, anchorText: i === 0 ? fresh : 'Nothing like it' })) }
+    const made = await listBecomes(doc, [C1, fresh, C2, C3.replace('the original card', 'the card that paid')], sources)
     if ('skipped' in made) throw new Error(made.skipped)
     // a place that is not in the text leaves that source out when the caller is not strict (a job's answer)
     expect(made.sources.length).toBe(1)
     expect((await decide(made.row.id, 'accept')).status).toBe(200)
-    await until(async () => (await list(doc)).some((s) => s.anchor === '1.4'), 'the last criterion followed')
-    expect((await list(doc)).map((s) => [s.anchor, s.quote])).toEqual([['1.4', PERIOD], ['1.2', GIFT]])
+    expect((await list(doc)).map((s) => [s.anchor, s.quote])).toEqual([['1.3', PERIOD], ['1.4', GIFT]])
+  })
+
+  test('a list that is written again without its first criterion: the sources of the others follow their text', async () => {
+    const doc = await newDoc()
+    const last = await replace(doc, 'the original card', 'the card that paid', [named('1.3')])
+    expect((await decide(last, 'accept')).status).toBe(200)
+    const made = await listBecomes(doc, [C2, C3.replace('the original card', 'the card that paid')], undefined)
+    if ('skipped' in made) throw new Error(made.skipped)
+    expect((await decide(made.row.id, 'accept')).status).toBe(200)
+    await until(async () => (await list(doc)).some((s) => s.anchor === '1.2'), 'the last criterion followed')
+    expect((await list(doc)).map((s) => [s.anchor, s.quote])).toEqual([['1.2', PERIOD]])
   })
 
   test('changed by a person before it is accepted: the source stays, marked', async () => {

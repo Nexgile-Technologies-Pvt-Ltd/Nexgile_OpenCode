@@ -11,7 +11,7 @@ or status proposals that a person accepts or rejects. The editor side is
 
 | Action | Where | What it does |
 |---|---|---|
-| **Draft with agent** | the document's toolbar, and the bar above a document that is not written yet | Opens a box in the **Agent** tab where you may pick sources and say what the draft should cover (both optional); **Draft** starts the job. The agent writes the whole document from them, the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria), also where it goes on from a template's empty requirement that it filled in. Where only words of a block change, these words are marked and nothing else of it; items that come at the end of a list are marked alone. |
+| **Draft with agent** | the document's toolbar, and the bar above a document that is not written yet | Opens a box in the **Agent** tab where you may pick sources and say what the draft should cover (both optional); **Draft** starts the job. The agent writes the whole document from them, the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria), also where it goes on from a template's empty requirement that it filled in. Where only words of a block change, these words are marked and nothing else of it; items that a list gets at its end, or loses, are marked alone. |
 | **Refine with agent** | the document's toolbar | Opens a box in the **Agent** tab for what to change ("add error cases for an expired session"). The instruction is optional: without one the agent improves the document as it sees fit. |
 | **Ask agent** | the menu beside selected text | The same box, for the selected passage only (at most 2,000 characters). Words that wait there as a suggestion are not part of it: the agent reads the document as it stands. Only changes that touch the passage become suggestions; any other change the agent makes is counted as skipped. |
 
@@ -22,6 +22,11 @@ or status proposals that a person accepts or rejects. The editor side is
   files; type two characters or more to search files by name and the project's documents and work items (the
   document you are drafting is left out). Each one is a checkbox; picked ones show above the search with a button
   that takes them away. Enter in the search field does not start the job.
+- **The numbers of criteria stay.** Designs, tasks and tests name a criterion by its number, so a new one goes after the
+  last one of its list, with the next number, also when it is about one in the middle ("add one after this one"). A
+  criterion that goes leaves its number free; only without the first one of a list is the list written again. The same
+  holds for the rules of a feature document that have an ID. A list whose order has a meaning of its own, such as steps,
+  is suggested as a whole when an item comes between two others.
 - They work on a spec's requirements, bugfix, design and tasks documents, and on the project's `product`, `tech` and
   `structure` steering documents ([product-documents.md](product-documents.md)). Other project documents have no
   agent buttons.

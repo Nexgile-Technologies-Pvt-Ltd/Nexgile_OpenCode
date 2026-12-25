@@ -2100,6 +2100,34 @@ describe('knowledge snippets (SAG-02)', () => {
       expect([...(await rows(documentId))].map((r) => [r.anchor, r.text, r.active, r.status])).toEqual([['#introduction', 'Introduction', true, 'accepted'], ['1.1', criteria[0], true, 'accepted']])
     })
 
+    test('a criterion that Refine puts between two others is one suggestion at the end of the list, with its source, and the others keep their numbers', async () => {
+      const word = `meadow${Date.now().toString(36)}`
+      const quote = `The ${word} policy keeps what was typed.`
+      const file = await note(projectId, `typed-${word}.md`, `# Typed\n\n${quote}\n`)
+      const spec = await newSpec()
+      const documentId = spec.docs.requirements!
+      const accept = async () => expect((await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/suggestions/decide`, { decision: 'accept', source: 'agent' })).body.skipped).toEqual([])
+      const run = async (kind: 'draft' | 'refine', reply: string) => {
+        script = () => ({ reply })
+        const id = (await createDirect({ requestedBy: P.editor.userId, kind, target: 'requirements', specId: spec.specId, instruction: `Apply the ${word} policy` })).id
+        await dispatchAll()
+        expect((await jobRow(id))!.status).toBe('succeeded')
+        return id
+      }
+      await run('draft', replyWith(DRAFT))
+      await accept()
+
+      const typed = 'WHEN a session ends THEN THE system SHALL keep what was typed'
+      const between = DRAFT.replace(`3. ${criteria[2]}`, `3. ${typed}\n4. ${criteria[2]}`)
+      const id = await run('refine', `${replyWith(between)}\n\`\`\`sources\n${JSON.stringify({ anchor: '1.3', fileId: file, quote })}\n\`\`\`\n`)
+      const mine = async () => (await w.t.admin`select kind, after_text, before_text from spec_suggestions where source_ref->>'agentRunId' = ${id}`) as Array<Record<string, unknown>>
+      expect([...(await mine())]).toEqual([{ kind: 'insert', after_text: typed, before_text: '' }])
+      await accept()
+      const markdown = await w.call(P.editor, 'GET', `/api/v1/orgs/${A}/documents/${documentId}/markdown`)
+      expect(markdown.text).toContain(`3. ${criteria[2]}\n4. ${typed}\n`)
+      expect([...(await rows(documentId))].map((r) => [r.anchor, r.text, r.active])).toEqual([['1.4', typed, true]])
+    })
+
     test("REG-3: a draft is named as one in the prompt and in the suggestion's note, whatever the agent wrote; a job that names no source says what was at hand", async () => {
       const word = `meadow${Date.now().toString(36)}`
       const quote = `The ${word} policy ends idle sessions after 15 minutes.`

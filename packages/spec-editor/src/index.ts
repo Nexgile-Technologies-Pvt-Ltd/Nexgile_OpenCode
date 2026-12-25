@@ -18,6 +18,7 @@ export {
   isSpecDocumentKind,
   kindHasFrontMatter,
   kindHasLanguageOnly,
+  kindNamesItems,
   kindIsSource,
   utf8Length,
   type SpecDocumentKind,

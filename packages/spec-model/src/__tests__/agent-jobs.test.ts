@@ -37,6 +37,7 @@ import {
   SPEC_AGENT_GUESS_TEXT_MAX_CHARS,
   type SpecAgentJobPromptInput,
   type SpecAgentSource,
+  type SpecAgentTarget,
 } from '../agent-jobs.ts';
 import { BUGFIX_PROMPT_GUIDE } from '../bugfix.ts';
 import { EARS_PROMPT_GUIDE, lintEarsRequirements, parseRequirementsMd } from '../ears.ts';
@@ -194,6 +195,11 @@ describe('buildSpecAgentJobPrompt', () => {
     expect(p).toContain('The person gave no instruction');
     expect(p).not.toContain('<untrusted_instruction>');
     expect(p).toContain('character for character');
+  });
+
+  it('asks to keep the numbers that tests and tasks name, where a document has criteria', () => {
+    const says = (target: SpecAgentTarget, kind: 'draft' | 'refine' = 'refine') => buildSpecAgentJobPrompt({ ...base, kind, target }).includes('A new criterion goes after the last one of its list with the next number');
+    expect([says('requirements'), says('bugfix'), says('requirements', 'draft'), says('design'), says('steering-tech')]).toEqual([true, true, true, false, false]);
   });
 
   it('wraps knowledge snippets as data', () => {
