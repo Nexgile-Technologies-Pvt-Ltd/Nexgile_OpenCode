@@ -329,9 +329,9 @@
     },
     "specs/hold-behavior": {
       "outcome": "fixed",
-      "checked": "Two rules held as they are today, one with a work item by hand and one with a test case; each says the values to test; a list of versions was taken for values (6f004652's commit on main); not seen: a rule held twice and the check on a pull request",
-      "commit": "06140d49c",
-      "at": "2026-12-25T01:10:09.876Z"
+      "checked": "Two rules held as they are today, one with a work item by hand and one with a test case; each says the values to test; a list of versions was taken for values to test, repaired; not seen: a rule held twice and the check on a pull request",
+      "commit": "fd05bd4a4",
+      "at": "2026-12-25T01:10:24.466Z"
     },
     "specs/impact": {
       "outcome": "fixed",
