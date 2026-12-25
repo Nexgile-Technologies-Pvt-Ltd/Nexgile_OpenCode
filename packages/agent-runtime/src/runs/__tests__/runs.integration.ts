@@ -240,6 +240,64 @@ describe('a person lets a failed step go again', () => {
   }, 30_000)
 })
 
+describe('a step that fails again after a person has let it go again', () => {
+  const because = 'question: "What now, ${steps.look.output.invoiceId}?"'
+  const inner = workflowFile('inner', `- ${read('note')}`)
+  const what = (id: string) => `[${ask(id).replace('question: Why?', because)}, { id: run-${id}, title: Run, kind: workflow, workflow: inner }, ${read(`last-${id}`)}]`
+  const places: Array<[string, () => ReturnType<typeof packageWith>]> = [
+    ['of the step', () => packageWith(workflowFile('flow', `- ${read('look')}\n- { id: bad, title: Bad, kind: read, read: get-invoice, with: { invoiceId: bad }, on_failure: { steps: ${what('now')}, then: stop } }`), inner)],
+    ['of a step around it', () => packageWith(workflowFile('flow', `- ${read('look')}\n- { id: all, title: All, kind: parallel, branches: [{ id: a, title: A, steps: [${read('bad')}] }, { id: b, title: B, steps: [${read('beside')}] }], on_failure: { steps: ${what('now')}, then: stop } }`), inner)],
+    ['of the workflow', () => packageWith(workflowFile('flow', `- ${read('look')}\n- ${read('bad')}`, `on_failure: { steps: ${what('now')} }`), inner)],
+  ]
+  for (const [place, pkg] of places) {
+    test(`the \`on_failure\` ${place} asks a person anew and starts its workflow anew, each time`, async () => {
+      closed.add('bad')
+      const runId = await w.start(pkg())
+      const answers = ['Wait.', 'Wait longer.', 'Give up.']
+      for (const [time, why] of answers.entries()) {
+        const question = await w.question(runId)
+        expect(question.request.text).toBe('What now, look?')
+        await w.questions.answer({ areaId: 'finance', questionId: question.questionId, person: 'lea', answer: { why } })
+        expect(await w.over(runId)).toMatchObject({ result: 'failed', problem: { code: 'closed', details: { step: 'bad' } } })
+        expect((await w.steps(runId)).filter(({ state }) => state === 'running' || state === 'waiting')).toEqual([])
+        if (time === answers.length - 1) closed.clear()
+        expect(await w.engine.retryStep({ runId, step: 'bad', by: 'otto', reason: 'Once more.' })).toBe('started')
+      }
+      expect(await w.over(runId)).toMatchObject({ result: 'done' })
+      const names = ['now', 'now/back-1', 'now/back-2']
+      expect((await w.events(runId, 'question.asked')).map(({ step }) => step)).toEqual(names)
+      const states = await w.states(runId)
+      expect(states).toEqual({ look: 'done', bad: 'done', ...(place === 'of a step around it' && { all: 'done', beside: 'done' }), ...Object.fromEntries(names.flatMap(key => [[key, 'done'], [key.replace('now', 'run-now'), 'done'], [key.replace('now', 'last-now'), 'done']])) })
+      // Each time it is another run, and the parent of all is this one
+      expect((await w.sql`select id from runs where parent_run_id = ${runId}`).map(({ id }: { id: string }) => id).sort()).toEqual(names.map(key => innerRunId(runId, key.replace('now', 'run-now'))).sort())
+      expect((await verifyRecord({ store: w.t.store }, { areaId: 'finance', runId })).problem).toBeNull()
+    }, 30_000)
+  }
+
+  test('an action in the `on_failure` that was done stays the only one', async () => {
+    closed.add('bad')
+    const runId = await w.start(flow(`- { id: bad, title: Bad, kind: read, read: get-invoice, with: { invoiceId: bad }, on_failure: { steps: [{ id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: R-1, amount: "40.00" } }], then: stop } }`))
+    for (let time = 0; time < 3; time++) {
+      expect(await w.over(runId)).toMatchObject({ result: 'failed' })
+      expect(await w.engine.retryStep({ runId, step: 'bad', by: 'otto', reason: 'Once more.' })).toBe('started')
+    }
+    expect(await w.over(runId)).toMatchObject({ result: 'failed' })
+    expect((w.outside.gateway as MemoryGateway).calls.filter(({ kind }) => kind === 'action')).toHaveLength(1)
+    expect(await w.states(runId)).toEqual({ bad: 'failed', book: 'done', 'book/back-1': 'done', 'book/back-2': 'done', 'book/back-3': 'done' })
+  }, 30_000)
+
+  test('a step of the `on_failure` that had failed itself is not at work any more, also when nothing fails the next time', async () => {
+    for (const id of ['bad', 'worse']) closed.add(id)
+    const runId = await w.start(flow(`- { id: bad, title: Bad, kind: read, read: get-invoice, with: { invoiceId: bad }, on_failure: { steps: [{ id: worse, title: Worse, kind: read, read: get-invoice, with: { invoiceId: worse }, on_failure: continue }], then: stop } }`))
+    expect(await w.over(runId)).toMatchObject({ result: 'failed', problem: { details: { step: 'bad' } } })
+    closed.clear()
+    expect(await w.engine.retryStep({ runId, step: 'bad', by: 'otto', reason: 'Once more.' })).toBe('started')
+    expect(await w.over(runId)).toMatchObject({ result: 'done' })
+    expect((await w.steps(runId)).map(({ key, attempt, state }) => `${key} ${attempt} ${state}`).sort()).toEqual(['bad 1 failed', 'bad 2 done', 'worse 1 failed'])
+    expect((await w.events(runId, 'step.started')).map(({ step }) => step)).toEqual(['bad', 'worse', 'bad'])
+  }, 30_000)
+})
+
 describe('a run that another one has started', () => {
   /** A workflow whose cases have this key, started once for each entry of `list` in the input. */
   const forEach = (key: string, more: { input?: string; atOnce?: number } = {}) => {

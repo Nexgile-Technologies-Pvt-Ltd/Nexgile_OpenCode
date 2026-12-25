@@ -7,7 +7,8 @@
  *
  * The names of the durable steps: `book` is the step itself, `book/3` its third item or round, and what comes after `@` is a part of it:
  * `book@end`, `book@failed`. No id of a package holds an `@`, and the parts of an agent step have names of their own after a `/`. When a run
- * goes back and does a step once more, that is a step of its own: `book/back-1`.
+ * goes back and does a step once more, that is a step of its own: `book/back-1`. So is one that was done because of a failure, when a person
+ * lets the failed step go again and it fails once more.
  */
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprValues, writeInto } from '@nexgile/agent-spec/expr'
 import type { DataSchema, Step } from '@nexgile/agent-spec/schema'
@@ -276,9 +277,12 @@ export class WorkflowRun {
       forget(step.id, stretch)
     }
     const place = placeOf(step, around)
-    const times = this.begun.get(place) ?? 0
+    const keyOf = (time: number) => (time === 0 ? place : `${place}/back-${time}`)
+    let times = this.begun.get(place) ?? 0
+    // Done because of a failure that does not count any more: whom it asked and what it started then was for that failure
+    while (this.ctx.isUndone(keyOf(times))) times++
     this.begun.set(place, times + 1)
-    const key = times === 0 ? place : `${place}/back-${times}`
+    const key = keyOf(times)
     const name: StepName = { key, id: step.id, kind: step.kind, retries: this.ctx.retries }
     const when = step.when === undefined ? ({ value: true, rests: [] } as const) : await this.condition(`${key}@when`, step, around, 'when')
     const work: Work = { step, name, frame: 'value' in when && when.rests.length > 0 ? { ...around, because: together(around.because, when.rests) } : around }

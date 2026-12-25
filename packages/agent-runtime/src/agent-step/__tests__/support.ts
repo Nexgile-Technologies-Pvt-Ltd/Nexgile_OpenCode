@@ -61,6 +61,10 @@ export class TestContext implements DurableContext {
     private readonly stop: { after: number; result: 'kept' | 'lost' } | null = null,
   ) {}
 
+  isUndone(): boolean {
+    return false
+  }
+
   now(): Date {
     return new Date(this.time)
   }

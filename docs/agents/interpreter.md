@@ -97,6 +97,7 @@ A cancel ends the run at once: no step begins, open questions and approvals disa
 - A run is `paused` while it waits at a [stop](stops.md) of a person.
 - A run is `waiting` when every open step waits for a person, an event, a time, an action worker or another run. An agent that waits for an approval of its own action, or for a worker, does not count as waiting.
 - When a person lets a failed step go again, it and the steps around it are at work once more, with a row and a `step.started` of their own for this attempt. So the run is `waiting` again when a question is asked anew.
+- What the run did because that step had failed does not count any more. When the step fails once more, the steps of `on_failure` are done anew, each with a key of its own such as `tell/back-1`: a person is asked again, with the words for the new failure, an agent begins again, and a workflow is started again. The first question, its answer and the first run stay as they are. An action that has happened does not happen a second time.
 - What agents cost is added to their step and to the run in the transaction that writes the call into the record, and nowhere else. So a run shows what it has cost so far while its agent works, a canceled one shows what it cost until then, and all pages have the sum of the record, to the last digit. The cost of a run inside a run is with that one. A `budget` of the workflow counts for both ([teams](teams.md#one-budget)).
 
 ## When a person stops something
@@ -125,7 +126,7 @@ import { MemoryWorkflows } from '@nexgile/agent-runtime/testing'
 | Tests | What they show |
 | --- | --- |
 | `src/interpreter/__tests__` | Every kind with success, failure, skip, cancel and a stop at each place; 1,000 made-up workflows against a second, plain reading of their steps; 100 of them with a stop after every step; 750 whose data changes before the actions, against a run that read at once what the first one read at last; 400 in which each read once gives another answer, and every action that this changes has to rest on that read |
-| `src/runs/__tests__` | The same on the real engine and PostgreSQL, with the process ending again and again, retries by a person, cancels, approvals and events |
+| `src/runs/__tests__` | The same on the real engine and PostgreSQL, with the process ending again and again, retries by a person, cancels, approvals and events; 100 made-up workflows whose failed steps go again, too early or after a repair, until nothing fails any more, and each time the run stands where it would have stood had this one thing worked at once |
 | `bun test ./packages/agent-runtime/src/interpreter` | No database is needed |
 | `TEST_DATABASE_URL=… bun run test:platform agent-runtime/src/runs` | Needs a PostgreSQL of the machine |
 

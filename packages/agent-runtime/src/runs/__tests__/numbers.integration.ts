@@ -133,6 +133,29 @@ describe('what a run cost is the same everywhere', () => {
     expect(third).toBe(spent.at(-1)!)
   }, 30_000)
 
+  test('of an agent that works because a step had failed, and once more when it fails again', async () => {
+    const own = since()
+    says(() => OVER)
+    let isClosed = true
+    w.outside.gateway = new MemoryGateway({
+      reads: { 'get-invoice': { run: ({ invoiceId }) => {
+        if (isClosed) throw new SystemSays('refused', 'closed')
+        return { invoiceId, amount: '40.00', status: 'paid' }
+      } } },
+    })
+    const runId = await w.start(flow(`- { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: R-1 }, on_failure: { steps: [${LETTER.slice(2)}], then: stop } }`))
+    for (const calls of [1, 2, 3]) {
+      expect(await w.over(runId)).toMatchObject({ result: 'failed', problem: { details: { step: 'look' } } })
+      expect(await w.events(runId, 'model.called')).toHaveLength(calls)
+      await agree(runId, own())
+      isClosed = calls < 3
+      await again(runId)
+    }
+    expect(await w.over(runId)).toMatchObject({ result: 'done' })
+    await agree(runId, own())
+    expect((await steps(runId)).filter((step) => step.startsWith('letter'))).toEqual(['letter 1 done', 'letter/back-1 2 done', 'letter/back-2 3 done'])
+  }, 30_000)
+
   test('while the agent still works, and after somebody canceled the run in the middle', async () => {
     const own = since()
     const { hangs } = hanging()

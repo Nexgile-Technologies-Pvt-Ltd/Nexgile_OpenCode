@@ -309,6 +309,18 @@ describe('a run that does not just go on', () => {
     }
   })
 
+  test('failed once more after that: a person is asked again, and the page tells the two questions apart', () => {
+    const failure = { ...finished, result: 'failed', problem: { code: 'step_failed', message: 'A step failed.' } } as RunEvent
+    const tells = (key: string): RunEvent[] => [begin(key, 'ask'), question(key), answer(key), end(key)]
+    const retried: RunEvent = { type: 'step.retried', v: 1, step: 'read-letter', person: 'person-2', reason: 'Once more.' }
+    const events = views([started, begin('read-letter', 'agent'), ...tells('confirm'), end('read-letter', 'failed'), failure, retried, begin('read-letter', 'agent'), ...tells('confirm/back-1').slice(0, 2)])
+    expect(stepLines(events, wordsFor('en', events, NO_NAMES)).map(({ title, again, state, retries }) => `${title} ${again} ${state} ${retries}`)).toEqual(['read-letter 0 open 1', 'confirm 0 done 0', 'confirm 1 open 0'])
+    expect(tell(events, NO_NAMES).slice(1)).toEqual([
+      '  “sales” was asked a question and had until 6 Dec 2026, 10:00 to answer.', '+ person-3 answered the question.', '! “read-letter” failed. (no_answer)', '! The run failed. (step_failed)',
+      '  person-2 let “read-letter” try again.', '… “sales” was asked a question and had until 6 Dec 2026, 10:00 to answer.', '… “read-letter” is under way.',
+    ])
+  })
+
   test('the record names the part of the step that the engine let run again, and the page names the step', () => {
     for (const [step, says] of [['read-letter@end', '“Read the letter”'], ['read-letter/attempt-2@end', '“Read the letter”'], ['@output', '“The run itself”']] as const) {
       const events = views([started, begin('read-letter', 'agent'), end('read-letter', 'failed'), { type: 'step.retried', v: 1, step, person: 'person-2', reason: 'Once more.' }])

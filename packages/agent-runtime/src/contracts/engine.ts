@@ -23,6 +23,17 @@ export interface DurableContext {
   readonly retries: number
 
   /**
+   * True: this step was done, and it does not count any more, because a person let one go again that had failed before it. The program did it
+   * because of that failure. When it comes to do it once more, others know the first time already, such as a person who was asked: take
+   * another `key` then, and with it other names for what the step asks of them.
+   *
+   * - Repeat: only reads.
+   * - Restart: the same answer, also once the step with the other `key` is done.
+   * - Cancel: still answers.
+   */
+  isUndone(key: string): boolean
+
+  /**
    * The time at which this branch of the program got here: the start of the run, or the end of the last step, wait or sleep that it
    * waited for. It stands still while the program only computes.
    *

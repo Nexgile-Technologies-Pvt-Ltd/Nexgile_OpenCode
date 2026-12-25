@@ -36,7 +36,8 @@ export async function recordRetry(tools: { store: Store; record: StoredRunRecord
       const goesOn = await moveRun(tx, runId, { from: ['failed'], to: 'running', at: clock.now() })
       await record.appendIn(tx, { scope, eventKey: `step.retried:${number}`, actor: { kind: 'person', id: by }, event: { type: 'step.retried', v: 1, step, person: by, reason } })
       if (!goesOn) return
-      const keys = again.filter((key) => key.endsWith(FAILED)).map((key) => key.slice(0, -FAILED.length))
+      // What begins anew says so by itself, and what was done because of the failure may not be done again
+      const keys = again.filter((key) => key.endsWith(FAILED)).map((key) => key.slice(0, -FAILED.length)).filter((key) => !again.includes(key))
       for (const one of await startStepsAgain(tx, { runId, keys, attempt: number + 1, at: clock.now() })) {
         await record.appendIn(tx, { scope, eventKey: `step.started:${one.key}:${number}`, actor: { kind: 'workflow', id: run.workflow }, event: { type: 'step.started', v: 1, step: one.key, kind: one.kind } })
       }

@@ -52,7 +52,7 @@ One run (`runs/<run>`) has four depths, each with an address of its own:
 
 ### Trying a failed step again
 
-An operator who opens a run that failed has the button **Try the step again**, with a reason (`src/runs/pages/RunAgain.tsx`). The run goes on from the step at which it failed, and the page says before what that means for this one: the agent begins its task from the start, those who have to approve are asked once more, the budget begins from zero. What was done stays done, so an action that has happened does not happen a second time. Who did it, when and why stands in the story of the run. When the step fails again, it can be tried once more.
+An operator who opens a run that failed has the button **Try the step again**, with a reason (`src/runs/pages/RunAgain.tsx`). The run goes on from the step at which it failed, and the page says before what that means for this one: the agent begins its task from the start, those who have to approve are asked once more, the budget begins from zero. What was done stays done, so an action that has happened does not happen a second time. When the step fails once more, what the workflow does after a failure is done anew: a person is asked again, and the page shows that step as "done again, time 2". Who did it, when and why stands in the story of the run. When the step fails again, it can be tried once more.
 
 There is no button where it would not help, and the page says why:
 

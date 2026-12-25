@@ -120,6 +120,10 @@ export class Execution implements DurableContext {
     this.end(new LeftTheMemory())
   }
 
+  isUndone(key: string): boolean {
+    return this.history.isUndone(stepName(key))
+  }
+
   now(): Date {
     return new Date(this.branch.time)
   }

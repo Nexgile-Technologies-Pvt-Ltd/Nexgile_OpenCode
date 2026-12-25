@@ -19,11 +19,15 @@ const INPUT_SCHEMA = {
 const base = packageWith(workflowFile('inner', '- { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: R-1 } }'))
 
 /** What the world outside does. It follows from the name of the step alone, so a step that is done again meets the same. */
-type Fate = 'done' | 'refused' | 'not_sent'
+export type Fate = 'done' | 'refused' | 'not_sent'
+/** The fate of the step with this name. A test can give another one, for a world that somebody has repaired meanwhile. */
+export type FateOf = (name: string) => Fate
 export function fateOf(seed: number, key: string): Fate {
   const luck = randomFrom(seed ^ Bun.hash.crc32(key)).below(20)
   return luck < 17 ? 'done' : luck < 19 ? 'refused' : 'not_sent'
 }
+/** `ask/2` for `ask/2/again-2` and `ask/2/back-1`: what a step meets outside does not depend on how often it is done. */
+export const placeOf = (key: string): string => key.replace(/\/(?:again|back)-\d+/g, '')
 const isPaid = (seed: number, key: string): boolean => randomFrom(seed ^ Bun.hash.crc32(`paid ${key}`)).below(2) === 0
 
 export interface MadeUp {
@@ -128,17 +132,17 @@ function tried(seed: number, { most = 25, deadline = '30d' }: MakeOptions): Made
 }
 
 /** The systems outside for this workflow. `nameOf` gives a run the name by which its fate is known: `run-flow`, and `run-flow>s5` for one that its step s5 started. */
-export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = runId => runId): { gateway: MemoryGateway; functions: Functions['call'] } {
+export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = runId => runId, of: FateOf = name => fateOf(seed, name)): { gateway: MemoryGateway; functions: Functions['call'] } {
   const act = (runId: string, key: string) => {
-    const fate = fateOf(seed, nameOf(runId) + key)
+    const fate = of(nameOf(runId) + key)
     if (fate !== 'done') throw new SystemSays(fate, fate)
   }
   return {
     gateway: new MemoryGateway({
-      reads: { 'get-invoice': { run: (_input, { scope, requestKey }) => (act(scope.runId, requestKey), { invoiceId: 'R-1', amount: '40.00', status: isPaid(seed, requestKey) ? 'paid' : 'open' }) } },
+      reads: { 'get-invoice': { run: (_input, { scope, requestKey }) => (act(scope.runId, placeOf(requestKey)), { invoiceId: 'R-1', amount: '40.00', status: isPaid(seed, placeOf(requestKey)) ? 'paid' : 'open' }) } },
       actions: { 'book-refund': { key: ['invoiceId'], run: ({ invoiceId }, { scope }) => (act(scope.runId, String(invoiceId)), { refundId: 'G-1' }) } },
     }),
-    functions: async ({ scope, requestKey }) => (fateOf(seed, nameOf(scope.runId) + requestKey) === 'done' ? { kind: 'done', output: 1 } : { kind: 'failed', code: 'refused', message: 'No.', again: false }),
+    functions: async ({ scope, requestKey }) => (of(nameOf(scope.runId) + placeOf(requestKey)) === 'done' ? { kind: 'done', output: 1 } : { kind: 'failed', code: 'refused', message: 'No.', again: false }),
   }
 }
 
@@ -176,7 +180,7 @@ export interface Expected {
 
 const STOPS = (ends: readonly End[]): End => (ends.includes('failed') ? 'failed' : (ends.find(end => typeof end === 'object') ?? 'finished'))
 
-export function expected({ seed, workflow }: MadeUp): Expected {
+export function expected({ seed, workflow }: MadeUp, of: FateOf = name => fateOf(seed, name)): Expected {
   const states: Record<string, State> = {}
 
   /** `known`: the steps outside whose results can be seen, true for one that has a result. */
@@ -215,7 +219,7 @@ export function expected({ seed, workflow }: MadeUp): Expected {
   }
 
   const kind = (step: Step, key: string, loops: readonly number[]): End => {
-    const outside = (name = RUN + key): End => (fateOf(seed, name) === 'done' ? 'finished' : 'failed')
+    const outside = (name = RUN + key): End => (of(name) === 'done' ? 'finished' : 'failed')
     switch (step.kind) {
       case 'read': case 'code': case 'ask': return outside()
       case 'action': return outside(RUN + step.id)

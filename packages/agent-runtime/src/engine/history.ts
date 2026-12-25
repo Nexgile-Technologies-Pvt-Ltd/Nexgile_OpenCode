@@ -35,16 +35,24 @@ export function sideBySide(a: string, b: string): boolean {
 
 export class History {
   private readonly byName = new Map<string, Kept>()
+  /** Steps and waits that had a result, and that do not count any more. */
+  private readonly undone = new Set<string>()
   readonly nextId: number
 
   constructor(records: ReadonlyArray<HistoryRecord>, retries: ReadonlyArray<Retry> = []) {
     this.nextId = records.reduce((highest, r) => Math.max(highest, r.id), -1) + 1
     const undone = new Set(retries.flatMap((retry) => undoneBy(retry, records)))
     for (const record of [...records].sort((a, b) => a.id - b.id)) if (!undone.has(record)) this.byName.set(record.name, record.kept)
+    for (const { name, kept } of undone) if (!('error' in kept)) this.undone.add(name)
   }
 
   find(name: string): Kept | undefined {
     return this.byName.get(name)
+  }
+
+  /** False for one that was done anew under the same name, as it was before steps took another one. */
+  isUndone(name: string): boolean {
+    return this.undone.has(name) && !this.byName.has(name)
   }
 }
 

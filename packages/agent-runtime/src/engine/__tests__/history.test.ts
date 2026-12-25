@@ -43,4 +43,15 @@ describe('the history of a run', () => {
     expect(history.find('step book')).toMatchObject({ v: 42 })
     expect(names(history, records)).toEqual(['step book', 'step book', 'after'])
   })
+
+  test('what was done because of a failure is undone, until it was done anew under the same name', () => {
+    const records = [failed(0, 'step book'), record(1, 'step tell'), failed(2, 'step mail'), record(3, 'step book@failed')]
+    const retry = { stepKey: 'book', firstRecord: 0, lastRecord: 3, by: 'Ada', reason: null }
+    const history = new History(records, [retry])
+    expect(['book', 'tell', 'mail', 'book@failed', 'other'].filter((key) => history.isUndone(`step ${key}`))).toEqual(['tell', 'book@failed'])
+    // an older version of the interpreter did that, and the run is still open
+    const older = new History([...records, failed(4, 'step book'), record(5, 'step tell', '', 42)], [retry])
+    expect(older.isUndone('step tell')).toBe(false)
+    expect(older.find('step tell')).toMatchObject({ v: 42 })
+  })
 })
