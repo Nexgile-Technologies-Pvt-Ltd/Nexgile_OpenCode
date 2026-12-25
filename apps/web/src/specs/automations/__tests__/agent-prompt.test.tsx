@@ -450,6 +450,16 @@ describe("a run's calls that waited for a person", () => {
     expect([argumentWords('quote', tr), argumentWords('takenOn', tr)]).toEqual(['Passage in the document', 'takenOn'])
   })
 
+  test('an assumption that the agent proposes reads as words, and what it concerns by its place, not by an id', () => {
+    const lines = callArgumentLines(
+      { kind: 'assumption', assumed: 'Each order is a subject of the policy.', ifWrong: 'The role check.', howToCheck: 'The platform team', concerns: [{ place: 'Data Models', documentId: '00000000-0000-4000-8000-0000000000e1' }, { documentId: '00000000-0000-4000-8000-0000000000e2' }] },
+      { words: (name) => argumentWords(name, tr) },
+    )
+    expect(lines.map((line) => argumentWords(line.name, tr))).toEqual(['Kind', 'What we assume', 'What changes if it is wrong', 'How it can be checked', 'What it concerns'])
+    // one that is named by nothing else keeps its id
+    expect(lines.at(-1)!.value).toBe('- Place: Data Models\n- documentId: 00000000-0000-4000-8000-0000000000e2')
+  })
+
   test("FB-3: a triage call speaks of the feedback, not of a work item and a document; the names inside a new theme are words too", () => {
     const words = (name: string) => argumentWords(name, tr, 'triage_feedback')
     expect([words('item'), words('quote'), words('coveredBy')]).toEqual(['Feedback item', 'Words of the feedback', 'Work item that covers it'])

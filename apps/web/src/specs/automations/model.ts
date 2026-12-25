@@ -1413,6 +1413,12 @@ const ARGUMENT_KEYS: Readonly<Record<string, string>> = {
   coveredBy: 'specs.automations.argument.coveredBy',
   brief: 'specs.automations.argument.brief',
   case: 'specs.automations.argument.case',
+  sides: 'specs.automations.argument.sides',
+  concerns: 'specs.automations.argument.concerns',
+  place: 'specs.automations.argument.place',
+  assumed: 'specs.openPoints.assumption.assumed',
+  howToCheck: 'specs.openPoints.assumption.howToCheck',
+  ifWrong: 'specs.openPoints.assumption.ifWrong',
 }
 /** The same for a tool that means something else by the name: FB-3's item is a feedback item, and its quote the words of that. */
 const TOOL_ARGUMENT_KEYS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -1431,7 +1437,9 @@ function valueText(value: unknown, words: (name: string) => string): string {
   if (Array.isArray(value)) return value.map((one) => `- ${valueText(one, words).replaceAll('\n', '\n  ')}`).join('\n')
   const parts = Object.entries(value)
   if (parts.some(([name]) => name === 'exact') && parts.every(([name]) => name === 'exact' || name === 'prefix' || name === 'suffix')) return String((value as { exact: unknown }).exact)
-  return parts.map(([name, part]) => (part !== null && typeof part === 'object' ? `${words(name)}:\n  ${valueText(part, words).replaceAll('\n', '\n  ')}` : `${words(name)}: ${valueText(part, words)}`)).join('\n')
+  // the id of a document says nothing to a person, the place in it does
+  const named = parts.filter(([name]) => name !== 'documentId')
+  return (named.length > 0 ? named : parts).map(([name, part]) => (part !== null && typeof part === 'object' ? `${words(name)}:\n  ${valueText(part, words).replaceAll('\n', '\n  ')}` : `${words(name)}: ${valueText(part, words)}`)).join('\n')
 }
 
 /**
