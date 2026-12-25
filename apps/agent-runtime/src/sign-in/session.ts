@@ -7,6 +7,7 @@ import { findSignIn, rolesInAreas, sha256, touchSignIn } from '@nexgile/agent-ru
 import type { PersonCaller } from '../http/caller.ts'
 import type { Runtime } from '../runtime.ts'
 import type { Settings } from '../settings.ts'
+import { TOO_OLD_MS } from './checks.ts'
 
 /** The time when a person was last here is written at most this often. */
 const TOUCH_MS = 60_000
@@ -32,20 +33,34 @@ export function readCookie(request: Request, name: string): string | null {
   return null
 }
 
+/** The names of the cookies of the request that begin with `start`. */
+export function cookiesFrom(request: Request, start: string): string[] {
+  const names = (request.headers.get('cookie') ?? '').split(';').map((part) => part.split('=')[0]!.trim())
+  return names.filter((name) => name.startsWith(start))
+}
+
 export const newSessionToken = (): string => randomBytes(32).toString('base64url')
 
 /** The person of the session in the cookie. Null: there is none, it is over, or its person was turned off. */
 export async function sessionCaller(runtime: Runtime, request: Request): Promise<PersonCaller | null> {
   const token = readCookie(request, cookieName(runtime.settings.address))
   if (!token || token.length > 200) return null
-  const now = runtime.clock.now()
-  return runtime.store.asAdministrator(async (tx) => {
-    const signIn = await findSignIn(tx, sha256(token), now)
-    if (!signIn) return null
-    if (now.getTime() - signIn.lastSeenAt.getTime() > TOUCH_MS) await touchSignIn(tx, signIn.id, { at: now })
-    const areas = new Map<string, Set<string>>()
-    for (const { area, role } of await rolesInAreas(tx, signIn.personId)) areas.set(area, (areas.get(area) ?? new Set()).add(role))
-    const { id, name, email } = signIn.person
-    return { kind: 'person', id, name, email, signInId: signIn.id, areas }
-  }, 'session')
+  const { store, clock, signIn: { checks } } = runtime
+  const now = clock.now()
+  const read = async (): Promise<{ caller: PersonCaller; checkedAt: Date; canBeAsked: boolean } | null> =>
+    store.asAdministrator(async (tx) => {
+      const signIn = await findSignIn(tx, sha256(token), now)
+      if (!signIn) return null
+      if (now.getTime() - signIn.lastSeenAt.getTime() > TOUCH_MS) await touchSignIn(tx, signIn.id, { at: now })
+      const areas = new Map<string, Set<string>>()
+      for (const { area, role } of await rolesInAreas(tx, signIn.personId)) areas.set(area, (areas.get(area) ?? new Set()).add(role))
+      const { id, name, email } = signIn.person
+      return { caller: { kind: 'person', id, name, email, signInId: signIn.id, areas }, checkedAt: signIn.checkedAt, canBeAsked: signIn.refreshToken !== null }
+    }, 'session')
+  const session = await read()
+  if (!session) return null
+  // usually the program has asked long before; after a pause of the program it has not
+  if (!session.canBeAsked || now.getTime() - session.checkedAt.getTime() <= TOO_OLD_MS) return session.caller
+  await checks.lookNow(session.caller.signInId)
+  return (await read())?.caller ?? null
 }

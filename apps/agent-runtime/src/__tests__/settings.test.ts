@@ -122,6 +122,8 @@ describe('one wrong setting', () => {
     ['no key', '  - { id: key-1, key: { env: ENCRYPTION_KEY } }', '  []', 'encryptionKeys', 'needs at least one key'],
     ['two keys with one name', '  - { id: key-1, key: { env: ENCRYPTION_KEY } }', '  - { id: key-1, key: { env: ENCRYPTION_KEY } }\n  - { id: key-1, key: { env: ENCRYPTION_KEY } }', 'encryptionKeys', 'has two keys with the same id'],
     ['no scope openid', '  clientId: agents', '  clientId: agents\n  scopes: [email]', 'signIn.scopes', 'needs "openid"'],
+    ['a parameter that the program sets itself', '  clientId: agents', '  clientId: agents\n  parameters: { redirect_uri: "https://evil.example" }', 'signIn.parameters.redirect_uri', 'is not a name that can stand here'],
+    ['a session longer than a week', '  clientId: agents', '  clientId: agents\n  sessionHours: 169', 'signIn.sessionHours', 'has to be 168 or less'],
     ['two object stores', '  folder: ./objects', '  folder: ./objects\n  s3: { bucket: b, accessKeyId: { env: DB_URL }, secretAccessKey: { env: DB_URL } }', 'objects', 'needs "folder" or "s3", and not both'],
     ['no object store', '  folder: ./objects', '  {}', 'objects', 'needs "folder" or "s3", and not both'],
     ['a time zone that does not exist', 'Europe/Berlin', 'Europe/Berlinn', 'areas.finance.timeZone', 'is not a time zone'],

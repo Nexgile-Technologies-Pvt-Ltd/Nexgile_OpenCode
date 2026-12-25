@@ -16,6 +16,8 @@ export interface RouteFixture {
   /** False: an access key may not, whatever its role. */
   keys?: false
   status: number
+  /** The call ends the session that it comes with. */
+  endsSession?: true
   request(program: Program): Promise<{ path: string; body?: unknown }>
 }
 
@@ -27,6 +29,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'health.ready': { who: 'anyone', status: 200, request: at('/health/ready') },
   'api.describe': { who: 'anyone', status: 200, request: at('/api/v1/openapi.json') },
   'me.get': { who: 'signed_in', status: 200, request: at('/api/v1/me') },
+  'sign_in.begin': { who: 'anyone', status: 302, request: at('/sign-in') },
+  // a page that says so: this browser has not begun a sign-in
+  'sign_in.complete': { who: 'anyone', status: 400, request: at('/sign-in/callback?state=x&code=x') },
+  'sign_in.end': { who: 'signed_in', keys: false, status: 204, endsSession: true, request: at('/sign-out') },
   'area.get': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance') },
   'people.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/people') },
   'people.find': { who: ['administrator'], keys: false, status: 200, request: at('/api/v1/areas/finance/find-person?email=a@acme.test') },

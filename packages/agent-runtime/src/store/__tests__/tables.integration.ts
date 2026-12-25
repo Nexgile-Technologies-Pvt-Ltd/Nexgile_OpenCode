@@ -202,7 +202,7 @@ describe('people, roles and keys', () => {
     expect(await find(1, 50)).toBeNull()
     expect(await find(2, 1)).toBeNull()
     await asAdmin((tx) => store.touchSignIn(tx, 's-1', { at: at(9), checked: { groups: [], refreshToken: null } }))
-    expect(await find(1, 10)).toMatchObject({ groups: [], refreshToken: null, checkedAt: at(9), lastSeenAt: at(9) })
+    expect(await find(1, 10)).toMatchObject({ groups: [], refreshToken: null, checkedAt: at(9), lastSeenAt: at(0) })
     await asAdmin((tx) => store.touchSignIn(tx, 's-1', { at: at(12) }))
     expect(await find(1, 13)).toMatchObject({ checkedAt: at(9), lastSeenAt: at(12) })
     expect(await asAdmin((tx) => store.endSignIn(tx, 's-1', at(14)))).toBe(true)
@@ -212,6 +212,44 @@ describe('people, roles and keys', () => {
     await asAdmin((tx) => store.deactivatePerson(tx, kim, null))
     expect(await find(2, 21)).toBeNull()
     expect(await asAdmin((tx) => store.deleteOldSignIns(tx, at(51)))).toBe(2)
+  })
+
+  test('a session is taken for a check by one program at a time, when it is due and can be asked for', async () => {
+    const lou = await addPerson('lou')
+    const start = (id: string, checkedAt: number, more: { refreshToken?: Uint8Array | null; endsAt?: Date } = {}) =>
+      asAdmin((tx) => store.addSignIn(tx, { id, personId: lou, tokenHash: `hash of ${id}`, groups: [], refreshToken: new Uint8Array([1]), at: at(checkedAt), endsAt: at(1000), ...more }))
+    for (let i = 0; i < 20; i++) await start(`due-${i}`, i)
+    await start('young', 200)
+    await start('cannot be asked for', 0, { refreshToken: null })
+    await start('over', 0, { endsAt: at(300) })
+    await start('ended', 0)
+    await asAdmin((tx) => store.endSignIn(tx, 'ended', at(1)))
+    const take = (seconds: number, more: { id?: string } = {}) => asAdmin((tx) => store.takeSignInsToCheck(tx, { before: at(100), now: at(seconds), until: at(seconds + 60), limit: 7, ...more }))
+    const taken = (await Promise.all([1, 2, 3, 4].map(() => take(400)))).flat()
+    expect(taken.map((s) => s.id).sort()).toEqual(Array.from({ length: 20 }, (_, i) => `due-${i}`).sort())
+    expect(taken[0]).toMatchObject({ personId: lou, refreshToken: new Uint8Array([1]) })
+    // held by somebody, until the time is over
+    expect(await take(459)).toEqual([])
+    expect(await take(459, { id: 'due-3' })).toEqual([])
+    expect((await take(460, { id: 'due-3' })).map((s) => s.id)).toEqual(['due-3'])
+    await asAdmin((tx) => store.touchSignIn(tx, 'due-3', { at: at(461), checked: { groups: ['a'], refreshToken: new Uint8Array([2]) } }))
+    expect(await take(2000, { id: 'due-3' })).toEqual([])
+    await asAdmin((tx) => store.deactivatePerson(tx, lou, at(470)))
+  })
+
+  test('roles of the settings end for people who were not here for long, and those by hand stay', async () => {
+    const [here, away] = [await addPerson('here'), await addPerson('away')]
+    for (const id of [here, away]) {
+      await asAdmin((tx) => store.setGroupRoles(tx, id, [{ area: 'finance', role: 'operator' }], at(0)))
+      await inFinance((tx) => store.giveRole(tx, { personId: id, role: 'auditor', by: 'ada', at: at(0) }))
+    }
+    await asAdmin((tx) => store.addSignIn(tx, { id: 'of here', personId: here, tokenHash: 'of here', groups: [], refreshToken: null, at: at(0), endsAt: at(5000) }))
+    await asAdmin((tx) => store.touchSignIn(tx, 'of here', { at: at(3000) }))
+    await asAdmin((tx) => store.renamePerson(tx, away, { name: 'Away Now', email: null }))
+    await asAdmin((tx) => store.deleteOldGroupRoles(tx, at(2000)))
+    const roles = async (id: string) => (await inFinance((tx) => store.rolesOf(tx, id))).map((r) => r.role)
+    expect([await roles(here), await roles(away)]).toEqual([['auditor', 'operator'], ['auditor']])
+    expect(await asAdmin((tx) => store.getPerson(tx, away))).toMatchObject({ name: 'Away Now', email: null, lastSeenAt: at(0) })
   })
 
   test('a key works until its end or until it is revoked, for at most a year', async () => {

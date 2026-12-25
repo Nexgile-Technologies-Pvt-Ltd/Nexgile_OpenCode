@@ -54,6 +54,11 @@ export async function putPerson(tx: AdminTx, person: { id: string; issuer: strin
   return row!
 }
 
+/** The name and the address as the sign-in service says them now. It is no visit of the person. */
+export async function renamePerson(tx: AdminTx, personId: string, now: { name: string; email: string | null }): Promise<void> {
+  await sqlOf(tx)`update people set name = ${now.name}, email = ${now.email} where id = ${personId} and (name, email) is distinct from (${now.name}, ${now.email}::text)`
+}
+
 export async function getPerson(tx: AdminTx, personId: string): Promise<PersonRow | null> {
   return one(
     await sqlOf(tx)<PersonRow>`
@@ -147,15 +152,35 @@ export async function findSignIn(tx: AdminTx, tokenHash: string, now: Date): Pro
   }
 }
 
-/** Notes that a session was used, and what the sign-in service said when it was asked again. */
+/** Notes that a session was used; or, with `checked`, what the sign-in service said when it was asked again. */
 export async function touchSignIn(tx: AdminTx, signInId: string, seen: { at: Date; checked?: { groups: readonly string[]; refreshToken: Uint8Array | null } }): Promise<boolean> {
   const sql = sqlOf(tx)
+  if (!seen.checked) await sql`update people set last_seen_at = ${seen.at} from sign_ins s where s.id = ${signInId} and people.id = s.person_id and people.last_seen_at < ${seen.at}`
   const rows = seen.checked
     ? await sql`
-        update sign_ins set last_seen_at = ${seen.at}, checked_at = ${seen.at}, groups = array(select jsonb_array_elements_text(${JSON.stringify(seen.checked.groups)}::text::jsonb)), refresh_token = ${seen.checked.refreshToken}
+        update sign_ins set checked_at = ${seen.at}, checking_until = null, groups = array(select jsonb_array_elements_text(${JSON.stringify(seen.checked.groups)}::text::jsonb)), refresh_token = ${seen.checked.refreshToken}
         where id = ${signInId} and ended_at is null returning id`
     : await sql`update sign_ins set last_seen_at = ${seen.at} where id = ${signInId} and ended_at is null returning id`
   return rows.length > 0
+}
+
+/**
+ * Takes sessions whose person was last confirmed before `before`, for the caller alone until `until`; two programs never get the same
+ * one. With `id` only this session, when it is due. Those without a refresh token cannot be asked for and are left out.
+ */
+export async function takeSignInsToCheck(tx: AdminTx, due: { id?: string; before: Date; now: Date; until: Date; limit: number }): Promise<Array<{ id: string; personId: string; subject: string; refreshToken: Uint8Array }>> {
+  const rows = await sqlOf(tx)<{ id: string; personId: string; subject: string; refreshToken: Uint8Array }>`
+    update sign_ins s set checking_until = ${due.until} from people p
+    where p.id = s.person_id and s.id in (
+      select id from sign_ins where ended_at is null and ends_at > ${due.now} and refresh_token is not null and checked_at < ${due.before} and (checking_until is null or checking_until <= ${due.now}) and (${due.id ?? null}::text is null or id = ${due.id ?? null})
+      order by checked_at limit ${due.limit} for update skip locked)
+    returning s.id, s.person_id as "personId", p.subject, s.refresh_token as "refreshToken"`
+  return rows.map((row) => ({ ...row, refreshToken: new Uint8Array(row.refreshToken) }))
+}
+
+/** Takes the roles of the settings from people who were not here since `before`: nobody can say any more whether they still have their groups. */
+export async function deleteOldGroupRoles(tx: AdminTx, before: Date): Promise<number> {
+  return (await sqlOf(tx)`delete from area_roles r using people p where p.id = r.person_id and r.source = 'group' and coalesce(p.last_seen_at, p.created_at) < ${before} returning r.role`).length
 }
 
 export async function endSignIn(tx: AdminTx, signInId: string, at: Date): Promise<boolean> {

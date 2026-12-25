@@ -8,6 +8,7 @@ import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { route } from '../http/routes.ts'
 import type { Part } from '../parts.ts'
 import { ROUTES } from '../routes/index.ts'
+import { addPerson } from './callers.ts'
 import { SOUND } from './sound-settings.ts'
 import { createInstallation, settingsError, type TestInstallation } from './test-program.ts'
 
@@ -40,7 +41,7 @@ describe('the start', () => {
       ['sales', 'Sales', 'America/New_York', null],
     ])
     expect(t.lines.map((line) => line.event)).toContain('database_migrated')
-    expect(t.lines.filter((line) => line.event === 'part_started').map((line) => line.part)).toEqual(['engine', 'inbox'])
+    expect(t.lines.filter((line) => line.event === 'part_started').map((line) => line.part)).toEqual(['engine', 'inbox', 'sign-in'])
     expect(t.lines.find((line) => line.event === 'listening')).toMatchObject({ level: 'info', areas: 2 })
     await program.stop()
   })
@@ -232,31 +233,56 @@ describe('the stop', () => {
   })
 })
 
+/** The program as somebody starts it, from its command and a file with settings, until it listens. */
+async function startAlone(path: string): Promise<{ url: string; stop(): Promise<{ code: number; log: string; errors: string }> }> {
+  const child = Bun.spawn(['bun', resolve(import.meta.dir, '../main.ts'), 'run', '--settings', path], { env: { ...process.env, ...t.env }, stdout: 'pipe', stderr: 'pipe' })
+  const reader = child.stdout.getReader()
+  let log = ''
+  const more = async (): Promise<boolean> => {
+    const { value, done } = await reader.read()
+    if (!done) log += new TextDecoder().decode(value)
+    return !done
+  }
+  while (!log.includes('"listening"')) if (!(await more())) throw new Error(`it ended: ${await new Response(child.stderr).text()}`)
+  const { port } = JSON.parse(log.split('\n').find((line) => line.includes('"listening"'))!) as { port: number }
+  return {
+    url: `http://127.0.0.1:${port}`,
+    async stop() {
+      child.kill('SIGTERM')
+      const code = await child.exited
+      while (await more());
+      return { code, log, errors: await new Response(child.stderr).text() }
+    },
+  }
+}
+
 describe('as a program of its own', () => {
   test('starts, is ready, and ends with 0 at SIGTERM; the log is JSON without a secret', async () => {
     const path = join(t.folder, 'runtime.yaml')
     writeFileSync(path, SOUND)
-    const child = Bun.spawn(['bun', resolve(import.meta.dir, '../main.ts'), 'run', '--settings', path], { env: { ...process.env, ...t.env }, stdout: 'pipe', stderr: 'pipe' })
-    const reader = child.stdout.getReader()
-    let text = ''
-    while (!text.includes('"listening"')) {
-      const { value, done } = await reader.read()
-      if (done) throw new Error(`it ended: ${await new Response(child.stderr).text()}`)
-      text += new TextDecoder().decode(value)
+    const alone = await startAlone(path)
+    expect(await ready(alone.url)).toMatchObject({ status: 200, ready: true })
+    const { code, log, errors } = await alone.stop()
+    expect(code).toBe(0)
+    expect(log.trim().split('\n').map((line) => (JSON.parse(line) as { event: string }).event).at(-1)).toBe('stopped')
+    expect(log).not.toContain('made-up-password')
+    expect(errors).toBe('')
+  }, 30_000)
+
+  test('two on one database: both are ready and know the same session, and one goes on when the other stops', async () => {
+    const path = join(t.folder, 'two.yaml')
+    writeFileSync(path, SOUND)
+    const programs = await Promise.all([startAlone(path), startAlone(path)])
+    const person = await addPerson(await t.start({ parts: () => [] }), 'Ada', { finance: ['auditor'] })
+    const name = async (url: string) => ((await (await fetch(`${url}/api/v1/me`, { headers: person.headers })).json()) as { name: string }).name
+    for (const { url } of programs) {
+      expect(await ready(url)).toMatchObject({ status: 200, ready: true, parts: { engine: 'ok' } })
+      expect(await name(url)).toBe('Ada')
     }
-    const { port } = JSON.parse(text.split('\n').find((line) => line.includes('"listening"'))!) as { port: number }
-    expect(await ready(`http://127.0.0.1:${port}`)).toMatchObject({ status: 200, ready: true })
-    child.kill('SIGTERM')
-    expect(await child.exited).toBe(0)
-    for (;;) {
-      const { value, done } = await reader.read()
-      if (done) break
-      text += new TextDecoder().decode(value)
-    }
-    const events = text.trim().split('\n').map((line) => (JSON.parse(line) as { event: string }).event)
-    expect(events.at(-1)).toBe('stopped')
-    expect(text).not.toContain('made-up-password')
-    expect(await new Response(child.stderr).text()).toBe('')
+    expect((await programs[0]!.stop()).code).toBe(0)
+    expect(await name(programs[1]!.url)).toBe('Ada')
+    expect(await ready(programs[1]!.url)).toMatchObject({ status: 200, ready: true })
+    expect((await programs[1]!.stop()).code).toBe(0)
   }, 30_000)
 
   test('ends with 2 at a wrong setting, and names it', async () => {

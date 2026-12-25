@@ -7,6 +7,7 @@ import { createTestDatabase } from '@nexgile/db/src/testing.ts'
 import { jsonLog, type Log } from '../log.ts'
 import { startProgram, type Program, type ProgramOptions } from '../program.ts'
 import { parseSettings, type Settings } from '../settings.ts'
+import type { Fetch } from '../sign-in/service.ts'
 import { ENV, SOUND } from './sound-settings.ts'
 
 export interface LogLine {
@@ -36,6 +37,13 @@ function withLogin(url: string, user: string, password: string): string {
   return changed.toString()
 }
 
+/** The sign-in service of the settings, as far as a program asks it before somebody signs in. Nothing goes to the network. */
+export const quietSignInService: Fetch = (address) => {
+  const issuer = 'https://sign-in.example.com'
+  if (address !== `${issuer}/.well-known/openid-configuration`) return Promise.reject(new Error(`No test expects a request to ${address}`))
+  return Promise.resolve(Response.json({ issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/keys` }))
+}
+
 /** An empty database with a login of its own for the program, which has no right yet: the program's first start gives it. */
 export async function createInstallation(change: (text: string) => string = (text) => text): Promise<TestInstallation> {
   const database = await createTestDatabase({ migrate: false, report: false })
@@ -55,7 +63,7 @@ export async function createInstallation(change: (text: string) => string = (tex
     lines,
     settings,
     async start(options = {}, own = settings()) {
-      const program = await startProgram(own, { log, waitForDatabaseMs: 0, ...options })
+      const program = await startProgram(own, { log, waitForDatabaseMs: 0, fetch: quietSignInService, ...options })
       programs.push(program)
       return program
     },

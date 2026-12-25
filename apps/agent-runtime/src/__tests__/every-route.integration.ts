@@ -17,11 +17,17 @@ interface Kind {
 
 let t: TestInstallation
 let program: Program
-const kinds = new Map<string, Kind>()
+let kinds: Map<string, Kind>
 
 beforeAll(async () => {
   t = await createInstallation()
   program = await t.start()
+  kinds = await everybody()
+})
+afterAll(() => t.drop())
+
+async function everybody(): Promise<Map<string, Kind>> {
+  const kinds = new Map<string, Kind>()
   const now = Date.now()
   const put = (name: string, caller: TestCaller, more: Partial<Kind> = {}) => kinds.set(name, { caller, signedIn: true, isKey: false, roles: [], ...more })
   put('nobody', NOBODY, { signedIn: false })
@@ -40,14 +46,14 @@ beforeAll(async () => {
   put('a key that was revoked', await addKey(program, 'finance', 'administrator', { revoked: true }), { signedIn: false })
   put('a key that never was', { id: '', headers: { authorization: `Bearer nxr_${'A'.repeat(43)}` } }, { signedIn: false })
   put('a password in place of a key', { id: '', headers: { authorization: 'Basic YTpi' } }, { signedIn: false })
-})
-afterAll(() => t.drop())
+  return kinds
+}
 
 /** The status that the entry of a route means for a caller. */
 function wanted({ who, keys, status }: RouteFixture, { signedIn, isKey, roles }: Kind): number {
   if (who === 'anyone') return status
   if (!signedIn) return 401
-  if (who === 'signed_in') return status
+  if (who === 'signed_in') return isKey && keys === false ? 403 : status
   if (roles.length === 0) return 404
   if (isKey && keys === false) return 403
   return who.some((role) => roles.includes(role)) ? status : 403
@@ -62,7 +68,7 @@ describe('every route', () => {
     for (const { id, who } of ROUTES) {
       const entry = ROUTE_FIXTURES[id]!
       const roles = who.kind === 'roles' ? [...who.roles].sort() : who.kind
-      expect({ id, roles, keys: who.kind === 'roles' && who.people ? false : undefined }).toEqual({ id, roles: typeof entry.who === 'string' ? entry.who : ([...entry.who].sort() as Role[]), keys: entry.keys })
+      expect({ id, roles, keys: who.kind !== 'anyone' && who.people ? false : undefined }).toEqual({ id, roles: typeof entry.who === 'string' ? entry.who : ([...entry.who].sort() as Role[]), keys: entry.keys })
     }
   })
 
@@ -70,12 +76,12 @@ describe('every route', () => {
     const entry = ROUTE_FIXTURES[id]!
     const found: Record<string, number> = {}
     const right: Record<string, number> = {}
-    for (const [name, kind] of kinds) {
+    for (const [name, kind] of entry.endsSession ? await everybody() : kinds) {
       const { path, body } = await entry.request(program)
       const answer = await call(program, kind.caller, route.method, path, body)
       found[name] = answer.status
       right[name] = wanted(entry, kind)
-      if (answer.status >= 400) expect(answer.body.error.code).toBeString()
+      if (answer.status !== entry.status) expect(answer.body.error.code).toBeString()
       expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
       expect(answer.headers.get('cache-control')).toBe('no-store')
     }

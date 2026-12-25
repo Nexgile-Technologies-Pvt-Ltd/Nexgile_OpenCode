@@ -48,10 +48,13 @@ export async function keyCaller(runtime: Runtime, header: string | null): Promis
 export function authorize({ who }: Route, caller: Caller, area: string): void {
   if (who.kind === 'anyone') return
   if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.', { headers: { 'www-authenticate': 'Bearer' } })
-  if (who.kind === 'signed_in') return
+  const peopleOnly = () => {
+    if (who.people && caller.kind !== 'person') throw new HttpError('forbidden', 'Only a person who is signed in may do this, and no access key.')
+  }
+  if (who.kind === 'signed_in') return peopleOnly()
   const roles: ReadonlySet<string> = caller.kind === 'person' ? (caller.areas.get(area) ?? new Set<string>()) : new Set(caller.area === area ? [caller.role] : [])
   // whoever has nothing to do with an area is not told that it exists
   if (roles.size === 0) throw new HttpError('not_found', 'There is no such area, or you have no role in it.')
-  if (who.people && caller.kind !== 'person') throw new HttpError('forbidden', 'Only a person who is signed in may do this, and no access key.')
+  peopleOnly()
   if (!who.roles.some((role) => roles.has(role))) throw new HttpError('forbidden', `This needs the role ${who.roles.join(' or ')} in this area.`)
 }

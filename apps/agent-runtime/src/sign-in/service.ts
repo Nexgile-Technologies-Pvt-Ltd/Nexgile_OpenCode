@@ -1,0 +1,256 @@
+/**
+ * The company's sign-in service, by OpenID Connect: the authorization code flow with PKCE. The Runtime asks it who somebody is and in
+ * which groups they are, at the sign-in and again every few minutes while they are signed in.
+ *
+ * Two kinds of errors: `ServiceDown`, when it does not answer, and `SignInRefused`, when it answers and says no, or says something that
+ * cannot be right. Neither has a token or the text of an answer in it.
+ */
+import { createLocalJWKSet, errors, jwtVerify, type JSONWebKeySet, type JWTPayload } from 'jose'
+import { z } from 'zod'
+import type { Clock } from '@nexgile/agent-runtime/contracts'
+import type { SignInSettings } from '../settings.ts'
+
+/** How long an answer of the service may take. */
+const ANSWER_MS = 10_000
+/** Its addresses and keys are read again after this time, and keys at once when a token names one that is not there. */
+const KEEP_MS = 3_600_000
+/** Signatures with a public key alone. With a shared secret, everybody who knows it could write a token. */
+const ALGORITHMS = ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512', 'EdDSA']
+const MOST_GROUPS = 5000
+
+export class ServiceDown extends Error {
+  override readonly name = 'ServiceDown'
+}
+
+export type RefusedCode =
+  /** The person said no, or the service does not let them in. */
+  | 'denied'
+  /** The code or the refresh token does not hold (any more). */
+  | 'ended'
+  /** The client id, its secret or the address of this Runtime is not what the service knows. */
+  | 'wrong_client'
+  /** A token that this Runtime cannot trust. */
+  | 'bad_token'
+
+export class SignInRefused extends Error {
+  override readonly name = 'SignInRefused'
+  constructor(
+    readonly code: RefusedCode,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+/** What the service says about a person. */
+export interface Identity {
+  subject: string
+  name: string
+  /** The address, when the service says that it is verified, or the settings trust it. It can give roles. */
+  email: string | null
+  groups: string[]
+  /** The service left the groups out because there are too many (Microsoft Entra ID does from 200 on). */
+  groupsLeftOut: boolean
+  refreshToken: string | null
+}
+
+const Discovery = z.object({
+  issuer: z.string(),
+  authorization_endpoint: z.url(),
+  token_endpoint: z.url(),
+  jwks_uri: z.url(),
+  userinfo_endpoint: z.url().optional(),
+  token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
+})
+type Discovery = z.output<typeof Discovery>
+const Tokens = z.object({ access_token: z.string().optional(), id_token: z.string().optional(), refresh_token: z.string().optional() })
+type Tokens = z.output<typeof Tokens>
+const Refusal = z.object({ error: z.string() })
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** A claim by its name, or by its way: Keycloak has the roles in `realm_access.roles`. */
+function claimOf(claims: Record<string, unknown>, name: string): unknown {
+  if (Object.hasOwn(claims, name)) return claims[name]
+  let value: unknown = claims
+  for (const part of name.split('.')) {
+    if (!isObject(value) || !Object.hasOwn(value, part)) return undefined
+    value = value[part]
+  }
+  return value
+}
+
+export type Fetch = (input: string, init?: RequestInit) => Promise<Response>
+
+export class SignInService {
+  private discovery: { value: Discovery; at: number } | null = null
+  private keys: { value: JSONWebKeySet; at: number } | null = null
+
+  constructor(
+    private readonly settings: SignInSettings,
+    private readonly options: { clock: Clock; fetch: Fetch; redirectUri: string },
+  ) {}
+
+  private now(): number {
+    return this.options.clock.now().getTime()
+  }
+
+  /** The answer as JSON and its status. Any answer from 500 on, and none, is `ServiceDown`. */
+  private async ask(url: string, what: string, init: RequestInit = {}): Promise<{ status: number; body: unknown }> {
+    let response: Response
+    let text: string
+    try {
+      response = await this.options.fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(ANSWER_MS), headers: { accept: 'application/json', ...init.headers } })
+      text = await response.text()
+    } catch (err) {
+      throw new ServiceDown(`The sign-in service does not answer (${what}).`, { cause: err })
+    }
+    if (response.status >= 500 || response.status === 429) throw new ServiceDown(`The sign-in service answers with ${response.status} (${what}).`)
+    try {
+      return { status: response.status, body: JSON.parse(text) }
+    } catch {
+      return { status: response.status, body: null }
+    }
+  }
+
+  private async find(): Promise<Discovery> {
+    if (this.discovery && this.now() - this.discovery.at < KEEP_MS) return this.discovery.value
+    try {
+      const { status, body } = await this.ask(`${this.settings.issuer}/.well-known/openid-configuration`, 'its description')
+      const read = Discovery.safeParse(body)
+      if (status !== 200 || !read.success) throw new ServiceDown('The address of the sign-in service does not have the description of one.')
+      // whoever answers there must say that they are the one of the settings
+      if (read.data.issuer.replace(/\/+$/, '') !== this.settings.issuer) throw new ServiceDown('The sign-in service says that its issuer is another one than the settings have.')
+      this.discovery = { value: read.data, at: this.now() }
+    } catch (err) {
+      // the old description is better than none
+      if (!this.discovery) throw err
+    }
+    return this.discovery.value
+  }
+
+  private async keySet(again: boolean): Promise<JSONWebKeySet> {
+    if (!again && this.keys && this.now() - this.keys.at < KEEP_MS) return this.keys.value
+    const { jwks_uri } = await this.find()
+    const { status, body } = await this.ask(jwks_uri, 'its keys')
+    if (status !== 200 || !isObject(body) || !Array.isArray(body.keys)) throw new ServiceDown('The sign-in service does not give its keys.')
+    this.keys = { value: body as unknown as JSONWebKeySet, at: this.now() }
+    return this.keys.value
+  }
+
+  private async verify(token: string, nonce: string | null): Promise<JWTPayload> {
+    const { issuer } = await this.find()
+    const check = async (keys: JSONWebKeySet) =>
+      (await jwtVerify(token, createLocalJWKSet(keys), { issuer, audience: this.settings.clientId, algorithms: ALGORITHMS, clockTolerance: 60, currentDate: new Date(this.now()), requiredClaims: ['sub', 'exp', 'iat'] })).payload
+    let claims: JWTPayload
+    try {
+      const keys = await this.keySet(false)
+      claims = await check(keys).catch(async (err: unknown) => {
+        // a key that is new since the last look
+        if (!(err instanceof errors.JWKSNoMatchingKey)) throw err
+        return check(await this.keySet(true))
+      })
+    } catch (err) {
+      if (err instanceof ServiceDown) throw err
+      throw new SignInRefused('bad_token', `The token of the sign-in service cannot be trusted (${err instanceof errors.JOSEError ? err.code : 'unknown error'}).`)
+    }
+    if (nonce !== null && claims.nonce !== nonce) throw new SignInRefused('bad_token', 'The token of the sign-in service belongs to another sign-in.')
+    // a token for several clients has to name the one that asked for it
+    if (Array.isArray(claims.aud) && claims.aud.length > 1 && claims.azp !== this.settings.clientId) throw new SignInRefused('bad_token', 'The token of the sign-in service was made for another program.')
+    if (!claims.sub || claims.sub.length > 255) throw new SignInRefused('bad_token', 'The sign-in service does not say who this is.')
+    return claims
+  }
+
+  private async tokens(form: Record<string, string>): Promise<Tokens> {
+    const discovery = await this.find()
+    const { clientId, clientSecret } = this.settings
+    const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' }
+    const body = new URLSearchParams(form)
+    const ways = discovery.token_endpoint_auth_methods_supported ?? ['client_secret_basic']
+    if (clientSecret === null) body.set('client_id', clientId)
+    else if (!ways.includes('client_secret_basic') && ways.includes('client_secret_post')) {
+      body.set('client_id', clientId)
+      body.set('client_secret', clientSecret)
+    } else {
+      // RFC 6749, 2.3.1: both are encoded as in a form before they are joined
+      const encode = (text: string) => encodeURIComponent(text).replace(/%20/g, '+')
+      headers.authorization = `Basic ${Buffer.from(`${encode(clientId)}:${encode(clientSecret)}`).toString('base64')}`
+    }
+    const { status, body: answer } = await this.ask(discovery.token_endpoint, 'a token', { method: 'POST', headers, body: body.toString() })
+    if (status !== 200) {
+      const error = Refusal.safeParse(answer).data?.error
+      if (error === 'temporarily_unavailable' || error === 'server_error') throw new ServiceDown('The sign-in service says that it cannot answer now.')
+      if (error === 'invalid_client' || error === 'unauthorized_client' || status === 401) throw new SignInRefused('wrong_client', 'The sign-in service does not know this Runtime by its client id and secret.')
+      if (error === 'invalid_grant' || error === 'interaction_required' || error === 'login_required' || error === 'consent_required') throw new SignInRefused('ended', 'The sign-in has ended, or was used before.')
+      throw new SignInRefused('wrong_client', `The sign-in service refuses the request of this Runtime (${status}).`)
+    }
+    const read = Tokens.safeParse(answer)
+    if (!read.success) throw new SignInRefused('bad_token', 'The sign-in service answered without a token.')
+    return read.data
+  }
+
+  /** The service's page about the person. Null: it has none, does not answer this token, or speaks of somebody else. */
+  private async page(accessToken: string | undefined, subject: string): Promise<Record<string, unknown> | null> {
+    const { userinfo_endpoint } = await this.find()
+    if (!accessToken || !userinfo_endpoint) return null
+    const { status, body } = await this.ask(userinfo_endpoint, 'the person', { headers: { authorization: `Bearer ${accessToken}` } })
+    return status === 200 && isObject(body) && body.sub === subject ? body : null
+  }
+
+  private identity(all: Record<string, unknown> & { sub: string }, refreshToken: string | null): Identity {
+    const { groupsClaim, trustAddresses } = this.settings
+    const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, 300) : null)
+    const given = claimOf(all, groupsClaim)
+    const groups = (Array.isArray(given) ? given : [given]).filter((group): group is string => typeof group === 'string' && group !== '')
+    const names = all._claim_names
+    const verified = all.email_verified === true || all.email_verified === 'true'
+    const email = text(all.email) ?? (trustAddresses ? text(all.preferred_username) : null)
+    return {
+      subject: all.sub,
+      name: text(all.name) ?? text(all.preferred_username) ?? text(all.email) ?? all.sub,
+      email: email !== null && /^[^\s@]+@[^\s@]+$/.test(email) && (verified || trustAddresses) ? email : null,
+      groups: [...new Set(groups)].slice(0, MOST_GROUPS),
+      groupsLeftOut: groups.length > MOST_GROUPS || (given === undefined && ((isObject(names) && groupsClaim in names) || all.hasgroups === true)),
+      refreshToken,
+    }
+  }
+
+  /** Where the browser goes to sign in. */
+  async begin(attempt: { state: string; nonce: string; challenge: string }): Promise<string> {
+    const { authorization_endpoint } = await this.find()
+    const url = new URL(authorization_endpoint)
+    const fixed = { response_type: 'code', client_id: this.settings.clientId, redirect_uri: this.options.redirectUri, scope: this.settings.scopes.join(' '), state: attempt.state, nonce: attempt.nonce, code_challenge: attempt.challenge, code_challenge_method: 'S256' }
+    for (const [name, value] of Object.entries({ ...this.settings.parameters, ...fixed })) url.searchParams.set(name, value)
+    return url.toString()
+  }
+
+  /** What the signed token says; for what it lacks, what the page about the person says. */
+  private async about(claims: JWTPayload, accessToken: string | undefined): Promise<Record<string, unknown> & { sub: string }> {
+    const lacks = claimOf(claims, this.settings.groupsClaim) === undefined || claims.email === undefined
+    return { ...(lacks ? await this.page(accessToken, claims.sub!) : null), ...claims, sub: claims.sub! }
+  }
+
+  /** The person of the code that the browser brought back. */
+  async complete(input: { code: string; verifier: string; nonce: string }): Promise<Identity> {
+    const tokens = await this.tokens({ grant_type: 'authorization_code', code: input.code, redirect_uri: this.options.redirectUri, code_verifier: input.verifier })
+    if (!tokens.id_token) throw new SignInRefused('bad_token', 'The sign-in service answered without a token about the person.')
+    return this.identity(await this.about(await this.verify(tokens.id_token, input.nonce), tokens.access_token), tokens.refresh_token ?? null)
+  }
+
+  /** The person as they are now. `SignInRefused`: the service does not let them on, or does not say who they are. */
+  async again(refreshToken: string, subject: string): Promise<Identity> {
+    const tokens = await this.tokens({ grant_type: 'refresh_token', refresh_token: refreshToken })
+    let all: (Record<string, unknown> & { sub: string }) | null
+    if (tokens.id_token) {
+      const claims = await this.verify(tokens.id_token, null)
+      if (claims.sub !== subject) throw new SignInRefused('bad_token', 'The sign-in service speaks of another person than before.')
+      all = await this.about(claims, tokens.access_token)
+    } else {
+      // a service may leave the token about the person out here; then its page has to say it
+      const page = await this.page(tokens.access_token, subject)
+      all = page && { ...page, sub: subject }
+    }
+    if (!all) throw new SignInRefused('ended', 'The sign-in service does not say any more who this is.')
+    return this.identity(all, tokens.refresh_token ?? refreshToken)
+  }
+}

@@ -16,6 +16,8 @@ import { errorWords, jsonLog, type Log } from './log.ts'
 import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { ROUTES } from './routes/index.ts'
 import type { Runtime } from './runtime.ts'
+import { SessionChecks } from './sign-in/checks.ts'
+import { SignInService, type Fetch } from './sign-in/service.ts'
 import { sessionCaller } from './sign-in/session.ts'
 import { SettingsError, type ObjectSettings, type Settings } from './settings.ts'
 import { VERSION } from './version.ts'
@@ -25,6 +27,8 @@ export interface ProgramOptions {
   clock?: Clock
   /** How long the start waits for a database that does not answer yet: with containers, everything starts at once. */
   waitForDatabaseMs?: number
+  /** How the sign-in service is reached. */
+  fetch?: Fetch
   /** Ends the wait for the database. */
   signal?: AbortSignal
   /** How long running work may go on after the program was told to stop. */
@@ -104,8 +108,11 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys })
     const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock }, retry) })
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, log, clock })
-    const parts = (options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, inbox, log, clock })
-    const runtime: Runtime = { settings, store, record, engine, approvals, questions, clock, log, version: VERSION, parts, stopping: false }
+    const { origin, path } = settings.address
+    const service = new SignInService(settings.signIn, { clock, fetch: options.fetch ?? fetch, redirectUri: `${origin}${path}/sign-in/callback` })
+    const checks = new SessionChecks({ settings, store, clock, log, service })
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, inbox, log, clock }), checks]
+    const runtime: Runtime = { settings, store, record, engine, approvals, questions, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     let running = 0

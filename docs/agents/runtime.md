@@ -83,7 +83,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `signIn.scopes` | no | `[openid, profile, email, offline_access]` |
 | `signIn.groupsClaim` | no | The claim with the groups (`groups`) |
 | `signIn.trustAddresses` | no | `true`: an email address counts although the service does not say that it is verified. Only for a service in which nobody can choose their own address |
-| `signIn.sessionHours` | no | How long a session lasts (12) |
+| `signIn.sessionHours` | no | How long a session lasts, up to a week (12) |
+| `signIn.parameters` | no | More parameters for the address of the sign-in page, such as `access_type: offline` for Google |
 | `mail.smtp.url` | no, secret | The mail server with its login: `smtps://name:password@mail.example.com`. In the password, `#`, `/` and `@` are written `%23`, `%2F` and `%40`. Without `mail` nobody gets an email, and the inbox shows everything all the same |
 | `mail.smtp.from` | with a server | The sender: `agents@example.com` or `Agents <agents@example.com>` |
 | `mail.smtp.requireTls` | no | `true`: a server that cannot encrypt gets nothing. `false` only for a server on the same machine or in the same closed network |
@@ -115,6 +116,27 @@ There are two ways to a role:
 
 - **Through the settings**, by a group of the sign-in service or an email address. It ends there too: when the person leaves the group, they lose the role within 15 minutes.
 - **By hand**, by an administrator, for somebody who has signed in once. The last administrator of an area cannot lose the role.
+
+### Signing in
+
+Register `<address>/sign-in/callback` at the sign-in service as the address to come back to, for a web application with the authorization code flow. The program uses PKCE as well, with a client secret or without one.
+
+| Service | What to set there and here |
+| --- | --- |
+| Any | Give the client the groups as a claim of the ID token, and refresh tokens. `groupsClaim` can be a way into a claim, such as `realm_access.roles` |
+| Microsoft Entra ID | Add the claim `groups` to the ID token, best with "groups assigned to the application" only: with more than 200 groups Entra ID leaves all of them out, and the log says `groups_left_out`. The groups are ids, so write the ids into `roles`. Entra ID does not say whether an address is verified, so give roles by group and not by address |
+| Okta | Add a filter for the claim `groups` to the application, and `groups` to `scopes`. Turn the grant "Refresh Token" on |
+| Google | `scopes: [openid, profile, email]` and `parameters: { access_type: offline, prompt: consent }`. Google's token has no groups, so give roles by address |
+
+A session is a random text in a cookie, which no script can read, which goes over https alone, only to the path of this Runtime, and not with a request that another site makes. The database keeps its hash. It ends after `sessionHours`, when the person signs out (`POST /sign-out`), and when an administrator of the sign-in service ends the person's sign-in there.
+
+While somebody is signed in, the program asks the sign-in service every ten minutes who they are, with the refresh token of their session. It keeps that token encrypted with the first of the `encryptionKeys`. So a group that somebody lost, or an account that was turned off, counts here within 15 minutes. Without a refresh token nobody can be asked for again: a session then ends after 14 minutes, and the log says `"canBeAskedAgain": false` at each sign-in.
+
+When the sign-in service does not answer, whoever is signed in goes on with the roles of before, until their session ends. New people get a page that says so. Access keys do not need the service.
+
+### Behind a proxy
+
+The program speaks http, so put a proxy with a certificate in front of it. `address` is what the browser shows, with the path if there is one. The proxy may cut that path off or leave it, and needs no special header: the program never believes a header about its own address. When `address` is not what the browser shows, a request that changes something is refused with "This request came from another site".
 
 ### Access keys
 

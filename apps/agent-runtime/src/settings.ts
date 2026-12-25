@@ -37,6 +37,8 @@ export interface SignInSettings {
   groupsClaim: string
   trustAddresses: boolean
   sessionHours: number
+  /** More parameters for the page of the sign-in service, such as `prompt`. */
+  parameters: Record<string, string>
 }
 
 export type ObjectSettings =
@@ -207,6 +209,7 @@ function schemas({ folder, env }: SettingsSource) {
         groupsClaim: text(200).default('groups'),
         trustAddresses: z.boolean().default(false),
         sessionHours: z.int().min(1).max(168).default(12),
+        parameters: z.record(z.string().regex(/^(?!(?:response_type|client_id|redirect_uri|scope|state|nonce|code_challenge|code_challenge_method)$)[a-z_]{1,100}$/), z.string().max(500)).default({}),
       })
       .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null })),
     mail: z
@@ -232,6 +235,8 @@ function wordsOf(issue: z.core.$ZodIssue): string {
       return issue.origin === 'string' ? 'is empty' : `has to be ${String(issue.minimum)} or more`
     case 'too_big':
       return issue.origin === 'string' ? `is longer than ${String(issue.maximum)} characters` : issue.origin === 'array' ? `has more than ${String(issue.maximum)} entries` : `has to be ${String(issue.maximum)} or less`
+    case 'invalid_key':
+      return 'is not a name that can stand here'
     default:
       return issue.message
   }

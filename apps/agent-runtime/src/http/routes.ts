@@ -14,8 +14,8 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 export type Who =
   /** No sign-in is asked for. `why` says what makes that safe. */
   | { kind: 'anyone'; why: string }
-  /** Whoever is signed in, and every access key: the route tells of the caller alone. */
-  | { kind: 'signed_in' }
+  /** Whoever is signed in, and every access key: the route tells of the caller alone. `people`: an access key may not. */
+  | { kind: 'signed_in'; people?: true }
   /** One of these roles in the area that the path names as `:area`. `people`: an access key may not. */
   | { kind: 'roles'; roles: readonly Role[]; people?: true }
 

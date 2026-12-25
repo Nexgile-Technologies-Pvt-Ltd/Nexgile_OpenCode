@@ -1,0 +1,467 @@
+/**
+ * Signing in, with the development sign-in as the company's service, behind a reverse proxy with another host and a path in front. A test
+ * browser goes the whole way: Runtime, sign-in service, back, and the page that was wanted.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT } from 'jose'
+import { deactivatePerson, findPeople, giveRole, takeRole } from '@nexgile/agent-runtime/store'
+import { ManualClock, until } from '@nexgile/agent-runtime/testing'
+import { startFakeSignIn, type FakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
+import type { Program } from '../program.ts'
+import type { Fetch } from '../sign-in/service.ts'
+import { TestBrowser, type Visit } from './browser.ts'
+import { addKey, call } from './callers.ts'
+import { createInstallation, type TestInstallation } from './test-program.ts'
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+
+let service: FakeSignIn
+let proxy: ReturnType<typeof Bun.serve>
+let t: TestInstallation
+let program: Program
+let address: string
+/** Where the proxy sends requests, and whether it cuts its own path off. */
+let behind: { url: string; cuts: boolean }
+let clock: ManualClock
+
+/** What the service says about people, and how it fails. */
+let groups: Record<string, string[]>
+let claims: Record<string, unknown>
+let broken: ((address: string, init?: RequestInit) => Promise<Response> | null) | null
+
+const askService: Fetch = (address, init) => broken?.(address, init) ?? fetch(address, init)
+const down = () => Promise.reject(new Error('connection refused'))
+
+beforeAll(async () => {
+  service = await startFakeSignIn({ clientId: 'agents', clientSecret: 'hidden-word', license: null, users: [{ email: 'lea@acme.test', name: 'Lea Lead' }] })
+  proxy = Bun.serve({
+    port: 0,
+    hostname: 'localhost',
+    async fetch(request) {
+      const url = new URL(request.url)
+      if (!url.pathname.startsWith('/tools/agents')) return new Response('another tool of the company', { status: 418 })
+      const path = behind.cuts ? url.pathname.slice('/tools/agents'.length) || '/' : url.pathname
+      const headers = new Headers(request.headers)
+      headers.set('host', 'inside.example')
+      return fetch(`${behind.url}${path}${url.search}`, { method: request.method, headers, body: await request.arrayBuffer().then((body) => (body.byteLength ? body : undefined)), redirect: 'manual' })
+    },
+  })
+  address = `http://localhost:${proxy.port}/tools/agents`
+  t = await createInstallation((text) => text.replace('https://tools.example.com/agents', address).replace('https://sign-in.example.com', service.issuer).replace('administrator: { people: [owner@acme.test] }', 'administrator: { people: [Owner@acme.test] }'))
+  clock = new ManualClock(new Date())
+  program = await start()
+})
+afterAll(async () => {
+  await t.drop()
+  await proxy.stop(true)
+  await service.close()
+})
+beforeEach(() => {
+  groups = { 'lea@acme.test': ['finance-leads', 'everybody'], 'max@acme.test': ['sales-admins'] }
+  claims = {}
+  broken = null
+  behind = { url: program.url, cuts: false }
+  service.setDeny(false)
+  // the tokens are as old as the clock of the program says
+  service.tamperIdTokens((made) => {
+    const iat = Math.floor(clock.now().getTime() / 1000)
+    return { ...made, iat, exp: iat + 300, groups: groups[String(made.email)] ?? [], ...claims }
+  })
+})
+
+/** Without the engine and the inbox: a process can have one engine only, and nothing else here waits for the clock. */
+const start = (settings = t.settings()) => t.start({ clock, fetch: askService, parts: () => [] }, settings)
+
+/** Signs in as `email`: at the page of the service, the person picks who they are. */
+async function signIn(browser: TestBrowser, email: string, to = ''): Promise<Visit> {
+  const picked = (url: string) => url.startsWith(`${service.issuer}/authorize`)
+  const { url } = await browser.open(`${address}/sign-in${to && `?to=${encodeURIComponent(to)}`}`, picked)
+  if (!picked(url)) return browser.open(url)
+  return browser.open(`${url}&login_hint=${encodeURIComponent(email)}`)
+}
+const me = async (browser: TestBrowser): Promise<{ status: number; name?: string; email?: string | null; roles: Record<string, string[]> }> => {
+  const response = await browser.send(`${address}/api/v1/me`)
+  const body = (await response.json()) as { name?: string; email?: string | null; areas?: Array<{ id: string; roles: string[] }> }
+  return { status: response.status, name: body.name, email: body.email, roles: Object.fromEntries((body.areas ?? []).map((a) => [a.id, a.roles])) }
+}
+const sessions = async (): Promise<number> => (await t.owner`select count(*)::int as n from sign_ins where ended_at is null and ends_at > ${clock.now()}`)[0].n
+/** Time goes by, half a minute at a time, and the programs do what they do in it: each asks for the sessions that are due, and waits again. */
+async function pass(ms: number, programs = 1): Promise<void> {
+  const wait = () => until('the programs wait again', () => clock.open >= programs)
+  await wait()
+  for (let left = ms; left > 0; left -= 30_000) {
+    await clock.advance(Math.min(left, 30_000))
+    await wait()
+  }
+}
+
+describe('the way in', () => {
+  test('behind a proxy with another host and a path: from the wanted page to it, with the name and the roles of the groups', async () => {
+    for (const cuts of [false, true]) {
+      behind.cuts = cuts
+      const browser = new TestBrowser()
+      expect(await me(browser)).toMatchObject({ status: 401 })
+      const { url, way } = await signIn(browser, 'lea@acme.test', '/areas/finance?tab=runs#7')
+      expect(url).toBe(`${address}/areas/finance?tab=runs#7`)
+      expect(way.map((step) => new URL(step).origin + new URL(step).pathname)).toEqual([`${service.issuer}/authorize`, `${address}/sign-in/callback`, `${address}/areas/finance`])
+      expect(await me(browser)).toEqual({ status: 200, name: 'Lea Lead', email: 'lea@acme.test', roles: { finance: ['approver', 'finance-lead'] } })
+      // the proxy's other tools do not get the session
+      expect(browser.cookiesFor(`http://localhost:${proxy.port}/other`)).toBe('')
+      expect(browser.cookiesFor(`http://localhost:${proxy.port}/tools/agents-2`)).toBe('')
+    }
+  })
+
+  test('the request to the service has PKCE, a state and a nonce that nobody can guess, and its own address to come back to', async () => {
+    const asked = service.authorizeRequests.length
+    await signIn(new TestBrowser(), 'lea@acme.test')
+    await signIn(new TestBrowser(), 'lea@acme.test')
+    const [first, second] = service.authorizeRequests.slice(asked) as [URLSearchParams, URLSearchParams]
+    expect(Object.fromEntries(first)).toMatchObject({ response_type: 'code', client_id: 'agents', redirect_uri: `${address}/sign-in/callback`, scope: 'openid profile email offline_access', code_challenge_method: 'S256' })
+    for (const name of ['state', 'nonce', 'code_challenge']) {
+      expect(first.get(name)).toMatch(/^[A-Za-z0-9_-]{43}$/)
+      expect(first.get(name)).not.toBe(second.get(name))
+    }
+  })
+
+  test('a person with an address of the settings has its role, in any case of the letters, and only when the service says that it is verified', async () => {
+    const owner = new TestBrowser()
+    await signIn(owner, 'OWNER@acme.test')
+    expect((await me(owner)).roles).toEqual({ finance: ['administrator'] })
+    claims = { email_verified: false, sub: 'somebody-else' }
+    const other = new TestBrowser()
+    await signIn(other, 'OWNER@acme.test')
+    expect(await me(other)).toMatchObject({ status: 200, email: null, roles: {} })
+  })
+
+  test('signing in again makes no second person, ends the old session of the browser, and takes the new name', async () => {
+    const browser = new TestBrowser()
+    await signIn(browser, 'max@acme.test')
+    const before = browser.cookiesFor(`${address}/`)
+    const [{ people, open }] = await t.owner`select (select count(*)::int from people) as people, ${await sessions()}::int as open`
+    claims = { name: 'Max Müller 最大' }
+    await signIn(browser, 'max@acme.test')
+    expect(await me(browser)).toMatchObject({ name: 'Max Müller 最大', roles: { sales: ['administrator'] } })
+    expect((await t.owner`select count(*)::int as n from people`)[0].n).toBe(people)
+    expect(await sessions()).toBe(open)
+    expect((await fetch(`${address}/api/v1/me`, { headers: { cookie: before } })).status).toBe(401)
+  })
+
+  test('two tabs can sign in at the same time', async () => {
+    const browser = new TestBrowser()
+    const wait = (url: string) => url.startsWith(service.issuer)
+    const [one, two] = [await browser.open(`${address}/sign-in?to=/one`, wait), await browser.open(`${address}/sign-in?to=/two`, wait)]
+    expect((await browser.open(`${two.url}&login_hint=lea@acme.test`)).url).toBe(`${address}/two`)
+    expect((await browser.open(`${one.url}&login_hint=lea@acme.test`)).url).toBe(`${address}/one`)
+    expect((await me(browser)).status).toBe(200)
+  })
+
+  test('a browser that begins again and again keeps few cookies, and its last attempt works', async () => {
+    const browser = new TestBrowser()
+    const wait = (url: string) => url.startsWith(service.issuer)
+    for (let n = 0; n < 23; n++) await browser.open(`${address}/sign-in`, wait)
+    expect(browser.cookiesFor(`${address}/`).length).toBeLessThan(4000)
+    await signIn(browser, 'lea@acme.test')
+    expect((await me(browser)).status).toBe(200)
+  })
+
+  test('signing out ends the session for everybody who has its cookie, and needs a page of this Runtime', async () => {
+    const browser = new TestBrowser()
+    await signIn(browser, 'lea@acme.test')
+    const cookie = browser.cookiesFor(`${address}/`)
+    for (const headers of [{}, { origin: 'https://evil.example' }, { origin: 'null' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }] as Array<Record<string, string>>) expect((await browser.send(`${address}/sign-out`, { method: 'POST', headers })).status).toBe(403)
+    expect((await me(browser)).status).toBe(200)
+    expect((await browser.send(`${address}/sign-out`, { method: 'POST', headers: { origin: new URL(address).origin } })).status).toBe(204)
+    expect(browser.cookiesFor(`${address}/`)).toBe('')
+    expect((await fetch(`${address}/api/v1/me`, { headers: { cookie } })).status).toBe(401)
+  })
+
+  test('nothing secret of the sign-in is in the database, in the log or in a page', async () => {
+    const browser = new TestBrowser()
+    const { way } = await signIn(browser, 'lea@acme.test')
+    const code = new URL(way.find((url) => url.includes('/callback'))!).searchParams.get('code')!
+    const cookie = browser.cookiesFor(`${address}/`).split('=')[1]!
+    const [{ row }] = await t.owner`select string_agg(to_jsonb(s)::text, ' ') as row from sign_ins s`
+    // a refresh token is what the browser of the service has after `refresh_token=`: ask with the one that the program would send
+    const stored = await t.owner`select refresh_token from sign_ins where refresh_token is not null`
+    expect(stored.length).toBeGreaterThan(0)
+    for (const { refresh_token } of stored) expect(Buffer.from(refresh_token).toString()).toStartWith('key-1\0')
+    for (const secret of [code, cookie, 'hidden-word']) {
+      expect(row).not.toContain(secret)
+      expect(JSON.stringify(t.lines)).not.toContain(secret)
+    }
+  })
+})
+
+describe('what does not get in', () => {
+  const back = (url: string) => url.includes('/sign-in/callback')
+  /** The address that the service sends the browser back to. */
+  async function answerFor(browser: TestBrowser, email = 'lea@acme.test'): Promise<string> {
+    const { url } = await browser.open(`${address}/sign-in`, (to) => to.startsWith(service.issuer))
+    return (await browser.open(`${url}&login_hint=${email}`, back)).url
+  }
+  /** A page that says it, with no session. */
+  async function refused(browser: TestBrowser, visit: Visit, status: number, title: string): Promise<void> {
+    expect({ status: visit.status, title: /<title>(.*)<\/title>/.exec(visit.text)?.[1] }).toEqual({ status, title })
+    expect(visit.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    expect(await me(browser)).toMatchObject({ status: 401 })
+  }
+  const OVER = 'This sign-in is over'
+  const WRONG = 'The sign-in is not set up correctly'
+
+  test('an answer of the service in another browser, a second time, too late, or with another state', async () => {
+    const asked = () => service.tokenRequests.length
+    const mine = new TestBrowser()
+    const url = await answerFor(mine)
+    const before = asked()
+    const victim = new TestBrowser()
+    await refused(victim, await victim.open(url), 400, OVER)
+    const other = new URL(url)
+    other.searchParams.set('state', 'A'.repeat(43))
+    await refused(mine, await mine.open(other.toString()), 400, OVER)
+    // the same first letters, so the same cookie
+    other.searchParams.set('state', `${new URL(url).searchParams.get('state')!.slice(0, 12)}${'A'.repeat(31)}`)
+    await refused(mine, await mine.open(other.toString()), 400, OVER)
+    // none of these has cost the code
+    expect(asked()).toBe(before)
+
+    const again = new TestBrowser()
+    const good = await answerFor(again)
+    expect((await again.open(good)).url).toBe(`${address}/`)
+    const twice = await again.open(good)
+    expect(twice.status).toBe(400)
+    expect(twice.text).toContain(OVER)
+
+    const late = new TestBrowser()
+    const old = await answerFor(late)
+    await pass(15 * MINUTE + 1000)
+    await refused(late, await late.open(old), 400, OVER)
+  })
+
+  test('a cookie that somebody else has written or changed', async () => {
+    const browser = new TestBrowser()
+    const url = await answerFor(browser)
+    const [name, value] = browser.cookiesFor(url).split('=') as [string, string]
+    const bytes = Buffer.from(value, 'base64url')
+    bytes[bytes.length - 1]! ^= 1
+    for (const changed of ['', 'x', bytes.toString('base64url'), Buffer.from('key-1\0{}').toString('base64url'), Buffer.from('key-9\0').toString('base64url')]) {
+      const response = await fetch(url, { headers: { cookie: `${name}=${changed}` }, redirect: 'manual' })
+      expect({ changed, status: response.status }).toEqual({ changed, status: 400 })
+    }
+  })
+
+  test('a token for another sign-in, another program, from another service, that has ended, or that says nobody', async () => {
+    for (const wrong of [{ nonce: 'another' }, { nonce: undefined }, { aud: 'another-client' }, { aud: ['agents', 'another-client'] }, { aud: ['agents', 'another-client'], azp: 'another-client' }, { iss: 'https://evil.example' }, { exp: Math.floor(clock.now().getTime() / 1000) - 61 }, { exp: undefined }, { sub: '' }, { sub: 'x'.repeat(256) }] as Array<Record<string, unknown>>) {
+      claims = wrong
+      const browser = new TestBrowser()
+      const visit = await signIn(browser, 'lea@acme.test')
+      expect({ wrong, status: visit.status }).toEqual({ wrong, status: 502 })
+      await refused(browser, visit, 502, WRONG)
+    }
+    claims = { aud: ['agents', 'another-client'], azp: 'agents' }
+    const browser = new TestBrowser()
+    await signIn(browser, 'lea@acme.test')
+    expect((await me(browser)).status).toBe(200)
+  })
+
+  test('a token that somebody else has signed, with their key, with the secret that we share, or not at all', async () => {
+    const evil = await generateKeyPair('RS256')
+    const [known] = ((await (await fetch(`${service.issuer}/jwks`)).json()) as { keys: [{ kid: string; n: string }] }).keys
+    const make = {
+      'another key': (made: SignJWT) => made.setProtectedHeader({ alg: 'RS256', kid: known.kid }).sign(evil.privateKey),
+      'a key in the token': async (made: SignJWT) => made.setProtectedHeader({ alg: 'RS256', jwk: await exportJWK(evil.publicKey) }).sign(evil.privateKey),
+      'the shared secret': (made: SignJWT) => made.setProtectedHeader({ alg: 'HS256', kid: known.kid }).sign(new TextEncoder().encode('hidden-word'.repeat(4))),
+      'the public key as a secret': (made: SignJWT) => made.setProtectedHeader({ alg: 'HS256', kid: known.kid }).sign(Buffer.from(known.n, 'base64url')),
+    }
+    const iat = Math.floor(clock.now().getTime() / 1000)
+    for (const [how, sign] of [...Object.entries(make), ['no signature', null] as const]) {
+      const browser = new TestBrowser()
+      const url = await answerFor(browser)
+      const nonce = service.authorizeRequests.at(-1)!.get('nonce')!
+      const said = { nonce, email: 'owner@acme.test', email_verified: true, groups: ['finance-leads'] }
+      const all = { ...said, iss: service.issuer, aud: 'agents', sub: 'evil', iat, exp: iat + 300 }
+      const id_token = sign ? await sign(new SignJWT(all)) : new UnsecuredJWT(all).encode()
+      broken = (to) => (to.endsWith('/token') ? Promise.resolve(Response.json({ id_token, access_token: 'x', token_type: 'Bearer' })) : null)
+      const visit = await browser.open(url)
+      expect({ how, status: visit.status }).toEqual({ how, status: 502 })
+      await refused(browser, visit, 502, WRONG)
+      broken = null
+    }
+  })
+
+  test('a person who says no at the service', async () => {
+    service.setDeny(true)
+    const browser = new TestBrowser()
+    await refused(browser, await signIn(browser, 'lea@acme.test'), 403, 'You were not signed in')
+  })
+
+  test('a person who was turned off here, although the service knows them; and the session that they have ends', async () => {
+    const browser = new TestBrowser()
+    await signIn(browser, 'gone@acme.test')
+    expect((await me(browser)).status).toBe(200)
+    await program.runtime.store.asAdministrator(async (tx) => deactivatePerson(tx, (await findPeople(tx, 'gone@acme.test'))[0]!.id, clock.now()))
+    expect((await me(browser)).status).toBe(401)
+    await refused(browser, await signIn(browser, 'gone@acme.test'), 403, 'Your access was turned off')
+  })
+
+  test('nobody is sent to another site after the sign-in', async () => {
+    for (const to of ['https://evil.example', '//evil.example', '/\\evil.example', '\\\\evil.example', '/../other', '/%2e%2e/%2e%2e/other', '/..\\..\\other', 'javascript:alert(1)', '/\t/evil.example', '@evil.example', '.evil.example', '']) {
+      const { url } = await signIn(new TestBrowser(), 'lea@acme.test', to)
+      expect({ to, url: url.startsWith(`${address}/`) }).toEqual({ to, url: true })
+    }
+  })
+
+  test('the page is in the language of the browser, has no script, and leads back to the page that was wanted', async () => {
+    const german = new TestBrowser({ 'accept-language': 'fr;q=0.9, de-AT;q=0.8, en;q=0.5' })
+    broken = down
+    service.setDeny(true)
+    const visit = await signIn(german, 'lea@acme.test', '/x?a="><script>&b=ü')
+    // the service was known from before, so the browser comes there; the answer is a no
+    expect(visit.text).toContain('<html lang="de">')
+    expect(visit.text).not.toContain('<script')
+    expect(visit.headers.get('content-security-policy')).toMatch(/^default-src 'none'; style-src 'sha256-/)
+    const again = /href="([^"]+)"/.exec(visit.text)![1]!.replace(/&#38;/g, '&')
+    expect(new URL(again, address).searchParams.get('to')).toBe('/x?a=%22%3E%3Cscript%3E&b=%C3%BC')
+  })
+})
+
+describe('while somebody is signed in', () => {
+  const role = async (browser: TestBrowser) => (await me(browser)).roles
+
+  test('a group that is lost takes its role within 15 minutes, and one that is new gives its role', async () => {
+    const lea = new TestBrowser()
+    await signIn(lea, 'lea@acme.test')
+    expect(await role(lea)).toEqual({ finance: ['approver', 'finance-lead'] })
+    groups['lea@acme.test'] = ['sales-admins']
+    // nobody sends a request in the meantime: the program asks by itself
+    await pass(15 * MINUTE)
+    const asked = service.tokenRequests.length
+    expect(await role(lea)).toEqual({ sales: ['administrator'] })
+    expect(service.tokenRequests.length).toBe(asked)
+    // roles given by hand are not the service's to take
+    const { store } = program.runtime
+    const id = (await store.asAdministrator((tx) => findPeople(tx, 'lea@acme.test')))[0]!.id
+    await store.inArea('finance', (tx) => giveRole(tx, { personId: id, role: 'auditor', by: 'test', at: clock.now() }))
+    groups['lea@acme.test'] = []
+    await pass(15 * MINUTE)
+    expect(await role(lea)).toEqual({ finance: ['auditor'] })
+    await store.inArea('finance', (tx) => takeRole(tx, { personId: id, role: 'auditor' }))
+  })
+
+  test('when the service ends the sign-in, the session ends within 15 minutes', async () => {
+    const lea = new TestBrowser()
+    await signIn(lea, 'lea@acme.test')
+    service.invalidateRefreshTokens()
+    expect((await me(lea)).status).toBe(200)
+    await pass(15 * MINUTE)
+    expect((await me(lea)).status).toBe(401)
+  })
+
+  test('the service is down: who is signed in goes on until the session ends, new people get a clear page, keys work; then it is asked again', async () => {
+    const lea = new TestBrowser()
+    await signIn(lea, 'lea@acme.test')
+    const key = await addKey(program, 'finance', 'operator')
+    // a new program: this one has never heard from the service
+    broken = down
+    const fresh = await start()
+    behind.url = fresh.url
+    groups['lea@acme.test'] = ['everybody']
+    await pass(2 * HOUR, 2)
+    expect(await role(lea)).toEqual({ finance: ['approver', 'finance-lead'] })
+    expect((await call(fresh, key, 'GET', '/api/v1/areas/finance')).status).toBe(200)
+    const visit = await signIn(new TestBrowser(), 'max@acme.test')
+    expect(visit.status).toBe(503)
+    expect(visit.text).toContain('The sign-in service does not answer')
+    expect(visit.headers.get('retry-after')).toBe('60')
+    // being without the sign-in service is no reason for a load balancer to take the program away
+    expect((await fetch(`${fresh.url}/health/ready`)).status).toBe(200)
+    broken = (to) => (to.endsWith('/token') ? Promise.resolve(new Response('<h1>Bad gateway</h1>', { status: 502 })) : null)
+    await pass(3 * MINUTE, 2)
+    expect(await role(lea)).toEqual({ finance: ['approver', 'finance-lead'] })
+    broken = null
+    await pass(3 * MINUTE, 2)
+    expect(await role(lea)).toEqual({})
+    broken = down
+    await pass(10 * HOUR, 2)
+    expect((await me(lea)).status).toBe(401)
+    await fresh.stop()
+  }, 60_000)
+
+  test('after a pause of the program the first request waits for the service, and so does a second one at the same time', async () => {
+    await t.owner`update sign_ins set ended_at = ${clock.now()} where ended_at is null`
+    const lea = new TestBrowser()
+    await signIn(lea, 'lea@acme.test')
+    groups['lea@acme.test'] = ['everybody']
+    const asked = service.tokenRequests.length
+    const woke = clock.jump(new Date(clock.now().getTime() + 8 * HOUR))
+    // these come at the moment when the program itself begins to look
+    expect(await Promise.all([role(lea), role(lea), role(lea)])).toEqual([{}, {}, {}])
+    await woke
+    expect(service.tokenRequests.length).toBe(asked + 1)
+  })
+
+  test('two programs on one database: a session holds in both, and one of them asks for it', async () => {
+    const second = await start()
+    const lea = new TestBrowser()
+    await signIn(lea, 'lea@acme.test')
+    // what one program has begun, the other ends
+    const browser = new TestBrowser()
+    const { url } = await browser.open(`${address}/sign-in`, (to) => to.startsWith(service.issuer))
+    behind.url = second.url
+    expect((await browser.open(`${url}&login_hint=max@acme.test`)).url).toBe(`${address}/`)
+    expect(await role(browser)).toEqual({ sales: ['administrator'] })
+    expect(await role(lea)).toEqual({ finance: ['approver', 'finance-lead'] })
+    const open = await sessions()
+    const asked = service.tokenRequests.length
+    groups['lea@acme.test'] = []
+    await pass(15 * MINUTE, 2)
+    expect(service.tokenRequests.length - asked).toBe(open)
+    expect(await role(lea)).toEqual({})
+    // one of the two stops: nobody is signed out
+    await second.stop()
+    behind.url = program.url
+    expect(await role(browser)).toEqual({ sales: ['administrator'] })
+  })
+
+  test('without a refresh token a session is short, because nobody can be asked for again', async () => {
+    broken = (to, init) => (to.endsWith('/token') ? fetch(to, init).then(async (response) => Response.json({ ...((await response.json()) as object), refresh_token: undefined })) : null)
+    const browser = new TestBrowser()
+    await signIn(browser, 'lea@acme.test')
+    await pass(13 * MINUTE)
+    expect((await me(browser)).status).toBe(200)
+    await pass(2 * MINUTE)
+    expect((await me(browser)).status).toBe(401)
+  })
+
+  test('a service that leaves the token about the person out of a second answer is asked for its page', async () => {
+    const page = { sub: '', groups: ['sales-admins'] as string[] }
+    broken = (to, init) => {
+      if (to.endsWith('/userinfo')) return Promise.resolve(Response.json(page))
+      return to.endsWith('/token') && String(init?.body).includes('grant_type=refresh_token') ? fetch(to, init).then(async (response) => Response.json({ ...((await response.json()) as object), id_token: undefined })) : null
+    }
+    const lea = new TestBrowser()
+    await signIn(lea, 'lea@acme.test')
+    page.sub = 'dev|lea@acme.test'
+    await pass(11 * MINUTE)
+    expect(await role(lea)).toEqual({ sales: ['administrator'] })
+    // a page about somebody else says nothing about this person
+    page.sub = 'dev|max@acme.test'
+    await pass(11 * MINUTE)
+    expect((await me(lea)).status).toBe(401)
+  })
+
+  test('a new encryption key opens what the old one has closed, while the old one is in the settings', async () => {
+    const lea = new TestBrowser()
+    await signIn(lea, 'lea@acme.test')
+    await program.stop()
+    t.env.NEW_KEY = Buffer.alloc(32, 9).toString('base64')
+    const both = t.settings((text) => text.replace('encryptionKeys:\n', 'encryptionKeys:\n  - { id: key-2, key: { env: NEW_KEY } }\n'))
+    program = await start(both)
+    behind.url = program.url
+    groups['lea@acme.test'] = ['sales-admins']
+    await pass(11 * MINUTE)
+    expect(await role(lea)).toEqual({ sales: ['administrator'] })
+    const [{ refresh_token }] = await t.owner`select s.refresh_token from sign_ins s join people p on p.id = s.person_id where p.email = 'lea@acme.test' and s.ended_at is null order by s.started_at desc limit 1`
+    expect(Buffer.from(refresh_token).toString('latin1')).toStartWith('key-2\0')
+  })
+})

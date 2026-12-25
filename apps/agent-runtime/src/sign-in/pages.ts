@@ -1,0 +1,57 @@
+/** The few pages that the Runtime itself shows: when a sign-in does not work. The console is an app of its own. */
+import { createHash } from 'node:crypto'
+
+const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:CanvasText;background:Canvas;color-scheme:light dark}h1{font-size:1.375rem}a{color:LinkText}'
+const POLICY = `default-src 'none'; style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`
+
+const TEXTS = {
+  en: {
+    down: ['The sign-in service does not answer', 'Nobody can sign in at the moment. Whoever is signed in already can go on working. Try again in a few minutes, or tell the people who run your sign-in service.'],
+    denied: ['You were not signed in', 'The sign-in was canceled, or your company’s sign-in service does not let you use this program.'],
+    ended: ['This sign-in is over', 'It took too long, was used already, or was begun in another browser.'],
+    wrong: ['The sign-in is not set up correctly', 'Your company’s sign-in service and this program do not fit together. Give the people who run this program the number below: their log has more under it.'],
+    off: ['Your access was turned off', 'You cannot use this program any more. If that is a mistake, ask the people who run it.'],
+    again: 'Sign in again',
+    number: 'Number',
+  },
+  de: {
+    down: ['Der Anmeldedienst antwortet nicht', 'Im Moment kann sich niemand anmelden. Wer schon angemeldet ist, kann weiterarbeiten. Versuchen Sie es in ein paar Minuten noch einmal, oder sagen Sie es den Leuten, die Ihren Anmeldedienst betreiben.'],
+    denied: ['Sie wurden nicht angemeldet', 'Die Anmeldung wurde abgebrochen, oder der Anmeldedienst Ihrer Firma lässt Sie dieses Programm nicht benutzen.'],
+    ended: ['Diese Anmeldung ist vorbei', 'Sie hat zu lange gedauert, wurde schon benutzt oder in einem anderen Browser begonnen.'],
+    wrong: ['Die Anmeldung ist nicht richtig eingerichtet', 'Der Anmeldedienst Ihrer Firma und dieses Programm passen nicht zusammen. Geben Sie den Leuten, die dieses Programm betreiben, die Nummer unten: Ihr Protokoll sagt dazu mehr.'],
+    off: ['Ihr Zugang wurde abgeschaltet', 'Sie können dieses Programm nicht mehr benutzen. Wenn das ein Fehler ist, fragen Sie die Leute, die es betreiben.'],
+    again: 'Noch einmal anmelden',
+    number: 'Nummer',
+  },
+} as const
+export type PageKind = 'down' | 'denied' | 'ended' | 'wrong' | 'off'
+
+const STATUS: Record<PageKind, number> = { down: 503, denied: 403, ended: 400, wrong: 502, off: 403 }
+
+const escape = (text: string): string => text.replace(/[&<>"']/g, (sign) => `&#${sign.charCodeAt(0)};`)
+
+/** German for a browser that asks for it before English. */
+export function languageOf(header: string | null): 'en' | 'de' {
+  const wanted = (header ?? '')
+    .split(',')
+    .map((part) => {
+      const [tag = '', ...rest] = part.trim().toLowerCase().split(';')
+      const q = Number(/^\s*q=([\d.]+)$/.exec(rest[0] ?? '')?.[1] ?? 1)
+      return { language: tag.split('-')[0], q: Number.isFinite(q) ? q : 0 }
+    })
+    .filter(({ language, q }) => q > 0 && (language === 'en' || language === 'de'))
+    .sort((a, b) => b.q - a.q)
+  return wanted[0]?.language === 'de' ? 'de' : 'en'
+}
+
+export function signInPage(kind: PageKind, options: { request: Request; requestId: string; again: string; headers?: Headers }): Response {
+  const language = languageOf(options.request.headers.get('accept-language'))
+  const texts = TEXTS[language]
+  const [title, text] = texts[kind]
+  const html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>${STYLE}</style></head><body><main><h1>${escape(title)}</h1><p>${escape(text)}</p>${kind === 'off' ? '' : `<p><a href="${escape(options.again)}">${escape(texts.again)}</a></p>`}<p><small>${escape(texts.number)}: ${escape(options.requestId)}</small></p></main></body></html>`
+  const headers = new Headers(options.headers)
+  headers.set('content-type', 'text/html; charset=utf-8')
+  headers.set('content-security-policy', POLICY)
+  if (kind === 'down') headers.set('retry-after', '60')
+  return new Response(html, { status: STATUS[kind], headers })
+}

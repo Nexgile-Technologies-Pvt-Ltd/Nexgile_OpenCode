@@ -7,6 +7,8 @@ import type { Store } from '@nexgile/agent-runtime/store'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
+import type { SessionChecks } from './sign-in/checks.ts'
+import type { SignInService } from './sign-in/service.ts'
 
 export interface Runtime {
   readonly settings: Settings
@@ -17,6 +19,8 @@ export interface Runtime {
   /** What a run asks people for, and what they decide and answer. */
   readonly approvals: PostgresApprovals
   readonly questions: PostgresQuestions
+  /** The company's sign-in service, and the part that asks it again about people who are signed in. */
+  readonly signIn: { readonly service: SignInService; readonly checks: SessionChecks }
   readonly clock: Clock
   readonly log: Log
   readonly version: string
