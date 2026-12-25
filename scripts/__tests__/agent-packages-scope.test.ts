@@ -282,6 +282,18 @@ describe('borders within the Runtime', () => {
     ])
   })
 
+  test('a test double does not get into the Runtime, but the tests may use it', () => {
+    const testing = 'packages/agent-runtime/src/testing'
+    const inner = INNER_RULES.filter(({ what }) => what === testing)
+    expect(inner).toHaveLength(1)
+    const statement = "import '@nexgile/agent-runtime/testing'\n"
+    const doubles = { [`${testing}/index.ts`]: "import './clock.ts'\n", [`${testing}/clock.ts`]: '' }
+    expect(problemsWith({ ...doubles, 'packages/agent-runtime/src/other/__tests__/a.test.ts': statement }, { inner })).toEqual([])
+    expect(problemsWith({ ...doubles, 'apps/agent-runtime/src/parts.ts': statement }, { inner })).toEqual([
+      `apps/agent-runtime/src/parts.ts:1: imports "@nexgile/agent-runtime/testing", but a double must not get into the Runtime. Only tests may import ${testing}`,
+    ])
+  })
+
   test('a library of npm can be kept to one folder', () => {
     const inner = [{ what: 'zod', by: ['packages/agent-spec/src/schema'], why: 'schemas lie in one folder' }]
     expect(problemsWith({ 'packages/agent-spec/src/schema/index.ts': "import 'zod/mini'\n" }, { inner })).toEqual(['packages/agent-spec/src/index.ts:1: imports "zod", but schemas lie in one folder. Only packages/agent-spec/src/schema may import zod'])

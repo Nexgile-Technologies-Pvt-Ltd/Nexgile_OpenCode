@@ -66,6 +66,11 @@ export const INNER_RULES: InnerRule[] = [
     by: ['packages/agent-runtime/src/gateway', 'apps/agent-runtime/src'],
     why: 'only the gateway calls a business system',
   },
+  {
+    what: 'packages/agent-runtime/src/testing',
+    by: [],
+    why: 'a double must not get into the Runtime',
+  },
 ]
 
 export const SELF_CONTAINED: SelfContained[] = [
@@ -398,7 +403,7 @@ export function scopeProblems(root: string, { rules = RULES, inner = INNER_RULES
         const isOf = (what: string): boolean => (file !== null && within(file, what)) || (!name.startsWith('.') && from === what)
         const complain = (rest: string) => problems.add(`${path}:${line}: imports ${JSON.stringify(written)}${rest}`)
         for (const { what, by, why } of inner) {
-          if (isOf(what) && ![what, ...by].some(one => within(path, one))) complain(`, but ${why}. Only ${by.join(' and ')} may import ${what}`)
+          if (isOf(what) && ![what, ...by].some(one => within(path, one))) complain(`, but ${why}. Only ${by.length === 0 ? 'tests' : by.join(' and ')} may import ${what}`)
         }
         for (const { path: closed, may, why } of selfContained) {
           if (within(path, closed) && ![closed, ...may].some(isOf)) complain(`, but ${why}. Beside its own files, ${closed} may import ${may.length === 0 ? 'nothing' : `only ${may.join(' and ')}`}`)
