@@ -1,0 +1,95 @@
+id: complaint
+title: Answer a complaint
+time_zone: Europe/Berlin
+case: { key: "${input.complaintId}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    complaintId: { type: string, minLength: 1, maxLength: 40 }
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+    complaint: { type: string, minLength: 1, maxLength: 20000 }
+  required: [complaintId, customerId, complaint]
+steps:
+  - id: read-it
+    title: What is it about?
+    kind: agent
+    agent: reader
+    with: { customerId: "${input.customerId}", complaint: "${input.complaint}" }
+
+  - id: mark-all
+    title: No reminders for these invoices
+    kind: each
+    items: ${steps.read-it.output.invoiceIds}
+    at_once: 1
+    max: 20
+    steps:
+      - id: mark
+        title: Mark the invoice
+        kind: action
+        action: mark-invoice
+        with: { invoiceId: "${item}" }
+        on_failure: continue
+
+  - id: how
+    title: How is it answered?
+    kind: rule
+    rule: how-to-answer
+    with: { wish: "${steps.read-it.output.wish}", invoices: "${steps.read-it.output.howMany}" }
+
+  - id: write
+    title: Write the answer
+    kind: agent
+    agent: clerk
+    with: { complaint: "${input.complaint}", wish: "${steps.read-it.output.wish}" }
+
+  - id: look
+    title: A person reads the answer
+    kind: ask
+    to: role:service-lead
+    question: |
+      Can this be sent?
+
+      ${steps.write.output.answer}
+    form:
+      - { id: send, label: What happens with it?, kind: choice, required: true, options: [{ value: send, label: Send it }, { value: stop, label: Do not send it }] }
+    deadline: 24h
+    stand_in: role:service-head
+
+  - id: send-it
+    title: Send it?
+    kind: choose
+    branches:
+      - id: yes-send
+        title: Send it
+        when: ${steps.look.output.send} == 'send'
+        steps:
+          - id: answer
+            title: Send the answer
+            kind: workflow
+            workflow: send-answer
+            with: { letterId: "answer-${input.complaintId}", customerId: "${input.customerId}", text: "${steps.write.output.answer}" }
+    otherwise:
+      steps:
+        - { id: not-sent, title: Not sent, kind: end, result: not-sent }
+
+  - { id: sent, title: Answered, kind: end, result: answered }
+# When the case could not be answered, the invoices are as they were before.
+on_failure:
+  steps:
+    - id: unmark-all
+      title: Take the marks away again
+      kind: each
+      when: not is_missing(${steps.read-it.output.invoiceIds})
+      items: ${steps.read-it.output.invoiceIds}
+      at_once: 1
+      max: 20
+      steps:
+        - id: unmark
+          title: Take the mark away
+          kind: action
+          action: unmark-invoice
+          with: { invoiceId: "${item}" }
+          on_failure: continue
+deadline: 10d

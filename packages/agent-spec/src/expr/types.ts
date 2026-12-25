@@ -35,6 +35,8 @@ export interface ExprTypes {
   hasNoRun?: boolean
   /** Only inside `each`. `${index}` is known when this is. */
   item?: ExprType
+  /** Values that a condition before this place has asked about: `${steps.look.output}`. They are there, although they may be missing elsewhere. */
+  there?: ReadonlySet<string>
 }
 
 export const TEXT: ExprType = { kind: 'text' }

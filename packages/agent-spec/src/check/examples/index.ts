@@ -1,0 +1,10 @@
+/** Every broken package. They are for tests, for the page docs/agents/checks.md and for `scripts/repair.ts`; the check itself does not use them. */
+import { EXPRESSION_EXAMPLES } from './expressions.ts'
+import type { Example } from './example.ts'
+import { FILE_EXAMPLES } from './files.ts'
+import { OTHER_EXAMPLES } from './others.ts'
+import { SAFETY_EXAMPLES } from './safety.ts'
+
+export { copy, filesWith, swap, write, type Change, type Example } from './example.ts'
+export { EXPRESSION_EXAMPLES, FILE_EXAMPLES, OTHER_EXAMPLES, SAFETY_EXAMPLES }
+export const EXAMPLES: readonly Example[] = [...SAFETY_EXAMPLES, ...OTHER_EXAMPLES, ...FILE_EXAMPLES, ...EXPRESSION_EXAMPLES]

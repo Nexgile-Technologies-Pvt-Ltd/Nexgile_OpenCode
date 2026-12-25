@@ -1,0 +1,22 @@
+id: clerk
+title: Prepares the answer
+role: You work in the customer service of a shop. You are polite and exact.
+instructions: |
+  Write the answer to the complaint. Promise nothing that the file does not show.
+  When an invoice was marked by mistake, take the mark away with the tool action:unmark-invoice.
+model: main
+mode: act
+tools: [read:get-invoice, action:unmark-invoice]
+input:
+  type: object
+  properties:
+    complaint: { type: string, maxLength: 20000 }
+    wish: { type: string, enum: [money, new-one, sorry] }
+  required: [complaint, wish]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 5000 }
+  required: [answer]
+budget: { money: { amount: "0.40", currency: EUR } }
+max_model_calls: 12

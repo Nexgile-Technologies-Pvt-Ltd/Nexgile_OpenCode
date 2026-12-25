@@ -1,17 +1,14 @@
 /**
- * Reads a package from a folder and says what is wrong with each file:
+ * Reads a package from a folder and says everything that is wrong with it (docs/agents/checks.md):
  *
  *   bun packages/agent-spec/scripts/check-folder.ts <folder>
  *
- * The expressions, the texts with `${…}` and the decision tables are checked too, when every file has the right form.
- *
- * Exit code 0: every file is valid. 1: something is wrong. 2: wrong use. It is for trying out the format; the command for people is
+ * Exit code 0: nothing is an error. 1: something is. 2: wrong use. It is for trying out the format; the command for people is
  * `nexgile-agents check` (ADK-2).
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { placeIn, readPackage, type FileProblem } from '../src/files/index.ts'
-import { checkExpressions } from '../src/places/index.ts'
+import { checkPackage, type Finding } from '../src/check/index.ts'
 import { digestPackage } from '../src/release/index.ts'
 import { pathText } from '../src/schema/index.ts'
 
@@ -28,7 +25,8 @@ export function filesOf(folder: string, before = ''): Map<string, Uint8Array> {
   return files
 }
 
-const line = ({ file, line, column, path, message }: FileProblem) => `${file}${line === undefined ? '' : `:${line}:${column}`}${path.length > 0 ? ` ${pathText(path)}` : ''}${file === '' ? '' : ': '}${message}`
+const line = ({ file, line, column, code, severity, path, message, fix }: Finding) =>
+  `${file}${line === undefined ? '' : `:${line}:${column}`} ${severity === 'warning' ? 'warning ' : ''}${code}${path.length > 0 ? ` ${pathText(path)}` : ''}: ${message}\n    ${fix}`
 
 if (import.meta.main) {
   const folder = process.argv[2]
@@ -43,15 +41,13 @@ if (import.meta.main) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)
   }
-  const read = readPackage(files)
-  const inExpressions = read.ok ? checkExpressions(read.package.model).map((problem) => ({ ...problem, code: 'wrong_value' as const, ...placeIn(files, { ...problem, code: 'wrong_value' }) })) : []
-  const problems: FileProblem[] = [...read.problems, ...inExpressions.filter(({ severity }) => severity === 'error')]
-  for (const warning of inExpressions.filter(({ severity }) => severity === 'warning')) console.error(`Warning: ${line(warning)}`)
-  for (const problem of problems) console.error(line(problem))
-  if (problems.length > 0) {
-    console.error(`\n${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}.`)
+  const { ok, findings, rest, errors, warnings } = checkPackage(files)
+  for (const finding of findings) console.error(line(finding))
+  if (rest > 0) console.error(`... and ${rest} more.`)
+  if (!ok) {
+    console.error(`\n${errors} ${errors === 1 ? 'error' : 'errors'}, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}.`)
     process.exit(1)
   }
   const digest = await digestPackage(files)
-  console.log(`${files.size} files, all valid.${digest.ok ? `\nDigest ${digest.digest}` : ''}`)
+  console.log(`${files.size} files, ${warnings === 0 ? 'no findings' : `${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`}.${digest.ok ? `\nDigest ${digest.digest}` : ''}`)
 }

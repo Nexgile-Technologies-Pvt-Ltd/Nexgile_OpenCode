@@ -1,0 +1,22 @@
+id: find-invoices
+title: Find the invoices of a customer
+object: invoice
+connection: ledgerly
+call: { method: GET, path: "/customers/{customerId}/invoices" }
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+  required: [customerId]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      invoiceId: { type: string }
+      mark: { type: string, enum: [none, complaint] }
+    required: [invoiceId, mark]
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /customers/{customerId}/invoices" }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

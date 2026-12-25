@@ -1,0 +1,23 @@
+id: send-letter
+title: Send a letter
+object: letter
+connection: post-room
+call: { method: POST, path: /letters }
+input:
+  type: object
+  properties:
+    letterId: { type: string, minLength: 1, maxLength: 80 }
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+    text: { type: string, minLength: 1, maxLength: 5000 }
+  required: [letterId, customerId, text]
+effect: final            # a letter that is in the post does not come back
+undo: null
+key: ["${input.letterId}"]
+key_sent_as: { field: letterId }
+check: { read: get-letter, expect: "${output.state} == 'sent'", late: 10m }
+limit: { count_of: actions, max: 100, per: day, for: area }
+approval: { when: never, reason: The workflow lets a person read every answer before. }
+state: approved
+source: { kind: service, ref: post-room, place: POST /letters }
+owner: role:service-head
+valid: { from: 2027-01-01, until: null }

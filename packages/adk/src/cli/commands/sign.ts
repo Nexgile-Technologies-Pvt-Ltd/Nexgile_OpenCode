@@ -46,8 +46,8 @@ export const sign: Command = {
     const report = options.report === undefined ? undefined : readNamed(options.report, around, 'the report of the tests', RELEASE_LIMITS.reportBytes).bytes
 
     const { folder, files, findings: unread, show: showFile } = readFolder(words[0], around)
-    const { package: found, findings } = checkFiles(files, showFile, unread)
-    if (!found) return { exit: EXIT.problem, json: {}, findings }
+    const { package: found, findings, hidden } = checkFiles(files, showFile, unread)
+    if (!found) return { exit: EXIT.problem, json: {}, findings, hidden }
     const { name, version } = found.manifest
     const path = options.out === undefined ? join(folder, BUILD_FOLDER, `${name}-${version}.release.tar.gz`) : resolve(around.cwd, options.out)
     assertBeside(folder, path, around)
@@ -61,6 +61,7 @@ export const sign: Command = {
       exit: EXIT.ok,
       json: { name, version, digest, time, released_by: by, test_report: report !== undefined, release: show(path), bytes: signed.archive.length },
       findings,
+      hidden,
       lines: [show(path)],
       notes: [`${name} ${version}, digest ${digest}, released by ${by}${report ? '' : '. It has no test report, so only an area for tests takes it'}`, ...notes],
     }

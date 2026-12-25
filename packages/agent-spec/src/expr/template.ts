@@ -42,7 +42,7 @@ export function checkTemplate(text: string, types: ExprTypes): TemplateCheck {
       break
     }
     const isAlone = start === 0 && end === text.length - 1
-    const { type, references, errors, warnings, expression } = checkExpression(text.slice(start, end + 1), types)
+    const { type, references, errors, warnings, expression } = checkExpression(text.slice(start, end + 1), types, { isInText: true })
     result.references.push(...moved(start, references))
     result.errors.push(...moved(start, errors))
     result.warnings.push(...moved(start, warnings))
@@ -134,7 +134,7 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
         if (!isKnown) complain('unknown_field', `There is no field "${name.slice(0, 60)}" here.`, at)
         const inside = look(item, isKnown ? shape?.properties[name] : undefined, at, true)
         if (inside.mayBeMissing && shape?.required?.includes(name)) {
-          found.warnings.push({ ...inside.mayBeMissing, message: `${String(item).trim()} may be missing, and "${name}" is needed here: then this stops the run. Go here only when it is there, for example with "when".`, path: at })
+          found.warnings.push({ ...inside.mayBeMissing, message: `${String(item).trim()} may be missing, and "${name}" is needed here: then this stops the run. Come here only when it is there: "when: not is_missing(${/^\$\{[^}]*\}/.exec(inside.mayBeMissing.message)![0]})".`, path: at })
         }
         return [name, inside] as const
       })

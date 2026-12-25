@@ -11,11 +11,11 @@
  * proportion to its length (`__tests__/speed.test.ts`).
  */
 
+import { secretPlaces } from '@nexgile/agent-spec/secrets'
 import type { ContentKind } from '../contracts/index.ts'
 import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from './check-digits.ts'
 import type { ContentHit } from './kinds.ts'
 import { readingOf, type Reading } from './reading.ts'
-import { secretPlaces } from './secrets.ts'
 
 /** Characters before a value in which a word may say what it is. */
 const CONTEXT_CHARS = 60

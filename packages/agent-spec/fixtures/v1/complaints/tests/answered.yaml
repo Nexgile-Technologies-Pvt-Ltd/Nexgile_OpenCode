@@ -1,0 +1,22 @@
+id: answered
+title: A person says yes, and the letter is sent once
+workflow: complaint
+start:
+  ledgerly:
+    invoices:
+      - { invoiceId: INV-1, customerId: C-1, mark: none }
+  post-room: {}
+input:
+  complaintId: K-1
+  customerId: C-1
+  complaint: The lamp of invoice INV-1 arrived broken. I am disappointed.
+answers:
+  - { step: look, by: role:service-lead, value: { send: send } }
+expect:
+  result: answered
+  actions:
+    - { action: send-letter, times: 1 }
+  systems:
+    - read: get-letter
+      with: { letterId: answer-K-1 }
+      expect: "${output.state} == 'sent'"

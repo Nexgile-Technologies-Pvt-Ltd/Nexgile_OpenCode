@@ -1,0 +1,198 @@
+/**
+ * What the check of a package can find, apart from what is wrong in one file alone. The page docs/agents/checks.md is made from this list
+ * and from the examples (`bun run docs` in packages/agent-spec).
+ *
+ * A code stays the same for ever, because people write it into their notes and programs look for it. The sentences may get better.
+ */
+
+export type Severity = 'error' | 'warning'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'rights'
+
+export interface CodeInfo {
+  group: CodeGroup
+  severity: Severity
+  /** What is wrong, in one sentence. */
+  says: string
+  /** What happens in production when nobody repairs it. */
+  why: string
+}
+
+export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: string }>> = {
+  safety: { title: 'Safety', about: 'Each of these is an error. A package without any action has none of them, except for a secret.' },
+  order: { title: 'The order of the steps', about: 'What a picture of the workflow would show: circles, steps that nothing reaches, and ways that lead nowhere.' },
+  names: { title: 'Names in other files', about: 'A name that one file uses has to be there in another one.' },
+  rights: { title: 'Rights and policies', about: 'What the Runtime would refuse, said before the release.' },
+}
+
+const codes = <Code extends string>(all: Readonly<Record<Code, CodeInfo>>) => all
+
+export const CODES = codes({
+  WRITE_WITHOUT_RULE: {
+    group: 'safety', severity: 'error',
+    says: 'A workflow or an agent uses an action, and no policy allows it.',
+    why: 'Nothing is allowed that no policy names. Every run would be refused at this place.',
+  },
+  WRITE_WITHOUT_LIMIT: {
+    group: 'safety', severity: 'error',
+    says: 'An action does not say how much it may do, and gives no reason for having no limit.',
+    why: 'A mistake that repeats itself would only end when somebody sees it.',
+  },
+  WRITE_WITHOUT_APPROVAL_CHOICE: {
+    group: 'safety', severity: 'error',
+    says: 'An action does not say whether a person has to approve it. "Never" is a possible answer, with a reason.',
+    why: 'Nobody would have decided that a machine does this alone.',
+  },
+  WRITE_WITHOUT_FAILURE_PATH: {
+    group: 'safety', severity: 'error',
+    says: 'A step does an action, and does not say what happens when it fails.',
+    why: 'When the answer of a business system is lost, a person has to look. Without this path nobody is asked.',
+  },
+  WRITE_NOT_APPROVED: {
+    group: 'safety', severity: 'error',
+    says: 'An action that is used, or something that it rests on, is not approved: its rules, its object, or the read that looks at the result.',
+    why: 'Only what its owner has approved may lead to a change.',
+  },
+  FINAL_NOT_LAST: {
+    group: 'safety', severity: 'error',
+    says: 'After an action that nobody can take back comes another action that can still fail, and no person says yes in between.',
+    why: 'When the second one fails, the case is half done, and the first half cannot be taken back.',
+  },
+  KEY_NOT_UNIQUE: {
+    group: 'safety', severity: 'error',
+    says: 'The key of an action is the same for two pieces of work, such as a key of the date alone.',
+    why: 'The same key is done only once. The second case would get the result of the first one, and nothing would happen.',
+  },
+  READER_WRITES: {
+    group: 'safety', severity: 'error',
+    says: 'An agent with "mode: read" has an action among its tools.',
+    why: 'Who reads the file cannot see what this agent may do. The Runtime refuses the action.',
+  },
+  TWO_WRITERS: {
+    group: 'safety', severity: 'error',
+    says: 'Two agents that work at the same time can change the same object.',
+    why: 'Each of them decides from what it has read, and does not know what the other one does.',
+  },
+  SECRET_IN_PACKAGE: {
+    group: 'safety', severity: 'error',
+    says: 'A file holds something that looks like a key or a password.',
+    why: 'A package goes to Git, to reviewers and into every release. A secret belongs into the settings of the area.',
+  },
+
+  STEP_CIRCLE: {
+    group: 'order', severity: 'error',
+    says: 'Steps wait for each other in a circle.',
+    why: 'None of them would ever begin.',
+  },
+  UNKNOWN_STEP: {
+    group: 'order', severity: 'error',
+    says: 'A step waits for a step that is not in the same list.',
+    why: 'It would begin too early, or never.',
+  },
+  STEP_NOT_REACHED: {
+    group: 'order', severity: 'error',
+    says: 'A step can never be reached, because the run always ends before it.',
+    why: 'What somebody planned here would never happen.',
+  },
+  CONDITION_NEVER_TRUE: {
+    group: 'order', severity: 'warning',
+    says: 'A step or a branch has a condition that can never be true.',
+    why: 'What stands behind it never happens. That is right only when it was switched off on purpose.',
+  },
+  CHOOSE_WITHOUT_OTHERWISE: {
+    group: 'order', severity: 'error',
+    says: 'A choice does not say what happens when no branch fits.',
+    why: 'A case that nobody thought of would go on as if everything was done.',
+  },
+  REPEAT_WITHOUT_MAX: {
+    group: 'order', severity: 'error',
+    says: 'A loop does not say after how many rounds it stops.',
+    why: 'It could go on without an end, and pay for each round.',
+  },
+  PARALLEL_WRITES: {
+    group: 'order', severity: 'warning',
+    says: 'Two steps that run at the same time change the same object.',
+    why: 'Which one comes last is chance. That is right only when they never mean the same one.',
+  },
+  WORKFLOW_CIRCLE: {
+    group: 'order', severity: 'error',
+    says: 'Workflows start each other in a circle.',
+    why: 'Each run would start the next one, until the Runtime stops it.',
+  },
+  WORKFLOW_TOO_DEEP: {
+    group: 'order', severity: 'error',
+    says: 'A workflow starts another one, which starts another one, more than 5 deep.',
+    why: 'The Runtime refuses the sixth.',
+  },
+
+  UNKNOWN_NAME: {
+    group: 'names', severity: 'error',
+    says: 'A file names something that the package does not have: an agent, a read, an action, a connection, a model.',
+    why: 'The run would fail at this place.',
+  },
+  UNKNOWN_OBJECT_FIELD: {
+    group: 'names', severity: 'error',
+    says: 'A link or an action names a field that the object does not have.',
+    why: 'The program could not compare it.',
+  },
+  WRONG_CONNECTION: {
+    group: 'names', severity: 'error',
+    says: 'A call has the form of another kind of system than its connection.',
+    why: 'A database has no methods and paths, and a web service has no tables.',
+  },
+  TEST_ONLY_JUDGED: {
+    group: 'names', severity: 'warning',
+    says: 'Only a model decides whether a test has passed.',
+    why: 'A model can be wrong about it. What a business system shows at the end is a proof.',
+  },
+
+  POLICY_UNREADABLE: {
+    group: 'rights', severity: 'error',
+    says: 'A file in policies/ is not written in Cedar.',
+    why: 'A policy that nobody can read allows nothing, and the Runtime refuses the release.',
+  },
+  READ_WITHOUT_RULE: {
+    group: 'rights', severity: 'error',
+    says: 'A workflow or an agent uses a read, and no policy allows it.',
+    why: 'A read needs a policy too. Every run would be refused at this place.',
+  },
+  READ_NOT_APPROVED: {
+    group: 'rights', severity: 'error',
+    says: 'A read that is used, or the object that it gives, is not approved.',
+    why: 'The Runtime refuses what its owner has not approved.',
+  },
+})
+export type CheckCode = keyof typeof CODES
+
+/** The codes of the reader (`../files`): what is wrong in one file alone. */
+export const FILE_CODES = {
+  missing: 'A field that is needed is not there.',
+  unknown_field: 'The format does not know a field. It is never left out in silence.',
+  wrong_type: 'A value has another kind than the one that belongs here, such as a text in place of a list.',
+  wrong_value: 'A value is not possible here, or a file cannot be read, or it lies where no file of a package lies.',
+  too_large: 'A file, or the whole package, is larger than the format allows.',
+} as const
+
+/** The codes of the expressions and of the decision tables (`../expr`, `../tables`) that this check can give. */
+export const EXPRESSION_CODES = {
+  unknown_reference: 'A reference names a step that is not always finished before, or something that there is not.',
+  unknown_field: 'A reference names a field that the schema does not have.',
+  bad_reference: 'What stands in `${…}` is no reference.',
+  may_be_missing: 'A value may be missing, and the run would stop. A warning.',
+  missing: 'Something that is needed here gets no value.',
+  wrong_type: 'A value has another type than the one that receives it, or the result is not true or false.',
+  wrong_value: 'A fixed value is not possible here.',
+  wrong_currency: 'Amounts in two currencies are compared or added.',
+  never_equal: 'A field is compared with a value that it never has.',
+  unknown_function: 'There is no function with this name.',
+  wrong_arguments: 'A function gets too much or too little.',
+  bad_pattern: 'The pattern of `matches` cannot be read.',
+  division_by_zero: 'Something is divided by zero.',
+  mixed_and_or: '`and` and `or` stand side by side, and nobody sees which comes first.',
+  chained_comparison: 'A comparison has three sides.',
+  bad_number: 'A number is not written as one.',
+  bad_date: 'There is no such day.',
+  bad_text: 'A text holds a sign that it cannot hold.',
+  unfinished: 'A bracket, a quotation mark or a `${` is not closed.',
+  unexpected: 'A sign or a word stands where it has no meaning.',
+  too_deep: 'Too many brackets stand in each other.',
+} as const

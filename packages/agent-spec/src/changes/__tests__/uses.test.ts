@@ -23,8 +23,8 @@ describe('who uses it', () => {
     const uses = usesIn(refund)
     for (const id of ['refund-allowed', 'nothing']) expect(uses({ part: 'rules', id })).toEqual(usesOf(refund, { part: 'rules', id }))
     expect(namedBy(refund, { part: 'policies', id: 'refund' })).toEqual([
-      { part: 'workflows', id: 'refund', title: 'Refund a customer' }, { part: 'actions', id: 'book-refund', title: 'Book a refund' },
-      { part: 'agents', id: 'letter-reader', title: 'Reads the letter of the customer' }, { part: 'reads', id: 'get-invoice', title: refund.reads['get-invoice']!.title },
+      { part: 'workflows', id: 'refund', title: 'Refund a customer' }, { part: 'reads', id: 'get-invoice', title: refund.reads['get-invoice']!.title },
+      { part: 'actions', id: 'book-refund', title: 'Book a refund' }, { part: 'agents', id: 'letter-reader', title: 'Reads the letter of the customer' },
     ])
     expect(namedBy(refund, { part: 'actions', id: 'book-refund' })).toContainEqual({ part: 'connections', id: 'ledgerly', title: refund.connections!.connections.ledgerly!.title! })
     // not there, or the name of something that is not there

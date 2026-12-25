@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: complaints
+version: "1.0.0"
+title: Answer a complaint
+description: Reads a complaint, marks the invoices that it is about, lets a person look at the answer, and sends it.
+owner: role:service-head

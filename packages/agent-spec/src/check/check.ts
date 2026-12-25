@@ -1,0 +1,84 @@
+import { placeFinder, readPackage, type PackageFiles, type ReadResult } from '../files/index.ts'
+import { checkExpressions } from '../places/index.ts'
+import { CODES } from './codes.ts'
+import { Conditions } from './conditions.ts'
+import { Consequences, fixOf } from './expressions.ts'
+import { HERE, type Finding, type Found } from './finding.ts'
+import { Known } from './known.ts'
+import { checkNames } from './names.ts'
+import { checkOrder } from './order.ts'
+import { readingOf } from './reading.ts'
+import { checkRights } from './rights.ts'
+import { checkSecrets } from './secrets.ts'
+import { Writes } from './writes.ts'
+
+/** The most findings in one answer. Nobody reads more, and most of them come from a few mistakes. */
+export const MOST_FINDINGS = 200
+
+export interface PackageCheck {
+  /** True when nothing is an error. Only then can a package become a release. */
+  ok: boolean
+  /** Sorted by file and line. At most 200: `rest` says how many more there are. */
+  findings: Finding[]
+  rest: number
+  /** All of them, with those that are not shown. */
+  errors: number
+  warnings: number
+}
+
+/**
+ * Checks a whole package: what is wrong in each file, and what only shows when all files are read together. It never throws because of what
+ * a file holds, and the same files always give the same answer. Takes the files, or what `readPackage` made of them.
+ */
+export function checkPackage(source: PackageFiles | ReadResult): PackageCheck {
+  const read = 'problems' in source ? source : readPackage(source)
+  const { files } = read.package
+  const { findings, pkg, broken } = readingOf(read.package, read.problems)
+  const at = placeFinder(files)
+  const add = ({ spot, ...found }: Found) => {
+    const place = spot ?? at({ ...found, code: 'wrong_value' })
+    const here = place ? `in line ${place.line} of ${found.file}` : `in ${found.file}`
+    findings.push({ severity: CODES[found.code].severity, ...found, fix: found.fix.replaceAll(HERE, here), ...place })
+  }
+
+  const known = new Known(pkg, broken)
+  const conditions = new Conditions(known)
+  const writes = new Writes(known, add)
+  const inExpressions = checkExpressions(pkg, (place, check) => {
+    conditions.see(place, check)
+    writes.see(place, check)
+  })
+  checkNames(known, add)
+  const brokenOrders = checkOrder(known, conditions, add)
+  conditions.report(add)
+  const consequences = new Consequences(known, brokenOrders)
+  for (const problem of inExpressions) {
+    if (consequences.follows(problem)) continue
+    const { code, severity, file, path, message } = problem
+    findings.push({ code, severity, file, path, message, fix: fixOf(problem), ...at({ file, path, code: 'wrong_value' }) })
+  }
+  writes.check()
+  writes.checkKeys()
+  checkRights(known, add)
+  checkSecrets(files, known, add)
+
+  const sorted = inOrder(findings)
+  const errors = sorted.filter(({ severity }) => severity === 'error').length
+  return { ok: errors === 0, findings: sorted.slice(0, MOST_FINDINGS), rest: Math.max(0, sorted.length - MOST_FINDINGS), errors, warnings: sorted.length - errors }
+}
+
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+/** By file, line and column, then by code, so that the same package gives the same list. A secret that was found in two ways is said once. */
+function inOrder(findings: readonly Finding[]): Finding[] {
+  const secrets = new Set<string>()
+  return findings
+    .filter(({ code, file, line }) => {
+      if (code !== 'SECRET_IN_PACKAGE') return true
+      const place = `${file}:${line}`
+      if (secrets.has(place)) return false
+      secrets.add(place)
+      return true
+    })
+    .sort((a, b) => compare(a.file, b.file) || (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0) || compare(a.code, b.code) || compare(JSON.stringify(a.path), JSON.stringify(b.path)) || compare(a.message, b.message))
+}

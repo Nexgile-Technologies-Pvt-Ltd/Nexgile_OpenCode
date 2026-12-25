@@ -1,0 +1,12 @@
+id: letter
+title: Letter
+description: A letter to a customer.
+key: [letterId]
+fields:
+  letterId: { type: string, title: Number of the letter }
+  customerId: { type: string, title: Number of the customer }
+  state: { type: string, enum: [none, sent] }
+state: approved
+source: { kind: service, ref: post-room, place: "GET /letters/{letterId}" }
+owner: role:service-head
+valid: { from: 2027-01-01, until: null }

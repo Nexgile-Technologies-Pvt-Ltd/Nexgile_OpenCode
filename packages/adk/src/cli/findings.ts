@@ -1,6 +1,6 @@
 /** What is wrong with a package, said as a compiler says it, so that an editor makes a link of each line. */
-import { placeIn, readPackage, type FileProblem, type OpenPackage, type PackageFiles } from '@nexgile/agent-spec/files'
-import { checkExpressions } from '@nexgile/agent-spec/places'
+import { checkPackage } from '@nexgile/agent-spec/check'
+import { readPackage, type FileProblem, type OpenPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { pathText, type AgentPackage } from '@nexgile/agent-spec/schema'
 import { compareText } from './text.ts'
 
@@ -15,40 +15,55 @@ export interface Finding {
   /** The place in the file, such as `limit.max`. Empty for the whole file. */
   place: string
   message: string
+  /** What to write, and where. */
+  fix?: string
 }
 
-/** `refund/actions/book.yaml:12:3 wrong_value limit.max: …`. A warning says so, because most of them are errors. */
-export function sayFinding({ file, line, column, code, severity, place, message }: Finding): string {
-  return `${file}${line === undefined ? '' : `:${line}:${column ?? 1}`} ${severity === 'warning' ? 'warning ' : ''}${code} ${place === '' ? '' : `${place}: `}${message}`
+/** `refund/actions/book.yaml:12:3 wrong_value limit.max: …`, and below it what repairs it. A warning says so, because most of them are errors. */
+export function sayFinding({ file, line, column, code, severity, place, message, fix }: Finding): string[] {
+  return [`${file}${line === undefined ? '' : `:${line}:${column ?? 1}`} ${severity === 'warning' ? 'warning ' : ''}${code} ${place === '' ? '' : `${place}: `}${message}`, ...(fix === undefined ? [] : [`    ${fix}`])]
 }
 
-export function countFindings(findings: readonly Finding[]): string {
-  const count = (severity: Finding['severity'], word: string) => {
-    const n = findings.filter((finding) => finding.severity === severity).length
-    return n === 0 ? [] : [`${n} ${word}${n === 1 ? '' : 's'}`]
+/** Those that are not shown, because there are more than anybody reads. */
+export interface Hidden {
+  errors: number
+  warnings: number
+}
+export const sayHidden = ({ errors, warnings }: Hidden): string[] => (errors + warnings === 0 ? [] : [`... and ${errors + warnings} more. Repair the first ones, and many of the others are gone.`])
+
+export function countFindings(findings: readonly Finding[], hidden: Hidden = { errors: 0, warnings: 0 }): string {
+  const count = (severity: Finding['severity'], more: number) => {
+    const n = findings.filter((finding) => finding.severity === severity).length + more
+    return n === 0 ? [] : [`${n} ${severity}${n === 1 ? '' : 's'}`]
   }
-  return [...count('error', 'error'), ...count('warning', 'warning')].join(', ') || 'no findings'
+  return [...count('error', hidden.errors), ...count('warning', hidden.warnings)].join(', ') || 'no findings'
 }
 
-/** A package that was read and checked. `package` and `open` are there when no finding is an error. */
+/** A package that was read and checked. */
 export interface Checked {
+  /** There when no finding is an error: then it can become a release. */
   package: AgentPackage | null
-  /** The same with its files, as `describeChanges` takes it. */
+  /** With its files, as `describeChanges` takes it. There when every file has the right form, also when the check of the whole package finds an error. */
   open: OpenPackage | null
   findings: Finding[]
+  hidden: Hidden
 }
 
 /** `show` makes the path that people see out of the path in the package. */
-export const findingsOf = (problems: readonly FileProblem[], show: (file: string) => string, severity: Finding['severity'] = 'error'): Finding[] =>
-  problems.map(({ file, line, column, code, path, message }) => ({ file: show(file), ...(line === undefined ? {} : { line, column: column ?? 1 }), code, severity, place: pathText(path), message }))
+export const findingsOf = (problems: ReadonlyArray<FileProblem & { fix?: string }>, show: (file: string) => string, severity: Finding['severity'] = 'error'): Finding[] =>
+  problems.map(({ file, line, column, code, path, message, fix }) => ({ file: show(file), ...(line === undefined ? {} : { line, column: column ?? 1 }), code, severity, place: pathText(path), message, ...(fix === undefined ? {} : { fix }) }))
 
 export function checkFiles(files: PackageFiles, show: (file: string) => string, before: readonly Finding[] = []): Checked {
   const read = readPackage(files)
-  const findings = [...before, ...findingsOf(read.problems, show)]
-  if (read.ok) {
-    for (const problem of checkExpressions(read.package.model)) findings.push(...findingsOf([{ ...problem, code: 'wrong_value', ...placeIn(files, { ...problem, code: 'wrong_value' }) }], show, problem.severity))
+  const check = checkPackage(read)
+  const shown = check.findings.map(({ severity, path, ...finding }) => ({ ...finding, file: show(finding.file), ...(finding.line === undefined ? {} : { column: finding.column ?? 1 }), severity, place: pathText(path) }))
+  const findings = [...before, ...shown].sort((a, b) => compareText(a.file, b.file) || (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0))
+  const count = (severity: Finding['severity']) => shown.filter((finding) => finding.severity === severity).length
+  const isRead = read.ok && before.every(({ severity }) => severity === 'warning')
+  return {
+    package: isRead && check.ok ? read.package.model : null,
+    open: isRead ? read.package : null,
+    findings,
+    hidden: { errors: check.errors - count('error'), warnings: check.warnings - count('warning') },
   }
-  findings.sort((a, b) => compareText(a.file, b.file) || (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0))
-  const good = read.ok && findings.every(({ severity }) => severity === 'warning') ? read.package : null
-  return { package: good?.model ?? null, open: good, findings }
 }

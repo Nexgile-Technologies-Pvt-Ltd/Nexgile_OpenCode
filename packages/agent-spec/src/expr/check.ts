@@ -39,11 +39,15 @@ export interface ExprCheck {
   warnings: ExprProblem[]
   /** Null when there is an error. */
   expression: CheckedExpression | null
+  /** The values that are surely there where this condition was true, and where it was false. */
+  known: { whenTrue: ReadonlySet<string>; whenFalse: ReadonlySet<string> }
 }
 
 export interface ExprCheckOptions {
   /** What the place needs, for example `boolean` for a condition. */
   result?: ExprType['kind'] | ReadonlyArray<ExprType['kind']>
+  /** True for a reference in a text or a value, where nothing can be asked: a question belongs into the condition before it. */
+  isInText?: boolean
 }
 
 /** What is known to be there after a part was evaluated and gave true, or gave false. */
@@ -71,7 +75,10 @@ class Checker {
   private readonly warned = new Set<string>()
   private guesses = 0
 
-  constructor(private readonly types: ExprTypes) {}
+  constructor(
+    private readonly types: ExprTypes,
+    private readonly canAsk: boolean,
+  ) {}
 
   readonly complain = (code: ExprCode, message: string, at: Spot): void => {
     this.errors.push({ code, message, from: at.from, to: at.to })
@@ -216,7 +223,7 @@ class Checker {
       this.warned.add(text)
       this.warnings.push({
         code: 'may_be_missing',
-        message: `${open} may be missing, and then this stops the run. Ask first: "not is_missing(${open}) and …" or "is_missing(${open}) or …".`,
+        message: `${open} may be missing, and then this stops the run. ${this.canAsk ? `Ask first: "not is_missing(${open}) and …" or "is_missing(${open}) or …".` : `Come here only when it is there: "when: not is_missing(${open})".`}`,
         from: at.from,
         to: at.to,
       })
@@ -292,20 +299,20 @@ function prefixesOf(reference: Reference): string[] {
  */
 export function checkExpression(text: string, types: ExprTypes, options: ExprCheckOptions = {}): ExprCheck {
   const parsed = parseExpression(text)
-  if (!parsed.ok) return { type: null, references: [], errors: [parsed.problem], warnings: [], expression: null }
+  if (!parsed.ok) return { type: null, references: [], errors: [parsed.problem], warnings: [], expression: null, known: NOTHING_KNOWN }
   return checkTree(parsed.expr, text, types, options)
 }
 
 /** The same for a tree that was not written as a text, such as a cell of a decision table. `text` is what a person sees of it. */
 export function checkTree(expr: Expr, text: string, types: ExprTypes, options: ExprCheckOptions = {}): ExprCheck {
-  const checker = new Checker(types)
-  const { type } = checker.check(expr, NOTHING)
   const wanted = options.result === undefined ? null : [options.result].flat()
+  const checker = new Checker(types, !options.isInText && (wanted === null || wanted.includes('boolean')))
+  const { type, known } = checker.check(expr, types.there ?? NOTHING)
   if (type && wanted && !wanted.includes(type.kind) && !(type.kind === 'whole' && wanted.includes('decimal'))) {
     const names = wanted.map((kind) => sayType(kind === 'money' ? { kind, currency: null } : kind === 'list' ? { kind, of: TEXT } : kind === 'object' ? { kind, fields: {} } : { kind }))
     checker.complain('wrong_type', `The result has to be ${names.join(' or ')}, and it is ${sayType(type)}.${wanted.includes('boolean') ? ' Compare it with something.' : ''}`, expr)
   }
   const { errors, warnings, references } = checker
   errors.sort((a, b) => a.from - b.from || a.to - b.to)
-  return { type, references, errors, warnings, expression: type && errors.length === 0 ? { text, expr, type, types: checker.found } : null }
+  return { type, references, errors, warnings, expression: type && errors.length === 0 ? { text, expr, type, types: checker.found } : null, known }
 }

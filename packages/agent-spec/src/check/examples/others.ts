@@ -1,0 +1,214 @@
+/** One package for each other code of `CODES`. */
+import { copy, swap, write, type Example } from './example.ts'
+
+const REFUND = 'workflows/refund.yaml'
+const COMPLAINT = 'workflows/complaint.yaml'
+
+const SERVICE_POLICY = 'policies/service.cedar'
+
+const MARKS = `            on_failure: continue
+`
+/** A small workflow that starts another one. */
+const starts = (id: string, next: string) => `id: ${id}
+title: Hand it on
+time_zone: Europe/Berlin
+case: { key: "\${input.complaintId}" }
+triggers: []
+input:
+  type: object
+  properties:
+    complaintId: { type: string, minLength: 1, maxLength: 40 }
+  required: [complaintId]
+steps:
+  - id: next
+    title: Hand it on
+    kind: workflow
+    workflow: ${next}
+    with: { complaintId: "\${input.complaintId}" }
+deadline: 1d
+`
+
+export const OTHER_EXAMPLES: readonly Example[] = [
+  // --- the order of the steps ---
+  {
+    code: 'STEP_CIRCLE', name: 'two-steps-wait-for-each-other', base: 'refund', at: { file: REFUND, path: 'steps[1].after' },
+    changes: [
+      swap(REFUND, `  - id: invoice
+    title: Look at the invoice
+    kind: read
+`, `  - id: invoice
+    title: Look at the invoice
+    after: [decide]
+    kind: read
+`),
+    ],
+  },
+  {
+    code: 'UNKNOWN_STEP', name: 'a-letter-is-missing', base: 'refund', at: { file: REFUND, path: 'steps[2].after[0]' },
+    changes: [swap(REFUND, `    title: Is the refund allowed?
+    kind: rule
+`, `    title: Is the refund allowed?
+    after: [invoce]
+    kind: rule
+`)],
+  },
+  {
+    code: 'STEP_NOT_REACHED', name: 'after-the-end', base: 'refund', at: { file: REFUND, path: 'steps[4]' },
+    changes: [swap(REFUND, `output:
+  refundId: \${steps.book.output.refundId}
+`, `  - id: thank
+    title: Look at the invoice again
+    kind: read
+    read: get-invoice
+    with: { invoiceId: "\${input.invoiceId}" }
+output:
+  refundId: \${steps.book.output.refundId}
+`)],
+  },
+  {
+    code: 'CONDITION_NEVER_TRUE', name: 'the-rule-never-says-yes', base: 'refund', at: { file: REFUND, path: 'steps[3].branches[0].when' },
+    changes: [swap('ontology/rules/refund-allowed.yaml', 'then: { allowed: true, reason: The invoice is paid. }', 'then: { allowed: false, reason: The invoice is paid. }')],
+    repair: [swap('ontology/rules/refund-allowed.yaml', 'then: { allowed: false, reason: The invoice is paid. }', 'then: { allowed: true, reason: The invoice is paid. }')],
+  },
+  {
+    code: 'CHOOSE_WITHOUT_OTHERWISE', name: 'nobody-thought-of-a-no', base: 'refund', at: { file: REFUND, path: 'steps[3]' },
+    changes: [swap(REFUND, `    otherwise:
+      steps:
+        - id: refused
+          title: No refund
+          kind: end
+          result: refused
+          message: \${steps.decide.output.reason}
+`, '')],
+  },
+  {
+    code: 'REPEAT_WITHOUT_MAX', name: 'until-the-letter-is-good', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].max' },
+    changes: [
+      swap(COMPLAINT, `  - id: write
+    title: Write the answer
+    kind: agent
+    agent: clerk
+    with: { complaint: "\${input.complaint}", wish: "\${steps.read-it.output.wish}" }
+`, `  - id: write
+    title: Write the answer until it is short enough
+    kind: repeat
+    until: len(\${steps.draft.output.answer}) < 2000
+    steps:
+      - id: draft
+        title: Write an answer
+        kind: agent
+        agent: clerk
+        with: { complaint: "\${input.complaint}", wish: "\${steps.read-it.output.wish}" }
+    output: { answer: "\${steps.draft.output.answer}" }
+`),
+    ],
+    repair: [swap(COMPLAINT, '    until: len(${steps.draft.output.answer}) < 2000\n', '    until: len(${steps.draft.output.answer}) < 2000\n    max: 3\n')],
+  },
+  {
+    code: 'PARALLEL_WRITES', name: 'two-branches-change-the-same-object', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].branches[1]' },
+    changes: [
+      swap(COMPLAINT, `  - id: write
+    title: Write the answer
+    kind: agent
+    agent: clerk
+    with: { complaint: "\${input.complaint}", wish: "\${steps.read-it.output.wish}" }
+`, `  - id: both
+    title: Write the answer, and mark the invoice of the letter
+    kind: parallel
+    branches:
+      - id: one
+        title: The answer
+        steps:
+          - id: write
+            title: Write the answer
+            kind: agent
+            agent: clerk
+            with: { complaint: "\${input.complaint}", wish: "\${steps.read-it.output.wish}" }
+      - id: two
+        title: The mark
+        steps:
+          - id: mark-first
+            title: Mark the first invoice
+            kind: action
+            action: mark-invoice
+            with: { invoiceId: "\${input.complaintId}" }
+${MARKS}`),
+    ],
+    repair: [swap(COMPLAINT, '    kind: parallel\n', '    kind: parallel\n    at_once: 1\n')],
+  },
+  {
+    code: 'WORKFLOW_CIRCLE', name: 'two-workflows-start-each-other', base: 'complaints', at: { file: 'workflows/hand-on.yaml', path: 'steps[0].workflow' },
+    changes: [write('workflows/hand-on.yaml', starts('hand-on', 'take-over')), write('workflows/take-over.yaml', starts('take-over', 'hand-on'))],
+    repair: [swap('workflows/hand-on.yaml', '    kind: workflow\n    workflow: take-over\n    with: { complaintId: "${input.complaintId}" }\n', '    kind: end\n    result: done\n')],
+  },
+  {
+    code: 'WORKFLOW_TOO_DEEP', name: 'six-workflows', base: 'complaints', at: { file: 'workflows/level-1.yaml', path: 'steps[0].workflow' },
+    changes: [
+      write('workflows/level-1.yaml', starts('level-1', 'level-2')),
+      write('workflows/level-2.yaml', starts('level-2', 'level-3')),
+      write('workflows/level-3.yaml', starts('level-3', 'level-4')),
+      write('workflows/level-4.yaml', starts('level-4', 'level-5')),
+      write('workflows/level-5.yaml', starts('level-5', 'level-6')),
+      write('workflows/level-6.yaml', starts('level-6', 'none').replace(/steps:[\s\S]*?deadline/, `steps:
+  - { id: done, title: Done, kind: end, result: done }
+deadline`)),
+    ],
+    repair: [swap('workflows/level-5.yaml', '    kind: workflow\n    workflow: level-6\n    with: { complaintId: "${input.complaintId}" }\n', '    kind: end\n    result: done\n')],
+  },
+  // --- names in other files ---
+  {
+    code: 'UNKNOWN_NAME', name: 'a-read-that-is-not-there', base: 'refund', at: { file: REFUND, path: 'steps[1].read' },
+    changes: [swap(REFUND, 'read: get-invoice\n', 'read: get-invoices\n')],
+  },
+  {
+    code: 'UNKNOWN_OBJECT_FIELD', name: 'a-field-that-the-object-does-not-have', base: 'complaints', at: { file: 'ontology/links/letter-invoice.yaml', path: 'to.fields[0]' },
+    changes: [swap('ontology/links/letter-invoice.yaml', 'to: { object: invoice, fields: [customerId] }', 'to: { object: invoice, fields: [customer] }')],
+  },
+  {
+    code: 'WRONG_CONNECTION', name: 'a-request-to-a-database', base: 'complaints', at: { file: 'ontology/reads/get-letter.yaml', path: 'call' },
+    changes: [
+      swap('connections.yaml', `  post-room:
+    kind: http
+`, `  archive:
+    kind: sql
+    title: The archive of all letters
+    access: itself
+  post-room:
+    kind: http
+`),
+      swap('ontology/reads/get-letter.yaml', 'connection: post-room\n', 'connection: archive\n'),
+    ],
+    repair: [swap('ontology/reads/get-letter.yaml', 'connection: archive\n', 'connection: post-room\n')],
+  },
+  {
+    code: 'TEST_ONLY_JUDGED', name: 'only-a-model-says-whether-it-is-good', base: 'complaints', at: { file: 'tests/answered.yaml', path: 'expect' },
+    changes: [swap('tests/answered.yaml', `expect:
+  result: answered
+  actions:
+    - { action: send-letter, times: 1 }
+  systems:
+    - read: get-letter
+      with: { letterId: answer-K-1 }
+      expect: "\${output.state} == 'sent'"
+`, `expect:
+  judge: [Is the answer polite?]
+`)],
+  },
+  // --- rights ---
+  {
+    code: 'POLICY_UNREADABLE', name: 'a-bracket-is-missing', base: 'complaints', at: { file: SERVICE_POLICY },
+    changes: [swap(SERVICE_POLICY, 'permit (principal == Workflow::"send-answer", action == Action::"send-letter", resource);', 'permit (principal == Workflow::"send-answer", action == Action::"send-letter", resource;')],
+  },
+  {
+    code: 'READ_WITHOUT_RULE', name: 'the-agent-may-not-look', base: 'complaints', at: { file: 'agents/reader.yaml', path: 'tools[0]' },
+    changes: [swap(SERVICE_POLICY, 'permit (principal == Agent::"reader", action == Action::"find-invoices", resource);\n', '')],
+  },
+  {
+    code: 'READ_NOT_APPROVED', name: 'the-agent-looks-with-a-draft', base: 'complaints', at: { file: 'ontology/reads/search-invoices.yaml', path: 'state' },
+    changes: [
+      swap('agents/reader.yaml', 'tools: [read:find-invoices]', 'tools: [read:search-invoices]'),
+      copy('ontology/reads/find-invoices.yaml', 'ontology/reads/search-invoices.yaml', ['id: find-invoices', 'id: search-invoices'], ['state: approved', 'state: draft']),
+      swap(SERVICE_POLICY, 'action == Action::"find-invoices"', 'action == Action::"search-invoices"'),
+    ],
+  },
+]

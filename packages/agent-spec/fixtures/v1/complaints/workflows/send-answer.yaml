@@ -1,0 +1,31 @@
+id: send-answer
+title: Send an answer
+time_zone: Europe/Berlin
+case: { key: "${input.letterId}" }
+triggers: []
+input:
+  type: object
+  properties:
+    letterId: { type: string, minLength: 1, maxLength: 80 }
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+    text: { type: string, minLength: 1, maxLength: 5000 }
+  required: [letterId, customerId, text]
+steps:
+  - id: send
+    title: Send the letter
+    kind: action
+    action: send-letter
+    with: { letterId: "${input.letterId}", customerId: "${input.customerId}", text: "${input.text}" }
+    on_failure:
+      steps:
+        - id: tell
+          title: Tell the service team
+          kind: ask
+          to: role:service-lead
+          question: The letter ${input.letterId} was not sent. Who takes care of it?
+          form:
+            - { id: note, label: Who takes care of it?, kind: text, required: true, max_length: 500 }
+          deadline: 24h
+          stand_in: role:service-head
+      then: stop
+deadline: 3d

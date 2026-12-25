@@ -1,0 +1,9 @@
+connections:
+  ledgerly:
+    kind: http
+    title: Ledgerly, the finance system
+    access: itself
+  post-room:
+    kind: http
+    title: The program that prints and sends letters
+    access: itself

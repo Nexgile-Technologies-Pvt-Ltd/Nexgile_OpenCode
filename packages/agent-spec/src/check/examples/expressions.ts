@@ -1,0 +1,49 @@
+/** One package for each code of a mistake in an expression, a reference or a decision table. */
+import { swap, type Change, type Example } from './example.ts'
+
+const REFUND = 'workflows/refund.yaml'
+const BOOK = 'ontology/actions/book-refund.yaml'
+
+/** Another approval for the action "book-refund". */
+const approval = (when: string): Change => swap(BOOK, 'when: "decimal(${input.amount}) > 500"', `when: ${JSON.stringify(when)}`)
+const AT_APPROVAL = { file: BOOK, path: 'approval.when' }
+
+const one = (code: string, name: string, change: Change, at: Example['at']): Example => ({ code, name, base: 'refund', changes: [change], at })
+
+export const EXPRESSION_EXAMPLES: readonly Example[] = [
+  one('too_deep', 'fifty-one-brackets', approval(`${'('.repeat(60)}\${input.amount} > 500${')'.repeat(60)}`), AT_APPROVAL),
+  one('unexpected', 'one-equals-sign', approval('${input.amount} = 500'), AT_APPROVAL),
+  one('unfinished', 'a-bracket-is-open', approval('decimal(${input.amount} > 500'), AT_APPROVAL),
+  one('bad_number', 'a-comma-in-a-number', approval('decimal(${input.amount}) > 1.2.3'), AT_APPROVAL),
+  one('bad_text', 'a-text-over-the-limit', approval("${input.invoiceId} == '\\q'"), AT_APPROVAL),
+  one('bad_date', 'no-such-day', approval('today() > 2027-02-30'), AT_APPROVAL),
+  one('bad_reference', 'a-reference-without-its-field', approval('decimal(${amount}) > 500'), AT_APPROVAL),
+  one('mixed_and_or', 'which-comes-first', approval("${input.amount} > 500 or ${input.amount} > 100 and ${input.invoiceId} == 'INV-1'"), AT_APPROVAL),
+  one('chained_comparison', 'between-two-numbers', approval('100 < ${input.amount} < 500'), AT_APPROVAL),
+  one('unknown_reference', 'a-step-that-is-not-there', swap(REFUND, 'status: ${steps.invoice.output.status}', 'status: ${steps.bill.output.status}'), { file: REFUND, path: 'steps[2].with.status' }),
+  one('unknown_field', 'a-field-with-another-name-in-a-reference', swap(REFUND, 'status: ${steps.invoice.output.status}', 'status: ${steps.invoice.output.state}'), { file: REFUND, path: 'steps[2].with.status' }),
+  one('unknown_function', 'a-function-of-another-program', approval('abs(${input.amount}) > 500'), AT_APPROVAL),
+  one('wrong_type', 'a-text-is-no-condition', approval('${input.invoiceId}'), AT_APPROVAL),
+  one('wrong_arguments', 'nothing-between-the-brackets', approval('decimal() > 500'), AT_APPROVAL),
+  one('wrong_currency', 'the-limit-counts-another-currency', swap(BOOK, 'limit: { sum_of: "${input.amount}", currency: EUR,', 'limit: { sum_of: "${input.amount}", currency: USD,'), { file: BOOK, path: 'limit.sum_of' }),
+  one('never_equal', 'a-value-that-is-not-possible', swap(BOOK, `expect: "\${output.status} == 'booked'"`, `expect: "\${output.status} == 'done'"`), { file: BOOK, path: 'check.expect' }),
+  one('bad_pattern', 'a-pattern-with-an-open-bracket', approval("matches(${input.invoiceId}, 'INV-(')"), AT_APPROVAL),
+  one('may_be_missing', 'the-invoice-may-be-missing', swap(REFUND, `    read: get-invoice
+    with:
+      invoiceId: \${input.invoiceId}
+`, `    read: get-invoice
+    with:
+      invoiceId: \${input.invoiceId}
+    on_failure: continue
+`), { file: REFUND, path: 'steps[2].with.status' }),
+  one('missing', 'a-value-that-is-needed', swap(REFUND, `      amount: \${steps.read-letter.output.amount}
+      status: \${steps.invoice.output.status}
+`, `      status: \${steps.invoice.output.status}
+`), { file: REFUND, path: 'steps[2].with' }),
+  one('wrong_value', 'an-amount-below-the-smallest', swap(REFUND, `              invoiceId: \${input.invoiceId}
+              amount: \${steps.read-letter.output.amount}
+`, `              invoiceId: \${input.invoiceId}
+              amount: "0.00"
+`), { file: REFUND, path: 'steps[3].branches[0].steps[0].with.amount' }),
+  one('division_by_zero', 'nothing-to-divide-by', approval('decimal(${input.amount}) / 0 > 500'), AT_APPROVAL),
+]

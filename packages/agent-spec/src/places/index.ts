@@ -56,7 +56,11 @@ const UNKNOWN: ExprType = { kind: 'unknown' }
 interface Around {
   steps: Readonly<Record<string, ExprField>>
   item?: ExprType
+  /** What the conditions on the way to here have asked about: `when: not is_missing(${steps.look.output})`. */
+  there?: ReadonlySet<string>
 }
+
+const join = (there: ReadonlySet<string> | undefined, more: ReadonlySet<string>): ReadonlySet<string> => (there === undefined || there.size === 0 ? more : new Set([...there, ...more]))
 
 class WorkflowPlaces {
   readonly places: Place[] = []
@@ -97,8 +101,16 @@ class WorkflowPlaces {
     return this.workflow.output ? checkValue(this.workflow.output, this.types({ steps: this.atEnd })).type : { kind: 'object', fields: {} }
   }
 
-  private types({ steps, item }: Around): ExprTypes {
-    return { input: this.input, steps, otherSteps: this.ids, ...(item && { item }) }
+  private types({ steps, item, there }: Around): ExprTypes {
+    return { input: this.input, steps, otherSteps: this.ids, ...(item && { item }), ...(there && { there }) }
+  }
+
+  /** Where this condition was true, or where it was false. */
+  private when(condition: string | undefined, is: 'whenTrue' | 'whenFalse', around: Around): Around {
+    // most conditions ask nothing of this kind
+    if (condition === undefined || !condition.includes('is_missing')) return around
+    const more = checkExpression(condition, this.types(around)).known[is]
+    return more.size === 0 ? around : { ...around, there: join(around.there, more) }
   }
 
   /** Goes through one list. The steps are taken in the order in which they are done, because one needs the type of the other. */
@@ -122,15 +134,16 @@ class WorkflowPlaces {
     for (const step of list) visit(step.id)
   }
 
-  private step(step: Step, path: StepPath, around: Around): void {
-    const types = this.types(around)
-    const condition = (text: string | undefined, at: PlacePath, inside = types) => {
+  private step(step: Step, path: StepPath, outside: Around): void {
+    const condition = (text: string | undefined, at: PlacePath, inside: ExprTypes) => {
       if (text !== undefined) this.places.push({ form: 'expression', path: [...path, ...at], text, types: inside, result: CONDITION })
     }
+    condition(step.when, ['when'], this.types(outside))
+    const around = this.when(step.when, 'whenTrue', outside)
+    const types = this.types(around)
     const input = (value: Readonly<Record<string, Json>> | undefined, into: ObjectData | undefined) => {
       if (value !== undefined || into?.required?.length) this.places.push({ form: 'value', path: [...path, 'with'], value: value ?? {}, types, ...(into && { into }) })
     }
-    condition(step.when, ['when'])
     if (step.kind !== 'end' && typeof step.on_failure === 'object') this.list(step.on_failure.steps, [...path, 'on_failure', 'steps'], around)
 
     switch (step.kind) {
@@ -172,20 +185,26 @@ class WorkflowPlaces {
         this.places.push({ form: 'template', path: [...path, 'question'], text: step.question, types, result: ONE_VALUE })
         this.outputs.set(step.id, typeOfData(formShape(step.form)))
         return
-      case 'choose':
+      case 'choose': {
+        // the first branch that fits is taken, so at each one those before it were false
+        let here = around
         step.branches.forEach((branch, index) => {
-          condition(branch.when, ['branches', index, 'when'])
-          this.list(branch.steps, [...path, 'branches', index, 'steps'], around)
+          condition(branch.when, ['branches', index, 'when'], this.types(here))
+          this.list(branch.steps, [...path, 'branches', index, 'steps'], this.when(branch.when, 'whenTrue', here))
+          here = this.when(branch.when, 'whenFalse', here)
         })
-        if (step.otherwise) this.list(step.otherwise.steps, [...path, 'otherwise', 'steps'], around)
+        if (step.otherwise) this.list(step.otherwise.steps, [...path, 'otherwise', 'steps'], here)
         return
+      }
       case 'parallel':
         step.branches.forEach((branch, index) => this.list(branch.steps, [...path, 'branches', index, 'steps'], around))
         return
       case 'each': {
         this.places.push({ form: 'expression', path: [...path, 'items'], text: step.items, types, result: ['list'] })
         const { type } = checkExpression(step.items, types)
-        const inside: Around = { ...around, item: type?.kind === 'list' ? type.of : UNKNOWN }
+        // what is known about an item of a loop around this one says nothing about the items here
+        const there = around.there && new Set([...around.there].filter((name) => !/^\$\{item\b/.test(name)))
+        const inside: Around = { ...around, item: type?.kind === 'list' ? type.of : UNKNOWN, ...(there && { there }) }
         this.list(step.steps, [...path, 'steps'], inside)
         const after = this.types({ ...inside, steps: { ...around.steps, ...this.given(step.steps, false) } })
         if (step.output) this.places.push({ form: 'value', path: [...path, 'output'], value: step.output, types: after })
@@ -267,7 +286,7 @@ function allBefore(id: string, before: ReadonlyMap<string, readonly string[]>): 
 }
 
 /** A workflow may start another one 5 levels deep (RTM-3), so a deeper one or a circle has no type. */
-const MAX_WORKFLOWS = 5
+export const MAX_WORKFLOWS = 5
 
 function workflowOutput(workflow: Workflow, known: Known, inWorkflows: readonly string[]): ExprType {
   if (!workflow.output) return { kind: 'object', fields: {} }
@@ -405,14 +424,21 @@ export interface PackageExprProblem extends ExprProblem {
   path: PlacePath
 }
 
-/** What is wrong with the expressions, the texts with references, the rules and the queries of a package. */
-export function checkExpressions(pkg: AgentPackage): PackageExprProblem[] {
+/**
+ * What is wrong with the expressions, the texts with references, the rules and the queries of a package. `seen` gets every place with what
+ * its check found, for who wants to look at the expressions too (PKG-4).
+ */
+export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { file: string }, check: PlaceCheck) => void): PackageExprProblem[] {
   const found: PackageExprProblem[] = []
   const add = (file: string, { errors, warnings }: Pick<PlaceCheck, 'errors' | 'warnings'>) => {
     found.push(...errors.map((problem) => ({ ...problem, severity: 'error' as const, file })), ...warnings.map((problem) => ({ ...problem, severity: 'warning' as const, file })))
   }
   for (const [id, rule] of Object.entries(pkg.rules)) add(filePath('rules', id), checkRule(rule))
   for (const [id, read] of Object.entries(pkg.reads)) add(filePath('reads', id), { errors: checkDatabaseRead(read, pkg.connections), warnings: [] })
-  for (const place of placesOf(pkg)) add(place.file, checkPlace(place))
+  for (const place of placesOf(pkg)) {
+    const check = checkPlace(place)
+    seen?.(place, check)
+    add(place.file, check)
+  }
   return found
 }

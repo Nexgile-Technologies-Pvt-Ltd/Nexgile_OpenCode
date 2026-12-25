@@ -1,0 +1,20 @@
+id: get-letter
+title: Read a letter
+object: letter
+connection: post-room
+call: { method: GET, path: "/letters/{letterId}" }
+input:
+  type: object
+  properties:
+    letterId: { type: string, minLength: 1, maxLength: 80 }
+  required: [letterId]
+output:
+  type: object
+  properties:
+    letterId: { type: string }
+    state: { type: string, enum: [none, sent] }
+  required: [letterId, state]
+state: approved
+source: { kind: service, ref: post-room, place: "GET /letters/{letterId}" }
+owner: role:service-head
+valid: { from: 2027-01-01, until: null }

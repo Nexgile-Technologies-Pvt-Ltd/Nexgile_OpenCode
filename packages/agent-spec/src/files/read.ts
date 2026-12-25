@@ -92,6 +92,14 @@ export function placesIn(files: PackageFiles, file: string): ((of: Pick<Problem,
   const at = placesOf(decoded.file.text)
   return (of) => place(at, content, of)
 }
+/** The same for places in any file of a package. It reads each file once. */
+export function placeFinder(files: PackageFiles): (spot: Pick<PackageProblem, 'file' | 'path' | 'code'>) => { line: number; column: number } | undefined {
+  const read = new Map<string, ReturnType<typeof placesIn>>()
+  return ({ file, path, code }) => {
+    if (!read.has(file)) read.set(file, placesIn(files, file))
+    return read.get(file)?.({ path, code })
+  }
+}
 function place(at: ReturnType<typeof placesOf>, content: Content, problem: Pick<Problem, 'path' | 'code'>): { line: number; column: number } {
   if (content.bodyStart !== undefined && problem.path[0] === 'body' && problem.code !== 'unknown_field') return at(content.bodyStart)
   return at(content.yaml ? content.yamlStart + offsetOf(content.yaml.document, problem) : 0)

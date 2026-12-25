@@ -1,6 +1,6 @@
 /**
- * Keys and tokens of known shapes, each with its exact place, so that `[key 1 kfzqt]` takes the place of the key alone and
- * the sentence around it stays.
+ * Keys and tokens of known shapes, each with its exact place. The Runtime puts `[key 1 kfzqt]` in the place of the key alone, and the
+ * sentence around it stays (SHP-3). The check of a package refuses a file that holds one (PKG-4).
  *
  * The shapes come from `packages/shared/src/security-scan/credential-rules.ts` and
  * `packages/shared/src/artifacts/secret-patterns.ts` (ART-23, DRD-9), with their tests. Those look at whole lines. A

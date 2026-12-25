@@ -129,7 +129,7 @@ describe('check', () => {
     writeFileSync(join(cwd, 'my package', 'notes.txt'), 'x')
     const { exit, out, error } = await call('check', 'my package')
     expect(exit).toBe(1)
-    expect(out.split('\n').slice(0, 2).map((line) => line.split(': ')[0])).toEqual(['my package/models.yaml:2:11 unknown_field models.main.size', 'my package/notes.txt wrong_value A package has no file here. Possible are'])
+    expect(out.split('\n').filter((line) => !line.startsWith(' ')).slice(0, 2).map((line) => line.split(': ')[0])).toEqual(['my package/models.yaml:2:11 unknown_field models.main.size', 'my package/notes.txt wrong_value A package has no file here. Possible are'])
     expect(error).toMatch(/^\d errors\.\n$/)
     // from another place the same file has another path
     expect((await cli.call(['check'], { cwd: join(cwd, 'my package') })).out).toStartWith('models.yaml:2:11 ')
@@ -143,6 +143,46 @@ describe('check', () => {
     expect(exit).toBe(1)
     expect(json.findings).toHaveLength(1)
     expect(json.findings[0]).toMatchObject({ file: 'workflows/refund.yaml', line: expect.any(Number), severity: 'error' })
+  })
+
+  test('finds what only shows when all files are read together, and says how it is repaired', async () => {
+    refund(cwd)
+    writeFileSync(join(cwd, 'policies', 'refund.cedar'), read('policies/refund.cedar').replace('Action::"book-refund"', 'Action::"get-refund"'))
+    const { exit, out, error } = await call('check')
+    expect({ exit, error }).toEqual({ exit: 1, error: '1 error.\n' })
+    expect(out.split('\n')).toEqual([
+      'workflows/refund.yaml:56:21 WRITE_WITHOUT_RULE steps[3].branches[0].steps[0].action: No policy allows the action "book-refund" for the workflow "refund", so the Runtime refuses it.',
+      '    Write into policies/refund.cedar: permit (principal == Workflow::"refund", action == Action::"book-refund", resource); or take the action out in line 56 of workflows/refund.yaml.',
+      '',
+    ])
+    expect((await call('check', '--json')).json.findings[0]).toMatchObject({ code: 'WRITE_WITHOUT_RULE', place: 'steps[3].branches[0].steps[0].action', fix: expect.stringContaining('Write into policies/refund.cedar') })
+    // it does not become an archive, but what changed can be said
+    expect((await call('build')).exit).toBe(1)
+    const before = join(cwd, '.before')
+    refund(before)
+    const difference = await call('diff', before, '.')
+    expect({ exit: difference.exit, says: difference.out.includes('policies/refund.cedar') }).toEqual({ exit: 0, says: true })
+  })
+
+  test('a warning is said and stops nothing', async () => {
+    refund(cwd)
+    writeFileSync(join(cwd, 'tests', 'small-refund.yaml'), read('tests/small-refund.yaml').replace(/expect:[\s\S]*$/, 'expect:\n  judge: [Is it right?]\n'))
+    const { exit, out } = await call('check')
+    expect(exit).toBe(0)
+    expect(out).toContain('tests/small-refund.yaml:11:1 warning TEST_ONLY_JUDGED expect: ')
+    expect(out).toContain('refund 1.0.0: 14 files, 1 warning.\n')
+  })
+
+  test('of more than 200 findings it shows the first 200, and how many more there are', async () => {
+    refund(cwd)
+    const steps = Array.from({ length: 180 }, (_, index) => `  - { id: s-${index}, title: Look, kind: read, read: nothing-${index}, with: { a: "\${input.b}" } }`).join('\n')
+    writeFileSync(join(cwd, 'workflows', 'many.yaml'), `id: many\ntitle: Many\ntime_zone: Europe/Berlin\ncase: { key: "\${input.a}" }\ntriggers: []\ninput: { type: object, properties: { a: { type: string } }, required: [a] }\nsteps:\n${steps}\ndeadline: 1d\n`)
+    const { exit, out, error } = await call('check')
+    expect(exit).toBe(1)
+    expect(out).toContain('... and 160 more. Repair the first ones, and many of the others are gone.\n')
+    expect(error).toBe('360 errors.\n')
+    const { json } = await call('check', '--json')
+    expect({ shown: json.findings.length, hidden: json.hidden }).toEqual({ shown: 200, hidden: { errors: 160, warnings: 0 } })
   })
 
   onUnix('a link, a file that cannot be read and one that is too large are findings, and the rest is checked all the same', async () => {

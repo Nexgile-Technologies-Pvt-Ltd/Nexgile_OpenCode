@@ -1,0 +1,24 @@
+id: reader
+title: Reads the complaint
+role: You work in the customer service of a shop.
+instructions: |
+  Read the complaint. Look at the invoices of the customer with the tool read:find-invoices.
+  Write down which of them the complaint is about, how many these are, and what the customer wants.
+model: main
+mode: read
+tools: [read:find-invoices]
+input:
+  type: object
+  properties:
+    customerId: { type: string, maxLength: 40 }
+    complaint: { type: string, maxLength: 20000 }
+  required: [customerId, complaint]
+output:
+  type: object
+  properties:
+    invoiceIds: { type: array, items: { type: string, maxLength: 40 }, maxItems: 20 }
+    howMany: { type: integer, minimum: 0, maximum: 20 }
+    wish: { type: string, enum: [money, new-one, sorry] }
+  required: [invoiceIds, howMany, wish]
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 8

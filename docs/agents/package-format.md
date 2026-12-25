@@ -75,7 +75,7 @@ mistake with its file, its place and what to write:
 bun packages/agent-spec/scripts/check-folder.ts letter-reader
 ```
 
-`3 files, all valid.` means that you are done. The line below it is the [digest](release.md#the-digest) of the package:
+`3 files, no findings.` means that you are done. The line below it is the [digest](release.md#the-digest) of the package:
 it changes with every change of a file. To make an agent of your own, change `role`, `instructions`, `input` and
 `output`. What each field means is in [Agents](#agents).
 

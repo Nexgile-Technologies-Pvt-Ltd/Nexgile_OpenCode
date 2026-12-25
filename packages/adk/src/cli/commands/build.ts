@@ -29,8 +29,8 @@ export const build: Command = {
   exits: { 0: 'The archive is written.', 1: 'The package has an error, or the file cannot be written.', 2: 'Wrong use, or there is no such folder.' },
   async run({ words, options }, around) {
     const { folder, files, findings: unread, show } = readFolder(words[0], around)
-    const { package: found, findings } = checkFiles(files, show, unread)
-    if (!found) return { exit: EXIT.problem, json: {}, findings }
+    const { package: found, findings, hidden } = checkFiles(files, show, unread)
+    if (!found) return { exit: EXIT.problem, json: {}, findings, hidden }
     const { name, version } = found.manifest
     const path = options.out === undefined ? join(folder, BUILD_FOLDER, `${name}-${version}.tar.gz`) : resolve(around.cwd, options.out)
     assertBeside(folder, path, around)
@@ -39,6 +39,6 @@ export const build: Command = {
     if (!digest.ok || !packed.ok) throw new Error('A package without findings could not be packed')
     await writeWhole([{ path, bytes: packed.archive }], 'replace', (to) => shown(to, around.cwd))
     const archive = shown(path, around.cwd)
-    return { exit: EXIT.ok, json: { name, version, digest: digest.digest, archive, bytes: packed.archive.length }, findings, lines: [archive], notes: [`${name} ${version}, ${files.size} files, digest ${digest.digest}`] }
+    return { exit: EXIT.ok, json: { name, version, digest: digest.digest, archive, bytes: packed.archive.length }, findings, hidden, lines: [archive], notes: [`${name} ${version}, ${files.size} files, digest ${digest.digest}`] }
   },
 }

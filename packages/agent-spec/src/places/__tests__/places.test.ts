@@ -103,12 +103,12 @@ describe('the command that checks a folder', () => {
       writeFileSync(file, text.replace('decimal(${input.amount}) > 500', '${input.amount} > \\"500\\"'))
       const wrong = check(folder)
       expect(wrong.exitCode).toBe(1)
-      expect(wrong.stderr.toString()).toStartWith('ontology/actions/book-refund.yaml:23:19 approval.when: ')
-      expect(wrong.stderr.toString()).toEndWith('\n1 problem.\n')
+      expect(wrong.stderr.toString()).toStartWith('ontology/actions/book-refund.yaml:23:19 wrong_type approval.when: ')
+      expect(wrong.stderr.toString()).toEndWith('\n1 error, 0 warnings.\n')
       writeFileSync(file, text.replace('required: [invoiceId, amount]', 'required: [invoiceId]'))
       const warned = check(folder)
       expect(warned.exitCode).toBe(0)
-      expect(warned.stderr.toString()).toContain('Warning: ontology/actions/book-refund.yaml:23:19 approval.when: ${input.amount} may be missing')
+      expect(warned.stderr.toString()).toContain('ontology/actions/book-refund.yaml:23:19 warning may_be_missing approval.when: ${input.amount} may be missing')
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }
@@ -155,6 +155,57 @@ describe('what a step knows', () => {
     expect(ask(`, on_failure: { steps: [${say('x', 'Now?')}], then: stop }`)).toEqual([])
     expect(ask(`, on_failure: { steps: [${say('x', 'Now?')}], then: continue }`)).toEqual(['(may_be_missing) at steps.1.question'])
     expect(problems(`  - ${look('a', ', on_failure: continue')}\n  - ${look('b', ', when: "not is_missing(${steps.a.output}) and ${steps.a.output.status} == \'paid\'"')}`)).toEqual([])
+  })
+
+  test('a question in "when" counts for everything behind it', () => {
+    const maybe = look('a', ', on_failure: continue')
+    const asked = "not is_missing(${steps.a.output})"
+    expect(problems(`  - ${maybe}\n  - ${say('b', '${steps.a.output.status}', `, when: "${asked}"`)}`)).toEqual([])
+    expect(problems(`  - ${maybe}\n  - ${say('b', '${steps.a.output.status}', ', when: "is_missing(${steps.a.output})"')}`)).toEqual(['(may_be_missing) at steps.1.question'])
+    // what a condition with "or" says is sure only when both sides say it
+    expect(problems(`  - ${maybe}\n  - ${say('b', '${steps.a.output.status}', `, when: "${asked} or \${input.invoiceId} == 'x'"`)}`)).toEqual(['(may_be_missing) at steps.1.question'])
+    // it says nothing about the step after it
+    expect(problems(`  - ${maybe}\n  - ${say('b', 'x', `, when: "${asked}"`)}\n  - ${say('c', '${steps.a.output.status}')}`)).toEqual(['(may_be_missing) at steps.2.question'])
+    // the steps after a failure, and those inside of a list, are behind it too
+    expect(problems(`  - ${maybe}\n  - ${say('b', 'x', `, when: "${asked}", on_failure: { steps: [${say('c', '${steps.a.output.status}')}], then: stop }`)}`)).toEqual([])
+    expect(problems(`  - ${maybe}\n  - { id: e, title: E, kind: each, when: "${asked}", items: "\${input.orders}", at_once: 1, max: 5, steps: [${say('c', '${steps.a.output.status}')}] }`)).toEqual([])
+    // the need of the one who receives it is met
+    expect(problems(`  - ${maybe}\n  - { id: b, title: B, kind: read, read: get-invoice, with: { invoiceId: "\${steps.a.output.invoiceId}" } }`)).toEqual(['(may_be_missing) at steps.1.with.invoiceId'])
+    expect(problems(`  - ${maybe}\n  - { id: b, title: B, kind: read, read: get-invoice, when: "${asked}", with: { invoiceId: "\${steps.a.output.invoiceId}" } }`)).toEqual([])
+  })
+
+  test('a branch knows what its condition asked, and what those before it asked', () => {
+    const choose = (first: string, second: string, otherwise: string) => problems(`  - ${look('a', ', on_failure: continue')}
+  - id: which
+    title: Which
+    kind: choose
+    branches:
+      - { id: one, title: One, when: "is_missing(\${steps.a.output})", steps: [${first}] }
+      - { id: two, title: Two, when: "\${steps.a.output.status} == 'paid'", steps: [${second}] }
+    otherwise: { steps: [${otherwise}] }`)
+    const quiet = (id: string) => say(id, 'x')
+    const uses = (id: string) => say(id, '${steps.a.output.status}')
+    expect(choose(quiet('b'), uses('c'), uses('d'))).toEqual([])
+    expect(choose(uses('b'), quiet('c'), quiet('d'))).toEqual(['(may_be_missing) at steps.1.branches.0.steps.0.question'])
+  })
+
+  test('what is known of an item says nothing about the items of a loop inside', () => {
+    const inside = (items: string) => problems(`  - id: outer
+    title: Outer
+    kind: each
+    items: "\${input.orders}"
+    at_once: 1
+    max: 5
+    steps:
+      - id: inner
+        title: Inner
+        kind: each
+        when: "not is_missing(\${item.price})"
+        items: "${items}"
+        at_once: 1
+        max: 5
+        steps: [${say('a', '${item.price}')}]`)
+    expect(inside('${input.orders}')).toEqual(['(may_be_missing) at steps.0.steps.0.steps.0.question'])
   })
 
   test('the steps of "on_failure" run when the step has failed, so they do not see it', () => {

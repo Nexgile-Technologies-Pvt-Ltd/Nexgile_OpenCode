@@ -97,10 +97,11 @@ nexgile-agents runs --state waiting
 One line for each, as compilers write them, so that editors and terminals make a link of it:
 
 ```
-my-agent/workflows/sort-letter.yaml:19:11 wrong_value steps[0].kind: The kind of a step is one of "agent", "read", …
+my-agent/workflows/sort-letter.yaml:23:7 unknown_reference steps[0].with.letter: ${input} has no field "leter". Did you mean "letter"?
+    At "steps[0].with.letter" in workflows/sort-letter.yaml: write "letter".
 ```
 
-That is the file from where you stand, the line and the column, the code, the place in the file, and what to write. `check` prints them on the standard output; every other command prints them on the error output, because there they are why it did not work. A warning has the word `warning` before its code, and does not stop anything.
+That is the file from where you stand, the line and the column, the code, the place in the file, and what is wrong; the line below says what to write. [Findings](checks.md) explains every code with an example. When there are more than 200, the first 200 are shown with the number of the others. `check` prints them on the standard output; every other command prints them on the error output, because there they are why it did not work. A warning has the word `warning` before its code, and does not stop anything.
 
 ## Differences
 

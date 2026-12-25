@@ -1,0 +1,9 @@
+id: letter-invoice
+title: A letter goes to the customer of an invoice
+from: { object: letter, fields: [customerId] }
+to: { object: invoice, fields: [customerId] }
+many: both
+state: approved
+source: { kind: person, ref: The head of the service team }
+owner: role:service-head
+valid: { from: 2027-01-01, until: null }

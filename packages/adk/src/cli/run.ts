@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util'
 import type { Call, Command, Option, Result, Surroundings } from './command.ts'
 import { COMMANDS } from './commands/index.ts'
 import { CommandError, EXIT, wrongUse, type ExitCode } from './exit.ts'
-import { countFindings, sayFinding } from './findings.ts'
+import { countFindings, sayFinding, sayHidden } from './findings.ts'
 
 const NAME = 'nexgile-agents'
 
@@ -130,12 +130,12 @@ export async function run(args: string[], around: Surroundings, streams: Streams
       return EXIT.ok
     }
     const result: Result = await command.run(call, { ...around, ask: call.switches.has('yes') || json ? null : around.ask })
-    const { findings } = result
-    if (json) streams.out(`${JSON.stringify({ ok: result.exit === EXIT.ok, ...result.json, ...(findings ? { findings } : {}) }, null, 2)}\n`)
+    const { findings, hidden = { errors: 0, warnings: 0 } } = result
+    if (json) streams.out(`${JSON.stringify({ ok: result.exit === EXIT.ok, ...result.json, ...(findings ? { findings } : {}), ...(hidden.errors + hidden.warnings > 0 ? { hidden } : {}) }, null, 2)}\n`)
     else {
-      if (findings) (command.name === 'check' ? streams.out : streams.error)(lines(findings.map(sayFinding)))
+      if (findings) (command.name === 'check' ? streams.out : streams.error)(lines([...findings.flatMap(sayFinding), ...sayHidden(hidden)]))
       streams.out(lines(result.lines))
-      streams.error(lines([...(findings && result.exit !== EXIT.ok ? [`${countFindings(findings)}.`] : []), ...(result.notes ?? [])]))
+      streams.error(lines([...(findings && result.exit !== EXIT.ok ? [`${countFindings(findings, hidden)}.`] : []), ...(result.notes ?? [])]))
     }
     return result.exit
   } catch (err) {

@@ -1,0 +1,558 @@
+# Findings: what the check of a package says
+
+`checkPackage` looks at a whole [agent package](package-format.md) before it runs anywhere. It finds what people forget when they draw a
+workflow, and what a model forgets when it writes one: a step without a way out, an action without a limit, a refund that is booked twice.
+Every finding says where it is, what is wrong, and what to write. The lists on this page are made from the code.
+
+```sh
+nexgile-agents check my-agent                                  # the command line
+bun packages/agent-spec/scripts/check-folder.ts my-agent       # the same from this repository
+```
+
+```
+workflows/refund.yaml:56:21 WRITE_WITHOUT_RULE steps[3].branches[0].steps[0].action: No policy allows the action …
+    Write into policies/refund.cedar: permit (principal == Workflow::"refund", action == Action::"book-refund", resource); …
+```
+
+- **An error** stops the build and the signature. **A warning** stops nothing: it may be right, and somebody should look.
+- The findings are sorted by file and line. The same package always gives the same list.
+- The first 200 are shown, with the number of the others. Most of them come from a few mistakes.
+- What only follows from another mistake is not said. When a file cannot be read, all others are checked anyway.
+- A code never changes. The sentences may get better.
+
+The check reads the package and nothing else. It does not call a business system, knows no date, and cannot see whether a rule is
+right: the [tests](package-format.md#tests) of the package and the owners of the business map do that. Each call is decided again
+while the workflow runs, by the [Runtime](runtime.md).
+
+## Safety
+
+<!-- codes: safety -->
+
+### WRITE_WITHOUT_RULE
+
+A workflow or an agent uses an action, and no policy allows it. Nothing is allowed that no policy names. Every run would be refused at this place.
+
+`policies/refund.cedar`, where `-` is wrong and `+` is right:
+
+```diff
++// The workflow "refund" may book refunds. Nobody else may.
++permit (
++  principal == Workflow::"refund",
++  action == Action::"book-refund",
++  resource
++);
+```
+
+- **The check says:** No policy allows the action "book-refund" for the workflow "refund", so the Runtime refuses it.
+- **Repair:** Write into policies/refund.cedar: permit (principal == Workflow::"refund", action == Action::"book-refund", resource); or take the action out in line 56 of workflows/refund.yaml.
+
+### WRITE_WITHOUT_LIMIT
+
+An action does not say how much it may do, and gives no reason for having no limit. A mistake that repeats itself would only end when somebody sees it.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ check: { read: get-refund, expect: "${output.status} == 'booked'" }
++limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+ approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
+```
+
+- **The check says:** This action does not say how much it may do.
+- **Repair:** Write "limit" into ontology/actions/book-refund.yaml, such as { count_of: actions, max: 20, per: day, for: workflow } or { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }. Without a limit write { max: none, reason: "..." } with the true reason.
+
+### WRITE_WITHOUT_APPROVAL_CHOICE
+
+An action does not say whether a person has to approve it. "Never" is a possible answer, with a reason. Nobody would have decided that a machine does this alone.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
++approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
+ state: approved
+```
+
+- **The check says:** This action does not say whether a person has to approve it.
+- **Repair:** Write "approval" into ontology/actions/book-refund.yaml, such as { when: always, by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }. When no person has to approve it, write { when: never, reason: "..." } with the true reason.
+
+### WRITE_WITHOUT_FAILURE_PATH
+
+A step does an action, and does not say what happens when it fails. When the answer of a business system is lost, a person has to look. Without this path nobody is asked.
+
+`workflows/refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     amount: ${steps.read-letter.output.amount}
++  on_failure:
++    steps:
++      - id: ask-finance
++        title: Ask finance what to do
++        kind: ask
++        to: role:finance-lead
++        question: The refund for invoice ${input.invoiceId} was not booked. What happens now?
++        form:
++          - { id: note, label: What happens now?, kind: text, required: true, max_length: 1000 }
++        deadline: 48h
++        stand_in: role:finance-head
++    then: stop
+ - id: booked
+```
+
+- **The check says:** The step "book" does the action "book-refund", and does not say what happens when it fails or when nobody knows whether it happened.
+- **Repair:** Add "on_failure" to the step "book": { steps: [...], then: stop } with a step of the kind "ask" that tells a person. "stop" is right when the run may simply end as failed, and "continue" when the rest is right without it.
+
+### WRITE_NOT_APPROVED
+
+An action that is used, or something that it rests on, is not approved: its rules, its object, or the read that looks at the result. Only what its owner has approved may lead to a change.
+
+`workflows/refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: action
+-action: pay-back
++action: book-refund
+ with:
+```
+
+- **The check says:** The action "pay-back" is a draft that nobody has approved. It is used in workflows/refund.yaml.
+- **Repair:** Let its owner (role:finance-head) approve it in Studio, or name an approved action in workflows/refund.yaml instead ("book-refund"). Never write "state: approved" by hand: that is the decision of a person.
+
+### FINAL_NOT_LAST
+
+After an action that nobody can take back comes another action that can still fail, and no person says yes in between. When the second one fails, the case is half done, and the first half cannot be taken back.
+
+`workflows/send-answer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     then: stop
++- id: go-on
++  title: Send the copy too?
++  kind: ask
++  to: role:service-lead
++  question: The letter is sent. Shall the copy go to the archive?
++  form:
++    - { id: note, label: A word about it, kind: text, required: true, max_length: 500 }
++  deadline: 24h
++  stand_in: role:service-head
+ - id: send-copy
+```
+
+- **The check says:** The action "send-letter" cannot be taken back, and after it the step "send-copy" does another action that can still fail.
+- **Repair:** Put a step of the kind "ask" between them, so that a person decides whether to go on.
+
+### KEY_NOT_UNIQUE
+
+The key of an action is the same for two pieces of work, such as a key of the date alone. The same key is done only once. The second case would get the result of the first one, and nothing would happen.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ undo: null
+-key: ["refund", "${run.startedAt}"]
++key: ["${run.caseId}", "${input.invoiceId}"]
+ key_sent_as: { header: Idempotency-Key }
+```
+
+- **The check says:** This key ("refund" and "${run.startedAt}") is the same for different cases. The second one would be taken for a repeat of the first, and nothing would happen.
+- **Repair:** Add "${run.caseId}" to "key" in ontology/actions/book-refund.yaml, or a field of the input that is different for each piece of work, such as the number of an order.
+
+### READER_WRITES
+
+An agent with "mode: read" has an action among its tools. Who reads the file cannot see what this agent may do. The Runtime refuses the action.
+
+`agents/reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ mode: read
+-tools: [read:find-invoices, action:mark-invoice]
++tools: [read:find-invoices]
+ input:
+```
+
+- **The check says:** The agent "reader" has "mode: read" and the action "mark-invoice" among its tools.
+- **Repair:** Take "action:mark-invoice" out of "tools", and let a step of the kind "action" do it in the workflow. Only when the agent itself has to decide about it, write "mode: act".
+
+### TWO_WRITERS
+
+Two agents that work at the same time can change the same object. Each of them decides from what it has read, and does not know what the other one does.
+
+`agents/tidier.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ mode: act
+-tools: [read:get-invoice, action:unmark-invoice]
++tools: [read:get-invoice]
+ input:
+```
+
+- **The check says:** The agents "clerk" (branch "one") and "tidier" (branch "two") work at the same time, and both can change the object "invoice".
+- **Repair:** Let "two" begin after "one", as steps of one list or with "at_once: 1", or take "action:unmark-invoice" out of the tools of "tidier".
+
+### SECRET_IN_PACKAGE
+
+A file holds something that looks like a key or a password. A package goes to Git, to reviewers and into every release. A secret belongs into the settings of the area.
+
+`agents/reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ Read the complaint. Look at the invoices of the customer with the tool read:find-invoices.
+-When Ledgerly asks you to sign in, the password is Lamp-4711-blue.
+ Write down which of them the complaint is about, how many these are, and what the customer wants.
+```
+
+- **The check says:** This looks like a key or a password. Everybody who sees the package could use it, also in every old version.
+- **Repair:** Take it out of line 6 of agents/reader.yaml, and put the secret into the settings of the connection. Then make a new one at the system that gave it, because this one was seen.
+
+<!-- end -->
+
+## Rights and policies
+
+What the Runtime would refuse, said before the release. Only the first line of a policy is looked at here: for whom it is, and for
+which action. What its conditions say is decided for each call.
+
+<!-- codes: rights -->
+
+### POLICY_UNREADABLE
+
+A file in policies/ is not written in Cedar. A policy that nobody can read allows nothing, and the Runtime refuses the release.
+
+`policies/service.cedar`, where `-` is wrong and `+` is right:
+
+```diff
+ permit (principal == Workflow::"complaint", action in [Action::"mark-invoice", Action::"unmark-invoice"], resource);
+-permit (principal == Workflow::"send-answer", action == Action::"send-letter", resource;
++permit (principal == Workflow::"send-answer", action == Action::"send-letter", resource);
+```
+
+- **The check says:** This is no policy in Cedar. ")" is missing, and here stands ";".
+- **Repair:** Correct line 7 of policies/service.cedar. A policy looks like this: permit (principal == Agent::"reader", action == Action::"get-invoice", resource);
+
+### READ_WITHOUT_RULE
+
+A workflow or an agent uses a read, and no policy allows it. A read needs a policy too. Every run would be refused at this place.
+
+`policies/service.cedar`, where `-` is wrong and `+` is right:
+
+```diff
+ // The agents look at invoices, and "clerk" may take a mark away.
++permit (principal == Agent::"reader", action == Action::"find-invoices", resource);
+ permit (principal == Agent::"clerk", action in [Action::"get-invoice", Action::"unmark-invoice"], resource);
+```
+
+- **The check says:** No policy allows the read "find-invoices" for the agent "reader", so the Runtime refuses it.
+- **Repair:** Write into policies/service.cedar: permit (principal == Agent::"reader", action == Action::"find-invoices", resource); or take the read out in line 9 of agents/reader.yaml.
+
+### READ_NOT_APPROVED
+
+A read that is used, or the object that it gives, is not approved. The Runtime refuses what its owner has not approved.
+
+`agents/reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ mode: read
+-tools: [read:search-invoices]
++tools: [read:find-invoices]
+ input:
+```
+
+- **The check says:** The read "search-invoices" is a draft that nobody has approved. It is used in agents/reader.yaml.
+- **Repair:** Let its owner (role:finance-head) approve it in Studio, or name an approved read in agents/reader.yaml instead ("find-invoices", "get-invoice" or "get-letter"). Never write "state: approved" by hand: that is the decision of a person.
+
+<!-- end -->
+
+## The order of the steps
+
+<!-- codes: order -->
+
+### STEP_CIRCLE
+
+Steps wait for each other in a circle. None of them would ever begin.
+
+`workflows/refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: Look at the invoice
+-after: [decide]
+ kind: read
+```
+
+- **The check says:** These steps wait for each other, so none of them begins: "invoice" → "decide" → "invoice". Each one waits for the next.
+- **Repair:** Take one of these names out of the "after" of the step that waits for it, so that one of them can begin.
+
+### UNKNOWN_STEP
+
+A step waits for a step that is not in the same list. It would begin too early, or never.
+
+`workflows/refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: Is the refund allowed?
+-after: [invoce]
+ kind: rule
+```
+
+- **The check says:** There is no step "invoce" in this list. Did you mean "invoice"?
+- **Repair:** Write "invoice" in line 39 of workflows/refund.yaml.
+
+### STEP_NOT_REACHED
+
+A step can never be reached, because the run always ends before it. What somebody planned here would never happen.
+
+`workflows/refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+           message: ${steps.decide.output.reason}
+-  - id: thank
+-    title: Look at the invoice again
+-    kind: read
+-    read: get-invoice
+-    with: { invoiceId: "${input.invoiceId}" }
+ output:
+```
+
+- **The check says:** The step "thank" is never reached, because the run always ends in "allowed" before it.
+- **Repair:** Put "thank" before the end of the run, or take it out. An "end" ends the whole run, also inside of a branch.
+
+### CONDITION_NEVER_TRUE
+
+**A warning.** A step or a branch has a condition that can never be true. What stands behind it never happens. That is right only when it was switched off on purpose.
+
+`ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   when: { status: paid, amount: { at_most: "5000.00" } }
+-  then: { allowed: false, reason: The invoice is paid. }
++  then: { allowed: true, reason: The invoice is paid. }
+ - id: too-much
+```
+
+- **The check says:** This condition can never be true, so this branch is never taken.
+- **Repair:** Correct the condition in line 51 of workflows/refund.yaml, or the rule that it asks. When it is off on purpose, take the branch out.
+
+### CHOOSE_WITHOUT_OTHERWISE
+
+A choice does not say what happens when no branch fits. A case that nobody thought of would go on as if everything was done.
+
+`workflows/refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+             result: booked
++    otherwise:
++      steps:
++        - id: refused
++          title: No refund
++          kind: end
++          result: refused
++          message: ${steps.decide.output.reason}
+ output:
+```
+
+- **The check says:** The choice "allowed" does not say what happens when no branch fits.
+- **Repair:** Add "otherwise" to the step "allowed" with the steps for all other cases. When nothing has to be done, write "otherwise: { steps: [] }".
+
+### REPEAT_WITHOUT_MAX
+
+A loop does not say after how many rounds it stops. It could go on without an end, and pay for each round.
+
+`workflows/complaint.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ until: len(${steps.draft.output.answer}) < 2000
++max: 3
+ steps:
+```
+
+- **The check says:** This loop does not say after how many rounds it stops.
+- **Repair:** Write "max" at "steps[3]" in workflows/complaint.yaml, with the most rounds that make sense: from 1 to 50.
+
+### PARALLEL_WRITES
+
+**A warning.** Two steps that run at the same time change the same object. Which one comes last is chance. That is right only when they never mean the same one.
+
+`workflows/complaint.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: parallel
++at_once: 1
+ branches:
+```
+
+- **The check says:** The branches "one" and "two" run at the same time, and both change the object "invoice" ("unmark-invoice" and "mark-invoice").
+- **Repair:** Let "two" begin after "one", as steps of one list or with "at_once: 1". When they never mean the same "invoice", this can stay.
+
+### WORKFLOW_CIRCLE
+
+Workflows start each other in a circle. Each run would start the next one, until the Runtime stops it.
+
+`workflows/hand-on.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     title: Hand it on
+-    kind: workflow
+-    workflow: take-over
+-    with: { complaintId: "${input.complaintId}" }
++    kind: end
++    result: done
+ deadline: 1d
+```
+
+- **The check says:** These workflows start each other in a circle: "hand-on" → "take-over" → "hand-on".
+- **Repair:** Take one of these steps out, such as the one in line 15 of workflows/hand-on.yaml. For work that is done several times, use a step of the kind "repeat" or "each".
+
+### WORKFLOW_TOO_DEEP
+
+A workflow starts another one, which starts another one, more than 5 deep. The Runtime refuses the sixth.
+
+`workflows/level-5.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     title: Hand it on
+-    kind: workflow
+-    workflow: level-6
+-    with: { complaintId: "${input.complaintId}" }
++    kind: end
++    result: done
+ deadline: 1d
+```
+
+- **The check says:** From here 6 workflows start each other: "level-1" → "level-2" → "level-3" → "level-4" → "level-5" → "level-6". At most 5 are possible, with the first one.
+- **Repair:** Write the steps of "level-6" into "level-5", or let one of these workflows be started by an event.
+
+<!-- end -->
+
+## Names in other files
+
+<!-- codes: names -->
+
+### UNKNOWN_NAME
+
+A file names something that the package does not have: an agent, a read, an action, a connection, a model. The run would fail at this place.
+
+`workflows/refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: read
+-read: get-invoices
++read: get-invoice
+ with:
+```
+
+- **The check says:** There is no read "get-invoices" in this package. Did you mean "get-invoice"?
+- **Repair:** Write "get-invoice" in line 33 of workflows/refund.yaml, or add the file ontology/reads/get-invoices.yaml.
+
+### UNKNOWN_OBJECT_FIELD
+
+A link or an action names a field that the object does not have. The program could not compare it.
+
+`ontology/links/letter-invoice.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ from: { object: letter, fields: [customerId] }
+-to: { object: invoice, fields: [customer] }
++to: { object: invoice, fields: [customerId] }
+ many: both
+```
+
+- **The check says:** The object "invoice" has no field "customer". Did you mean "customerId"?
+- **Repair:** Write "customerId" in line 4 of ontology/links/letter-invoice.yaml, or add "customer" to "fields" in ontology/objects/invoice.yaml.
+
+### WRONG_CONNECTION
+
+A call has the form of another kind of system than its connection. A database has no methods and paths, and a web service has no tables.
+
+`ontology/reads/get-letter.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ object: letter
+-connection: archive
++connection: post-room
+ call: { method: GET, path: "/letters/{letterId}" }
+```
+
+- **The check says:** The connection "archive" is of the kind "sql", and this call is written for "http".
+- **Repair:** Write "table" with "columns", or "query" into "call", or name another connection.
+
+### TEST_ONLY_JUDGED
+
+**A warning.** Only a model decides whether a test has passed. A model can be wrong about it. What a business system shows at the end is a proof.
+
+`tests/answered.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ expect:
+-  judge: [Is the answer polite?]
++  result: answered
++  actions:
++    - { action: send-letter, times: 1 }
++  systems:
++    - read: get-letter
++      with: { letterId: answer-K-1 }
++      expect: "${output.state} == 'sent'"
+```
+
+- **The check says:** Only a model decides whether this test has passed.
+- **Repair:** Add to "expect" in tests/answered.yaml what a business system shows at the end ("systems"), or which actions happened ("actions").
+
+<!-- end -->
+
+## One file alone
+
+What can stand in each file is in [the package format](package-format.md).
+
+<!-- codes: files -->
+
+| Code | What is wrong | Such as | The check says |
+| --- | --- | --- | --- |
+| `missing` | A field that is needed is not there. | a field that was taken out | The field "model" is missing. The role of the model in models.yaml, such as "main". Add the field "model" to agents/clerk.yaml. |
+| `unknown_field` | The format does not know a field. It is never left out in silence. | `dead_line: 3d` | There is no field "dead_line" here. Did you mean "deadline"? Write "deadline" in place of "dead_line" in workflows/send-answer.yaml. |
+| `wrong_type` | A value has another kind than the one that belongs here, such as a text in place of a list. | `tools: read:find-invoices` | Here stands the text "read:find-invoices", but it has to be a list. At "tools" in agents/reader.yaml: write a list. |
+| `wrong_value` | A value is not possible here, or a file cannot be read, or it lies where no file of a package lies. | `mode: write` | Write one of "read", "act", not the text "write". At "mode" in agents/clerk.yaml: write one of "read", "act". |
+| `too_large` | A file, or the whole package, is larger than the format allows. | `// nothing nothing nothing nothing nothing nothing nothing n...` | A file has at most 1048576 bytes (1 MB). This one has 1200004. Make policies/long.cedar smaller. |
+
+<!-- end -->
+
+## Expressions, references and decision tables
+
+How they are written is in [Expressions](expressions.md). In a file, a code of this list and the same code of the list above mean the same.
+
+<!-- codes: expressions -->
+
+| Code | What is wrong | Such as | The check says |
+| --- | --- | --- | --- |
+| `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: correct the name inside "${…}", or let the step that it names be finished before. |
+| `unknown_field` | A reference names a field that the schema does not have. | `status: ${steps.invoice.output.state}` | ${steps.invoice.output} has no field "state". It has invoiceId, customerId, amount, status. At "steps[2].with.status" in workflows/refund.yaml: correct the name of the field, or add the field to the schema that it comes from. |
+| `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${run.id}, ${run.caseId} and ${run.startedAt}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
+| `may_be_missing` | A value may be missing, and the run would stop. A warning. | `on_failure: continue` | ${steps.invoice.output.status} may be missing, and "status" is needed here: then this stops the run. Come here only when it is there: "when: not is_missing(${steps.invoice.output})". At "steps[2].with.status" in workflows/refund.yaml: add "when: not is_missing(${steps.invoice.output})" to this step or to the branch around it, or make sure that the step "invoice" always has a result. |
+| `missing` | Something that is needed here gets no value. | a field that was taken out | The field "amount" is needed here. At "steps[2].with" in workflows/refund.yaml: add the field "amount". |
+| `wrong_type` | A value has another type than the one that receives it, or the result is not true or false. | `${input.invoiceId}` | The result has to be true or false, and it is a text. Compare it with something. At "approval.when" in ontology/actions/book-refund.yaml: compare it with something. |
+| `wrong_value` | A fixed value is not possible here. | `amount: "0.00"` | This is less than 0.01. At "steps[3].branches[0].steps[0].with.amount" in workflows/refund.yaml: write at least 0.01. |
+| `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
+| `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
+| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
+| `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
+| `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
+| `division_by_zero` | Something is divided by zero. | `decimal(${input.amount}) / 0 > 500` | This divides by zero. At "approval.when" in ontology/actions/book-refund.yaml: divide by something else than zero. |
+| `mixed_and_or` | `and` and `or` stand side by side, and nobody sees which comes first. | `${input.amount} > 500 or ${input.amount} > 100 and ${input.invoiceId} == 'INV-1'` | "and" and "or" stand next to each other. Put brackets around the part that belongs together. At "approval.when" in ontology/actions/book-refund.yaml: put brackets around the part that belongs together. |
+| `chained_comparison` | A comparison has three sides. | `100 < ${input.amount} < 500` | A comparison has two sides. Write "a &lt; b and b &lt; c". At "approval.when" in ontology/actions/book-refund.yaml: write "a &lt; b and b &lt; c". |
+| `bad_number` | A number is not written as one. | `decimal(${input.amount}) > 1.2.3` | "1.2.3" is not a number. Write it like 5000 or 5000.00. At "approval.when" in ontology/actions/book-refund.yaml: write it like 5000 or 5000.00. |
+| `bad_date` | There is no such day. | `today() > 2027-02-30` | There is no day "2027-02-30". A date is written as year, month and day: 2027-03-31. At "approval.when" in ontology/actions/book-refund.yaml: write a day that exists as year, month and day, without quotes, such as 2027-01-31. |
+| `bad_text` | A text holds a sign that it cannot hold. | `${input.invoiceId} == '\q'` | "\q" is not known in a text. Write "\\" for a backslash. At "approval.when" in ontology/actions/book-refund.yaml: write "\\" for a backslash. |
+| `unfinished` | A bracket, a quotation mark or a `${` is not closed. | `decimal(${input.amount} > 500` | "decimal(" has no ")". At "approval.when" in ontology/actions/book-refund.yaml: close the bracket, the quotation mark or the "${". |
+| `unexpected` | A sign or a word stands where it has no meaning. | `${input.amount} = 500` | "=" is not known here. Write "==" to compare. At "approval.when" in ontology/actions/book-refund.yaml: write "==" to compare. |
+| `too_deep` | Too many brackets stand in each other. | `((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((...` | The expression is nested more than 50 deep. Make two rules of it. At "approval.when" in ontology/actions/book-refund.yaml: make two rules of it. |
+
+<!-- end -->
+
+## For developers
+
+```ts
+import { checkPackage } from '@nexgile/agent-spec/check'
+
+const { ok, findings, rest, errors, warnings } = checkPackage(files) // a map from path to bytes
+for (const { file, line, column, code, severity, path, message, fix } of findings) console.log(file, line, code, message, fix)
+```
+
+It takes what `readPackage` gave, too, so that an editor reads the files once. It runs in a browser, in Node.js and in Bun, and never
+throws because of what a file holds. A new code needs its sentences in `src/check/codes.ts` and a package that has only this mistake in
+`src/check/examples`; `bun run docs` in `packages/agent-spec` writes this page, and a test fails when it is old.

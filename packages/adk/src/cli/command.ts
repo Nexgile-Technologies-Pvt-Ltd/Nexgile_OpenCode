@@ -1,6 +1,6 @@
 /** What a command is. The frame (`run.ts`) reads the arguments, prints the result and makes the exit code. */
 import type { ExitCode } from './exit.ts'
-import type { Finding } from './findings.ts'
+import type { Finding, Hidden } from './findings.ts'
 
 /** The world around a command, so that nothing here reads `process`. */
 export interface Surroundings {
@@ -40,6 +40,8 @@ export interface Result {
   notes?: string[]
   /** What is wrong with the package. `check` was asked for them; in every other command they are why it did not work. */
   findings?: Finding[]
+  /** How many more there are. */
+  hidden?: Hidden
 }
 
 export interface Command {

@@ -92,7 +92,7 @@ A field that is not there, a field that is `null` and the result of a step that 
 not is_missing(${input.limit}) and ${input.limit} > 500
 ```
 
-`checkExpression` warns about a value that may be missing and that nobody asked about. An empty text is not missing.
+The check warns about a value that may be missing and that nobody asked about. A question in a `when` counts for the whole step or branch behind it: with `when: not is_missing(${steps.look.output.address})`, the step may use the address in its `with`. An empty text is not missing.
 
 ## Days
 
@@ -119,7 +119,7 @@ A row of a table says for each input a value, a list of values, a range, or an e
 
 A step knows the input of the workflow and the results of the steps that are always finished before it: those in its `after`, or the step above it when there is no `after`, and the ones before those.
 
-- A step with a `when`, a step with `on_failure: continue` and a step in a branch of `choose` may have no result. Using it gives a warning until you ask with `is_missing`.
+- A step with a `when`, a step with `on_failure: continue` and a step in a branch of `choose` may have no result. Using it gives a warning until you ask with `is_missing`, in the expression itself or in the `when` around it.
 - When all other branches of `choose` end the run, the steps of the last one are always there after it.
 - The branches of `parallel` do not know each other. After it, the steps of all branches are known.
 - What happens inside `each` and `repeat` is known outside only through the `output` of that step.
@@ -153,5 +153,5 @@ import { checkRule, evaluateRule } from '@nexgile/agent-spec/tables'
 ```
 
 - `placesOf(package)` lists every place that holds an expression or a text with references: its file, its path in the file, the types that are known there and what the place needs. `checkPlace` checks one of them and gives what `evaluate`, `evaluateTemplate` or `evaluateValue` take. `placesOfWorkflow`, `placesOfAction` and `placesOfRead` do it for one part.
-- `checkExpressions(package)` gives all errors and warnings, those of the rules too. `bun packages/agent-spec/scripts/check-folder.ts <folder>` prints them.
+- `checkExpressions(package)` gives all errors and warnings, those of the rules too. `checkPackage` of `@nexgile/agent-spec/check` puts them beside everything else that can be wrong with a package: [Findings](checks.md).
 - `checkRule` checks a rule, and `evaluateRule` decides a case with it. The result is the whole output with the `row` that decided, or one of the codes `input`, `output`, `expression`, `no_row`, `several_rows` and `needs_person`.

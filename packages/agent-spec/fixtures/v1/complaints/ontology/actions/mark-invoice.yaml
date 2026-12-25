@@ -1,0 +1,22 @@
+id: mark-invoice
+title: Mark an invoice
+description: A marked invoice is not reminded of.
+object: invoice
+connection: ledgerly
+call: { method: POST, path: "/invoices/{invoiceId}/mark" }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 40 }
+  required: [invoiceId]
+effect: reversible
+undo: unmark-invoice
+key: ["${run.caseId}", "${input.invoiceId}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-invoice, expect: "${output.mark} == 'complaint'" }
+limit: { count_of: actions, max: 200, per: day, for: workflow }
+approval: { when: never, reason: "A mark can be taken away, and costs nothing." }
+state: approved
+source: { kind: service, ref: ledgerly, place: "POST /invoices/{invoiceId}/mark" }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

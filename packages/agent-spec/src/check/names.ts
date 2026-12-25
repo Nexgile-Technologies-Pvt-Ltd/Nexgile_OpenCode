@@ -1,0 +1,202 @@
+/** Names that one file uses and another one has to have, and calls that fit the kind of their connection. */
+import { closest } from '../expr/problem.ts'
+import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PartName, type ProblemPath, type ReadCall, type Step } from '../schema/index.ts'
+import { HERE, listed, type Add } from './finding.ts'
+import type { Known } from './known.ts'
+
+type FilePart = 'agents' | 'workflows' | 'objects' | 'reads' | 'rules' | 'actions' | 'skills'
+
+const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill' }
+const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
+
+const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
+
+/** `Did you mean "x"?`, or the names that there are. */
+function hint(name: string, names: readonly string[]): string {
+  const near = closest(name, names)
+  if (near !== null) return ` Did you mean "${near}"?`
+  return names.length === 0 ? '' : ` There ${names.length === 1 ? 'is' : 'are'} ${listed(names)}.`
+}
+
+export function checkNames(known: Known, add: Add): void {
+  const { pkg } = known
+
+  const file = (from: string, path: ProblemPath, part: FilePart, id: string, before = '') => {
+    if (known.is(part, id) !== 'absent') return
+    const ids = known.ids(part)
+    const word = WORDS[part]
+    const near = closest(id, ids)
+    add({
+      code: 'UNKNOWN_NAME', file: from, path,
+      message: `There is no ${word} "${id}" in this package.${hint(id, ids)}`,
+      fix: `Write ${near === null ? `the name of ${a(word)} that is there` : `"${before}${near}"`} ${HERE}, or add the file ${filePath(part, id)}.`,
+    })
+  }
+
+  /** The names inside `connections.yaml` and `models.yaml`. When the whole file is missing, that is said once. */
+  const said = new Set<PartName>()
+  const inside = (from: string, path: ProblemPath, part: 'connections' | 'models', id: string): ConnectionKind | null => {
+    if (known.isBroken(part)) return null
+    const all = part === 'connections' ? pkg.connections?.connections : pkg.models?.models
+    const word = part === 'connections' ? 'connection' : 'model'
+    const { before } = PACKAGE_PARTS[part]
+    if (all === undefined) {
+      if (!said.has(part)) add({ code: 'UNKNOWN_NAME', file: from, path, message: `This names the ${word} "${id}", and the package has no file ${before}.`, fix: `Add the file ${before} with the ${word} "${id}".` })
+      said.add(part)
+      return null
+    }
+    if (Object.hasOwn(all, id)) return part === 'connections' ? pkg.connections!.connections[id]!.kind : null
+    const near = closest(id, Object.keys(all))
+    add({
+      code: 'UNKNOWN_NAME', file: from, path,
+      message: `There is no ${word} "${id}" in ${before}.${hint(id, Object.keys(all))}`,
+      fix: `Write ${near === null ? `the name of a ${word} that is there` : `"${near}"`} ${HERE}, or add "${id}" to ${before}.`,
+    })
+    return null
+  }
+
+  const call = (from: string, connection: string, call: ReadCall | ActionCall) => {
+    const kind = inside(from, ['connection'], 'connections', connection)
+    if (kind === null) return
+    const kinds = kindsFor(call)
+    if (kinds.includes(kind)) return
+    add({
+      code: 'WRONG_CONNECTION', file: from, path: ['call'],
+      message: `The connection "${connection}" is of the kind "${kind}", and this call is written for ${listed(kinds).replace(' and ', ' or ')}.`,
+      fix: `Write ${CALL_OF[kind]} into "call", or name another connection.`,
+    })
+  }
+
+  const field = (from: string, path: ProblemPath, object: string, name: string) => {
+    if (!Object.hasOwn(pkg.objects, object) || Object.hasOwn(pkg.objects[object]!.fields, name)) return
+    const names = Object.keys(pkg.objects[object]!.fields)
+    const near = closest(name, names)
+    add({
+      code: 'UNKNOWN_OBJECT_FIELD', file: from, path,
+      message: `The object "${object}" has no field "${name}".${hint(name, names)}`,
+      fix: `Write ${near === null ? 'the name of a field that is there' : `"${near}"`} ${HERE}, or add "${name}" to "fields" in ${filePath('objects', object)}.`,
+    })
+  }
+
+  for (const [id, agent] of Object.entries(pkg.agents)) {
+    const from = filePath('agents', id)
+    inside(from, ['model'], 'models', agent.model)
+    for (const list of ['tools', 'knows'] as const) {
+      agent[list]?.forEach((ref, index) => {
+        const { kind, id: name } = toolOf(ref) as { kind: keyof typeof OF_TOOL; id: string }
+        file(from, [list, index], OF_TOOL[kind], name, `${kind}:`)
+      })
+    }
+    agent.skills?.forEach((name, index) => file(from, ['skills', index], 'skills', name))
+  }
+
+  for (const [id, workflow] of Object.entries(pkg.workflows)) {
+    const from = filePath('workflows', id)
+    for (const { step, path } of known.stepsOf(workflow)) {
+      const used = usedBy(step)
+      if (used) file(from, [...path, step.kind], used.part, used.id)
+      if (step.kind !== 'code') continue
+      const kind = inside(from, [...path, 'connection'], 'connections', step.connection)
+      if (kind !== null && kind !== 'worker') {
+        add({ code: 'WRONG_CONNECTION', file: from, path: [...path, 'connection'], message: `A step of the kind "code" needs a connection of the kind "worker", and "${step.connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "worker" ${HERE}, or add one to connections.yaml.` })
+      }
+    }
+  }
+
+  for (const [id, read] of Object.entries(pkg.reads)) {
+    const from = filePath('reads', id)
+    if (read.object !== undefined) file(from, ['object'], 'objects', read.object)
+    call(from, read.connection, read.call)
+  }
+
+  for (const [id, action] of Object.entries(pkg.actions)) {
+    const from = filePath('actions', id)
+    file(from, ['object'], 'objects', action.object)
+    call(from, action.connection, action.call)
+    if (action.undo !== null) file(from, ['undo'], 'actions', action.undo)
+    file(from, ['check', 'read'], 'reads', action.check.read)
+    action.depends_on?.forEach((name, index) => {
+      const [first, second] = name.split('.') as [string, string | undefined]
+      if (second === undefined) return field(from, ['depends_on', index], action.object, first)
+      file(from, ['depends_on', index], 'objects', first)
+      field(from, ['depends_on', index], first, second)
+    })
+  }
+
+  for (const [id, link] of Object.entries(pkg.links)) {
+    const from = filePath('links', id)
+    for (const side of ['from', 'to'] as const) {
+      file(from, [side, 'object'], 'objects', link[side].object)
+      link[side].fields.forEach((name, index) => field(from, [side, 'fields', index], link[side].object, name))
+    }
+    if (link.when) field(from, ['when', 'field'], link.from.object, link.when.field)
+  }
+
+  for (const [id, test] of Object.entries(pkg.tests)) {
+    const from = filePath('tests', id)
+    if (test.workflow !== undefined) file(from, ['workflow'], 'workflows', test.workflow)
+    if (test.agent !== undefined) file(from, ['agent'], 'agents', test.agent)
+    const { systems, actions, output, judge, result, state } = test.expect
+    systems?.forEach(({ read }, index) => file(from, ['expect', 'systems', index, 'read'], 'reads', read))
+    actions?.forEach(({ action }, index) => file(from, ['expect', 'actions', index, 'action'], 'actions', action))
+    for (const name of Object.keys(test.start ?? {})) inside(from, ['start', name], 'connections', name)
+    test.faults?.forEach(({ connection, tool }, index) => {
+      inside(from, ['faults', index, 'connection'], 'connections', connection)
+      if (tool === undefined || known.is('reads', tool) !== 'absent' || known.is('actions', tool) !== 'absent') return
+      const tools = [...known.ids('reads'), ...known.ids('actions')]
+      add({ code: 'UNKNOWN_NAME', file: from, path: ['faults', index, 'tool'], message: `There is no read and no action "${tool}" in this package.${hint(tool, tools)}`, fix: `Write the name of a read or an action that is there ${HERE}, or take "tool" out.` })
+    })
+    const workflow = test.workflow === undefined ? undefined : known.workflow(test.workflow)
+    if (workflow) {
+      const steps = known.stepsOf(workflow).map(({ step }) => step)
+      const asking = steps.filter(({ kind }) => kind === 'ask' || kind === 'action' || kind === 'agent' || kind === 'workflow').map((step) => step.id)
+      test.answers?.forEach(({ step }, index) => {
+        if (asking.includes(step)) return
+        add({
+          code: 'UNKNOWN_NAME', file: from, path: ['answers', index, 'step'],
+          message: `${steps.some(({ id: other }) => other === step) ? `The step "${step}" asks nobody.` : `The workflow "${workflow.id}" has no step "${step}".`}${hint(step, asking)}`,
+          fix: 'Write the id of a step of the kind "ask", or of an action that needs an approval.',
+        })
+      })
+      const results = [...new Set(steps.flatMap((step) => (step.kind === 'end' ? [step.result] : [])))]
+      if (result !== undefined && !results.includes(result)) {
+        add({ code: 'UNKNOWN_NAME', file: from, path: ['expect', 'result'], message: `No "end" step of the workflow "${workflow.id}" has the result "${result}".${hint(result, results)}`, fix: 'Write the "result" of an "end" step, or take this line out.' })
+      }
+    }
+    if (judge && !systems && !actions && !output && result === undefined && state === undefined) {
+      add({ code: 'TEST_ONLY_JUDGED', file: from, path: ['expect'], message: 'Only a model decides whether this test has passed.', fix: `Add to "expect" in ${from} what a business system shows at the end ("systems"), or which actions happened ("actions").` })
+    }
+  }
+}
+
+/** What a step uses by its name. Its field is called like its kind. */
+export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'actions' | 'workflows'; id: string } | null {
+  switch (step.kind) {
+    case 'agent': return { part: 'agents', id: step.agent }
+    case 'read': return { part: 'reads', id: step.read }
+    case 'rule': return { part: 'rules', id: step.rule }
+    case 'action': return { part: 'actions', id: step.action }
+    case 'workflow': return { part: 'workflows', id: step.workflow }
+    default: return null
+  }
+}
+
+/** The kinds of connections for which a call is written (the table in `../schema/calls.ts`). */
+function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
+  if ('method' in call) return ['http']
+  if ('tool' in call) return ['mcp']
+  if ('function' in call) return ['worker']
+  if ('search' in call) return ['sharepoint']
+  if ('change' in call) return ['servicenow']
+  if ('query' in call) return ['sql']
+  return ['sql', 'servicenow']
+}
+
+const CALL_OF: Record<ConnectionKind, string> = {
+  http: '"method" and "path"',
+  mcp: '"tool" and "digest"',
+  sql: '"table" with "columns", or "query"',
+  sharepoint: '"search"',
+  servicenow: '"table" with "columns" for a read, or with "change" and "values" for an action,',
+  worker: '"function" and "version"',
+}

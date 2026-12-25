@@ -1,0 +1,27 @@
+id: how-to-answer
+title: How a complaint is answered
+input:
+  type: object
+  properties:
+    wish: { type: string, enum: [money, new-one, sorry] }
+    invoices: { type: integer, minimum: 0 }
+  required: [wish, invoices]
+output:
+  type: object
+  properties:
+    way: { type: string, enum: [letter, person] }
+  required: [way]
+table:
+  fits: first
+  rows:
+    - id: many
+      when: { invoices: { more: 5 } }
+      then: { way: person }
+    - id: money
+      when: { wish: money }
+      then: { way: person }
+  otherwise: { way: letter }
+state: approved
+source: { kind: document, ref: service-handbook.pdf, place: page 12 }
+owner: role:service-head
+valid: { from: 2027-01-01, until: null }

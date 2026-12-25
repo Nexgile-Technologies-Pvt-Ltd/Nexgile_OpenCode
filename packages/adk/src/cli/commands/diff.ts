@@ -25,7 +25,7 @@ function readSide(word: string, around: Surroundings): Side {
   const { bytes, name } = readNamed(word, around, 'an archive', MOST_RELEASE_BYTES)
   const show = (file: string) => (file === '' ? name : `${name}/${file}`)
   const unpacked = unpackPackage(bytes)
-  if (!unpacked.ok) return { package: null, open: null, files: new Map(), findings: findingsOf(unpacked.problems, show), show }
+  if (!unpacked.ok) return { package: null, open: null, files: new Map(), findings: findingsOf(unpacked.problems, show), hidden: { errors: 0, warnings: 0 }, show }
   return { ...checkFiles(unpacked.files, show), files: unpacked.files, show }
 }
 
@@ -55,11 +55,11 @@ export const diff: Command = {
     { line: 'nexgile-agents diff refund-1.0.0.release.tar.gz', says: 'What the package in this folder does that release 1.0.0 did not.' },
     { line: 'nexgile-agents diff main/refund branch/refund --refuse-riskier', says: 'On a build server: a person has to look at it when it ends with 1.' },
   ],
-  exits: { 0: 'The two were compared.', 1: 'One of them has an error, or a change is riskier and --refuse-riskier is there.', 2: 'Wrong use, or something that does not exist.' },
+  exits: { 0: 'The two were compared.', 1: 'A file of one of them has an error, or a change is riskier and --refuse-riskier is there.', 2: 'Wrong use, or something that does not exist.' },
   async run({ words, switches }, around) {
     if (words[0] === undefined) throw wrongUse('Say with what to compare: nexgile-agents diff <before> [after].')
     const [before, after] = [readSide(words[0], around), readSide(words[1] ?? '.', around)]
-    // a warning says nothing about the difference, and "check" names it
+    // what only the check of the whole package finds says nothing about the difference, and "check" names it
     if (!before.open || !after.open) return { exit: EXIT.problem, json: {}, findings: [...before.findings, ...after.findings].filter(({ severity }) => severity === 'error') }
 
     const { changes, form } = describeChanges(before.open, after.open)
