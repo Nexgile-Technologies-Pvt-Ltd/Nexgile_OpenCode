@@ -321,6 +321,68 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** The stops that hold in the area now, the oldest first, those of the whole Runtime too, and how many runs wait at each. */
+  'stops.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      stops: Array<{
+        stopId: string
+        covers: "run" | "agent" | "workflow" | "tool" | "connection" | "model" | "area" | "runtime"
+        id: string | null
+        form: "pause" | "end"
+        allowsReserve: boolean
+        reason: string
+        by: string
+        at: string
+        byName: string | null
+        openRuns: number | null
+        waitingRuns: number
+        remindedAt: string | null
+      }>
+    }
+  }
+  /** Stops a run, an agent, a workflow, a tool, a connection, a model or the area, from this moment on. "pause" lets nothing new begin; "end" cancels the runs too. */
+  'stops.set': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      covers: "run" | "agent" | "workflow" | "tool" | "connection" | "model" | "area"
+      id?: string | null
+      form: "pause" | "end"
+      allowsReserve?: boolean
+      reason: string
+    }
+    answer: {
+      stop: {
+        stopId: string
+        covers: "run" | "agent" | "workflow" | "tool" | "connection" | "model" | "area" | "runtime"
+        id: string | null
+        form: "pause" | "end"
+        allowsReserve: boolean
+        reason: string
+        by: string
+        at: string
+      }
+    }
+  }
+  /** Takes a stop away. What waited goes on by itself, unless another stop covers it. */
+  'stops.lift': {
+    params: {
+      area: string
+      stop: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: null
+  }
   /** The reads and actions whose tool is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new tool. */
   'tools.list_changes': {
     params: {
@@ -631,6 +693,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'runs.retry_step': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/retry-step', roles: ['operator'] },
   'troubles.list': { method: 'GET', path: '/api/v1/areas/{area}/troubles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'troubles.note': { method: 'POST', path: '/api/v1/areas/{area}/troubles/{trouble}/note', roles: ['operator'] },
+  'stops.list': { method: 'GET', path: '/api/v1/areas/{area}/stops', roles: ['*'] },
+  'stops.set': { method: 'POST', path: '/api/v1/areas/{area}/stops', roles: ['operator'] },
+  'stops.lift': { method: 'DELETE', path: '/api/v1/areas/{area}/stops/{stop}', roles: ['operator'] },
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },

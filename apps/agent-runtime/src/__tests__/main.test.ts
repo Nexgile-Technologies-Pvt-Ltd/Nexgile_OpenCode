@@ -6,6 +6,7 @@ import manifest from '../../package.json'
 import { main } from '../main.ts'
 import { RECORD_USAGE } from '../record-command.ts'
 import { DEFAULT_PORT } from '../settings.ts'
+import { readStopsCommand, STOPS_USAGE } from '../stops-command.ts'
 import { ENV, SOUND } from './sound-settings.ts'
 
 async function run(args: string[], env: Record<string, string> = {}) {
@@ -26,14 +27,27 @@ describe('the program', () => {
   })
 
   test('refuses a command that it does not know, and no command, and says which there are', async () => {
-    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, draft-map, try-read, try-models, version'] })
-    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, draft-map, try-read, try-models, version'] })
+    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, draft-map, try-read, try-models, version'] })
+    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, draft-map, try-read, try-models, version'] })
     for (const args of [['run', '--setting', 'x'], ['run', '--settings'], ['check', 'x'], ['check', '--settings', 'x', 'y']]) expect(await run(args)).toMatchObject({ code: 2, err: [`Usage: ${args[0]} [--settings <file>]`] })
   })
 
   test('record: refuses what it does not know or what lacks something, and says how it is used', async () => {
     const wrong = [[], ['fly'], ['toString'], ['check'], ['check', '--area', ''], ['check', '--area'], ['check', '--area', 'finance', '--out', 'x'], ['check', 'finance'], ['export', '--area', 'finance'], ['forget', '--area', 'finance', '--case', 'c'], ['key', '--area', 'finance']]
     for (const args of wrong) expect([args, await run(['record', ...args])]).toEqual([args, { code: 2, out: [], err: [RECORD_USAGE] }])
+  })
+
+  test('stops: refuses what is not said clearly, and says how it is used, before it opens anything', async () => {
+    const why = ['--form', 'pause', '--reason', 'x']
+    const wrong = [
+      [], ['fly'], ['list', '--run', 'r'], ['set'], ['set', ...why], ['set', '--area', '', ...why], ['set', '--area', 'finance'], ['set', '--area', 'finance', '--form', 'pause'], ['set', '--area', 'finance', '--form', 'stop', '--reason', 'x'],
+      ['set', '--area', 'finance', '--form', 'pause', '--reason', '  '], ['set', '--area', 'finance', '--tool', 'a', '--run', 'b', ...why], ['set', '--area', 'finance', '--tool', '', ...why],
+      ['set', '--everything', '--area', 'finance', ...why], ['set', '--everything', '--tool', 'a', ...why], ['set', '--everything', '--allows-reserve', ...why],
+      ['lift', '--reason', 'x'], ['lift', '--stop', 's'], ['lift', 's', '--reason', 'x'], ['lift', '--stop', 's', '--reason', 'x', '--area', 'finance'],
+    ]
+    for (const args of wrong) expect([args, await run(['stops', ...args])]).toEqual([args, { code: 2, out: [], err: [STOPS_USAGE] }])
+    expect(readStopsCommand(['set', '--area', 'finance', '--model', 'glm-4', '--allows-reserve', '--by', 'Otto', ...why])).toEqual({ what: 'set', everything: false, area: 'finance', by: 'Otto', stop: { covers: 'model', id: 'glm-4', form: 'pause', allowsReserve: true, reason: 'x' } })
+    expect(readStopsCommand(['set', '--area', 'finance', ...why])).toMatchObject({ stop: { covers: 'area', id: null, allowsReserve: false }, by: expect.stringMatching(/./) })
   })
 
   test('record key: prints the public key of the settings, the same each time, and never the key itself', async () => {

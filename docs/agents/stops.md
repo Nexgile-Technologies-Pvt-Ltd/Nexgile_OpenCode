@@ -13,6 +13,29 @@ An action that is at the business system when the stop comes is not cut off, bec
 
 A stop holds from the moment its row is in the database. The Runtime asks for it **before each step, each call of a tool and each call of a model**, and keeps no answer. When the database does not answer, nothing begins: silence is never a yes.
 
+## How to stop something
+
+**Somebody with the role operator**, or an access key with this role:
+
+| Request | Does |
+| --- | --- |
+| `GET /api/v1/areas/<area>/stops` | The stops that hold, those of the whole Runtime too: who set them, when and why, how many open runs each covers, and how many wait at it. Every role may read it |
+| `POST /api/v1/areas/<area>/stops` with `{ "covers": "tool", "id": "book-refund", "form": "pause", "reason": "…" }` | Stops it from this moment on. `covers` is `run`, `agent`, `workflow`, `tool`, `connection`, `model` or `area` (without `id`) |
+| `DELETE /api/v1/areas/<area>/stops/<stop>` with `{ "reason": "…" }` | Takes the stop away |
+
+The same person who asks twice for the same stop gets the first one again.
+
+**Whoever may use the server**, also when the sign-in service, Studio, a model or the Runtime itself is down. The command needs the settings and the database and nothing else:
+
+```sh
+bun run apps/agent-runtime/src/main.ts stops set --everything --form end --reason "An attack." --by "Otto from IT"
+bun run apps/agent-runtime/src/main.ts stops set --area finance --tool book-refund --form pause --reason "Odd amounts."
+bun run apps/agent-runtime/src/main.ts stops list
+bun run apps/agent-runtime/src/main.ts stops lift --stop <id> --reason "It is repaired."
+```
+
+Only this command stops the whole Runtime, and only it takes such a stop away. It can take away what a person has set. When no Runtime runs, the stop holds from the next start on, and that start ends the runs of a stop of the form `end`. Without `--by`, the record has the name of the login on this machine.
+
 ## What each one covers
 
 | Stop of | Covers |
@@ -36,7 +59,7 @@ A stop does not hold the clock. The deadline of a run and those of its approvals
 
 ## Approvals and questions
 
-Somebody who says yes to an action of something that is stopped (its run, its workflow, its tool or the area) gets the reason of the stop, and can say yes when it is over. A no, and the answer to a question, are taken at any time, because they change nothing outside. A yes that was given before stays good; the action waits.
+Somebody who says yes to an action of something that is stopped (its run, its workflow, its tool or the area) gets the reason of the stop, and can say yes when it is over. An operator who takes an action back is held back only by a stop of the tool, its connection or the area, because taking back is often what the stop is for. A no, and the answer to a question, are taken at any time, because they change nothing outside. A yes that was given before stays good; the action waits.
 
 ## What the record says
 

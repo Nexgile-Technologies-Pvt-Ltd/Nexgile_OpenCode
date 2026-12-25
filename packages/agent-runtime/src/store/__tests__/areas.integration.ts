@@ -179,6 +179,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endToolLook: { call: (tx) => store.endToolLook(tx, 'service-desk', { ok: false, at }), answer: 1 },
   // stops.ts
   addStop: { call: (tx, ids) => store.addStop(tx, { id: 'mine', covers: 'run', target: ids.runId, form: 'end', reason: 'r', by: 'p', at }), answer: undefined },
+  lockStops: { call: (tx) => store.lockStops(tx), answer: undefined },
   listOpenStops: { call: (tx) => store.listOpenStops(tx), answer: [] },
   endStop: { call: (tx) => store.endStop(tx, 'stop-of-sales', { by: 'p', reason: 'r', at }), answer: false },
   remindStop: { call: (tx) => store.remindStop(tx, 'stop-of-sales', at), answer: false },

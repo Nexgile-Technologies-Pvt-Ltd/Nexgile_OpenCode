@@ -24,6 +24,11 @@ export interface StopRow {
 
 export type NewStop = { id: string; form: Stop['form']; allowsReserve?: boolean; reason: string; by: string; at: Date } & ({ covers: Exclude<Stop['covers'], 'area' | 'runtime'>; target: string } | { covers: 'area' })
 
+/** Whoever sets a stop in this area at the same moment waits for the end of this transaction, so that a double click is one stop. */
+export async function lockStops(tx: AreaTx): Promise<void> {
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended(${`stops:${tx.area}`}, 0))`
+}
+
 export async function addStop(tx: AreaTx, stop: NewStop): Promise<void> {
   await sqlOf(tx)`
     insert into stops (id, area_id, covers, target, form, allows_reserve, reason, set_by, set_at)

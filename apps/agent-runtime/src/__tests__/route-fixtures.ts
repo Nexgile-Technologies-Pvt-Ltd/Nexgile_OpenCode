@@ -82,6 +82,17 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       return { path: `/api/v1/areas/finance/troubles/${id}/note`, body: { times } }
     },
   },
+  'stops.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/stops') },
+  'stops.set': { who: ['operator'], status: 201, request: async () => ({ path: '/api/v1/areas/finance/stops', body: { covers: 'tool', id: 'no-such-tool', form: 'pause', reason: 'Odd amounts' } }) },
+  'stops.lift': {
+    who: ['operator'],
+    status: 204,
+    request: async ({ runtime }) => {
+      const set = await runtime.switches.set('finance', { covers: 'agent', id: crypto.randomUUID(), form: 'pause', reason: 'Odd amounts' }, { kind: 'person', id: 'mia' })
+      if (set.kind === 'refused') throw new Error(set.message)
+      return { path: `/api/v1/areas/finance/stops/${set.stop.stopId}`, body: { reason: 'It is repaired' } }
+    },
+  },
   'runs.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/runs?search=INV&state=running,done') },
   'runs.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
   'runs.events': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },

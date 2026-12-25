@@ -3,7 +3,7 @@ import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { getTraceContent, setTraceContent } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
-import { Time } from '../http/fields.ts'
+import { reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { personOf } from './people.ts'
 
@@ -32,7 +32,7 @@ export const telemetryRoutes = [
     path: PATH,
     who: { kind: 'roles', roles: ['administrator'], people: true },
     summary: `From now on, and for ${LONGEST_DAYS} days at most, the traces of the area hold what goes in and out of its steps, with personal data. The name and the reason stand in the record of the area.`,
-    body: z.strictObject({ until: z.iso.datetime({ offset: true }), reason: z.string().trim().min(1, 'say why the content is needed').max(2000) }),
+    body: z.strictObject({ until: z.iso.datetime({ offset: true }), reason: reason('say why the content is needed') }),
     answer: null,
     handle: async ({ runtime, area, body, caller }) => {
       const { store, clock, settings } = runtime

@@ -195,8 +195,8 @@ describe('the question whether something is stopped', () => {
     const whole = await set({ covers: 'area', id: null }, { area })
     await stops.covering({ areaId: area, runId }, { scope: await placeOf(runId, area), step: 'a', again: false })
     expect((await switches.list(area)).filter(({ covers }) => covers !== 'run')).toEqual([
-      { ...tool.stop, openRuns: null, waitingRuns: 0, remindedAt: null },
-      { ...whole.stop, openRuns: 1, waitingRuns: 1, remindedAt: null },
+      { ...tool.stop, byName: null, openRuns: null, waitingRuns: 0, remindedAt: null },
+      { ...whole.stop, byName: null, openRuns: 1, waitingRuns: 1, remindedAt: null },
     ])
   })
 })

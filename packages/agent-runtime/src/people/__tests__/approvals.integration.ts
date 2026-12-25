@@ -1,6 +1,7 @@
 /** Approvals on a real PostgreSQL (GTW-4): used once, bound to one request, decided by who may do it now. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Approval, type ApprovalRequest, undoKey } from '../../contracts/index.ts'
+import { addStop, endStop } from '../../store/index.ts'
 import { approvalDigest, SUBJECT_PARTS, type ApprovalSubject, type SubjectPart } from '../index.ts'
 import { digestOfText, HOUR, peopleWorld, refundRequest, type PeopleWorld } from './world.ts'
 
@@ -356,6 +357,23 @@ describe('taken back', () => {
     expect((await decide(later.approvalId, 'ada')).kind).toBe('taken')
     expect(await w.approvals.use({ ...area, approvalId: later.approvalId, runId: a.runId, requestKey: undoKey('attempt-2'), digest: digestOfText('another refund') })).toEqual({ kind: 'ok', people: ['ada'] })
   })
+})
+
+test('while its run is stopped, taking an action back can be approved, and nothing else; while the tool is stopped, neither', async () => {
+  const [undo, action] = [await asked({ requestKey: undoKey('attempt-3') }), await asked()]
+  const at = w.clock.now()
+  const stop = (id: string, covers: 'run' | 'tool', target: string) => w.deps.store.inArea('finance', tx => addStop(tx, { id, covers, target, form: 'pause', reason: 'The bank is closed.', by: 'otto', at }))
+  const end = (id: string) => w.deps.store.inArea('finance', tx => endStop(tx, id, { by: 'otto', reason: 'It is open.', at }))
+  await stop('of-tool', 'tool', undo.request.actionId)
+  expect(codeOf(await decide(undo.id, 'ada'))).toBe('stopped')
+  await end('of-tool')
+  await stop('of-undo-run', 'run', undo.runId)
+  await stop('of-action-run', 'run', action.runId)
+  expect((await decide(undo.id, 'ada')).kind).toBe('taken')
+  expect(codeOf(await decide(action.id, 'ada'))).toBe('stopped')
+  await end('of-undo-run')
+  await end('of-action-run')
+  expect((await decide(action.id, 'ada')).kind).toBe('taken')
 })
 
 describe('given to the stand-in before the deadline', () => {

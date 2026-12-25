@@ -101,8 +101,8 @@ export class PostgresApprovals implements Approvals {
       if (!may.may && (may.why === 'not_here' || may.why === 'not_asked')) return refused(may.why, MAY_NOT[may.why])
       if (row.state !== 'open') return { kind: 'late', row }
       if (!may.may) return refused(may.why, MAY_NOT[may.why])
-      // A no changes nothing outside, so a stop does not stand in its way
-      const stop = answer === 'yes' ? await stopIn(tx, { areaId, runId: row.runId, toolId: request.actionId }) : null
+      // A no changes nothing outside, so a stop does not stand in its way. What takes an action back goes on while its run is stopped
+      const stop = answer === 'yes' ? await stopIn(tx, { areaId, toolId: request.actionId, ...(!isUndoKey(row.requestKey) && { runId: row.runId }) }) : null
       if (stop) return refused('stopped', `This is stopped now, so it cannot be approved. The reason: ${stop.reason}`)
       const before = votesOf(await listDecisions(tx, row.id))
       if (before.some(d => d.person === input.person)) {

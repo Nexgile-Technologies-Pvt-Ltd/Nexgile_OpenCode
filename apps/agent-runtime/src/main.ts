@@ -6,6 +6,7 @@
  *     bun run src/main.ts check      reads the settings and says everything that is wrong with them
  *     bun run src/main.ts migrate    brings the tables of the database up to date, with the login of its owner
  *     bun run src/main.ts record     checks and exports the record, and deletes the personal data of a case (record-command.ts)
+ *     bun run src/main.ts stops      stops runs, agents or everything, and lets them go on, also when the sign-in service or the Runtime is down (stops-command.ts)
  *     bun run src/main.ts draft-map  drafts the business map from a SQL database, the OpenAPI file of a service or written procedures (draft-map.ts). It needs no settings and no Runtime
  *     bun run src/main.ts try-read   checks a connection to a database, an HTTP service or an MCP server, and tries a read of a package with it (try-read.ts). It needs no settings either
  *     bun run src/main.ts try-models asks every model of the settings one short question (try-models.ts)
@@ -20,6 +21,7 @@ import { draftMap } from './draft-map.ts'
 import { startProgram, type Program } from './program.ts'
 import { readRecordCommand, RECORD_USAGE, recordCommand } from './record-command.ts'
 import { DEFAULT_SETTINGS, readSettings, SettingsError } from './settings.ts'
+import { readStopsCommand, STOPS_USAGE, stopsCommand } from './stops-command.ts'
 import { tryModels } from './try-models.ts'
 import { tryRead } from './try-read.ts'
 import { VERSION } from './version.ts'
@@ -29,7 +31,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, draft-map, try-read, try-models, version'
+const COMMANDS = 'run, check, migrate, record, stops, draft-map, try-read, try-models, version'
 
 /** Aborted when the program is told to stop. A second time ends it at once. */
 function untilStopped(): AbortSignal {
@@ -53,18 +55,25 @@ export async function main(args: string[], output: Output, env: Record<string, s
     output.err(RECORD_USAGE)
     return 2
   }
-  if (!record && command !== 'run' && command !== 'check' && command !== 'migrate' && command !== 'try-models') {
+  const stops = command === 'stops' ? readStopsCommand(rest) : null
+  if (command === 'stops' && !stops) {
+    output.err(STOPS_USAGE)
+    return 2
+  }
+  const own = record ?? stops
+  if (!own && command !== 'run' && command !== 'check' && command !== 'migrate' && command !== 'try-models') {
     output.err(command === undefined ? `Name a command: ${COMMANDS}` : `Unknown command ${JSON.stringify(command)}. There are: ${COMMANDS}`)
     return 2
   }
-  const [flag, path = env.NEXGILE_AGENTS_SETTINGS || DEFAULT_SETTINGS] = !record ? rest : record.settings === undefined ? [] : ['--settings', record.settings]
-  if (!record && (rest.length > 2 || (flag !== undefined && (flag !== '--settings' || rest.length < 2)))) {
+  const [flag, path = env.NEXGILE_AGENTS_SETTINGS || DEFAULT_SETTINGS] = !own ? rest : own.settings === undefined ? [] : ['--settings', own.settings]
+  if (!own && (rest.length > 2 || (flag !== undefined && (flag !== '--settings' || rest.length < 2)))) {
     output.err(`Usage: ${command} [--settings <file>]`)
     return 2
   }
   try {
     const settings = readSettings(path, env)
     if (record) return await recordCommand(record, settings, output)
+    if (stops) return await stopsCommand(stops, settings, output)
     if (command === 'check') {
       output.out(`${path}: every setting can be read. ${settings.areas.length} ${settings.areas.length === 1 ? 'area' : 'areas'}: ${settings.areas.map((area) => area.id).join(', ')}.`)
       return 0

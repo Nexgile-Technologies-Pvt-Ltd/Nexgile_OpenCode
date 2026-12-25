@@ -2,7 +2,7 @@
 import type { Clock, JsonObject, Stop } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addRuntimeStop, addStop, type AreaActor, type AreaTx, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, getStop, holdRun, listAreas, listOpenStops, type RunState, type Store,
+  addRuntimeStop, addStop, type AreaActor, type AreaTx, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, getPersonInArea, getStop, holdRun, listAccessKeys, listAreas, listOpenStops, lockStops, type RunState, type Store,
 } from '../store/index.ts'
 import { toStop } from './stored-stops.ts'
 
@@ -34,6 +34,8 @@ const refused = (code: NoStop['code'], message: string): NoStop => ({ kind: 'ref
 
 /** A stop that holds, with what it does at the moment. */
 export interface OpenStop extends Stop {
+  /** The name of the person, of the access key or of the login on the server that set it. Null: that person is not here any more. */
+  byName: string | null
   /** Open runs that it covers. Null for an agent, a tool, a connection and a model: which runs come to them, nobody knows before. */
   openRuns: number | null
   /** Runs that wait at it. */
@@ -63,6 +65,7 @@ export class StopSwitches {
     return await this.options.store.inArea(
       areaId,
       async (tx) => {
+        await lockStops(tx)
         if (covers === 'run') {
           // Held until the stop is there: a run that ends in this moment is over before, or ends under the stop
           const run = await holdRun(tx, id!)
@@ -129,7 +132,7 @@ export class StopSwitches {
         const stops: OpenStop[] = []
         for (const row of await listOpenStops(tx)) {
           const { open, waiting } = await countStoppedRuns(tx, row)
-          stops.push({ ...toStop(row), openRuns: open, waitingRuns: waiting, remindedAt: row.remindedAt?.toISOString() ?? null })
+          stops.push({ ...toStop(row), byName: await wordFor(tx, readName(row.setBy)), openRuns: open, waitingRuns: waiting, remindedAt: row.remindedAt?.toISOString() ?? null })
         }
         return stops
       },
@@ -144,6 +147,17 @@ export class StopSwitches {
   private async writeInAll(type: string, who: StoppedBy, details: JsonObject): Promise<void> {
     const areas = await this.options.store.asAdministrator(listAreas, 'stops.areas')
     for (const { id, closedAt } of areas) if (closedAt === null) await this.options.store.inArea(id, (tx) => this.write(tx, type, who, details), 'stops.write')
+  }
+}
+
+async function wordFor(tx: AreaTx, who: StoppedBy): Promise<string | null> {
+  switch (who.kind) {
+    case 'server':
+      return who.name
+    case 'person':
+      return (await getPersonInArea(tx, who.id))?.name ?? null
+    case 'access_key':
+      return (await listAccessKeys(tx)).find(({ id }) => id === who.id)?.name ?? null
   }
 }
 

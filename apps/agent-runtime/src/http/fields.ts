@@ -14,3 +14,5 @@ export const Time = z.date().transform((at) => at.toISOString()).pipe(z.iso.date
 export const Name = z.string().trim().min(1).max(200).regex(/^[^\p{Cc}\p{Cf}]*$/u, 'has signs in it that nobody can see')
 /** One of the five roles of the Runtime, or one that packages name, such as finance-lead. */
 export const RoleName = z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')
+/** Why a person does something, for the record. It may have several lines. PostgreSQL takes no sign 0 and no half of a character. */
+export const reason = (missing: string) => z.string().trim().min(1, missing).max(2000).refine((text) => !text.includes('\0') && text.isWellFormed(), 'has a sign in it that cannot be saved')

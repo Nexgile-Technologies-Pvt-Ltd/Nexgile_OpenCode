@@ -2,7 +2,7 @@
 import { getRun, type RunRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
-import { Id, Time } from '../http/fields.ts'
+import { Id, reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { personOf } from './people.ts'
@@ -63,7 +63,7 @@ export const runTroubleRoutes = [
     body: z.strictObject({
       /** The key of the step, as the error of the run names it. */
       step: z.string().min(1).max(1000),
-      reason: z.string().trim().min(1, 'say why the step may run again').max(2000),
+      reason: reason('say why the step may run again'),
     }),
     answer: null,
     async handle({ runtime, area, params, body, caller }) {
@@ -71,12 +71,12 @@ export const runTroubleRoutes = [
       const { id: by } = personOf(caller)
       const run = await runtime.store.inArea(area, (tx) => getRun(tx, runId), 'runs.retry_step')
       if (!run) throw new HttpError('not_found', 'There is no such run in this area.')
-      const { step, reason } = body
+      const { step } = body
       // The engine may have forgotten a run of long ago
       const ended = await runtime.engine.result(runId)
       // A step is several ones for the engine, such as `book` and `book@approval-1`. The page of the run knows the first name only
       const failed = ended?.status === 'failed' && ended.step?.startsWith(`${step}@`) ? ended.step : step
-      const did = ended === null ? 'not_failed' : await runtime.engine.retryStep({ runId, step: failed, by, reason })
+      const did = ended === null ? 'not_failed' : await runtime.engine.retryStep({ runId, step: failed, by, reason: body.reason })
       if (did === 'not_failed') throw new HttpError('conflict', 'The run did not fail at this step, or it goes on already.')
       runtime.log.info('step_runs_again', { run: runId, step, by })
     },
