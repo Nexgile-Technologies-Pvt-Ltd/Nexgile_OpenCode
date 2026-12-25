@@ -45,16 +45,15 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
   const mine = view.decisions.some(({ isMine }) => isMine)
 
   /** Sends it, and shows what holds now. Then `taken` goes on. */
-  const tell = async (ask: () => Promise<Outcome>, taken: (answer: Outcome) => Promise<void> | void): Promise<void> => {
-    const answer = await send(ask)
-    if (answer === null) return
-    setSaid(answer.outcome === 'late' ? t('inbox.late') : answer.problem ? problemOf(answer.problem) : null)
-    if (answer.outcome === 'taken') {
-      setPanel(null)
-      await taken(answer)
-    }
-    await refresh()
-  }
+  const tell = (ask: () => Promise<Outcome>, taken: (answer: Outcome) => Promise<void> | void): Promise<void> =>
+    send(ask, async (answer) => {
+      setSaid(answer.outcome === 'late' ? t('inbox.late') : answer.problem ? problemOf(answer.problem) : null)
+      if (answer.outcome === 'taken') {
+        setPanel(null)
+        await taken(answer)
+      }
+      await refresh()
+    })
   const problemOf = ({ code, message }: NonNullable<Outcome['problem']>): string => (code === 'stopped' ? `${problemText(texts, code)} ${visible(message)}` : problemText(texts, code))
 
   const yes = (): void =>

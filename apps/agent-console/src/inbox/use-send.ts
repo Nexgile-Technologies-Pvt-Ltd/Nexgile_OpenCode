@@ -1,5 +1,5 @@
 /**
- * Sends what a person decided, once. A second click changes nothing while the first is on its way. When the connection breaks, nobody knows
+ * Sends what a person decided, once. A second click changes nothing while the first is on its way, nor until the page shows what holds then. When the connection breaks, nobody knows
  * whether it arrived: then the page asks what holds, and lets nobody send again before it knows.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -19,8 +19,8 @@ export type Sending =
 
 export interface Send {
   state: Sending
-  /** Null: it was not sent, or nobody knows. `state` says which. */
-  send<T>(ask: () => Promise<T>): Promise<T | null>
+  /** `done` shows what the answer means, such as the next page, and until it has ended nothing else is sent. Without an answer, `state` says why. */
+  send<T>(ask: () => Promise<T>, done: (answer: T) => Promise<void> | void): Promise<void>
 }
 
 /** `refresh` asks for what the page shows. It runs after each failure. */
@@ -32,20 +32,24 @@ export function useSend(refresh: () => Promise<void>): Send {
     cameAt.current = performance.now()
   }, [])
   const send = useCallback(
-    async <T>(ask: () => Promise<T>): Promise<T | null> => {
-      if (isBusy.current || performance.now() - cameAt.current < TOO_SOON_MS) return null
+    async <T>(ask: () => Promise<T>, done: (answer: T) => Promise<void> | void): Promise<void> => {
+      if (isBusy.current || performance.now() - cameAt.current < TOO_SOON_MS) return
       isBusy.current = true
       setState({ kind: 'sends' })
+      let answer: T
       try {
-        const answer = await ask()
-        setState({ kind: 'idle' })
-        return answer
+        answer = await ask()
       } catch (error) {
+        isBusy.current = false
         setState(error instanceof ApiError ? { kind: 'error', error } : { kind: 'unsure', since: Date.now() })
         void refresh()
-        return null
+        return
+      }
+      try {
+        await done(answer)
       } finally {
         isBusy.current = false
+        setState({ kind: 'idle' })
       }
     },
     [refresh],

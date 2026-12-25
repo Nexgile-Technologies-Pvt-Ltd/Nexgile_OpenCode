@@ -36,15 +36,18 @@ export function Together({ place, view, reason, times }: { place: InboxPlace; vi
 
   const decide = async (): Promise<void> => {
     const deeds = new Map(chosen.map((line) => [line.id, `${deedOf(texts, line)} · ${visible(line.caseKey)}`]))
-    const answer = await send(() => client('approvals.decide_together', { params: { area: place.area.id }, body: { approvals: chosen.map(({ id }) => id), answer: 'yes' } }))
-    if (answer === null) return
-    const open = answer.results.filter(({ outcome }) => outcome !== 'taken')
-    const done = answer.results.map(({ id }) => id)
-    if (open.length === 0) return await place.goOn(t('inbox.done.together', { count: done.length }), done)
-    setTicked(new Set())
-    // in the order of the list, in which the person ticked them
-    setResults([...deeds].flatMap(([id, deed]) => answer.results.filter((result) => result.id === id).map((result) => ({ ...result, deed }))))
-    await known.refresh()
+    await send(
+      () => client('approvals.decide_together', { params: { area: place.area.id }, body: { approvals: chosen.map(({ id }) => id), answer: 'yes' } }),
+      async (answer) => {
+        const open = answer.results.filter(({ outcome }) => outcome !== 'taken')
+        const done = answer.results.map(({ id }) => id)
+        if (open.length === 0) return await place.goOn(t('inbox.done.together', { count: done.length }), done)
+        setTicked(new Set())
+        // in the order of the list, in which the person ticked them
+        setResults([...deeds].flatMap(([id, deed]) => answer.results.filter((result) => result.id === id).map((result) => ({ ...result, deed }))))
+        await known.refresh()
+      },
+    )
   }
   if (lines.length < 2 && results.length === 0) return null
   return (

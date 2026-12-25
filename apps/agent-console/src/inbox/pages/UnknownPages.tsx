@@ -174,17 +174,17 @@ function SayWhat({ place, view, at, refresh }: { place: InboxPlace; view: Unknow
     if (missing === 'where') field.focus()
     if (missing === 'saw') form.querySelector<HTMLInputElement>('input[type=radio]')?.focus()
     if (saw === null || missing !== null || text === null) return
-    const result = await send(() => client('unknown_results.answer', { params, body: { saw, where, words: text } }))
-    if (result === null) return
-    setSaid(result.outcome === 'late' ? { kind: 'bad', text: t('inbox.unknown.late') } : { kind: 'good', text: t(saw === 'cannot_tell' ? 'inbox.unknown.thanksLook' : 'inbox.unknown.thanks') })
-    if (result.outcome === 'taken') form.reset()
-    setSaw(null)
-    await refresh()
+    await send(
+      () => client('unknown_results.answer', { params, body: { saw, where, words: text } }),
+      async (result) => {
+        setSaid(result.outcome === 'late' ? { kind: 'bad', text: t('inbox.unknown.late') } : { kind: 'good', text: t(saw === 'cannot_tell' ? 'inbox.unknown.thanksLook' : 'inbox.unknown.thanks') })
+        if (result.outcome === 'taken') form.reset()
+        setSaw(null)
+        await refresh()
+      },
+    )
   }
-  const note = async (): Promise<void> => {
-    const result = await send(() => client('unknown_results.note', { params }))
-    if (result !== null) await refresh()
-  }
+  const note = (): Promise<void> => send(() => client('unknown_results.note', { params }), refresh)
   return (
     <>
       {view.you.mayAnswer && (

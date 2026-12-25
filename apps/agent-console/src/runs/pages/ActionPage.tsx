@@ -142,10 +142,13 @@ function TakeBack({ area, view, undo, at, refresh }: { area: string; view: Actio
 
   const takeBack = async (): Promise<void> => {
     setRefusal(null)
-    const answer = await send(() => client('actions.undo', { params: { area, action: view.id } }, { timeoutMs: LONGEST_MS }))
-    if (answer === null) return
-    setRefusal(answer.problem)
-    await refresh()
+    await send(
+      () => client('actions.undo', { params: { area, action: view.id } }, { timeoutMs: LONGEST_MS }),
+      async (answer) => {
+        setRefusal(answer.problem)
+        await refresh()
+      },
+    )
   }
   return (
     <Section title={t('undo.how')}>

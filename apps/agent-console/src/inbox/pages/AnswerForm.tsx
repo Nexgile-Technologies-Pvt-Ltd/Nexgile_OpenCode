@@ -44,14 +44,17 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
     const { answer: body, unclear } = answerOf(fields, { ...written, ...Object.fromEntries(Object.entries(files).map(([name, { id }]) => [name, id])) })
     setSaid(null)
     if (unclear.length > 0) return show(Object.fromEntries(unclear.map((name) => [name, t('inbox.field.unclear')])))
-    const result = await send(() => client('questions.answer', { params, body: { answer: body } }))
-    if (result === null) return
-    if (result.outcome === 'taken') await place.goOn(t('inbox.done.answered', { title: visible(view.title) }), [view.id])
-    else {
-      show(Object.fromEntries((result.problem?.fields ?? []).map(({ field, code }) => [field, fieldProblem(code, fields.find(({ name }) => name === field))])))
-      setSaid(result.outcome === 'late' ? t('inbox.late') : problemText(texts, result.problem?.code ?? 'answer_refused'))
-    }
-    await refresh()
+    await send(
+      () => client('questions.answer', { params, body: { answer: body } }),
+      async (result) => {
+        if (result.outcome === 'taken') await place.goOn(t('inbox.done.answered', { title: visible(view.title) }), [view.id])
+        else {
+          show(Object.fromEntries((result.problem?.fields ?? []).map(({ field, code }) => [field, fieldProblem(code, fields.find(({ name }) => name === field))])))
+          setSaid(result.outcome === 'late' ? t('inbox.late') : problemText(texts, result.problem?.code ?? 'answer_refused'))
+        }
+        await refresh()
+      },
+    )
   }
   const fieldProblem = (code: string, field: FormField | undefined): string => {
     const limits = { least: limitText(language, field, field?.least ?? ''), most: limitText(language, field, field?.most ?? '20000') }
@@ -61,15 +64,16 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
   const give = async (field: string, file: File): Promise<void> => {
     const { [field]: _, ...others } = problems
     setProblems(others)
-    const result = await send(() => client('questions.add_file', { params, query: { field, name: file.name, type: file.type }, body: file }, { timeoutMs: UPLOAD_MS }))
-    if (result === null) return
-    if (result.file) setFiles((all) => ({ ...all, [field]: result.file! }))
-    else {
-      const code = result.problem?.code ?? 'answer_refused'
-      const most = fields.find(({ name }) => name === field)?.maxBytes ?? null
-      const size = code === 'file_too_large' ? ` ${t('inbox.field.size', { size: most === null ? MOST_BYTES : sizeOf(most) })}` : ''
-      setProblems({ ...others, [field]: result.outcome === 'late' ? t('inbox.late') : problemText(texts, code) + size })
-    }
+    await send(
+      () => client('questions.add_file', { params, query: { field, name: file.name, type: file.type }, body: file }, { timeoutMs: UPLOAD_MS }),
+      (result) => {
+        if (result.file) return setFiles((all) => ({ ...all, [field]: result.file! }))
+        const code = result.problem?.code ?? 'answer_refused'
+        const most = fields.find(({ name }) => name === field)?.maxBytes ?? null
+        const size = code === 'file_too_large' ? ` ${t('inbox.field.size', { size: most === null ? MOST_BYTES : sizeOf(most) })}` : ''
+        setProblems({ ...others, [field]: result.outcome === 'late' ? t('inbox.late') : problemText(texts, code) + size })
+      },
+    )
   }
   const notices = (
     <div role="alert" className="space-y-2 empty:hidden">

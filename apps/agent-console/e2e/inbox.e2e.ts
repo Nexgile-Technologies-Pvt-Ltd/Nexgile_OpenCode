@@ -144,6 +144,32 @@ test('the run asks for something else: the old request leads to the new one, whi
   await expectAccessible(page)
 })
 
+test('while the next one is looked for, another click does not say yes a second time', async ({ context, bench }) => {
+  const role = newRole()
+  const [one, two] = [await bench.tell('ask', { role, caseKey: 'INV-1', hours: 10 }), await bench.tell('ask', { role, caseKey: 'INV-2', hours: 20 })]
+  const { page } = await open(bench, context, role)
+  await main(page).getByRole('link', { name: 'Book the refund' }).first().click()
+  await expect(yes(page)).toBeVisible()
+  await settled(page)
+  let letGo = () => {}
+  const held = new Promise<void>((resolve) => (letGo = resolve))
+  let sent = 0
+  page.on('request', (request) => (sent += /\/decide$/.test(request.url()) ? 1 : 0))
+  await page.route(/\/areas\/finance\/inbox(\?|$)/, async (route) => {
+    await held
+    await route.continue()
+  })
+  const answered = page.waitForResponse(/\/decide$/)
+  await yes(page).click()
+  await answered
+  await expect(yes(page)).toBeDisabled()
+  await yes(page).dispatchEvent('click')
+  letGo()
+  await expect(page).toHaveURL(place(bench, two.id))
+  expect(sent).toBe(1)
+  expect((await stateOf(page, bench, one.id)).decisions).toHaveLength(1)
+})
+
 test('a double click says yes once, and never to the next one; back and forward show what was decided', async ({ context, bench }) => {
   const role = newRole()
   const [one, two] = [await bench.tell('ask', { role, caseKey: 'INV-1', hours: 10 }), await bench.tell('ask', { role, caseKey: 'INV-2', hours: 20 })]
