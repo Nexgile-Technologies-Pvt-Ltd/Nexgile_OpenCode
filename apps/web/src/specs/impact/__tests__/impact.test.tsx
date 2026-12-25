@@ -146,6 +146,13 @@ describe('the tab', () => {
     expect(html).toContain('href="/o/acme/specs/PAY/features/salaries"')
   })
 
+  test('with code of several repositories each file is named with its own, since two may have the same path', () => {
+    const of = (names: string[]) => tab(impact({ report: report({ code: { entries: [entry({ repository: 'acme/pay' })] } }, { repositories: names.map((fullName) => ({ fullName, commit: 'abcdef0123456789', builtAt: AT })) }) }))
+    const repository = (html: string) => /data-impact-repository=""[^>]*>([^<]*)</.exec(html)?.[1]
+    expect(repository(of(['acme/pay', 'acme/pay-old']))).toBe('in acme/pay')
+    expect(repository(of(['acme/pay']))).toBeUndefined()
+  })
+
   test('marks say who and when, one\'s own is pressed, and one about what the entry was does not count', () => {
     const entries = [entry({ marks: [mark({ isMine: true, byName: 'Me' }), mark({ mark: 'not_affected', reason: 'Prints\nonly', byName: null })] }), entry({ marks: [mark({ isMine: true, isChanged: true })] })]
     const html = tab(impact({ report: report({ code: { entries } }) }))

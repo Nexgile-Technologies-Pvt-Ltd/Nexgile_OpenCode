@@ -37,12 +37,14 @@ export interface ImpactEntryRowProps {
   entry: ImpactEntry
   group: ImpactGroupName
   starts: readonly ImpactStart[]
+  /** The report has code of several repositories: a file is named with its own, since two may have one of the same path. */
+  severalRepositories: boolean
   orgSlug: string
   /** Null for people who only read, and in the report of an approval. */
   onMark: MarkEntry | null
 }
 
-export function ImpactEntryRow({ entry, group, starts, orgSlug, onMark }: ImpactEntryRowProps) {
+export function ImpactEntryRow({ entry, group, starts, severalRepositories, orgSlug, onMark }: ImpactEntryRowProps) {
   const { t } = useTranslation()
   const href = entryHref(entry.target, orgSlug)
   const what = group === 'work_items' && Object.hasOwn(STATUS_KEYS, entry.what) ? t(STATUS_KEYS[entry.what as WorkItemStatus]) : entryWhat(group, entry.what, t)
@@ -63,6 +65,7 @@ export function ImpactEntryRow({ entry, group, starts, orgSlug, onMark }: Impact
         {isCode && entry.steps > 1 && <span>{t('specs.impact.how.steps', { count: entry.steps })}</span>}
         {entry.through && <span className="min-w-0 wrap-anywhere">{t('specs.codeUses.through', { name: entry.through })}</span>}
         {entry.file && <span className="min-w-0 font-mono"><FileLink url={entry.url} file={entry.file} line={entry.line}>{entry.line === null ? entry.file : `${entry.file}:${entry.line}`}</FileLink></span>}
+        {entry.file && severalRepositories && entry.repository && <span className="min-w-0 wrap-anywhere" data-impact-repository="">{t('specs.codeUses.in', { name: entry.repository })}</span>}
       </p>
       {entry.in && group === 'oddities' && <p className="min-w-0 wrap-anywhere" dir="auto" data-impact-relied-on=""><span className="font-medium">{t('specs.oddities.reliedOnBy.label')}</span>: {entry.in}</p>}
       {entry.marks.length > 0 && <ul className="flex min-w-0 flex-col gap-0.5">{entry.marks.map((mark, i) => <MarkLine key={`${mark.at}:${i}`} mark={mark} />)}</ul>}

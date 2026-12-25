@@ -300,7 +300,7 @@ function Group({ name, headingId, report, only, orgSlug, onMark }: { name: Impac
       <SpecsProblemNotice problem={problem} />
       {shown.length > 0 && (
         <ul ref={list} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-          {shown.map((entry) => <ImpactEntryRow key={entry.key} entry={entry} group={name} starts={report.starts} orgSlug={orgSlug} onMark={onMark} />)}
+          {shown.map((entry) => <ImpactEntryRow key={entry.key} entry={entry} group={name} starts={report.starts} severalRepositories={report.repositories.length > 1} orgSlug={orgSlug} onMark={onMark} />)}
         </ul>
       )}
       {shown.length < entries.length && (
