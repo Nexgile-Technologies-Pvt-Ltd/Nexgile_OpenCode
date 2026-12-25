@@ -7,6 +7,7 @@ import { MemoryConnector } from '../../testing/index.ts'
 import { connectorsOf, type Connectors } from '../index.ts'
 import { callOf as httpCall, closeLedgerly, object, openLedgerly, SIGN_INS, text } from '../http/__tests__/world.ts'
 import { GET, digestOf, openWorld, TOKEN, type World } from '../mcp/__tests__/world.ts'
+import { closeServicely, openServicely, signInAs } from '../servicenow/__tests__/world.ts'
 import { BY_ID, SECRET, callOf, openShop, type Shop } from '../sql/__tests__/world.ts'
 
 const at = new Date('2026-12-04T10:00:00Z')
@@ -41,7 +42,7 @@ beforeAll(async () => {
     await putSecret(tx, { name: 'warehouse', source: 'environment', reference: 'WAREHOUSE', by: 'olivia', at })
     await putConnection(tx, { name: 'warehouse', kind: 'sql', settings: { ...shop.settings }, secret: 'warehouse', by: 'olivia', at })
     await putConnection(tx, { name: 'crm', kind: 'sharepoint', settings: {}, by: 'olivia', at })
-    await putConnection(tx, { name: 'files', kind: 'servicenow', settings: {}, by: 'olivia', at })
+    await putConnection(tx, { name: 'functions', kind: 'worker', settings: {}, by: 'olivia', at })
     await putSecret(tx, { name: 'tools', source: 'environment', reference: 'TOOLS', by: 'olivia', at })
     await putConnection(tx, { name: 'tools', kind: 'mcp', settings: tools.connection.settings as never, secret: 'tools', by: 'olivia', at })
     await putConnection(tx, { name: 'no-secret', kind: 'sql', settings: { ...shop.settings }, by: 'olivia', at })
@@ -60,7 +61,7 @@ test('a connection of the kind sql reads its database', async () => {
 
 test('each kind has its connector, and a kind that nobody speaks has none', async () => {
   expect(await connectors.of('sales', 'crm')).toBe(crm)
-  expect(await connectors.of('sales', 'files')).toBeNull()
+  expect(await connectors.of('sales', 'functions')).toBeNull()
   expect(await connectors.of('sales', 'nothing')).toBeNull()
   expect(await read('no-secret')).toBe('no_connection')
 })
@@ -163,4 +164,21 @@ test('a connection on which people sign in themselves gets the token of the pers
   expect(seen).toHaveLength(2)
   await withPeople.close()
   await closeLedgerly()
+})
+
+test('a connection of the kind servicenow reads its instance, with the account of the area', async () => {
+  const world = await openServicely()
+  const { sign_in, secret } = signInAs('svc.agents')
+  env.DESK = secret
+  await inSales(async (tx) => {
+    await putSecret(tx, { name: 'desk', source: 'environment', reference: 'DESK', by: 'olivia', at })
+    await putConnection(tx, { name: 'desk', kind: 'servicenow', settings: { url: world.urls.servicely, sign_in }, secret: 'desk', by: 'olivia', at })
+  })
+  const operation = { table: 'incident', columns: { number: 'number' }, where: [{ column: 'number', is: 'equals', value: 'INC0010001' }], limit: 1 }
+  const plain = { operation, outputSchema: null }
+  expect(await read('desk', plain)).toEqual([{ number: 'INC0010001' }])
+  expect(await read('desk', { ...plain, forPerson: 'ada' })).toBe('bad_connection')
+  delete env.DESK
+  expect(await read('desk', plain)).toBe('no_settings')
+  await closeServicely()
 })

@@ -1,7 +1,7 @@
 /**
- * Tries a connection to a database, an HTTP service or an MCP server, and a read of a package with it, before an agent uses them. It reads
- * the way the Runtime reads, needs no settings and no running Runtime, and changes nothing. docs/agents/databases.md, http.md and mcp.md are
- * the guides.
+ * Tries a connection to a database, an HTTP service, an MCP server or ServiceNow, and a read of a package with it, before an agent uses them.
+ * It reads the way the Runtime reads, needs no settings and no running Runtime, and changes nothing. docs/agents/databases.md, http.md, mcp.md
+ * and servicenow.md are the guides.
  *
  *     try-read --connection warehouse.yaml                                            what the account may do
  *     try-read --connection warehouse.yaml --read ontology/reads/order.yaml --input '{"orderId":"A-1"}'
@@ -13,6 +13,7 @@ import { parse as parseYaml, stringify } from 'yaml'
 import { z } from 'zod'
 import { createHttpConnector, httpSettingsProblem } from '@nexgile/agent-runtime/connectors/http'
 import { createMcpConnector, mcpSettingsProblem } from '@nexgile/agent-runtime/connectors/mcp'
+import { createServiceNowConnector, serviceNowSettingsProblem } from '@nexgile/agent-runtime/connectors/servicenow'
 import { createSqlConnector, settingsProblem } from '@nexgile/agent-runtime/connectors/sql'
 import type { JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
@@ -24,7 +25,8 @@ const USAGE = `Usage: try-read --connection <file> [--tool <name> | --read <file
   --connection <file>  A YAML file with "settings:" as in docs/agents/databases.md, and
                        "password: { env: NAME }" or "password: { file: /path }".
                        For an MCP server "kind: mcp" and "settings:" as in docs/agents/mcp.md, for an HTTP service
-                       "kind: http" and "settings:" as in docs/agents/http.md, and for both of them
+                       "kind: http" and "settings:" as in docs/agents/http.md, for ServiceNow "kind: servicenow"
+                       and "settings:" as in docs/agents/servicenow.md, and for each of these three
                        "secret: { env: NAME }" or "secret: { file: /path }"
   --tool <name>        Everything about one tool of an MCP server. Without it, all tools are named with their digests
   --read <file>        A read of a package, such as ontology/reads/order.yaml. Without it, only the connection is checked
@@ -36,7 +38,7 @@ const PlaceSchema = z.union([z.strictObject({ env: z.string().min(1) }), z.stric
 type Place = z.infer<typeof PlaceSchema>
 const SettingsSchema = z.record(z.string(), z.json())
 const DatabaseFile = z.strictObject({ kind: z.literal('sql').optional(), settings: SettingsSchema, password: PlaceSchema })
-const ServerFile = z.strictObject({ kind: z.enum(['http', 'mcp']), settings: SettingsSchema, secret: PlaceSchema.optional() })
+const ServerFile = z.strictObject({ kind: z.enum(['http', 'mcp', 'servicenow']), settings: SettingsSchema, secret: PlaceSchema.optional() })
 
 interface Options {
   connection: string
@@ -45,7 +47,7 @@ interface Options {
   input?: string
   for?: string
 }
-/** What is tried: a database, an HTTP service or an MCP server. */
+/** What is tried: a database, an HTTP service, an MCP server or ServiceNow. */
 interface Tried {
   /** What it reads from, in words. */
   what: string
@@ -95,6 +97,7 @@ function triedIn(options: Options, output: Output, env: Record<string, string | 
   const file = yamlIn(path)
   const kind = typeof file === 'object' && file !== null && 'kind' in file ? file.kind : undefined
   if (kind === 'http') return serviceIn(path, file, options, output, env)
+  if (kind === 'servicenow') return serviceNowIn(path, file, options, output, env, signal)
   return kind === 'mcp' ? serverIn(path, file, options, output, env, signal) : databaseIn(path, file, options, output, env)
 }
 
@@ -126,23 +129,31 @@ function databaseIn(path: string, given: unknown, options: Options, output: Outp
   }
 }
 
-/** The settings and the secret of a file with "kind: http" or "kind: mcp". */
-function connectionIn(kind: 'http' | 'mcp', path: string, given: unknown, options: Options, env: Record<string, string | undefined>): { settings: JsonObject; secret: string | null } {
+/** What a kind of connection is called, and what is wrong with its settings. */
+const SERVERS = {
+  http: { name: 'an HTTP service', problemOf: httpSettingsProblem },
+  mcp: { name: 'an MCP server', problemOf: mcpSettingsProblem },
+  servicenow: { name: 'ServiceNow', problemOf: serviceNowSettingsProblem },
+}
+
+/** The settings and the secret of a file with one of these kinds. */
+function connectionIn(kind: keyof typeof SERVERS, path: string, given: unknown, options: Options, env: Record<string, string | undefined>): { settings: JsonObject; secret: string | null } {
   const file = ServerFile.safeParse(given)
   if (!file.success) throw new WrongCall(`${path}: it needs "kind: ${kind}", "settings:" and "secret: { env: NAME }" or "secret: { file: /path }".`)
   const { settings, secret: place } = file.data
-  const problem = (kind === 'http' ? httpSettingsProblem : mcpSettingsProblem)(settings)
+  const { name, problemOf } = SERVERS[kind]
+  const problem = problemOf(settings)
   if (problem !== null) throw new WrongCall(`${path}: ${problem}`)
   if (!place && settings.sign_in !== 'none') throw new WrongCall(`${path}: "sign_in" needs a secret. Write "secret: { env: NAME }" or "secret: { file: /path }".`)
-  if (options.for !== undefined) throw new WrongCall(`--for is for databases. To an ${kind === 'http' ? 'HTTP service' : 'MCP server'} the secret says who is reading: put the access of this person into the file.`)
+  if (options.for !== undefined) throw new WrongCall(`--for is for databases. To ${name} the secret says who is reading: put the access of this person into the file.`)
+  if (options.tool !== undefined && kind !== 'mcp') throw new WrongCall(`--tool is for an MCP server, and ${path} is ${name}.`)
   return { settings: settings as JsonObject, secret: place ? secretAt(place, env) : null }
 }
 
 function serviceIn(path: string, given: unknown, options: Options, output: Output, env: Record<string, string | undefined>): Tried {
   const connection = connectionIn('http', path, given, options, env)
-  if (options.tool !== undefined) throw new WrongCall(`--tool is for an MCP server, and ${path} is an HTTP service.`)
   return {
-    what: 'an HTTP service',
+    what: SERVERS.http.name,
     reads: ({ call }) => 'method' in call,
     connector: createHttpConnector({ connectionOf: () => Promise.resolve(connection) }),
     async look() {
@@ -153,11 +164,31 @@ function serviceIn(path: string, given: unknown, options: Options, output: Outpu
   }
 }
 
+/** The least that every read needs: the account signs in and may read which columns there are. */
+const NAMES_OF_TASK: JsonObject = { table: 'sys_dictionary', columns: { column: 'element' }, where: [{ column: 'name', is: 'equals', value: 'task' }], order: [{ column: 'element', direction: 'up' }], limit: 1 }
+
+function serviceNowIn(path: string, given: unknown, options: Options, output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Tried {
+  const connection = connectionIn('servicenow', path, given, options, env)
+  const connector = createServiceNowConnector({ connectionOf: () => Promise.resolve(connection) })
+  return {
+    what: SERVERS.servicenow.name,
+    reads: ({ call }) => 'table' in call && !('change' in call),
+    connector,
+    async look() {
+      if (options.read !== undefined) return true
+      const answer = await connector.read({ areaId: '', connection: 'connection', operation: NAMES_OF_TASK, input: {}, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: TIMEOUT_MS }, signal)
+      if (answer.kind !== 'done') output.err(`${answer.message} (${answer.code})`)
+      else output.err('Connected. The account may read the names of tables and columns, which every read needs. Name a read with --read to see what it gives.')
+      return answer.kind === 'done'
+    },
+  }
+}
+
 function serverIn(path: string, given: unknown, options: Options, output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Tried {
   const connection = connectionIn('mcp', path, given, options, env)
   const connector = createMcpConnector({ connectionOf: () => Promise.resolve(connection) })
   return {
-    what: 'an MCP server',
+    what: SERVERS.mcp.name,
     reads: ({ call }) => 'tool' in call,
     connector,
     async look() {

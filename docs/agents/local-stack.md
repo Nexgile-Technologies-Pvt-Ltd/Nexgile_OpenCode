@@ -89,7 +89,7 @@ Amounts are texts with two decimal places (`"10.00"`), never numbers. A refund h
 
 ### Servicely, a made-up service desk
 
-A REST API at `http://127.0.0.1:4151/servicely` in the shape of the Table API of ServiceNow, as its documentation describes it, so that a connector for a service desk can be built and tested without an instance. It is not a copy of that product: it has the few tables and rules that a test of an agent needs.
+The connector for [ServiceNow](servicenow.md) is tested with it. It is a REST API at `http://127.0.0.1:4151/servicely` in the shape of the Table API of ServiceNow, as its documentation describes it, so that a connector for a service desk can be built and tested without an instance. It is not a copy of that product: it has the few tables and rules that a test of an agent needs.
 
 | Call | What it does |
 | --- | --- |

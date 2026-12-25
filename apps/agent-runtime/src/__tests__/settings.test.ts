@@ -383,6 +383,10 @@ describe('the business systems of an area', () => {
       search:
         kind: mcp
         settings: { url: https://tools.example.com/mcp, sign_in: none }
+      desk:
+        kind: servicenow
+        settings: { url: https://acme.service-now.com, sign_in: { basic: { user: svc.agents } } }
+        secret: { env: DESK_PASSWORD }
 `
   const withThem = (change: (text: string) => string = (text) => text) => but('  sales:\n', `${change(CONNECTIONS)}  sales:\n`)
   const wrong = (from: string, to: string) => {
@@ -396,6 +400,7 @@ describe('the business systems of an area', () => {
       { name: 'ledger', kind: 'http', settings: { url: 'https://ledger.example.com/api', sign_in: { header: 'X-Api-Key' }, at_once: 4 }, secret: { env: 'LEDGER_KEY' } },
       { name: 'stock', kind: 'sql', settings: { system: 'postgresql', host: 'stock.example.com', database: 'stock', user: 'agents' }, secret: { file: './stock-password' } },
       { name: 'search', kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, secret: null },
+      { name: 'desk', kind: 'servicenow', settings: { url: 'https://acme.service-now.com', sign_in: { basic: { user: 'svc.agents' } } }, secret: { env: 'DESK_PASSWORD' } },
     ])
     expect(sales!.connections).toEqual([])
     expect(read(withThem(() => '    connections:\n')).areas[0]!.connections).toEqual([])
@@ -404,8 +409,8 @@ describe('the business systems of an area', () => {
   const field = 'areas.finance.connections'
   test.each<[string, string, string, string, string]>([
     ['a name that no package can write', '      ledger:', '      Ledger:', `${field}.Ledger`, 'is not a name that can stand here'],
-    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp or sql'],
-    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp or sql'],
+    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp, servicenow or sql'],
+    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp, servicenow or sql'],
     ['no settings', '        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', '', `${field}.search.settings`, 'is missing'],
     ['no address', 'url: https://ledger.example.com/api, ', '', `${field}.ledger.settings.url`, 'is missing'],
     ['a login in the address', 'https://ledger', 'https://clerk:hidden-word@ledger', `${field}.ledger.settings.url`, 'Take the name and the password out'],
@@ -417,6 +422,7 @@ describe('the business systems of an area', () => {
     ['a sign-in without its secret', '        secret: { env: LEDGER_KEY }\n', '', `${field}.ledger.secret`, 'is missing: write { env: NAME }'],
     ['a database without a password', '        secret: { file: ./stock-password }\n', '', `${field}.stock.secret`, 'is missing'],
     ['a key service that the settings do not know', '{ env: LEDGER_KEY }', '{ vault: secret/data/finance/ledger#key }', `${field}.ledger.secret.vault`, 'needs "secrets.vault"'],
+    ['the address of an API in place of the instance', 'https://acme.service-now.com', 'https://acme.service-now.com/api/now', `${field}.desk.settings.url`, 'Write only the address of the instance'],
     ['a secret that nobody sends', 'sign_in: none }\n', 'sign_in: none }\n        secret: { env: LEDGER_KEY }\n', `${field}.search.secret`, 'is never sent'],
   ])('%s', (_, from, to, at, says) => {
     expect(wrong(from, to)).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])

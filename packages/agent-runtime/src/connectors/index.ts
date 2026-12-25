@@ -7,6 +7,7 @@ import { confirmedToolDigests, getConnection, type ConnectionRow, type Store } f
 import { createHttpConnector, type HttpConnector } from './http/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
+import { createServiceNowConnector } from './servicenow/index.ts'
 import { personSignInOf } from './settings.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
 
@@ -49,7 +50,7 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, othe
       return { settings: row.settings, password: await secretOf(areaId, row.secret) }
     },
   })
-  const connectionsOf = (kind: 'http' | 'mcp') => async (areaId: string, name: string, forPerson: string | null) => {
+  const connectionsOf = (kind: 'http' | 'mcp' | 'servicenow') => async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
     if (row?.kind !== kind) return null
     const { settings } = row
@@ -62,13 +63,14 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, othe
     return { settings: row.settings, secret: row.secret === null ? null : await secretOf(areaId, row.secret) }
   }
   const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch })
+  const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch })
   const mcp = createMcpConnector({
     connectionOf: connectionsOf('mcp'),
     confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool, pinnedDigest: digest }), 'connectors.confirmed_tools'),
     changed: toolChanged,
     fetch,
   })
-  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp]])
+  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow]])
   return {
     async of(areaId, connection) {
       const row = await rowOf(areaId, connection)
