@@ -660,6 +660,27 @@ describe('a worker that waits', () => {
     expect([await waiting, await asked]).toEqual([null, null])
     expect(performance.now() - began).toBeLessThan(1_000)
   })
+
+  test('hears both also while it looks into the database whether there is work', async () => {
+    const { now } = w.clock
+    const cut = new AbortController()
+    try {
+      for (const during of [() => cut.abort(), null]) {
+        const { x, key } = await fresh()
+        let asked = 0
+        // the time is asked when it comes, and once more in the look
+        w.clock.now = () => {
+          if (++asked === 2) (during ?? (() => x.leave()))()
+          return now()
+        }
+        const began = performance.now()
+        expect(await w.next(x, key, [TAX], { waitMs: 5_000, signal: cut.signal.aborted ? undefined : cut.signal })).toBeNull()
+        expect([asked, performance.now() - began < 1_000]).toEqual([2, true])
+      }
+    } finally {
+      w.clock.now = now
+    }
+  })
 })
 
 describe('two versions of a worker', () => {

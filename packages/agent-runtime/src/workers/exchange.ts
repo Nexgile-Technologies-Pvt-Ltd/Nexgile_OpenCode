@@ -262,7 +262,8 @@ export class WorkerExchange {
           await this.takeBack(key, call, offer.connection)
           return null
         }
-        if (poll.rung !== null) continue
+        // what came during the look has woken nobody
+        if (poll.rung !== null || gone.aborted || this.isStopping) continue
         const left = until - performance.now()
         if (left <= 0) return null
         await sleep(left, (resolve) => (poll.wake = resolve))
