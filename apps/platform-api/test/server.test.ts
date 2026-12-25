@@ -420,6 +420,19 @@ describe('streamed request bodies on the real listener', () => {
     expect(res.status).toBe(413)
   })
 
+  test('a caller that goes away in the middle of its body is no failure of the service: 400 in the log, no error line', async () => {
+    const s = serve({ routes: { ...HEALTH_ROUTES, 'things.create': thingsCreate }, extraHandlers: () => ({ 'things.create': publicHandler({ audit: 'org.created' }) }) })
+    const conn = await RawHttpConnection.open(Number(new URL(s.publicUrl).port))
+    conn.write('POST /api/v1/things HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 500\r\n\r\n{"name":"')
+    await Bun.sleep(50)
+    conn.close()
+    const line = () => s.logs().find((l) => l.event === 'request' && l.route === 'things.create')
+    for (let i = 0; i < 100 && !line(); i++) await Bun.sleep(20)
+    expect(line()).toMatchObject({ status: 400, level: 'info' })
+    expect(s.logs().filter((l) => l.event === 'caller_gone')).toHaveLength(1)
+    expect(s.logs().filter((l) => l.event === 'request_failed')).toEqual([])
+  })
+
   test('a small chunked JSON body is accepted', async () => {
     const s = serve({
       routes: { ...HEALTH_ROUTES, 'things.create': thingsCreate },

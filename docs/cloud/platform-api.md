@@ -546,6 +546,9 @@ Every error answer has one shape (`ApiErrorBody` in `@nexgile/platform-client`):
 The service never sends display text for people; the web app maps `code` to the i18n key in `ERROR_CODES`.
 A string with U+0000, which PostgreSQL cannot keep, is refused with 400 `validation_failed` wherever a schema let it pass.
 
+These are the codes every route may answer. A module's own codes (`sso_required`, `limit_reached`, `release_frozen`
+and about 150 more) are in the same registry, `packages/platform-client/src/errors.ts`, with their status and i18n key.
+
 | Code | Status | i18n key |
 |---|---|---|
 | `bad_request` | 400 | `cloud.errors.badRequest` |
@@ -566,8 +569,10 @@ A string with U+0000, which PostgreSQL cannot keep, is refused with 400 `validat
 | `unavailable` | 503 | `cloud.errors.unavailable` |
 
 A 500 never carries the exception message, details or a stack; the `request_failed` log line with the same
-`request_id` has them. `src/http/errors.test.ts` fails when code under `src/` throws a code that is not in the
-registry, and a code outside it is answered as `internal`.
+`request_id` has them. A caller that goes away in the middle of its request (a closed tab, a lost network) is no
+failure: the access line says 400, with a `caller_gone` line and nothing for the error tracker.
+`src/http/errors.test.ts` fails when code under `src/` throws a code that is not in the registry, and a code outside it
+is answered as `internal`.
 
 ## Request pipeline
 

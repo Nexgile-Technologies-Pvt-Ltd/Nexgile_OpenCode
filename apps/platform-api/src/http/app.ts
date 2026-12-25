@@ -82,6 +82,11 @@ function codeForStatus(status: number): ErrorCode {
   return entry ? entry[0] : status >= 500 ? 'internal' : 'bad_request'
 }
 
+/** True when the request ended because its connection closed: reading its body, or what it was waiting for, was cut off. */
+function callerGone(err: Error, c: Context<AppEnv>): boolean {
+  return err.name === 'AbortError' && c.req.raw.signal.aborted
+}
+
 function onError(deps: AppDeps) {
   return (err: Error, c: Context<AppEnv>): Response => {
     const requestId = c.get('requestId') ?? Bun.randomUUIDv7()
@@ -116,6 +121,10 @@ function onError(deps: AppDeps) {
       const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : 'db_unavailable'
       log.warn(err.message, { event, route: c.get('routeId') ?? 'unmatched', query: err.queryName })
       apiError = new ApiError('unavailable', undefined, { headers: { 'Retry-After': '1' } })
+    } else if (callerGone(err, c)) {
+      // a closed tab, a lost network, a sender that gave up: no failure of the service, and nobody reads the answer
+      log.info('The caller went away before the request was answered', { event: 'caller_gone', route: c.get('routeId') ?? 'unmatched' })
+      apiError = new ApiError('bad_request', 'The connection was closed before the request was complete.')
     } else if (unstorable) {
       log.warn('A text of the request cannot be kept', { event: 'text_not_storable', route: c.get('routeId') ?? 'unmatched' })
       apiError = unstorable
