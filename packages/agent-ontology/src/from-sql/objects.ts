@@ -143,6 +143,8 @@ function guessOf(link: TableLink, to: string): OpenPoint {
     self: `The name "${column}" points to another row of the same table.`,
     columns: 'All columns of the key of the other table are here.',
     comment: `The comment of "${column}" names the other table.`,
+    together: `They belong to the same tables as the key of the other table.`,
+    key_part: `"${column}" is a part of the key of its table, and only one other table has a column of this name.`,
     values: 'No name speaks for it, only the values.',
     none: '',
   }
@@ -153,7 +155,7 @@ function guessOf(link: TableLink, to: string): OpenPoint {
     kind: 'guess',
     code: 'guessed_link',
     // Without a name or without values only one of two witnesses speaks for it
-    risk: share === null || share < 80 || link.how === 'model' || link.reason === 'values' ? 'high' : 'middle',
+    risk: share === null || share < 80 || link.how === 'model' || link.reason === 'values' || link.many === 'both' ? 'high' : 'middle',
     text: `The database does not declare this link. ${link.from.columns.length > 1 ? `Do ${link.from.columns.map((name) => `"${name}"`).join(' and ')} together name one "${to}"` : `Does "${column}" hold the number of "${to}"`}${link.when ? ` when "${link.when.column}" is ${link.when.equals}` : ''}?`,
     reason: `${link.how === 'model' ? 'A model proposed it.' : link.when ? `"${link.when.column}" says what "${column}" is the number of.` : why[link.reason ?? 'none']} ${values}`.trim(),
   }

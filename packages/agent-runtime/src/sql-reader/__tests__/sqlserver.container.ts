@@ -106,9 +106,9 @@ describe('counting values', () => {
   const persons = { schema: 'sales', name: 'persons', columns: ['person_no'] }
 
   test('gives numbers and no value', async () => {
-    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['customer_no'] }, to: customers })).toEqual({ values: 206, found: 196, all: true })
-    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['partner_id'] }, to: persons, when: { column: 'partner_type', equals: '1' } })).toEqual({ values: 40, found: 40, all: true })
-    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['partner_id'] }, to: persons, when: { column: 'partner_type', equals: "1' or 1=1 --" } })).toEqual({ values: 0, found: 0, all: true })
+    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['customer_no'] }, to: customers })).toEqual({ values: 206, found: 196, all: true, telling: 206 })
+    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['partner_id'] }, to: persons, when: { column: 'partner_type', equals: '1' } })).toEqual({ values: 40, found: 40, all: true, telling: 0 })
+    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['partner_id'] }, to: persons, when: { column: 'partner_type', equals: "1' or 1=1 --" } })).toEqual({ values: 0, found: 0, all: true, telling: 0 })
     expect(await reader.isKey({ schema: 'sales', name: 'tickets', columns: ['ticket_id'] })).toEqual({ rows: 60, different: 60, empty: 0, all: true })
     expect(await reader.isKey({ schema: 'sales', name: 'order', columns: ['parent_order_no'] })).toMatchObject({ rows: 500, different: 71, empty: 430 })
     expect(await reader.isKey({ schema: 'sales', name: 'no_rows', columns: ['id', 'customer_id'] })).toEqual({ rows: 0, different: 0, empty: 0, all: true })
@@ -116,18 +116,28 @@ describe('counting values', () => {
 
   test('compares a number with a text that is sometimes none, two orders of letters, and long texts', async () => {
     const from = { schema: 'sales', name: 'imports' }
-    expect(await reader.matches({ from: { ...from, columns: ['person'] }, to: persons })).toEqual({ values: 21, found: 20, all: true })
-    expect(await reader.matches({ from: { ...persons }, to: { ...from, columns: ['person'] } })).toEqual({ values: 80, found: 20, all: true })
+    expect(await reader.matches({ from: { ...from, columns: ['person'] }, to: persons })).toEqual({ values: 21, found: 20, all: true, telling: 0 })
+    expect(await reader.matches({ from: { ...persons }, to: { ...from, columns: ['person'] } })).toEqual({ values: 80, found: 20, all: true, telling: 0 })
     expect(await reader.search({ from: { ...from, column: 'person' }, to: [{ schema: 'sales', name: 'persons', column: 'person_no' }, { schema: 'sales', name: 'customers', column: 'customer_no' }] })).toMatchObject({ values: 20 })
-    expect(await reader.matches({ from: { schema: 'sales', name: 'order_lines', columns: ['article'] }, to: { schema: 'Lager 2', name: 'Artikel', columns: ['Artikel-Nr'] } })).toEqual({ values: 90, found: 90, all: true })
-    expect(await reader.search({ from: { schema: 'sales', name: 'order_lines', column: 'article' }, to: [{ schema: 'Lager 2', name: 'Artikel', column: 'Artikel-Nr' }, { schema: 'sales', name: 'customers', column: 'customer_no' }] })).toEqual({ values: 20, found: [20, 0] })
-    expect(await reader.matches({ from: { schema: 'Lager 2', name: 'Artikel', columns: ['Bezeichnung'] }, to: { schema: 'sales', name: 'companies', columns: ['title'] } })).toEqual({ values: 90, found: 0, all: true })
+    expect(await reader.matches({ from: { schema: 'sales', name: 'order_lines', columns: ['article'] }, to: { schema: 'Lager 2', name: 'Artikel', columns: ['Artikel-Nr'] } })).toEqual({ values: 90, found: 90, all: true, telling: 90 })
+    expect(await reader.search({ from: { schema: 'sales', name: 'order_lines', column: 'article' }, to: [{ schema: 'Lager 2', name: 'Artikel', column: 'Artikel-Nr' }, { schema: 'sales', name: 'customers', column: 'customer_no' }] })).toEqual({ values: 20, found: [20, 0], telling: 20 })
+    expect(await reader.matches({ from: { schema: 'Lager 2', name: 'Artikel', columns: ['Bezeichnung'] }, to: { schema: 'sales', name: 'companies', columns: ['title'] } })).toEqual({ values: 90, found: 0, all: true, telling: 90 })
     expect(await reader.isKey({ schema: 'Lager 2', name: 'Artikel', columns: ['Bezeichnung'] })).toMatchObject({ rows: 90, different: 90 })
+  })
+
+  test('counts the values that are no accident: letters and digits together, or an address', async () => {
+    const values = ['WH-01', 'ÄÖ-12', 'Kim-7', 'kim@example.test', 'A1', 'north', '10001', '@home', 'WH-01']
+    await server.script(database, `create table sales.codes (code nvarchar(40), n int); insert into sales.codes values ${values.map((value) => `(N'${value}', 1000)`).join(', ')}`)
+    const codes = { schema: 'sales', name: 'codes' }
+    expect(await reader.matches({ from: { ...codes, columns: ['code'] }, to: { ...codes, columns: ['code'] } })).toEqual({ values: 8, found: 8, all: true, telling: 4 })
+    expect(await reader.matches({ from: { ...codes, columns: ['n', 'code'] }, to: { ...codes, columns: ['n', 'code'] } })).toMatchObject({ values: 8, telling: 4 })
+    expect(await reader.search({ from: { ...codes, column: 'code' }, to: [{ ...codes, column: 'code' }] })).toEqual({ values: 8, found: [8], telling: 4 })
+    await server.script(database, 'drop table sales.codes')
   })
 
   test('of a large table looks at a sample, says so, and still finds the one value of a column that is nearly always empty', async () => {
     const big = (column: string) => ({ from: { schema: 'sales', name: 'big', columns: [column] }, to: customers })
-    expect(await reader.matches(big('customer_no'))).toEqual({ values: 200, found: 200, all: false })
+    expect(await reader.matches(big('customer_no'))).toEqual({ values: 200, found: 200, all: false, telling: 200 })
     expect(await reader.matches(big('rare_no'))).toMatchObject({ values: 1, found: 1 })
   })
 

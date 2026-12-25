@@ -22,6 +22,9 @@ const whyOf = (error: SqlFailed): NotRead['why'] => (error.code === '42501' ? 'n
 /** No operator for these two types, or two texts with different orders of letters. */
 const differentTexts = (error: unknown): boolean => error instanceof SqlFailed && ['42883', '42P22', '42P21'].includes(error.code)
 
+/** A value that says by itself where it belongs (`TELLING`). */
+const telling = (value: string): string => `(length(${value}::text) > 3 and ${value}::text ~ '[0-9]' and ${value}::text ~ '[[:alpha:]]' or ${value}::text ~ '.@.')`
+
 /** Tables of the database itself and of its extensions are not shown. A part of a partitioned table is not a table of its own. */
 const TABLES = `
   from pg_class c
@@ -101,7 +104,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
     async describe(wanted) {
       const chosen = [JSON.stringify(wanted.map(({ schema, name: one }) => ({ schema, name: one })))]
       const WANTED = `from jsonb_to_recordset($1::text::jsonb) as w(schema text, name text) join pg_namespace n on n.nspname = w.schema join pg_class c on c.relnamespace = n.oid and c.relname = w.name and c.relkind in ('r', 'p', 'v', 'm', 'f')`
-      const heads = await connection.query(`select c.oid::text as id, n.nspname::text as schema, c.relname::text as name, c.relkind::text as kind, ${ROWS_BELIEVED} as rows, ${READABLE} as readable, obj_description(c.oid, 'pg_class') as comment ${WANTED}`, chosen)
+      const heads = await connection.query(`select c.oid::text as id, n.nspname::text as schema, c.relname::text as name, c.relkind::text as kind, ${ROWS_BELIEVED} as rows, ${READABLE} as readable, row_security_active(c.oid) as some_rows, obj_description(c.oid, 'pg_class') as comment ${WANTED}`, chosen)
       // A type can be a domain, which is another type with a check. Two steps down are enough for every one that people make
       const columns = await connection.query(
         `select c.oid::text as id, a.attname::text as name, format_type(a.atttypid, a.atttypmod) as type, not a.attnotnull as nullable, col_description(c.oid, a.attnum) as comment,
@@ -149,6 +152,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
           ...(comment ? { comment } : {}),
           rows: head.kind === 'v' ? { count: null, how: 'unknown' } : rowCount(head.rows),
           readable: head.readable === true,
+          ...(head.some_rows === true ? { someRowsOnly: true as const } : {}),
           columns: (columnsOf.get(id) ?? []).map((row) => columnFrom(row, choices.get(String(row.name)))),
           primaryKey: (keysOf.get(id) ?? []).filter((row) => row.is_primary === true).map((row) => asList(row.columns))[0] ?? null,
           uniqueKeys: (keysOf.get(id) ?? []).filter((row) => row.is_primary !== true).map((row) => asList(row.columns)),
@@ -165,7 +169,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
       const filled = columns.map((one) => `f.${one.from} is not null`).join(' and ') + (when ? ` and f.${quoted(when.column)}::text = $1` : '')
       const query = (compared: (one: { to: string; as: string }) => string, sampled: string) => `
         with part as materialized (${part}${sampled} where ${filled} limit ${ROWS + 1}), picked as materialized (select distinct * from part limit ${VALUES + 1})
-        select (select count(*)::int from part) as looked, count(*)::int as values, count(*) filter (where exists (select from ${table(to)} t where ${columns.map(compared).join(' and ')}))::int as found from picked s`
+        select (select count(*)::int from part) as looked, count(*)::int as values, count(*) filter (where exists (select from ${table(to)} t where ${columns.map(compared).join(' and ')}))::int as found, count(*) filter (where ${columns.map((one) => telling(`s.${one.as}`)).join(' or ')})::int as telling from picked s`
       const values = when ? [when.equals] : []
       const run = async (sampled: string): Promise<Matches | null> => {
         const read = async (compared: (one: { to: string; as: string }) => string) => (await connection.query(query(compared, sampled), values))[0]!
@@ -178,7 +182,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
           row = await read((one) => `t.${one.to}::text collate "C" = s.${one.as}::text collate "C"`)
         }
         const [looked, count, found] = [asNumber(row.looked), asNumber(row.values), asNumber(row.found)]
-        return { values: count, found, all: sampled === '' && looked <= ROWS && count <= VALUES }
+        return { values: count, found, all: sampled === '' && looked <= ROWS && count <= VALUES, telling: asNumber(row.telling) }
       }
       return await orNull(async () => {
         const sampled = await sample(from)
@@ -191,7 +195,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
     async search({ from, to }: SearchQuestion): Promise<SearchAnswer | null> {
       const query = (compared: (one: TableName & { column: string }) => string, sampled: string) => `
         with part as materialized (select f.${quoted(from.column)} as v from ${table(from)} f${sampled} where f.${quoted(from.column)} is not null limit ${ROWS}), picked as materialized (select distinct v from part limit ${SEARCHED})
-        select (select count(*)::int from picked) as values, json_build_array(${to.map((one) => `(select count(*) from picked s where exists (select from ${table(one)} t where ${compared(one)}))`).join(', ')}) as found`
+        select (select count(*)::int from picked) as values, (select count(*)::int from picked s where ${telling('s.v')}) as telling, json_build_array(${to.map((one) => `(select count(*) from picked s where exists (select from ${table(one)} t where ${compared(one)}))`).join(', ')}) as found`
       return await orNull(async () => {
         const sampled = await sample(from)
         let rows
@@ -201,7 +205,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
           if (!differentTexts(error)) throw error
           rows = await connection.query(query((one) => `t.${quoted(one.column)}::text collate "C" = s.v::text collate "C"`, sampled), [])
         }
-        return { values: asNumber(rows[0]!.values), found: asList<number>(rows[0]!.found) }
+        return { values: asNumber(rows[0]!.values), found: asList<number>(rows[0]!.found), telling: asNumber(rows[0]!.telling) }
       }, whyOf)
     },
 

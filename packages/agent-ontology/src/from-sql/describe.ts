@@ -72,6 +72,8 @@ export interface TableDescription extends TableName {
   foreignKeys: ForeignKey[]
   rows: RowCount
   readable: boolean
+  /** The database shows this account only some of the rows, because the table has rules for rows. What is counted there is about those only. */
+  someRowsOnly?: true
 }
 
 /** Columns that could mean the same thing in two tables. With `when`, only the rows in which another column has this value are looked at. */
@@ -89,6 +91,8 @@ export interface Matches {
   found: number
   /** False: only a part of the rows was looked at. */
   all: boolean
+  /** How many of the values looked at are no accident when they stand in two places (`TELLING`). */
+  telling?: number
 }
 
 /** Where else the values of a column are: a few of them are looked for in the keys of many tables. */
@@ -102,6 +106,8 @@ export interface SearchAnswer {
   values: number
   /** For each table of the question, how many of them are there. */
   found: number[]
+  /** As in `Matches`. */
+  telling?: number
 }
 
 export interface KeyQuestion extends TableName {

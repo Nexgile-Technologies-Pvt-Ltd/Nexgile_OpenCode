@@ -31,6 +31,9 @@ const whyOf = ({ code }: SqlFailed): NotRead['why'] =>
 /** Two texts with different orders of letters. */
 const differentOrders = (error: unknown): boolean => error instanceof SqlFailed && ['468', '457'].includes(error.code)
 
+/** A value that says by itself where it belongs (`TELLING`). */
+const telling = (value: string): string => `(len(cast(${value} as nvarchar(4000))) > 3 and cast(${value} as nvarchar(4000)) like '%[0-9]%' and cast(${value} as nvarchar(4000)) like '%[A-Za-z]%' or cast(${value} as nvarchar(4000)) like '%_@_%')`
+
 /** Tables of the database itself are not shown, and neither are those that it fills with the old rows of another one. */
 const TABLES = `
   from sys.objects o join sys.schemas s on s.schema_id = o.schema_id left join sys.tables t on t.object_id = o.object_id
@@ -183,11 +186,11 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
             const [row] = await connection.query(
               `select top (${ROWS + 1}) ${columns.map((one) => `${one.from} as ${one.as}`).join(', ')} into #part from ${table(from)} as f${sampled} where ${filled};
               select distinct top (${VALUES + 1}) * into #picked from #part;
-              select (select count(*) from #part) as looked, (select count(*) from #picked) as [values], (select count(*) from #picked s where exists (select 1 from ${table(to)} as t where ${columns.map((one) => equal(one.to, one, plain)).join(' and ')})) as found`,
+              select (select count(*) from #part) as looked, (select count(*) from #picked) as [values], (select count(*) from #picked s where exists (select 1 from ${table(to)} as t where ${columns.map((one) => equal(one.to, one, plain)).join(' and ')})) as found, (select count(*) from #picked s where ${columns.map((one) => telling(`s.${one.as}`)).join(' or ')}) as telling`,
               when ? [when.equals] : [],
             )
             const [looked, count, found] = [asNumber(row!.looked), asNumber(row!.values), asNumber(row!.found)]
-            return { values: count, found, all: sampled === '' && looked <= ROWS && count <= VALUES }
+            return { values: count, found, all: sampled === '' && looked <= ROWS && count <= VALUES, telling: asNumber(row!.telling) }
           })
         const sampled = sample(left)
         const first = await run(sampled)
@@ -205,10 +208,10 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
         return await inAnyOrder(async (plain) => {
           const [row] = await connection.query(
             `select distinct top (${SEARCHED}) v into #picked from (select top (${ROWS}) ${value('f', from.column, type)} as v from ${table(from)} as f${sample(left)} where f.${quoted(from.column)} is not null) p;
-            select (select count(*) from #picked) as [values], concat('', ${targets.map(({ one, type: other }) => `(select count(*) from #picked s where exists (select 1 from ${table(one)} as t where ${equal({ column: one.column, type: other }, { as: 'v', type }, plain)}))`).join(", ',', ")}) as found`,
+            select (select count(*) from #picked) as [values], (select count(*) from #picked s where ${telling('s.v')}) as telling, concat('', ${targets.map(({ one, type: other }) => `(select count(*) from #picked s where exists (select 1 from ${table(one)} as t where ${equal({ column: one.column, type: other }, { as: 'v', type }, plain)}))`).join(", ',', ")}) as found`,
             [],
           )
-          return { values: asNumber(row!.values), found: String(row!.found).split(',').map(Number) }
+          return { values: asNumber(row!.values), found: String(row!.found).split(',').map(Number), telling: asNumber(row!.telling) }
         })
       }, whyOf)
     },

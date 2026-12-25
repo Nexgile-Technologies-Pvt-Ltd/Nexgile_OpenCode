@@ -23,6 +23,8 @@ export function table(place: string, short: Record<string, string>, { comments, 
 export const rows = (count: number, make: (n: number) => Record<string, unknown>): Record<string, unknown>[] => Array.from({ length: count }, (_, index) => make(index + 1))
 
 const same = (a: TableName, b: TableName) => a.schema === b.schema && a.name === b.name
+/** As the readers count it in SQL. */
+const isTelling = (value: unknown): boolean => { const text = String(value); return (text.length > 3 && /\d/.test(text) && /\p{L}/u.test(text)) || /.@./.test(text) }
 const textOf = (values: unknown[]) => JSON.stringify(values.map((value) => (value === null || value === undefined ? null : String(value))))
 
 export interface MemoryDatabase extends DatabaseReader {
@@ -54,12 +56,12 @@ export function memoryDatabase(tables: readonly MadeTable[], options: { failAfte
       const [left, right] = [find(from)!, find(to)!]
       const values = new Set(left.data.filter((row) => (when ? String(row[when.column]) === when.equals : true)).map((row) => from.columns.map((column) => row[column])).filter((one) => one.every((value) => value !== null && value !== undefined)).map(textOf))
       const there = new Set(right.data.map((row) => textOf(to.columns.map((column) => row[column]))))
-      return { values: values.size, found: [...values].filter((value) => there.has(value)).length, all: true }
+      return { values: values.size, found: [...values].filter((value) => there.has(value)).length, all: true, telling: [...values].filter((value) => (JSON.parse(value) as string[]).some(isTelling)).length }
     },
     async search({ from, to }): Promise<SearchAnswer | null> {
       note('search', { from, to })
       const values = [...new Set(find(from)!.data.map((row) => row[from.column]).filter((value) => value !== null && value !== undefined).map(String))].slice(0, 20)
-      return { values: values.length, found: to.map((target) => { const there = new Set(find(target)!.data.map((row) => String(row[target.column]))); return values.filter((value) => there.has(value)).length }) }
+      return { values: values.length, telling: values.filter(isTelling).length, found: to.map((target) => { const there = new Set(find(target)!.data.map((row) => String(row[target.column]))); return values.filter((value) => there.has(value)).length }) }
     },
     async isKey({ columns: names, ...name }): Promise<KeyAnswer | null> {
       note('isKey', { name, names })

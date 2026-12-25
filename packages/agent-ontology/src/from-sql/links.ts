@@ -5,12 +5,16 @@
  * reader counts matching values (numbers only), and `decideLinks` keeps, drops, or asks a person.
  */
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
-import { columnOf, isUnique, placeOf, tableIndex, tableKey, type ColumnDescription, type ColumnKind, type KeyQuestion, type LinkQuestion, type Matches, type SearchAnswer, type SearchQuestion, type TableDescription, type TableName } from './describe.ts'
+import { columnOf, isUnique, placeOf, tableIndex, tableKey, type ColumnDescription, type ColumnKind, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type SearchAnswer, type SearchQuestion, type TableDescription, type TableName } from './describe.ts'
+import { TELLING } from './limits.ts'
 import { GENERAL_WORDS, Names, columnPrefix, meaningsOf, sameName, sameWord, wordsOf, type NameStrength } from './names.ts'
 import { looksPersonal } from './personal.ts'
 
-/** Why a guess was made: the names, a comment, or the values alone. */
-export type Reason = NameStrength | 'columns' | 'comment' | 'values'
+/**
+ * Why a guess was made: the names, a comment, or the values alone. `together`: both columns belong to the same two tables as the key of the
+ * other one. `key_part`: a part of the key of its table, and one other table has a column of that name.
+ */
+export type Reason = NameStrength | 'columns' | 'comment' | 'together' | 'key_part' | 'values'
 
 export interface LinkSide extends TableName {
   columns: string[]
@@ -20,7 +24,8 @@ export interface LinkSide extends TableName {
 export interface TableLink {
   from: LinkSide
   to: LinkSide
-  many: 'from' | 'none'
+  /** `both`: the columns of the other table are not different in each of its rows. */
+  many: 'from' | 'none' | 'both'
   how: 'key' | 'match' | 'model'
   /** What the column is to the other table, when its name says so: "billing". */
   role?: string
@@ -35,13 +40,14 @@ export interface LinkGuess extends LinkQuestion {
   about: string
   role?: string
   how?: 'match' | 'model'
+  many?: 'both'
   /** The name says that a number of another thing stands here (`customer_id`), so it counts also where no row is there to compare. */
   clear?: boolean
 }
 
 /** Something that only a person can say. */
 export interface OpenQuestion {
-  code: 'two_targets' | 'two_meanings' | 'unreadable'
+  code: 'two_targets' | 'two_meanings' | 'number_or_order' | 'not_unique' | 'some_rows_only' | 'unreadable'
   table: TableName
   /** `sales.orders.partner_id` */
   place: string
@@ -88,10 +94,14 @@ export function comparable(left: ColumnDescription, right: ColumnDescription): b
   return a === b || a === 'text' || b === 'text'
 }
 
-/** The keys of a table to which a link may point: the primary key, and each other key that a person would write down. */
+/**
+ * The keys of a table to which a link may point: the primary key, and each other key that a person would write down. An email address is one
+ * only where the table has no other number for its people.
+ */
 function targetKeys(table: TableDescription): string[][] {
   const keys = [...(table.primaryKey ? [table.primaryKey] : []), ...table.uniqueKeys]
-  return keys.filter((key) => key.length <= PACKAGE_LIMITS.keyParts && !key.some((name) => { const column = columnOf(table, name); return !column || looksPersonal(table, column) }))
+  const personal = (key: string[]) => key.some((name) => { const column = columnOf(table, name); return !column || looksPersonal(table, column) })
+  return keys.filter((key) => key.length <= PACKAGE_LIMITS.keyParts && (!personal(key) || (key === table.primaryKey && key.length === 1 && columnOf(table, key[0]!) !== undefined)))
 }
 
 /** A table that a column can point at. */
@@ -171,9 +181,9 @@ class Directory {
 }
 
 /** The strongest reason first. */
-const ORDER: Record<Reason, number> = { same: 0, role: 1, columns: 2, comment: 2, part: 3, short: 4, self: 4, meaning: 5, values: 6, none: 7 }
+const ORDER: Record<Reason, number> = { same: 0, role: 1, columns: 2, comment: 2, part: 3, short: 4, self: 4, meaning: 5, together: 6, key_part: 6, values: 6, none: 7 }
 /** How many values in a hundred have to be on the other side, by the reason. */
-const NEEDED: Record<Reason, number> = { same: 50, role: 50, columns: 80, comment: 80, part: 80, short: 80, self: 80, meaning: 80, values: 95, none: 100 }
+const NEEDED: Record<Reason, number> = { same: 50, role: 50, columns: 80, comment: 80, part: 80, short: 80, self: 80, meaning: 80, together: 95, key_part: 95, values: 95, none: 100 }
 /** Below this many different values, values alone say nothing. */
 const ENOUGH_VALUES = 10
 /** Targets that are looked at for one column. */
@@ -217,6 +227,8 @@ export function linkQuestions(tables: readonly TableDescription[], known: readon
       const best = new Map<string, LinkGuess & { primary: boolean }>()
       const offer = (target: Target, reason: Reason, role?: string) => {
         if (!comparable(column, target.column) || pointed.has(JSON.stringify([tableKey(table), column.name, tableKey(target.table)]))) return
+        // Letters that look like a short form are a weak witness, and a text for a table with whole numbers speaks against it
+        if (reason === 'short' && !clear && column.kind === 'text' && target.column.kind === 'integer') return
         const ends = endsOf(table, column, target)
         if (!ends) return
         const guess = { ...ends, about: column.name, reason, primary: target.primary, ...(role ? { role } : {}), ...(clear && column.kind === target.column.kind ? { clear } : {}) }
@@ -308,11 +320,11 @@ export function valueQuestions(tables: readonly TableDescription[], known: reado
 }
 
 /** The tables in which every value was found, as guesses whose values are compared in full. */
-export function guessesFromSearch(tables: ReadonlyMap<string, TableDescription>, { question, ends }: ValueSearch, { values, found }: SearchAnswer): LinkGuess[] {
+export function guessesFromSearch(tables: ReadonlyMap<string, TableDescription>, { question, ends }: ValueSearch, { values, found, telling }: SearchAnswer): LinkGuess[] {
   const table = tables.get(tableKey(question.from))
   const kind = table ? columnOf(table, question.from.column)?.kind : undefined
   // One number of 16 random bytes that is in both tables is no accident. Ten equal words can be one
-  if (values < (kind === 'uuid' ? 1 : WORTH_COMPARING)) return []
+  if (values < (kind === 'uuid' ? 1 : telling === values ? TELLING : WORTH_COMPARING)) return []
   return ends.filter((_, index) => found[index] === values).slice(0, TARGETS_OF_ONE).map((one) => ({ ...one, about: question.from.column, reason: 'values', ...(kind === 'uuid' ? { clear: true } : {}) }))
 }
 
@@ -486,7 +498,8 @@ export function decideLinks(tables: readonly TableDescription[], known: readonly
     const share = matches === null ? null : shareOf(matches)
     // Nothing to compare: a name that says it clearly is enough, or one that says it a little when no other table is meant
     if (share === null) return guess.clear === true && (['same', 'role', 'columns'].includes(guess.reason) || (['part', 'short'].includes(guess.reason) && all.length === 1))
-    if (guess.reason === 'values' && !guess.clear && matches!.values < ENOUGH_VALUES) return false
+    const { values, telling } = matches!
+    if (['values', 'together'].includes(guess.reason) && !guess.clear && values < (telling === values ? TELLING : ENOUGH_VALUES)) return false
     return share >= NEEDED[guess.reason]
   }
   // Which table holds the numbers of which other one, for the choice between two tables with the same key
@@ -516,10 +529,15 @@ export function decideLinks(tables: readonly TableDescription[], known: readonly
     }
     const { guess, matches } = best[0]!
     const table = index.get(tableKey(guess.from))
+    // `order` can be the number of an order, or count the rows. Small whole numbers are in every table, so they do not say which
+    if (guess.how !== 'model' && !guess.clear && ['part', 'short', 'meaning'].includes(guess.reason) && table && columnOf(table, guess.about)?.kind === 'integer') {
+      result.questions.push({ code: 'number_or_order', table: { schema: guess.from.schema, name: guess.from.name }, place: `${placeOf(guess.from)}.${guess.about}`, text: `Is "${guess.about}" the number of a "${placeOf(guess.to)}", or does it only count? Its values are there, but small whole numbers are in every table.` })
+      continue
+    }
     result.links.push({
       from: guess.from,
       to: guess.to,
-      many: table && isUnique(table, guess.from.columns) ? 'none' : 'from',
+      many: guess.many ?? (table && isUnique(table, guess.from.columns) ? 'none' : 'from'),
       how: guess.how ?? 'match',
       reason: guess.reason,
       ...(guess.role ? { role: guess.role } : {}),
@@ -545,6 +563,71 @@ export function rootGuesses(links: readonly TableLink[], known: readonly TableLi
     if (columns.some((column) => column === undefined)) return []
     return [{ instead: link, guess: { from: { ...link.from, columns: columns as string[] }, to: further.to, about: link.from.columns.at(-1)!, reason: link.reason ?? 'values', clear: true, ...(link.role ? { role: link.role } : {}) } }]
   })
+}
+
+/**
+ * A count of the stock has a warehouse and a product, and `stock_levels` has those two as its key: then the count belongs to one of its rows.
+ * Asked when the single links are known, for tables whose whole key is made of links to different tables.
+ */
+export function togetherGuesses(tables: readonly TableDescription[], links: readonly TableLink[]): LinkGuess[] {
+  const linked = new Set(links.map((link) => JSON.stringify([tableKey(link.from), tableKey(link.to)])))
+  /** By table, and then by what it points at, the columns that do so. */
+  const pointing = new Map<string, Map<string, string[]>>()
+  for (const { from, to, role } of links) {
+    // `created_by` and the organisation are in every table, and no reviewer wants a link to the members from each
+    if (from.columns.length !== 1 || role) continue
+    const own = pointing.get(tableKey(from)) ?? new Map<string, string[]>()
+    const target = columnsName(to, to.columns)
+    own.set(target, [...(own.get(target) ?? []), from.columns[0]!])
+    pointing.set(tableKey(from), own)
+  }
+  return tables.flatMap((to) => {
+    const key = to.primaryKey
+    if (!key || key.length < 2 || key.length > PACKAGE_LIMITS.keyParts) return []
+    const targets = key.map((column) => [...(pointing.get(tableKey(to)) ?? [])].find(([, columns]) => columns.includes(column))?.[0])
+    if (targets.includes(undefined) || new Set(targets).size < key.length) return []
+    return tables.flatMap((from): LinkGuess[] => {
+      if (from === to || linked.has(JSON.stringify([tableKey(from), tableKey(to)]))) return []
+      const own = pointing.get(tableKey(from))
+      const columns = targets.map((target) => own?.get(target!))
+      // Two columns for the same thing: from warehouse, to warehouse
+      if (columns.some((some) => some?.length !== 1)) return []
+      const names = columns.map((some) => some![0]!)
+      return isUnique(from, names) ? [] : [{ from: side(from, names), to: side(to, key), about: names.join(' '), reason: 'together' }]
+    })
+  })
+}
+
+/**
+ * A part of the key of a table is mostly the number of something. When no table has it as its key, and one other table has a column of that
+ * name, it is that one: the tax number of a supplier beside each price. Whether it is different in each row there has to be counted.
+ */
+export function keyPartGuesses(tables: readonly TableDescription[], links: readonly TableLink[]): { guess: LinkGuess; question: KeyQuestion }[] {
+  const names = new Names(tables)
+  const linked = new Set(links.flatMap((link) => link.from.columns.map((column) => columnsName(link.from, [column]))))
+  const byName = new Map<string, { table: TableDescription; column: ColumnDescription }[]>()
+  const plain = (column: string) => wordsOf(column).join('')
+  for (const table of tables) for (const column of table.columns) if (['text', 'integer', 'uuid'].includes(column.kind) && !looksPersonal(table, column)) byName.set(plain(column.name), [...(byName.get(plain(column.name)) ?? []), { table, column }])
+  return tables.flatMap((table) => (table.primaryKey && table.primaryKey.length > 1 ? table.primaryKey : []).flatMap((name) => {
+    const column = columnOf(table, name)
+    if (!column || linked.has(columnsName(table, [name])) || !names.isTelling(name) || names.columnWords(name).some((word) => MEASURES.has(word))) return []
+    const others = (byName.get(plain(name)) ?? []).filter((one) => one.table !== table)
+    const [other] = others
+    if (!other || others.length > 1 || linked.has(columnsName(other.table, [other.column.name])) || other.table.primaryKey?.length !== 1) return []
+    return [{ guess: { from: side(table, [name]), to: side(other.table, [other.column.name]), about: name, reason: 'key_part' as const }, question: { schema: other.table.schema, name: other.table.name, columns: [other.column.name] } }]
+  }))
+}
+/** Of a hundred rows with a value, how many values have to be different for the column to be a number of the rows. */
+const NEARLY_ALL = 80
+
+/** What the count of the other side makes of such a guess: nothing, a link to one row, or one that can find several rows. */
+export function countedGuess(guess: LinkGuess, answer: KeyAnswer | null): { guess: LinkGuess; question?: OpenQuestion } | null {
+  if (!answer) return null
+  const filled = answer.rows - answer.empty
+  const different = answer.different - (answer.empty > 0 ? 1 : 0)
+  if (different * 100 < filled * NEARLY_ALL) return null
+  if (different === filled) return { guess }
+  return { guess: { ...guess, many: 'both' }, question: { code: 'not_unique', table: { schema: guess.from.schema, name: guess.from.name }, place: `${placeOf(guess.from)}.${guess.about}`, text: `"${guess.about}" fits "${placeOf(guess.to)}", but ${filled} rows there have only ${different} different values of "${guess.to.columns[0]}". Which row counts when there are two?` } }
 }
 
 /** Columns that could be the key of a table that has none. The first one that is different in each row is taken. */

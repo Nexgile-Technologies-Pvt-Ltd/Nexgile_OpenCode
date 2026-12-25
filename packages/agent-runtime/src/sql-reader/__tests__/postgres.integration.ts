@@ -111,6 +111,17 @@ describe('the description of a table', () => {
     expect(notRead).toEqual([{ table: { schema: 'sales', name: 'never' }, why: 'gone', message: 'There is no table "sales.never" any more.' }])
   })
 
+  test('says when rules for rows hide some of them from this account, and only then', async () => {
+    await admin.unsafe(`create table sales.moves (id integer primary key, who text); insert into sales.moves values (1, '${reads}'), (2, 'somebody'); alter table sales.moves enable row level security;
+      create policy own on sales.moves for select using (who = current_user); grant select on sales.moves to ${reads}`)
+    const moves = [{ schema: 'sales', name: 'moves' }]
+    expect((await reader.describe(moves)).tables[0]).toMatchObject({ readable: true, someRowsOnly: true })
+    expect((await reader.describe([{ schema: 'sales', name: 'order' }])).tables[0]).not.toHaveProperty('someRowsOnly')
+    // The account that owns the server sees every row
+    expect((await open(database.url).reader.describe(moves)).tables[0]).not.toHaveProperty('someRowsOnly')
+    await admin.unsafe('drop table sales.moves')
+  })
+
   test('of nothing is nothing', async () => {
     expect(await reader.describe([])).toEqual({ tables: [], notRead: [] })
   })
@@ -120,23 +131,33 @@ describe('counting values', () => {
   const customers = { schema: 'sales', name: 'customers', columns: ['customer_no'] }
 
   test('gives numbers and no value', async () => {
-    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['customer_no'] }, to: customers })).toEqual({ values: 206, found: 196, all: true })
-    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['partner_id'] }, to: { schema: 'sales', name: 'persons', columns: ['person_no'] }, when: { column: 'partner_type', equals: "1' or true --" } })).toEqual({ values: 0, found: 0, all: true })
+    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['customer_no'] }, to: customers })).toEqual({ values: 206, found: 196, all: true, telling: 206 })
+    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['partner_id'] }, to: { schema: 'sales', name: 'persons', columns: ['person_no'] }, when: { column: 'partner_type', equals: "1' or true --" } })).toEqual({ values: 0, found: 0, all: true, telling: 0 })
     expect(await reader.isKey({ schema: 'sales', name: 'tickets', columns: ['ticket_id'] })).toEqual({ rows: 60, different: 60, empty: 0, all: true })
     expect(await reader.isKey({ schema: 'sales', name: 'order', columns: ['parent_order_no'] })).toMatchObject({ rows: 500, different: 71, empty: 430 })
   })
 
   test('compares a number in a text column with a number', async () => {
     await admin.unsafe(`create table sales.imports (line text, person text); insert into sales.imports select n::text, n::text from generate_series(1, 20) n; grant select on sales.imports to ${reads}`)
-    expect(await reader.matches({ from: { schema: 'sales', name: 'imports', columns: ['person'] }, to: { schema: 'sales', name: 'persons', columns: ['person_no'] } })).toEqual({ values: 20, found: 20, all: true })
-    expect(await reader.search({ from: { schema: 'sales', name: 'imports', column: 'person' }, to: [{ schema: 'sales', name: 'persons', column: 'person_no' }, { schema: 'sales', name: 'customers', column: 'customer_no' }] })).toEqual({ values: 20, found: [20, 0] })
+    expect(await reader.matches({ from: { schema: 'sales', name: 'imports', columns: ['person'] }, to: { schema: 'sales', name: 'persons', columns: ['person_no'] } })).toEqual({ values: 20, found: 20, all: true, telling: 0 })
+    expect(await reader.search({ from: { schema: 'sales', name: 'imports', column: 'person' }, to: [{ schema: 'sales', name: 'persons', column: 'person_no' }, { schema: 'sales', name: 'customers', column: 'customer_no' }] })).toEqual({ values: 20, found: [20, 0], telling: 0 })
     await admin.unsafe('drop table sales.imports')
+  })
+
+  test('counts the values that are no accident: letters and digits together, or an address', async () => {
+    const values = ['WH-01', 'ÄÖ-12', 'Kim-7', 'kim@example.test', 'A1', 'north', '10001', '@home', 'WH-01']
+    await admin.unsafe(`create table sales.codes (code text, n integer); insert into sales.codes select v, 1000 from unnest(array[${values.map((value) => `'${value}'`).join(', ')}]) v; grant select on sales.codes to ${reads}`)
+    const codes = { schema: 'sales', name: 'codes' }
+    expect(await reader.matches({ from: { ...codes, columns: ['code'] }, to: { ...codes, columns: ['code'] } })).toEqual({ values: 8, found: 8, all: true, telling: 4 })
+    expect(await reader.matches({ from: { ...codes, columns: ['n', 'code'] }, to: { ...codes, columns: ['n', 'code'] } })).toMatchObject({ values: 8, telling: 4 })
+    expect(await reader.search({ from: { ...codes, column: 'code' }, to: [{ ...codes, column: 'code' }] })).toEqual({ values: 8, found: [8], telling: 4 })
+    await admin.unsafe('drop table sales.codes')
   })
 
   test('of a large table looks at a sample, says so, and still finds the one value of a column that is nearly always empty', async () => {
     const big = (column: string) => ({ from: { schema: 'sales', name: 'big', columns: [column] }, to: customers })
     const sampled = await reader.matches(big('customer_no'))
-    expect(sampled).toEqual({ values: 200, found: 200, all: false })
+    expect(sampled).toEqual({ values: 200, found: 200, all: false, telling: 200 })
     expect(await reader.matches(big('rare_no'))).toMatchObject({ values: 1, found: 1 })
   })
 

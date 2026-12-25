@@ -12,7 +12,7 @@ import { mergeDrafts, type Find, type MergeReport } from '../entry/merge.ts'
 import { textDigest } from '../entry/canonical.ts'
 import { placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
 import { mayGiveExamples } from './personal.ts'
-import { decideLinks, keyLinks, keyQuestions, guessesFromSearch, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
+import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, guessesFromSearch, togetherGuesses, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
 import { NOTHING_THROWN, PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type ThrownAway } from './model.ts'
 import { Names } from './names.ts'
 import { declaredKey, linkFind, linkedColumns, noObject, objectDraft, type FoundKey, type NoObject, type TableMeaning } from './objects.ts'
@@ -149,6 +149,15 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
     decided = { ...decided, links: [...decided.links.filter((link) => !gone.has(link)), ...better] }
   }
 
+  // What only the links themselves show: two tables that belong to the same things, and the number of a thing under a name that is no key
+  const known = () => [...declared.links, ...decided.links]
+  const parts = keyPartGuesses(tables, known()).map((one) => ({ ...one, name: JSON.stringify([tableKey(one.question), one.question.columns]) }))
+  await eachOnce(parts.filter((one) => !(one.name in progress.keys)), atOnce, async (one) => { progress.keys[one.name] = await reader.isKey(one.question) }, async () => { await save() })
+  const counted = parts.flatMap((one) => { const found = countedGuess(one.guess, progress.keys[one.name]!); return found ? [found] : [] })
+  const byLinks = decideLinks(tables, known(), await compare([...togetherGuesses(tables, known()), ...counted.map((one) => one.guess)]))
+  const doubts = counted.flatMap(({ guess, question }) => (question && byLinks.links.some((link) => linkName(link) === linkName(guess)) ? [question] : []))
+  decided = { links: [...decided.links, ...byLinks.links], questions: [...decided.questions, ...byLinks.questions, ...doubts], dropped: [...decided.dropped, ...byLinks.dropped] }
+
   // 4. The model, for what is left
   const meanings: DatabaseDrafts['meanings'] = new Map()
   const thrown: ThrownAway = { ...NOTHING_THROWN, examples: [] }
@@ -185,6 +194,7 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
     }
   } else decided = { ...decided, questions: [...decided.questions, ...asked.questions] }
 
+  for (const table of tables) if (table.someRowsOnly) decided.questions.push({ code: 'some_rows_only', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `"${placeOf(table)}" has rules for its rows, and this account sees only some of them, or none. What was found here is about those. Does an agent need the others?` })
   for (const one of leftOut) if (one.why === 'no_right' || one.why === 'unreadable') decided.questions.push({ code: 'unreadable', table: one.name, place: one.table, text: `The account may not read "${one.table}". Is it needed for this process? Then somebody has to give the account the right to read it.` })
   return { tables, links: [...declared.links, ...decided.links], keys, meanings, questions: decided.questions, leftOut, outside: declared.outside, dropped: decided.dropped, notCompared: byValue.notCompared, thrown, unanswered, usage: progress.usage, model }
 }

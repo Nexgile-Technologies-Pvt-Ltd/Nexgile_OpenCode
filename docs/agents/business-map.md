@@ -92,10 +92,14 @@ const { map } = await placeDrafts(before, reader, drafts, { kind: 'program', nam
 | --- | --- | --- |
 | a foreign key | the database holds it | `method: key`, nothing open |
 | names, then values | `customer_no`, `billing_customer_id`, `cust_id`, `kunden_nr`, the same key in two tables, a comment that names the table. At least half of the values have to be there when the name says it clearly, and 80 in 100 when it does not | `method: match` with the share, and a guess with its reason |
-| values alone | texts and UUIDs whose values are all keys of one other table | the same, with a high risk |
+| values alone | texts and UUIDs whose values are all keys of one other table: ten of them, or three that cannot be there by accident, such as `WH-01` or an address | the same, with a high risk |
+| the links before | two columns that point at the same two tables as the key of a third one: a count of a product in a warehouse belongs to its stock level. At least 95 in 100 pairs have to be there | the same |
+| a part of a key | the tax number in the key of a price list, when one other table has a column of that name and nearly every row there has its own | the same; with `many: both` and a question when a number stands there twice |
 | a model | what is left; its answer is looked up in the description and compared in the data like every other guess | `method: model` with its name and the version of the instructions |
 
-Keys of several columns come together. A column that means two things (`partner_id` beside `partner_type`) gives one link for each meaning, with `when`, if a comment or the values say which; otherwise it is a question. When two tables fit equally well, it is a question too. A name whose values are not there is dropped.
+Keys of several columns come together. A column that means two things (`partner_id` beside `partner_type`) gives one link for each meaning, with `when`, if a comment or the values say which; otherwise it is a question. When two tables fit equally well, it is a question too, and so is a column with whole numbers whose name does not say that they are numbers of something: `order` can be the number of an order or only count the rows. A name whose values are not there is dropped.
+
+PostgreSQL can hide single rows from an account. Then the draft of that table says so, because what was counted is only about the rows that the account sees. SQL Server does not tell a reader about such rules.
 
 Drafts from both databases are the same for the same tables. `bun run test:sqlserver` tries it on a real SQL Server, in a container or at `TEST_SQLSERVER_URL`.
 
@@ -105,7 +109,10 @@ Drafts from both databases are the same for the same tables. `bun run test:sqlse
 
 **With a model** (`DraftModel`), the drafts also get titles, a sentence of meaning, and the currency of an amount. It sees names, types and comments, never a value without the setting. What it names and the database does not have is thrown away and counted (`thrown`). `estimateDraft` gives the tokens and the price before anything is read.
 
-On platform-api's own schema (438 tables, all 1,371 foreign keys taken away, made-up rows), 1,338 links were found again (97.6 %) in 10 seconds without a model.
+**How good it is**, without a model:
+
+- On the made-up company Stockly (22 tables and views, `infra/dev/fake-business/stockly.ts`), whose right links another person wrote down before: 15 of 16 links with a foreign key and 13 of 14 without one, and no wrong draft. One link leads to a table that the account may not read, and one from a table whose rows it does not see; an account that sees everything finds all 30. This is after a first run that had found 9 of the 14 with 1 wrong link, so the second number is not one of a database that nobody had looked at. `stockly.integration.ts` holds it.
+- On platform-api's own schema (438 tables, all 1,371 foreign keys taken away, made-up rows): 1,341 links were found again (97.8 %) in less than 20 seconds.
 
 [From a database to typed code](map-to-code.md) is a guide of ten minutes. To have the drafts as files of a package, use [`nexgile-agents map draft`](command-line.md#draft-the-business-map). It reads in the same way and gives the same drafts, but asks no model and does not go on in the middle: when the connection breaks, nothing is written.
 

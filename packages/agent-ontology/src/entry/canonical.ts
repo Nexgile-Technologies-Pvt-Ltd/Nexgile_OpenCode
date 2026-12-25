@@ -18,11 +18,13 @@ export function canonicalText(value: unknown): string {
   if (typeof value === 'number' && Number.isSafeInteger(value)) return JSON.stringify(value)
   if (Array.isArray(value)) return `[${value.map(canonicalText).join(',')}]`
   if (typeof value === 'object' && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
-    const fields = Object.entries(value).filter(([, item]) => item !== undefined)
-    return `{${fields
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([key, item]) => `${canonicalText(key)}:${canonicalText(item)}`)
-      .join(',')}}`
+    // Written without lists in between, because a map with 20,000 entries comes here for each of its fields
+    let text = ''
+    for (const key of Object.keys(value).sort()) {
+      const item = (value as Record<string, unknown>)[key]
+      if (item !== undefined) text += `${text === '' ? '' : ','}${canonicalText(key)}:${canonicalText(item)}`
+    }
+    return `{${text}}`
   }
   throw new TypeError(`This value cannot stand in an entry: ${typeof value === 'number' ? `the number ${value}` : typeof value === 'string' ? 'a text with half of a character' : Object.prototype.toString.call(value)}.`)
 }
