@@ -574,7 +574,7 @@ describe('a provider that fails', () => {
 })
 
 describe('a stop and a cancel', () => {
-  const stop = { stopId: 's-1', covers: 'agent' as const, id: 'refund-agent', form: 'pause' as const, reason: 'r', by: 'p', at: '' }
+  const stop = { stopId: 's-1', covers: 'agent' as const, id: 'refund-agent', form: 'pause' as const, allowsReserve: false, reason: 'r', by: 'p', at: '' }
 
   test('a stopped agent asks no model, and goes on when the stop is over', async () => {
     const model = new PlayedModel([says(GOOD)])
@@ -639,7 +639,7 @@ describe('the time of the run', () => {
   const HOUR = 3_600_000
   const begin = new TestContext(nothingKept()).now().getTime()
   const inOneHour = { ...stepRequest(), until: new Date(begin + HOUR) }
-  const stop = { stopId: 's-1', covers: 'agent' as const, id: 'refund-agent', form: 'pause' as const, reason: 'r', by: 'p', at: '' }
+  const stop = { stopId: 's-1', covers: 'agent' as const, id: 'refund-agent', form: 'pause' as const, allowsReserve: false, reason: 'r', by: 'p', at: '' }
   const overdue = { kind: 'failed', code: 'overdue' }
 
   test('is over before the step begins: no model is asked', async () => {

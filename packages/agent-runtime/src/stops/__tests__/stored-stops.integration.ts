@@ -16,7 +16,7 @@ test('a stop holds from the moment it is there until it is taken away, in its ow
   const question = { areaId: 'finance', toolId: 'book-refund' }
   expect(await stops.covering(question)).toBeNull()
   await t.store.inArea('finance', tx => addStop(tx, { id: 's-1', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'Odd amounts.', by: 'otto', at }))
-  expect(await stops.covering(question)).toEqual({ stopId: 's-1', covers: 'tool', id: 'book-refund', form: 'pause', reason: 'Odd amounts.', by: 'otto', at: at.toISOString() })
+  expect(await stops.covering(question)).toEqual({ stopId: 's-1', covers: 'tool', id: 'book-refund', form: 'pause', allowsReserve: false, reason: 'Odd amounts.', by: 'otto', at: at.toISOString() })
   expect(await stops.covering({ ...question, areaId: 'sales' })).toBeNull()
   await t.store.asAdministrator(tx => addRuntimeStop(tx, { id: 's-2', form: 'end', reason: 'An attack.', by: 'server', at: new Date(at.getTime() + 1_000) }))
   expect(await stops.covering(question)).toMatchObject({ stopId: 's-2', covers: 'runtime', id: null })

@@ -307,7 +307,7 @@ describe('keys', () => {
 })
 
 describe('stops', () => {
-  const stopOf = (id: string): Stop => ({ stopId: 's1', covers: 'model', id, form: 'pause', reason: 'It invents invoice numbers.', by: 'ada', at: '2027-01-31T09:00:00.000Z' })
+  const stopOf = (id: string): Stop => ({ stopId: 's1', covers: 'model', id, form: 'pause', allowsReserve: false, reason: 'It invents invoice numbers.', by: 'ada', at: '2027-01-31T09:00:00.000Z' })
 
   test('a stopped model is not called, and its reserve does not take its place', async () => {
     const { client } = makeClient(vendors, settingsOf(vendors, { main, reserve }), { ...tested, stop: question => (question.model === 'made-up-main' ? stopOf('made-up-main') : null) })

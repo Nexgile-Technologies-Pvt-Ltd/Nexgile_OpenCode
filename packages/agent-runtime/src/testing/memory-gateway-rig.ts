@@ -68,7 +68,7 @@ export const memoryGatewayRig =
         gateway.decide(approvalId, answer === 'yes' ? 'given' : 'refused')
       },
       async stop(isStopped) {
-        stop = isStopped ? { stopId: 'stop-1', covers: 'area', id: 'finance', form: 'pause', reason: 'made up', by: 'ivan', at: '2027-01-04T08:00:00.000Z' } : null
+        stop = isStopped ? { stopId: 'stop-1', covers: 'area', id: 'finance', form: 'pause', allowsReserve: false, reason: 'made up', by: 'ivan', at: '2027-01-04T08:00:00.000Z' } : null
       },
       breakLedger(isBroken) {
         gateway.ledger.broken = isBroken ? new Error('the database does not answer') : null

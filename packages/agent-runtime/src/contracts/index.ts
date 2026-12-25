@@ -14,7 +14,7 @@ export type { ToolCall, ToolConnector, ToolOutcome } from './tools.ts'
 export { ATTEMPT_STATES, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
 export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedPeople, Question, QuestionRequest, Questions } from './approvals.ts'
-export type { Stop, StopQuestion, Stops } from './stops.ts'
+export { continueSignal, type Stop, type StopPlace, type StopQuestion, type Stops } from './stops.ts'
 export type { Comparison, Observation, Observations } from './observations.ts'
 export {
   CONTENT_GAPS,

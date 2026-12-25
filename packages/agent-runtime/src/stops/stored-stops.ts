@@ -3,7 +3,7 @@ import type { Stop, StopQuestion, Stops } from '../contracts/index.ts'
 import { listOpenStops, type StopRow, type Store } from '../store/index.ts'
 import { coveringStop } from './covering.ts'
 
-export const toStop = ({ id, covers, target, form, reason, setBy, setAt }: StopRow): Stop => ({ stopId: id, covers, id: target === '' ? null : target, form, reason, by: setBy, at: setAt.toISOString() })
+export const toStop = ({ id, covers, target, form, reason, setBy, setAt }: StopRow): Stop => ({ stopId: id, covers, id: target === '' ? null : target, form, allowsReserve: false, reason, by: setBy, at: setAt.toISOString() })
 
 export class StoredStops implements Stops {
   constructor(private readonly store: Pick<Store, 'inArea'>) {}

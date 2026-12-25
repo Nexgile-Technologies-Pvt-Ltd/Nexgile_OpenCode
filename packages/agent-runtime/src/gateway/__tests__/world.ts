@@ -133,7 +133,7 @@ export interface GatewayWorld {
   drop(): Promise<void>
 }
 
-export const STOP: Stop = { stopId: 'stop-1', covers: 'area', id: 'finance', form: 'pause', reason: 'Something is wrong with the refunds.', by: 'otto', at: '2027-01-04T08:00:00.000Z' }
+export const STOP: Stop = { stopId: 'stop-1', covers: 'area', id: 'finance', form: 'pause', allowsReserve: false, reason: 'Something is wrong with the refunds.', by: 'otto', at: '2027-01-04T08:00:00.000Z' }
 const YES: PolicyAnswer = { allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }
 
 export async function gatewayWorld(): Promise<GatewayWorld> {

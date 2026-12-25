@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Stop, StopQuestion } from '../../contracts/index.ts'
 import { coveringStop } from '../index.ts'
 
-const stop = (covers: Stop['covers'], id: string | null, more: Partial<Stop> = {}): Stop => ({ stopId: `${covers}-${id}`, covers, id, form: 'pause', reason: 'Odd amounts.', by: 'otto', at: '2026-12-05T09:00:00.000Z', ...more })
+const stop = (covers: Stop['covers'], id: string | null, more: Partial<Stop> = {}): Stop => ({ stopId: `${covers}-${id}`, covers, id, form: 'pause', allowsReserve: false, reason: 'Odd amounts.', by: 'otto', at: '2026-12-05T09:00:00.000Z', ...more })
 const everything: StopQuestion = { areaId: 'finance', runId: 'r', agentId: 'a', workflowId: 'w', toolId: 't', connection: 'c', model: 'm' }
 
 describe('what a stop covers', () => {
