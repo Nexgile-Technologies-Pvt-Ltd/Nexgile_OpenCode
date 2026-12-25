@@ -125,6 +125,8 @@ platform beside platform-api, in which every organisation may try its drafts. Th
   or of the business.
 - Its models cost us money, and one program works for everybody. So an organisation has four tries there at the same time and 40 in 24 hours,
   and a try is stopped after 60 minutes ([limits](../cloud/limits.md)).
+- It does tries alone. The [tests of a draft](connect-studio.md#the-tests-of-a-draft) run in a Runtime that the organisation has connected itself, because their
+  report lets a release be approved.
 - The tries stay in the organisation, encrypted with its key, as those in a Runtime of its own do. In the Runtime they are deleted after 30 days
   as well. Our operators could see them there until then.
 - Nobody but an operator can mark it, and it can be taken out of use at any time. Tries that run there then end within five minutes.

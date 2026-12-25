@@ -79,6 +79,8 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   await knownVersion(tx, projectId, version)
   const runtime = await usableRuntime(tx, runtimeId)
   if (!runtime) throw new ApiError('not_found', 'There is no such Runtime.')
+  // a report lets a release be approved, and the locked cases are nobody else's to read
+  if (runtime.isLent && work.do !== 'try') refuse('order_not_taken', 'Our test Runtime does tries alone. The tests of a draft run in a Runtime that your organisation has connected.')
   const state = stateOf(runtime, env.now())
   if (state === 'waiting' || state === 'taken_back') refuse('runtime_not_connected', 'This Runtime is not connected. Pair it first.')
   if (state === 'silent' || !('areas' in runtime.said)) refuse('runtime_silent', 'Nothing is heard of this Runtime now. Look whether its program runs and reaches Studio.')

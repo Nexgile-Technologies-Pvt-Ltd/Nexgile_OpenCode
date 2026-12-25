@@ -34,8 +34,8 @@ afterAll(async () => {
   await r?.m.w.close()
 })
 
-async function connected(name: string, takes = ['releases', 'tests']): Promise<MadeUpRuntime> {
-  const made = await r.m.w.call(A.owner, 'POST', `/api/v1/orgs/${r.m.c.orgA.id}/studio/runtimes`, { name })
+async function connected(name: string, takes = ['releases', 'tests'], org: 'A' | 'B' = 'A'): Promise<MadeUpRuntime> {
+  const made = await r.m.w.call(r.m.c.members[org].owner, 'POST', `/api/v1/orgs/${(org === 'A' ? r.m.c.orgA : r.m.c.orgB).id}/studio/runtimes`, { name })
   const program = new MadeUpRuntime(r.m.w, r.m.w.clock)
   program.takes = takes
   expect((await program.pair(made.body.pairing.code)).status).toBe(200)
@@ -274,6 +274,21 @@ describe('where they can run', () => {
     expect(await places()).toContainEqual(['Test machine', 'try-out', false])
     expect(await r.conflict(startIt(id))).toMatchObject({ reason: 'no_place', message: expect.stringContaining('Nothing is heard of this Runtime now') })
     expect((await r.page(id)).tests.last).toBeNull()
+  })
+
+  test('the test Runtime of ours, which every organisation may try its drafts in, is no place for tests, also when its settings take them', async () => {
+    const id = await r.approved()
+    const ours = await connected('Of ours', ['releases', 'try', 'tests'], 'B')
+    await r.m.w.t.admin`update studio_runtimes set is_ours = true where id = ${ours.id}`
+    try {
+      const { places } = (await r.page(id)).tests
+      expect([places.length > 0, places.some(({ runtimeId }) => runtimeId === ours.id)]).toEqual([true, false])
+      expect(await r.conflict(startIt(id, { runtimeId: ours.id }))).toMatchObject({ reason: 'no_place', message: 'Our test Runtime does tries alone. The tests of a draft run in a Runtime that your organisation has connected.' })
+      expect((await ours.news()).orders).toEqual([])
+      expect((await r.page(id)).tests.last).toBeNull()
+    } finally {
+      await r.m.w.t.admin`update studio_runtimes set is_ours = false where id = ${ours.id}`
+    }
   })
 
   test('whoever may only read starts and stops none, and a run is found only under its own project', async () => {
