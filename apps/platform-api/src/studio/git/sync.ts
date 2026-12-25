@@ -9,6 +9,7 @@ import { GitHostBranchMovedError, type GitHostClient } from '../../specs/repo-sy
 import { ownerAndName } from '../../specs/repo-sync/store.ts'
 import type { StudioEnv } from '../projects/service.ts'
 import { findProject } from '../projects/store.ts'
+import type { PackagePlaces } from '../reading/places.ts'
 import { dropLease, findLink, finishRound, queueSync, takeLease, type LinkRow, type Problem } from './links.ts'
 import { OutOfStep, PASSING, problemOfHost, type ProblemFacts } from './problems.ts'
 import { HandOver, LeaseLost, Round } from './round.ts'
@@ -22,6 +23,7 @@ export interface HostRepository {
 
 export interface StudioGitEnv extends StudioEnv {
   db: Db
+  places: PackagePlaces
   host: (orgId: string, repo: HostRepository) => GitHostClient
   /** The flag `studio.enabled` for an organisation. */
   enabled: (orgId: string) => boolean

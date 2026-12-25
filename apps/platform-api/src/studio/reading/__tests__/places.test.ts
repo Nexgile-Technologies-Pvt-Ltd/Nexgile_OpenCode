@@ -1,0 +1,118 @@
+import { describe, expect, test } from 'bun:test'
+import type { HandlerDef } from '../../../http/bind-routes.ts'
+import { ApiError } from '../../../http/errors.ts'
+import { createPackagePlaces, needPlace, withPlaces, type PackagePlaces, type PlaceOf } from '../places.ts'
+
+/** Somebody who takes a place, says so, and keeps it until `leave`. */
+function visit(places: PackagePlaces, came: string[], name: string, of: Partial<PlaceOf> = {}) {
+  const [orgId = 'a', userId = name] = name.split(' ')
+  const work = Promise.withResolvers<void>()
+  const over = places.hold({ orgId, userId, ...of }, async () => {
+    came.push(name)
+    await work.promise
+    return name
+  })
+  over.catch(() => {})
+  return { over, leave: async () => (work.resolve(), await over) }
+}
+const moment = () => Bun.sleep(1)
+
+describe('places for requests that read whole packages', () => {
+  test('4 of 10 connections: 2 for an organisation, 1 for a person, and none is taken twice', async () => {
+    const places = createPackagePlaces({ connections: 10 })
+    const came: string[] = []
+    const visits = ['a ann', 'a ann', 'a bob', 'a cem', 'b dan', 'b eva', 'c fin'].map((name) => visit(places, came, name))
+    await moment()
+    expect([came, places.taken, places.waiting]).toEqual([['a ann', 'a bob', 'b dan', 'b eva'], 4, 3])
+    // a has a place less than its share now, and c has none at all: c is first, although two of a wait longer
+    await visits[0]!.leave()
+    await moment()
+    expect(came.slice(4)).toEqual(['c fin'])
+    await visits[2]!.leave()
+    await moment()
+    // both of a have none, so it is the one who waits longest
+    expect(came.slice(5)).toEqual(['a ann'])
+    await visits[4]!.leave()
+    await moment()
+    expect(came.slice(6)).toEqual(['a cem'])
+    await Promise.all(visits.map((one) => one.leave()))
+    expect([places.taken, places.waiting]).toEqual([0, 0])
+  })
+
+  test('one person who asks a hundred times does not stop a colleague', async () => {
+    const places = createPackagePlaces({ connections: 20 })
+    const came: string[] = []
+    const many = Array.from({ length: 100 }, () => visit(places, came, 'a ann'))
+    const colleague = visit(places, came, 'a bob')
+    await moment()
+    expect(came).toEqual(['a ann', 'a ann', 'a bob'])
+    await colleague.leave()
+    await Promise.all(many.map((one) => one.leave()))
+    expect([came.length, places.taken, places.waiting]).toEqual([101, 0, 0])
+  })
+
+  test('jobs and Runtimes count for their organisation only', async () => {
+    const places = createPackagePlaces({ connections: 20 })
+    const came: string[] = []
+    const jobs = Array.from({ length: 5 }, () => visit(places, came, 'a job', { userId: null }))
+    await moment()
+    expect([came.length, places.waiting]).toEqual([4, 1])
+    await Promise.all(jobs.map((one) => one.leave()))
+    expect(places.taken).toBe(0)
+  })
+
+  test('there is always one place, also with one connection', async () => {
+    const places = createPackagePlaces({ connections: 1 })
+    expect(await places.hold({ orgId: 'a', userId: 'ann' }, async () => 1)).toBe(1)
+  })
+
+  test('who waits too long is told when to ask again, and the place goes to somebody else', async () => {
+    const places = createPackagePlaces({ connections: 1, waitMs: 20 })
+    const came: string[] = []
+    const first = visit(places, came, 'a ann')
+    const second = await visit(places, came, 'a bob').over.catch((error: unknown) => error)
+    expect(second).toBeInstanceOf(ApiError)
+    expect(second).toMatchObject({ code: 'unavailable', details: { reason: 'reading_unavailable', retryAfterSeconds: 5 }, headers: { 'Retry-After': '5' } })
+    const patient = visit(places, came, 'a cem', { waitMs: 5_000 })
+    await first.leave()
+    await patient.leave()
+    expect([came, places.taken, places.waiting]).toEqual([['a ann', 'a cem'], 0, 0])
+  })
+
+  test('who goes away does not wait any more, and one who has a place keeps it until the work has ended', async () => {
+    const places = createPackagePlaces({ connections: 1 })
+    const came: string[] = []
+    const [here, waits] = [new AbortController(), new AbortController()]
+    const first = visit(places, came, 'a ann', { signal: here.signal })
+    const second = visit(places, came, 'a bob', { signal: waits.signal })
+    waits.abort()
+    here.abort()
+    expect(await second.over.catch((error: ApiError) => error.code)).toBe('unavailable')
+    expect(await visit(places, came, 'a cem', { signal: AbortSignal.abort() }).over.catch((error: ApiError) => error.code)).toBe('unavailable')
+    expect([places.taken, places.waiting]).toEqual([1, 0])
+    await first.leave()
+    expect([came, places.taken]).toEqual([['a ann'], 0])
+  })
+
+  test('work that fails gives its place back, and work inside of work needs no second one', async () => {
+    const places = createPackagePlaces({ connections: 1, waitMs: 20 })
+    const mine = { orgId: 'a', userId: 'ann' }
+    expect(await places.hold(mine, () => Promise.reject(new Error('no'))).catch((error: Error) => error.message)).toBe('no')
+    expect(await places.hold(mine, () => places.hold(mine, async () => places.taken))).toBe(1)
+    expect(places.taken).toBe(0)
+  })
+
+  test('a route that reads packages has a place around its transaction, and one that is not named is found', async () => {
+    const places = createPackagePlaces({ connections: 1 })
+    const route: HandlerDef<any> = { authz: { public: 'a test' }, rateLimit: { exempt: 'a test' }, audit: null, handle: async () => null }
+    const handlers = withPlaces<Record<string, HandlerDef<any>>>(places, { 'studio.releases.page': route, 'studio.projects.get': route })
+    const call = (id: string) =>
+      handlers[id]!.aroundTransaction!({ principal: { kind: 'anonymous' }, signal: new AbortController().signal } as never, { params: { orgId: 'a' } } as never, async () => {
+        needPlace()
+        return places.taken
+      })
+    expect(await call('studio.releases.page')).toBe(1)
+    expect(await call('studio.projects.get').catch((error: Error) => error.message)).toContain('READS_PACKAGES')
+    expect(places.taken).toBe(0)
+  })
+})

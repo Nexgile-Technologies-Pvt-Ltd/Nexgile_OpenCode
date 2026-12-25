@@ -8,6 +8,7 @@ import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type ThreadRunner } from '../../specs/checks/runner.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
+import { needPlace } from './places.ts'
 import { runReading, type ReadingResult, type ReadingTask, type Texts } from './tasks.ts'
 
 /** So many characters are read at once, in under 30 ms. */
@@ -121,6 +122,7 @@ let shared: PackageReading | null = null
 
 /** The threads of this process. They start with the first large file. */
 export function packageReading(): PackageReading {
+  needPlace()
   shared ??= createPackageReading()
   return shared
 }

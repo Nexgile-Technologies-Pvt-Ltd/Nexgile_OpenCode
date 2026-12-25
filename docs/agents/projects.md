@@ -71,6 +71,13 @@ The names and the texts are read as [the format](package-format.md) says, by `un
 page can say the same while a person types. Up to 64 KB are read at once; more is read on threads of its own
 (`apps/platform-api/src/studio/reading`), so a large package never keeps other people waiting.
 
+A request that reads a whole package keeps its transaction open meanwhile, and with it one of the connections to the database that all
+organisations share. A check of the largest package takes three seconds. So such a request first waits for a place, while it holds no
+connection (`studio/reading/places.ts`, #1544). There is a place for 40% of the connections of `DATABASE_POOL_MAX`: 8 of 20. An
+organisation has at most half of them, and a person at most half of those. Who gets none within 10 seconds is answered 503 `unavailable`
+with `Retry-After`, and a page that only reads asks twice more by itself. The routes are named in `READS_PACKAGES`. One that is forgotten
+there fails in its own tests.
+
 ## When two people change the same project
 
 The second save has an old `base`. The server compares three states of each file: the base, the newest version, and what was sent.

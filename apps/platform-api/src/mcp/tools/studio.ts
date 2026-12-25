@@ -26,12 +26,17 @@ const inAnswer =
   <N extends SpecsMcpToolName>(work: Work<N>) =>
   (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext): Promise<ToolAnswer<N>> =>
     said(work(deps.app, requireStudioTurn(deps, ctx), input))
+/** The same for one that reads a whole package: it waits for a place before it takes a connection (#1544). */
+const withPlace =
+  <N extends SpecsMcpToolName>(work: Work<N>): Work<N> =>
+  (env, turn, input) =>
+    env.packagePlaces.hold({ orgId: turn.orgId, userId: turn.userId }, () => work(env, turn, input))
 
-export const readPackageTool = defineSpecsTool('read_package', inAnswer(readPackage), { timeoutMs: CHECK_TIMEOUT_MS })
+export const readPackageTool = defineSpecsTool('read_package', inAnswer(withPlace<'read_package'>(readPackage)), { timeoutMs: CHECK_TIMEOUT_MS })
 export const readPackageFormatTool = defineSpecsTool('read_package_format', inAnswer(async (_env, _turn, input) => readFormat(input)))
-export const readBusinessMapTool = defineSpecsTool('read_business_map', inAnswer(readMap), { timeoutMs: CHECK_TIMEOUT_MS })
+export const readBusinessMapTool = defineSpecsTool('read_business_map', inAnswer(withPlace<'read_business_map'>(readMap)), { timeoutMs: CHECK_TIMEOUT_MS })
 export const readDocumentsTool = defineSpecsTool('read_documents', inAnswer(readDocuments), { timeoutMs: CHECK_TIMEOUT_MS })
-export const proposePackageChangeTool = defineSpecsTool('propose_package_change', inAnswer(proposeChange), { timeoutMs: CHECK_TIMEOUT_MS })
+export const proposePackageChangeTool = defineSpecsTool('propose_package_change', inAnswer(withPlace<'propose_package_change'>(proposeChange)), { timeoutMs: CHECK_TIMEOUT_MS })
 
 /** The card of questions under an answer of the assistant. */
 export const askInStudio = (deps: McpToolDeps, input: SpecsMcpToolInput<'ask_questions'>, ctx: McpToolContext): Promise<ToolAnswer<'ask_questions'>> => inAnswer<'ask_questions'>(askPerson)(deps, input, ctx)

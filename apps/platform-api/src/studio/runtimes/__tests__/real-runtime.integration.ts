@@ -279,7 +279,7 @@ beforeAll(async () => {
   let moved = 0
   Object.defineProperty(w.clock, 'now', { get: () => Date.now() + moved, set: (at: number) => { moved = Math.round(at - Date.now()) } })
   link = new StudioLinkService({
-    db: w.t.db, auditSink: w.deps.auditSink, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
+    db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
     releases: RELEASES, keepers: { tests: reportKeeper({ audit: w.deps.auditSink, now: () => w.clock.now, queue: createJobQueue(w.t.db) }) },
     encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
   })

@@ -1,6 +1,7 @@
 /** The threads on which the tests of projects are read and run (EVL-4). They have their own, so that a save never waits for a file of 10,000 rows. */
 import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type ThreadRunner } from '../../specs/checks/runner.ts'
+import { needPlace } from '../reading/places.ts'
 import type { TestsResult, TestsTask } from './tasks.ts'
 
 /** 10,000 rows with letters take about five seconds. */
@@ -35,7 +36,10 @@ export function createTestsThreads(options: { timeoutMs?: number; createWorker?:
 
 let shared: TestsThreads | null = null
 /** The threads of this process. They start with the first task. */
-export const testsThreads = (): TestsThreads => (shared ??= createTestsThreads())
+export function testsThreads(): TestsThreads {
+  needPlace()
+  return (shared ??= createTestsThreads())
+}
 /** Stops the threads (shutdown and tests). */
 export function closeTestsThreads(): void {
   shared?.close()

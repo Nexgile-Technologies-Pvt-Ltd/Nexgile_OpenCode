@@ -376,5 +376,10 @@ export async function askPerson(env: ToolsEnv, turn: StudioTurnRef, input: Specs
 }
 
 /** A refusal of a tool, or of a service below it, as the model hears it. */
-export const refusalOf = (error: unknown): { code: ToolRefusal['code'] | 'not_found'; message: string } | null =>
-  error instanceof ToolRefusal ? { code: error.code, message: error.message } : error instanceof ApiError && error.code === 'not_found' ? { code: 'not_found', message: 'The project is not there any more. Stop here.' } : null
+export function refusalOf(error: unknown): { code: ToolRefusal['code'] | 'not_found'; message: string } | null {
+  if (error instanceof ToolRefusal) return { code: error.code, message: error.message }
+  if (!(error instanceof ApiError)) return null
+  if (error.code === 'not_found') return { code: 'not_found', message: 'The project is not there any more. Stop here.' }
+  // no place or no thread is free just now
+  return error.code === 'unavailable' ? { code: 'unavailable', message: error.message } : null
+}

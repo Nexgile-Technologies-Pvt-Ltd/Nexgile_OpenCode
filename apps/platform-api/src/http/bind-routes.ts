@@ -183,6 +183,11 @@ export interface HandlerDef<Route extends AnyRouteDef = AnyRouteDef> {
   /** The audit action; `{ none: reason }` for an unsafe route that changes nothing; `null` only for GET. */
   audit: AuditAction | { none: string } | null
   handle(ctx: RequestContext, input: RouteInput<Route>): Promise<RouteOutput<Route>>
+  /**
+   * Only for organisation routes whose handler shares the transaction: runs `transaction`, with what has to happen before it opens or after it
+   * ended. Studio waits here for a place to read a whole package, while the request holds no connection (#1544).
+   */
+  aroundTransaction?: <T>(ctx: RequestContext, input: RouteInput<Route>, transaction: () => Promise<T>) => Promise<T>
   /** Extra origins a redirect route may send people to (an identity provider, GitHub, a checkout page). */
   redirectOrigins?: (config: PlatformConfig) => string[]
   /**
@@ -990,8 +995,12 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         let started = false
         let auditedInTx = false
         let result: Awaited<ReturnType<typeof deps.authorizer.inOrg<{ res: Response; replayed: boolean }>>>
+        const inOrg: typeof deps.authorizer.inOrg = (...asked) => {
+          const transaction = () => deps.authorizer.inOrg(...asked)
+          return handler.aroundTransaction ? handler.aroundTransaction(ctx, input, transaction) : transaction()
+        }
         try {
-          result = await deps.authorizer.inOrg(
+          result = await inOrg(
             ctx.principal,
             action,
             target,

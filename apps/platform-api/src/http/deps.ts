@@ -45,6 +45,7 @@ import type { ConnectionDeps } from '../knowledge/connections/service.ts'
 import { createRelayMetrics } from '../relay/metrics.ts'
 import { GIT_RELAY_FLAG } from '../relay/git.ts'
 import { RELAY_FLAG, RelayService } from '../relay/service.ts'
+import { createPackagePlaces, type PackagePlaces } from '../studio/reading/places.ts'
 import { RELEASES } from '../studio/releases/list.ts'
 import { reportKeeper } from '../studio/releases/test-runs.ts'
 import { STUDIO_FLAG, StudioLinkService } from '../studio/runtimes/link-service.ts'
@@ -159,6 +160,8 @@ export interface AppDeps {
   objects: ObjectsService
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
+  /** Studio's requests that read whole packages wait here, so that they never hold every connection to the database (#1544). */
+  packagePlaces: PackagePlaces
   /** STU-12: the Runtimes in the customers' networks that are connected with Studio. */
   studioLink: StudioLinkService
   /** Instead of the configured converter, for what the routes read from a file themselves (DSI-6, DRD-8, DRD-13): tests. */
@@ -348,6 +351,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       },
       metrics: createRelayMetrics(metrics.registry),
     })
+  const packagePlaces = overrides.packagePlaces ?? createPackagePlaces({ connections: config.database.poolMax })
   const studioLink =
     overrides.studioLink ??
     new StudioLinkService({
@@ -359,6 +363,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       now,
       enabled: (orgId) => flags.isEnabled(STUDIO_FLAG, { orgId }),
       releases: RELEASES,
+      places: packagePlaces,
       keepers: { tests: reportKeeper({ audit: auditSink, now, queue: createJobQueue(ownDb) }) },
       metrics: createStudioLinkMetrics(metrics.registry),
     })
@@ -511,6 +516,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     gitTokens,
     knowledgeConnections,
     relays,
+    packagePlaces,
     studioLink,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
     // AUTO-2.2: in development, also the entries of infra/.data/dev-recommended-automations/ (browser tests, trying an entry)

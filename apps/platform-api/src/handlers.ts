@@ -71,6 +71,7 @@ import { studioAssistantHandlers } from './studio/assistant/routes.ts'
 import { studioGitHandlers } from './studio/git/routes.ts'
 import { studioMapHandlers } from './studio/ontology/routes.ts'
 import { studioProjectHandlers } from './studio/projects/routes.ts'
+import { withPlaces } from './studio/reading/places.ts'
 import { studioLinkHandlers } from './studio/runtimes/link-routes.ts'
 import { studioRuntimeHandlers } from './studio/runtimes/routes.ts'
 import { studioHandlers } from './studio/routes.ts'
@@ -143,16 +144,18 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...legalHandlers(deps),
     ...subprocessorListHandlers(deps),
     ...aiSettingsHandlers(deps),
-    ...studioHandlers(deps),
-    ...studioAssistantHandlers(deps),
-    ...studioGitHandlers(deps),
-    ...studioMapHandlers(deps),
-    ...studioTestsHandlers(deps),
-    ...studioTriesHandlers(deps),
-    ...studioReleaseHandlers(deps),
-    ...studioProjectHandlers(deps),
-    ...studioRuntimeHandlers(deps),
-    ...studioLinkHandlers(deps),
+    ...withPlaces(deps.packagePlaces, {
+      ...studioHandlers(deps),
+      ...studioAssistantHandlers(deps),
+      ...studioGitHandlers(deps),
+      ...studioMapHandlers(deps),
+      ...studioTestsHandlers(deps),
+      ...studioTriesHandlers(deps),
+      ...studioReleaseHandlers(deps),
+      ...studioProjectHandlers(deps),
+      ...studioRuntimeHandlers(deps),
+      ...studioLinkHandlers(deps),
+    }),
     ...opsHandlers(deps),
   }
 }

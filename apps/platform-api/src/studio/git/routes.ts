@@ -31,6 +31,7 @@ export function studioGitEnv(deps: AppDeps): StudioGitEnv {
     audit: deps.auditSink,
     now: deps.now,
     queue: createJobQueue(deps.db),
+    places: deps.packagePlaces,
     host: repoSyncHost(deps, 'spec_export'),
     enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }),
     publicUrl: deps.config.publicUrl,

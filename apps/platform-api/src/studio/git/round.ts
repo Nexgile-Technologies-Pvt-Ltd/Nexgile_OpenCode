@@ -15,6 +15,7 @@ import { blobUpTo, GitHostBranchMovedError, type GitHostClient, type RepoRef } f
 import { saveVersion, type Change, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { keepVersions } from '../projects/sittings.ts'
 import { findProject, findVersion, findVersions, versionNumbers } from '../projects/store.ts'
+import type { PackagePlaces } from '../reading/places.ts'
 import { ATTRIBUTES_FILE, ATTRIBUTES_TEXT, changedBlobs, folderOf, inFolder, sentenceOf, textOf, withLineEndsOf, type Folder } from './folder.ts'
 import { keepRead, keepStep, keepWritten, type Decision, type LinkRow, type Place, type RequestPlace } from './links.ts'
 import { OutOfStep, PASSING, problemOfHost, problemOfSave, type ProblemFacts } from './problems.ts'
@@ -30,8 +31,11 @@ export class HandOver extends Error {
   override readonly name = 'HandOver'
 }
 
+/** A job waits longer for a place to read a whole package than a person does. */
+const PLACE_WAIT_MS = 60_000
+
 export interface RoundOptions {
-  env: StudioEnv
+  env: StudioEnv & { places: PackagePlaces }
   inOrg: InOrg
   host: GitHostClient
   ref: RepoRef
@@ -249,12 +253,12 @@ export class Round {
       ...(decision && { decided: (path) => ((decision.files.find((file) => file.path === path)?.take ?? decision.take) === 'studio' ? 'theirs' : 'mine') }),
     }
     try {
-      this.newest = await inOrg(async (tx) => {
+      this.newest = await env.places.hold({ orgId: ref.orgId, userId: null, waitMs: PLACE_WAIT_MS }, () => inOrg(async (tx) => {
         const { saved, version, joined } = await saveVersion(env, tx, this.pusherOf(commit), link.projectId, wanted, 'git')
         if (saved) await keepRead(tx, link.projectId, version.version, commit, text?.author ?? null)
         await this.keepIn(tx, to(version.version, joined !== null || !saved))
         return version.version
-      })
+      }))
     } catch (err) {
       const facts = problemOfSave(err)
       throw facts ? this.problem(facts.code, commit, facts) : err

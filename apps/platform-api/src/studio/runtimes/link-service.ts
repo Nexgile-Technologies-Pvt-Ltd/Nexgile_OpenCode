@@ -32,6 +32,7 @@ import { isPublicKey, problemOf, signedBy } from '../../signed-link/signatures.t
 import { LinkSignals } from '../../signed-link/signals.ts'
 import { readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
+import type { PackagePlaces } from '../reading/places.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
 import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
 import { ANSWER_LABEL, failOpenOrders, LEASE_MS, ORDER_LABEL, STUDIO_LINK_CHANNEL, tellRuntime, tellWaiting, TRIES, type OrderKeepers } from './orders.ts'
@@ -58,6 +59,7 @@ export interface StudioLinkDeps {
   decryptForOrg: DecryptForOrg
   now(): number
   enabled(orgId: string): boolean
+  places: PackagePlaces
   releases?: ReleaseList
   /** What becomes of the answers to each kind of order. Those of a kind that is left out are stored as they came. */
   keepers: OrderKeepers
@@ -319,19 +321,21 @@ export class StudioLinkService {
 
   /**
    * For what a Runtime asks or tells about one order: `work` runs in the transaction of the organisation that the order belongs to, with the
-   * row that the order names. That is its own, or for the test Runtime of ours the one of whoever tries a draft there.
+   * row that the order names. That is its own, or for the test Runtime of ours the one of whoever tries a draft there. `readsPackage`: it waits
+   * for a place first (#1544).
    */
-  private async withOrderOf<T>(me: SignedIn, orderId: string, name: string, work: (tx: OrgTx, runtimeId: string) => Promise<T>): Promise<T> {
+  private async withOrderOf<T>(me: SignedIn, orderId: string, name: string, work: (tx: OrgTx, runtimeId: string) => Promise<T>, { readsPackage = false } = {}): Promise<T> {
     const lent = me.isOurs ? await homeOf(this.deps.db, me, orderId) : null
-    if (lent) return this.deps.db.withOrg(lent.orgId, (tx) => work(tx, lent.runtimeId), { name })
-    return this.deps.db.withOrg(
-      me.orgId,
-      async (tx) => {
-        await this.requireKey(tx, me)
-        return work(tx, me.runtimeId)
-      },
-      { name },
-    )
+    const transaction = () =>
+      this.deps.db.withOrg(
+        lent?.orgId ?? me.orgId,
+        async (tx) => {
+          if (!lent) await this.requireKey(tx, me)
+          return work(tx, lent?.runtimeId ?? me.runtimeId)
+        },
+        { name },
+      )
+    return readsPackage ? this.deps.places.hold({ orgId: lent?.orgId ?? me.orgId, userId: null }, transaction) : transaction()
   }
 
   /** The list of releases, when the Runtime takes it and has another one. A Runtime without a list knows an empty one already. */
@@ -411,7 +415,7 @@ export class StudioLinkService {
       if (order.kind === 'try') await endTry(tx, orderId, answer)
       await tellWaiting(tx, [orderId])
       return { kind: order.kind, failed }
-    })
+    }, { readsPackage: true })
     if (done) this.deps.metrics?.answered(done.kind, done.failed ?? 'done')
   }
 }
