@@ -105,6 +105,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listObservations: { call: (tx, ids) => store.listObservations(tx, ids.runId), answer: [] },
   overdueObservations: { call: (tx) => store.overdueObservations(tx, new Date('2030-01-01')), answer: [] },
   forgetObservation: { call: (tx) => store.forgetObservation(tx, 'seen', at), answer: false },
+  // hidden-values.ts: the same case is another one in another area, with letters and numbers of its own
+  hideValues: { call: (tx) => store.hideValues(tx, { caseId: 'case-of-sales', tag: 'bbbbb', values: [{ kind: 'card', digests: ['digest'], ciphertext: new Uint8Array([9]), keyId: 'k1' }], at }), answer: { tag: 'bbbbb', values: [{ kind: 'card', number: 1 }] } },
+  getHiddenValues: { call: (tx) => store.getHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }]), answer: [] },
+  forgetHiddenValues: { call: (tx) => store.forgetHiddenValues(tx, 'case-of-sales'), answer: 0 },
   // entries.ts
   setEntryState: { call: (tx) => store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd2', state: 'outdated', at }), answer: true },
   touchEntries: { call: (tx) => store.touchEntries(tx, 'refunds', ['invoice'], new Date('2030-01-01')), answer: undefined },
@@ -203,6 +207,7 @@ beforeAll(async () => {
     await store.putSecret(tx, { name: 'free-key', source: 'file', reference: '/run/secrets/x', by: 'p', at })
     await store.putConnection(tx, { name: 'service-desk', kind: 'openapi', settings: { address: 'http://desk.example.com' }, secret: 'desk-key', by: 'p', at })
     await store.addObservation(tx, { id: 'seen', runId, tool: { kind: 'read', id: 'get-invoice' }, input: { id: 7 }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k1', until: at } })
+    await store.hideValues(tx, { caseId: 'case-of-sales', tag: 'ccccc', values: [{ kind: 'card', digests: ['digest'], ciphertext: new Uint8Array([1]), keyId: 'k1' }], at })
     await store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd1', state: 'approved', at })
     await store.addStop(tx, { id: 'stop-of-sales', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'r', by: 'p', at })
     await store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { cron: '0 6 * * *' }, secret: null, nextAt: at, at })
@@ -251,7 +256,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -266,6 +271,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
       const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.listEntryStates(tx, 'refunds'), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx), store.rolesOf(tx, PERSON)]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
+      expect((await store.getHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }])).map((x) => x.tag)).toEqual(['ccccc'])
       expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form'])
       expect((await store.listSecrets(tx)).map((x) => x.name)).toEqual(['desk-key', 'free-key'])
     })

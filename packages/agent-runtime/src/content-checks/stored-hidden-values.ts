@@ -1,0 +1,52 @@
+/**
+ * The hidden values of a case in the Runtime's database, encrypted. The signs are the same for every program of the
+ * installation and after a restart.
+ */
+import type { ContentKind } from '../contracts/index.ts'
+import type { Sealer } from '../sealing/index.ts'
+import { forgetHiddenValues, getHiddenValues, hideValues, type NewHiddenValue, type Store } from '../store/index.ts'
+import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
+import { newTag, signOf, signsIn } from './signs.ts'
+
+export interface StoredHiddenValuesOptions {
+  store: Store
+  sealer: Sealer
+  now?: () => Date
+}
+
+export function storedHiddenValues({ store, sealer, now = () => new Date() }: StoredHiddenValuesOptions): HiddenValues {
+  const about = (ref: CaseRef, kind: ContentKind) => ['hidden value', ref.areaId, ref.caseId, kind]
+  return {
+    async signsFor(ref, values) {
+      if (values.length === 0) return []
+      const idOf = ({ kind, key }: ValueToHide) => `${kind}:${key}`
+      const first = new Map<string, ValueToHide>()
+      for (const value of values) if (!first.has(idOf(value))) first.set(idOf(value), value)
+      const wanted = [...first].map(([, { kind, key, value }]): NewHiddenValue => {
+        const sealed = sealer.seal(value, about(ref, kind))
+        return { kind, digests: sealer.digests(key, about(ref, kind)), ciphertext: sealed.bytes, keyId: sealed.keyId }
+      })
+      const known = await store.inArea(ref.areaId, (tx) => hideValues(tx, { caseId: ref.caseId, tag: newTag(), values: wanted, at: now() }), 'hidden_values.hide')
+      const signs = new Map([...first.keys()].map((id, i) => [id, signOf(known.values[i]!.kind, known.values[i]!.number, known.tag)]))
+      return values.map((value) => signs.get(idOf(value))!)
+    },
+
+    async valuesOf(ref, signs) {
+      const wanted = new Set(signs)
+      const refs = [...wanted].flatMap((sign) => signsIn(sign).map(({ kind, number }) => ({ kind, number })))
+      if (refs.length === 0) return new Map()
+      const rows = await store.inArea(ref.areaId, (tx) => getHiddenValues(tx, ref.caseId, refs), 'hidden_values.read')
+      const values = new Map<string, string>()
+      for (const { kind, number, tag, ciphertext, keyId } of rows) {
+        const sign = signOf(kind, number, tag)
+        // the number alone is no sign: the letters of the case have to fit too
+        if (wanted.has(sign)) values.set(sign, sealer.open({ bytes: ciphertext, keyId }, about(ref, kind)))
+      }
+      return values
+    },
+
+    async forget(ref) {
+      await store.inArea(ref.areaId, (tx) => forgetHiddenValues(tx, ref.caseId), 'hidden_values.forget')
+    },
+  }
+}

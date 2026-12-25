@@ -1,6 +1,6 @@
 /**
  * Where the hidden values of a case are kept, so that the gateway can put them back into an action. The Runtime keeps them
- * in its database (`hidden-values-postgres.ts`); this double keeps them in memory, for tests and for a single program.
+ * in its database (`stored-hidden-values.ts`); this double keeps them in memory, for tests and for a single program.
  */
 
 import type { ContentKind } from '../contracts/index.ts'
@@ -22,7 +22,7 @@ export interface ValueToHide {
 export interface HiddenValues {
   /**
    * The signs for these values, in their order. A value that the case knows keeps its sign, also when two programs ask at the
-   * same moment and after a restart. The value is kept as it was first seen.
+   * same moment and after a restart. The value is kept as the first one was given.
    */
   signsFor(ref: CaseRef, values: readonly ValueToHide[]): Promise<string[]>
   /** The true values of signs of this case. A sign that it does not know, of another case or of an area, is left out. */

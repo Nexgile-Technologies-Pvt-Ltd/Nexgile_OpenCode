@@ -40,6 +40,8 @@ export interface SignPlace {
   /** As this Runtime writes it. */
   sign: string
   kind: ContentKind
+  /** Counts the values of this kind in the case. */
+  number: number
 }
 
 /** The signs in a text of our own side: an action's input, a model's answer. */
@@ -47,7 +49,7 @@ export function signsIn(text: string): SignPlace[] {
   if (!text.includes('[')) return []
   return [...text.matchAll(SIGN)].map((match) => {
     const kind = (Object.keys(LABELS) as ContentKind[]).find((k) => LABELS[k] === match[1]!.toLowerCase())!
-    return { start: match.index, end: match.index + match[0].length, sign: signOf(kind, Number(match[2]), match[3]!.toLowerCase()), kind }
+    return { start: match.index, end: match.index + match[0].length, sign: signOf(kind, Number(match[2]), match[3]!.toLowerCase()), kind, number: Number(match[2]) }
   })
 }
 

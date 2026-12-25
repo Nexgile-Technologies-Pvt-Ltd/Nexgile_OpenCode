@@ -54,6 +54,11 @@ letters belong to the case and are drawn by chance, so:
 
 The gateway puts the true values into the input of an action just before the call. The model never sees them, and the
 record keeps the sign. A key or a token is not put back. An action with a sign that the case does not know is refused.
+Cards and IBANs come back in the spelling that every system takes, without spaces.
+
+What a sign stands for lies encrypted in the Runtime's database (`hidden_values`). The key comes from the installation and is
+never in the database (`packages/agent-runtime/src/sealing`). When the personal data of a case is deleted, its signs mean
+nothing any more, and no later value gets one of them.
 
 ## Marks for hidden orders
 
