@@ -211,6 +211,40 @@ describe('a source of which only the text is kept', () => {
     expect((await app.call(P.viewer, 'GET', fileUrl(rates!.id, '/versions/1/download'))).status).toBe(404)
   })
 
+  test('whatever names a version says where it is, so that nobody is offered a download that is refused', async () => {
+    m.put(RATES)
+    const [away, copied] = [await source(), await source('copied')]
+    for (const id of [away, copied]) await sync(id, o())
+    await settle()
+    const base = `/api/v1/orgs/${A}`
+    const made = async (path: string, body: unknown) => {
+      const res = await app.call(P.owner, 'POST', `${base}${path}`, body)
+      expect([path, res.status, res.status < 300 ? '' : res.text]).toEqual([path, 201, ''])
+      return res.body
+    }
+    const { id: documentId } = await made(`/spec-projects/${project}/documents`, { kind: 'system_design', scope: 'service', name: 'allowances', title: 'Allowances' })
+    const place = { url: 'https://docs.example.test/rates', source: { name: (await sourceOf(away)).name, kind: (await sourceOf(away)).kind }, email: null }
+    for (const [id, at] of [[away, place], [copied, undefined]] as const) {
+      const target = { kind: 'knowledge', fileId: (await files(id))[0]!.id, quote: 'The zanzibar allowance is 40 euros a day.' }
+      const named = { id: Bun.randomUUIDv7() }
+      await w.t.admin`
+        insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, file_id, file_version, quote, quote_sha256, source, activated_at)
+        values (${named.id}, ${A}, ${project}, ${documentId}, '#overview', 'Overview', 'knowledge', ${target.fileId}, 1, ${target.quote}, ${new Bun.CryptoHasher('sha256').update(target.quote).digest('hex')}, 'person', ${now()})`
+      const { point } = await made(`/spec-projects/${project}/open-points`, { title: 'How much is it?', sides: [{ target }, { target: { kind: 'statement', statement: 'It is 50 euros.' } }] })
+      const entry = await made(`/documents/${documentId}/past-versions`, { version: id === away ? '1.0' : '1.1', datedOn: '2020-03-12', author: null, approvedBy: null, approvedOn: null, meaning: null, fileId: target.fileId, url: null })
+      const listed = async () => {
+        const source = (await app.call(P.viewer, 'GET', `${base}/documents/${documentId}/sources`)).body.items.find((i: { id: string }) => i.id === named.id)
+        const side = (await app.call(P.viewer, 'GET', `${base}/spec-projects/${project}/open-points/${point.number}`)).body.point.sides[0]
+        const { proof } = (await app.call(P.viewer, 'GET', `${base}/documents/${documentId}/past-versions`)).body.items.find((i: { id: string }) => i.id === entry.id)
+        return [source.atSource, side.atSource, proof.atSource]
+      }
+      expect(await listed()).toEqual([at, at, at])
+      // SRC-6: who may not read the file hears nothing of it
+      await w.t.admin`update knowledge_files set access_state = 'mirrored' where id = ${target.fileId}`
+      expect(await listed()).toEqual([undefined, undefined, undefined])
+    }
+  })
+
   test('a table of earlier versions is read at the source, and says why it cannot be', async () => {
     m.put({ id: 'history', name: 'History.csv', contentType: 'text/csv', text: 'Document;Version;Date\nnobody;1.0;2022-01-02\n' })
     const id = await source()

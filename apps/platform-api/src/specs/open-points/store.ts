@@ -274,6 +274,7 @@ export async function sidesFor(tx: OrgTx, reader: SourceReader, projectId: strin
           url: s.url,
           headingPath: s.headingPath,
           date: r.datedOn ?? r.fileDate,
+          ...(s.atSource ? { atSource: s.atSource } : {}),
           ...(s.comment ? { comment: s.comment } : {}),
         }
       }

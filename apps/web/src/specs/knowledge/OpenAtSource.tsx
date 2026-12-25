@@ -5,11 +5,21 @@
  */
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
-import type { KnowledgeFile } from '@nexgile/platform-client'
+import type { KnowledgeOriginalPlace } from '@nexgile/platform-client'
 import { originalHref } from './model'
 import { systemOf } from './readers-model'
 
-export function OpenAtSource({ file, className }: { file: Pick<KnowledgeFile, 'name' | 'atSource' | 'attachedTo' | 'source'>; className: string }) {
+export interface FileAtSource {
+  name: string
+  atSource?: { url: string | null }
+  attachedTo: { name: string } | null
+  source: KnowledgeOriginalPlace['source']
+}
+
+/** What names one version of the file `name` says where that version is. */
+export const fileAt = (name: string, place: KnowledgeOriginalPlace): FileAtSource => ({ name, atSource: place, attachedTo: place.email === null ? null : { name: place.email }, source: place.source })
+
+export function OpenAtSource({ file, className }: { file: FileAtSource; className: string }) {
   const { t } = useTranslation()
   if (!file.atSource) return null
   const href = originalHref(file.atSource.url)

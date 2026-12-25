@@ -365,7 +365,7 @@ has the same limit in both forms. Only an Owner or Admin chooses it, for each so
 script pushes, are always stored here.
 
 - **Search, the text of a page, citations, the reading report** and everything the agent does with a text work as with copies.
-- **To see a file itself**, press **Open in SharePoint** (or the other system) on its row, its page or in the preview. The document
+- **To see a file itself**, press **Open in SharePoint** (or the other system) on its row, its page or in the preview, or beside a source that names it. The document
   system decides whether you may open it: we hand on no access. Whoever may not read the file here does not see its name or address.
 - **An image or a picture in a file** that the agent is asked about is read at the source for that moment. If the source does not
   answer, or has another version by now, the agent says so.

@@ -57,6 +57,7 @@ import {
   type CreateRequirementSourceBody,
   type KnowledgeValidityBody,
   type OpenPointKind,
+  type KnowledgeOriginalPlace,
   type OpenPointState,
   type RequirementSource,
   type RequirementSourceCode,
@@ -106,6 +107,7 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile, type WhenUnchecked } from '../knowledge/authz.ts'
 import { sectionsOf } from '../knowledge/chunker.ts'
 import { countsIn, filesNotSharedWith } from '../knowledge/shared/rule.ts'
+import { originalPlaces, versionKey } from '../knowledge/original-places.ts'
 import { stateMarksOf } from '../knowledge/states/read.ts'
 import { trustOf } from '../knowledge/trust/read.ts'
 import { knowledgeFilePassages } from '../knowledge/text.ts'
@@ -733,6 +735,11 @@ async function openedChanges(tx: OrgTx, reader: SourceReader, ids: readonly stri
   return new Set(rows.flatMap((r) => (reader.opens!.has(r.repositoryId.toLowerCase()) ? [r.id] : [])))
 }
 
+const atSource = (away: ReadonlyMap<string, KnowledgeOriginalPlace>, r: Pick<SourceRow, 'fileId' | 'fileVersion'>): Pick<RequirementSource, 'atSource'> => {
+  const place = r.fileId && r.fileVersion !== null ? away.get(versionKey({ fileId: r.fileId, version: r.fileVersion })) : undefined
+  return place ? { atSource: place } : {}
+}
+
 /** What a reader may see of each row: rights are read now, for all of them at once. */
 export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: string, projectId: string, rows: readonly SourceRow[], at?: ReadonlyMap<string, string>): Promise<RequirementSource[]> {
   if (rows.length === 0) return []
@@ -746,7 +753,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, named, { countingIn: projectId }) : new Map<string, ReadableKnowledgeFile>()
   // SRC-8: of a source that is shared with other projects now, not with this one
   const notShared = await filesNotSharedWith(tx, projectId, rows.flatMap((r) => (r.fileId && !files.has(r.fileId) ? [r.fileId] : [])))
-  const [states, levels] = await tx.readFilesAs({ userId: reader.userId }, async () => [await stateMarksOf(tx, [...files.keys()]), await trustOf(tx, [...files.keys()])] as const)
+  const versions = rows.flatMap((r) => (r.fileId && r.fileVersion !== null && files.has(r.fileId) ? [{ fileId: r.fileId, version: r.fileVersion }] : []))
+  const [states, levels, away] = await tx.readFilesAs({ userId: reader.userId }, async () => [await stateMarksOf(tx, [...files.keys()]), await trustOf(tx, [...files.keys()]), await originalPlaces(tx, versions)] as const)
   const refs = (kind: RequirementSourceKind) => [...new Set(rows.flatMap((r) => (r.kind === kind && r.refId ? [r.refId] : [])))]
   const items = new Map<string, { key: string; title: string }>()
   const itemIds = role ? refs('work_item') : []
@@ -842,7 +850,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
     switch (r.kind) {
       case 'knowledge': {
         const file = r.fileId ? files.get(r.fileId) : undefined
-        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name), withdrawn: withdrawals.get(r.id) ?? null, ...(validity.has(r.id) ? { validity: validity.get(r.id)! } : {}), ...(levels.has(file.id) ? { trust: levels.get(file.id)! } : {}) })
+        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name), withdrawn: withdrawals.get(r.id) ?? null, ...(validity.has(r.id) ? { validity: validity.get(r.id)! } : {}), ...(levels.has(file.id) ? { trust: levels.get(file.id)! } : {}), ...atSource(away, r) })
         // A file that is gone has no rights of its own: it was the project's or the organisation's, so a role on the
         // project is what reading it needed. `label` is set when a file is deleted. One that an imported spec named and
         // that is not here has what the export said of it: no name and no quote when its readers were restricted there.

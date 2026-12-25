@@ -12,6 +12,7 @@ import { documentPath } from '../agent/chat/answer-changes'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeDownloadPath } from '../knowledge/model'
+import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import { openPointPath, specPath } from '../paths'
 import { placeName, TARGET_KIND_KEYS } from '../sources/model'
 import { workItemHref } from '../sources/SourceList'
@@ -131,7 +132,8 @@ export function SideCard({ side, n, at, chosen = false, short = false }: SideCar
           {side.passageRemovedAt && <p className="text-foreground/70" data-side-file="removed">{t('specs.sources.passageRemoved', { date: formatDate(side.passageRemovedAt) })}</p>}
           {!short && side.headingPath && side.headingPath.length > 0 && <p className="min-w-0 wrap-anywhere text-foreground/70" dir="auto">{side.headingPath.join(' › ')}</p>}
           {side.says && <blockquote className={`min-w-0 border-l-2 border-border pl-2 whitespace-pre-wrap wrap-anywhere ${short ? 'line-clamp-3' : ''} ${side.kind === 'code' ? 'font-mono' : ''}`} dir="auto" data-side-says="">{side.says}</blockquote>}
-          {!short && side.kind === 'knowledge' && side.fileId && side.fileVersion !== null && side.fileState === 'here' && (
+          {!short && side.atSource && <OpenAtSource file={fileAt(name, side.atSource)} className={`${LINK} inline-flex w-fit items-center gap-1`} />}
+          {!short && side.kind === 'knowledge' && side.fileId && side.fileVersion !== null && side.fileState === 'here' && !side.atSource && (
             <a href={knowledgeDownloadPath(at.orgId, side.fileId, side.fileVersion)} className={`${LINK} w-fit`} aria-label={t('specs.sources.downloadOf', { name, version: side.fileVersion })} data-side-download="">{t('specs.knowledge.versions.download')}</a>
           )}
         </>

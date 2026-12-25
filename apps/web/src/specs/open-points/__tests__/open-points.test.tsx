@@ -129,6 +129,13 @@ describe('the page of a point', () => {
     expect(markup).toContain('data-side-download')
   })
 
+  test('a side whose file is at its source opens there and offers no download', () => {
+    const markup = show(point({ sides: [side({ atSource: { url: 'https://notes.example.test/p/1', source: { name: 'Handbook', kind: 'notion' }, email: null } }), side({ id: id(22) })] }))
+    expect(markup.match(/data-side-download/g)).toHaveLength(1)
+    expect(markup.match(/data-knowledge-at-source/g)).toHaveLength(1)
+    expect(textOf(markup)).toContain('Open in Notion')
+  })
+
   test('a side the reader may not open says that and nothing of it', () => {
     const hidden = side({ id: id(22), readable: false, says: null, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, fileState: null, headingPath: null, date: null })
     const markup = show(point({ sides: [side(), hidden] }))

@@ -47,6 +47,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { KnowledgeOriginalPlace } from './knowledge-originals.ts'
 import { FEATURE_RULE_LIMITS } from './specs-feature-rules.ts'
 import { isOddityKind, OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_STATUSES } from './specs-work-items.ts'
@@ -307,6 +308,8 @@ export const OpenPointSide = z.strictObject({
   /** The file's version now, to say that a newer one exists. */
   fileCurrentVersion: z.number().int().min(1).nullable(),
   fileState: z.enum(REQUIREMENT_SOURCE_FILE_STATES).nullable(),
+  /** SRC-11: that version's text alone is kept here: nothing to download, the file is there. Absent while its bytes are here. */
+  atSource: KnowledgeOriginalPlace.optional(),
   /** SRC-19: since when the words of a `removed` file are gone from here. */
   passageRemovedAt: Timestamp.nullable(),
   refId: Id.nullable(),

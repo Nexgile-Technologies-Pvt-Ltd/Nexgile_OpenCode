@@ -25,7 +25,8 @@ Spec documents and project documents can have it. A note of the [project knowled
 
 The **History** tab of a document's side panel has the part **Before Nexgile** under the document's own versions. Each
 entry has the badge **Taken over**, says who approved what "as written in the document" or "as a person wrote it down",
-and has its proof: a file to download, or a link to the original. **Details** shows the words the entry rests on, the
+and has its proof: a file to download, or a link to the original. Of a file whose [text alone is kept here](knowledge.md#only-the-text-and-a-link)
+the link is **Open in** its document system; who may not read the file gets no link. **Details** shows the words the entry rests on, the
 file's version and its SHA-256 sum, and who took the entry over and when.
 
 | Who | Sees the entries | Sees what waits, takes over, removes |

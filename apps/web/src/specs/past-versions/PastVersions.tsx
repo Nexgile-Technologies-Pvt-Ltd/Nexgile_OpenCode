@@ -16,6 +16,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { knowledgeDownloadPath } from '../knowledge/model'
+import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import type { SpecsProblem } from '../specs-errors'
 import { useVersionTimes } from '../versions/parts'
 import { onProjectEvent } from '../versions/store'
@@ -50,7 +51,8 @@ export function PastVersionItem({ orgId, entry, onRemove }: { orgId: string; ent
       )}
       {proof.removedAt && <p className="text-foreground/70" data-past-version-removed="">{t('specs.sources.passageRemoved', { date: date(proof.removedAt) })}</p>}
       <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-        {proof.fileId && proof.fileVersion !== null && (
+        {proof.atSource && <OpenAtSource file={fileAt(proof.fileName ?? name, proof.atSource)} className={`${LINK} inline-flex items-center gap-1`} />}
+        {proof.fileId && proof.fileVersion !== null && proof.fileName !== null && !proof.atSource && (
           <a href={knowledgeDownloadPath(orgId, proof.fileId, proof.fileVersion)} className={LINK} aria-label={t('specs.pastVersions.entry.proofFileOf', { name: proof.fileName, entry: name })} data-past-version-proof="file">
             {t('specs.pastVersions.entry.proofFile')}
           </a>

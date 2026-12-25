@@ -65,6 +65,14 @@ describe('an entry', () => {
     expect(html).toContain('aria-label="Remove Version 2.0 from the earlier history"')
   })
 
+  test('a proof whose text alone is kept opens at its source; one the reader may not open has no link', () => {
+    const shown = (over: Partial<PastVersion['proof']>) => render(createElement(PastVersionItem, { orgId: ORG, entry: entry({ origin: 'person', sourceName: null, proof: { ...proof, ...over } }) }))
+    const away = shown({ atSource: { url: 'https://finance.example.test/minutes', source: { name: 'Finance', kind: 'sharepoint' }, email: null } })
+    expect(away).toContain('href="https://finance.example.test/minutes"')
+    expect(textOf(away)).toContain('Open in SharePoint')
+    for (const html of [away, shown({ fileName: null })]) expect(html).not.toContain('/download')
+  })
+
   test('every combination of what an original can say is a sentence, also without the names', () => {
     const keys = (over: Partial<PastVersion>) => factWords({ ...none, origin: 'file', namesLeftOut: false, ...over }, day).map((w) => w.key.replace('specs.pastVersions.entry.', ''))
     expect(keys({ author: 'A', datedOn: '2023-01-01', approvedBy: 'B', approvedOn: '2023-01-02', meaning: 'C' })).toEqual(['writtenByOn', 'approvedByOn', 'meaning'])

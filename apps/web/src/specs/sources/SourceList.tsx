@@ -21,6 +21,7 @@ import { formatDate } from '../../format'
 import { StateBadge } from '../knowledge/FileState'
 import { TrustBadge } from '../knowledge/FileTrust'
 import { knowledgeDownloadPath } from '../knowledge/model'
+import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { configTablesPath, knowledgeFileHref, lostProgramPath, openPointPath, projectOfPath, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
@@ -245,7 +246,8 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       {source.changedAfterNamed && <p className="text-foreground/70" data-source-changed="">{t('specs.sources.changedAfterNamed')}</p>}
       <p className="text-foreground/70">{t('specs.sources.namedBy', { name: suggestionAuthorLabel({ source: source.source ?? 'person', sourceRef: source.sourceRef ?? {}, authorName: source.createdByName }, t), date: formatDate(source.createdAt) })}</p>
       <div className="flex flex-wrap gap-x-3 gap-y-1">
-        {source.kind === 'knowledge' && source.fileId && version !== null && source.fileState === 'here' && (
+        {source.atSource && <OpenAtSource file={fileAt(name, source.atSource)} className={`${LINK} inline-flex items-center gap-1`} />}
+        {source.kind === 'knowledge' && source.fileId && version !== null && source.fileState === 'here' && !source.atSource && (
           <a href={knowledgeDownloadPath(orgId, source.fileId, version)} className={LINK} aria-label={t('specs.sources.downloadOf', { name, version })} data-source-download={version}>
             {t('specs.knowledge.versions.download')}
           </a>

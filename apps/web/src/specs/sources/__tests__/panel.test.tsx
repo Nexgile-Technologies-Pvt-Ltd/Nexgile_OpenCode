@@ -155,6 +155,15 @@ describe('a source in the list', () => {
     expect(nameless.split(en('specs.sources.fileNotHere')).length).toBeGreaterThan(1)
     for (const markup of [deleted, elsewhere, nameless]) expect(markup).not.toContain('data-source-download')
   })
+  test('a file whose text alone is kept opens at its source, and offers no download that would be refused', () => {
+    const markup = view([source({ atSource: { url: 'https://notes.example.test/p/1', source: { name: 'Handbook', kind: 'notion' }, email: null } })])
+    expect(markup).not.toContain('data-source-download')
+    expect(markup).toMatch(/<a href="https:\/\/notes\.example\.test\/p\/1" target="_blank" rel="noopener noreferrer nofollow"[^>]*data-knowledge-at-source/)
+    expect(textOf(markup)).toContain('Open in Notion')
+    const inEmail = view([source({ atSource: { url: null, source: null, email: 'Rates.eml' } })])
+    expect(textOf(inEmail)).toContain('The file is in the email Rates.eml, at its source.')
+    expect(inEmail).not.toContain('data-source-download')
+  })
   test('a page opens in a new tab without telling where from; an item opens in its project; a comment can be shown; a statement is its words', () => {
     const page = view([source({ kind: 'web', name: 'The law', url: 'https://example.com/law?a=1&b=2', fileId: null, fileVersion: null, fileCurrentVersion: null, fileState: null, headingPath: null })])
     expect(page).toMatch(/<a href="https:\/\/example\.com\/law\?a=1&amp;b=2" target="_blank" rel="noopener noreferrer nofollow"/)

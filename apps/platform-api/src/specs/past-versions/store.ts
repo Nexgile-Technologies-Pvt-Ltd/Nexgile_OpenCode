@@ -17,10 +17,11 @@
  * Every write locks the document's row first, so two people cannot take the same entry over twice.
  */
 import type { OrgTx } from '@nexgile/db'
-import { PAST_VERSION_LIMITS, type PastVersion, type PastVersionFacts, type PastVersionOrigin, type PastVersionsProposed } from '@nexgile/platform-client'
+import { PAST_VERSION_LIMITS, type KnowledgeOriginalPlace, type PastVersion, type PastVersionFacts, type PastVersionOrigin, type PastVersionsProposed } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { ApiError } from '../../http/errors.ts'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
+import { originalPlaces, versionKey } from '../../knowledge/original-places.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { countsIn, ofProject } from '../../knowledge/shared/rule.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
@@ -205,12 +206,15 @@ const columns = (tx: OrgTx) => tx.fragment`
   p.approved_on::text as "approvedOn", p.meaning, case when ${PROOF_SHOWN(tx)} then p.quote end as quote, p.source_name as "sourceName", p.names_left_out as "namesLeftOut", p.proof_file_id as "fileId", p.proof_file_version as "fileVersion",
   case when ${PROOF_SHOWN(tx)} then p.proof_file_name end as "fileName", p.proof_sha256 as sha256, p.proof_url as url, p.proof_removed_at as "removedAt", p.taken_over_by as "takenOverBy", u.display_name as "takenOverByName", p.taken_over_at as "takenOverAt"`
 
-const pastVersionJson = ({ fileId, fileVersion, fileName, sha256, removedAt, url, datedAt, takenOverAt, ...row }: PastVersionRow): PastVersion => ({
+const pastVersionJson = ({ fileId, fileVersion, fileName, sha256, removedAt, url, datedAt, takenOverAt, ...row }: PastVersionRow, atSource?: KnowledgeOriginalPlace): PastVersion => ({
   ...row,
   datedAt: datedAt?.toISOString() ?? null,
-  proof: { fileId, fileVersion, fileName, sha256, removedAt: removedAt?.toISOString() ?? null, url },
+  proof: { fileId, fileVersion, fileName, ...(atSource ? { atSource } : {}), sha256, removedAt: removedAt?.toISOString() ?? null, url },
   takenOverAt: takenOverAt?.toISOString() ?? null,
 })
+
+/** The version that proves the entry, for who may read it. */
+const proofVersion = (r: PastVersionRow) => (r.fileId !== null && r.fileVersion !== null && r.fileName !== null ? { fileId: r.fileId, version: r.fileVersion } : null)
 
 /** The entries of a document: those taken over with the latest first, and the proposed ones in the order they were read. */
 export async function readPastVersions(tx: OrgTx, documentId: string, opts: { proposed: boolean }): Promise<{ items: PastVersion[]; proposed: PastVersion[] }> {
@@ -218,7 +222,11 @@ export async function readPastVersions(tx: OrgTx, documentId: string, opts: { pr
     select ${columns(tx)} from spec_past_versions p left join users u on u.id = p.taken_over_by
     where p.org_id = ${tx.orgId} and p.document_id = ${documentId} and (p.state = 'taken_over' or ${opts.proposed})
     order by coalesce(p.dated_on, p.approved_on) desc nulls last, p.dated_at desc nulls last, p.id desc`
-  const entries = rows.map(pastVersionJson)
+  const away = await originalPlaces(tx, rows.flatMap((r) => proofVersion(r) ?? []))
+  const entries = rows.map((r) => {
+    const proof = proofVersion(r)
+    return pastVersionJson(r, proof ? away.get(versionKey(proof)) : undefined)
+  })
   return {
     items: entries.filter((e) => e.state === 'taken_over'),
     proposed: entries.filter((e) => e.state === 'proposed').toSorted((a, b) => (a.id < b.id ? -1 : 1)),
@@ -410,5 +418,5 @@ export async function takenOverUntil(tx: OrgTx, documentIds: readonly string[], 
     select ${columns(tx)} from spec_past_versions p left join users u on u.id = p.taken_over_by
     where p.org_id = ${tx.orgId} and p.document_id = any(${uuidArray(documentIds)}::uuid[]) and p.state = 'taken_over' and p.taken_over_at <= ${until}
     order by p.document_id, coalesce(p.dated_on, p.approved_on), p.dated_at nulls first, p.id`
-  return rows.map(pastVersionJson)
+  return rows.map((r) => pastVersionJson(r))
 }

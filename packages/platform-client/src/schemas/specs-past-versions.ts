@@ -18,6 +18,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { KnowledgeOriginalPlace } from './knowledge-originals.ts'
 import { AgentJob, AgentJobAnswer, AgentReadiness } from './specs-agent-jobs.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
 
@@ -85,6 +86,8 @@ export const PastVersionProof = z.strictObject({
   fileId: Id.nullable(),
   fileVersion: z.number().int().min(1).nullable(),
   fileName: z.string().max(255).nullable(),
+  /** SRC-11: that version's text alone is kept here: nothing to download, the file is there. Absent while its bytes are here, and for who may not read it. */
+  atSource: KnowledgeOriginalPlace.optional(),
   /** The sum of that version's bytes, as they were stored. */
   sha256: z.string().length(64).nullable(),
   /** SRC-19: since when the file is gone because its original had to go, with its name, its address and the words quoted from it. */

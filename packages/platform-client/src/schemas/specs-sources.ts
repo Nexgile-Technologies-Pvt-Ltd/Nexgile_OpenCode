@@ -44,6 +44,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { ReleaseCoverageErrorSchema } from './specs-design-docs.ts'
+import { KnowledgeOriginalPlace } from './knowledge-originals.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
 import { KnowledgeTrustLevel } from './knowledge-trust.ts'
 import { KnowledgeValidityBody, SourceValidity } from './knowledge-validity.ts'
@@ -485,6 +486,8 @@ export const RequirementSource = z.strictObject({
   validity: SourceValidity.optional(),
   /** SRC-16: how much the file counts when another one says something else. Absent for another kind, and while the capability is switched off. */
   trust: KnowledgeTrustLevel.optional(),
+  /** SRC-11: this version's text alone is kept here: nothing to download, the file is there. Absent while its bytes are here, and for another kind. */
+  atSource: KnowledgeOriginalPlace.optional(),
   /** SRC-8: not readable, because the file's source is not shared with this project any more. */
   notShared: z.literal(true).optional(),
   confirmed: RequirementSourceConfirmed.nullable(),
