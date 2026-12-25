@@ -54,6 +54,12 @@ Only this command stops the whole Runtime, and only it takes such a stop away. I
 - **Several stops** hold side by side, and each has to be taken away. `end` counts before `pause`. The reserve model answers only when every stop that covers the model allows it.
 - **New runs** are taken during a stop, and wait before their first step. So no event from outside is lost.
 
+## A call that is out
+
+What a business system has received already is not called back. The Runtime reads its answer and writes it into the record, and the run waits after that. When the answer is lost, the call is not sent again while the stop holds: the Runtime looks into the business system whether it happened, as [gateway.md](gateway.md#the-same-work-is-done-once) says. So each action that was on its way ends as `done`, `failed` or `unknown`.
+
+With 50 runs at work on one machine, the last payment reached the made-up finance system 14 to 91 ms after the moment of the stop (`fifty-runs.integration.ts` prints it).
+
 ## Time goes on
 
 A stop does not hold the clock. The deadline of a run and those of its approvals count on, and a run whose time is over during a stop ends as `overdue`; the steps of its `on_failure` wait for the stop too. When an approval was over in the meantime, an operator lets the step go again, and people are asked anew.
@@ -94,4 +100,5 @@ import { StopKeeper, StopSwitches, StoredStops } from '@nexgile/agent-runtime/st
 | `covering.test.ts` | Which stop counts, without a database |
 | `stored-stops.integration.ts` | Setting, taking away, the list, the record, and that a database that is away allows nothing |
 | `stopped-runs.integration.ts` | Runs on the real engine: every kind of stop, two at once, a restart in the middle, deadlines, approvals, agents |
+| `fifty-runs.integration.ts` | 50 runs with the real gateway, ledger and connector against the log of the made-up finance system: a pause, an end, one tool of an agent, and a database that goes away directly before the call |
 | `keeper.integration.ts` | The engine or the database away, hundreds of runs, the reminder |

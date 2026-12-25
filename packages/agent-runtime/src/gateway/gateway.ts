@@ -21,12 +21,12 @@
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
-  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Claim, type ContentAnswer, isUndoKey, type JsonObject, type LimitUse, notJson, type Principal, undoKey,
+  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Claim, type ContentAnswer, isUndoKey, type JsonObject, type LimitUse, notJson, type Principal, type RunScope, type Stop, undoKey,
 } from '../contracts/index.ts'
 import { type AttemptTools, carryOut, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { plainAmounts } from './amounts.ts'
-import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, endKey, endOf, saidBy } from './events.ts'
+import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, saidBy } from './events.ts'
 import type { GatewayParts, PersonFacts, RunFacts } from './parts.ts'
 import { Refused } from './refused.ts'
 import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedTool } from './release.ts'
@@ -266,11 +266,14 @@ export class Gateway implements ActionGateway {
   }
 
   private async stop(p: Passage, tool: PreparedTool | null): Promise<void> {
-    const { scope, tool: { id }, agentId } = p.request
-    // Whoever stops a workflow wants to take back what it did: only a stop of the system, the tool or the area holds that back
-    const whose = p.undoes === null ? { runId: scope.runId, workflowId: p.run.workflowId, ...(agentId === null ? {} : { agentId }) } : {}
-    const stop = await this.parts.stops.covering({ areaId: scope.areaId, toolId: id, ...whose, ...(tool ? { connection: tool.connection.name } : {}) })
+    const stop = await this.stopFor({ ...p.request, toolId: p.request.tool.id, workflowId: p.run.workflowId }, tool)
     if (stop) throw new Refused('stopped', 'A person stopped this. Do not try it another way.', { stopId: stop.stopId, covers: stop.covers, id: stop.id, by: stop.by, reason: stop.reason })
+  }
+
+  private stopFor({ scope, requestKey, toolId, agentId, workflowId }: { scope: RunScope; requestKey: string; toolId: string; agentId: string | null; workflowId: string }, tool: PreparedTool | null): Promise<Stop | null> {
+    // Whoever stops a workflow wants to take back what it did: only a stop of the system, the tool or the area holds that back
+    const whose = isUndoKey(requestKey) ? {} : { runId: scope.runId, workflowId, ...(agentId === null ? {} : { agentId }) }
+    return this.parts.stops.covering({ areaId: scope.areaId, toolId, ...whose, ...(tool ? { connection: tool.connection.name } : {}) })
   }
 
   private async who(p: Passage): Promise<Who> {
@@ -544,12 +547,19 @@ export class Gateway implements ActionGateway {
   private toolsFor({ scope, requestKey, note, actionId }: LedgerAttempt, release: PreparedRelease, run: RunFacts, input: JsonObject): AttemptTools {
     const tool = release.tool({ kind: 'action', id: actionId })
     if (tool?.kind !== 'action') throw new Error(`gateway: the release has no action "${actionId}"`)
-    const { forPerson = null, version = null } = note as Partial<AttemptNote>
+    const { by, forPerson = null, version = null } = note as Partial<AttemptNote>
     const asking = (signal: AbortSignal): Asking => ({ scope, signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer) })
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
     return {
       call: (a, signal) => this.systems.write(asking(signal), tool, { input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.action.key_sent_as === 'none' ? null : a.sentKey, expectVersion: version }),
       look: (_, signal) => this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone)),
+      heldBack: async () => {
+        const stop = await this.stopFor({ scope, requestKey, toolId: actionId, agentId: by?.kind === 'agent' ? by.id : null, workflowId: run.workflowId }, tool)
+        if (stop) return { code: 'stopped', message: 'A person stopped this before the call could be repeated, and the business system shows that nothing happened.', details: { ...BY_STOP, stopId: stop.stopId } }
+        // A stop that ends one run is over with it, and nobody waits for the result of a run that was canceled
+        if (isUndoKey(requestKey) || !(await this.parts.facts.run(scope.areaId, scope.runId))?.isOver) return null
+        return { code: 'canceled', message: 'The run was over before the call could be repeated, and the business system shows that nothing happened.', details: BY_STOP }
+      },
     }
   }
 

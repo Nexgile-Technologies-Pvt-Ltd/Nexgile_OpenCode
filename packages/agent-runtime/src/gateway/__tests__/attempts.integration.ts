@@ -3,7 +3,7 @@
  * yes and does nothing. Two gateways on one database are two workers.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { ActionRequest, ActionResult, RunEvent, RunScope } from '../../contracts/index.ts'
+import type { ActionRequest, ActionResult, RunEvent, RunScope, StopQuestion } from '../../contracts/index.ts'
 import { sweepArea } from '../../ledger/index.ts'
 import { rejection, until } from '../../testing/cases.ts'
 import { Gateway } from '../index.ts'
@@ -130,6 +130,75 @@ describe('a stop', () => {
     expect(await act(request)).toEqual(first)
     // new work is stopped
     expect(codeOf(await act({ ...request, requestKey: 'work/again' }))).toBe('refused stopped')
+  })
+
+  describe('while the answer to a call is missing', () => {
+    /** Of a system that takes our key, so that the ledger may send it again. */
+    const withKey = () => book(scope, { amount: '10.00', tool: { kind: 'action', id: 'personal-refund' }, forPerson: 'sam' })
+    const lostThenStopped = (next: 'loses_call' | 'loses_answer') => {
+      w.finance.next = [next]
+      w.finance.onWrite = () => void (w.stop = () => STOP)
+    }
+
+    test('nothing is sent again: a look shows that nothing happened, and it goes on afterwards', async () => {
+      const request = withKey()
+      lostThenStopped('loses_call')
+      expect(codeOf(await act(request))).toBe('refused stopped')
+      expect(w.finance.writes).toHaveLength(1)
+      expect(w.finance.reads.length).toBeGreaterThan(1)
+      expect(await w.attempts(scope)).toMatchObject([{ state: 'failed' }])
+      expect(await endsOf(request)).toMatchObject([{ type: 'action.failed', problem: { code: 'stopped', details: { by: 'stop', stopId: STOP.stopId } } }])
+      w.stop = () => null
+      w.finance.onWrite = () => {}
+      expect(codeOf(await act(request))).toBe('done')
+      expect(w.finance.writes).toHaveLength(2)
+      expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.failed', 'action.done'])
+    })
+
+    test('of a run that is over nothing is sent again, whoever ended it', async () => {
+      const request = withKey()
+      w.finance.next = ['loses_call']
+      w.finance.onWrite = async () => void (await w.people.sql`update runs set state = 'canceled', ended_at = now() where id = ${scope.runId}`)
+      expect(codeOf(await act(request))).toBe('refused canceled')
+      expect(w.finance.writes).toHaveLength(1)
+      expect(await endsOf(request)).toMatchObject([{ type: 'action.failed', problem: { code: 'canceled' } }])
+    })
+
+    test('what happened is found by the look, and is no refusal', async () => {
+      const request = withKey()
+      lostThenStopped('loses_answer')
+      expect(codeOf(await act(request))).toBe('done')
+      expect(w.finance.writes).toHaveLength(1)
+      expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.done'])
+    })
+
+    test('the sweep of another process does not send it either; when the stop is over in time, it is sent again', async () => {
+      for (const request of [withKey(), withKey()]) {
+        const closing = new AbortController()
+        w.finance.next = ['loses_call']
+        w.finance.onWrite = () => closing.abort(new Error('the program ends'))
+        await rejection(w.restart({ closing: closing.signal }).act(request))
+      }
+      // the program ended with both calls out, and the stop came afterwards
+      const asked: StopQuestion[] = []
+      w.stop = (question) => (asked.push(question), question.runId === scope.runId ? STOP : null)
+      w.finance.onWrite = () => {}
+      const gateway = w.restart()
+      const sweep = () => sweepArea(w.ledger, 'finance', (attempt) => gateway.toolsOf(attempt), { clock: w.parts.clock, signal: new AbortController().signal, answerWithinMs: 30_000 })
+      const calls = w.finance.writes.length
+      // a late answer may take four seconds here: this is after the first pause and before that end
+      w.people.clock.forward(1_500)
+      await sweep()
+      expect(w.finance.writes).toHaveLength(calls)
+      expect((await w.attempts(scope)).map(({ state }) => state)).toEqual(['sent', 'sent'])
+      // with everything that a stop can name
+      expect(asked[0]).toEqual({ areaId: 'finance', runId: scope.runId, workflowId: 'refund', agentId: 'refund-agent', toolId: 'personal-refund', connection: 'own-access' })
+      w.stop = () => null
+      w.people.clock.forward(1_700)
+      await sweep()
+      expect(w.finance.writes).toHaveLength(calls + 2)
+      expect((await w.attempts(scope)).map(({ state }) => state)).toEqual(['done', 'done'])
+    })
   })
 })
 

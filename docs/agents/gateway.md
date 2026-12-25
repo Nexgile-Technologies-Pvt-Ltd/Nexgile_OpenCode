@@ -51,6 +51,8 @@ What happens with a call that got no answer depends on the business system:
 | Then | The look decides | The look decides: at once, then after 1, 2, 4, 8 … seconds, and a last time when late answers are over (`check.late`, 5 minutes when the action says nothing) |
 | Still not clear | `unknown` | `unknown` |
 
+While a [stop](stops.md) covers an action, or when its run is over, nothing is sent again. The look alone finds out what the first call did. When it shows that nothing happened, the attempt is `failed` with the code `stopped` (or `canceled`), and a paused run does the action when the stop is over.
+
 The states of an attempt, and no other way between them (a trigger in the database holds this too):
 
 | From | To | When |

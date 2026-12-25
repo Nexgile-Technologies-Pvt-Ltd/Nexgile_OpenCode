@@ -3,7 +3,7 @@
  * business system knows the key, and else looks, waits for late answers and looks again. The gateway uses it for every
  * action, and the sweep for what a stopped process left behind.
  */
-import { LedgerRefused, type Clock } from '../contracts/index.ts'
+import { LedgerRefused, type Clock, type Problem } from '../contracts/index.ts'
 import type { PostgresLedger } from './ledger.ts'
 import { STALE_CLAIM_MS } from './schedule.ts'
 import { nextMove, type OpenAttempt } from './states.ts'
@@ -19,6 +19,11 @@ export interface AttemptTools {
   call(attempt: LedgerAttempt, signal: AbortSignal): Promise<Evidence>
   /** Reads the state of the business system with the action's `check`. */
   look(attempt: LedgerAttempt, signal: AbortSignal): Promise<Evidence>
+  /**
+   * Asked before a call is repeated: why it must not leave now, or null. Then the ledger only looks. When the last look shows that nothing
+   * happened, this is why.
+   */
+  heldBack?(attempt: LedgerAttempt): Promise<Problem | null>
 }
 
 export interface ResolveOptions {
@@ -95,7 +100,10 @@ export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAtte
   let a = attempt
   for (let pause = 0; (a.state === 'sent' || a.state === 'claimed') && !signal.aborted; ) {
     const now = clock.now().getTime()
-    const next = a.state === 'claimed' ? { move: 'wait' as const, until: now + PAUSES_MS.at(-1)! } : nextMove(openAttemptOf(a), now)
+    let next = a.state === 'claimed' ? { move: 'wait' as const, until: now + PAUSES_MS.at(-1)! } : nextMove(openAttemptOf(a), now)
+    // What the first call did is found out in any case. But a repeat could be the call that does it, long after somebody stopped it
+    const held = next.move === 'repeat' ? ((await tools.heldBack?.(a)) ?? null) : null
+    if (held) next = nextMove({ ...openAttemptOf(a), keyIsSent: false }, now)
     if (next.move === 'wait') {
       if (next.until > until) return a
       await clock.waitUntil(new Date(Math.min(next.until, now + PAUSES_MS[Math.min(pause++, PAUSES_MS.length - 1)]!)), signal).catch(() => {})
@@ -110,7 +118,7 @@ export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAtte
     const seen = await tools.look(a, signal).catch(unclear)
     // a look that was cut off says nothing, and must not count as the last one
     if (seen.saw === 'unclear' && signal.aborted) break
-    a = (await ledger.saw(a.scope.areaId, a.attemptId, seen, 'check', a.scope.runId)).attempt
+    a = (await ledger.saw(a.scope.areaId, a.attemptId, held && seen.saw === 'not_happened' ? { saw: 'not_happened', ...held } : seen, 'check', a.scope.runId)).attempt
   }
   return a
 }

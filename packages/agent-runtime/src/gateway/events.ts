@@ -23,6 +23,8 @@ export type AttemptNote = {
 export const BY_GATEWAY = { by: 'gateway' } as const
 /** The business system said no. */
 export const BY_SYSTEM = { by: 'system' } as const
+/** The call was not proven, and a stop kept it from being sent again. Then a look showed that nothing had happened. */
+export const BY_STOP = { by: 'stop' } as const
 export const saidBy = (problem: Problem | null): Json => (typeof problem?.details === 'object' && problem.details !== null && !Array.isArray(problem.details) ? (problem.details.by ?? null) : null)
 
 /** Names the event of a request within its run. */

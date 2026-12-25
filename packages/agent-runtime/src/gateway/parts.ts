@@ -16,6 +16,8 @@ export interface RunFacts {
   release: { digest: string }
   /** A check found something in this run that looks like a hidden order: what it changes waits for a person. */
   isMarked: boolean
+  /** It has its end. What it asked for may still be on its way. */
+  isOver: boolean
 }
 
 export interface PersonFacts {

@@ -78,6 +78,10 @@ describe('a stop', () => {
   test('pressed twice by one person is one stop; another person, or another form, is a second one', async () => {
     const first = await set({})
     expect(await set({ reason: 'Pressed again.' })).toEqual({ kind: 'set', stop: first.stop, isNew: false })
+    // Also when the presses arrive together
+    const presses = await Promise.all(Array.from({ length: 5 }, () => set({ covers: 'connection', id: 'ledgerly' })))
+    expect([new Set(presses.map(({ stop }) => stop.stopId)).size, presses.filter(({ isNew }) => isNew).length]).toEqual([1, 1])
+    await lift(presses[0]!.stop.stopId)
     const both = await Promise.all([set({}, { who: { kind: 'person', id: 'mia' } }), set({ covers: 'area', id: null }), set({ covers: 'area', id: null, form: 'end' })])
     expect(both.every(({ isNew }) => isNew)).toBe(true)
     // The hardest counts, and each has to be taken away
