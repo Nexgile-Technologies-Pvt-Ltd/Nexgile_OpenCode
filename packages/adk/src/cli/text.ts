@@ -1,6 +1,16 @@
 /** The same order on every machine, whatever its language is. */
 export const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
+export const count = (n: number, word: string): string => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`
+/** A moment as the Runtime gives it, without the part of a second. */
+export const time = (iso: string): string => iso.replace(/\.\d+Z$/, 'Z')
+
+/** Under each other, so that an eye finds what it looks for. */
+export function columns(rows: string[][]): string[] {
+  const widths = (rows[0] ?? []).map((_, at) => Math.max(...rows.map((row) => row[at]!.length)))
+  return rows.map((row) => row.map((cell, at) => (at === row.length - 1 ? cell : cell.padEnd(widths[at]!))).join('  ').trimEnd())
+}
+
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const cut = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 3).trimEnd()}...`)
 const valueText = (value: unknown, most: number): string => (value === undefined ? 'nothing' : cut(JSON.stringify(value), most))

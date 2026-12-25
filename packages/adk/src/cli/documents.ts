@@ -8,9 +8,10 @@ import {
 import type { Said } from '../map/state.ts'
 import type { Call, Surroundings } from './command.ts'
 import { CommandError, EXIT, wrongUse } from './exit.ts'
-import { BY, count, FROM_WHEN, nameOf, SHOWN, WHO_OWNS, type Drafted, type Source } from './map-source.ts'
+import { BY, FROM_WHEN, nameOf, SHOWN, WHO_OWNS, type Drafted, type Source } from './map-source.ts'
 import { openModel, type OpenedModel } from './model.ts'
 import { readNamed } from './named-file.ts'
+import { count } from './text.ts'
 import { writeWhole } from './whole-file.ts'
 
 /** More than 5,000 pages of text. A bigger file is something else. */

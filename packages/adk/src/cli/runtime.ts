@@ -10,10 +10,18 @@ export const RUNTIME_OPTIONS: Record<string, Option> = {
   runtime: { value: '<address>', says: 'The Runtime, such as https://tools.example.com/agents. Without it: the variable NEXGILE_RUNTIME.' },
   'access-key-file': { value: '<file>', says: 'The access key of a program. Without it, its text is in the variable NEXGILE_ACCESS_KEY.' },
 }
+export const REASON: Option = { value: '<text>', says: 'Why. It stays in the record of the area. Needed.' }
 export const RUNTIME_EXITS = {
   3: 'The Runtime does not know the access key, or its role may not do this.',
   4: 'The Runtime cannot be reached, or cannot answer now. The same call may work later.',
 } as const
+
+/** A list of the Runtime has at most so many at once. */
+export const MOST_LISTED = 200
+export function limitFrom({ options: { limit = '20' } }: Call): string {
+  if (!/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > MOST_LISTED) throw wrongUse(`--limit is a number from 1 to ${MOST_LISTED}.`)
+  return limit
+}
 
 const KEY = /^nxr_[A-Za-z0-9_-]{43}$/
 /** Nothing came for so long. */
@@ -90,6 +98,8 @@ export async function connect({ options }: Call, around: Surroundings): Promise<
       return { status, json: JSON.parse(body.toString('utf8')) as unknown }
     } catch {
       if (status >= 500) return { status, json: null }
+      // the Runtime itself answers in JSON, and takes the largest release
+      if (status === 413) throw new CommandError(EXIT.problem, 'too_large', `Something in front of the Runtime at ${address} takes no request as large as this. Raise its limit, such as client_max_body_size of nginx.`)
       throw notTheRuntime(`the answer with the status ${status} is no JSON`)
     }
   }

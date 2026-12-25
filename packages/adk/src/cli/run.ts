@@ -121,7 +121,8 @@ export async function run(args: string[], around: Surroundings, streams: Streams
       streams.out(helpForAll())
       return EXIT.ok
     }
-    const group = COMMANDS.filter((one) => one.name.startsWith(`${name} `))
+    // "map" is only the name of a group, and "stops" is a command too
+    const group = COMMANDS.some((one) => one.name === name) ? [] : COMMANDS.filter((one) => one.name.startsWith(`${name} `))
     if (group.length > 0) {
       if (rest.length > 0 && !['--help', '-h'].includes(rest[0]!)) throw wrongUse(`There is no command "${name} ${rest[0]!.slice(0, 40)}". There are: ${group.map((one) => one.name).join(', ')}.`)
       streams.out(`${table(group.map((one) => [one.name, one.summary]))}\n`)

@@ -1,6 +1,7 @@
 import type { Command } from '../command.ts'
 import { EXIT, wrongUse } from '../exit.ts'
-import { connect, RUNTIME_EXITS, RUNTIME_OPTIONS, type Runtime } from '../runtime.ts'
+import { connect, limitFrom, MOST_LISTED, RUNTIME_EXITS, RUNTIME_OPTIONS, type Runtime } from '../runtime.ts'
+import { columns, time } from '../text.ts'
 
 /** What this command reads of a run. A newer Runtime can say more, and other states. */
 interface Run {
@@ -26,15 +27,7 @@ interface RunEventLine {
   event: { type: string; [field: string]: unknown }
 }
 
-const MOST = 200
-const time = (iso: string): string => iso.replace(/\.\d+Z$/, 'Z')
 const waits = ({ waitsFor }: Run): string[] => waitsFor.map(({ about, role, people, until }) => `${about} by ${[...(role ? [role] : []), ...people].join(' or ')} until ${time(until)}`)
-
-/** Under each other, so that an eye finds the state. */
-function columns(rows: string[][]): string[] {
-  const widths = (rows[0] ?? []).map((_, at) => Math.max(...rows.map((row) => row[at]!.length)))
-  return rows.map((row) => row.map((cell, at) => (at === row.length - 1 ? cell : cell.padEnd(widths[at]!))).join('  ').trimEnd())
-}
 
 /** The fields that name something. What came in, what went out and what people wrote stay out of a terminal and of a log: `--json` has them. */
 const NAMES = ['workflow', 'step', 'kind', 'rule', 'row', 'role', 'model', 'tool', 'requestKey', 'attemptId', 'receipt', 'approvalId', 'questionId', 'result', 'verdict', 'form', 'failure', 'problem', 'costUsd']
@@ -66,7 +59,7 @@ export const runs: Command = {
     search: { value: '<text>', says: 'Only those of a case whose key begins so, with this receipt, or with this id.' },
     state: { value: '<states>', says: 'Only those in these states, such as waiting,overdue.' },
     package: { value: '<name>', says: 'Only those of this package.' },
-    limit: { value: '<number>', says: `At most so many, the newest first: 20, up to ${MOST}.` },
+    limit: { value: '<number>', says: `At most so many, the newest first: 20, up to ${MOST_LISTED}.` },
   },
   more: 'The area is that of the access key. A line has the id of the run, its state, its case, its package and workflow, when it began and for\nwhom it waits. For one run come its events, without what came in and went out: --json has that, when the role of the key may see it.',
   examples: [
@@ -76,9 +69,9 @@ export const runs: Command = {
   exits: { 0: 'The runs are printed, also when there are none.', 1: 'There is no such run, or the Runtime has another version that does not know this.', 2: 'Wrong use, or no address or access key.', ...RUNTIME_EXITS },
   async run(call, around) {
     const [id] = call.words
-    const { search, state, package: pack, limit = '20' } = call.options
+    const { search, state, package: pack } = call.options
     if (id !== undefined && ['search', 'state', 'package', 'limit'].some((name) => Object.hasOwn(call.options, name))) throw wrongUse('--search, --state, --package and --limit are for the list, and not for one run.')
-    if (!/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > MOST) throw wrongUse(`--limit is a number from 1 to ${MOST}.`)
+    const limit = limitFrom(call)
     const runtime = await connect(call, around)
     if (id === undefined) {
       const { runs: found, next } = await runtime.call<{ runs: Run[]; next: string | null }>('/api/v1/areas/:area/runs', { query: { search, state, package: pack, limit } })

@@ -11,10 +11,10 @@ import type { Call, Command, Result, Surroundings } from '../command.ts'
 import { CommandError, EXIT, fileError, wrongUse } from '../exit.ts'
 import { shown } from '../folder.ts'
 import { readMapFolder } from '../map-folder.ts'
-import { BY, count, FROM_WHEN, nameOf, SHOWN, WHO_OWNS, type Listed, type Source } from '../map-source.ts'
+import { BY, FROM_WHEN, nameOf, SHOWN, WHO_OWNS, type Listed, type Source } from '../map-source.ts'
 import { MODEL_OPTIONS } from '../model.ts'
 import { fromDocuments } from '../documents.ts'
-import { difference } from '../text.ts'
+import { count, difference } from '../text.ts'
 
 const MOST_WORDS = 80
 

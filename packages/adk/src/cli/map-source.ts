@@ -9,8 +9,6 @@ export const BY = { kind: 'program', name: 'nexgile-agents map draft' } as const
 /** So many lines of one kind are shown. `--json` has all of them. */
 export const SHOWN = 20
 
-export const count = (n: number, word: string): string => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`
-
 /** What there is, from which a person chooses. */
 export interface Listed {
   list: Array<{ place: string; says: string }>

@@ -40,7 +40,13 @@ nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-k
 | `keygen <file>` | Makes a pair of keys: the private one in `<file>`, for you alone, and the public one in `<file>.pub`. It never replaces a key | |
 | `sign [folder]` | Checks the package, signs it and packs it into one [release](release.md). Prints the path of the release | `--released-by <person>`: who releases it, needed<br>`--key-file <file>`: the private key; without it, the variable `NEXGILE_SIGNING_KEY`<br>`--report <file>`: the report of the tests<br>`--out <file>`: a place of your choice |
 | `verify <file>` | Says who has signed a release, and that nothing was changed since, or why it is refused | `--public-key <file>`: somebody whom you trust, once or several times<br>`--require-report`: refuse a release without a report of the tests |
+| `install <file>` | Brings a signed release into the area of a [Runtime](releases.md), which checks it again. New runs do not take it yet. Prints the id of the release | `--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
+| `activate <release>` | Lets new runs take an installed release, such as `refund@1.2.0`. To step back, activate the older one. In a terminal it shows what changes, and asks | `--reason <text>`: why, needed<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
+| `releases [package]` | The installed releases, the newest first, and which of them is active | `--limit <number>`: 20 without it, up to 200<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
 | `runs [run]` | The runs of an area, the newest first, or one of them with everything that happened. What came in and went out is only in `--json`, when the role of the key may see it | `--search <text>`: the beginning of the key of a case, a receipt or an id<br>`--state <states>`: such as `waiting,overdue`<br>`--package <name>`<br>`--limit <number>`: 20 without it, up to 200<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
+| `stop <what> [id]` | [Stops](stops.md) a `run`, an `agent`, a `workflow`, a `tool`, a `connection`, a `model` or the whole `area`, from this moment on. Prints the id of the stop | `--reason <text>`: why, needed<br>`--end`: also cancel the open runs, which cannot be undone; in a terminal it asks before<br>`--allow-reserve`: for a model or a connection, the reserve model answers in its place<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
+| `stops` | The stops that hold now, who set them and why | `--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
+| `stops lift <stop>` | Takes a stop away, so that what waited goes on | `--reason <text>`: why, needed<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
 | `version` | The version of the command and the format of packages that it reads | |
 
 Every command has these options too:
@@ -146,18 +152,34 @@ A secret is never an argument of the command, because every program of a machine
 
 ## Ask a Runtime
 
-`runs` asks a [Runtime](runtime.md). An administrator of an area makes an access key for the program, with one role in this one area, so the command needs no name of an area:
+`install`, `activate`, `releases`, `runs`, `stop`, `stops` and `stops lift` ask a [Runtime](runtime.md). An administrator of an area makes an access key for the program, with one role in this one area, so the commands need no name of an area. Every role reads; to change something, the key needs the role `operator`.
 
 ```sh
 export NEXGILE_RUNTIME=https://tools.example.com/agents
 export NEXGILE_ACCESS_KEY=...      # from the secrets of your build server; or --access-key-file <file>
 nexgile-agents runs --state waiting
+nexgile-agents stop tool book-refund --reason "Odd amounts"
 ```
 
 - **The address** needs `https://`. Only a Runtime on the same machine may do without. The key goes to this address alone: the command follows no redirect.
 - **A proxy** is taken from `HTTPS_PROXY` and `NO_PROXY`, with Node.js 22.21 or later.
 - **The certificate of a company** is trusted when the system trusts it. Otherwise set `NODE_EXTRA_CA_CERTS` to its PEM file.
 - **Another version of the Runtime** is no problem as long as it knows what is asked. A newer one may say more: `--json` passes it on. When it does not know the question, the command names both versions and ends with 1.
+
+**From a build server to new runs.** `install` prints the id of the release, and `activate` takes it:
+
+```sh
+release=$(nexgile-agents install my-agent/.nexgile/my-agent-0.1.0.release.tar.gz)
+nexgile-agents activate "$release" --reason "Build $BUILD_NUMBER"
+nexgile-agents activate my-agent@0.0.9 --reason "0.1.0 asks too often"      # the step back
+```
+
+- `install` can be sent again after a broken connection, and `activate` too: when the release is there already, or is the active one already, the command ends with 0 and changes nothing.
+- `activate` tells the Runtime which release was active when it looked. When somebody else was faster, nothing changes and it ends with 1.
+- A connection or a model that the area does not have is named by `install`, and refused by `activate`. [Releases](releases.md#when-a-release-is-refused) has all reasons; a program finds them in `error.reason` with `--json`.
+- When something in front of the Runtime takes no large request, `install` says so. A release has at most 36 MB: raise the limit there, such as `client_max_body_size` of nginx.
+
+**In a hurry.** `stop` asks nothing, unless `--end` would cancel runs and a person sits there. An id that no package has is taken too, because its package could come later, so read what the command says: a stop of `book-refnd` stops nothing.
 
 ## Findings
 
@@ -185,7 +207,7 @@ after/ontology/actions/book-refund.yaml:22:8 riskier action.limit changed in boo
 | Code | Means |
 | --- | --- |
 | 0 | Good |
-| 1 | The package, or what you asked for, has a problem. `verify` refuses a release with this code |
+| 1 | The package, or what you asked for, has a problem. `verify` refuses a release with this code. Or a person was asked, and did not say yes |
 | 2 | Wrong use: a command, an option or a folder that does not exist |
 | 3 | The Runtime or the database does not know you, or does not let you |
 | 4 | The Runtime or the database cannot be reached, or cannot answer now |

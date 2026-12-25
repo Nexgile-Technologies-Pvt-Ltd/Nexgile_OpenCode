@@ -6,7 +6,7 @@ import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { generateKeys, keySigner, signRelease } from '@nexgile/agent-spec/release'
 import { readFolder } from '../folder.ts'
-import { RUN, type Mode } from './runtime-double.ts'
+import { RUN, STOP, type Mode } from './runtime-double.ts'
 
 export interface ExitCase {
   command: string
@@ -121,6 +121,36 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'verify', exit: 0, says: 'a release', args: ['verify', 'refund.release.tar.gz', '--public-key', 'signing.pem.pub'], make: released, reads: 'refund 1.0.0, released by person:mia@acme.test at ' },
   { command: 'verify', exit: 1, says: 'the key of somebody else', args: ['verify', 'refund.release.tar.gz', '--public-key', 'other.pem.pub'], make: released, reads: 'refund.release.tar.gz is refused (unknown_key).' },
   { command: 'verify', exit: 2, says: 'no key', args: ['verify', 'refund.release.tar.gz'], make: released, reads: 'Give at least one key that you trust' },
+  { command: 'install', exit: 0, says: 'a release', args: ['install', 'refund.release.tar.gz'], make: released, runtime: 'good', reads: 'refund 1.2.0 is installed in Finance. New runs do not take it yet.' },
+  { command: 'install', exit: 1, says: 'a file that is no release', args: ['install', 'signing.pem.pub'], make: keys, runtime: 'good', reads: 'This file is no release.' },
+  { command: 'install', exit: 2, says: 'no such file', args: ['install', 'nothing.tar.gz'], runtime: 'good', reads: 'There is no file nothing.tar.gz.' },
+  { command: 'install', exit: 3, says: 'a role that may not', args: ['install', 'refund.release.tar.gz'], make: released, runtime: 'forbids', reads: 'This needs the role operator in this area.' },
+  { command: 'install', exit: 4, says: 'its database is away', args: ['install', 'refund.release.tar.gz'], make: released, runtime: 'busy', reads: 'The Runtime cannot reach its database now.' },
+  { command: 'activate', exit: 0, says: 'a new version', args: ['activate', 'refund@1.2.0', '--reason', 'Lower limit'], runtime: 'good', reads: /^refund 1\.2\.0 is active in Finance\. 2 open runs of 1\.1\.0 stay with it\.\nTo step back: nexgile-agents activate refund@1\.1\.0 --reason <why>\n$/ },
+  { command: 'activate', exit: 1, says: 'a version that nobody has installed', args: ['activate', 'refund@1.3.0', '--reason', 'Lower limit'], runtime: 'good', reads: 'There is no refund@1.3.0 in Finance. Installed there: 1.2.0, 1.1.0 (active), 1.0.0.' },
+  { command: 'activate', exit: 2, says: 'no reason', args: ['activate', 'refund@1.2.0'], runtime: 'good', reads: 'Say why: --reason <text>.' },
+  { command: 'activate', exit: 3, says: 'a role that may not', args: ['activate', 'refund@1.2.0', '--reason', 'Lower limit'], runtime: 'forbids', reads: 'This needs the role operator in this area.' },
+  { command: 'activate', exit: 4, says: 'its database is away', args: ['activate', 'refund@1.2.0', '--reason', 'Lower limit'], runtime: 'busy', reads: 'The Runtime cannot reach its database now.' },
+  { command: 'releases', exit: 0, says: 'the newest', args: ['releases', 'refund'], runtime: 'good', reads: /^0199\S+0 {2}refund@1\.2\.0 {2}installed {2}0 open runs {2}2026-12-24T06:00:00Z {2}Finance\n0199\S+1 {2}refund@1\.1\.0 {2}active {5}2 open runs/ },
+  { command: 'releases', exit: 1, says: 'an older Runtime', args: ['releases'], runtime: 'older', reads: 'does not know what this command asks for' },
+  { command: 'releases', exit: 2, says: 'a number that is too high', args: ['releases', '--limit', '201'], runtime: 'good', reads: '--limit is a number from 1 to 200.' },
+  { command: 'releases', exit: 3, says: 'a role that may not', args: ['releases'], runtime: 'forbids', reads: 'This needs the role operator in this area.' },
+  { command: 'releases', exit: 4, says: 'its database is away', args: ['releases'], runtime: 'busy', reads: 'The Runtime cannot reach its database now.' },
+  { command: 'stop', exit: 0, says: 'a workflow', args: ['stop', 'workflow', 'refund', '--reason', 'Wrong rule'], runtime: 'good', reads: 'Stopped in Finance: workflow refund. Nothing new of it begins, and what waits goes on when the stop is taken away. It covers 7 open runs.' },
+  { command: 'stop', exit: 1, says: 'no such run', args: ['stop', 'run', 'none', '--reason', 'Wrong rule'], runtime: 'good', reads: 'There is no such run in this area.' },
+  { command: 'stop', exit: 2, says: 'something that nobody can stop', args: ['stop', 'time', 'now', '--reason', 'Late'], runtime: 'good', reads: 'where <what> is one of run, agent, workflow, tool, connection, model, area.' },
+  { command: 'stop', exit: 3, says: 'a role that may not', args: ['stop', 'area', '--reason', 'Wrong rule'], runtime: 'forbids', reads: 'This needs the role operator in this area.' },
+  { command: 'stop', exit: 4, says: 'its database is away', args: ['stop', 'area', '--reason', 'Wrong rule'], runtime: 'busy', reads: 'The Runtime cannot reach its database now.' },
+  { command: 'stops', exit: 0, says: 'one that holds', args: ['stops'], runtime: 'good', reads: `${STOP}  pause  tool book-refund  2026-12-25T05:00:00Z  1 run waiting  Mia  Odd\\namounts` },
+  { command: 'stops', exit: 1, says: 'an older Runtime', args: ['stops'], runtime: 'older', reads: 'does not know what this command asks for' },
+  { command: 'stops', exit: 2, says: 'a word too many', args: ['stops', 'now'], runtime: 'good', reads: '"stops" takes nothing after its name' },
+  { command: 'stops', exit: 3, says: 'a role that may not', args: ['stops'], runtime: 'forbids', reads: 'This needs the role operator in this area.' },
+  { command: 'stops', exit: 4, says: 'its database is away', args: ['stops'], runtime: 'busy', reads: 'The Runtime cannot reach its database now.' },
+  { command: 'stops lift', exit: 0, says: 'one that holds', args: ['stops', 'lift', STOP, '--reason', 'Repaired'], runtime: 'good', reads: 'The stop is taken away in Finance.' },
+  { command: 'stops lift', exit: 1, says: 'no such stop', args: ['stops', 'lift', RUN, '--reason', 'Repaired'], runtime: 'good', reads: 'There is no such stop in this area.' },
+  { command: 'stops lift', exit: 2, says: 'no reason', args: ['stops', 'lift', STOP], runtime: 'good', reads: 'Say why it may go on: --reason <text>.' },
+  { command: 'stops lift', exit: 3, says: 'a role that may not', args: ['stops', 'lift', STOP, '--reason', 'Repaired'], runtime: 'forbids', reads: 'This needs the role operator in this area.' },
+  { command: 'stops lift', exit: 4, says: 'its database is away', args: ['stops', 'lift', STOP, '--reason', 'Repaired'], runtime: 'busy', reads: 'The Runtime cannot reach its database now.' },
   { command: 'runs', exit: 0, says: 'one that waits', args: ['runs'], runtime: 'good', reads: `${RUN}  waiting  INV-1` },
   { command: 'runs', exit: 1, says: 'no such run', args: ['runs', 'none'], runtime: 'good', reads: 'There is no such run in this area.' },
   { command: 'runs', exit: 2, says: 'no Runtime', args: ['runs'], reads: 'Say which Runtime: --runtime' },

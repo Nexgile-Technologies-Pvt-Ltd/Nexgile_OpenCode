@@ -1,0 +1,146 @@
+/** The commands that change something in a Runtime: what they send, what they ask before, and what they say when only a half is known. */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { join } from 'node:path'
+import { buildCli, type TestCli } from './cli.ts'
+import { KEY, listen, RUN, startDouble, STOP, type Double } from './runtime-double.ts'
+import { typeInto } from './terminal.ts'
+
+let cli: TestCli
+let double: Double
+beforeAll(async () => void (cli = await buildCli()))
+afterAll(() => cli.remove())
+beforeEach(async () => void (double = await startDouble()))
+afterEach(() => double.close())
+
+const env = () => ({ NEXGILE_RUNTIME: double.address, NEXGILE_ACCESS_KEY: KEY })
+const call = (...args: string[]) => cli.call(args, { env: env() })
+const type = (answers: Parameters<typeof typeInto>[2], ...args: string[]) => typeInto(cli.folder, args, answers, env())
+const [newest, active, oldest] = ['0', '1', '2'].map((last) => `0199d2c4-7a51-7c3e-9b7e-00000000000${last}`) as [string, string, string]
+const WHY = ['--reason', 'Lower limit']
+
+describe('activate', () => {
+  test('sends the reason, and which release was active when it looked', async () => {
+    expect((await call('activate', 'refund@1.2.0', ...WHY)).exit).toBe(0)
+    expect(double.changes).toEqual([{ method: 'POST', path: `/agents/api/v1/areas/finance/releases/${newest}/activate`, json: { reason: 'Lower limit', instead: active } }])
+  })
+
+  test('the first release of a package replaces none, and says so', async () => {
+    for (const one of double.contents.releases) one.isActive = false
+    const { exit, error } = await call('activate', newest.toUpperCase(), ...WHY)
+    expect({ exit, error }).toEqual({ exit: 0, error: 'refund 1.2.0 is active in Finance.\n' })
+    expect(double.changes[0]!.json.instead).toBeNull()
+  })
+
+  test('in a terminal it shows the area, what is active and what comes, and only a yes changes something', async () => {
+    const no = await type(['y'], 'activate', 'refund@1.0.0', ...WHY)
+    expect({ exit: no.exit, asked: no.asked, error: no.error }).toEqual({
+      exit: 1,
+      asked: [`Finance at ${double.address}\nActive now: refund 1.1.0. 2 open runs of 1.1.0 stay with it.\nNew runs would take refund 1.0.0, signed with Finance, installed at 2026-12-24T06:00:00Z.\nIt is retired: It books\\ntwice.\nActivate refund 1.0.0? Type yes: `],
+      error: 'Nothing was changed.\n',
+    })
+    expect(double.changes).toEqual([])
+    // it stands on the second page of the list
+    expect((await type([' Yes '], 'activate', 'refund@1.0.0', ...WHY)).exit).toBe(0)
+    expect(double.contents.releases.find(({ isActive }) => isActive)!.id).toBe(oldest)
+  })
+
+  test('somebody else activates another release while the question is there: nothing changes', async () => {
+    const meanwhile = () => {
+      for (const one of double.contents.releases) one.isActive = one.id === oldest
+      return 'yes'
+    }
+    const { exit, error } = await type([meanwhile], 'activate', 'refund@1.2.0', ...WHY)
+    expect({ exit, error }).toEqual({ exit: 1, error: 'Somebody else has activated refund 1.0.0 in the meantime. Look at it, and decide again.\n' })
+  })
+
+  test('the active one again: good, without a question and without a second entry in the record', async () => {
+    expect(await type([], 'activate', 'refund@1.1.0', ...WHY)).toMatchObject({ exit: 0, error: 'refund 1.1.0 is the active one in Finance already.\n' })
+    expect((await call('activate', active, ...WHY, '--json')).json).toMatchObject({ ok: true, area: 'finance', release: { id: active } })
+    expect(double.changes).toEqual([])
+  })
+
+  test('names that are none, and a package that is not there', async () => {
+    for (const word of ['refund', 'refund@', '@1.0.0', '']) expect(await call('activate', word, ...WHY)).toMatchObject({ exit: 2, error: expect.stringContaining('Say which release with its version, such as refund@1.2.0') })
+    expect(await call('activate', 'refnd@1.2.0', ...WHY)).toMatchObject({ exit: 1, error: 'There is no refnd@1.2.0 in Finance. No version of refnd is installed there.\n' })
+    expect(await call('activate', RUN, ...WHY)).toMatchObject({ exit: 1, error: 'There is no such release in this area.\n' })
+  })
+})
+
+describe('install', () => {
+  test('prints the id alone on the standard output, so that activate can take it', async () => {
+    writeFileSync(join(cli.folder, 'a release.tar.gz'), new Uint8Array([0x1f, 0x8b, 1]))
+    const { exit, out, error } = await call('install', 'a release.tar.gz')
+    expect({ exit, out }).toEqual({ exit: 0, out: `${newest}\n` })
+    expect(error).toBe('refund 1.2.0 is installed in Finance. New runs do not take it yet.\nThe settings of the Runtime name no model for the role reserve in Finance. It only stands in when another model is away, so everything works without it.\nSo that they do: nexgile-agents activate refund@1.2.0 --reason <why>\n')
+  })
+
+  test('a proxy that takes no large request says so in HTML: what to change, and not that this is no Runtime', async () => {
+    writeFileSync(join(cli.folder, 'large.tar.gz'), new Uint8Array(3_000_000).fill(0x1f))
+    const proxy = createServer((request, response) => {
+      if (request.method === 'GET') return void fetch(`http://127.0.0.1:${double.port}${request.url}`, { headers: { authorization: request.headers.authorization! } }).then(async (answer) => response.writeHead(answer.status).end(await answer.text()))
+      // as nginx does it: the answer comes before the body was read
+      response.writeHead(413, { 'content-type': 'text/html', connection: 'close' }).end('<h1>413 Request Entity Too Large</h1>')
+    })
+    const port = await listen(proxy)
+    try {
+      const ended = await cli.call(['install', 'large.tar.gz'], { env: { ...env(), NEXGILE_RUNTIME: `http://127.0.0.1:${port}/agents` } })
+      expect({ exit: ended.exit, error: ended.error }).toEqual({ exit: 1, error: `Something in front of the Runtime at http://127.0.0.1:${port}/agents takes no request as large as this. Raise its limit, such as client_max_body_size of nginx.\n` })
+    } finally {
+      proxy.closeAllConnections()
+      proxy.close()
+    }
+  })
+})
+
+describe('stop', () => {
+  const changed = () => double.changes.map(({ json }) => json)
+
+  test('a pause asks nothing, because nobody loses time or work by it', async () => {
+    expect((await type([], 'stop', 'area', ...WHY)).exit).toBe(0)
+    expect(changed()).toEqual([{ covers: 'area', form: 'pause', reason: 'Lower limit' }])
+  })
+
+  test('--end asks a person before, and a build server nothing', async () => {
+    const no = await type([''], 'stop', 'workflow', 'refund', '--end', ...WHY)
+    expect({ exit: no.exit, asked: no.asked, error: no.error }).toEqual({ exit: 1, asked: [`Finance at ${double.address}: workflow refund\nCancel its open runs? This cannot be undone. Type yes: `], error: 'Nothing was stopped.\n' })
+    expect(double.changes).toEqual([])
+    expect((await type(['yes'], 'stop', 'run', RUN, '--end', ...WHY)).error).toStartWith(`Stopped in Finance: run ${RUN}. The Runtime cancels the run now, and nothing new of it begins.\n`)
+    expect((await type([], 'stop', 'area', '--end', '--yes', ...WHY)).exit).toBe(0)
+    expect((await call('stop', 'workflow', 'refund', '--end', ...WHY)).exit).toBe(0)
+    expect(changed().map(({ covers, id, form }) => [covers, id, form])).toEqual([['run', RUN, 'end'], ['area', undefined, 'end'], ['workflow', 'refund', 'end']])
+  })
+
+  test('a name that may be written wrong is said, because a stop of it stops nothing', async () => {
+    const doubt = 'The Runtime takes every name. Look whether "book-refnd" is written as in the package: another name stops nothing.'
+    expect((await call('stop', 'tool', 'book-refnd', ...WHY)).error).toContain(doubt)
+    expect((await call('stop', 'model', 'claude', '--allow-reserve', ...WHY)).error).toContain('Look whether "claude" is written as in the settings')
+    expect(changed().at(-1)).toEqual({ covers: 'model', id: 'claude', form: 'pause', reason: 'Lower limit', allowsReserve: true })
+    expect((await call('stop', 'area', ...WHY)).error).not.toContain('every name')
+  })
+
+  test('the stop holds, and what comes after it fails: it is still a stop, with its id', async () => {
+    double.contents.isAwayAfterChange = true
+    const { exit, out, error } = await call('stop', 'workflow', 'refund', ...WHY)
+    expect({ exit, out }).toEqual({ exit: 0, out: `${STOP.replace(/a$/, 'b')}\n` })
+    expect(error).toStartWith('Stopped in Finance: workflow refund. Nothing new of it begins, and what waits goes on when the stop is taken away.\n')
+  })
+
+  test('what is missing or too much', async () => {
+    const says = async (...args: string[]) => (await call('stop', ...args)).error
+    expect(await says('tool', ...WHY)).toBe('Say which tool: nexgile-agents stop tool <id>, with its id in the package.\n')
+    expect(await says('area', 'finance', ...WHY)).toBe('The area is that of the access key: write "nexgile-agents stop area" without a name.\n')
+    expect(await says('area')).toBe('Say why: --reason <text>. It stays in the record of the area.\n')
+    expect(await says('constructor', 'x', ...WHY)).toContain('<what> is one of run,')
+    expect(double.changes).toEqual([])
+  })
+
+  test('stops lift sends the reason, and a stop that is over is an error', async () => {
+    expect((await call('stops', 'lift', STOP, '--reason', 'Repaired')).exit).toBe(0)
+    expect(double.changes).toEqual([{ method: 'DELETE', path: `/agents/api/v1/areas/finance/stops/${STOP}`, json: { reason: 'Repaired' } }])
+    expect((await call('stops')).error).toBe('Nothing is stopped in Finance.\n')
+    expect((await call('stops', 'lift', STOP, '--reason', 'Repaired')).exit).toBe(1)
+    expect((await call('stops', '--help')).out).toContain('\nUse: nexgile-agents stops [options]\n')
+  })
+})
