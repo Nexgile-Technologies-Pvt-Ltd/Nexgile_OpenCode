@@ -273,6 +273,21 @@ export function isSpecsAgentSession(sessionId: string | undefined): boolean {
   return !!sessionId && specsAgentSessions.has(sessionId);
 }
 
+// Jobs of the Specs agent that have all they need in their prompt (a rule's history, a file's chapters): what they read was
+// written by people, so they are offered no tool at all, and no text in it can have them read something else.
+const promptOnlySessions = new Set<string>();
+
+/** Marks a session as one that works from its prompt alone, without any tool, or clears the mark. */
+export function setSessionPromptOnly(sessionId: string, promptOnly: boolean): void {
+  if (promptOnly) promptOnlySessions.add(sessionId);
+  else promptOnlySessions.delete(sessionId);
+}
+
+/** Whether the session works from its prompt alone (`setSessionPromptOnly`). */
+export function isPromptOnlySession(sessionId: string | undefined): boolean {
+  return !!sessionId && promptOnlySessions.has(sessionId);
+}
+
 // AGT-4: sessions whose messages the platform writes (Ask the agent's chat turns and automations, the test agent's
 // runs): a message reaches the model as written. Its `[file:…]` and `[folder:…]` are the platform's own markers (an
 // attachment to cite, a code link such as `#[[file:src/a.ts]]` in a document or a skill), not files of the runner's

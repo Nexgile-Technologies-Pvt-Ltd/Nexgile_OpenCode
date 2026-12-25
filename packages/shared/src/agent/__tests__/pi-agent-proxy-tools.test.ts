@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { ensureConfigDir } from '../../config/storage/config-file.ts'
 import { PiAgent } from '../pi-agent.ts'
-import { setSessionForSpecsAgent } from '../session-scoped-tool-callback-registry.ts'
+import { setSessionForSpecsAgent, setSessionPromptOnly } from '../session-scoped-tool-callback-registry.ts'
 import type { BackendConfig } from '../backend/types.ts'
 import type { ProxyToolDef } from '../../mcp/mcp-pool.ts'
 
@@ -112,6 +112,18 @@ describe('PiAgent proxy tools', () => {
     sync()
     expect(sets()[0]).toContain('mcp__session__create_artifact')
     expect(disabled()[0]).not.toContain('web_search')
+  })
+
+  it('a session that works from its prompt alone gets no tool: none of the app, of a source, or of the engine', () => {
+    setSessionPromptOnly('pi-proxy-tools', true)
+    try {
+      const { sync, sets, disabled } = createAgent()
+      sync()
+      expect(sets()[0]).toEqual([])
+      expect([...disabled()[0]!].sort()).toEqual(['bash', 'edit', 'find', 'grep', 'ls', 'read', 'update_todo_list', 'web_fetch', 'web_search', 'write'])
+    } finally {
+      setSessionPromptOnly('pi-proxy-tools', false)
+    }
   })
 
   it('measures a server\'s tools against the window of the connection\'s own model, so a small one keeps room to answer', () => {

@@ -5,7 +5,8 @@
  * `this: PiAgent` are the bodies of PiAgent methods; the class delegates to them.
  */
 
-import { isToolOfferedInMode, piDisabledToolsForMode } from '../../modes/tool-groups.ts'
+import { isToolOfferedInMode, PI_GROUP_TOOLS, piDisabledToolsForMode } from '../../modes/tool-groups.ts'
+import { UPDATE_TODO_LIST_TOOL_NAME } from '../core/todo-checklist.ts'
 import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { spawn } from 'node:child_process'
@@ -18,7 +19,7 @@ import { loadProjectById, buildProjectPromptContext } from '../../projects/stora
 import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
-import { isSpecsAgentSession, isThreadSession, isUnwatchedSession } from '../session-scoped-tool-callback-registry.ts'
+import { isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession } from '../session-scoped-tool-callback-registry.ts'
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
@@ -406,6 +407,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
  * from the pool.
  */
 export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
+  if (isPromptOnlySession(this.config.session?.id)) return [];
   // Same visibility filters as Claude (session-scoped-tools.ts): feature flags, the
   // "Built-in browser" setting and the agent profile (coding mode).
   const sessionToolDefs = getSessionToolProxyDefs({
@@ -492,6 +494,9 @@ export function piMcpToolDefs(
   return all.map(def => (isDeferrable(def.name) && (isKept(def.name) ? deferKept : deferOthers) ? { ...def, deferred: true } : def));
 }
 
+/** Every tool the subprocess has of its own. */
+const PI_BUILT_IN_TOOLS: readonly string[] = [...Object.values(PI_GROUP_TOOLS).flat(), UPDATE_TODO_LIST_TOOL_NAME]
+
 /**
  * Send the subprocess its proxy tools when they changed since the last send. It replaces its set
  * with them and builds its Pi session again at the next prompt, so a tool that drops out (a
@@ -503,8 +508,10 @@ export function syncProxyTools(this: PiAgent): void {
   if (!this.subprocess?.stdin?.writable) return;
   const tools = this.buildProxyToolDefs();
   // Pi's own tools the session's mode leaves out (MSH-01). The Specs agent searches the web with the Specs tools, which
-  // keep the organisation's switch and its limits.
-  const disabledTools = [...new Set([...piDisabledToolsForMode(this.getMode()), ...(isSpecsAgentSession(this.config.session?.id) ? ['web_search', 'web_fetch'] : [])])];
+  // keep the organisation's switch and its limits. A session that works from its prompt alone has none.
+  const disabledTools = isPromptOnlySession(this.config.session?.id)
+    ? PI_BUILT_IN_TOOLS
+    : [...new Set([...piDisabledToolsForMode(this.getMode()), ...(isSpecsAgentSession(this.config.session?.id) ? ['web_search', 'web_fetch'] : [])])];
   const json = JSON.stringify([tools, disabledTools]);
   if (json === this.sentProxyTools) return;
   this.send({ type: 'register_tools', tools, disabledTools });

@@ -19,7 +19,7 @@ import { debug } from '../../utils/debug.ts'
 import { guardLargeResult } from '../../utils/large-response.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import { getSessionScopedTools } from '../session-scoped-tools.ts'
-import { isSpecsAgentSession, isThreadSession, isUnwatchedSession } from '../session-scoped-tool-callback-registry.ts'
+import { isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession } from '../session-scoped-tool-callback-registry.ts'
 import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
@@ -61,6 +61,7 @@ import { parseWorkflowIdFromTranscriptPath } from '../tool-matching.ts'
 import { isCanonicalBrowserToolName } from '../browser-tool-names.ts'
 import { keepPasswordEntryLines } from '../browser-tool-redaction.ts'
 import { AbortReason } from '../core/index.ts'
+import { claudeBuiltInTools } from './mini-agent.ts'
 import { IMAGE_READ_EXTENSIONS, CONVERTIBLE_FILE_HINTS, buildWindowsSkillsDirError } from './constants.ts'
 import { resolveClaudeThinkingOptions } from './thinking-options.ts'
 import { createSourceProxyServers, createToolScriptServer } from './source-proxy-servers.ts'
@@ -227,9 +228,13 @@ export async function* chatTurn(
 
     // Mini agents: filter to minimal set using centralized keys
     // Regular agents: use full set including docs and user sources
-    const mcpServers: Options['mcpServers'] = miniConfig.enabled
-      ? this.filterMcpServersForMiniAgent(fullMcpServers, miniConfig.mcpServerKeys)
-      : fullMcpServers;
+    // A session that works from its prompt alone: none
+    const promptOnly = isPromptOnlySession(sessionId);
+    const mcpServers: Options['mcpServers'] = promptOnly
+      ? {}
+      : miniConfig.enabled
+        ? this.filterMcpServersForMiniAgent(fullMcpServers, miniConfig.mcpServerKeys)
+        : fullMcpServers;
     
     // Configure SDK options
     // Model is always set by caller via connection config. The picker's 1M entry
@@ -485,10 +490,9 @@ export async function* chatTurn(
       // Tools configuration:
       // - Mini agents: minimal set for quick config edits (reduces token count ~70%)
       // - Regular agents: full Claude Code toolset
+      // - A session that works from its prompt alone: no tool
       tools: (() => {
-        const toolsValue = miniConfig.enabled
-          ? [...miniConfig.tools]  // Use centralized tool list
-          : { type: 'preset' as const, preset: 'claude_code' as const };
+        const toolsValue = claudeBuiltInTools(miniConfig, promptOnly);
         debug('[ClaudeAgent] 🔧 Tools configuration:', JSON.stringify(toolsValue));
         return toolsValue;
       })(),

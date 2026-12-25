@@ -31,6 +31,8 @@ export {
   isUnwatchedSession,
   setSessionForSpecsAgent,
   isSpecsAgentSession,
+  setSessionPromptOnly,
+  isPromptOnlySession,
   setSessionVerbatim,
   isVerbatimSession,
   setSessionReadScope,

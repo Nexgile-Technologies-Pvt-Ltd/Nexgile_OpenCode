@@ -17,7 +17,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'os'
 import { basename, dirname, join } from 'path'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
-import { evaluatePermissionRules, permissionsConfigCache } from '@nexgile/shared/agent'
+import { evaluatePermissionRules, isPromptOnlySession, permissionsConfigCache } from '@nexgile/shared/agent'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { PushTarget } from '@nexgile/shared/protocol'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -236,6 +236,27 @@ describe('specs:runAgentJob', () => {
     expect(h.created[0]!.options).not.toHaveProperty('llmConnection')
     expect(h.created[0]!.options).not.toHaveProperty('model')
     expect((await h.finished()).ok).toBe(true)
+  })
+
+  posixFolderIt('gives a job that has all it needs in its prompt no tool, and any other its own', async () => {
+    const seen: boolean[] = []
+    const h = harness(t => {
+      seen.push(isPromptOnlySession('s1'))
+      setTimeout(() => t.finish(REPLY), 5)
+    })
+    await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+    await h.finished()
+    expect(seen).toEqual([true])
+    expect(isPromptOnlySession('s1')).toBe(false)
+
+    const withFolder: boolean[] = []
+    const other = harness(t => {
+      withFolder.push(isPromptOnlySession('s1'))
+      setTimeout(() => t.finish(REPLY), 5)
+    })
+    await other.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ workingDirectory: checkout }))
+    await other.finished()
+    expect(withFolder).toEqual([false])
   })
 
   it('stops the turn at the cost cap within one poll and sends no reply', async () => {

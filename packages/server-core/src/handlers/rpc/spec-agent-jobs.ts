@@ -10,6 +10,8 @@
  *   The same job id again while its turn runs answers the same session (platform-api's queue delivers at least once),
  *   and the result goes to the connection that asked last: an instance of platform-api that stops hands its jobs on to
  *   another one. An answer nobody was there for is kept for `ANSWER_KEPT_MS` and given to who asks for the job again.
+ * - A request with neither a folder nor a checkout nor `mcp` has all it needs in its prompt: its session has no tool at
+ *   all (`setSessionPromptOnly`), so nothing that people wrote into that prompt can have it read a file or run a command.
  * - The session's cost is read every 2 seconds; at `maxCostUsd`, at `timeoutMs`, or on `specs:cancelAgentJob` the
  *   turn is stopped. A turn that ended above the cap between two reads also ends `cost_limit`.
  * - `specs:agentJobFinished` (workspaceId, SpecAgentJobResult) goes to the connection that asked last, never to other
@@ -33,7 +35,7 @@
  * Logs carry the job id, session id, outcome, duration and cost; never the prompt, the reply or a token.
  */
 import { existsSync, statSync } from 'fs'
-import { setSessionForSpecsAgent } from '@nexgile/shared/agent'
+import { setSessionForSpecsAgent, setSessionPromptOnly } from '@nexgile/shared/agent'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
@@ -304,6 +306,9 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       throw canceled()
     }
 
+    // No folder, no checkout and no Specs tools: all the job needs is in its prompt, so it gets no tool (what people wrote
+    // in it could otherwise have it read the files of other repositories on this machine)
+    const promptOnly = !req.workingDirectory && !req.checkout && !req.mcp
     let session: { id: string }
     try {
       session = await sessions.createSession(
@@ -329,9 +334,11 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     }
     const sessionId = session.id
     setSessionForSpecsAgent(sessionId, true)
+    setSessionPromptOnly(sessionId, promptOnly)
     if (canceledWhileStarting.has(req.jobId)) {
       await removeCheckout()
       setSessionForSpecsAgent(sessionId, false)
+      setSessionPromptOnly(sessionId, false)
       await sessions.deleteSession(sessionId).catch(() => {})
       await removeSource()
       throw canceled()
@@ -395,6 +402,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       keepAnswer(startOf(job), result)
       deliver(job.clientId, workspaceId, result)
       setSessionForSpecsAgent(sessionId, false)
+      setSessionPromptOnly(sessionId, false)
       try {
         await sessions.deleteSession(sessionId)
       } catch (err) {

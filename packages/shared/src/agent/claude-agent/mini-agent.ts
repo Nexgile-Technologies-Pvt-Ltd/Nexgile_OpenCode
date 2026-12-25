@@ -31,6 +31,13 @@ export function getMiniAgentConfig(this: ClaudeAgent): MiniAgentConfig {
   };
 }
 
+/** The engine's own tools of a turn: none for a session that works from its prompt alone (`setSessionPromptOnly`). */
+export function claudeBuiltInTools(mini: MiniAgentConfig, promptOnly: boolean): string[] | { type: 'preset'; preset: 'claude_code' } {
+  if (promptOnly) return [];
+  // The mini agents' list is kept in one place (base-agent.ts)
+  return mini.enabled ? [...mini.tools] : { type: 'preset', preset: 'claude_code' };
+}
+
 // ============================================================
 // Mini Completion (for title generation and other quick tasks)
 // ============================================================

@@ -299,6 +299,8 @@ name the items and themes it was given; anything else in its answer is dropped a
   the models. A rate limit, an outage or a billing error reported earlier does not stop the agent, as it may have
   passed; a job that meets it fails as before.
   The turn is read-only (Explore): the agent can read files but not write them or run commands that change anything.
+  A job that has all it needs in its prompt (below: "no tools") has none at all: it opens no file and runs no command,
+  whatever a text in that prompt asks for.
   It runs hidden, with no connected sources or tools of the workspace and no memory between jobs.
 - **Confidentiality labels** hold for a job as for a chat ([confidentiality-labels.md](confidentiality-labels.md#what-the-agent-gets)): it gets
   only what the model of its connection may get. When files were left out, the first suggestion of the job says how many. A picked source
