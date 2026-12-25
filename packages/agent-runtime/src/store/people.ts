@@ -76,6 +76,22 @@ export async function takeRole(tx: AreaTx, input: { personId: string; role: stri
   return rows.length > 0 ? 'taken' : 'not_there'
 }
 
+/**
+ * Somebody has left: takes every role of the area away, also those of the settings, which come back when the person signs in again and is
+ * still in the group. `last`: nobody else is an administrator of the area, and nothing changed.
+ */
+export async function takeEveryRole(tx: AreaTx, personId: string): Promise<string[] | 'last'> {
+  const sql = sqlOf(tx)
+  // two administrators who say it about each other wait for each other, as in `takeRole`
+  await sql`select id from areas where id = ${tx.area} for no key update`
+  const others = await sql`
+    select 1 from area_roles r join people p on p.id = r.person_id
+    where r.area_id = ${tx.area} and r.role = 'administrator' and p.deactivated_at is null and r.person_id <> ${personId} limit 1`
+  if (others.length === 0) return 'last'
+  const rows = await sql<{ role: string }>`delete from area_roles where area_id = ${tx.area} and person_id = ${personId} returning role`
+  return [...new Set(rows.map(({ role }) => role))].sort()
+}
+
 export interface AccessKeyRow {
   id: string
   name: string

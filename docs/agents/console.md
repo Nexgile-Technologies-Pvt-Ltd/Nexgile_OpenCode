@@ -209,7 +209,9 @@ On the page of a run, a read of documents names each document with its owner and
 
 ## People and keys
 
-The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role, and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.
+The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role and when they were here for the last time, and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.
+
+**Somebody has left.** Administrators have the button **Has left** at everybody but themselves. After a second look it takes every role in the area away at once, also those of a group. Close the account at the sign-in service first: whoever can still sign in there and is in a group has its role again ([when somebody leaves](runtime.md#when-somebody-leaves)).
 
 **Make an access key.** Only administrators have the button. They write what the program is called, choose what it may do and the last day, a year from now at the latest. The key works until the end of this day, by the clock of the administrator. Two roles ask for more:
 

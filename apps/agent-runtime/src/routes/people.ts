@@ -1,9 +1,9 @@
 /**
  * Who has which role in an area. A role comes from the settings, through a group or an address, or an administrator gave it by hand.
- * What the settings give, only the settings and the sign-in service take away.
+ * What the settings give, only the settings and the sign-in service take away, or an administrator who says that the person has left.
  */
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
-import { findPeople, getPerson, getPersonInArea, giveRole, listAreaPeople, rolesOf, takeRole } from '@nexgile/agent-runtime/store'
+import { findPeople, getPerson, getPersonInArea, giveRole, listAreaPeople, rolesOf, takeEveryRole, takeRole } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -103,6 +103,28 @@ export const peopleRoutes = [
         await addAreaEvent(tx, runtime.clock, { type: 'role.taken', v: 1, actor, details: { person: params.person, role: params.role } })
         return { staysThroughSettings }
       })
+    },
+  }),
+  route({
+    id: 'people.has_left',
+    method: 'DELETE',
+    path: '/api/v1/areas/:area/people/:person',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    summary: 'Somebody has left: takes every role in the area away from them, also those of the settings. Those come back when they sign in again and are still in the group. Nobody can say it about themselves.',
+    params: z.object({ area: z.string(), person: Id }),
+    errors: ['conflict'],
+    answer: null,
+    handle: async ({ runtime, area, caller, params }) => {
+      const actor = personOf(caller)
+      if (params.person === actor.id) throw new HttpError('conflict', 'You cannot say this about yourself. Ask another administrator of the area.')
+      await runtime.store.inArea(area, async (tx) => {
+        const roles = await takeEveryRole(tx, params.person)
+        if (roles === 'last') throw new HttpError('conflict', 'This is the last administrator of the area. Give somebody else the role first.')
+        if (roles.length === 0) throw new HttpError('not_found', 'This person has no role in the area.')
+        for (const role of roles) await addAreaEvent(tx, runtime.clock, { type: 'role.taken', v: 1, actor, details: { person: params.person, role, hasLeft: true } })
+      })
+      // the operators hear now for which agents nobody answers any more
+      await runtime.identities.round(area)
     },
   }),
 ]

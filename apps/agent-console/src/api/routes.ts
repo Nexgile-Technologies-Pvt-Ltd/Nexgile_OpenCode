@@ -317,6 +317,16 @@ export interface ApiRoutes {
       staysThroughSettings: boolean
     }
   }
+  /** Somebody has left: takes every role in the area away from them, also those of the settings. Those come back when they sign in again and are still in the group. Nobody can say it about themselves. */
+  'people.has_left': {
+    params: {
+      area: string
+      person: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** The access keys of the area, the newest first, also those that have ended. Never the key itself. */
   'access_keys.list': {
     params: {
@@ -3630,6 +3640,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'people.find': { method: 'GET', path: '/api/v1/areas/{area}/find-person', roles: ['administrator'] },
   'people.give_role': { method: 'PUT', path: '/api/v1/areas/{area}/people/{person}/roles/{role}', roles: ['administrator'] },
   'people.take_role': { method: 'DELETE', path: '/api/v1/areas/{area}/people/{person}/roles/{role}', roles: ['administrator'] },
+  'people.has_left': { method: 'DELETE', path: '/api/v1/areas/{area}/people/{person}', roles: ['administrator'] },
   'access_keys.list': { method: 'GET', path: '/api/v1/areas/{area}/access-keys', roles: ['administrator', 'auditor'] },
   'access_keys.create': { method: 'POST', path: '/api/v1/areas/{area}/access-keys', roles: ['administrator'] },
   'access_keys.choices': { method: 'GET', path: '/api/v1/areas/{area}/access-keys/choices', roles: ['administrator'] },

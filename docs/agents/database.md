@@ -56,7 +56,7 @@ An area is a part of the company with its own agents, people, connections and li
 | Table | Holds | Written by | How long rows stay |
 | --- | --- | --- | --- |
 | `areas` | Name, time zone, settings, and the end of the area's record | Program, from its settings file | Always. An area that left the settings is closed, not deleted |
-| `people` | Who signed in: the id at the sign-in service, name, email address | Sign-in | Always, because the record names them. Who left is deactivated |
+| `people` | Who signed in: the id at the sign-in service, name, email address | Sign-in | Always, because the record names them. Whose account the sign-in service has closed is deactivated until their next sign-in (`closed_by_service`) |
 | `sign_ins` | Sessions: the hash of the token, the groups | Sign-in | Until 30 days after their end |
 | `area_roles` | Who has which role in an area, through a group or by hand | Sign-in, administrators | Until the role ends |
 | `access_keys` | Keys of programs: hash, role, end date (at most a year), for an [action worker](workers.md) which functions it may offer, and for an agent of another kit which agent of which package it is ([open door](open-door.md)). Never the key | Administrators | Always, to say later who a key belonged to |

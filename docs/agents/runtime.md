@@ -216,8 +216,28 @@ A package can name roles of its own, such as `finance-lead`. They stand in the s
 
 There are two ways to a role:
 
-- **Through the settings**, by a group of the sign-in service or an email address. It ends there too: when the person leaves the group, they lose the role within 15 minutes.
+- **Through the settings**, by a group of the sign-in service or an email address. It ends there too: when the person leaves the group while they are signed in, they lose the role within 15 minutes, and otherwise with their next sign-in.
 - **By hand**, by an administrator, for somebody who has signed in once. The last administrator of an area cannot lose the role.
+
+### When somebody leaves
+
+Close their account at the sign-in service, or take them out of its groups. What the Runtime does then depends on what it hears:
+
+| What it hears | What happens |
+| --- | --- |
+| The service says that the account is closed. Keycloak and Microsoft Entra ID do, when the person is signed in at that time | Within 15 minutes they count as gone, everywhere. With their next sign-in, everything is as before |
+| The person is in no group any more, and signed in at that time | Within 15 minutes they lose these roles. Those that were given by hand stay |
+| Only that the sign-in has ended (a deleted account at Keycloak, most other services), or nothing, because they were not signed in | They cannot sign in any more. Their roles stay for 90 days after they were here for the last time, because nobody can tell them from somebody on leave who wants to hear what waits |
+
+So say it here too: an administrator presses **Has left** on the page [People and keys](console.md#people-and-keys) of each area, or a program of theirs sends `DELETE /api/v1/areas/<area>/people/<person>`. It takes every role in the area away at once, also those of a group.
+
+Whoever has no role any more, or a closed account:
+
+- decides nothing and gets no email. When too few people are left for something that waits, the operators [hear it](approvals.md#time);
+- answers for no agent any more. The operators are told, and the agent works on for [14 days](identities.md#when-somebody-leaves-and-when-the-time-is-over);
+- has no [access of their own](person-access.md#when-it-ends) to business systems any more: a call for them is refused at once, and what was kept is deleted within an hour.
+
+What they have decided before counts, and the record names them. [Access keys](#access-keys) that they made go on, because programs use them: look at the list, and end those that only they used.
 
 ### Signing in
 
@@ -235,7 +255,7 @@ When people sign in and have no role, look at `groups` in the line `signed_in` o
 
 A session is a random text in a cookie, which no script can read, which goes over https alone, only to the path of this Runtime, and not with a request that another site makes. The database keeps its hash. It ends after `sessionHours`, when the person signs out (`POST /sign-out`), and when an administrator of the sign-in service ends the person's sign-in there.
 
-While somebody is signed in, the program asks the sign-in service every ten minutes who they are, with the refresh token of their session. It keeps that token encrypted with the first of the `encryptionKeys`. So a group that somebody lost, or an account that was turned off, counts here within 15 minutes. Without a refresh token nobody can be asked for again: a session then ends after 14 minutes, and the log says `"canBeAskedAgain": false` at each sign-in.
+While somebody is signed in, the program asks the sign-in service every ten minutes who they are, with the refresh token of their session. It keeps that token encrypted with the first of the `encryptionKeys`. So a group that somebody lost, or an account that was turned off, ends here within 15 minutes ([what stays](#when-somebody-leaves)). Without a refresh token nobody can be asked for again: a session then ends after 14 minutes, and the log says `"canBeAskedAgain": false` at each sign-in.
 
 When the sign-in service does not answer, whoever is signed in goes on with the roles of before, until their session ends. New people get a page that says so. Access keys do not need the service.
 

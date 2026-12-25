@@ -126,6 +126,35 @@ describe('people and roles', () => {
     expect(left[0].n).toBe(1)
   })
 
+  test('somebody has left: every role of the area goes, also one of the settings, and none of another area; the operators hear who answered for what', async () => {
+    const left = (person: string, area = 'finance') => `/api/v1/areas/${area}/people/${person}`
+    const ivo = await addPerson(program, 'Ivo', { finance: ['auditor', 'finance-lead'], sales: ['operator'] })
+    await t.owner`insert into area_roles (area_id, person_id, role, source, given_at) values ('finance', ${ivo.id}, 'builder', 'group', now())`
+    expect((await call(program, await addPerson(program, 'Jo', { finance: ['operator'] }), 'DELETE', left(ivo.id))).status).toBe(403)
+    // nobody of another area can say it here
+    expect((await call(program, await addPerson(program, 'Kai', { sales: ['administrator'] }), 'DELETE', left(ivo.id))).status).toBe(404)
+    expect((await call(program, admin, 'DELETE', left(ivo.id))).status).toBe(204)
+    expect((await call(program, ivo, 'GET', '/api/v1/me')).body.areas.map((one: { id: string }) => one.id)).toEqual(['sales'])
+    expect((await call(program, admin, 'GET', '/api/v1/areas/finance/people')).body.people.map((one: { id: string }) => one.id)).not.toContain(ivo.id)
+    expect((await events()).filter((e) => (e.details as { person?: string }).person === ivo.id).map((e) => [e.type, e.details])).toEqual(
+      ['finance-lead', 'builder', 'auditor'].map((role) => ['role.taken', { person: ivo.id, role, hasLeft: true }]),
+    )
+    expect((await call(program, admin, 'DELETE', left(ivo.id))).status).toBe(404)
+    expect((await call(program, admin, 'DELETE', left('nobody'))).status).toBe(404)
+  })
+
+  test('nobody says of themselves that they have left, and of two administrators who say it about each other one stays', async () => {
+    const left = (person: string) => `/api/v1/areas/sales/people/${person}`
+    await t.owner`delete from area_roles where area_id = 'sales' and role = 'administrator'`
+    const lin = await addPerson(program, 'Lin', { sales: ['administrator'] })
+    expect(await call(program, lin, 'DELETE', left(lin.id))).toMatchObject({ status: 409, body: { error: { message: 'You cannot say this about yourself. Ask another administrator of the area.' } } })
+    const max = await addPerson(program, 'Max', { sales: ['administrator'] })
+    const both = await Promise.all([call(program, lin, 'DELETE', left(max.id)), call(program, max, 'DELETE', left(lin.id))])
+    expect(both.map((b) => b.status).sort()[0]).toBe(204)
+    expect([403, 404, 409]).toContain(both.map((b) => b.status).sort()[1]!)
+    expect((await t.owner`select count(*)::int as n from area_roles where area_id = 'sales' and role = 'administrator'`)[0].n).toBe(1)
+  })
+
   test('a role of the settings ends there: by hand it is refused, and said when it stays', async () => {
     const gil = await addPerson(program, 'Gil')
     await program.runtime.store.asAdministrator((tx) => setGroupRoles(tx, gil.id, [{ area: 'finance', role: 'operator' }], new Date()))

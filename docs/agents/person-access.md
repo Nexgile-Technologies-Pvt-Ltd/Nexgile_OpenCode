@@ -84,7 +84,7 @@ What a person has connected:
 | The database is away when the service has just renewed it | The Runtime keeps the new token and writes it down when the database is back, for 10 minutes at most. Nobody has to agree again |
 | The service does not renew it, because the access is over or because it wants the person to sign in again (another factor, a new password, a new rule of the company), or because the Runtime is registered there for more by now than the person agreed to | The person is asked again, and the run waits |
 | The person takes it back | What was kept is deleted. The next call for them is refused with `no_access`, and they are not asked again until they connect it themselves |
-| The person is turned off, or has no role in the area any more | Their access is deleted within an hour. A call for them is refused at once, and what waited for them ends |
+| The person [has left](runtime.md#when-somebody-leaves): their account is closed, or they have no role in the area any more | Their access is deleted within an hour. A call for them is refused at once, and what waited for them ends |
 | `url`, `token_url` or `client_id` in the settings is another one | The access holds no more, because the person agreed to something else. They are asked again |
 | The service refuses the client or its secret | The step fails with `unavailable`. Nobody's access ends: repair the settings |
 | The service does not answer, or says that it is busy | The step fails with `unavailable`, and is tried again as its `retry` says |
