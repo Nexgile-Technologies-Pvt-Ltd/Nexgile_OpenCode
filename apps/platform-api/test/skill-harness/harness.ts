@@ -1358,7 +1358,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   /** SCP-1: the project's list of demands, else the tool's own refusal. */
   function demandListOf(id: string | undefined): SkillDemandList {
     const list = store.demands
-    if (!list || (id !== undefined && id !== list.id)) throw new Refusal('not_found', id === undefined ? NO_DEMAND_LIST : `The list ${id} was not found in this chat's project.`)
+    if (!list || (id !== undefined && id !== list.id && id !== list.name)) throw new Refusal('not_found', id === undefined ? NO_DEMAND_LIST : `The list ${id} was not found in this chat's project.`)
     return list
   }
   const missedIn = (at: SkillDemandList['sections'][number]) => missedPlaces(at.source.places, at.found.map((d) => ({ number: d.number, text: d.body })))
@@ -1813,7 +1813,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const list = store.demands
         const kind = str('kind') as DemandListKind | undefined
         if (str('list') === undefined && kind && list?.kind !== kind) throw new Refusal('not_found', noListOf(kind, false))
-        if (!list || (str('list') !== undefined && str('list') !== list.id)) throw new Refusal('not_found', NO_DEMAND_LISTS)
+        if (!list || (str('list') !== undefined && str('list') !== list.id && str('list') !== list.name)) throw new Refusal('not_found', NO_DEMAND_LISTS)
         const words = (str('query') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
         const listed = list.isAccepted ? list.sections.flatMap((s) => s.found) : []
         const requirementsOfDemand = (id: string) =>

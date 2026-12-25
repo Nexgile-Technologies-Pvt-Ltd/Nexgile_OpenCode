@@ -28,7 +28,7 @@ import { addFound, compareEdition, missedOf, recordFound, type FoundResult, type
 import { DEMANDS_FLAG, demandsOn } from '../../specs/demands/handlers.ts'
 import { proposeRequirements, requirementPlaces, type LinkResult } from '../../specs/demands/links.ts'
 import { DemandsRefused, sectionReader, type SourceSection } from '../../specs/demands/source.ts'
-import { demandPage, demandProgress, findList, listJson, listHeads, newestLists, newestUnread, sectionRows, type ListRow, type SectionRow } from '../../specs/demands/store.ts'
+import { demandPage, demandProgress, findList, listJson, listHeads, newestLists, sectionRows, unreadLists, type ListRow, type SectionRow } from '../../specs/demands/store.ts'
 import type { SpecsContext } from '../../specs/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -62,6 +62,22 @@ async function placeOf(deps: McpToolDeps, ctx: McpToolContext, name: string): Pr
   return place
 }
 
+const nameKey = (name: string) => name.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+/** Lists by id and name, as data: people named them. */
+const listNames = (lists: ReadonlyArray<{ id: string; name: string }>) => `<untrusted_lists>${escapeUntrustedData(lists.map((l) => `${l.id} ${flat(l.name)}`).join('; '))}</untrusted_lists>`
+
+/** The list a call names: by its id, or by its name as the person who asks knows it. */
+async function namedList(tx: OrgTx, projectId: string, ref: string): Promise<ListRow> {
+  const byId = UUID.test(ref) ? await findList(tx, projectId, ref) : null
+  if (byId) return byId
+  const lists = await newestLists(tx, projectId)
+  const named = lists.filter((l) => nameKey(l.name) === nameKey(ref))
+  if (named.length === 1) return named[0]!
+  if (named.length > 1) throw new McpToolFailure('invalid_input', `${named.length} lists have this name, the newest first: ${named.map((l) => l.id).join(', ')}. Name one by its id; ask the person when you cannot tell which.`)
+  throw new McpToolFailure('not_found', `The list was not found in this chat's project.${lists.length > 0 ? ` Its lists: ${listNames(lists)}` : ''}`)
+}
+
 /** A refusal of the source as the tools say it. */
 function refused(err: unknown): never {
   if (err instanceof DemandsRefused) throw err.problem === 'changed' ? new McpToolFailure('version_conflict', CHANGED) : new McpToolFailure('not_found', err.message)
@@ -92,10 +108,23 @@ interface Progress {
 }
 
 /** What `read_demand_section` answers for a section: `missed` are the places nothing found in it covers yet. */
-export function sectionAnswer(at: { listId: string; id: string; position: number; found: number }, source: SourceSection, missed: readonly DemandPlace[], progress: Progress) {
+export function sectionAnswer(
+  at: { listId: string; id: string; position: number; found: number },
+  source: SourceSection,
+  missed: readonly DemandPlace[],
+  progress: Progress,
+  /** The list nobody named, and the others with sections nobody read. */
+  chosen?: { name: string; others: ReadonlyArray<{ id: string; name: string }> },
+) {
   const places = placeRefs(source, missed)
   const text = [
     `Section ${at.position + 1} of ${progress.total} (${progress.read} read) of the list ${at.listId}. Call propose_demands with list ${at.listId} and section ${at.id}.`,
+    ...(chosen
+      ? [
+          `No list was named: this is the newest with sections nobody read, ${listNames([{ id: at.listId, name: chosen.name }])}.`,
+          ...(chosen.others.length > 0 ? [`Others have such sections too: ${listNames(chosen.others)}. When the person named one of them, call again with it.`] : []),
+        ]
+      : []),
     ...(at.found > 0 ? [`${at.found} demands of it are in the list already.`] : []),
     `<untrusted_demand_section title="${untrustedAttr(source.title)}">`,
     escapeUntrustedData(source.text),
@@ -116,15 +145,16 @@ export const readDemandSectionTool = defineSpecsTool('read_demand_section', asyn
   if (input.section !== undefined && input.list === undefined) throw new McpToolFailure('invalid_input', 'section: name its list too')
   return inOrg(deps, ctx, place.org, 'read_demand_section', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: place.projectId })
-    const list = input.list === undefined ? await newestUnread(tx, place.projectId) : await findList(tx, place.projectId, input.list)
-    if (!list) throw new McpToolFailure('not_found', input.list === undefined ? NO_LIST : `The list ${input.list} was not found in this chat's project.`)
+    const unread = input.list === undefined ? await unreadLists(tx, place.projectId) : []
+    const list = input.list === undefined ? unread[0] : await namedList(tx, place.projectId, input.list)
+    if (!list) throw new McpToolFailure('not_found', NO_LIST)
     if (list.isUsed) throw new McpToolFailure('forbidden', ORGANISATIONS)
     const row = await oneSection(tx, list, input.section ?? null)
     const progress = await demandProgress(tx, list)
     const about = { id: list.id, name: list.name, kind: list.kind, edition: list.edition }
     if (!row) return { result: { list: about, section: null, progress }, text: allRead(list.id, progress) }
     const source = await sectionReader(tx, ctx.principal.userId, place.projectId)(row).catch(refused)
-    const { section, text } = sectionAnswer({ listId: list.id, id: row.id, position: row.position, found: row.found }, source, await missedOf(tx, row.id, source), progress)
+    const { section, text } = sectionAnswer({ listId: list.id, id: row.id, position: row.position, found: row.found }, source, await missedOf(tx, row.id, source), progress, input.list === undefined ? { name: list.name, others: unread.slice(1) } : undefined)
     return { result: { list: about, section, progress }, text }
   })
 })
@@ -278,7 +308,9 @@ export interface DemandsAsked {
   query?: string | undefined
   /** Sections nobody read, and found demands that wait: what the answer cannot see. */
   progress: Progress
+  /** Lists the answer could have been from too: all `kind` ones when a kind was asked for. */
   others?: ReadonlyArray<{ id: string; name: string }>
+  kind?: DemandListKind | undefined
 }
 
 /** What `list_demands` answers for a page of a list. */
@@ -286,7 +318,7 @@ export function demandsAnswer(
   list: Pick<DemandList, 'id' | 'name' | 'kind' | 'edition' | 'counts'>,
   page: { items: ReadonlyArray<Pick<Demand, 'id' | 'number' | 'text' | 'kind' | 'state' | 'requirements' | 'clause' | 'dueOn'>>; total: number; nextCursor: string | null },
   url: string,
-  { query, progress, others = [] }: DemandsAsked,
+  { query, progress, others = [], kind }: DemandsAsked,
 ) {
   const { waiting: _waiting, ...counts } = list.counts
   const demands = page.items.map((d) => ({
@@ -314,7 +346,7 @@ export function demandsAnswer(
       : []),
     ...(demands.length === 0 ? [] : [`<untrusted_demands list="${untrustedAttr(list.name)}">`, ...lines.map(escapeUntrustedData), '</untrusted_demands>']),
     ...(page.nextCursor ? [`Call again with list ${list.id} and cursor ${page.nextCursor} for more.`] : []),
-    ...(others.length > 0 ? [`The project has more lists of this kind: <untrusted_lists>${escapeUntrustedData(others.map((o) => `${o.id} ${flat(o.name)}`).join('; '))}</untrusted_lists>. Look in them too.`] : []),
+    ...(others.length > 0 ? [kind ? `The project has more lists of this kind: ${listNames(others)}. Look in them too.` : `No list was named: this is the newest. The project has more: ${listNames(others)}. When the person named one of them, call again with it.`] : []),
     url,
   ]
   return { result: { list: { id: list.id, name: list.name, kind: list.kind, edition: list.edition }, counts, demands, total: page.total, nextCursor: page.nextCursor, others: [...others], url }, text: text.join('\n') }
@@ -327,15 +359,12 @@ export const listDemandsTool = defineSpecsTool('list_demands', async (deps, inpu
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: place.projectId })
     const { kind } = input
     const lists = input.list === undefined ? await newestLists(tx, place.projectId, kind) : []
-    const list = input.list === undefined ? lists[0] : await findList(tx, place.projectId, input.list)
-    if (!list) {
-      if (input.list !== undefined) throw new McpToolFailure('not_found', `The list ${input.list} was not found in this chat's project.`)
-      throw new McpToolFailure('not_found', kind ? noListOf(kind, (await listHeads(tx, place.projectId)).some((l) => l.kind === kind && l.isHidden)) : NO_LISTS)
-    }
-    const others = kind ? lists.slice(1).map(({ id, name }) => ({ id, name })) : []
+    const list = input.list === undefined ? lists[0] : await namedList(tx, place.projectId, input.list)
+    if (!list) throw new McpToolFailure('not_found', kind ? noListOf(kind, (await listHeads(tx, place.projectId)).some((l) => l.kind === kind && l.isHidden)) : NO_LISTS)
+    const others = lists.slice(1).map(({ id, name }) => ({ id, name }))
     const [json] = await listJson(tx, ctx.principal.userId, place.projectId, list.id)
     const page = await demandPage(tx, list, { view: 'listed', limit: SPECS_MCP_LIMITS.demandsRead, requirement: input.requirement, state: input.state, q: input.query, cursor: input.cursor })
-    return demandsAnswer(json!, page, await listUrl(deps, tx, place, list.id), { query: input.query, progress: await demandProgress(tx, list), others })
+    return demandsAnswer(json!, page, await listUrl(deps, tx, place, list.id), { query: input.query, progress: await demandProgress(tx, list), others, kind })
   })
 })
 

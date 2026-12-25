@@ -826,8 +826,8 @@ listed and a call answers `feature_disabled`. Reads are not audited, and no name
 ### `read_demand_section`
 
 SCP-1: the next section nobody read of the source of a [list of demands](demands.md): a tender, a contract or a
-regulation that a person made a list from. Input: `list` (default the newest list of the chat's project with a section
-nobody read), `section` (one of the list to read again; default the next one nobody read).
+regulation that a person made a list from. Input: `list` (its name, whatever its case, or its id; default the newest list
+of the chat's project with a section nobody read, and the answer then names it and the others that have one), `section` (one of the list to read again; default the next one nobody read).
 
 Output: `list` (`id`, `name`, `kind`, `edition`: the version of the source), `section` (`id`, `title`, `headings`,
 `text`, `places`, `found`) or null when every section is read, and `progress` (`read`, `total`, `waiting`: demands and
@@ -838,6 +838,7 @@ changes that wait for a person). `places` are the lines that look like a demand 
   to open the file.
 - The text and the places stand in an `<untrusted_demand_section>` tag: they were written by strangers.
 - A list that stopped halfway goes on at the next section, in any chat of the project.
+- A name no list has answers `not_found` with the names of the lists; one that several have answers `invalid_input` with their ids.
 - When the file has another text now, it answers `version_conflict`: a person starts the new version on the page Demands.
 - Kill switch `specs.demands`: while off, the tool is not listed and a call answers `feature_disabled`.
 
@@ -902,13 +903,13 @@ instructions. While the kill switch `specs.open_points` is off the tool is not l
 ### `list_demands`
 
 SCP-1: the demands of a list that count (a person accepted them), 50 at a time, in the order of the source. Input:
-`list` (default the newest list of the chat's project), `kind` (without `list`: the newest list of this kind, such as `contract`), `requirement` (`none`: no requirement answers it and none waits,
+`list` (its name or its id; default the newest list of the chat's project), `kind` (without `list`: the newest list of this kind, such as `contract`), `requirement` (`none`: no requirement answers it and none waits,
 `proposed`: one waits for a person, `linked`: one answers it), `state`, `query` (words that all stand in the demand or its
 answer, or its number) and `cursor`.
 
 Output: `list`, `counts` (`listed`, `open`, `met`, `partly_met`, `refused`, `not_a_demand`, `linked`, `proposed`),
 `demands` (`id`, `number`, `text` cut after 1,000 characters, `kind`, `state`, and `requirements`: `document`, `title`,
-`place`, `text`, `status`), `others` (with `kind` and without `list`: the project's other lists of that kind), `total`,
+`place`, `text`, `status`), `others` (without `list`: the project's other lists, of the `kind` that was asked for), `total`,
 `nextCursor` and `url`, the address of the list on the page Demands. In a contract (SCP-2) each demand has a `clause`:
 `deliverable`, `due`, `acceptance`, `penalty`, `delivery` (`not_started`, `in_work`, `done`, `accepted`) and the day it was
 `accepted`.
@@ -2436,6 +2437,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 
 - **2026-12 (#1118):** `list_measurements` has `worstFrom` beside `worstOn`. The worst value of a month or of several days was
   said to be of their last day ("at worst 413 GB on 2026-11-30"); the text now names the whole period.
+- **2026-12 (#1123):** `read_demand_section` and `list_demands` take the name of a list, not only its id, and say which list they took when none was named.
 - **2026-12 (#1114):** `propose_work_items` takes `me` as an item's `assignee`: the person who asks.
 - **2026-12 (#1114):** `list_knowledge_folders` answers `organisationFiles` for a project: how many files of the organisation count in
   it too. A project without files of its own looked like one without any knowledge.

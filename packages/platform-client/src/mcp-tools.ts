@@ -1235,9 +1235,12 @@ const ProposeOpenPointInput = z.strictObject({
   .refine((p) => p.kind === 'assumption' || (p.assumed ?? p.howToCheck ?? p.ifWrong) === undefined, { message: 'is of an assumption only', path: ['assumed'] })
   .refine((p) => p.kind !== 'assumption' || p.assumed !== undefined, { message: 'says what you go on with', path: ['assumed'] })
 
+/** A list of demands as a person names it: people know its name, the tools answer its id. */
+const DemandListRef = z.string().trim().min(1).max(DEMAND_LIMITS.nameChars)
+
 const ReadDemandSectionInput = z.strictObject({
-  list: Id.optional().describe('The list of demands; default the newest list of the project that has sections nobody read'),
-  section: Id.optional().describe('A section to read again, with its list; default the next one nobody read'),
+  list: DemandListRef.optional().describe('The name or id of the list the person named; default the newest with sections nobody read'),
+  section: Id.optional().describe('A section to read again, with its list; default the next unread'),
 })
 
 const ProposeDemandsInput = z.strictObject({
@@ -1265,8 +1268,8 @@ const ProposeDemandsInput = z.strictObject({
 })
 
 const ListDemandsInput = z.strictObject({
-  list: Id.optional().describe('The list of demands; default the newest list of the project'),
-  kind: z.enum(DEMAND_LIST_KINDS).optional().describe('Without list: the newest list of this kind'),
+  list: DemandListRef.optional().describe('The name or id of the list the person named; default the newest'),
+  kind: z.enum(DEMAND_LIST_KINDS).optional().describe('Without list: the newest of this kind'),
   requirement: z.enum(['none', 'proposed', 'linked']).optional().describe('none: no requirement answers it, not even a proposed one. proposed: one waits for a person. linked: one answers it'),
   state: z.enum(DEMAND_STATES).optional().describe('Only demands with this state'),
   query: z.string().trim().min(1).max(200).optional().describe('Words that are all in the demand or its answer, or its number'),
@@ -1354,8 +1357,8 @@ const ListDemandsOutput = z.strictObject({
     .max(SPECS_MCP_LIMITS.demandsRead),
   total: z.number().int().min(0),
   nextCursor: z.string().nullable(),
-  /** With `kind` and without `list`: the project's other lists of the kind. */
-  others: z.array(z.strictObject({ id: Id, name: z.string() })).max(DEMAND_LIMITS.listsPerProject),
+  /** Without `list`: the project's other lists, of the `kind` that was asked for. */
+  others: z.array(z.strictObject({ id: Id, name: z.string() })).max(2 * DEMAND_LIMITS.listsPerProject),
   url: z.string(),
 })
 

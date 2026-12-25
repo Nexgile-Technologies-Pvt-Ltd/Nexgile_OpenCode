@@ -524,6 +524,34 @@ describe('who may', () => {
     expect((await listOf(listId)).sections.read).toBe(0)
   })
 
+  test('a list is read by the name the person knows it by; without one the newest is taken, and the answer names it and the others', async () => {
+    const project = await f.inA(async (tx) => (await createProject(tx, f.ctx, owner(), { name: 'Two tenders', key: 'TWOT', description: '', visibility: 'organisation' })).id, owner().userId)
+    const port = await aList(await aFile(SMALL, project), project, { name: 'Port ☎ <b>ميناء</b>' })
+    const hub = await aList(await aFile(SMALL, project), project, { name: 'Roaming hub' })
+    await withTurn(f.people.editor, async (c) => {
+      const byName = await call(c, 'read_demand_section', { list: ' port  ☎ <B>ميناء</b>' })
+      expect(byName.structuredContent.list).toMatchObject({ id: port, name: 'Port ☎ <b>ميناء</b>' })
+      expect(textOf(byName)).not.toContain('No list was named')
+      const newest = await call(c, 'read_demand_section')
+      expect(newest.structuredContent.list.id).toBe(hub)
+      expect(textOf(newest)).toContain(`this is the newest with sections nobody read, <untrusted_lists>${hub} Roaming hub</untrusted_lists>.`)
+      expect(textOf(newest)).toContain(`Others have such sections too: <untrusted_lists>${port} Port ☎`)
+      const missing = await call(c, 'read_demand_section', { list: 'The harbour' })
+      expect(codeOf(missing)).toBe('not_found')
+      expect(textOf(missing)).toContain(`${hub} Roaming hub`)
+      expect((await call(c, 'list_demands', { list: 'roaming hub' })).structuredContent).toMatchObject({ list: { id: hub }, others: [] })
+      const listed = await call(c, 'list_demands')
+      expect(listed.structuredContent).toMatchObject({ list: { id: hub }, others: [{ id: port }] })
+      expect(textOf(listed)).toContain('When the person named one of them, call again with it.')
+      // two of one name: the agent is told to name one by its id
+      const second = await aList(await aFile(SMALL, project), project, { name: 'Roaming hub' })
+      const both = await call(c, 'read_demand_section', { list: 'Roaming hub' })
+      expect(codeOf(both)).toBe('invalid_input')
+      expect(textOf(both)).toContain(`${second}, ${hub}`)
+      expect((await call(c, 'read_demand_section', { list: hub })).structuredContent.list.id).toBe(hub)
+    }, { projectId: project })
+  })
+
   test("a list of another project, or a section of another list, is not found", async () => {
     const other = await f.inA(async (tx) => (await createProject(tx, f.ctx, owner(), { name: 'Other', key: 'OTHR', description: '', visibility: 'organisation' })).id, owner().userId)
     const theirs = await aList(await aFile(SMALL, other), other)

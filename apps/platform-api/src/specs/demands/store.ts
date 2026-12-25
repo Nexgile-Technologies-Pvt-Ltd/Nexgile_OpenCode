@@ -69,13 +69,12 @@ export async function requireOwnList(tx: OrgTx, projectId: string, listId: strin
 }
 export const notTheProjects = () => new ApiError('forbidden', "This list is the organisation's: only its Owners and Admins change it.")
 
-/** The project's newest list with a section nobody read, for an agent that is not told which one. */
-export async function newestUnread(tx: OrgTx, projectId: string): Promise<ListRow | null> {
-  const [row] = await tx.named('specs.demands.newest_unread')<ListRow>`
+/** The project's lists with a section nobody read, the newest first, for an agent that is not told which one. */
+export async function unreadLists(tx: OrgTx, projectId: string): Promise<ListRow[]> {
+  return tx.named('specs.demands.newest_unread')<ListRow>`
     select ${LIST_COLUMNS(tx, projectId)} from demand_lists l where l.org_id = ${tx.orgId} and l.project_id = ${projectId}
       and exists (select 1 from demand_sections s where s.org_id = l.org_id and s.list_id = l.id and s.edition = l.edition and s.read_at is null)
-    order by l.edition_started_at desc, l.id desc limit 1`
-  return row ?? null
+    order by l.edition_started_at desc, l.id desc limit ${DEMAND_LIMITS.listsPerProject}`
 }
 
 /** The project's lists, its own and those of the organisation it uses, the newest first; with a kind, only those. */

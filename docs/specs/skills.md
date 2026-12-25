@@ -155,7 +155,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
 | Quality targets | SCP-5 (#1054) | Yes, version 2 (IMP-8, #1031: starts from what was measured of the system that runs today) |
-| Demand list | SCP-1 (#1046) | Yes, version 3 (SCP-2, #1049: what a clause of a contract delivers) |
+| Demand list | SCP-1 (#1046) | Yes, version 4 (SCP-2, #1049: what a clause of a contract delivers; #1123: it reads the list the person names, not the newest) |
 | Missing topics | SCP-12 (#1063) | Yes, version 1 |
 | Questions for each role | SCP-6 (#1055) | Yes, version 1 |
 | Bring copies together | SCP-10 (#1061) | Yes, version 1 |
