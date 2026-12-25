@@ -61,6 +61,8 @@ export const ApprovalView = z.object({
   inputTitles: Titles,
   /** The data on which it rests. */
   seen: z.array(Seen.extend({ titles: Titles })),
+  /** It rests on so many more answers. The record of the run has all of them. */
+  seenLeftOut: z.int(),
   /** The rule or the action of the package that asks for people, and its condition. */
   askedBy: z.string(),
   /** It rests on documents, and nobody has held what is done to what approved ones say. */
@@ -162,7 +164,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
 
   const request = shows ? await load(row.request) : null
   const limits = request && row.state === 'open' ? await runtime.store.inArea(area, (tx) => limitsLeft(tx, request.limits ?? [], row.caseId, runtime.clock.now()), 'inbox.limits') : []
-  const seen = request ? await dataBehind(runtime, area, row.runId, request.observationIds, person) : []
+  const { seen, leftOut } = request ? await dataBehind(runtime, area, row.runId, request.observationIds, person) : { seen: [], leftOut: 0 }
 
   const place = found.all.findIndex((each) => each.id === row.id)
   const earlier = place < 0 ? [] : found.all.slice(place + 1)
@@ -170,7 +172,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const before = shows && earlier[0] ? await load(earlier[0].request) : null
   const pack = await packageOf(runtime, area, found.release)
   const action = pack && Object.hasOwn(pack.actions, request?.actionId ?? '') ? pack.actions[request!.actionId] : undefined
-  const changes = request && before ? changesOf(before, await dataBehind(runtime, area, row.runId, before.observationIds, person), request, seen) : []
+  const changes = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : []
 
   const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
     rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, saw }) =>
@@ -180,7 +182,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
 
   return {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
-    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputTitles: titlesOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })),
+    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputTitles: titlesOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
     askedBy: row.rule, hasOpenDocuments: request?.hasOpenDocuments ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
@@ -237,8 +239,8 @@ function changesOf(before: ApprovalRequest, dataBefore: readonly z.input<typeof 
   const as = (part: 'input' | 'amount' | 'data', source: string | null, list: Difference[]) => list.map(({ path, ...values }) => ({ in: part, source, path, ...values }))
   const amounts = before.amount?.value === now.amount?.value && before.amount?.currency === now.amount?.currency ? [] : [{ path: [], before: before.amount, now: now.amount }]
   const data = dataNow.flatMap((one) => {
-    if (one.values !== 'shown') return []
-    const same = dataBefore.find((other) => other.values === 'shown' && other.source.id === one.source.id && differences(other.question as Json, one.question as Json, 1).length === 0)
+    if (one.values !== 'shown' || one.newest !== null) return []
+    const same = dataBefore.find((other) => other.values === 'shown' && other.newest === null && other.source.id === one.source.id && differences(other.question as Json, one.question as Json, 1).length === 0)
     return same ? as('data', one.source.id, differences(same.data as Json, one.data as Json)) : []
   })
   return [...as('amount', null, amounts), ...as('input', null, differences(before.input, now.input)), ...data].slice(0, 100)

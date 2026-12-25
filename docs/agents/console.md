@@ -150,6 +150,7 @@ An email links to `inbox/<id>`, an approval or a question.
 | Questions and answers, and earlier requests with their decisions | [approvals.md](approvals.md) |
 | The decision. What happens, the amount and whether it can be undone are said once more before the buttons, and they are the description of the button for a screen reader | |
 
+- **The newest answer counts.** When a run asked a system the same several times, as a run with rounds does, the page shows the newest answer. The earlier ones are folded behind it, and the page says when one of them was another one. It shows at most 30 answers, the newest one to each question first, and says how many are left out.
 - **The button says what happens**, such as "Book the refund: EUR 800.00". It is red when the action cannot be undone. A decision cannot be taken back, and the page says so before.
 - **No** needs a reason, and can carry the values that the person wants instead. **Ask first** puts a question to who started the run. **Give it to the stand-in** is there before the deadline.
 - **Several at once** only when the package has `approval.together`: at most 50, each in a list with its amount and what is different. A person ticks each of them. There is no "select all".

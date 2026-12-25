@@ -2274,8 +2274,10 @@ export interface ApiRoutes {
         values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
         question: unknown
         data: unknown
+        newest: string | null
         titles: Record<string, string>
       }>
+      seenLeftOut: number
       askedBy: string
       hasOpenDocuments: boolean
       takenBack: {
@@ -2464,8 +2466,10 @@ export interface ApiRoutes {
           values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
           question: unknown
           data: unknown
+          newest: string | null
           titles: Record<string, string>
         }>
+        seenLeftOut: number
         askedBy: string
         hasOpenDocuments: boolean
         takenBack: {
@@ -2629,8 +2633,10 @@ export interface ApiRoutes {
           values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
           question: unknown
           data: unknown
+          newest: string | null
           titles: Record<string, string>
         }>
+        seenLeftOut: number
         askedBy: string
         hasOpenDocuments: boolean
         takenBack: {
@@ -2792,8 +2798,10 @@ export interface ApiRoutes {
           values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
           question: unknown
           data: unknown
+          newest: string | null
           titles: Record<string, string>
         }>
+        seenLeftOut: number
         askedBy: string
         hasOpenDocuments: boolean
         takenBack: {

@@ -11,9 +11,10 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
+import { byQuestion, type Before, type Seen as SeenData } from '../earlier.ts'
 import { moneyIn } from '../money.ts'
 import { askerOf, limitWords, type Now, roleName, toolName, type Approval } from '../words.ts'
-import { Before } from './Before.tsx'
+import { Before as DidBefore } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
 import { NowOfAll, NowOfOne, useNowOf } from './Now.tsx'
@@ -42,7 +43,7 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
           <Standing place={place} view={view} times={times} />
           <Head place={place} view={view} times={times} />
           {view.values === 'shown' && <Basis place={place} view={view} times={times} />}
-          <Before place={place} view={view} times={times} />
+          <DidBefore place={place} view={view} times={times} />
           <SaidBefore view={view} times={times} />
           <Earlier view={view} times={times} />
           <Decide place={place} view={view} at={known.at} refresh={known.refresh} times={times} />
@@ -173,37 +174,65 @@ function SeenAndNow({ place, view, times }: { place: InboxPlace; view: Approval;
 }
 
 function AllSeen({ view, times, now }: { view: Approval; times: Times; now?: Now }) {
+  const { t } = useTexts()
   return (
-    <ul className="space-y-3">
-      {view.seen.map((seen) => (
-        <li key={seen.receipt}>
-          <Seen seen={seen} view={view} times={times} now={now} />
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="space-y-3">
+        {byQuestion(view.seen).map(({ seen, before }) => (
+          <li key={seen.receipt}>
+            <Seen seen={seen} before={before} view={view} times={times} now={now} />
+          </li>
+        ))}
+      </ul>
+      {view.seenLeftOut > 0 && <p className="mt-3 text-label text-secondary">{t('inbox.data.leftOut', { count: view.seenLeftOut })}</p>}
+    </>
   )
 }
 
-function Seen({ seen: { receipt, source, at, forPerson, values, question, data, titles }, view, times, now }: { seen: Approval['seen'][number]; view: Approval; times: Times; now: Now | undefined }) {
+function Seen({ seen, before, view, times, now }: { seen: SeenData; before: Before[]; view: Approval; times: Times; now: Now | undefined }) {
   const { t } = useTexts()
+  const { source, at, forPerson, values, question, titles } = seen
   const name = source.kind === 'unknown' ? t('inbox.data.unknown') : toolName(view.names, source.kind, source.id)
   const note = [at && t('inbox.data.at', { at: times.moment(at) }), forPerson && t('inbox.data.for', { person: visible(forPerson) }), values === 'shown' && t('inbox.fromOutside')].filter(Boolean).join(' · ')
   return (
     <OutsideBox source={name} note={note}>
-      <NowOfOne now={now} receipt={receipt} titles={titles} />
-      {values !== 'shown' ? (
-        <p className="font-medium">{t(`inbox.data.${values}`, { person: visible(forPerson ?? '') })}</p>
-      ) : (
-        <>
-          {question !== null && question !== undefined && (
-            <details className="mb-2">
-              <summary className="min-h-6 cursor-pointer text-secondary pointer-coarse:min-h-11">{t('inbox.data.question')}</summary>
-              <Values value={question} titles={titles} />
-            </details>
-          )}
-          <Values value={data} titles={titles} />
-        </>
+      <NowOfOne now={now} receipt={seen.receipt} titles={titles} />
+      {values === 'shown' && question !== null && question !== undefined && (
+        <details className="mb-2">
+          <summary className="min-h-6 cursor-pointer text-secondary pointer-coarse:min-h-11">{t('inbox.data.question')}</summary>
+          <Values value={question} titles={titles} />
+        </details>
       )}
+      <Answer seen={seen} />
+      {before.length > 0 && <ReadBefore before={before} times={times} now={now} />}
     </OutsideBox>
+  )
+}
+
+function Answer({ seen: { values, data, titles, forPerson } }: { seen: SeenData }) {
+  const { t } = useTexts()
+  return values === 'shown' ? <Values value={data} titles={titles} /> : <p className="font-medium">{t(`inbox.data.${values}`, { person: visible(forPerson ?? '') })}</p>
+}
+
+/** The earlier answers to the same question. They stay folded, but for one that the system answers in another way now. */
+function ReadBefore({ before, times, now }: { before: Before[]; times: Times; now: Now | undefined }) {
+  const { t } = useTexts()
+  const other = before.find(({ is }) => is === 'other')
+  const words = before.every(({ is }) => is === 'same') ? 'same' : other ? 'other' : 'plain'
+  return (
+    <details className="mt-2 border-t border-dashed border-control pt-2" open={before.some(({ seen }) => now?.changes.some(({ receipt }) => receipt === seen.receipt)) || undefined}>
+      <summary className={`min-h-6 cursor-pointer pointer-coarse:min-h-11 ${other ? 'font-medium' : 'text-secondary'}`}>
+        {t(`inbox.data.before.${words}`, { count: before.length, at: other?.seen.at ? times.moment(other.seen.at) : '' })}
+      </summary>
+      <ul className="mt-1 divide-y divide-subtle">
+        {before.map(({ seen, is }) => (
+          <li key={seen.receipt} className="py-2">
+            <p className="text-secondary">{seen.at && t('inbox.data.at', { at: times.moment(seen.at) })}</p>
+            <NowOfOne now={now} receipt={seen.receipt} titles={seen.titles} />
+            {is === 'same' ? <p>{t('inbox.data.before.equal')}</p> : <Answer seen={seen} />}
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }

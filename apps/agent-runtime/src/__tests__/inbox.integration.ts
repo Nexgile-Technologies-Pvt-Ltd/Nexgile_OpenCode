@@ -162,6 +162,58 @@ describe('one approval', () => {
     expect((await get(mia, `/approvals/${undo}`)).body.takesBack).toBe(true)
   })
 
+  test('of the answers to the same question it says which is the newest, and compares the newest ones of two requests', async () => {
+    const { role, mia } = await approver()
+    const run = await openRun(program)
+    const read = (open: string, more = {}) => readBefore(program, run, { open }, more)
+    const customer = await read('0.00', { tool: 'get-customer' })
+    const [one, two, other] = [await read('800.00'), await read('750.00'), await read('5.00', { input: { invoiceId: 'INV-2' } })]
+    const old = await askApproval(program, { run, role, observationIds: [two, one, customer, other] })
+    const newestOf = async (id: string) => (await get(mia, `/approvals/${id}`)).body.seen.map(({ receipt, newest }: { receipt: string; newest: string | null }) => [receipt, newest])
+    // in the order in which it was read, whatever the order of the request is
+    expect(await newestOf(old)).toEqual([[customer, null], [one, two], [two, null], [other, null]])
+
+    const three = await read('700.00')
+    const now = await askApproval(program, { run, role, observationIds: [customer, one, two, other, three], input: { invoice_id: 'INV-1', amount: '700.00', currency: 'EUR' } })
+    expect(await newestOf(now)).toEqual([[customer, null], [one, three], [two, three], [other, null], [three, null]])
+    const { changes, seenLeftOut } = (await get(mia, `/approvals/${now}`)).body
+    expect(changes.filter((change: { in: string }) => change.in === 'data')).toEqual([{ in: 'data', source: 'get-invoice', path: ['open'], before: '750.00', now: '700.00' }])
+    expect(seenLeftOut).toBe(0)
+  })
+
+  test('of more answers than a page has room for, the newest one to each question is there, and it says how many are missing', async () => {
+    const { role, mia } = await approver()
+    const run = await openRun(program)
+    const customer = await readBefore(program, run, { name: 'Ada' }, { tool: 'get-customer' })
+    const rounds: string[] = []
+    for (let round = 0; round < 40; round++) rounds.push(await readBefore(program, run, { open: `${round}.00` }))
+    const id = await askApproval(program, { run, role, observationIds: [customer, ...rounds, 'never-seen'] })
+    const { body } = await get(mia, `/approvals/${id}`)
+    expect(body.seen.map(({ receipt }: { receipt: string }) => receipt)).toEqual([customer, ...rounds.slice(-28), 'never-seen'])
+    expect(body.seen.at(-2)).toMatchObject({ values: 'shown', data: { open: '39.00' }, newest: null })
+    expect(body.seenLeftOut).toBe(12)
+  })
+
+  test('an approval that rests on 10,000 answers opens in two seconds, also when PostgreSQL has not counted them yet', async () => {
+    const { role, mia } = await approver()
+    const run = await openRun(program)
+    const real: string[] = []
+    for (let one = 0; one < 200; one++) real.push(await readBefore(program, run, { open: `${one}.00` }, { input: { invoiceId: `INV-${one % 5}` } }))
+    // 49 older ones of each: written past the program, which would take a minute for them. Nobody could open what is private in them
+    await t.owner`
+      insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, release_digest, details, private, previous_digest, digest)
+      select area_id, run_id, n * 1000 + number, 'copy ' || n || ' ' || number, at - interval '1 day', type, v, actor_kind, actor_id, release_digest,
+        details || jsonb_build_object('requestKey', (details->>'requestKey') || '-' || n) || case when type = 'action.done' then jsonb_build_object('receipt', (details->>'receipt') || '-' || n) else '{}' end, private, previous_digest, digest
+      from run_events, generate_series(1, 49) n where run_id = ${run} and type in ('action.asked', 'action.done')`
+    const id = await askApproval(program, { run, role, observationIds: [...Array.from({ length: 49 }, (_, n) => real.map((receipt) => `${receipt}-${n + 1}`)).flat(), ...real] })
+    const from = performance.now()
+    const { status, body } = await get(mia, `/approvals/${id}`)
+    const ms = performance.now() - from
+    expect({ status, body }).toMatchObject({ status: 200, body: { seenLeftOut: 9970 } })
+    expect(ms).toBeLessThan(2000)
+    expect(body.seen.filter(({ newest }: { newest: string | null }) => newest === null).map(({ receipt }: { receipt: string }) => receipt)).toEqual(real.slice(-5))
+  }, 30_000)
+
   test('data that was read in the name of a person: only they and auditors see it, and the others read whose it is, also operators', async () => {
     const { role, mia } = await approver()
     const [ivan, olga] = [await person('Ivan', 'approver', role), await person('Olga', 'auditor')]
@@ -169,8 +221,12 @@ describe('one approval', () => {
     const receipt = await readBefore(program, run, { salary: '4711.00' }, { forPerson: ivan.id, tool: 'get-salary' })
     const id = await askApproval(program, { run, role, observationIds: [receipt] })
     const seenBy = async (caller: TestCaller) => (await get(caller, `/approvals/${id}`)).body.seen[0]
-    for (const caller of [mia, await person('Otto', 'operator')]) expect(await seenBy(caller)).toEqual({ receipt, source: { kind: 'read', id: 'get-salary' }, at: expect.any(String), forPerson: 'Ivan', values: 'other_person', question: null, titles: {}, data: null })
+    for (const caller of [mia, await person('Otto', 'operator')]) expect(await seenBy(caller)).toEqual({ receipt, source: { kind: 'read', id: 'get-salary' }, at: expect.any(String), forPerson: 'Ivan', values: 'other_person', question: null, titles: {}, data: null, newest: null })
     for (const caller of [ivan, olga]) expect(await seenBy(caller)).toMatchObject({ forPerson: 'Ivan', values: 'shown', data: { salary: '4711.00' } })
+    // that the same was asked twice is a part of what was asked
+    const again = await readBefore(program, run, { salary: '4712.00' }, { forPerson: ivan.id, tool: 'get-salary' })
+    const both = await askApproval(program, { run, role, requestKey: 'again', observationIds: [receipt, again] })
+    for (const [caller, newest] of [[mia, null], [olga, again]] as const) expect((await get(caller, `/approvals/${both}`)).body.seen).toMatchObject([{ receipt, newest }, { receipt: again, newest: null }])
   })
 
   test('data that the record of this run does not have is named as missing, and what is too much for a page too', async () => {

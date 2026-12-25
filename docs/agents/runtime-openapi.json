@@ -18127,6 +18127,12 @@
                           },
                           "question": {},
                           "data": {},
+                          "newest": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "titles": {
                             "type": "object",
                             "propertyNames": {
@@ -18145,10 +18151,16 @@
                           "values",
                           "question",
                           "data",
+                          "newest",
                           "titles"
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "seenLeftOut": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     },
                     "askedBy": {
                       "type": "string"
@@ -18832,6 +18844,7 @@
                     "input",
                     "inputTitles",
                     "seen",
+                    "seenLeftOut",
                     "askedBy",
                     "hasOpenDocuments",
                     "takenBack",
@@ -19483,6 +19496,12 @@
                               },
                               "question": {},
                               "data": {},
+                              "newest": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "titles": {
                                 "type": "object",
                                 "propertyNames": {
@@ -19501,10 +19520,16 @@
                               "values",
                               "question",
                               "data",
+                              "newest",
                               "titles"
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "seenLeftOut": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         },
                         "askedBy": {
                           "type": "string"
@@ -20188,6 +20213,7 @@
                         "input",
                         "inputTitles",
                         "seen",
+                        "seenLeftOut",
                         "askedBy",
                         "hasOpenDocuments",
                         "takenBack",
@@ -20648,6 +20674,12 @@
                               },
                               "question": {},
                               "data": {},
+                              "newest": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "titles": {
                                 "type": "object",
                                 "propertyNames": {
@@ -20666,10 +20698,16 @@
                               "values",
                               "question",
                               "data",
+                              "newest",
                               "titles"
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "seenLeftOut": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         },
                         "askedBy": {
                           "type": "string"
@@ -21353,6 +21391,7 @@
                         "input",
                         "inputTitles",
                         "seen",
+                        "seenLeftOut",
                         "askedBy",
                         "hasOpenDocuments",
                         "takenBack",
@@ -21794,6 +21833,12 @@
                               },
                               "question": {},
                               "data": {},
+                              "newest": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "titles": {
                                 "type": "object",
                                 "propertyNames": {
@@ -21812,10 +21857,16 @@
                               "values",
                               "question",
                               "data",
+                              "newest",
                               "titles"
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "seenLeftOut": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         },
                         "askedBy": {
                           "type": "string"
@@ -22499,6 +22550,7 @@
                         "input",
                         "inputTitles",
                         "seen",
+                        "seenLeftOut",
                         "askedBy",
                         "hasOpenDocuments",
                         "takenBack",

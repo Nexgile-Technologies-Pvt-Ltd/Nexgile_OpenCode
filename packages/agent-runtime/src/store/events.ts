@@ -130,17 +130,25 @@ export interface ReceiptPlace {
   asked: number | null
 }
 
-/** The places of the results with these receipts, in the record of this run and of those that belong together with it. What any other run has read is not here. */
+/**
+ * The places of the results with these receipts, in the record of this run and of those that belong together with it, the oldest first. What any
+ * other run has read is not here. A run can rest on thousands of them: it goes through its record once, and looks each receipt up in an object,
+ * because PostgreSQL compares each one with each one when it does not know yet how many there are.
+ */
 export async function placesOfReceipts(tx: AreaTx, runId: string, receipts: readonly string[]): Promise<ReceiptPlace[]> {
   if (receipts.length === 0) return []
   const runs = await runsThatRead(tx, runId, receipts)
   return all(
     await sqlOf(tx)<ReceiptPlace>`
-      select d.details->>'receipt' as receipt, d.run_id as "runId", d.details->>'requestKey' as "requestKey", d.number as done,
-        (select max(a.number) from run_events a where a.area_id = d.area_id and a.run_id = d.run_id and a.type = 'action.asked' and a.number < d.number and a.details->>'requestKey' = d.details->>'requestKey') as asked
-      from run_events d
-      where d.area_id = ${tx.area} and d.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))) and d.type = 'action.done' and d.details->>'receipt' = any(array(select jsonb_array_elements_text(${JSON.stringify(receipts)}::text::jsonb)))
-      order by d.run_id, d.number`,
+      select receipt, run_id as "runId", request_key as "requestKey", number as done, asked
+      from (
+        select run_id, number, at, type, details->>'receipt' as receipt, details->>'requestKey' as request_key,
+          max(number) filter (where type = 'action.asked') over (partition by run_id, details->>'requestKey' order by number) as asked
+        from run_events
+        where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))) and type in ('action.asked', 'action.done')
+      ) one
+      where type = 'action.done' and jsonb_exists((select ${JSON.stringify(Object.fromEntries(receipts.map(receipt => [receipt, 1])))}::text::jsonb), receipt)
+      order by at, run_id, number`,
   )
 }
 

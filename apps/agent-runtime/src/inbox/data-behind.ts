@@ -3,8 +3,8 @@
  * belong together with it: a workflow started another one.
  */
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { readOf } from '@nexgile/agent-runtime/observations'
-import { namesOfIds, placesOfReceipts, type PersonInArea } from '@nexgile/agent-runtime/store'
+import { questionOf, readOf } from '@nexgile/agent-runtime/observations'
+import { namesOfIds, placesOfReceipts, type PersonInArea, type ReceiptPlace } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Time } from '../http/fields.ts'
 import type { Runtime } from '../runtime.ts'
@@ -13,6 +13,8 @@ import { othersDataOf } from '../runs/others-data.ts'
 /** How many answers one approval shows, and how much text all of them together have. The run has everything. */
 export const MOST_SEEN = 30
 export const MOST_BYTES = 2 * 1024 * 1024
+/** Among so many, the newest, it looks for different questions. */
+const MOST_LOOKED = 200
 
 export const Seen = z.object({
   receipt: z.string(),
@@ -31,35 +33,75 @@ export const Seen = z.object({
   /** What the system was asked. */
   question: z.unknown(),
   data: z.unknown(),
+  /** The run asked the same again, and this is the receipt of the newest answer. Null: this is the newest one, or nobody may see what was asked. */
+  newest: z.string().nullable(),
 })
 type Seen = z.input<typeof Seen>
 
-export async function dataBehind(runtime: Runtime, areaId: string, runId: string, receipts: readonly string[], person: PersonInArea): Promise<Seen[]> {
+/**
+ * In the order in which it was read, and what the record does not have at the end. `leftOut`: how many answers are not in `seen`, because the page
+ * would be too long.
+ */
+export async function dataBehind(runtime: Runtime, areaId: string, runId: string, receipts: readonly string[], person: PersonInArea): Promise<{ seen: Seen[]; leftOut: number }> {
   const { store, record } = runtime
-  const wanted = [...new Set(receipts.map(readOf))].slice(0, MOST_SEEN)
+  const wanted = [...new Set(receipts.map(readOf))]
   const places = await store.inArea(areaId, (tx) => placesOfReceipts(tx, runId, wanted), 'inbox.data')
   const { receipts: others } = await othersDataOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
-  const eventAt = async (of: string | undefined, number: number | null | undefined) => (of === undefined || typeof number !== 'number' ? undefined : (await record.read({ areaId, runId: of, after: number - 1, limit: 1 }))[0])
+  const eventAt = async (of: string, number: number | null) => (number === null ? undefined : (await record.read({ areaId, runId: of, after: number - 1, limit: 1 }))[0])
+  const requestOf = async ({ runId: of, asked }: ReceiptPlace) => {
+    const event = (await eventAt(of, asked))?.event
+    return event?.type === 'action.asked' ? event : null
+  }
+
+  const found = new Set(places.map(({ receipt }) => receipt))
+  const missing = wanted.filter((receipt) => !found.has(receipt))
+
   const seen: Seen[] = []
+  const newest = new Map<string, string>()
   let bytes = 0
-  for (const receipt of wanted) {
-    const place = places.find((one) => one.receipt === receipt)
-    const [done, asked] = await Promise.all([eventAt(place?.runId, place?.done), eventAt(place?.runId, place?.asked)])
-    const request = asked?.event.type === 'action.asked' ? asked.event : null
+  // when all of it is too much for a page, the older answers have to go
+  for (const place of (await theNewest(places, MOST_SEEN - missing.length, requestOf)).toReversed()) {
+    const { receipt } = place
+    const [done, request] = await Promise.all([eventAt(place.runId, place.done), requestOf(place)])
     if (done?.event.type !== 'action.done') {
-      seen.push({ receipt, source: { kind: 'unknown', id: '' }, at: null, forPerson: null, values: 'not_here', question: null, data: null })
+      seen.push(notHere(receipt))
       continue
     }
     const forPerson = request?.forPerson ?? null
     const size = JSON.stringify(done.event.output).length
     const values = done.personalDataDeleted ? 'deleted' : others.has(receipt) ? 'other_person' : bytes + size > MOST_BYTES ? 'too_large' : 'shown'
     if (values === 'shown') bytes += size
+    // whoever may not read what was asked does not learn either that it was asked twice
+    const question = request && (values === 'shown' || values === 'too_large') ? questionOf(request) : null
     seen.push({
       receipt, source: request ? request.tool : { kind: 'unknown', id: '' }, at: new Date(done.at), forPerson, values,
-      question: values === 'shown' ? (request?.input ?? null) : null, data: values === 'shown' ? (done.event.output satisfies Json) : null,
+      question: values === 'shown' ? (request?.input ?? null) : null, data: values === 'shown' ? (done.event.output satisfies Json) : null, newest: (question !== null && newest.get(question)) || null,
     })
+    if (question !== null && !newest.has(question)) newest.set(question, receipt)
   }
+  seen.reverse()
+  seen.push(...missing.slice(0, MOST_SEEN - seen.length).map(notHere))
+
   const people = [...new Set(seen.flatMap((one) => (one.forPerson ? [one.forPerson] : [])))]
   const names = people.length === 0 ? {} : (await store.inArea(areaId, (tx) => namesOfIds(tx, { people }), 'inbox.data')).people
-  return seen.map((one) => ({ ...one, forPerson: one.forPerson && (names[one.forPerson] ?? one.forPerson) }))
+  return { seen: seen.map((one) => ({ ...one, forPerson: one.forPerson && (names[one.forPerson] ?? one.forPerson) })), leftOut: wanted.length - seen.length }
+}
+
+const notHere = (receipt: string): Seen => ({ receipt, source: { kind: 'unknown', id: '' }, at: null, forPerson: null, values: 'not_here', question: null, data: null, newest: null })
+
+/** The answers for one page, the oldest first: the newest one to each question, and then the ones before, as long as there is `room`. */
+async function theNewest(places: readonly ReceiptPlace[], room: number, requestOf: (place: ReceiptPlace) => Promise<Parameters<typeof questionOf>[0] | null>): Promise<ReceiptPlace[]> {
+  if (places.length <= room) return [...places]
+  const lastFirst = places.toReversed()
+  const questions = new Set<string>()
+  const newest = new Set<ReceiptPlace>()
+  for (const place of lastFirst.slice(0, MOST_LOOKED)) {
+    if (newest.size === MOST_SEEN) break
+    const request = await requestOf(place)
+    const question = request ? questionOf(request) : place.receipt
+    if (!questions.has(question)) newest.add(place)
+    questions.add(question)
+  }
+  const chosen = new Set([...newest, ...lastFirst.filter((place) => !newest.has(place)).slice(0, Math.max(0, room - newest.size))])
+  return places.filter((place) => chosen.has(place))
 }

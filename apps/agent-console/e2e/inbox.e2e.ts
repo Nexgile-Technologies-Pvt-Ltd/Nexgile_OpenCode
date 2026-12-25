@@ -353,6 +353,43 @@ test('text from outside stands in a box that says so, is only text, and cannot r
   await expectAccessible(page)
 })
 
+test('a run with rounds asked the same again and again: the newest answer stands there, and the ones before are folded behind it', async ({ context, bench }) => {
+  const role = newRole()
+  const invoice = (open: string) => ({ output: { invoice: 'INV-77', open } })
+  const rounds = [invoice('900.00'), ...Array.from({ length: 33 }, () => invoice('800.00'))]
+  const { id } = await bench.tell('ask', { role, reads: [{ tool: 'get-customer', output: { name: 'Ada' } }, invoice('950.00'), ...rounds.slice(0, 3)] })
+  const { page } = await open(bench, context, role, id)
+  const behind = main(page).getByRole('region', { name: 'The data behind it' })
+  await expect(behind.getByRole('figure')).toHaveCount(2)
+  const box = behind.getByRole('figure', { name: 'get-invoice' })
+  // that it was another one is there before anybody opens it
+  await expect(box.getByText(/^Read 3 more times before\. On .+ the answer was another one\.$/)).toBeVisible()
+  await expect(box.getByText('950.00')).toBeHidden()
+  await expect(behind).not.toContainText('not shown here')
+  await expectAccessible(page)
+  await box.getByText(/^Read 3 more/).focus()
+  await page.keyboard.press('Enter')
+  await expect(box.getByRole('listitem')).toHaveText([/The same answer\.$/, /900\.00/, /950\.00/])
+  await expect(box.getByText('950.00')).toBeVisible()
+  await expectAccessible(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await fits(page)
+
+  // what the system answers in another way now is never folded away, also when it is an earlier answer
+  const seen = ((await (await page.request.get(`${bench.address}/api/v1/areas/finance/approvals/${id}`)).json()) as { seen: Array<{ receipt: string }> }).seen
+  await page.route(`**/approvals/${id}/now`, (route) => route.fulfill({ json: { kind: 'changed', why: null, at: new Date().toISOString(), isCut: false, changes: [{ receipt: seen[2]!.receipt, record: null, field: 'open', isGone: false, values: 'shown', before: '900.00', now: '1.00' }] } }))
+  await page.reload()
+  await expect(box.getByText('Different now')).toBeVisible()
+  await expect(box.getByRole('listitem').filter({ hasText: 'Different now' }).first()).toContainText('900.00')
+
+  // more answers than a page has room for
+  const { id: many } = await bench.tell('ask', { role, reads: [{ tool: 'get-customer', output: { name: 'Ada' } }, ...rounds] })
+  await page.goto(place(bench, many))
+  await expect(behind.getByRole('figure')).toHaveCount(2)
+  await expect(box.getByText('Read 28 more times before, with the same answer')).toBeVisible()
+  await expect(behind.getByText('5 more answers are not shown here. The page of the run has all of them.')).toBeVisible()
+})
+
 test('what is different now in the system is marked at its source, with what it was, and nobody is asked any more after the decision', async ({ context, bench }) => {
   const role = newRole()
   const { id: ada } = await bench.tell('person', { name: 'Ada Adler', roles: { finance: ['builder'] } })
