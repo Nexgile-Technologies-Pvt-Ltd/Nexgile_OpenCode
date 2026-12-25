@@ -705,9 +705,14 @@ describe('webhook', () => {
       ['https://inside.example.com/hook', ['inside.example.com']],
       ['https://other.example.com/hook', ['hooks.example.com']],
     ] as const) {
-      const { a } = await webhookAutomation('/x', { url }, [new URL(url).hostname])
-      // saving refuses a host that is not in the list; what the runs may reach is what their person agreed to, which can be less
-      await w.t.admin`update automations set accepted_restrictions = jsonb_set(accepted_restrictions, '{webhookAllowedHosts}', ${[...hosts] as never}::jsonb) where id = ${a.id}`
+      const { p, a } = await webhookAutomation('/x')
+      // saving refuses a host that is not in the list and an address inside a private network. An automation that was saved before these checks has
+      // them, and what the runs may reach is what their person agreed to, which can be less
+      await w.t.admin`update automations set action = jsonb_set(action, '{url}', to_jsonb(${url}::text)), accepted_restrictions = jsonb_set(accepted_restrictions, '{webhookAllowedHosts}', ${[...hosts] as never}::jsonb) where id = ${a.id}`
+      if (url.includes('127.0.0.1')) {
+        const saved = await call(P.admin, 'POST', `${org()}/spec-projects/${p.id}/automations`, { name: 'Act', trigger: { type: 'work_item_created' }, action: hook('/x', { url }), restrictions: { webhookAllowedHosts: ['127.0.0.1'] } })
+        expect([saved.status, saved.body.error?.details]).toEqual([400, [{ path: 'body.action.url', message: 'is an address inside a network that webhooks are never sent to' }]])
+      }
       const run = await runNow(a.id, P.admin)
       const before = received.length
       await act(run.id)

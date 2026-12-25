@@ -21,12 +21,13 @@ type UploadFile = KnowledgeUploadBody['files'][number]
 
 export const mediaTypeOf = (file: Pick<UploadFile, 'contentType'>) => file.contentType.split(';')[0]!.trim().toLowerCase()
 
-/** Throws when a file of the upload is a recording that cannot be taken. */
+/** Throws when a file of the upload is a recording that cannot be taken. `file` is the position of the first one, so that whoever uploads can send the others. */
 export async function checkRecordings(recordings: RecordingUploads | undefined, orgId: string, files: readonly UploadFile[]): Promise<void> {
   const mine = files.filter((f) => isKnowledgeRecordingType(mediaTypeOf(f)))
   if (mine.length === 0) return
-  if (!recordings?.enabled(orgId)) throw new ApiError('unsupported_media_type', undefined, { details: { accepted: [...KNOWLEDGE_CONTENT_TYPES] } })
-  if (!(await recordings.isReady())) throw new ApiError('unsupported_media_type', 'Recordings cannot be written down here at the moment.', { details: { reason: 'cannot_write_down_here' } })
+  const file = files.indexOf(mine[0]!)
+  if (!recordings?.enabled(orgId)) throw new ApiError('unsupported_media_type', undefined, { details: { accepted: [...KNOWLEDGE_CONTENT_TYPES], file } })
+  if (!(await recordings.isReady())) throw new ApiError('unsupported_media_type', 'Recordings cannot be written down here at the moment.', { details: { reason: 'cannot_write_down_here', file } })
   const unsaid = mine.find((f) => f.recordingAgreed !== true)
   if (unsaid) throw new ApiError('recording_not_agreed', undefined, { details: { name: unsaid.name } })
 }

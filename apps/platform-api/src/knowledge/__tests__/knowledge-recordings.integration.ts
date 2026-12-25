@@ -192,8 +192,11 @@ describe('uploading a recording', () => {
     const bytes = recordingBytes()
     const off = await w.call(P.editor, 'POST', files(), { files: [named('Off.mp4', bytes)] })
     const unknown = await w.call(P.editor, 'POST', files(), { files: [named('Off.webm', bytes, { contentType: 'video/webm' })] })
-    expect([off.status, off.body.error.code, off.body.error.details]).toEqual([415, 'unsupported_media_type', { accepted: [...KNOWLEDGE_CONTENT_TYPES] }])
+    expect([off.status, off.body.error.code, off.body.error.details]).toEqual([415, 'unsupported_media_type', { accepted: [...KNOWLEDGE_CONTENT_TYPES], file: 0 }])
     expect(off.body.error).toEqual({ ...unknown.body.error, requestId: off.body.error.requestId })
+    // beside other files it is named, so that they can be sent without it
+    const among = await w.call(P.editor, 'POST', files(), { files: [{ name: 'Before.md', contentType: 'text/markdown', sizeBytes: 5, sha256: sha(new Uint8Array(5)) }, named('Off.mp4', bytes)] })
+    expect([among.status, among.body.error.details.file]).toEqual([415, 1])
     // and while it is on, an unknown type still is
     expect((await on.call(P.editor, 'POST', files(), { files: [named('Off.webm', bytes, { contentType: 'video/webm' })] })).status).toBe(415)
   })
@@ -201,7 +204,7 @@ describe('uploading a recording', () => {
   test('is refused where nobody can write it down', async () => {
     ready = false
     const res = await on.call(P.editor, 'POST', files(), { files: [named('Nobody.mp4', recordingBytes())] })
-    expect([res.status, res.body.error.details]).toEqual([415, { reason: 'cannot_write_down_here' }])
+    expect([res.status, res.body.error.details]).toEqual([415, { reason: 'cannot_write_down_here', file: 0 }])
   })
 
   test('needs the word that everyone agreed: without it nothing is stored, with it the audit log says whose word it is', async () => {
@@ -229,7 +232,7 @@ describe('uploading a recording', () => {
   test('has a size limit of its own, and rights as every file', async () => {
     const big = named('Big.mp4', recordingBytes(), { sizeBytes: 480 * 1024 * 1024 + 1 })
     const res = await on.call(P.editor, 'POST', files(), { files: [big] })
-    expect([res.status, res.body.error.details]).toEqual([413, { maxBytes: 480 * 1024 * 1024 }])
+    expect([res.status, res.body.error.details]).toEqual([413, { maxBytes: 480 * 1024 * 1024, file: 0 }])
     expect((await on.call(P.viewer, 'POST', files(), { files: [named('V.mp4', recordingBytes())] })).status).toBe(403)
     expect((await on.call(P.outsider, 'POST', files(), { files: [named('O.mp4', recordingBytes())] })).status).toBe(404)
   })

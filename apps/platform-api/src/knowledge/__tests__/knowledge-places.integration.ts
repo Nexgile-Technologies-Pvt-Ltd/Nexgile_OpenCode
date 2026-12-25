@@ -61,7 +61,8 @@ beforeEach(async () => {
 afterEach(() => server.clearFaults())
 
 const base = (orgId = A) => `/api/v1/orgs/${orgId}`
-const placesUrl = (query: Record<string, string> = {}, id = connectionId) => `${base()}/knowledge-connections/${id}/places?${new URLSearchParams({ kind: 'place', ...query })}`
+const findUrl = (id = connectionId) => `${base()}/knowledge-connections/${id}/places`
+const placesUrl = (query: Record<string, string> = {}, id = connectionId) => `${findUrl(id)}?${new URLSearchParams({ kind: 'place', ...query })}`
 const sourceUrl = (sourceId: string, more = '') => `${base()}/knowledge-sources/${sourceId}${more}`
 const o = (config: Partial<KnowledgeConfig> = {}) => ({ deps: graphDeps({ config: { ...DEFAULT_KNOWLEDGE_CONFIG, ...config } }), options: MANY })
 
@@ -159,7 +160,7 @@ describe('the places', () => {
   test('a site the app may not read is named and cannot be chosen; its address says what is missing, and after the administrator gave the role it is in the list', async () => {
     const other = graph.site('/sites/finance', 'Finance')
     other.library('Documents').addFile('Budget.md', 'budget')
-    const find = async () => (await app.call(admin, 'POST', placesUrl(), { address: `${other.address}/Shared%20Documents/Forms/AllItems.aspx` })) as unknown as { status: number; body: KnowledgePlaceFound }
+    const find = async () => (await app.call(admin, 'POST', findUrl(), { address: `${other.address}/Shared%20Documents/Forms/AllItems.aspx` })) as unknown as { status: number; body: KnowledgePlaceFound }
     const closed = await find()
     expect(closed.status).toBe(200)
     expect(closed.body).toMatchObject({ place: { kind: 'site', reason: 'no_access' }, missingRights: [] })
@@ -178,7 +179,7 @@ describe('the places', () => {
 
   test('an address of nothing, a made-up id, another kind of connection', async () => {
     for (const address of ['https://fabrikam.sharepoint.com/sites/nowhere', 'https://example.com/', 'not an address']) {
-      const r = await app.call(admin, 'POST', placesUrl(), { address })
+      const r = await app.call(admin, 'POST', findUrl(), { address })
       expect([address, r.status >= 400 && r.status < 500 ? 'refused' : (r.body as unknown as KnowledgePlaceFound).place.reason]).toEqual([address, address.includes('fabrikam') ? 'no_access' : 'refused'])
     }
     for (const within of ['nonsense', 'x'.repeat(1500)]) expect([within.length, reasonOf(await app.call(admin, 'GET', placesUrl({ in: within })))]).toEqual([within.length, CLOSED])
@@ -345,7 +346,7 @@ describe('the numbers before the first sync', () => {
     const twin = graph.site('/sites/twin', 'Handbook')
     twin.grant(APP, 'read')
     twin.library('Documents').addFile('a.md', 'a')
-    const found = (await app.call(admin, 'POST', placesUrl(), { address: twin.address })).body as unknown as KnowledgePlaceFound
+    const found = (await app.call(admin, 'POST', findUrl(), { address: twin.address })).body as unknown as KnowledgePlaceFound
     const second = previewOf(await post((await list(found.place.id)).find((p) => p.name === 'Documents')!.id), 201)
     expect(second.name).toBe('Handbook - Documents (2)')
     await drain(second.sourceId, o())
@@ -671,7 +672,7 @@ describe('who may', () => {
     await drain(id, o())
     const asks: Array<[string, string, unknown?]> = [
       ['GET', placesUrl()],
-      ['POST', placesUrl(), { address: site.address }],
+      ['POST', findUrl(), { address: site.address }],
       ['POST', `${base()}/knowledge-connections/${connectionId}/sources`, { projectId: null, choice: { place: place.id } }],
       ['GET', sourceUrl(id, '/choice')],
       ['GET', sourceUrl(id, '/preview')],
@@ -712,13 +713,13 @@ describe('who may', () => {
     const c = await counted()
     const flagOf = (r: { status: number; body: unknown }) => [r.status, (r.body as { error?: { details?: { flag?: string } } } | null)?.error?.details?.flag]
     const off = await serviceWith({ 'specs.knowledge_connected_sources': { enabled: true } })
-    for (const r of [await off.call(admin, 'GET', placesUrl()), await off.call(admin, 'POST', placesUrl(), { address: site.address }), await post(place.id, {}, admin, off), await recount(c.sourceId, {}, off), await confirm(c.sourceId, c.countId, off)]) {
+    for (const r of [await off.call(admin, 'GET', placesUrl()), await off.call(admin, 'POST', findUrl(), { address: site.address }), await post(place.id, {}, admin, off), await recount(c.sourceId, {}, off), await confirm(c.sourceId, c.countId, off)]) {
       expect(flagOf(r)).toEqual([403, 'specs.knowledge_connected_sources'])
     }
     expect((await off.call(admin, 'GET', sourceUrl(c.sourceId, '/preview'))).status).toBe(200)
     expect((await discard(c.sourceId, off)).status).toBe(204)
     const stopped = await serviceWith({ 'specs.knowledge_connections': { enabled: false } })
-    for (const r of [await stopped.call(admin, 'GET', placesUrl()), await stopped.call(admin, 'POST', placesUrl(), { address: site.address }), await post(place.id, {}, admin, stopped)]) expect(flagOf(r)).toEqual([403, 'specs.knowledge_connections'])
+    for (const r of [await stopped.call(admin, 'GET', placesUrl()), await stopped.call(admin, 'POST', findUrl(), { address: site.address }), await post(place.id, {}, admin, stopped)]) expect(flagOf(r)).toEqual([403, 'specs.knowledge_connections'])
   })
 })
 

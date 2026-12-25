@@ -291,7 +291,7 @@ test('SRC-6: what is attached to an email has the readers of the email, from the
 
 describe('where they cannot be read', () => {
   const one = (name: string, contentType: string) => ({ files: [{ name, contentType, sizeBytes: 10, sha256: 'a'.repeat(64) }] })
-  const refused = [415, 'unsupported_media_type', { reason: 'cannot_read_here' }]
+  const refused = [415, 'unsupported_media_type', { reason: 'cannot_read_here', file: 0 }]
 
   test('the kill switch: emails and old Office files answer 415, others are taken, and the job adds nothing', async () => {
     const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.knowledge_old_files', { enabled: false }]])), logger: w.deps.logger })
