@@ -52,7 +52,15 @@ A run keeps the name of its program, such as `workflow@1`. The part after `@` is
 | `step_fails` | A step failed at least once and is tried again | Read `error` |
 | `step_is_slow` | A step is at work for more than 10 minutes | Look at the system that it calls |
 
-Notices (`onNotice`) hold ids, codes and times, and never a value of a run: `late_result`, `worker_gone`, `program_missing`, `database_away`, `engine_log`.
+The Runtime as a program ([runtime.md](runtime.md)) opens the engine after the database, names it at `/health/ready`, and hands its runs over at the stop. What the engine notices is in the log, with ids, codes and times, and never a value of a run:
+
+| Line of the log | Means |
+| --- | --- |
+| `runs_taken_over` | A worker is gone (`from`), and its `runs` go on here |
+| `run_has_no_program` | See `program_missing` above |
+| `engine_waits_for_the_database` | It is away or refuses, with its code. At most one line in ten seconds |
+| `late_result_dropped` | A step answered after its time limit, `lateByMs` too late |
+| `engine_says` | The library wrote a line. Only texts that cannot quote a value are shown |
 
 ## What it keeps
 
@@ -70,8 +78,8 @@ Two schemas in the [Runtime's database](database.md), beside the tables of the a
 
 ## Limits
 
-- One process has one engine, because the library has one for each process.
-- A run that waits stays in memory. 1,000 waiting runs took 209 MB while they began and 139 MB after a restart, the whole process counted.
+- One process has one engine, because the library has one for each process. A test that starts two programs in one process gives the second one other `parts`.
+- A run that waits stays in memory. 1,000 waiting runs took 218 MB while they began and 140 MB after a restart, the whole process counted. A run with 10,000 steps did them, ten at once, in 4.7 seconds, and went on 1.2 seconds after a restart (4 processors, PostgreSQL on the same machine).
 - A cancel that another process asked for ends a waiting run after at most about a second.
 - After an outage, the library tries again after 1 second, then 2, 4 and so on up to 60. So a run can go on up to a minute after the database is back. `start`, `signal` and `status` wait for the database in the same way.
 - The library's service "Conductor", its automatic upgrade, its sharding and its external stores need a licence of its maker. The engine uses none of them.

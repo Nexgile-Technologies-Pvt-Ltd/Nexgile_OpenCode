@@ -82,7 +82,7 @@ test(
       const worker = world.worker({ workerId: `stop-${stop}`, start: { runIds: batches.at(-1)!, rounds, stepMs: 30 } })
       // One of five comes while the engine opens. The others come while it takes the runs of the last one over, or in the middle of steps
       if (stop % 5 > 0) await worker.open
-      await Bun.sleep(Math.random() * 800)
+      await Bun.sleep(Math.random() * 1500)
       await worker.kill()
     }
     const last = world.worker({ workerId: 'stop-last', start: { runIds: batches.at(-1)!, rounds, stepMs: 5 } })

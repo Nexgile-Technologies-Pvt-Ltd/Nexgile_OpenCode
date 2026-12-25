@@ -4,7 +4,9 @@
  */
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { createEngine, enginePart } from './engine-part.ts'
 import { keyCaller } from './http/caller.ts'
 import { requestHandler } from './http/handler.ts'
 import { RouteTable, type Route } from './http/routes.ts'
@@ -24,10 +26,15 @@ export interface ProgramOptions {
   signal?: AbortSignal
   /** How long running work may go on after the program was told to stop. */
   stopMs?: number
-  /** More parts and routes, for tests. */
-  parts?: (base: { settings: Settings; store: Store; log: Log; clock: Clock }) => Part[]
+  /** Other parts and routes, for tests. Without the part `engine`, several programs can run in one process: its library allows one engine. */
+  parts?: (base: PartsBase) => Part[]
   routes?: readonly Route[]
 }
+
+export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'engine' | 'log' | 'clock'>
+
+/** What works by itself, in the order in which it starts. */
+const partsOf = ({ engine, clock }: PartsBase): Part[] => [enginePart(engine, clock)]
 
 export interface Program {
   readonly runtime: Runtime
@@ -57,6 +64,7 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
       if (ownerUrl) {
         field = 'database.ownerUrl'
         const applied = await migrateStore({ url: ownerUrl, programUrl: url, version: VERSION })
+        await migrateEngine({ databaseUrl: ownerUrl })
         if (applied.length > 0) log.info('database_migrated', { migrations: applied.join(', ') })
       }
       field = 'database.url'
@@ -90,7 +98,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   const store = await openDatabase(settings, objects, waitForDatabaseMs, log, clock, options.signal)
   try {
     await putAreas(settings, store, log, clock.now())
-    const runtime: Runtime = { settings, store, clock, log, version: VERSION, parts: options.parts?.({ settings, store, log, clock }) ?? [], stopping: false }
+    const engine = createEngine({ settings, objects, log, clock })
+    const parts = (options.parts ?? partsOf)({ settings, store, engine, log, clock })
+    const runtime: Runtime = { settings, store, engine, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     let running = 0

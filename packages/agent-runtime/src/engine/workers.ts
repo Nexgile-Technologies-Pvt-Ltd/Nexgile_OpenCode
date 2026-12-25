@@ -11,6 +11,7 @@ export class Workers {
   private timer: ReturnType<typeof setTimeout> | undefined
   private stopped = false
   private lookedAfter = performance.now()
+  private beatAt = -Infinity
   private round: Promise<void> = Promise.resolve()
 
   constructor(
@@ -29,8 +30,15 @@ export class Workers {
     this.plan()
   }
 
-  private beat(): Promise<void> {
-    return this.tables.beat({ id: this.me.id, codeVersion: this.me.codeVersion, programs: this.me.programs() })
+  /** True while the others take this worker for one that lives. */
+  get lives(): boolean {
+    return performance.now() - this.beatAt < this.every.deadMs
+  }
+
+  private async beat(): Promise<void> {
+    const at = performance.now()
+    await this.tables.beat({ id: this.me.id, codeVersion: this.me.codeVersion, programs: this.me.programs() })
+    this.beatAt = at
   }
 
   private plan(): void {

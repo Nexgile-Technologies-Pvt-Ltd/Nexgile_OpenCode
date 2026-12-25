@@ -64,10 +64,12 @@ beforeAll(async () => {
       )
       .catch(async (err: Error) => {
         await ctx.step('apologize', did('apologize', 1), ONCE)
+        await ctx.waitFor('advice', {})
         throw err
       })
-    await ctx.step('tell', did('tell', 1), ONCE)
-    return parts
+    const advice = await ctx.waitFor<string>('advice', {})
+    await ctx.step(`tell ${ctx.retries}`, did('tell', 1), ONCE)
+    return [...parts, advice.kind === 'signal' ? advice.value : null]
   })
   engine.register('throws@1', async () => {
     throw new Error('a mistake in the program')
@@ -154,6 +156,7 @@ describe('what an operator sees and does', () => {
   test('a step that failed runs again with a name and a reason, and nothing else twice', async () => {
     done.length = 0
     await engine.start({ runId: 'b1', program: 'books@1', input: null })
+    await engine.signal({ runId: 'b1', name: 'advice', signalId: 'a1', value: 'give up' })
     expect(await over('b1')).toEqual({ status: 'failed', step: 'book', message: 'Step "book" failed: the system is down' })
     expect(await engine.failedRuns()).toMatchObject([{ runId: 'b1', program: 'books@1', step: 'book', message: 'Step "book" failed: the system is down' }])
     expect([...done].sort()).toEqual(['apologize', 'book', 'book', 'look', 'side'])
@@ -162,7 +165,11 @@ describe('what an operator sees and does', () => {
     expect(await engine.retryStep({ runId: 'b1', step: 'look', by: 'Ada', reason: 'x' })).toBe('not_failed')
     const twice = await Promise.all([1, 2].map(() => engine.retryStep({ runId: 'b1', step: 'book', by: 'Ada', reason: 'The system is up again' })))
     expect(twice.toSorted()).toEqual(['not_failed', 'started'])
-    expect(await over('b1')).toEqual({ status: 'done', output: [1, 5] })
+    // What was said when it had failed is no answer to the question that comes now
+    await until(async () => (await engine.status('b1')) === 'waiting')
+    await engine.signal({ runId: 'b1', name: 'advice', signalId: 'a2', value: 'go on' })
+    expect(await over('b1')).toEqual({ status: 'done', output: [1, 5, 'go on'] })
+    expect(await world.sql`select step_key, attempt, failures, done from agent_engine.steps where run_id = 'b1' and step_key in ('book', 'tell 1')`).toHaveLength(2)
     expect([...done].sort()).toEqual(['apologize', 'book', 'book', 'book', 'look', 'side', 'tell'])
     expect(await engine.failedRuns()).toEqual([])
     expect(await engine.retryStep({ runId: 'b1', step: 'book', by: 'Ada', reason: 'once more' })).toBe('not_failed')
@@ -199,6 +206,11 @@ test('the engine works with the rights of the program, also with the login of th
   expect(users.length).toBeGreaterThan(0)
   const rights = await world.sql`select has_table_privilege(${PROGRAM_ROLE}, 'agent_engine_dbos.workflow_status', 'insert') as writes, has_schema_privilege(${PROGRAM_ROLE}, 'agent_engine_dbos', 'create') as creates, has_schema_privilege(${PROGRAM_ROLE}, 'agent_engine', 'create') as changes`
   expect({ ...rights[0] }).toEqual({ writes: true, creates: false, changes: false })
+})
+
+test('says whether it can work', async () => {
+  await engine.check()
+  await expect(world.engine().check()).rejects.toThrow('not open')
 })
 
 test('one process has one engine, and one that is closed says so', async () => {

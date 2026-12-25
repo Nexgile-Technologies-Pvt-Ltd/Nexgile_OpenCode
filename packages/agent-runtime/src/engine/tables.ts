@@ -201,14 +201,19 @@ export class EngineTables {
     return rows.map((r) => ({ stepKey: r.step_key, firstRecord: r.first_record, lastRecord: r.last_record }))
   }
 
-  /** Lets a failed step run again: its record and what the program did after it do not count any more. */
-  async keepRetry(input: { runId: string; step: string; firstRecord: number; lastRecord: number; by: string; reason: string }): Promise<void> {
+  /**
+   * Lets a failed step run again: its record and what the program did after it do not count any more. `undone` has the names of these steps
+   * and waits: they begin to count anew, and a signal that ended one of these waits does not end the next one.
+   */
+  async keepRetry(input: { runId: string; step: string; firstRecord: number; lastRecord: number; by: string; reason: string; undone: { steps: string[]; waits: string[] } }): Promise<void> {
     await this.transaction(async (client) => {
       const { rowCount } = await client.query(
         `insert into ${ENGINE_SCHEMA}.retries (run_id, step_key, first_record, last_record, asked_by, reason) values ($1, $2, $3, $4, $5, $6) on conflict do nothing`,
         [input.runId, input.step, input.firstRecord, input.lastRecord, input.by, withoutNull(input.reason)],
       )
-      if (rowCount) await client.query(`update ${ENGINE_SCHEMA}.steps set failures = 0, done = false where run_id = $1 and step_key = $2`, [input.runId, input.step])
+      if (!rowCount) return
+      await client.query(`delete from ${ENGINE_SCHEMA}.waits where run_id = $1 and wait_key = any($2)`, [input.runId, input.undone.waits])
+      await client.query(`delete from ${ENGINE_SCHEMA}.steps where run_id = $1 and step_key = any($2)`, [input.runId, input.undone.steps])
     })
   }
 

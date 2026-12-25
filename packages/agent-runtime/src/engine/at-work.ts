@@ -14,8 +14,16 @@ export class AtWork {
     }
   }
 
-  /** Resolves once nothing is at work. */
-  idle(): Promise<void> {
-    return this.count === 0 ? Promise.resolve() : new Promise((resolve) => this.waiting.push(resolve))
+  /** Resolves once nothing is at work, and after `withinMs` at the latest. */
+  idle(withinMs: number): Promise<void> {
+    if (this.count === 0) return Promise.resolve()
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, withinMs)
+      this.waiting.push(() => {
+        // A timer that is left would keep the process alive
+        clearTimeout(timer)
+        resolve()
+      })
+    })
   }
 }

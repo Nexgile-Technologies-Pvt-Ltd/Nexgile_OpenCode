@@ -68,7 +68,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `listen` | no | Address and port, `127.0.0.1:4150` without it |
 | `database.url` | yes, secret | The program's login. It is refused when it is a superuser or owns the tables, because then nothing protects the record |
 | `database.ownerUrl` | no, secret | The owner's login. It also gives the program's login the role `nexgile_agents` |
-| `database.connections` | no | At most this many at once (10) |
+| `database.connections` | no | At most this many at once (10) for the program, the same number for its [durable engine](engine.md), and one to hear signals |
 | `objects.folder` | one of the two | A folder. With several programs it has to be one that all of them see |
 | `objects.s3` | one of the two | `bucket`, `region`, `endpoint`, `prefix`, and the secrets `accessKeyId` and `secretAccessKey` |
 | `encryptionKey` | yes, secret | What the database keeps encrypted can only be read with it. Keep a copy apart from the copies of the database |

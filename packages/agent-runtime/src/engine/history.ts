@@ -39,9 +39,8 @@ export class History {
 
   constructor(records: ReadonlyArray<HistoryRecord>, retries: ReadonlyArray<Retry> = []) {
     this.nextId = records.reduce((highest, r) => Math.max(highest, r.id), -1) + 1
-    for (const record of [...records].sort((a, b) => a.id - b.id)) {
-      if (!retries.some((retry) => undone(record, retry, records))) this.byName.set(record.name, record.kept)
-    }
+    const undone = new Set(retries.flatMap((retry) => undoneBy(retry, records)))
+    for (const record of [...records].sort((a, b) => a.id - b.id)) if (!undone.has(record)) this.byName.set(record.name, record.kept)
   }
 
   find(name: string): Kept | undefined {
@@ -49,10 +48,9 @@ export class History {
   }
 }
 
-/** A step that a person lets run again takes back what came after it: what the program did because it had failed. */
-function undone(record: HistoryRecord, retry: Retry, records: ReadonlyArray<HistoryRecord>): boolean {
-  if (record.id < retry.firstRecord || record.id > retry.lastRecord) return false
-  if (record.id === retry.firstRecord) return true
+/** The step that a person lets run again, and what the program did after it because it had failed. Other branches keep what they did. */
+export function undoneBy(retry: Pick<Retry, 'firstRecord' | 'lastRecord'>, records: ReadonlyArray<HistoryRecord>): HistoryRecord[] {
   const failed = records.find((r) => r.id === retry.firstRecord)
-  return failed !== undefined && !sideBySide(record.kept.p, failed.kept.p)
+  if (!failed) return []
+  return records.filter((r) => r === failed || (r.id > failed.id && r.id <= retry.lastRecord && !sideBySide(r.kept.p, failed.kept.p)))
 }

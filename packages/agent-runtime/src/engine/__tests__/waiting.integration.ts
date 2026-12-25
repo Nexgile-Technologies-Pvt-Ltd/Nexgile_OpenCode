@@ -1,10 +1,12 @@
-/** Many runs that wait at once: for a signal, in the memory of one process. By hand with more: `ENGINE_WAITING=10000`. */
+/** Many runs that wait at once, and one run with many steps. By hand with more: `ENGINE_WAITING=10000 ENGINE_STEPS=10000`. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import type { PostgresEngine } from '../index.ts'
 import { trialResult } from './trial.ts'
 import { createWorld, until, type World, type Worker } from './world.ts'
 
 const RUNS = Number(process.env.ENGINE_WAITING ?? 1000)
 const LIMIT_MB = 500
+const STEPS = Number(process.env.ENGINE_STEPS ?? 1000)
 let world: World
 beforeAll(async () => {
   world = await createWorld()
@@ -42,4 +44,35 @@ test(`${RUNS} runs wait for a signal in less than ${LIMIT_MB} MB, also after a r
   expect(secondMb).toBeLessThan(LIMIT_MB)
   const results = (await world.sql`select distinct output from agent_engine_dbos.workflow_output`) as Array<{ output: string }>
   expect(results.map((r) => (JSON.parse(r.output) as { v: number }).v)).toEqual([trialResult(1)])
+}, 300_000)
+
+test(`one run with ${STEPS} steps goes on after a restart, and does none of them again`, async () => {
+  let did = 0
+  const begin = async (): Promise<PostgresEngine> => {
+    const engine = world.engine({ workerId: `long-${did}` })
+    engine.register('long@1', async (ctx) => {
+      const items = await ctx.all(
+        Array.from({ length: STEPS }, (_, i) => () => ctx.step(`item-${i}`, async () => (did++, { item: i, text: 'x'.repeat(200) }), { timeoutMs: 10_000, attempts: 1, backoffMs: 1, retryOn: 'never' })),
+        { atOnce: 10 },
+      )
+      await ctx.waitFor('go', {})
+      return items.length
+    })
+    await engine.open()
+    return engine
+  }
+  const first = await begin()
+  const began = performance.now()
+  await first.start({ runId: 'long', program: 'long@1', input: null })
+  await until(async () => (await first.status('long')) === 'waiting', { withinMs: 240_000, what: () => did })
+  const work = performance.now() - began
+  await first.close()
+
+  const again = performance.now()
+  const second = await begin()
+  await second.signal({ runId: 'long', name: 'go', signalId: 'g', value: null })
+  expect(await until(() => second.result('long'), { withinMs: 60_000 })).toEqual({ status: 'done', output: STEPS })
+  console.log(`[engine] one run with ${STEPS} steps, ten at once: ${Math.round(work)} ms, and ${Math.round(performance.now() - again)} ms from a restart to its end`)
+  await second.close()
+  expect(did).toBe(STEPS)
 }, 300_000)

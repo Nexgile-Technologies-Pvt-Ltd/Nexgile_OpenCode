@@ -11,12 +11,12 @@ import { DBOS, type DBOSConfig } from '@dbos-inc/dbos-sdk'
 import { Client, Pool } from 'pg'
 import { notJson, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type Json, type RunState } from '../contracts/index.ts'
 import { AtWork } from './at-work.ts'
-import { Execution, stepName, type ExecutionTools } from './execution.ts'
-import { History, type HistoryRecord, type Kept } from './history.ts'
+import { Execution, stepKeyOf, stepName, type ExecutionTools } from './execution.ts'
+import { History, undoneBy, type HistoryRecord, type Kept } from './history.ts'
 import { readOpenRuns, type FailedRun, type OpenRun } from './operator.ts'
 import { awayCode, patience, type Patiently } from './outage.ts'
 import { completeSettings, type CompleteSettings, type EngineNotice, type EngineSettings } from './settings.ts'
-import { PROGRAM_ROLE } from '../store/index.ts'
+import { PROGRAM_ROLE, StoreError } from '../store/index.ts'
 import { EngineTables, LIBRARY_SCHEMA } from './tables.ts'
 import { Values, type KeptValue } from './values.ts'
 import { Waits } from './waits.ts'
@@ -50,9 +50,26 @@ export async function migrateEngine(options: { databaseUrl: string }): Promise<v
   try {
     // Asked again and again instead of waited for: a statement that waits would stop the library where it builds an index `concurrently`
     while (!(await lock.query<{ mine: boolean }>('select pg_try_advisory_lock(hashtext($1)) as mine', [LIBRARY_SCHEMA])).rows[0]!.mine) await Bun.sleep(100)
-    await DBOS.migrate(options.databaseUrl, { schemaName: LIBRARY_SCHEMA, applicationRole: PROGRAM_ROLE })
+    await quietly(() => DBOS.migrate(options.databaseUrl, { schemaName: LIBRARY_SCHEMA }))
+    // The library would give more rights, and write each of these lines into the log
+    for (const [rights, what] of [['usage', 'schema'], ['select, insert, update, delete', 'all tables in schema'], ['usage, select', 'all sequences in schema'], ['execute', 'all functions in schema']]) {
+      await lock.query(`grant ${rights} on ${what} ${LIBRARY_SCHEMA} to ${PROGRAM_ROLE}`)
+    }
   } finally {
     await lock.end()
+  }
+}
+
+/** `DBOS.migrate` takes no logger and writes a line of text to the console, where the program's log is, whose lines are JSON. */
+async function quietly(work: () => Promise<void>): Promise<void> {
+  const { log } = console
+  console.log = (...words: unknown[]) => {
+    if (!String(words[0]).includes('Running DBOS system database migrations')) log(...words)
+  }
+  try {
+    await work()
+  } finally {
+    console.log = log
   }
 }
 
@@ -145,6 +162,19 @@ export class PostgresEngine implements DurableEngine {
     if (this.state !== 'new') throw new Error('The engine was opened before')
     if (DBOS.isInitialized()) throw new Error('Another engine is open in this process, and the library allows one')
     this.state = 'open'
+    try {
+      await this.launch()
+    } catch (err) {
+      await this.close()
+      // The library, or our first query, finds that the tables are not there or not those of this version
+      if (/^System database .* is at schema version /.test((err as Error | null)?.message ?? '') || ['42P01', '3F000'].includes(String((err as { code?: unknown } | null)?.code))) {
+        throw new StoreError('older_database', 'The tables of the engine are not those of this version of the Runtime. Run the migrations with the login of the database\'s owner.', { cause: err })
+      }
+      throw err
+    }
+  }
+
+  private async launch(): Promise<void> {
     this.outside = AsyncLocalStorage.snapshot()
     this.workflow = DBOS.registerWorkflow((input: RunInput) => this.run(input), {
       name: WORKFLOW,
@@ -174,6 +204,12 @@ export class PostgresEngine implements DurableEngine {
     await DBOS.launch()
   }
 
+  /** Rejects when the engine is not open, or when it could not reach the database for so long that the others take it for gone. */
+  async check(): Promise<void> {
+    this.mustBeOpen()
+    if (!this.workers.lives) throw new StoreError('unreachable', 'The engine could not reach the database for a while.')
+  }
+
   /** No new step begins. Steps that run may end within `graceMs`; then other workers go on with the runs of this one. */
   async close(options: { graceMs: number } = { graceMs: 0 }): Promise<void> {
     if (this.state !== 'open') {
@@ -183,7 +219,7 @@ export class PostgresEngine implements DurableEngine {
     }
     this.state = 'closed'
     this.closing.abort(new Error('The engine closes'))
-    await Promise.race([this.tools.atWork.idle(), Bun.sleep(options.graceMs)])
+    await this.tools.atWork.idle(options.graceMs)
     await this.workers.stop()
     try {
       await DBOS.deactivateEventReceivers()
@@ -309,7 +345,9 @@ export class PostgresEngine implements DurableEngine {
     const failed = records.findLast((r) => r.name === stepName(input.step) && 'error' in r.kept)
     if (!failed) return 'not_failed'
     const lastRecord = Math.max(...records.map((r) => r.id))
-    await this.tables.keepRetry({ ...input, firstRecord: failed.id, lastRecord })
+    const names = undoneBy({ firstRecord: failed.id, lastRecord }, records).map((r) => r.name)
+    const undone = { steps: names.map(stepKeyOf).filter((key) => key !== null), waits: names.filter((name) => stepKeyOf(name) === null) }
+    await this.tables.keepRetry({ ...input, firstRecord: failed.id, lastRecord, undone })
     try {
       await this.outside(() => DBOS.rewindWorkflow(input.runId, { startStep: lastRecord + 1 }))
       return 'started'

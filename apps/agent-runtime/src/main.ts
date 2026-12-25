@@ -10,6 +10,7 @@
  * Each takes `--settings <file>`, or the file that NEXGILE_AGENTS_SETTINGS names, or /etc/nexgile-agents/runtime.yaml. It ends with 2 when a
  * setting is wrong, and with 1 when something else is. docs/agents/runtime.md is the guide.
  */
+import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { migrateStore, StoreError } from '@nexgile/agent-runtime/store'
 import { startProgram, type Program } from './program.ts'
 import { DEFAULT_SETTINGS, readSettings, SettingsError } from './settings.ts'
@@ -55,6 +56,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
     if (command === 'migrate') {
       if (!settings.database.ownerUrl) throw new SettingsError([{ field: 'database.ownerUrl', message: 'is missing: only the owner of the database can change its tables' }])
       const applied = await migrateStore({ url: settings.database.ownerUrl, programUrl: settings.database.url, version: VERSION })
+      await migrateEngine({ databaseUrl: settings.database.ownerUrl })
       output.out(applied.length === 0 ? 'The tables are up to date.' : `Brought up to date: ${applied.join(', ')}`)
       return 0
     }

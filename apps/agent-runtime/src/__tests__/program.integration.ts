@@ -34,7 +34,7 @@ async function readyUntil(url: string, wanted: (state: Awaited<ReturnType<typeof
 describe('the start', () => {
   test('on an empty database: makes the tables, gives the program its role, puts the areas, and is ready', async () => {
     const program = await t.start()
-    expect(await ready(program.url)).toEqual({ status: 200, ready: true, stopping: false, parts: { database: 'ok', objects: 'ok' } })
+    expect(await ready(program.url)).toEqual({ status: 200, ready: true, stopping: false, parts: { database: 'ok', objects: 'ok', engine: 'ok' } })
     expect((await program.runtime.store.asAdministrator((tx) => listAreas(tx))).map(({ id, name, timeZone, closedAt }) => [id, name, timeZone, closedAt])).toEqual([
       ['finance', 'Finance', 'Europe/Berlin', null],
       ['sales', 'Sales', 'America/New_York', null],
@@ -63,7 +63,8 @@ describe('the start', () => {
   test('two programs on an empty database at the same moment: both are ready', async () => {
     const fresh = await createInstallation()
     try {
-      const programs = await Promise.all([fresh.start(), fresh.start()])
+      // Without the engine, of which a process can have one: the test of its tables is in the package, and the test below has two processes
+      const programs = await Promise.all([1, 2].map(() => fresh.start({ parts: () => [] })))
       for (const program of programs) expect(await ready(program.url)).toMatchObject({ status: 200, ready: true })
       expect(fresh.lines.filter((line) => line.event === 'database_migrated')).toHaveLength(1)
     } finally {

@@ -44,6 +44,8 @@ type Tried = { ok: true; value: Json } | { ok: false; code: StepFailure; message
 
 /** The name under which the library keeps a step. Waits have other first words. */
 export const stepName = (key: string): string => `step ${key}`
+/** The key of a step by its name, or null for the name of a wait. */
+export const stepKeyOf = (name: string): string | null => (name.startsWith('step ') ? name.slice(5) : null)
 
 export class Execution implements DurableContext {
   /**
