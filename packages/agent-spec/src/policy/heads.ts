@@ -23,6 +23,8 @@ export interface PolicyHead {
   hasConditions: boolean
   /** Where it begins in the text, without its annotations. */
   offset: number
+  /** Behind its ";". */
+  end: number
 }
 
 /** An entity with its place, so that a check can say that it does not exist. */
@@ -140,7 +142,7 @@ class Reader {
       this.group()
     }
     this.expect(';')
-    return { effect, principal, action, resource, hasConditions, offset }
+    return { effect, principal, action, resource, hasConditions, offset, end: this.tokens[this.at - 1]!.offset + 1 }
   }
 
   private scope(name: 'principal' | 'action' | 'resource'): PolicyScope {

@@ -405,6 +405,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@aws-sdk/client-secrets-manager": "3.1127.0",
+        "@cedar-policy/cedar-wasm": "4.16.0",
         "@dbos-inc/dbos-sdk": "5.9.0",
         "@earendil-works/pi-agent-core": "1.11.0",
         "@earendil-works/pi-ai": "1.11.0",
@@ -1042,6 +1043,8 @@
     "@babel/types": ["@babel/types@7.28.6", "", { "dependencies": { "@babel/helper-string-parser": "^7.27.1", "@babel/helper-validator-identifier": "^7.28.5" } }, "sha512-0ZrskXVEHSWIqZM/sQZ4EV3jZJXRkio/WCxaqKZP1g//CEWEPSfeZFcms4XeKBCHU0ZKnIkdJeU/kF+eRp5lBg=="],
 
     "@braintree/sanitize-url": ["@braintree/sanitize-url@7.1.2", "", {}, "sha512-jigsZK+sMF/cuiB7sERuo9V7N9jx+dhmHHnQyDSVdpZwVutaBu7WvNYqMDLSgFgfB30n452TP3vjDAvFC973mA=="],
+
+    "@cedar-policy/cedar-wasm": ["@cedar-policy/cedar-wasm@4.16.0", "", {}, "sha512-YB4WP/ei3EMRKhUjVOj6mzbxm2vp0kf/qr5gp8CebhCvsl5o+HWTNNkJ/KsvrnAmmN2e8oNpQvhK46W5z/vHEg=="],
 
     "@cfworker/json-schema": ["@cfworker/json-schema@4.1.9", "", {}, "sha512-H7IlKgkw7PsiKYpvVEPPZgQAv7kEKuobC4LWVdOW3REgcedGVx214jIwIOWlLSIrKl7497rUlr8upIZG5YqPRQ=="],
 

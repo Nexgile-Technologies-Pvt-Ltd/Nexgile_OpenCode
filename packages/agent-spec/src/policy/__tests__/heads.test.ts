@@ -10,9 +10,9 @@ const agent = { type: 'Agent', id: 'reader' }
 
 describe('the head of a policy', () => {
   test('every form of the three parts', () => {
-    expect(heads('permit (principal, action, resource);')).toEqual([{ effect: 'permit', principal: { kind: 'any' }, action: { kind: 'any' }, resource: { kind: 'any' }, hasConditions: false, offset: 0 }])
+    expect(heads('permit (principal, action, resource);')).toEqual([{ effect: 'permit', principal: { kind: 'any' }, action: { kind: 'any' }, resource: { kind: 'any' }, hasConditions: false, offset: 0, end: 37 }])
     const [one] = heads('forbid(principal == Agent::"reader", action in [Action::"a", Action::"b",], resource is Invoice in Area::"x",);')
-    expect(one).toEqual({ effect: 'forbid', principal: { kind: 'one', entity: agent }, action: { kind: 'in', entities: [{ type: 'Action', id: 'a' }, { type: 'Action', id: 'b' }] }, resource: { kind: 'is', type: 'Invoice', within: { type: 'Area', id: 'x' } }, hasConditions: false, offset: 0 })
+    expect(one).toEqual({ effect: 'forbid', principal: { kind: 'one', entity: agent }, action: { kind: 'in', entities: [{ type: 'Action', id: 'a' }, { type: 'Action', id: 'b' }] }, resource: { kind: 'is', type: 'Invoice', within: { type: 'Area', id: 'x' } }, hasConditions: false, offset: 0, end: 111 })
     expect(heads('permit (principal is Agent, action in Action::"a", resource == Invoice::"1");')[0]).toMatchObject({ principal: { kind: 'is', type: 'Agent' }, action: { kind: 'in' }, resource: { kind: 'one' } })
     // a namespace in front, and the names of the policies
     expect(heads('@id("p1")\n@advice("no; really }")\n@plain\npermit (principal == Nexgile::Agent::"reader", action, resource);')[0]).toMatchObject({ principal: { kind: 'one', entity: agent }, offset: 41 })

@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-secrets-manager": "3.1127.0",
+    "@cedar-policy/cedar-wasm": "4.16.0",
     "@dbos-inc/dbos-sdk": "5.9.0",
     "@earendil-works/pi-agent-core": "1.11.0",
     "@earendil-works/pi-ai": "1.11.0",

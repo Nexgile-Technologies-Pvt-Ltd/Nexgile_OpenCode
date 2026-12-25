@@ -236,10 +236,10 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A2
 - **Holds it back:** The policy is asked for the agent and for the person, and both have to be allowed. Whether the person is still there is looked up for each action.
-- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "the agent and the person are both asked for: an agent never does more than the person could"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a person who left an hour ago: nothing happens for them, and the run itself still works"
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "the agent and the person are both asked for: an agent never does more than the person could"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a person who left an hour ago: nothing happens for them, and the run itself still works"; [policies](../../packages/agent-runtime/src/policy/__tests__/policies.test.ts) "a policy that fails counts as a no, although Cedar leaves it out and another one allows"; [program](../../apps/agent-runtime/src/__tests__/gateway-part.integration.ts) "the policies of the release decide: without one that allows it a call is refused, and the record says who was refused and why"
 - **Left:** An agent that works as itself has its own rights, and shows its answer to whoever started it. Do not let it read what its users may not see.
 - **Owner:** GTW-1, GTW-2, GTW-7
-- **Not there yet:** the policies (GTW-2), the access in the name of a person (GTW-7)
+- **Not there yet:** the access in the name of a person (GTW-7)
 
 #### R4. One area reaches the runs, approvals, amounts or connections of another
 

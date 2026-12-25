@@ -160,9 +160,8 @@ test('the gateway books a refund of the example package in Ledgerly once, howeve
   const runtime = await start(LEDGERLY())
   const files = new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(EXAMPLE, file)))]))
   const releaseId = await installedRelease(running!, { files })
-  // the policies and the observations are still to come; everything else is the program's own
+  // the observations are still to come; everything else is the program's own
   const { gateway } = createGateway(runtime, {
-    policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }) },
     observations: { keep: async ({ output: _, ...rest }) => ({ ...rest, observationId: 'obs-1', digest: 'a'.repeat(64) }), compare: async () => ({ kind: 'same', version: null }) },
   })
   const runId = await addTestRun(runtime.store, 'finance', { releaseId })
@@ -172,6 +171,9 @@ test('the gateway books a refund of the example package in Ledgerly once, howeve
   expect(first).toMatchObject({ kind: 'done', output: { id: expect.any(String) } })
   expect(await book('book')).toEqual(first)
   expect(await book('again')).toMatchObject({ kind: 'done' })
+  // allowed by the first policy in the file of the example
+  const events = await runtime.record.read({ areaId: 'finance', runId, after: 0, limit: 20 })
+  expect(events.flatMap(({ event }) => (event.type === 'action.done' && event.requestKey === 'book' ? [event.allowedBy] : []))).toEqual([['refund/1']])
   const { ledgerly } = business.state() as { ledgerly: { refunds: Array<{ invoiceId: string; amount: string }> } }
   expect(ledgerly.refunds.filter(({ invoiceId }) => invoiceId === 'inv-1001')).toMatchObject([{ amount: '120.00' }])
 })

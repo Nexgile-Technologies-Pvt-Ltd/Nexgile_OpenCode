@@ -1,7 +1,8 @@
-/** The gateway in the program: calls whose process stopped are looked after, and what is not built yet allows nothing. */
+/** The gateway in the program: calls whose process stopped are looked after, and the policies of the release decide. */
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import type { ActionRequest, RunScope } from '@nexgile/agent-runtime/contracts'
 import { PostgresLedger } from '@nexgile/agent-runtime/ledger'
+import type { TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { addTestRun } from '@nexgile/agent-runtime/store/testing'
 import type { Program } from '../program.ts'
@@ -57,13 +58,30 @@ test('at its start the program ends the claim of a process that stopped, with it
 const book = (scope: RunScope): ActionRequest => ({ scope, requestKey: 'book', tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId: 'inv-secret', amount: '10.00' }, agentId: null, forPerson: null, observationIds: [] })
 
 /** The example holds from 2027 on. */
-const HOLDS = { change: Object.fromEntries(['actions/book-refund', 'objects/invoice', 'reads/get-refund', 'rules/refund-allowed'].map((entry) => [`ontology/${entry}.yaml`, ['from: 2027-01-01', 'from: 2026-01-01'] as [string, string]])) }
+const HOLDS = Object.fromEntries(['actions/book-refund', 'objects/invoice', 'reads/get-invoice', 'reads/get-refund', 'rules/refund-allowed'].map((entry) => [`ontology/${entry}.yaml`, ['from: 2027-01-01', 'from: 2026-01-01'] as [string, string]]))
+const POLICY = 'policies/refund.cedar'
+/** What the record says about a refund that a release with these policies was asked for. */
+async function booked(release: TestReleaseOptions, more: Partial<ActionRequest> = {}) {
+  const { runtime } = running!
+  const scope = await newRun(runtime.store, await installedRelease(running!, { ...release, change: { ...HOLDS, ...release.change } }))
+  const result = await runtime.gateway.act({ ...book(scope), ...more })
+  return { result, events: (await runtime.record.read({ areaId: 'finance', runId: scope.runId, after: 0, limit: 10 })).map(({ event }) => event) }
+}
 
-test('without policies nothing is allowed, and the log does not quote anything', async () => {
-  const { runtime } = await start()
-  const result = await runtime.gateway.act(book(await newRun(runtime.store, await installedRelease(running!, HOLDS))))
-  expect(result).toMatchObject({ kind: 'refused', code: 'unavailable' })
-  expect(t.lines.filter(({ event }) => event === 'gateway_check_failed')).toHaveLength(1)
+test('the policies of the release decide: without one that allows it a call is refused, and the record says who was refused and why', async () => {
+  await start()
+  // the example lets its workflow do it: the next that is missing is the connection
+  expect((await booked({})).result).toMatchObject({ kind: 'failed', code: 'no_connection' })
+  for (const [name, release, more, details] of [
+    ['one for smaller amounts only', { change: { [POLICY]: ['Action::"book-refund",\n  resource\n)', 'Action::"book-refund",\n  resource\n) when { context.input.amount.lessThan(decimal("10.00")) }'] } }, {}, { principal: 'workflow:refund', decidedBy: [], errors: [] }],
+    ['one that forbids', { add: { 'policies/never.cedar': '@id("not-today")\nforbid (principal, action, resource) when { context.area == "finance" };' } }, {}, { principal: 'workflow:refund', decidedBy: ['not-today'], errors: [] }],
+    ['a read of an agent', { add: { 'policies/never.cedar': 'forbid (principal is Agent, action, resource) when { context.mode == "as_itself" };' } }, { agentId: 'letter-reader', tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-secret' } }, { principal: 'agent:letter-reader', decidedBy: ['never/1'], errors: [] }],
+    ['one that cannot be decided', { add: { 'policies/odd.cedar': 'forbid (principal, action, resource) when { context.input.note == "inv-secret" };' } }, {}, { principal: 'workflow:refund', decidedBy: [], errors: ['The policy "odd/1" cannot be decided for this call: it looks at a field that is not there.'] }],
+  ] as Array<[string, TestReleaseOptions, Partial<ActionRequest>, object]>) {
+    const { result, events } = await booked(release, more)
+    expect([name, result]).toEqual([name, { kind: 'refused', code: 'not_allowed', message: 'This is not allowed.' }])
+    expect([name, events]).toMatchObject([name, [{ type: 'action.asked' }, { type: 'action.refused', problem: { code: 'not_allowed', details } }]])
+  }
   expect(JSON.stringify(t.lines)).not.toContain('inv-secret')
 })
 

@@ -6,6 +6,7 @@ import type { Clock, ContentChecks, Stops } from '@nexgile/agent-runtime/contrac
 import { attemptEvents, Gateway, StoredFacts, WRITE_WITHIN_MS, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { PostgresLedger, sweepArea } from '@nexgile/agent-runtime/ledger'
 import type { PostgresApprovals } from '@nexgile/agent-runtime/people'
+import { createPolicyDecider } from '@nexgile/agent-runtime/policy'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
@@ -14,15 +15,11 @@ import type { Part } from './parts.ts'
 const SWEEP_EVERY_MS = 60_000
 
 /** What the gateway asks that other parts of the program bring. */
-export type OtherParts = Pick<GatewayParts, 'policy' | 'observations'>
+export type OtherParts = Pick<GatewayParts, 'observations'>
 
 const missing = (what: string) => (): Promise<never> => Promise.reject(new Error(`the Runtime has no ${what} yet`))
-/**
- * Each of these is replaced by the real one when it is built: the policies (GTW-2) and the observations (KDL-4). Until then nothing is
- * allowed, because no answer is a no.
- */
+/** Replaced by the real one when it is built: the observations (KDL-4). Until then no read is allowed, because no answer is a no. */
 export const NOT_BUILT: OtherParts = {
-  policy: { decide: missing('policies') },
   observations: { keep: missing('observations'), compare: missing('observations') },
 }
 
@@ -47,7 +44,7 @@ interface Base {
 export function createGateway({ store, releases, record, approvals, content, stops, connectors, log, clock }: Base, others: OtherParts = NOT_BUILT): GatewayInProgram {
   const closing = new AbortController()
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
-  const gateway = new Gateway({ ...others, packages: releases, facts: new StoredFacts(store), stops, connectors, content, approvals, ledger, record, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ ...others, packages: releases, policy: createPolicyDecider({ packages: releases }), facts: new StoredFacts(store), stops, connectors, content, approvals, ledger, record, clock, log }, { closing: closing.signal })
   return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, clock }, closing) }
 }
 
