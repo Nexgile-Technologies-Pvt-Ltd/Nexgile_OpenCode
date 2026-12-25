@@ -3096,6 +3096,7 @@ export interface ApiRoutes {
         id: string
         kind: "unknown" | "happened_after_all" | "did_not_happen" | "more_than_once"
         action: string
+        title: string | null
         since: string
         run: string
         caseKey: string

@@ -426,7 +426,7 @@ describe('a result that nobody knows', () => {
     const [olga, otto, anna] = [await person('Olga', 'operator'), await person('Otto', 'operator'), await person('Anna', 'auditor')]
     const run = await openRun(program, { caseKey: 'INV-lost' })
     const id = await unknownResult(program, { run })
-    expect((await get(olga, '/unknown-results')).body.results).toContainEqual({ id, kind: 'unknown', action: 'book-refund', since: expect.any(String), run, caseKey: 'INV-lost' })
+    expect((await get(olga, '/unknown-results')).body.results).toContainEqual({ id, kind: 'unknown', action: 'book-refund', title: null, since: expect.any(String), run, caseKey: 'INV-lost' })
     expect((await get(olga, '/inbox/count')).body.unknown).toBeGreaterThanOrEqual(1)
     expect((await get(anna, `/unknown-results/${id}`)).body).toMatchObject({
       state: 'unknown', action: 'book-refund', input: { invoice_id: 'INV-1', amount: '800.00' }, sentKey: expect.any(String), sentAt: expect.any(String), sent: 1, system: { code: 'timeout', message: 'No answer for 60 seconds.', saidDone: false },
@@ -440,6 +440,15 @@ describe('a result that nobody knows', () => {
     expect((await get(olga, '/unknown-results')).body.results.map((one: { id: string }) => one.id)).not.toContain(id)
     const events = await program.runtime.record.read({ areaId: 'finance', runId: run, after: 1, limit: 10 })
     expect(events.map(({ event, actor }) => [event.type, 'id' in actor ? actor.id : null])).toEqual([['action.unknown', null], ['action.looked_for', olga.id], ['action.done', otto.id]])
+  })
+
+  test('the list calls each action as the release of its own run does', async () => {
+    const olga = await person('Olga', 'operator')
+    const [older, newer] = [await installedRelease(program), await installedRelease(program, { change: { 'ontology/actions/book-refund.yaml': ['title: Book a refund', 'title: Pay the customer back'] } })]
+    const runs = [await openRun(program, { release: { id: older, package: 'refund' } }), await openRun(program, { release: { id: newer, package: 'refund' } })]
+    const ids = [await unknownResult(program, { run: runs[0] }), await unknownResult(program, { run: runs[1], loud: true })]
+    const { results } = (await get(olga, '/unknown-results')).body as { results: Array<{ id: string; action: string; title: string | null }> }
+    expect(ids.map((id) => results.find((one) => one.id === id))).toMatchObject([{ action: 'book-refund', title: 'Book a refund' }, { action: 'book-refund', title: 'Pay the customer back' }])
   })
 
   test('something that was seen later and does not fit is loud until an operator takes note', async () => {

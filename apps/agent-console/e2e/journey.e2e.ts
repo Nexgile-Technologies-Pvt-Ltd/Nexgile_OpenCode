@@ -178,7 +178,7 @@ async function journey({ browser, company, step, isSlow }: { browser: Browser; c
   })
 
   await step('The Runtime', 'looks for the refund as long as an answer may come late, and says that it does not know', () =>
-    expect.poll(async () => (await adam.call('GET', `${FINANCE}/unknown-results`)).results.map(({ action, caseKey }: any) => [action, caseKey]), { timeout: 90_000 }).toEqual([['book-refund', '8']]),
+    expect.poll(async () => (await adam.call('GET', `${FINANCE}/unknown-results`)).results.map(({ action, title, caseKey }: any) => [action, title, caseKey]), { timeout: 90_000 }).toEqual([['book-refund', 'Book the refund for a return', '8']]),
   )
 
   await step('Adam, operator', 'looks into Ledgerly himself, and says what he saw', async () => {
@@ -186,7 +186,7 @@ async function journey({ browser, company, step, isSlow }: { browser: Browser; c
     const { page } = adam
     await page.goto(`${world.address}${FINANCE}/inbox`)
     await page.getByRole('link', { name: /Nobody knows how .* ended/ }).click()
-    await main(page).getByRole('link', { name: 'book-refund · 8' }).click()
+    await main(page).getByRole('link', { name: 'Book the refund for a return · 8' }).click()
     await expect(page.getByRole('region', { name: 'What was sent' })).toContainText('64.42')
     const answer = page.getByRole('region', { name: 'What did you see?' })
     await answer.getByRole('radio', { name: 'It happened' }).check()

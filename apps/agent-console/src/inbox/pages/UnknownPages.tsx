@@ -33,10 +33,10 @@ export function UnknownList({ place }: { place: InboxPlace }) {
         <Notice kind="good">{t('inbox.unknown.none')}</Notice>
       ) : (
         <ul className="max-w-3xl divide-y divide-subtle rounded-lg border bg-paper">
-          {results.map(({ id, kind, action, since, caseKey }) => (
+          {results.map(({ id, kind, action, title, since, caseKey }) => (
             <li key={id} className="px-4 py-3">
               <Link to={areaPath(place.area.id, 'inbox', 'unknown', id)} className="font-medium break-words underline-offset-2 hover:underline">
-                {visible(action)} · <bdi>{visible(caseKey)}</bdi>
+                {visible(title ?? action)} · <bdi>{visible(caseKey)}</bdi>
               </Link>
               <p className="text-label text-secondary">
                 {t(`inbox.unknown.kind.${kind}`)} · <time dateTime={since}>{times.moment(since)}</time>

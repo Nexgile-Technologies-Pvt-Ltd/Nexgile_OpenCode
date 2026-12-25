@@ -18,7 +18,7 @@ import { alikeOf, AlikeLine } from '../inbox/alike.ts'
 import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
 import { Now, whatIsNow } from '../inbox/look-again.ts'
 import { QuestionFileView, QuestionView, questionView } from '../inbox/question-view.ts'
-import { UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
+import { countUnknown, UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
 import { Told, toldOf } from '../runs/told.ts'
 import { personOf } from './people.ts'
 
@@ -165,7 +165,7 @@ export const inboxRoutes = [
       const person = await personHere(ctx)
       const waiting = await runtime.store.inArea(area, (tx) => countInbox(tx, { personId: person.id, who: namesOf(person) }), 'inbox.count')
       const looks = person.roles.includes('operator') || person.roles.includes('auditor')
-      return { waiting, unknown: looks ? (await unknownLines(runtime, area)).length : 0 }
+      return { waiting, unknown: looks ? await countUnknown(runtime, area) : 0 }
     },
   }),
 

@@ -4,11 +4,11 @@
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { LedgerAttempt } from '@nexgile/agent-runtime/ledger'
-import { getRunFacts, listRuns, namesOfIds, placesOfLooks } from '@nexgile/agent-runtime/store'
+import { getRelease, getRunFacts, listRuns, namesOfIds, placesOfLooks } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
 import { PackageNames } from '../runs/package-names.ts'
-import { namesOfRun } from '../runs/packages.ts'
+import { namesOfRun, packageOf } from '../runs/packages.ts'
 import type { Runtime } from '../runtime.ts'
 import { RunOf, runOf } from './run-of.ts'
 
@@ -20,6 +20,8 @@ export const UnknownLine = z.object({
   /** `unknown`: a person has to look. The others are loud entries: what was seen later does not fit to what was known. */
   kind: z.union([z.literal('unknown'), ContradictionKind]),
   action: z.string(),
+  /** What the package of the run calls the action. Null: it does not say, or it cannot be read now. */
+  title: z.string().nullable(),
   since: Time,
   run: Id,
   caseKey: z.string(),
@@ -54,14 +56,29 @@ export const UnknownView = z.object({
 })
 export type UnknownView = z.input<typeof UnknownView>
 
-export async function unknownLines(runtime: Runtime, area: string): Promise<UnknownLine[]> {
-  const { ledger, store } = runtime
+/** What waits for a person: the loud entries first, then what nobody knows, the oldest first in both. */
+async function waiting({ ledger }: Runtime, area: string): Promise<LedgerAttempt[]> {
   const [unknown, loud] = await Promise.all([ledger.unknown(area), ledger.loud(area)])
-  const all = [...loud, ...unknown.filter(({ attemptId }) => !loud.some((one) => one.attemptId === attemptId))]
-  const runs = await store.inArea(area, (tx) => listRuns(tx, { ids: [...new Set(all.map(({ scope }) => scope.runId))], limit: 200 }), 'inbox.unknown')
-  return all.map(({ attemptId, actionId, contradiction, changedAt, scope }) => ({
-    id: attemptId, kind: contradiction?.kind ?? 'unknown', action: actionId, since: new Date(contradiction?.at ?? changedAt), run: scope.runId, caseKey: runs.find(({ id }) => id === scope.runId)?.caseKey ?? '',
-  }))
+  return [...loud, ...unknown.filter(({ attemptId }) => !loud.some((one) => one.attemptId === attemptId))]
+}
+
+export const countUnknown = async (runtime: Runtime, area: string): Promise<number> => (await waiting(runtime, area)).length
+
+export async function unknownLines(runtime: Runtime, area: string): Promise<UnknownLine[]> {
+  const all = await waiting(runtime, area)
+  const { runs, releases } = await runtime.store.inArea(area, async (tx) => {
+    const found = await listRuns(tx, { ids: [...new Set(all.map(({ scope }) => scope.runId))], limit: 200 })
+    return { runs: new Map(found.map((run) => [run.id, run])), releases: (await Promise.all([...new Set(found.map(({ releaseId }) => releaseId))].map((id) => getRelease(tx, id)))).flatMap((one) => one ?? []) }
+  }, 'inbox.unknown')
+  const packages = new Map(await Promise.all(releases.map(async ({ id, digest }) => [id, await packageOf(runtime, area, digest)] as const)))
+  return all.map(({ attemptId, actionId, contradiction, changedAt, scope }) => {
+    const run = runs.get(scope.runId)
+    const actions = (run && packages.get(run.releaseId)?.actions) ?? {}
+    return {
+      id: attemptId, kind: contradiction?.kind ?? 'unknown', action: actionId, title: Object.hasOwn(actions, actionId) ? actions[actionId]!.title : null,
+      since: new Date(contradiction?.at ?? changedAt), run: scope.runId, caseKey: run?.caseKey ?? '',
+    }
+  })
 }
 
 export async function unknownView(runtime: Runtime, area: string, id: string, isOperator: boolean): Promise<UnknownView | null> {

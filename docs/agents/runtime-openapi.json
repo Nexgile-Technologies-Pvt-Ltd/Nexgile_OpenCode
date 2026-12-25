@@ -24098,6 +24098,12 @@
                           "action": {
                             "type": "string"
                           },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "since": {
                             "type": "string",
                             "format": "date-time",
@@ -24117,6 +24123,7 @@
                           "id",
                           "kind",
                           "action",
+                          "title",
                           "since",
                           "run",
                           "caseKey"

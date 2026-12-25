@@ -622,12 +622,14 @@ test('a question: every kind of field, what does not fit beside its field, and a
 })
 
 test('a result that nobody knows: where to look, three answers, and a sentence', async ({ browser, context, bench }) => {
-  const [one, two, loud] = [await bench.tell('unknown', { caseKey: 'LOST-1' }), await bench.tell('unknown', { caseKey: 'LOST-2' }), await bench.tell('unknown', { caseKey: 'LOST-3', loud: true })]
+  const [one, two, loud] = [await bench.tell('unknown', { caseKey: 'LOST-1' }), await bench.tell('unknown', { caseKey: 'LOST-2', isOfRefund: true }), await bench.tell('unknown', { caseKey: 'LOST-3', loud: true })]
   const { page } = await open(bench, context, 'operator', '', 'Otto', [])
   await page.getByRole('link', { name: /Nobody knows how \d+ actions ended/ }).click()
   await expect(h1(page)).toHaveText('Results that nobody knows')
   await expectAccessible(page)
-  await main(page).getByRole('link', { name: 'LOST-1' }).click()
+  // as the package calls it, and by its id when the package is not there any more
+  await expect(main(page).getByRole('link', { name: 'Book a refund · LOST-2', exact: true })).toBeVisible()
+  await main(page).getByRole('link', { name: 'book-refund · LOST-1', exact: true }).click()
   await expect(h1(page)).toHaveText('Did “book-refund” happen?')
   await expect(page.getByRole('region', { name: 'What was sent' })).toHaveText(/Sent on .*The system got it with this number:.*nxg-.*INV-1/s)
   await expect(page.getByRole('region', { name: 'What the system says now' })).toContainText('No answer for 60 seconds.')

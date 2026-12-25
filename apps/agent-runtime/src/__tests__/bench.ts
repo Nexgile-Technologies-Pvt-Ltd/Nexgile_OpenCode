@@ -162,8 +162,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { run: id, id: await askQuestion(program!, { ...options, run: id }) }
   },
   /** A result that nobody knows. */
-  async unknown({ caseKey, area = 'finance', ...options }) {
-    return { id: await unknownResult(program!, { ...options, area, run: await openRun(program!, { area, ...(caseKey && { caseKey }) }) }) }
+  /** `isOfRefund`: the run of a release that is there, whose names the pages can show. */
+  async unknown({ caseKey, isOfRefund, area = 'finance', ...options }) {
+    const release = isOfRefund ? { release: { id: await installedRelease(program!, {}, area), package: 'refund' } } : {}
+    return { id: await unknownResult(program!, { ...options, area, run: await openRun(program!, { area, ...(caseKey && { caseKey }), ...release }) }) }
   },
   /**
    * A refund that a run has booked in Ledgerly, and that can be taken back unless `isFinal`: from 1,000 euros on after the yes of a
