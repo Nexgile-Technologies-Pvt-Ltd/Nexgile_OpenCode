@@ -42,7 +42,7 @@ describe('drafts from a service', () => {
   test('writes one file for each entry, as a draft, and the second time nothing', async () => {
     const first = await draft(...ALL, '--owner', 'role:finance-head', '--from-day', '2027-01-01', '--json')
     expect(first.exit).toBe(0)
-    expect(first.json.added.length).toBe(20)
+    expect(first.json.added.length).toBe(23)
     expect(first.json.written).toEqual(expect.arrayContaining(['ontology/objects/refund.yaml', 'ontology/actions/create-refund.yaml', '.nexgile-map.json']))
     expect(read(REFUND)).toMatch(/^# Drafted by a machine\. Nobody has approved it yet\.\n# Open, /)
     for (const says of ['\nstate: draft\n', '\nowner: role:finance-head\n', '\nvalid: { from: 2027-01-01, until: null }\n']) expect(read(REFUND)).toContain(says)

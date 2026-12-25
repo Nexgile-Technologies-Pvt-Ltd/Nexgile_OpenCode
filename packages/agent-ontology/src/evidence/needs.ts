@@ -99,7 +99,7 @@ class Needs {
     }
     for (const source of sourcesOf(object)) {
       const operation = source.kind === 'service' ? operationAt(source.place) : null
-      if (operation && this.isKind(source.ref, 'http')) this.operation(source.ref, { ...operation, sends: null, fields: columns.map(({ name }) => name) })
+      if (operation && this.isKind(source.ref, 'http')) this.operation(source.ref, { method: operation.method, path: operation.path, sends: null, fields: columns.map(({ name }) => name) })
     }
   }
 
@@ -165,7 +165,7 @@ class Needs {
     }
     if (source.kind === 'service' && this.isKind(source.ref, 'http')) {
       const operation = operationAt(source.place)
-      if (operation) this.operation(source.ref, { ...operation, sends: null, fields: [] })
+      if (operation) this.operation(source.ref, { method: operation.method, path: operation.path, sends: null, fields: operation.field === undefined ? [] : [operation.field] })
     }
     if (source.kind === 'database' && this.isKind(source.ref, 'sql') && !this.all.some((one) => one.kind === 'database' && one.ref === source.ref)) {
       for (const place of source.place === undefined ? [] : placesIn(source.place)) this.table(source.ref, place)
@@ -205,10 +205,10 @@ class Needs {
 
 const sentBy = (body: unknown): string[] | 'whole' => (body === undefined ? [] : typeof body === 'object' && body !== null && !Array.isArray(body) ? Object.keys(body) : 'whole')
 
-/** `POST /refunds`, as the drafts write the place of an operation. */
-function operationAt(place: string | undefined): { method: string; path: string } | null {
-  const found = /^([A-Z]{3,7}) (\/\S*)$/.exec(place?.trim() ?? '')
-  return found ? { method: found[1]!, path: found[2]! } : null
+/** `POST /refunds`, as the drafts write the place of an operation, and `GET /invoices/{id} customerId` for one field of its answer. */
+function operationAt(place: string | undefined): { method: string; path: string; field?: string } | null {
+  const [, method, path, field] = /^([A-Z]{3,7}) (\/\S*)(?: (\S+))?$/.exec(place?.trim() ?? '') ?? []
+  return method === undefined || path === undefined ? null : { method, path, ...(field === undefined ? {} : { field }) }
 }
 
 /** `finance.invoices`, `finance.invoices.status`, or both sides of a link. Which parts are the table and which the column, the database knows. */

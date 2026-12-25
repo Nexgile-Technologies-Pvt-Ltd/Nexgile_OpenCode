@@ -71,9 +71,10 @@ function recordIn(shapes: Shapes, answer: Value | undefined): Found | null {
 const isKeyField = (schema: DataSchema | undefined): boolean => schema !== undefined && (schema.type === 'integer' || (schema.type === 'string' && schema.format !== 'decimal'))
 
 /** What makes one record different from all others. The parameter with which a read finds one says the most. */
-function keyOf(schema: ObjectData, operation: ApiOperation): ApiRecord['key'] {
+function keyOf(schema: ObjectData, operation: ApiOperation, many: boolean): ApiRecord['key'] {
   const has = (name: string) => Object.hasOwn(schema.properties, name) && isKeyField(schema.properties[name])
-  const parameter = /\{([^{}]*)\}[^/{}]*$/.exec(operation.path)?.[1]
+  // `/stock/{productId}` with a list as its answer: many of them have this product, so it is the key of something else
+  const parameter = many ? undefined : /\{([^{}]*)\}[^/{}]*$/.exec(operation.path)?.[1]
   if (parameter !== undefined) {
     const reason = `\`${operation.place}\` finds one by it.`
     if (has(parameter)) return { fields: [parameter], reason }
@@ -106,9 +107,9 @@ export function recordsOf(shapes: Shapes, operations: readonly ApiOperation[]): 
     }
     const shape = shapes.of(record.value, 'output')
     if (shape.schema?.type !== 'object' || Object.keys(shape.schema.properties).length === 0) continue
-    const key = keyOf(shape.schema, operation)
+    const key = keyOf(shape.schema, operation, record.many)
     // `/status` answers with fields too, but nobody works with "a status" as with a record.
-    if (!one && key === null) continue
+    if (!operation.path.endsWith('}') && key === null) continue
     const thing = partsOf(operation.path).filter((part) => !part.includes('{')).at(-1) ?? 'record'
     const made: ApiRecord = { title: record.name !== null && wordsOf(record.name).length > 0 ? thingOf(record.name) : titleOf(singular(thing)), from: operation, schema: shape.schema, notes: shape.notes, key }
     result.records.push(made)

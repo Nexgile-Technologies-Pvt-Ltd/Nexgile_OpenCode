@@ -49,15 +49,15 @@ test('without a terminal it is refused, and --yes and --json are no way around',
 })
 
 test('one entry at a time, with its source and its content before the question. What was not typed is not approved', async () => {
-  const { exit, out, error, asked } = await approve([], [MIA, 'mia.pem', 'invoice', 'no', 'yes', '', '', 'list-invoices', ''])
+  const { exit, out, error, asked } = await approve([], [MIA, 'mia.pem', 'invoice', 'no', 'yes', '', '', '', 'list-invoices', ''])
   expect({ exit, out }).toEqual({ exit: 0, out: 'shop/ontology/objects/invoice.yaml\nshop/ontology/reads/list-invoices.yaml\n' })
-  expect(error).toBe('2 approved, 3 left as they were.\n1 more cannot be approved yet, because something is missing in them: "nexgile-agents check" says what.\n')
+  expect(error).toBe('2 approved, 4 left as they were.\n1 more cannot be approved yet, because something is missing in them: "nexgile-agents check" says what.\n')
   expect(asked[0]).toBe('Who are you, such as person:mia@acme.test? ')
   expect(asked[1]).toBe('Where is the file of your private key? ')
-  for (const part of ['1 of 5: object/invoice, Invoice\n', '  Source: service ledgerly, GET /invoices/{invoiceId}, read 20', 'found by description\n', '  Open, middle risk: ', '  key: [id]\n', '    status:\n', '\nYou approve it as person:mia@acme.test, and say that you have the role finance-head, to which it belongs.\n']) expect(asked[2]).toContain(part)
+  for (const part of ['1 of 6: object/invoice, Invoice\n', '  Source: service ledgerly, GET /invoices/{invoiceId}, read 20', 'found by description\n', '  Open, middle risk: ', '  key: [id]\n', '    status:\n', '\nYou approve it as person:mia@acme.test, and say that you have the role finance-head, to which it belongs.\n']) expect(asked[2]).toContain(part)
   expect(asked[2]).not.toContain('Drafted by a machine')
   expect(asked[2]).toEndWith('\nType "invoice" to approve exactly this. Enter leaves it as it is: ')
-  expect(asked[3]).toContain('2 of 5: object/refund')
+  expect(asked[3]).toContain('2 of 6: object/refund')
   expect(asked[4]).toBe('That is not "refund". Type it, or press Enter: ')
   // the file has no comment of the machine any more, and says who and when
   expect(read(INVOICE)).toMatch(/^id: invoice\n[\s\S]*\nstate: approved\n[\s\S]*\napproved:\n {2}by: person:mia@acme\.test\n {2}at: \d{4}-\d\d-\d\dT[\d:.]+Z\n {2}digest: sha256:[0-9a-f]{64}\n {2}tested: false\n$/)
@@ -103,7 +103,7 @@ describe('an approval that is refused', () => {
     edit(join(cwd, INVOICE), 'owner: role:finance-head', 'owner: person:tom@acme.test')
     const other = await approve([...AS_MIA, '--entry', 'object/invoice'], [])
     expect([other.exit, other.error]).toEqual([1, 'object/invoice belongs to person:tom@acme.test, and only this person can approve it.\n'])
-    const all = await approve(AS_MIA, ['', '', '', ''])
+    const all = await approve(AS_MIA, ['', '', '', '', ''])
     expect([all.exit, all.error]).toEqual([0, expect.stringContaining('1 belongs to somebody else: object/invoice.\n')])
   })
 
@@ -160,8 +160,8 @@ test('nothing in a file can hide from the person what they approve', async () =>
 const inTerminal = (...answers: string[]) => atTerminal(['node', cli.program, 'map', 'approve', 'shop', '--key-file', 'mia.pem'], { cwd, asks: /(\?|as it is:)$/, answers })
 test.skipIf(process.platform === 'win32')('in a real terminal: answers, Ctrl+C and Ctrl+D', async () => {
   const stopped = await inTerminal(MIA, 'invoice', CTRL_C)
-  expect(stopped).toEqual({ exit: 130, said: expect.stringMatching(/2 of 5: [\s\S]*\nStopped\.\n$/) })
+  expect(stopped).toEqual({ exit: 130, said: expect.stringMatching(/2 of 6: [\s\S]*\nStopped\.\n$/) })
   expect(read(INVOICE)).toContain('state: approved')
   expect(await inTerminal(CTRL_D)).toEqual({ exit: 130, said: expect.stringMatching(/\nStopped\.\n$/) })
-  expect(await inTerminal(MIA, '', '', '', '')).toEqual({ exit: 0, said: expect.stringContaining('\n0 approved, 4 left as they were.\n') })
+  expect(await inTerminal(MIA, '', '', '', '', '')).toEqual({ exit: 0, said: expect.stringContaining('\n0 approved, 5 left as they were.\n') })
 }, 30_000)

@@ -3,9 +3,10 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { brotliDecompressSync } from 'node:zlib'
 import { describe, expect, test } from 'bun:test'
+import type { Link } from '@nexgile/agent-spec/schema'
 import { processorTime } from '../../__tests__/processor-time.ts'
 import { EMPTY_MAP, mergeDrafts } from '../../entry/index.ts'
-import { draftFromOpenApi, operationsIn } from '../index.ts'
+import { draftFromOpenApi, operationsIn, type OpenApiDrafts } from '../index.ts'
 import { action, BY, draftsOf, object, pointsOf, problemsOf, read, READ_AT } from './api.ts'
 
 const unpacked = (name: string) => brotliDecompressSync(readFileSync(new URL(`./public/${name}.json.br`, import.meta.url))).toString('utf8')
@@ -29,7 +30,7 @@ describe.each(FILES)('$name $version', ({ name, version, sha256, operations, rea
     expect(drafts.counts).toMatchObject({ operations, reads, actions })
     expect(drafts.counts.objects).toBeGreaterThan(objects)
     const list = operationsIn(file)
-    const places = drafts.finds.filter(({ kind }) => kind !== 'object').map(({ content }) => (content['source'] as { place: string }).place)
+    const places = drafts.finds.filter(({ kind }) => kind === 'read' || kind === 'action').map(({ content }) => (content['source'] as { place: string }).place)
     expect([...places, ...drafts.leftOut.map(({ place }) => place)].sort()).toEqual((list.ok ? list.operations : []).map(({ place }) => place).sort())
     for (const { text } of drafts.leftOut) expect(text).not.toBe('')
     expect(problemsOf(drafts.finds)).toEqual([])
@@ -72,3 +73,56 @@ test('GitHub: what belongs together is found by the paths', async () => {
   expect(pointsOf(drafts, 'repos-delete', 'effect')[0]!.reason).toBe('What is deleted is gone.')
   expect(pointsOf(drafts, 'repos-add-collaborator', 'rights')[0]!.text).toContain('`permission`')
 })
+
+/** For each thing, the fields that name it. */
+function linksOf(drafts: OpenApiDrafts): Record<string, string> {
+  const links = drafts.finds.filter(({ kind }) => kind === 'link').map(({ content }) => content as unknown as Link).map(({ from, to }) => ({ from: `${from.object}.${from.fields.join()}`, to: to.object }))
+  return Object.fromEntries([...Map.groupBy(links, ({ to }) => to)].map(([to, all]) => [to, all.map(({ from }) => from).join(' ')]))
+}
+
+test('links of the payment service, whose fields end in `_id`: each was held against the words of the file for this field', async () => {
+  const drafts = await draftsOf(unpacked('square'))
+  expect(linksOf(drafts)).toEqual({
+    'bank-account': 'v1-settlement.bank_account_id',
+    'card': 'subscription.card_id',
+    'catalog-object': 'inventory-count.catalog_object_id inventory-adjustment.catalog_object_id inventory-transfer.catalog_object_id',
+    'customer': 'booking.customer_id card.customer_id loyalty-account.customer_id order.customer_id payment.customer_id subscription.customer_id',
+    'dispute': 'dispute-evidence.dispute_id',
+    'employee': 'shift.employee_id payment.employee_id cash-drawer-shift.closing_employee_id cash-drawer-shift.ending_employee_id cash-drawer-shift.opening_employee_id cash-drawer-shift-event.employee_id inventory-adjustment.employee_id inventory-transfer.employee_id employee-wage.employee_id',
+    'gift-card': 'gift-card-activity.gift_card_id',
+    'location': 'refund.location_id booking.location_id device-code.location_id dispute.location_id gift-card-activity.location_id inventory-count.location_id invoice.location_id break-type.location_id shift.location_id transaction.location_id order.location_id payment.location_id payment-refund.location_id subscription.location_id terminal-checkout.location_id terminal-refund.location_id bank-account.location_id inventory-adjustment.location_id inventory-transfer.from_location_id inventory-transfer.to_location_id merchant.main_location_id',
+    'loyalty-account': 'loyalty-reward.loyalty_account_id',
+    'loyalty-program': 'loyalty-account.program_id',
+    'merchant': 'location.merchant_id v1-payment.merchant_id',
+    'order': 'invoice.order_id transaction.order_id loyalty-reward.order_id payment.order_id payment-refund.order_id terminal-refund.order_id',
+    'payment': 'payment-refund.payment_id terminal-refund.payment_id',
+    'payment-refund': 'terminal-refund.refund_id',
+    'site': 'snippet.site_id',
+    'subscription': 'invoice.subscription_id',
+    'team-member': 'shift.team_member_id team-member-booking-profile.team_member_id team-member-wage.team_member_id',
+    'transaction': 'refund.transaction_id inventory-adjustment.transaction_id',
+    'v1-payment': 'v1-order.payment_id',
+  })
+  // `refund_id` can be the "Refund" of a transaction or the "Payment refund" that a read finds by it
+  expect(drafts.open.filter(({ code }) => code === 'two_targets').map(({ entry, text }) => [entry!.id, /`(\w+)`/.exec(text)![1]])).toEqual([['inventory-adjustment', 'refund_id']])
+})
+
+test('few links in the files of GitHub and Jira, whose fields hold whole things in place of numbers, and each is right', async () => {
+  expect(linksOf(await draftsOf(unpacked('github'), { choose: 'all' }))).toEqual({
+    'check-suite': 'workflow-run.check_suite_id',
+    'installation': 'hook-delivery.installation_id',
+    'integration': 'installation.app_slug user-stat.integration_id',
+    'issue': 'issue-suggestion.issue_id',
+    'issue-event': 'issue-suggestion.issue_event_id',
+    'issue-field': 'projects-v2-field.issue_field_id',
+    'network-configuration': 'runner-groups-org.network_configuration_id network-setting.network_configuration_id',
+    'pull-request-review': 'pull-request-review-comment.pull_request_review_id review-comment.pull_request_review_id',
+    'runner': 'job-2.runner_id',
+    'workflow': 'workflow-run.workflow_id',
+    'workflow-run': 'job-2.run_id concurrency-group.run_id',
+  })
+  expect(linksOf(await draftsOf(unpacked('jira'), { choose: 'all' }))).toEqual({
+    'issue': 'worklog.issueId',
+    'project': 'project-component.project component-with-issue-count.project',
+  })
+}, 20_000)

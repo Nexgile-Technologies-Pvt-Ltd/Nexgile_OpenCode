@@ -42,7 +42,7 @@ describe('what a person chooses', () => {
 
   test('only what was chosen is drafted, and a name that is not in the file is said', async () => {
     const drafts = await draftsOf(many, { choose: ['POST /things0', 'GET /things4', 'GET /nothing'] })
-    expect(drafts.counts).toEqual({ operations: 3_000, chosen: 2, objects: 1, reads: 1, actions: 1 })
+    expect(drafts.counts).toEqual({ operations: 3_000, chosen: 2, objects: 1, links: 0, reads: 1, actions: 1 })
     expect(drafts.finds.filter(({ kind }) => kind === 'action').map(({ content }) => content['id'])).toEqual(['create-things0'])
     expect(drafts.leftOut).toEqual([{ place: 'GET /nothing', title: 'GET /nothing', code: 'not_in_the_file', text: 'This operation is not in the file.' }])
   })

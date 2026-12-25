@@ -16,13 +16,22 @@ const ACTIONS = ['create-customer', 'create-invoice', 'refund-invoice', 'create-
 
 test('finds every operation: the finance system has 17, of which 9 read, 7 change something and one is the sign-in', () => {
   const inFile = Object.entries(file['paths'] as Record<string, object>).flatMap(([path, methods]) => Object.keys(methods).map((method) => `${method.toUpperCase()} ${path}`))
-  const found = drafts.finds.filter(({ kind }) => kind !== 'object').map(({ content }) => (content['source'] as { place: string }).place)
+  const found = drafts.finds.filter(({ kind }) => kind === 'read' || kind === 'action').map(({ content }) => (content['source'] as { place: string }).place)
   expect(inFile).toHaveLength(17)
   expect([...found, 'POST /oauth/token'].sort()).toEqual(inFile.sort())
   expect(drafts.leftOut).toEqual([{ place: 'POST /oauth/token', title: 'Gives an access token for client credentials', code: 'sign_in', text: 'This is the sign-in of the service. It belongs to the connection, and no agent needs it.' }])
-  expect(drafts.counts).toEqual({ operations: 17, chosen: 17, objects: 4, reads: 9, actions: 7 })
+  expect(drafts.counts).toEqual({ operations: 17, chosen: 17, objects: 4, links: 3, reads: 9, actions: 7 })
   expect(drafts.finds.filter(({ kind }) => kind === 'action').map(({ content }) => content['id'])).toEqual(ACTIONS)
   expect(drafts.finds.filter(({ kind }) => kind === 'object').map(({ content }) => content['id'])).toEqual(['customer', 'invoice', 'refund', 'supplier'])
+})
+
+test('the names of the fields say what belongs together: an invoice and a refund have a customer, and a refund has an invoice', () => {
+  const links = drafts.finds.filter(({ kind }) => kind === 'link').map(({ content }) => [content['title'], content['from'], content['to']])
+  expect(links).toEqual([
+    ['Invoice → Customer', { object: 'invoice', fields: ['customerId'] }, { object: 'customer', fields: ['id'] }],
+    ['Refund → Invoice', { object: 'refund', fields: ['invoiceId'] }, { object: 'invoice', fields: ['id'] }],
+    ['Refund → Customer', { object: 'refund', fields: ['customerId'] }, { object: 'customer', fields: ['id'] }],
+  ])
 })
 
 describe('the list of questions of issue #1389', () => {
@@ -145,7 +154,7 @@ test('the same file gives the same drafts, and the map takes them only once', as
   const again = await draftsOf(JSON.stringify(file), { ref: 'ledgerly', connection: 'ledgerly' })
   expect(again).toEqual(drafts)
   const first = await mergeDrafts(EMPTY_MAP, drafts.finds, BY, READ_AT)
-  expect(first.map.entries).toHaveLength(20)
+  expect(first.map.entries).toHaveLength(23)
   const second = await mergeDrafts(first.map, again.finds, BY, '2027-01-11T09:00:00Z')
   expect(second.map).toEqual(first.map)
   // What is open came along with each entry.

@@ -42,7 +42,7 @@ export async function draftMapFromOpenApi(args: string[], output: Output): Promi
   writeWhole(out, `${JSON.stringify(map, null, 2)}\n`)
 
   const { counts, open, leftOut } = drafts
-  output.out(`Found: ${count(counts.objects, 'object')}, ${count(counts.reads, 'read')} and ${count(counts.actions, 'action')} in ${count(counts.chosen, 'chosen operation')} of ${number(counts.operations)}.`)
+  output.out(`Found: ${count(counts.objects, 'object')}, ${count(counts.links, 'link')}, ${count(counts.reads, 'read')} and ${count(counts.actions, 'action')} in ${count(counts.chosen, 'chosen operation')} of ${number(counts.operations)}.`)
   output.out(`Entries: ${sayReport(report)}`)
   if (counts.actions > 0) output.out('Each action is drafted as final, with a yes for every call and once in a month, until a person says something else.')
   if (leftOut.length > 0) {

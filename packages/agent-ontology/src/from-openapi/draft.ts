@@ -13,6 +13,7 @@ import { looksPersonal } from '../from-sql/personal.ts'
 import type { EntryKind } from '../kinds.ts'
 import { field, fieldsOf, listOf, readApiFile, textOf, type ApiFile, type FileRefusal } from './file.ts'
 import { answerOf, Calls, operationsOf, ownNameOf, partsOf, routeOf, type ApiOperation, type Operation, type ReadyCall } from './operations.ts'
+import { linksBetween, type NameReason, type ThingLink, type UnclearField } from './links.ts'
 import { pointOfCall, pointsOfNotes } from './points.ts'
 import { recordsOf, schemaName, thingOf, type ApiRecord, type Records } from './records.ts'
 import { isMoneyName, type Note } from './shapes.ts'
@@ -51,12 +52,12 @@ export type EntryPoint = OpenPoint & { entry: { kind: EntryKind; id: string; tit
 export interface OpenApiDrafts {
   ok: true
   service: { title: string; version: string | null; openapi: string; addresses: string[] }
-  /** For `mergeDrafts`: objects, reads, actions. */
+  /** For `mergeDrafts`: objects, links, reads, actions. */
   finds: Find[]
   /** Everything that is open, the highest risk first. What concerns the whole service comes with `entry: null`. */
   open: EntryPoint[]
   leftOut: LeftOut[]
-  counts: { operations: number; chosen: number; objects: number; reads: number; actions: number }
+  counts: { operations: number; chosen: number; objects: number; links: number; reads: number; actions: number }
 }
 
 export type OpenApiRefusal = { ok: false; code: FileRefusal | 'choose_first' | 'too_many_chosen' | 'nothing_there'; message: string; operations?: Operation[] }
@@ -159,12 +160,15 @@ class Drafts {
     // The actions may have taken more reads, for their checks. A map gives its values in the order in which they came.
     const order = new Map(this.operations.map((operation, index) => [operation, index]))
     const reads = [...this.takenOf.values()].filter((one): one is Taken => one?.operation.becomes === 'read').sort((a, b) => order.get(a.operation)! - order.get(b.operation)!).map((one) => this.read(one))
-    const objects = [...this.objects].map(([record, id]) => this.object(record, id))
+    // Every object that the reads and the actions need is known now, and only between those there are links
+    const { links: found, unclear } = linksBetween([...this.objects.keys()])
+    const objects = [...this.objects].map(([record, id]) => this.object(record, id, unclear.filter(({ from }) => from === record)))
+    const links = found.map((link) => this.link(link))
     const { root, version } = this.file
     const info = field(root, 'info')
-    const entries = [...objects, ...reads, ...actions]
+    const entries = [...objects, ...links, ...reads, ...actions]
     const finds = await Promise.all(entries.map((entry) => this.find(entry)))
-    const points: EntryPoint[] = [...actions, ...objects, ...reads].flatMap(({ kind, content: { id, title }, open }) => open.map((point) => ({ ...point, entry: { kind, id, title } })))
+    const points: EntryPoint[] = [...actions, ...objects, ...links, ...reads].flatMap(({ kind, content: { id, title }, open }) => open.map((point) => ({ ...point, entry: { kind, id, title } })))
     return {
       ok: true,
       service: {
@@ -176,7 +180,7 @@ class Drafts {
       finds,
       open: [...this.aboutTheService(), ...points].sort(byRisk),
       leftOut,
-      counts: { operations: this.operations.length, chosen, objects: objects.length, reads: reads.length, actions: actions.length },
+      counts: { operations: this.operations.length, chosen, objects: objects.length, links: links.length, reads: reads.length, actions: actions.length },
     }
   }
 
@@ -216,7 +220,7 @@ class Drafts {
 
   // --- Objects ----------------------------------------------------------------------------------------------------------------------------
 
-  private object(record: ApiRecord, id: string): Entry {
+  private object(record: ApiRecord, id: string, unclear: readonly UnclearField[]): Entry {
     const { title, schema, key, notes, from } = record
     const personal = Object.entries(schema.properties).filter(([name, { description }]) => looksPersonal({ name: title }, { name, ...(description === undefined ? {} : { comment: description }) })).map(([name]) => name)
     const fields = Object.fromEntries(Object.entries(schema.properties).map(([name, one]) => [name, personal.includes(name) ? { ...one, personal: true } : one]))
@@ -224,7 +228,30 @@ class Drafts {
     if (key) open.push({ kind: 'guess', code: 'object_key', field: 'key', risk: 'middle', text: `Is ${sayNames(key.fields)} what makes one ${title.toLowerCase()} different from all others?`, value: key.fields, reason: key.reason })
     else open.push({ kind: 'question', code: 'object_key', field: 'key', risk: 'middle', text: `Which fields make one ${title.toLowerCase()} different from all others? The file does not say it.` })
     if (personal.length > 0) open.push({ kind: 'guess', code: 'personal', field: 'fields', risk: 'middle', text: `Which fields say something about a person? The draft marks ${sayNames(personal)}. Mark the others too: they are kept out of records and of the texts for a model where the area wants that.`, value: personal, reason: 'Their names or descriptions say so.' })
+    for (const { field: name, could } of unclear) open.push({ kind: 'question', code: 'two_targets', field: 'fields', risk: 'middle', text: `Which of these does \`${name}\` name: ${could.map((one) => `"${one.title}" of \`${one.from.place}\``).join(', ')}? The draft has no link for it.` })
     return { kind: 'object', place: from.place, quote: undefined, content: { id, title, description: cleanDescription(schema.description), key: key?.fields, fields }, open: [...open, ...pointsOfNotes(notes, 'fields')] }
+  }
+
+  // --- Links ------------------------------------------------------------------------------------------------------------------------------
+
+  private link({ from, field: name, to, key, role, reason, many }: ThingLink): Entry {
+    const [fromId, toId] = [this.objects.get(from)!, this.objects.get(to)!]
+    const id = freeId(idFrom(`${fromId} ${role ?? ''} ${toId}`, 'link'), this.ids.link)
+    this.ids.link.add(id)
+    const why: Record<NameReason, string> = {
+      parameter: `\`${to.from.place}\` finds one by a parameter of this name.`,
+      name: 'Its name says so.',
+      told: 'Its name and its description say so.',
+      self: 'Its name points to another one of the same kind.',
+    }
+    return {
+      kind: 'link',
+      // With the field, because a thing can have several links, and each of them has to be found again
+      place: `${from.from.place} ${name}`,
+      quote: undefined,
+      content: { id, title: titleOfLink(from.title, to.title, role), from: { object: fromId, fields: [name] }, to: { object: toId, fields: [key] }, many },
+      open: [{ kind: 'guess', code: 'guessed_link', risk: 'middle', text: `The file does not say how these two belong together. Is \`${name}\` of "${from.title}" the \`${key}\` of "${to.title}"? No value was compared.`, reason: why[reason] }],
+    }
   }
 
   // --- Reads ------------------------------------------------------------------------------------------------------------------------------
@@ -518,6 +545,8 @@ class Drafts {
     return { ...(description === undefined ? {} : { description }), points }
   }
 }
+
+const titleOfLink = (from: string, to: string, role: string | null): string => cleanLine(`${from} → ${to}${role === null ? '' : ` (${role})`}`, PACKAGE_LIMITS.title)!
 
 /** The last word of a path in small letters, or null when a parameter stands there. */
 function lastWord(path: string): string | null {

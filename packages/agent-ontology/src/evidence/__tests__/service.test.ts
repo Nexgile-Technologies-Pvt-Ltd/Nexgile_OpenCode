@@ -70,6 +70,15 @@ describe('broken', () => {
     expect(told(list, now, file)).toEqual(['broken: The field "total" of the answer of "GET /invoices" is gone. Perhaps it is "gross" now: that is new, and also "decimal".'])
     expect(told(get, now, described(paths(), group(others)))).toEqual(['broken: The field "total" of the answer of "GET /invoices/{id}" is gone.'])
   })
+  test('the field of a link is gone, and no other field of the same answer matters to it', () => {
+    const end = (object: string, field: string) => ({ object, fields: [field] })
+    const link = needsFor({ links: { l: { from: end('invoice', 'status'), to: end('state', 'id'), many: 'from', source: { kind: 'service', ref: 'ledgerly', place: 'GET /invoices/{invoiceId} status' } } } })
+    expect(link).toEqual([{ kind: 'service', ref: 'ledgerly', operations: [{ method: 'GET', path: '/invoices/{invoiceId}', sends: null, fields: ['status'] }] }])
+    const { status, total, ...others } = INVOICE.properties as Part
+    expect(told(link, now, described(paths(), group({ ...others, status })))).toEqual([])
+    expect(told(link, now, described(paths(), group({ ...others, total })))).toEqual(['broken: The field "status" in the answer of "GET /invoices/{invoiceId}" is gone.'])
+    expect(told(link, now, changed((all) => { delete all['/invoices/{invoiceId}'] }))).toEqual(['broken: The operation "GET /invoices/{invoiceId}" is gone.'])
+  })
   test('a field is of another sort: a number and no text any more', () => {
     expect(told(get, now, described(paths(), group({ ...(INVOICE.properties as Part), total: { type: 'number' } })))).toEqual(['broken: The field "total" of the answer of "GET /invoices/{id}" was "decimal" and is "number" now.'])
     expect(told(get, now, described(paths(), { type: 'array', items: INVOICE }))[0]).toBe('broken: The answer of "GET /invoices/{id}" was a group and is a list now.')
@@ -216,8 +225,8 @@ describe('the drafts of large public files', () => {
   test.each(['github', 'jira', 'square'])('%s: each entry finds all that it needs, and two looks at the same file are equal', async (name) => {
     const file = unpacked(name)
     const { finds } = await draftsOf(file, { choose: 'all', ref: 'ledgerly', connection: 'ledgerly' })
-    const parts: Record<string, Record<string, object>> = { objects: {}, reads: {}, actions: {} }
-    for (const { kind, content } of finds) parts[`${kind}s`]![String(content['id'])] = kind === 'object' ? { key: [], ...content } : { output: { type: 'object', properties: {} }, ...content }
+    const parts: Record<string, Record<string, object>> = { objects: {}, links: {}, reads: {}, actions: {} }
+    for (const { kind, content } of finds) parts[`${kind}s`]![String(content['id'])] = kind === 'object' ? { key: [], ...content } : kind === 'link' ? content : { output: { type: 'object', properties: {} }, ...content }
     const all = needsOf(packageOf(parts))
     expect(all).toHaveLength(finds.length)
     const [first, second] = [service(file), service(file)]

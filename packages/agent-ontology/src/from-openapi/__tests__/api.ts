@@ -3,7 +3,7 @@
  * what is open. The tests use no `expect.any…` inside of `toMatchObject` on shared drafts: Bun 1.4 writes such a matcher into what it looks at.
  */
 import { checkPlace, placesOfAction, placesOfRead } from '@nexgile/agent-spec/places'
-import { ActionSchema, ObjectSchema, ReadSchema, type Action, type Read, type Source } from '@nexgile/agent-spec/schema'
+import { ActionSchema, LinkSchema, ObjectSchema, ReadSchema, type Action, type Link, type Read, type Source } from '@nexgile/agent-spec/schema'
 import type { Find } from '../../entry/index.ts'
 import { draftFromOpenApi, type EntryPoint, type FromOpenApi, type OpenApiDrafts } from '../index.ts'
 
@@ -30,7 +30,7 @@ export async function draftsOf(text: string, more: Partial<FromOpenApi> = {}): P
 type Content = Record<string, unknown> & { id: string }
 /** What the draft says about the operation at this place. */
 export function at(drafts: OpenApiDrafts, place: string): Content {
-  const found = drafts.finds.filter(({ kind, content }) => kind !== 'object' && (content['source'] as Source).place === place)
+  const found = drafts.finds.filter(({ kind, content }) => kind !== 'object' && kind !== 'link' && (content['source'] as Source).place === place)
   if (found.length !== 1) throw new Error(`${found.length} drafts for ${place}`)
   return found[0]!.content as Content
 }
@@ -52,9 +52,16 @@ export function problemsOf(finds: readonly Find[]): string[] {
       filled['object'] ??= 'thing'
       filled['check'] = { read: 'other-read', expect: 'true', ...(filled['check'] as object | undefined) }
     } else if (kind === 'read') filled['output'] ??= { type: 'string' }
-    else filled['key'] ??= [Object.keys(filled['fields'] as object)[0]]
-    const result = { action: ActionSchema, read: ReadSchema, object: ObjectSchema }[kind as 'action'].safeParse(filled)
+    else if (kind === 'object') filled['key'] ??= [Object.keys(filled['fields'] as object)[0]]
+    const result = { action: ActionSchema, read: ReadSchema, object: ObjectSchema, link: LinkSchema }[kind as 'action'].safeParse(filled)
     if (!result.success) return result.error.issues.map(({ path, message }) => say(path, message))
+    if (kind === 'link') {
+      const { from, to } = content as unknown as Link
+      return [from, to].flatMap(({ object: id, fields }) => {
+        const end = finds.find((one) => one.kind === 'object' && one.content['id'] === id)
+        return end ? fields.filter((name) => !Object.hasOwn(end.content['fields'] as object, name)).map((name) => say(['fields'], `"${id}" has no field "${name}"`)) : [say(['object'], `no object "${id}"`)]
+      })
+    }
     const places = kind === 'action' ? placesOfAction(result.data, { reads }) : kind === 'read' ? placesOfRead(result.data as unknown as Read) : []
     return places.flatMap((place) => checkPlace(place).errors.map(({ message }) => say(place.path, message)))
   })

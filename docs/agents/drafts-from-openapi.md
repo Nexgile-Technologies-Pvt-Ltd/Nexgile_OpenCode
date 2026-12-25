@@ -1,6 +1,6 @@
 # Drafts from the description of a service
 
-An OpenAPI file says what a service can do. This turns it into drafts for the [business map](business-map.md): its objects, its reads and its actions (ONT-3, #1389). The file does not say what may be repeated, what cannot be taken back and who has to say yes, so each draft is careful and brings its questions along. No model reads the file, nothing is loaded from the network, and the service is never called.
+An OpenAPI file says what a service can do. This turns it into drafts for the [business map](business-map.md): its objects, the links between them, its reads and its actions (ONT-3, #1389). The file does not say what may be repeated, what cannot be taken back and who has to say yes, so each draft is careful and brings its questions along. No model reads the file, nothing is loaded from the network, and the service is never called.
 
 ## Use it
 
@@ -30,6 +30,7 @@ if (drafts.ok) await mergeDrafts(map, drafts.finds, { kind: 'program', name: 'fr
 | `GET`, `HEAD` | a read |
 | `POST`, `PUT`, `PATCH`, `DELETE` | an action, also when its name sounds like a search |
 | the record that a read gives, alone, in a list, in a page or in an envelope | an object, when something tells one from the others |
+| a field that names another object and its key, such as `customerId` of an invoice | a link, as a guess ([below](#links-between-the-objects)) |
 | `Idempotency-Key` or a field of that kind | `key_sent_as`. The program fills it in, and it is no input |
 | the sign-in: tokens, keys, the route that gives a token | nothing. It belongs to the connection |
 | `deprecated: true` | nothing, and the list of what was left out says so |
@@ -37,6 +38,22 @@ if (drafts.ok) await mergeDrafts(map, drafts.finds, { kind: 'program', name: 'fr
 **Every action** is drafted as `effect: final` with `undo: null`, a yes for every call, and at most one call in a month for the whole area. That holds whatever the file says. When something looks like the way back (`/cancel`, `/unlock`, `DELETE`), it is a guess beside the draft, and a person decides.
 
 A draft is no finished entry. Who approves, who is responsible, from when it holds and often the check afterwards are missing until a person fills them in, and the check of the package says so.
+
+## Links between the objects
+
+The file has no rows, so nothing can confirm that a field holds the number of another thing. In a database the [values are compared](business-map.md). Here only a name that says it clearly counts, and each link is a guess with its reason until a person confirms it.
+
+| The field | Is a link, because |
+| --- | --- |
+| `customerId`, `customer_no`, `customerSlug` | it names the thing and its key, or its `id` when the key is another one |
+| `customerId`, while a client is found with `GET /clients/{customerId}` | a read finds one by a parameter of this name |
+| `customer`, described as "The ID of the customer." | it names the thing, and the description says that the key stands there |
+| `billingCustomerId`, `from_location_id`, `closingEmployeeId` | the word in front says what it is there for. It stands in the title of the link |
+| `parentId`, `parent_category_id` | it points to another one of the same things |
+
+It is no link when the two have different types, when the field is a list of choices, a day, an amount or an address, and when the word in front can make another thing of it: a `giftCardId` is not the key of a card, and an `externalCustomerId` was given by somebody else. When two things fit equally well, the object with the field gets a question, and there is no link. With two versions in one file, a thing of `/v1/` belongs to the things of `/v1/`.
+
+On three large public files this gives 82 links: 64 in the one of a payment service, whose fields end in `_id`, and 18 in the files of GitHub and Jira, whose fields hold whole objects in place of numbers. Each was held against what the file says about the field, and none was wrong. `public.test.ts` names them all.
 
 ## What is open
 
@@ -53,6 +70,7 @@ A draft is no finished entry. Who approves, who is responsible, from when it hol
 | `get_that_changes`, `only_a_search` | A `GET` called "cancel", and a `POST` called "search" |
 | `smallest_unit`, `currency` | Whole numbers that may count cents, and which currency an amount has |
 | `object`, `object_key`, `personal` | What it changes, what tells one record from the others, and what is about a person |
+| `guessed_link`, `two_targets` | Do these two belong together, and which of several things does a field name? |
 | `orders` | A text of the file speaks to a model. It is left out of the draft, and nothing that it says is done |
 
 Everything else says what was left out: a field without a description, a file as content, a list in the address, a header without a fixed value, numbers with 19 digits, a shape inside itself.
@@ -64,4 +82,5 @@ Everything else says what was left out: a field without a description, a file as
 - **OpenAPI 2.0 ("Swagger") is refused.** Converters to 3.0 exist.
 - A path with `?` or `#` in it, as some files use for variants, cannot be called.
 - Up to 40 million characters of JSON, or 8 million of YAML, which takes far longer to read.
+- **An object inside another one gives no link.** An invoice with `customer: { id, name }` holds the number one level below, and a link names only fields of the object itself. The same goes for a list of numbers, `customerIds`.
 - Names are read in English. In another language, the paths still tell what belongs together, but fewer guesses are made and more is asked.
