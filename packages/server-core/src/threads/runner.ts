@@ -303,6 +303,8 @@ interface ThreadSession {
   folder?: string
   /** THR-10: it was stopped at its budget: its end asks the person instead of reporting. */
   budgetStop?: boolean
+  /** What it had spent when the pages were last told (`SPEND_SAID_USD`). */
+  spendSaid?: number
   offActivity?: () => void
   activityCheck?: ReturnType<typeof setTimeout>
   /**
@@ -325,6 +327,8 @@ export const DONE_WHEN_REMINDER = 'Your "Done when" checklist still shows no lin
 const STOP_SETTLE_MS = 7000
 /** How long after a step the runner checks whether the thread waits on the person. */
 const ACTIVITY_CHECK_MS = 150
+/** A working thread's cost is told to who follows it when it moved by a cent, the smallest step the pages show. */
+const SPEND_SAID_USD = 0.01
 /** RUN-19: how long a report waits for the merge request that the app opens for its thread, before it is passed on without one. */
 const REQUEST_OPENED_WITHIN_MS = 20_000
 /**
@@ -2879,6 +2883,11 @@ export class ThreadRunner {
         live.budgetStop = true
         void this.host.sessions.cancelProcessing(sessionId).catch(() => {})
         return
+      }
+      const spent = thread.budget?.spentUsd ?? 0
+      if (spent - (live.spendSaid ?? 0) >= SPEND_SAID_USD) {
+        live.spendSaid = spent
+        this.host.changed(live.workspaceId, config.id)
       }
     }
     if (!thread || !thread.running) return

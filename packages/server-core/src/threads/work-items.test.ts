@@ -25,7 +25,7 @@ import { NO_PULL_REQUEST_RULE, type StartWorkItemThreadRequest, type WorkItemThr
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadsService } from './service'
-import { WORK_ITEM_EVENT_MIN_MS, WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged } from './work-item-events'
+import { WORK_ITEM_EVENT_MIN_MS, WORK_ITEM_SPEND_MIN_MS, WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged } from './work-item-events'
 import { ThreadWorktrees } from './worktrees'
 
 interface Sent { sessionId: string; text: string }
@@ -653,12 +653,28 @@ describe('what a work item thread tells the platform (2 s apart, the latest wins
       expect(emitted.map(e => e.state)).toEqual(['working'])
     })
 
-    it('a change of cost alone sends nothing; each thread has its own 2 s', () => {
+    // OSS test (#1120): the item's page said "0.00 of 5.00 USD" of a run that had worked for five minutes and spent 0.15.
+    it('a change of cost alone is sent every 15 s, the latest; a change of the state does not wait for it', () => {
       const a = add({ sessionId: 's1', running: true })
       events.changed('ws', project.id)
-      set(a.id, t => { t.budget = { baseUsd: 5, limitUsd: 5, spentUsd: 1.5 } as never })
+      set(a.id, t => { t.budget = { usd: 5, base: 5, spentUsd: 0.02 } })
       timers.advance(WORK_ITEM_EVENT_MIN_MS)
       expect(emitted).toHaveLength(1)
+      set(a.id, t => { t.budget = { usd: 5, base: 5, spentUsd: 0.05 } })
+      timers.advance(WORK_ITEM_SPEND_MIN_MS)
+      expect(emitted.map(e => [e.state, e.spentUsd])).toEqual([['working', 0], ['working', 0.05]])
+      set(a.id, t => { t.budget = { usd: 5, base: 5, spentUsd: 0.07 } })
+      timers.advance(WORK_ITEM_EVENT_MIN_MS)
+      set(a.id, t => { t.running = false; t.stopped = { at: new Date().toISOString(), reason: 'person' } as never })
+      expect(emitted.map(e => [e.state, e.spentUsd]).slice(2)).toEqual([['stopped', 0.07]])
+      timers.advance(WORK_ITEM_SPEND_MIN_MS)
+      expect(emitted).toHaveLength(3)
+      expect(timers.waiting).toBe(0)
+    })
+
+    it('each thread has its own 2 s', () => {
+      add({ sessionId: 's1', running: true })
+      events.changed('ws', project.id)
       add({ workItem: { ...ITEM, runId: 'run_2' } })
       events.changed('ws', project.id)
       expect(emitted.map(e => e.runId)).toEqual(['run_1', 'run_2'])

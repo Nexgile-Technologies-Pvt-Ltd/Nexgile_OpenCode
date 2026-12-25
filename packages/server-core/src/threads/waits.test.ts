@@ -87,6 +87,7 @@ let sessions: FakeSessions
 let runner: ThreadRunner
 let clock: number
 const events: Array<{ type: string; threadId: string; text: string }> = []
+let changes = 0
 
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), 'thr10-')))
@@ -104,11 +105,12 @@ beforeEach(() => {
   sessions = new FakeSessions()
   clock = Date.parse('2026-11-10T10:00:00Z')
   events.length = 0
+  changes = 0
   runner = new ThreadRunner(
     {
       sessions: sessions.api,
       settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }),
-      changed: () => {},
+      changed: () => { changes++ },
       isFolderTrusted: () => true,
       worktrees: new ThreadWorktrees({ base: join(dir, 'home', 'worktrees'), hooksBase: join(dir, 'home', 'thread-hooks') }),
       onThreadEvent: (_ws, _project, thread, type, text) => { events.push({ type, threadId: thread.id, text }) },
@@ -381,6 +383,24 @@ describe('a thread\'s budget', () => {
     expect(sessions.sent.get(sessionId)!.length).toBe(before + 1)
     expect(sessions.last(sessionId)).toStartWith('Also fix the tests.')
     expect(get(project.slug, th.id).budget?.usd).toBe(15)
+  })
+
+  it('says what a working thread has spent as it goes, a cent at a time', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Refactor', { budget: newBudget(5) })
+    await runner.schedule('ws', project.id)
+    const sessionId = get(project.slug, th.id).sessionId!
+    const step = async (cost: number) => {
+      const before = changes
+      sessions.cost.set(sessionId, cost)
+      sessions.activity.get(sessionId)!()
+      for (let i = 0; i < 100 && get(project.slug, th.id).budget?.spentUsd !== cost; i++) await Bun.sleep(20)
+      return changes - before
+    }
+    expect(await step(0.004)).toBe(0)
+    expect(await step(0.02)).toBe(1)
+    expect(await step(0.024)).toBe(0)
+    expect(await step(0.031)).toBe(1)
   })
 
   it('a thread that reports within its budget finishes as usual', async () => {

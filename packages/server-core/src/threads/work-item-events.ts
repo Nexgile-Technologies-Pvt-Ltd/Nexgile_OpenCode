@@ -7,8 +7,9 @@
  * It runs from `ThreadsService.changed`, the place every change of a project's threads already passes. At most one
  * change per thread is handed over every `WORK_ITEM_EVENT_MIN_MS` (2 s): a change within that time waits, and when
  * the time is up the thread is read again, so the latest state wins and the ones between are not sent. A change
- * that leaves the state as it was last sent sends nothing. A thread first seen already resolved (after a restart)
- * is remembered without being sent.
+ * that leaves the state as it was last sent sends nothing, except what the thread has spent: that is handed over at
+ * most every `WORK_ITEM_SPEND_MIN_MS`, so that the item's page shows the cost of a run that works. A thread first
+ * seen already resolved (after a restart) is remembered without being sent.
  */
 import { readThreadsIndex } from '@nexgile/shared/threads'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
@@ -16,6 +17,8 @@ import { workItemThreadChange, workItemThreadChangeKey, type WorkItemThreadChang
 
 /** At most one change per thread is handed over in this time. */
 export const WORK_ITEM_EVENT_MIN_MS = 2_000
+/** A change of nothing but the cost waits this long after what was last handed over. */
+export const WORK_ITEM_SPEND_MIN_MS = 15_000
 
 /** A change as the host gets it: the thread's change, with its workspace and project. */
 export interface WorkItemThreadChanged extends WorkItemThreadChange {
@@ -38,8 +41,9 @@ const realTimers: WorkItemEventTimers = {
 interface Sent {
   key: string
   at: number
-  /** A later change waits for the 2 s to pass. */
-  pending?: unknown
+  spentUsd: number
+  /** A later change waits for its time to pass; `spend`: only the cost moved, so a change of the state does not wait for it. */
+  pending?: { timer: unknown; spend: boolean }
 }
 
 export class WorkItemThreadEvents {
@@ -65,7 +69,7 @@ export class WorkItemThreadEvents {
 
   /** Stops the waiting changes (tests, and a service that goes away). */
   dispose(): void {
-    for (const entry of this.sent.values()) if (entry.pending !== undefined) this.timers.clearTimeout(entry.pending)
+    for (const entry of this.sent.values()) if (entry.pending) this.timers.clearTimeout(entry.pending.timer)
     this.sent.clear()
   }
 
@@ -89,29 +93,35 @@ export class WorkItemThreadEvents {
     if (!last) {
       // After a restart, a thread long since resolved tells the platform nothing new
       if (change.state === 'resolved') {
-        this.sent.set(id, { key, at: 0 })
+        this.sent.set(id, { key, at: 0, spentUsd: change.spentUsd })
         return
       }
       this.send(id, workspaceId, projectId, change, key)
       return
     }
-    if (last.pending !== undefined) return
-    if (last.key === key) return
-    const wait = last.at + WORK_ITEM_EVENT_MIN_MS - this.timers.now()
+    const spend = last.key === key
+    if (spend && change.spentUsd === last.spentUsd) return
+    if (last.pending) {
+      if (spend || !last.pending.spend) return
+      this.timers.clearTimeout(last.pending.timer)
+      last.pending = undefined
+    }
+    const wait = last.at + (spend ? WORK_ITEM_SPEND_MIN_MS : WORK_ITEM_EVENT_MIN_MS) - this.timers.now()
     if (wait <= 0) {
       this.send(id, workspaceId, projectId, change, key)
       return
     }
-    last.pending = this.timers.setTimeout(() => {
+    const timer = this.timers.setTimeout(() => {
       last.pending = undefined
       // The latest state wins: read the thread again when the time is up
       const now = this.read(workspaceId, projectId).find(th => th.id === thread.id)
       if (now) this.consider(workspaceId, projectId, now)
     }, wait)
+    last.pending = { timer, spend }
   }
 
   private send(id: string, workspaceId: string, projectId: string, change: WorkItemThreadChange, key: string): void {
-    this.sent.set(id, { key, at: this.timers.now() })
+    this.sent.set(id, { key, at: this.timers.now(), spentUsd: change.spentUsd })
     try {
       this.deps.emit({ ...change, workspaceId, projectId })
     } catch (error) {

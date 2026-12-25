@@ -52,7 +52,8 @@ working for someone else) can move the item to In progress.
 
 The item's **Cloud run** panel shows the latest run: its status (read out to screen readers when it changes), the
 workspace, repository and branch, the cost so far against its budget, the pull request, who started it and when, and
-the earlier runs under **Earlier runs**. It reads the run again every 5 seconds while it is active and the tab is open.
+the earlier runs under **Earlier runs**. It reads the run again every 5 seconds while it is active and the tab is open; the
+workspace reports the cost every 15 seconds.
 
 | Status | Means |
 |---|---|
