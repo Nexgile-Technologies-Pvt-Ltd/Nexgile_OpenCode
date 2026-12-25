@@ -13,11 +13,12 @@ import type { EditorView } from '@tiptap/pm/view'
 import { EditorState, TextSelection, type Plugin, type PluginKey, type Transaction } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
 import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
+import { proposeSuggestion } from '@nexgile/spec-editor/suggestions'
 import { runSpecChecks, type SpecChecksResult } from '@nexgile/spec-model/checks'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { CHECK_WINDOW_MARGIN, checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, findingsAt, setCheckMarks, visibleRange, windowFor, type CheckMark } from '../CheckDecorations'
 import { ChecksPanel, checksGroups } from '../ChecksPanel'
-import { comparable, lineContent, placeFindings } from '../placement'
+import { comparable, lineContent, placeFindings, placeLines } from '../placement'
 import { startSpecChecks } from '../runner'
 import { checksStore, EMPTY_CHECKS_VIEW } from '../store'
 import { forgetStandards } from '../id-style'
@@ -124,6 +125,56 @@ describe('placing findings', () => {
     const about = (line: number) => ({ code: 'X', source: 'grammar' as const, severity: 'info' as const, file: 'tasks' as const, line, message: 'x' })
     const placed = placeFindings([3, 4, 5, 6, 7, 8, 10].map(about), { doc, ...serializeSpecDocWithLines(doc) })
     expect(placed.map((f) => textAt(doc, f.from, f.to))).toEqual(['Find the open files', 'Find the open files', 'Cancel', 'a note', 'Cancel', 'Tidy up', 'After.'])
+  })
+
+  describe('a line whose change waits for a decision', () => {
+    const note = '   _Quality target: Answer time. Measured by: load test_'
+    const NOTED = [
+      '### Requirement 1: Quality targets',
+      '',
+      '#### Acceptance Criteria',
+      '',
+      '1. WHEN a run starts THEN THE shop SHALL finish within 5 hours',
+      '',
+      note,
+      '2. WHEN the search is called THEN THE shop SHALL answer within 764 ms (today: 679 ms)',
+      '',
+      note,
+      '3. WHEN 800 <things> arrive THEN THE shop SHALL answer <in time>',
+      '',
+      note,
+      '',
+    ].join('\n')
+    /** `NOTED` with `text` waiting in place of `replaced`. */
+    const waiting = (replaced: string, text: string) => {
+      const { state } = checked(NOTED)
+      let from = -1
+      state.doc.descendants((node, pos) => {
+        const at = node.isTextblock ? node.textContent.indexOf(replaced) : -1
+        if (at !== -1) from = pos + 1 + at
+      })
+      const tr = state.tr
+      proposeSuggestion(tr, { kind: 'replace', id: '00000000-0000-4000-8000-0000000000f1', from, to: from + replaced.length, text })
+      return { doc: tr.doc, ...serializeSpecDocWithLines(tr.doc) }
+    }
+    const lineOf = (markdown: string, words: string) => markdown.split('\n').findIndex((l) => l.includes(words)) + 1
+
+    test('keeps its marks, and no other line of the list gets them', () => {
+      const input = waiting('764 ms', '780 ms, measured in December')
+      expect(input.markdown).toContain('within 764 ms')
+      expect(input.markdown).not.toContain('780')
+      const placed = placeLines(['1. WHEN', '2. WHEN', '3. WHEN'].map((words) => lineOf(input.markdown, words)), input)
+      expect(placed.map((p) => textAt(input.doc, p!.from, p!.to)?.slice(0, 20))).toEqual(['WHEN a run starts TH', 'WHEN the search is c', 'WHEN 800 <things> ar'])
+    })
+
+    test('a part of the line is found in what is written, not in what is only suggested', () => {
+      const input = waiting('800', 'many <in time>')
+      const line = lineOf(input.markdown, '3. WHEN')
+      const column = input.markdown.split('\n')[line - 1]!.indexOf('<in time>') + 1
+      const [found] = placeFindings([{ code: 'X', source: 'grammar', severity: 'info', file: 'requirements', line, column, length: 9, message: '' }], input)
+      expect(textAt(input.doc, found!.from, found!.to)).toBe('<in time>')
+      expect(textAt(input.doc, found!.from! - 7, found!.from)).toBe('answer ')
+    })
   })
 
   test('Unicode and right-to-left text: the placeholder after them is found', () => {

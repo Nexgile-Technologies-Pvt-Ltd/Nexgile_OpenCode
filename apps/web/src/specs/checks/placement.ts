@@ -7,6 +7,10 @@
  * line of each of its lines, so a finding about a task's `_Requirements:_` line, which holds no text of its own, is
  * drawn on that task's title.
  *
+ * The Markdown leaves out text that is only suggested, so a textblock is compared, and searched for a part, by the text
+ * it has without its pending insertions: else a line with a waiting change is found nowhere, and its marks go to
+ * another line of the list.
+ *
  * A finding whose line no block holds (a line past the end, a blank line between blocks) is listed in the Checks tab
  * without an underline. Placing reads the document of the run; the decorations are then mapped through the edits made
  * since (`CheckDecorations.ts`), so a result that arrives while someone types still lands on the right text.
@@ -14,6 +18,7 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { N } from '@nexgile/spec-editor'
 import type { SerializedLines } from '@nexgile/spec-editor/codec'
+import { suggestionPartKind } from '@nexgile/spec-editor/suggestions'
 import type { SpecCheckFinding } from '@nexgile/spec-model/checks'
 
 export interface PlacedFinding extends SpecCheckFinding {
@@ -42,6 +47,20 @@ export function lineContent(line: string): { text: string; offset: number } {
   const prefix = /^[ \t]*(?:>[ \t]?)*(?:#{1,6}[ \t]+|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX\-~]\][ \t]+)?)?/.exec(line)
   const offset = prefix ? prefix[0].length : 0
   return { text: line.slice(offset), offset }
+}
+
+/** Inline content that the Markdown leaves out: a pending insertion. */
+function isOnlySuggested(node: ProseMirrorNode): boolean {
+  return node.marks.some((mark) => suggestionPartKind(mark) === 'insert')
+}
+
+/** A textblock's text as the Markdown holds it: without its pending insertions. */
+function writtenText(block: ProseMirrorNode): string {
+  let text = ''
+  block.forEach((child) => {
+    if (!isOnlySuggested(child)) text += child.textContent
+  })
+  return text
 }
 
 function textblocksOf(block: ProseMirrorNode, blockPos: number): Textblock[] {
@@ -132,8 +151,9 @@ export function placeFindings(findings: readonly SpecCheckFinding[], input: Plac
     if (wanted) for (let l = top.line; l < line0; l++) if (comparable(lineContent(lines[l]!).text) === wanted) earlier++
     let match: Textblock | undefined
     if (wanted) {
-      const exact = blocks.filter((b) => comparable(b.node.textContent) === wanted)
-      match = exact[earlier] ?? exact[0] ?? blocks.find((b) => comparable(b.node.textContent).includes(wanted))
+      const written = blocks.map((b) => ({ block: b, text: comparable(writtenText(b.node)) }))
+      const exact = written.filter((w) => w.text === wanted)
+      match = (exact[earlier] ?? exact[0] ?? written.find((w) => w.text.includes(wanted)))?.block
     }
     // the n-th line of the block for a block of one line per textblock (a heading, a list of one-line items)
     match ??= blocks[Math.min(line0 - top.line, blocks.length - 1)]!
@@ -142,7 +162,7 @@ export function placeFindings(findings: readonly SpecCheckFinding[], input: Plac
     if (finding.column !== undefined && finding.length !== undefined && finding.length > 0) {
       const part = lines[line0]!.slice(finding.column - 1, finding.column - 1 + finding.length)
       const inLine = countBefore(text, part, Math.max(0, finding.column - 1 - offset))
-      const at = part ? nthIndexOf(match.node.textContent, part, inLine) : -1
+      const at = part ? nthIndexOf(writtenText(match.node), part, inLine) : -1
       if (at !== -1) return { ...finding, ...textRange(match, at, part.length) }
     }
     return { ...finding, from: start, to: Math.max(start, end) }
@@ -158,13 +178,13 @@ export function placeLines(lines: readonly number[], input: PlacementInput): Arr
   return placeFindings(findings, input).map((p) => (p.from === null || p.to === null ? null : { from: p.from, to: p.to }))
 }
 
-/** Document positions of the characters `at` to `at + length` of a textblock's text (inline atoms count one). */
+/** Document positions of the characters `at` to `at + length` of a textblock's written text (inline atoms count one). */
 function textRange(block: Textblock, at: number, length: number): { from: number; to: number } {
   let from = -1
   let to = -1
   let seen = 0
   block.node.forEach((child, offset) => {
-    if (to !== -1) return
+    if (to !== -1 || isOnlySuggested(child)) return
     const text = child.isText ? (child.text ?? '') : child.textContent
     const size = child.isText ? text.length : child.nodeSize
     const pos = block.pos + 1 + offset

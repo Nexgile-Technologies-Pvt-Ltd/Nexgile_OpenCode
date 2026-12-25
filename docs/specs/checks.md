@@ -17,6 +17,8 @@ credential check. The same text gives the same findings in both.
   code (`data-check-code`) and giving every finding's words; a finding on part of an underlined text (a placeholder
   in a line that is not EARS) has its own line below. Hovering an underline shows its words; with the caret inside
   one, its words are shown (and said) under the editor.
+- The checks read the text without what is only suggested. A line with a suggestion that waits keeps its underlines and
+  the marks behind it (its tests, its sources) all the same.
 - Only the underlines in and near the part of the document on screen are drawn (about a screen of text either side,
   followed as the page scrolls), so a large document with hundreds of findings types as fast as one with none. The
   Checks tab, the words at the caret and choosing a finding cover every finding.
