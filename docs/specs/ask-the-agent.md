@@ -771,7 +771,8 @@ switch.
   and archived ones too.
 - Where a guided workflow stands (Get started, GRN-1; Reverse engineering, BRN-1) is the project's, not a chat's (GRN-1.1): the step, the
   features chosen and a short note the agent saves for the next chat. Everyone in the project who may suggest
-  (Commenters and above) can pick it up in a later chat of their own, and sees who started it and who saved it last.
+  (Commenters and above) can pick it up in a later chat of their own, and sees who started it and who saved it last. The
+  new documents of a workflow take an Editor or above.
   Deleting a chat keeps it, and deleting the project deletes it. While operators have guided workflows turned off (the
   `specs.agent_workflows` switch), it is kept but not used.
 

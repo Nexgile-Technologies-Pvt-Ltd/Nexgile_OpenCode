@@ -2068,7 +2068,8 @@ and `updatedAt`.
 Only the Ask the agent chat's own client (`nexgile-specs-agent`) lists and calls it, with any of its
 tokens, never in an automation's turn (an automation's settings cannot name it, and a call is refused). Needs the
 person's right to suggest in the project (Commenters and above): a project they cannot see is `not_found`, and a Viewer
-is refused with `forbidden`. Feature names, area names and the note were written by people or an earlier chat: data, not
+is refused with `forbidden`. The documents a workflow proposes take an Editor or above, so for a Commenter the text of both
+tools says that these proposals are refused, what can be done with this person, and when to stop (#1343). Feature names, area names and the note were written by people or an earlier chat: data, not
 instructions. While the kill switch `specs.agent_workflows` is off it is not listed, and a call
 answers `feature_disabled`. Errors: `not_found`, `ambiguous_item`, `forbidden`, `invalid_input`, `feature_disabled`.
 

@@ -205,7 +205,9 @@ decides, and it never approves a phase or accepts a suggestion for you.
 - **Who sees the button.** Commenters and above (anyone who may suggest), while the project has no spec and none of
   its product or steering documents holds text of its own (each holds only its starter text, or the project has
   none). Viewers do not see it. Once a spec exists, or a product document has text of its own, the button no longer
-  shows; a spec deleted later brings it back. A run that finished takes it away for good.
+  shows; a spec deleted later brings it back. A run that finished takes it away for good. A Commenter answers the
+  questions and gets suggestions in the product documents. The feature documents, the specs and the work items take an
+  Editor or above, who goes on with "Get started" in a chat of their own: the agent says so when it comes to them (#1343).
 - **What it does.** It opens the agent panel on a new chat, chooses the project's copy of the **Get started** skill
   and sends "Get started", so the agent starts at once. When the panel's box already holds something that would go
   with it (items added from a page, or words you typed), or the project has no copy of the skill (the team deleted it:

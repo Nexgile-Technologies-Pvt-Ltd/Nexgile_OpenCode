@@ -2,7 +2,7 @@
 name: reverse-engineering
 description: "Use when the person asks to write the project's documents from its existing code, to reverse engineer the product or one area of it, or to carry on such a run (continue reverse engineering): checks that the code is indexed, asks cooperative, autonomous or prototype (code nobody works with yet, which goes on with the skill prototype-to-product), agrees the scope (one area a run, what earlier runs cover) and the feature tree, proposes the steering documents, one feature and one design document per feature, linked to the code, a sheet for each outside system the code calls and an overview of the links between several repositories, and ends with a report note."
 category: general
-version: 31
+version: 32
 ---
 
 # Reverse engineering
@@ -23,7 +23,7 @@ Call `get_workflow_state` with the project and workflow `reverse_engineering`. I
 - **The mode is `prototype` and the step is not `done`:** the run is about code that is not live. Read the skill `prototype-to-product` with `read_skill` and carry on with it, not with the steps below.
 - **The step is `done`, or nothing is saved:** start a new run at step 2. What earlier runs wrote counts as covered (step 4).
 
-When `get_workflow_state` is refused because the person may not suggest in this project, stop and save nothing: say that a run suggests and proposes, which their role here does not allow, and that someone with the Commenter role or above can run it. When you have no `get_workflow_state` or `set_workflow_state` tool (guided workflows are turned off for now), say so in one line and go on without saving: the steps are the same, but a new chat cannot carry the run on.
+When `get_workflow_state` is refused because the person may not suggest in this project, stop and save nothing: say that a run suggests and proposes, which their role here does not allow, and that someone with the Editor role or above can run it. When its answer says that the person may suggest but not create documents (a Commenter), do with them only what the answer names: agree the mode, the scope and the feature tree, save each, and stop there, without reading code for the documents. When these are agreed already, stop at once. Say that an Editor or above goes on from the saved step with "continue reverse engineering" in a chat of their own. When you have no `get_workflow_state` or `set_workflow_state` tool (guided workflows are turned off for now), say so in one line and go on without saving: the steps are the same, but a new chat cannot carry the run on.
 
 ## 2. Check the code can be read
 

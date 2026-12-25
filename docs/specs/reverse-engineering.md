@@ -37,8 +37,11 @@ own copy, which Editors and above can change ([skills.md](skills.md#reverse-engi
    turn on **Detect code drift** for the run's repositories, with its cost (RPO-13,
    [drift-checks.md](drift-checks.md#the-offer-to-turn-it-on)); not while it is on already.
 
-Who may run it: Commenters and above, the people who may suggest in the project. A Viewer may choose the skill, but
-the platform refuses the run's tools, and the agent says so and saves nothing.
+Who may run it: an Editor or above, since the run proposes documents and creating one takes that role. A Commenter, who
+may suggest but not create documents, can start a run and agree the mode, the scope and the feature tree. The agent then
+saves them, reads no code for the documents, and says that an Editor or above goes on with "continue reverse
+engineering" in a chat of their own (#1343). A Viewer may choose the skill, but the platform refuses the run's tools, and
+the agent says so and saves nothing.
 
 While an operator has turned guided workflows off for the organisation (kill switch `specs.agent_workflows`), the
 skill still runs, with the usual caps, but its progress is not saved: the agent says so, and a new chat cannot carry the
@@ -75,8 +78,8 @@ The tool needs a role on the project (Viewers and above). Repository names are s
 
 Like Get started (GRN-1.1), the run's progress is the project's, not a chat's: the agent saves it with
 `set_workflow_state` (workflow `reverse_engineering`) after each step you confirm, and a later chat reads it with
-`get_workflow_state` and carries on. Everyone in the project who may suggest (Commenters and above) can pick it up.
-It holds:
+`get_workflow_state` and carries on. Everyone in the project who may suggest (Commenters and above) can pick it up, and
+an Editor or above gets its documents written. It holds:
 
 | Part | What it is |
 |---|---|

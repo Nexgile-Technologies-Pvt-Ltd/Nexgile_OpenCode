@@ -8,8 +8,9 @@
  * people who may suggest follow it. `get_workflow_state` needs `specs:read`; `set_workflow_state` is a write
  * (`specs:write`, which the chat's token holds while `specs.agent_writes` is on) and, in a turn, saves only in the
  * chat's own project while its answer streams (`checkTurnWrite`); it changes no document and takes nothing of the
- * turn's write limits. While the kill switch `specs.agent_workflows` is off neither is listed (tools/index.ts) and a
- * call answers `feature_disabled`.
+ * turn's write limits. The documents a workflow proposes take more than that right (`spec.create`: Editors and above), so
+ * both answers say so to a person who lacks it, a Commenter (`onlySuggests`, #1343). While the kill switch
+ * `specs.agent_workflows` is off neither is listed (tools/index.ts) and a call answers `feature_disabled`.
  *
  * BRN-2.2: `get_workflow_state` says where each document a saved Reverse engineering run names is now (`heldDocuments`):
  * created in the project, proposed in an answer and not created yet, or neither. An answer that was stopped or failed
@@ -60,25 +61,43 @@ import { authorizeAction, findOne, findVisibleProject, inOrg, noteScope, organis
 
 /** What a call answers while the kill switch `specs.agent_workflows` is off (`feature_disabled`). */
 export const WORKFLOWS_OFF = 'Guided workflows are turned off for this organisation: go on without saved progress, and ask the person where they are.'
-const NOT_SUGGESTER = 'Only people who may suggest in this project (Commenters and above) can follow a guided workflow in it. Tell the person to ask a project admin for that role.'
+const NOT_SUGGESTER = 'Only people who may suggest in this project (Commenters and above) can follow a guided workflow in it. A Commenter gets no new document from it either: tell the person to ask a project admin for the Editor role.'
 
 export function workflowsOn(deps: McpToolDeps, ctx: McpToolContext, orgId?: string): boolean {
   return deps.app.flags.isEnabled('specs.agent_workflows', { ...(orgId ? { orgId } : {}), userId: ctx.principal.userId })
 }
 
-type Project = { id: string; key: string; name: string }
+/** #1343: `mayCreate` is whether the person may make the documents a workflow proposes (`spec.create`: Editors and above). */
+type Project = { id: string; key: string; name: string; mayCreate: boolean }
+
+async function allowed(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, action: 'document.suggest' | 'spec.create', projectId: string): Promise<boolean> {
+  try {
+    await authorizeAction(deps, tx, actor, action, { projectId })
+    return true
+  } catch (err) {
+    if (err instanceof SpecsForbidden) return false
+    throw err
+  }
+}
 
 /** The project, when the person may see it; refused (`forbidden`) when they may not suggest in it. */
 async function followableProject(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, ref: string, scoped: SpecsActor | null): Promise<Project | null> {
   const project = await findVisibleProject(deps, tx, actor, ref)
   if (!project) return null
-  try {
-    await authorizeAction(deps, tx, scoped ?? personOf(actor), 'document.suggest', { projectId: project.id })
-  } catch (err) {
-    if (err instanceof SpecsForbidden) throw new McpToolFailure('forbidden', NOT_SUGGESTER)
-    throw err
-  }
-  return project
+  if (!(await allowed(deps, tx, scoped ?? personOf(actor), 'document.suggest', project.id))) throw new McpToolFailure('forbidden', NOT_SUGGESTER)
+  return { ...project, mayCreate: await allowed(deps, tx, personOf(actor), 'spec.create', project.id) }
+}
+
+/**
+ * #1343: what a person who may suggest and not create documents (a Commenter) can do in a workflow, said before any code
+ * is read for them. A run used to read for minutes and then have every `propose_document` refused.
+ */
+function onlySuggests(workflow: SpecAgentWorkflow, state: SpecAgentWorkflowRun['state'] | null): string {
+  const refused = 'This person may suggest in the project, but not create specs, project documents or work items (that takes an Editor or above): every propose_document and propose_work_items is refused for them.'
+  if (workflow === 'get_started') return `${refused} Go through the questions with them and suggest text in the documents that the project has. Before the first step that needs a new document, save, stop, and say that an Editor or above goes on from there with "Get started" in a chat of their own.`
+  const agreed = state !== null && (state as ReverseEngineeringState).featureTreeConfirmed === true
+  if (agreed) return `${refused} What is left of this run writes such documents: read no code for it, stop here, and say that an Editor or above goes on from the saved step with "continue reverse engineering" in a chat of their own.`
+  return `${refused} Agree the mode, the scope and the feature tree with them and save each. Then stop: read no code for the documents, and say that an Editor or above goes on from there with "continue reverse engineering" in a chat of their own.`
 }
 
 const quoted = (name: string) => JSON.stringify(name)
@@ -376,11 +395,13 @@ function answer(found: Found<Project>, workflow: SpecAgentWorkflow, run: SpecAge
     ...(run && held ? { held: heldOut(heldState(workflow, run), held) } : {}),
     ...(codeDrift ? { codeDrift: { on: codeDrift.on.slice(0, 100), off: codeDrift.off.slice(0, 100), cannot: codeDrift.cannot.slice(0, 100) } } : {}),
   }
-  if (!run) return { result, text: `${workflow} has not been started in ${project.key}: start it from its first step.` }
+  const role = project.mayCreate ? [] : [onlySuggests(workflow, run === null || run.state.step === 'done' ? null : run.state)]
+  if (!run) return { result, text: [`${workflow} has not been started in ${project.key}: start it from its first step.`, ...role].join('\n') }
   const s = run.state
   const drift = codeDrift ? codeDriftLine(codeDrift) : null
   const lines = [
     saved ? `Saved: ${workflow} in ${project.key} is at the step ${s.step}.` : `${workflow} in ${project.key} is at the step ${s.step} (saved ${run.updatedAt}${run.updatedBy ? ` in a chat of ${quoted(run.updatedBy.name)}` : ''}).`,
+    ...role,
     // a stored state is the workflow's own (workflow-runs.ts reads it with the workflow's schema)
     ...(workflow === 'reverse_engineering' ? reverseEngineeringLines(s as ReverseEngineeringState, held) : getStartedLines(s as GetStartedState, held)),
     ...(drift ? [drift] : []),

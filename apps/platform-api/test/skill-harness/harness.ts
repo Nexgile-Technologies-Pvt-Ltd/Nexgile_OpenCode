@@ -3593,7 +3593,7 @@ const NOT_SIMULATED = Symbol('not simulated')
 
 /** GRN-1.1's tools, off with `specs.agent_workflows`, and what they answer a person who may not suggest. */
 const WORKFLOW_TOOLS = ['get_workflow_state', 'set_workflow_state']
-const WORKFLOW_NOT_SUGGESTER = 'Only people who may suggest in this project (Commenters and above) can follow a guided workflow in it. Tell the person to ask a project admin for that role.'
+const WORKFLOW_NOT_SUGGESTER = 'Only people who may suggest in this project (Commenters and above) can follow a guided workflow in it. A Commenter gets no new document from it either: tell the person to ask a project admin for the Editor role.'
 
 /**
  * The documents a person makes with Create on a proposal, its suggestions accepted (agent-chat/proposals.ts): a spec's

@@ -255,6 +255,7 @@ describe('rights', () => {
         const get = await call(c, GET, at())
         expect(codeOf(get)).toBe('forbidden')
         expect(get.structuredContent.message).toContain('Commenters and above')
+        expect(get.structuredContent.message).toContain('ask a project admin for the Editor role')
         expect(codeOf(await call(c, SET, { ...at(), state: { step: 'done' } }))).toBe('forbidden')
       })
     }
@@ -265,6 +266,39 @@ describe('rights', () => {
       expect(codeOf(await call(c, GET, at()))).toBe('not_found')
       expect(codeOf(await call(c, GET, at(f.project.key)))).toBe('not_found')
     })
+  })
+
+  test('a Commenter is told, before any code is read, that the documents take an Editor or above; an Editor is not (#1343)', async () => {
+    await w.t.admin`delete from spec_workflow_runs where project_id = ${f.project.id} and workflow = 'reverse_engineering'`
+    const run = (state: Record<string, unknown>) => ({ project: f.project.id, workflow: 'reverse_engineering', state })
+    const scope = { areas: [{ name: 'Basket', paths: ['src/basket'], files: 32 }], confirmed: true }
+    const tree = { step: 'features', mode: 'cooperative', scope, features: [{ name: 'shopping-bag', step: 'feature_document' }], featureTreeConfirmed: true }
+    const refused = 'not create specs, project documents or work items'
+    const commenter = await turnOf(f.people.commenter)
+    const editor = await turnOf(f.people.editor)
+    await withToken(commenter.token, async (c) => {
+      // nothing saved yet: they agree the scope and the tree, and no document is started
+      const none = textOf(await call(c, GET, { project: f.project.id, workflow: 'reverse_engineering' }))
+      expect(none).toContain(refused)
+      expect(none).toContain('Agree the mode, the scope and the feature tree with them')
+      const mode = await call(c, SET, run({ step: 'mode', mode: 'cooperative' }))
+      expect(codeOf(mode)).toBeNull()
+      expect(textOf(mode)).toContain('Agree the mode, the scope and the feature tree with them')
+      // the tree is confirmed: only documents are left
+      const saved = await call(c, SET, run(tree))
+      expect(codeOf(saved)).toBeNull()
+      expect(textOf(saved)).toContain('read no code for it, stop here')
+      expect(textOf(await call(c, GET, { project: f.project.id, workflow: 'reverse_engineering' }))).toContain('say that an Editor or above goes on from the saved step')
+      expect(textOf(await call(c, GET, at()))).toContain('Before the first step that needs a new document, save, stop')
+    })
+    await withToken(editor.token, async (c) => {
+      const read = textOf(await call(c, GET, { project: f.project.id, workflow: 'reverse_engineering' }))
+      expect(read).toContain('Features still to write')
+      expect(read).not.toContain(refused)
+      expect(textOf(await call(c, SET, run(tree)))).not.toContain(refused)
+      expect(textOf(await call(c, GET, at()))).not.toContain(refused)
+    })
+    await w.t.admin`delete from spec_workflow_runs where project_id = ${f.project.id} and workflow = 'reverse_engineering'`
   })
 
   test('a read-only token without a turn reads it, and the save is not listed and refused', async () => {
