@@ -35,7 +35,7 @@ export async function besideWork(settings: Settings, areaId: string, folder: str
       record: { copies: null },
       // what is written in a test opens nothing of the real work, also when it is found
       encryptionKeys: readRuntimeKeys([{ id: 'tests', key: randomBytes(32).toString('base64') }]),
-      development: { key: randomBytes(32).toString('base64url'), people: [], endsWithInput: false, recording: null },
+      development: { key: randomBytes(32).toString('base64url'), people: [], endsWithInput: false, recording: null, workerKey: null },
       signIn: null, mail: null, studio: null, telemetry: { record: null, openTelemetry: null },
       areas: [area],
     },
