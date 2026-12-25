@@ -28,7 +28,7 @@ describe('what a release needs', () => {
     expect(missing({ reasons: [{ code: 'failed', message: 'The tests do not allow a release.' }] })).toEqual(['tests'])
     expect(missing({ package: null })).toEqual(['number'])
     expect(missing({ others: 0 })).toEqual(['second_person'])
-    expect(missing({ isPersonal: true, others: 0 })).toEqual(['second_person'])
+    expect(missing({ isPersonal: true })).toEqual(['second_person'])
     expect(missing({ hasKey: false })).toEqual(['key'])
   })
 

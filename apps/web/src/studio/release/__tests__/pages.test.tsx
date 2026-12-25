@@ -12,7 +12,7 @@ import { isPrivateKey, Keys } from '../KeyPage'
 import { Overview } from '../Overview'
 import { placeOf, queryOf, type ReleasesPlace } from '../place'
 import { releaseProblem } from '../problems'
-import { OneRelease } from '../ReleasePage'
+import { Gaps, OneRelease } from '../ReleasePage'
 import { nameOf, stateWords } from '../words'
 import { AT, BROKEN, details, KEY, needs, OLIVIA, page, PUBLISHED, release, report, said, signing } from './made-up'
 
@@ -47,6 +47,7 @@ describe('the next release', () => {
     ])
     expect(shown).toContain('data-ask-form="real"')
     expect(shown.match(/data-need="\w+" data-ok="true"/g)!.length).toBe(6 + 3)
+    expect(shown).not.toContain('data-need-link')
   })
   test('each missing condition has a sentence what to do, and then nobody can ask', () => {
     const finding = { code: 'refs.tool', severity: 'error' as const, file: 'agents/a.yaml', path: ['tools', 0], line: 3, message: 'There is no tool "x".', fix: 'Write its name.' }
@@ -137,6 +138,17 @@ describe('one release', () => {
     contains(shown, ['refund 1.4.0', 'asked for it on', 'The limit is lower now.', 'can’t approve this one: Eddie <b>Editor</b>.', 'Compared with release 1.3.0, the last one for the real work.', 'What do you say to it?', 'Approve', 'Refuse', 'Withdraw the request'])
     expect(shown).not.toContain('type="checkbox"')
     expect(shown).not.toMatch(/disabled=""[^>]*data-approve/)
+  })
+  test('what the report does not say: no comparison once, no reserve model or one that failed, a rule that nobody checked, and cases that are open', () => {
+    const gaps = (more: Parameters<typeof report>[0] = {}, open = 0) => [...whole(html(<Gaps report={report(more)} open={open} />)).matchAll(/<li[^>]* data-([\w-]+)=/g)].map(([, name]) => name)
+    expect(gaps()).toEqual([])
+    const notChecked = (rule: 'not_worse' | 'cost' | 'enough_runs') => ({ rule, outcome: 'not_checked' as const, message: `Nobody checked ${rule}.`, cases: [] })
+    expect(gaps({ comparedWith: null, rules: [notChecked('not_worse'), notChecked('cost')] })).toEqual(['not-compared'])
+    expect(gaps({ rules: [notChecked('cost'), notChecked('enough_runs')] })).toEqual(['not-checked', 'not-checked'])
+    expect(gaps({ reserves: [] })).toEqual(['no-reserve'])
+    expect(gaps({ reserves: [{ role: 'main', name: 'model-b', passed: false }] })).toEqual(['reserve-failed'])
+    expect(gaps({}, 3)).toEqual(['open-cases'])
+    expect(html(<Gaps report={null} open={0} />)).not.toContain('<li')
   })
   test('nobody knows who wrote a version: the reviewer has to say that it was not them', () => {
     const shown = show({}, { editors: { people: [], unknown: [5, 6] } })

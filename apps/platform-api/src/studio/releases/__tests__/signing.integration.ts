@@ -9,6 +9,7 @@ import { unpackEncrypted } from '../../../notifications/email-data.ts'
 import { REFUND } from '../../ontology/__tests__/map-world.ts'
 import { purgeDeletedProjects } from '../../projects/jobs.ts'
 import { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
+import { STUDIO_LINK_CHANNEL } from '../../runtimes/orders.ts'
 import { RELEASES } from '../list.ts'
 import { closeReleaseThreads } from '../threads.ts'
 import { DAY, HEAD, releasesWorld, textOf, type ReleasesWorld } from './releases-world.ts'
@@ -201,16 +202,29 @@ describe('what the connected Runtimes hear', () => {
     const made = (await r.m.w.call(A.owner, 'POST', runtimes, { name: 'Finance' })).body
     const runtime = new MadeUpRuntime(r.m.w, r.m.w.clock)
     expect((await runtime.pair(made.pairing.code)).status).toBe(200)
+    // a question of a Runtime looks by itself every two seconds, so what is asked here is whether it is woken
+    let woken: string[] = []
+    const { unlisten } = await r.m.w.t.db.listen(STUDIO_LINK_CHANNEL, (runtimeId) => void woken.push(runtimeId))
+    let known = (await runtime.news()).releases?.digest ?? null
+    /** The release in the list that the Runtime gets for the question that is open while somebody does this. */
+    const heard = async (step: () => Promise<unknown>) => {
+      const open = runtime.news({ releases: known, wait: true })
+      woken = []
+      await step()
+      const { digest: next, releases } = (await open).releases!
+      expect(woken).toContain(runtime.id)
+      known = next
+      return releases.find(({ digest }) => digest === release.digest)
+    }
     const { id, release } = await approved()
-    const signed = await r.sign(id, release.id)
-    const listed = (await listOf()).find(({ digest }) => digest === release.digest)
+    let signed!: StudioRelease
+    const listed = await heard(async () => (signed = await r.sign(id, release.id)))
     expect(listed).toEqual({ package: release.package, version: '1.0.0', digest: release.digest, file: signed.published!.file, state: 'published' })
 
-    const [channel] = await r.m.w.t.admin`select count(*)::int as n from studio_runtimes where org_id = ${r.m.c.orgA.id}`
-    expect(channel.n).toBe(1)
-    const back = await r.call(A.admin, 'POST', id, `/releases/${release.id}/take-back`, { words: 'It books twice.' })
-    expect(StudioRelease.parse(back.body)).toMatchObject({ state: 'taken_back', takenBack: { by: { id: A.admin.userId }, words: 'It books twice.' }, published: { key: expect.any(String) } })
-    expect((await listOf()).find(({ digest }) => digest === release.digest)!.state).toBe('taken_back')
+    let back!: StudioRelease
+    expect((await heard(async () => (back = StudioRelease.parse((await r.call(A.admin, 'POST', id, `/releases/${release.id}/take-back`, { words: 'It books twice.' })).body))))!.state).toBe('taken_back')
+    expect(back).toMatchObject({ state: 'taken_back', takenBack: { by: { id: A.admin.userId }, words: 'It books twice.' }, published: { key: expect.any(String) } })
+    await unlisten()
     expect(await r.conflict(r.call(A.owner, 'POST', id, `/releases/${release.id}/take-back`, { words: 'Again.' }))).toMatchObject({ reason: 'not_open', message: expect.stringContaining('has taken this release back already') })
     expect(await r.refused(r.call(A.editor, 'POST', id, `/releases/${release.id}/take-back`, { words: 'No.' }))).toMatchObject({ status: 403 })
     // whoever looks into it needs the file

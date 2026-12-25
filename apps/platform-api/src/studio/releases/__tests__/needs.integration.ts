@@ -205,6 +205,12 @@ describe('a test report', () => {
     expect(await r.refused(allow(A.admin, {}, next.id))).toMatchObject({ status: 403, details: { reason: 'edited_by_you' } })
     expect((await r.page(id, A.admin)).may.allow).toBe(false)
     expect((await r.page(id, A.owner)).may.allow).toBe(true)
+    // it opens the gate, as an approval does, so it needs a sign-in of the last 15 minutes too
+    r.m.w.clock.now += 16 * 60_000
+    const late = await allow(A.owner, {}, next.id)
+    expect([late.status, late.body.error.code]).toEqual([401, 'reauth_required'])
+    for (const who of ['owner', 'admin'] as const) A[who] = await r.fresh(A[who])
+    expect((await allow(A.owner, {}, next.id)).status).toBe(201)
   })
 
   test('only the newest ones stay, and those of a release always', async () => {

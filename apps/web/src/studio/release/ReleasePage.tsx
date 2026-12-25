@@ -60,25 +60,32 @@ function Different({ client, params, orgSlug, release, before, newest }: Pick<Re
   )
 }
 
+/** What the report itself does not say, and the cases that a person still has to look at. `open`: how many. */
+export function Gaps({ report, open }: { report: StudioReleaseDetails['report']; open: number }) {
+  const { t } = useTranslation()
+  // Without a comparison, both rules that need one say so. One sentence is enough
+  const notChecked = report?.rules.filter(({ rule, outcome }) => outcome === 'not_checked' && (report.comparedWith || (rule !== 'not_worse' && rule !== 'cost'))) ?? []
+  const failedReserves = report?.reserves.filter(({ passed }) => !passed) ?? []
+  return (
+    <ul role="list" className="flex min-w-0 list-disc flex-col gap-1 ps-5">
+      {report && !report.comparedWith && <li data-not-compared="">{t('studio.releases.notTested.noComparison')}</li>}
+      {notChecked.map(({ rule, message }) => <li key={rule} dir="auto" className="wrap-anywhere" data-not-checked={rule}>{message}</li>)}
+      {report && report.reserves.length === 0 && <li data-no-reserve="">{t('studio.releases.notTested.noReserve')}</li>}
+      {failedReserves.length > 0 && <li dir="auto" className="wrap-anywhere" data-reserve-failed="">{t('studio.releases.notTested.reserveFailed', { count: failedReserves.length, models: formatList(failedReserves.map(({ name }) => name)) })}</li>}
+      {open > 0 && <li data-open-cases={open}>{t('studio.releases.notTested.openCases', { count: open, number: formatNumber(open) })}</li>}
+    </ul>
+  )
+}
+
 /** What nobody tested: rules, steps and actions without a test, and what the report could not check. */
 function NotTested({ client, params, report }: Pick<ReleasePageProps, 'client' | 'params'> & { report: StudioReleaseDetails['report'] }) {
   const { t } = useTranslation()
   const read = useCallback((signal: AbortSignal) => client.call('studio.tests.get', { params }, { signal }), [client, params])
   const { value: tests, error, again } = useKept(read)
-  // Without a comparison, both rules that need one say so. One sentence is enough
-  const notChecked = report?.rules.filter(({ rule, outcome }) => outcome === 'not_checked' && (report.comparedWith || (rule !== 'not_worse' && rule !== 'cost'))) ?? []
-  const failedReserves = report?.reserves.filter(({ passed }) => !passed) ?? []
-  const open = tests?.sets.reduce((sum, { cases }) => sum + cases.open, 0) ?? 0
   return (
     <Part title={t('studio.releases.notTested.title')} name="not-tested">
       <p className="text-secondary">{t('studio.releases.notTested.about')}</p>
-      <ul role="list" className="flex min-w-0 list-disc flex-col gap-1 ps-5">
-        {report && !report.comparedWith && <li data-not-compared="">{t('studio.releases.notTested.noComparison')}</li>}
-        {notChecked.map(({ rule, message }) => <li key={rule} dir="auto" className="wrap-anywhere" data-not-checked={rule}>{message}</li>)}
-        {report && report.reserves.length === 0 && <li data-no-reserve="">{t('studio.releases.notTested.noReserve')}</li>}
-        {failedReserves.length > 0 && <li dir="auto" className="wrap-anywhere">{t('studio.releases.notTested.reserveFailed', { count: failedReserves.length, models: formatList(failedReserves.map(({ name }) => name)) })}</li>}
-        {open > 0 && <li data-open-cases={open}>{t('studio.releases.notTested.openCases', { count: open, number: formatNumber(open) })}</li>}
-      </ul>
+      <Gaps report={report} open={tests?.sets.reduce((sum, { cases }) => sum + cases.open, 0) ?? 0} />
       {error !== null && <Problem error={error} onRetry={again} />}
       {!tests && error === null && <Reading text={t('studio.tests.reading')} />}
       {tests && (tests.untouched

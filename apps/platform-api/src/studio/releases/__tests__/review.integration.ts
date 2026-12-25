@@ -1,7 +1,7 @@
 /** The second person of a release (STU-8): who may approve, what makes an approval invalid, and two people at once. Run by `bun run test:platform studio/releases/__tests__/review`. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { StudioProject, StudioSaved } from '@nexgile/platform-client'
-import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { DRAFTS, REFUND } from '../../ontology/__tests__/map-world.ts'
 import { closeReleaseThreads } from '../threads.ts'
 import { DAY, HEAD, releasesWorld, textOf, type ReleasesWorld } from './releases-world.ts'
@@ -87,6 +87,12 @@ describe('the author does not approve', () => {
     const { id: release } = await r.ask(id)
     expect(await r.refused(say(id, release, 'approve', A.editor))).toMatchObject({ status: 403, code: 'forbidden' })
     expect(await r.refused(say(id, release, 'approve', A.viewer))).toMatchObject({ status: 403 })
+    // an Editor who wrote nothing of it has no right to release either
+    const other = await r.m.w.signIn(`other-${id}@a.test`)
+    await addMember(r.m.w, r.m.c.orgA.id, other, 'editor')
+    expect(await r.get(id, release, other)).toMatchObject({ mayNotReview: 'role' })
+    for (const step of ['approve', 'refuse'] as const) expect(await r.refused(say(id, release, step, other))).toMatchObject({ status: 403, message: expect.not.stringContaining('You edited') })
+    await r.m.w.t.admin`delete from memberships where user_id = ${other.userId}`
     // somebody makes the author an Admin, and then an Owner
     const { orgA } = r.m.c
     for (const role of ['admin', 'owner']) {
