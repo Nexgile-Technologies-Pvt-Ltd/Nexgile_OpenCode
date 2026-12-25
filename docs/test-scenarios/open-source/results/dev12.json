@@ -269,7 +269,7 @@
     "specs/past-versions": {
       "outcome": "fixed",
       "checked": "Signature table read by the agent, by hand, CSV with bad rows, versions of connected copies, proof gone after legal deletion; picker said none behind 25 files, repaired",
-      "commit": "03968f12b",
+      "commit": "8550058b2",
       "at": "2026-12-24T20:10:03.760Z"
     },
     "specs/connect-relay": {
