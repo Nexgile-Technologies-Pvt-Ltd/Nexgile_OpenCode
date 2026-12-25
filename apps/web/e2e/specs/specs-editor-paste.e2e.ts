@@ -8,6 +8,7 @@
  * - Corner cases: a fence, a heading and a table mid-paragraph; one line of code as inline code; Markdown copied from
  *   VS Code read as Markdown; HTML of a page pasted as the editor always pasted it; a paste inside a code block stays
  *   text; a paste too large is still refused; in Suggesting a Markdown paste is suggested text, never structure.
+ * - A requirement pasted behind the last criterion of another comes after its list, and pasted criteria are its next items.
  * - HTML of a page: powers and indexes, a `<pre>` with its language, a task list's boxes and an emoji's picture keep what
  *   they say; pictures with their bytes stay where they stood; pictures that are only addresses are left out and said;
  *   copied cells with a picture of them beside are a table. A code block cut and pasted keeps its language.
@@ -206,6 +207,23 @@ test('corner cases: blocks mid-paragraph, inline code, Markdown from VS Code, pa
   await expect(editorContent(page).locator('ul, ol')).toHaveCount(lists)
   // the stored Markdown holds the text before the suggestion
   expect(await storedMarkdown(team, documentId)).toBe(before)
+})
+
+test('a requirement and criteria pasted behind the last criterion are not inside it', async ({ browser, specsTeam }) => {
+  const first = '### Requirement 1: Rates\n\n#### Acceptance Criteria\n\n1. WHEN a guest asks for a rate, THE Service SHALL answer within 200 ms.\n'
+  const { team, documentId, page } = await setUp(browser, specsTeam, `# Requirements Document\n\n## Requirements\n\n${first}`)
+  const items = editorContent(page).locator('ol > li')
+
+  await caretAtEndOf(page, 'answer within 200 ms.')
+  await paste(page, { 'text/plain': '1. WHEN no room is free, THE Service SHALL say so.\n' })
+  await expect(items).toHaveCount(2)
+  const second = '### Requirement 2: Bills\n\n#### Acceptance Criteria\n\n1. WHEN a guest pays, THE Service SHALL print a bill.\n'
+  await paste(page, { 'text/plain': second })
+  await expect(editorContent(page).locator('li h3, li h4, li ol')).toHaveCount(0)
+  await untilStored(team, documentId, md => md === `# Requirements Document\n\n## Requirements\n\n${first}2. WHEN no room is free, THE Service SHALL say so.\n\n${second}`, 'two requirements, the first with two criteria')
+  // the pasted text has the caret behind it
+  await page.keyboard.type(' Always.')
+  await untilStored(team, documentId, md => md.endsWith('THE Service SHALL print a bill. Always.\n'), 'typed behind the pasted text')
 })
 
 test('HTML of a page or an office program keeps what it says: powers, code, boxes, cells and the places of its pictures', async ({ browser, specsTeam }) => {

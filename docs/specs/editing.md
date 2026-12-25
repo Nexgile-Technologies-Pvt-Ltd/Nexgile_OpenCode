@@ -178,6 +178,9 @@ In Editing (EDT-5):
   raised and lowered digits (other raised text gets `^` before it, lowered text `_`), and an emoji drawn as a picture is its
   character. A block of code keeps its lines, and its language when the page names it. The boxes of a task list (GitHub, Google Docs, Confluence)
   stay ticked or open. Lists from Word are lists, one in the other as in Word.
+- **A section pasted in a list** (a heading and what is under it) goes after the list, or between its items where you pasted
+  it: a requirement pasted behind the last criterion of another is a requirement of its own. Items pasted in a list of their
+  kind become its next items. Bullets pasted behind a numbered item become a list of that item.
 - **Pictures in pasted text** (at most 100 at once) go where they stood, when the program puts them on the clipboard. Word and most web
   pages put only their addresses there: the text is pasted without them, and the editor says so. Copy such a picture by itself. A
   spreadsheet or Word also puts a picture of the copied cells or text there: the cells or the text are pasted, never that picture.

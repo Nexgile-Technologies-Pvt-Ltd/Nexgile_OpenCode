@@ -9,7 +9,7 @@ import { Fragment, Slice } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Plugin, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { withoutImages } from '../extensions'
-import { codeFromClipboard, codeOfHtml, fenceLanguage, looksLikeMarkdown, markdownSlice, pasteTransaction, smartPastePlugin, smartPasteSlice, type ClipboardLike } from '../smart-paste'
+import { codeFromClipboard, codeOfHtml, fenceLanguage, looksLikeMarkdown, markdownSlice, pasteBesideItem, pasteTransaction, smartPastePlugin, smartPasteSlice, type ClipboardLike } from '../smart-paste'
 
 const schema = specSchema('design')
 
@@ -116,6 +116,75 @@ describe('Markdown pasted as plain text', () => {
 
   test('Markdown over the codec’s limit gives no slice (the size guard refuses the paste before)', () => {
     expect(markdownSlice('- a\n'.repeat(200_000), schema)).toBeNull()
+  })
+})
+
+describe('pasted in an item of a list', () => {
+  const requirements = specSchema('requirements')
+  /** `markdown` with the caret behind the first `text`, or over it. */
+  const caret = (markdown: string, text: string, over = false) => {
+    const doc = requirements.nodeFromJSON(parseSpecMarkdown(markdown, 'requirements').doc)
+    let end = 0
+    doc.descendants((node, pos) => {
+      if (end === 0 && node.isText && node.text!.includes(text)) end = pos + node.text!.indexOf(text) + text.length
+    })
+    const state = EditorState.create({ schema: requirements, doc })
+    return state.apply(state.tr.setSelection(TextSelection.create(doc, over ? end - text.length : end, end)))
+  }
+  const after = (state: EditorState, text: string) => serializeSpecDoc(state.apply(pasteTransaction(state, markdownSlice(text, requirements)!)).doc)
+  const CRITERIA = '### Requirement 1\n\n1. one\n2. two\n3. three\n'
+  const SECTION = '### Requirement 2\n\n1. new\n'
+
+  test('a requirement pasted behind the last criterion of another stands on its own, not inside that criterion', () => {
+    expect(after(caret(CRITERIA, 'three'), SECTION)).toBe(`${CRITERIA}\n${SECTION}`)
+    // Enter first: the empty item gives its place
+    const state = caret(CRITERIA, 'three')
+    expect(after(state.apply(state.tr.split(state.selection.from, 2)), SECTION)).toBe(`${CRITERIA}\n${SECTION}`)
+  })
+
+  test('a section pasted further up goes between the halves of the list, and of a text the caret is in', () => {
+    expect(after(caret(CRITERIA, 'two'), '### Requirement 2\n\nText\n')).toBe('### Requirement 1\n\n1. one\n2. two\n\n### Requirement 2\n\nText\n\n1. three\n')
+    expect(after(caret(CRITERIA, 'tw'), SECTION)).toBe('### Requirement 1\n\n1. one\n2. tw\n\n### Requirement 2\n\n1. new\n2. o\n3. three\n')
+    expect(after(caret('1. one\n   - in it\n', 'one'), '### Requirement 2\n')).toBe('1. one\n   - in it\n\n### Requirement 2\n')
+  })
+
+  test('what comes before the heading belongs to the item, or to its list', () => {
+    expect(after(caret(CRITERIA, 'three'), `, and *more*\n\n${SECTION}`)).toBe(`### Requirement 1\n\n1. one\n2. two\n3. three, and *more*\n\n${SECTION}`)
+    expect(after(caret(CRITERIA, 'three'), `4. four\n\n${SECTION}`)).toBe(`${CRITERIA}4. four\n\n${SECTION}`)
+  })
+
+  test('items of a list of the same kind come after the item, not as a list inside it', () => {
+    expect(after(caret(CRITERIA, 'three'), '4. four\n5. five\n')).toBe(`${CRITERIA}4. four\n5. five\n`)
+    const state = caret(CRITERIA, 'three')
+    expect(after(state.apply(state.tr.split(state.selection.from, 2)), '4. four\n')).toBe(`${CRITERIA}4. four\n`)
+    expect(after(caret('- a\n  - in a\n- b\n', 'in a'), '- new\n')).toBe('- a\n  - in a\n  - new\n- b\n')
+    // bullets under a criterion are its own list
+    expect(after(caret('1. one\n', 'one'), '- a\n- b\n')).toBe('1. one\n   - a\n   - b\n')
+  })
+
+  test('over the only item of a list, a section takes the list away', () => {
+    expect(after(caret('Intro\n\n1. one\n', 'one', true), SECTION)).toBe(`Intro\n\n${SECTION}`)
+  })
+
+  test('the caret comes behind the last text that was pasted', () => {
+    const state = caret(CRITERIA, 'two')
+    const { selection } = state.apply(pasteTransaction(state, markdownSlice(SECTION, requirements)!))
+    expect(selection.$from.parent.textContent).toBe('new')
+    expect(selection.$from.parentOffset).toBe(3)
+  })
+
+  test('a section copied from a page or from the editor (HTML) is put there too', () => {
+    const state = caret(CRITERIA, 'three')
+    const empty = state.apply(state.tr.split(state.selection.from, 2))
+    const copied = caret(`${SECTION}`, 'new')
+    // as ProseMirror reads its own clipboard: open at both ends
+    const slice = copied.doc.slice(1, copied.selection.from)
+    expect([slice.openStart, slice.openEnd]).toEqual([1, 3])
+    const beside = pasteBesideItem(empty, slice)
+    expect(serializeSpecDoc(empty.apply(beside!).doc)).toBe(`${CRITERIA}\n${SECTION}`)
+    // behind a text, the first text of an open slice joins it, as anywhere
+    expect(pasteBesideItem(state, slice)).toBeNull()
+    expect(pasteBesideItem(caret('Text\n', 'Text'), slice)).toBeNull()
   })
 })
 

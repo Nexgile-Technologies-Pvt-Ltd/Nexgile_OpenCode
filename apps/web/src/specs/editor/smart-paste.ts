@@ -12,6 +12,8 @@
  *   as Markdown or code. Where the browser pastes on that key itself, ProseMirror already reads the text only; where it
  *   does not (Chrome on macOS), the text is read with the Clipboard API and pasted through the editor's own paste
  *   (`view.pasteText`), so the size guard and Suggesting still apply.
+ * - **A section or items pasted in an item of a list** come beside the item, not in it (`pasteBesideItem`), whichever of
+ *   these they were.
  * - **HTML of a page or a document** keeps its own formatting; what the schema has no mark for (raised and lowered
  *   text, a task list's boxes) and what is no list to a browser (Word's) is put right first (`pasted-html.ts`).
  *
@@ -25,7 +27,7 @@
  * size (`pasteGuardPlugin`, before this plugin) never reaches it.
  */
 import { blocksOfPastedMarkdown, N } from '@nexgile/spec-editor'
-import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
+import { Fragment, Slice, type Node as ProseMirrorNode, type ResolvedPos, type Schema } from '@tiptap/pm/model'
 import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { isInTable } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
@@ -200,11 +202,94 @@ export function smartPasteSlice(clipboard: ClipboardLike, schema: Schema): Slice
  */
 export const pastedHtmlPlugin = (): Plugin => new Plugin({ key: new PluginKey('specPastedHtml'), props: { transformPastedHTML: readablePaste } })
 
+const LISTS: ReadonlySet<string> = new Set([N.bulletList, N.orderedList])
+
+/** The depths of the lists whose items hold the caret's text, outermost first. */
+function listsAround($caret: ResolvedPos): number[] {
+  const depths: number[] = []
+  for (let depth = $caret.depth - 2; depth > 0; depth -= 2) {
+    if (!LISTS.has($caret.node(depth).type.name) || $caret.node(depth + 1).type.name !== N.listItem) break
+    depths.unshift(depth)
+  }
+  return depths
+}
+
+/**
+ * Puts `blocks` beside the node at `depth` (a list, or an item of one) that the caret is in: behind it from the end of
+ * its text, before it from the start, else between its two halves. Behind the text of an item that goes on below (a
+ * list of its own), they come after the whole item. An item that holds nothing gives its place. The caret comes behind
+ * the last text put in. False, and nothing changed, when they cannot stand there.
+ */
+function insertBeside(tr: Transaction, depth: number, blocks: Fragment): boolean {
+  const { $from } = tr.selection
+  const cut = $from.parentOffset > 0 && $from.parentOffset < $from.parent.content.size
+  // half an item of a list inside another has no place outside the outer one
+  if (cut && depth < $from.depth - 2) return false
+  const index = $from.index(depth - 1)
+  if (!$from.node(depth - 1).canReplace(index, index, blocks)) return false
+  const emptyItem = $from.parent.content.size === 0 && $from.node(-1).childCount === 1 ? $from.before(-1) : null
+  let at = $from.pos
+  for (let $at = $from; $at.depth >= depth; $at = tr.doc.resolve(at)) {
+    const { parent, parentOffset } = $at
+    if (parentOffset === parent.content.size || (parent.type.name === N.listItem && parentOffset > 0 && !cut)) at = $at.after()
+    else if (parentOffset === 0) at = $at.before()
+    else {
+      tr.split(at)
+      at += 1
+    }
+  }
+  tr.insert(at, blocks)
+  const end = at + blocks.size
+  tr.setSelection(Selection.near(tr.doc.resolve(end), -1))
+  // the rest of a list that was cut goes on with a pasted one of its kind
+  const $end = tr.doc.resolve(end)
+  if ($end.nodeBefore && $end.nodeBefore.type === $end.nodeAfter?.type && LISTS.has($end.nodeBefore.type.name)) tr.join(end)
+  if (emptyItem !== null) {
+    const $empty = tr.doc.resolve(emptyItem)
+    if ($empty.parent.childCount === 1) tr.delete($empty.before(), $empty.after())
+    else tr.delete(emptyItem, emptyItem + $empty.nodeAfter!.nodeSize)
+  }
+  return true
+}
+
+/**
+ * Blocks pasted in an item of a list that are no part of the item, where ProseMirror would put them in it:
+ *
+ * - **a section** (a heading, and what is under it) comes after the list, or between its halves. In the item it was no
+ *   section: a requirement pasted behind the last criterion of another did not count as one, and neither did its criteria;
+ * - **items of a list of the same kind** come after the item, as items of its list, not as a list inside it.
+ *
+ * The first block of a slice that is open there (text copied from the middle of a page) joins the text the caret is in,
+ * as anywhere. Null when the paste is neither.
+ */
+export function pasteBesideItem(state: EditorState, slice: Slice): Transaction | null {
+  const tr = state.tr
+  if (!state.selection.empty) tr.deleteSelection()
+  const { $from } = tr.selection
+  const list = listsAround($from).at(-1)
+  if (list === undefined) return null
+  const blocks: ProseMirrorNode[] = []
+  slice.content.forEach(block => blocks.push(block))
+  const joins = slice.openStart > 0 && $from.parent.content.size > 0
+  const section = blocks.findIndex((block, i) => block.type.name === N.heading && !(i === 0 && joins))
+  const above = section < 0 ? blocks : blocks.slice(0, section)
+  const items = slice.openStart === 0 && above.length === 1 && above[0]!.type === $from.node(list).type ? above[0]!.content : null
+  if (section < 0 && !items) return null
+  if (items) {
+    if (!insertBeside(tr, list + 1, items)) return null
+  } else if (above.length > 0) {
+    tr.replaceSelection(new Slice(Fragment.fromArray(above), slice.openStart, above.at(-1)!.type.name === N.paragraph ? 1 : 0))
+  }
+  if (section < 0) return tr
+  const outer = listsAround(tr.selection.$from)[0]
+  return outer !== undefined && insertBeside(tr, outer, Fragment.fromArray(blocks.slice(section))) ? tr : null
+}
+
 /**
  * The slice in place of the selection. Tasks pasted on a task line that holds nothing (Enter just opened it) take the
  * line's place: left beside them it would be an empty task with a number that one of them has. Blocks pasted over a
  * section, from the start of its heading into another block, take the heading's place too: ProseMirror would keep it,
- * empty, above them.
+ * empty, above them. A section or items pasted in an item of a list come beside it (`pasteBesideItem`).
  */
 export function pasteTransaction(state: EditorState, slice: Slice): Transaction {
   const { $from, $to, empty } = state.selection
@@ -216,6 +301,8 @@ export function pasteTransaction(state: EditorState, slice: Slice): Transaction 
       return tr.setSelection(Selection.near(tr.doc.resolve($from.before() + pasted.content.size), -1))
     }
   }
+  const beside = pasteBesideItem(state, slice)
+  if (beside) return beside
   const tr = state.tr.replaceSelection(slice)
   if (slice.openStart === 0 && $from.parent.type.name === N.heading && $from.parentOffset === 0 && !$from.sameParent($to)) {
     const heading = tr.doc.nodeAt($from.before())
@@ -309,7 +396,12 @@ export function smartPastePlugin(options: SmartPasteOptions = {}): Plugin {
         const clipboard = event.clipboardData
         if (!clipboard) return false
         let slice = smartPasteSlice({ types: Array.from(clipboard.types ?? []), getData: type => clipboard.getData(type) }, view.state.schema)
-        if (!slice) return false
+        if (!slice) {
+          // a page's own formatting: ProseMirror pastes it, but for what does not belong in the item the caret is in
+          const beside = pasteBesideItem(view.state, plainSlice)
+          if (beside) view.dispatch(beside.scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'))
+          return beside !== null
+        }
         const pictures = picturesIn(slice)
         // the page's own transforms of a paste (images taken out) apply as to any paste
         view.someProp('transformPasted', f => {
