@@ -1,4 +1,4 @@
--- 0005_gateway: what the gateway (GTW-1, #1378) needs of the ledger's attempts.
+-- 0007_gateway: what the gateway (GTW-1, #1378) needs of the ledger's attempts.
 
 alter table action_attempts
   -- the business system said that it did it, and a look has not shown it yet. `output` holds the answer from then on, so that
