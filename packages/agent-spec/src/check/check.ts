@@ -15,6 +15,7 @@ import { checkRights } from './rights.ts'
 import { checkSecrets } from './secrets.ts'
 import { checkTables } from './tables.ts'
 import { checkTeams } from './teams.ts'
+import { Unsent } from './unsent.ts'
 import { Writes } from './writes.ts'
 
 /** The most findings in one answer, unless somebody asks for more. Nobody reads more, and most of them come from a few mistakes. */
@@ -52,9 +53,11 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const known = new Known(pkg, broken)
   const conditions = new Conditions(known)
   const writes = new Writes(known, add)
+  const unsent = new Unsent(known, add)
   const inExpressions = checkExpressions(pkg, (place, check) => {
     conditions.see(place, check)
     writes.see(place, check)
+    unsent.see(place, check)
   })
   for (const problem of documentProblems(pkg)) findings.push({ severity: 'error', ...problem, fix: repairOf(problem), ...at(problem) })
   checkNames(known, add)
@@ -68,6 +71,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   }
   writes.check()
   writes.checkKeys()
+  unsent.check()
   checkTables(known, add)
   checkTeams(known, add)
   checkDocuments(known, add)

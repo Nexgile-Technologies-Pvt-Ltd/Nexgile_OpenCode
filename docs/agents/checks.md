@@ -601,6 +601,33 @@ A call has the form of another kind of system than its connection. A database ha
 
 <!-- end -->
 
+## What a call sends
+
+What a read or an action asks for and what its call sends are two lists. A call without `query` and `body`, a tool of an MCP server and
+a function of a worker get the whole input. Whoever writes down what is sent can forget a field. This is a warning, because a field can
+be there for the limit, the approval or a policy alone: then make sure that the system does what they looked at. Nothing is said about a
+field that is only a part of the key, or that the check afterwards compares.
+
+<!-- codes: calls -->
+
+### INPUT_NOT_SENT
+
+**A warning.** A read or an action asks for a field that its call never sends. Without "query" and "body", a call sends the whole input. A person approves 50 euros, the system hears of no amount, and pays the whole invoice back. Or a read is asked for one customer, and gives the invoices of all of them.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ connection: ledgerly
+-call: { method: POST, path: /refunds, body: { invoiceId: "${input.invoiceId}" } }
++call: { method: POST, path: /refunds, body: { invoiceId: "${input.invoiceId}", amount: "${input.amount}" } }
+ input:
+```
+
+- **The check says:** The call never sends "amount". The limit and the approval look at it, and the system can do something else than what is allowed.
+- **Repair:** Write "${input.amount}" into "body" of "call" in ontology/actions/book-refund.yaml, or take "amount" out of "input".
+
+<!-- end -->
+
 ## Decision tables
 
 What the rows of a rule forget together. The answers are exact: every case is looked at, not a sample of them, also an amount between

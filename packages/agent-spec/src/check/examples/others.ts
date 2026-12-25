@@ -67,6 +67,15 @@ deadline: 1d
 `
 
 export const OTHER_EXAMPLES: readonly Example[] = [
+  {
+    code: 'INPUT_NOT_SENT', name: 'the-amount-was-forgotten', base: 'refund', at: { file: 'ontology/actions/book-refund.yaml', path: 'input.properties.amount' },
+    changes: [swap('ontology/actions/book-refund.yaml', 'path: /refunds }', 'path: /refunds, body: { invoiceId: "${input.invoiceId}" } }')],
+    repair: [swap('ontology/actions/book-refund.yaml', 'body: { invoiceId: "${input.invoiceId}" }', 'body: { invoiceId: "${input.invoiceId}", amount: "${input.amount}" }')],
+  },
+  {
+    code: 'INPUT_NOT_SENT', name: 'the-invoices-of-everybody', base: 'complaints', at: { file: 'ontology/reads/find-invoices.yaml', path: 'input.properties.customerId' },
+    changes: [swap('ontology/reads/find-invoices.yaml', '"/customers/{customerId}/invoices" }', '/invoices, query: { sort: number } }')],
+  },
   // --- the order of the steps ---
   {
     code: 'STEP_CIRCLE', name: 'two-steps-wait-for-each-other', base: 'refund', at: { file: REFUND, path: 'steps[1].after' },
