@@ -78,6 +78,8 @@ interface Under {
   secrets: string[]
   /** `sent`: it is on its way. `refused`: the status says how it ended, so nothing is on its way any more. */
   tell(what: 'sent' | 'refused'): void
+  /** How long it may stand in the line of the system from now on. */
+  mayWait(): number
 }
 
 export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, now = () => new Date() }: HttpConnectorOptions): HttpConnector {
@@ -121,7 +123,7 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
   }
 
   /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */
-  async function sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: HttpSettings, { way, signal, system, secrets, tell }: Under, take: (response: Response, at: Date) => Promise<T>): Promise<T> {
+  async function sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: HttpSettings, { way, signal, system, secrets, tell, mayWait }: Under, take: (response: Response, at: Date) => Promise<T>): Promise<T> {
     let refused: string | null = null
     for (;;) {
       const access: Access | null = await within(signIn(refused), signal)
@@ -130,7 +132,7 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
         headers.set(access.name, access.value)
         secrets.push(access.secret)
       }
-      const leave = await gate.enter({ atOnce: settings.at_once ?? DEFAULT_AT_ONCE, perSecond: settings.per_second ?? null }, signal)
+      const leave = await gate.enter({ atOnce: settings.at_once ?? DEFAULT_AT_ONCE, perSecond: settings.per_second ?? null }, signal, mayWait())
       try {
         const at = now()
         tell('sent')
@@ -164,7 +166,7 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
       if (secret !== null) secrets.push(secret)
       const isOwn = settings.openapi.startsWith('/')
       const request: HttpRequest = { method: 'GET', url: isOwn ? settings.url.replace(/\/+$/, '') + settings.openapi : settings.openapi, headers: new Headers({ accept: 'application/json, application/yaml, */*;q=0.5' }), body: null }
-      const text = await sent(request, isOwn ? signInOf(found, { connection, forPerson: null }, system) : async () => null, gateOf(areaId, connection, system), settings, { way: 'read', signal, system, secrets, tell: () => {} }, async ({ body }) => {
+      const text = await sent(request, isOwn ? signInOf(found, { connection, forPerson: null }, system) : async () => null, gateOf(areaId, connection, system), settings, { way: 'read', signal, system, secrets, tell: () => {}, mayWait: () => deadline.mayWaitMs }, async ({ body }) => {
         let all = ''
         for await (const part of textOf(body, { maxBytes: MOST_DESCRIPTION_BYTES, system })) all += part
         return all
@@ -193,7 +195,7 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
     /** Whether something is on its way whose end nobody has seen. */
     let hasLeft = false
     const under: Under = {
-      way, signal, system, secrets,
+      way, signal, system, secrets, mayWait: () => deadline.mayWaitMs,
       tell(what) {
         hasLeft = what === 'sent'
         isCalled = true

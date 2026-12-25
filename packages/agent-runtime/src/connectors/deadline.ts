@@ -8,8 +8,12 @@ class OverError extends Error {
   }
 }
 
+/** What stands in the message of a call whose turn did not come. */
+export const inWords = (ms: number): string => (ms >= 1000 ? `${Math.round(ms / 1000)} seconds` : `${Math.round(ms)} milliseconds`)
+
 export class Deadline {
   private readonly controller = new AbortController()
+  private readonly endsAt: number
   private readonly timer: ReturnType<typeof setTimeout>
   private readonly cancel = () => this.controller.abort(new OverError('canceled'))
   /** Aborted when the time is over or the call is canceled. */
@@ -19,9 +23,18 @@ export class Deadline {
     private readonly timeoutMs: number,
     private readonly outer?: AbortSignal,
   ) {
+    this.endsAt = performance.now() + timeoutMs
     this.timer = setTimeout(() => this.controller.abort(new OverError('timeout')), timeoutMs)
     if (outer?.aborted) this.cancel()
     outer?.addEventListener('abort', this.cancel, { once: true })
+  }
+
+  /**
+   * How long the call may stand in the line of a busy system. A call leaves only while half of its time is left: one that is sent in its last
+   * second is work for the system, and nobody waits for the answer.
+   */
+  get mayWaitMs(): number {
+    return Math.max(0, this.endsAt - performance.now() - this.timeoutMs / 2)
   }
 
   /** Ends the watch, never the call. */
@@ -35,8 +48,9 @@ export class Deadline {
     if (!(error instanceof OverError)) return null
     // a read that is canceled is always "not known": nothing depends on whether it left
     if (error.code === 'canceled') return { kind: hasLeft || call === 'read' ? 'not_known' : 'not_sent', code: 'canceled', message: `The ${call} was canceled${hasLeft && call === 'write' ? ' after it had been sent' : ''}.` }
-    const time = this.timeoutMs >= 1000 ? `${Math.round(this.timeoutMs / 1000)} seconds` : `${this.timeoutMs} milliseconds`
-    return { kind: hasLeft ? 'not_known' : 'not_sent', code: 'timeout', message: `${system} did not answer within ${time}.` }
+    const time = inWords(this.timeoutMs)
+    if (!hasLeft) return { kind: 'not_sent', code: 'timeout', message: `${system} was not called: the way to it, with its settings and its sign-in, was not open within ${time}.` }
+    return { kind: 'not_known', code: 'timeout', message: `${system} did not answer within ${time}.` }
   }
 
   /** Waits, unless the deadline ends before. */

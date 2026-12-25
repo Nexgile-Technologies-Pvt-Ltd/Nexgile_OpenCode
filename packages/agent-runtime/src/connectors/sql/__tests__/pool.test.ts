@@ -44,6 +44,21 @@ describe('the pool of connections', () => {
     expect(order).toEqual(order.toSorted((a, b) => a - b))
   })
 
+  test('a reader whose turn does not come in time is told so, and the one behind still gets the connection', async () => {
+    const { pool, opened } = poolOf(1)
+    const over = Promise.withResolvers<void>()
+    const long = pool.use(never, () => over.promise)
+    const late = pool.use(never, async () => 'read', 30).catch((error: unknown) => error)
+    const patient = pool.use(never, async () => 'read', 5_000)
+    expect(await late).toMatchObject({ kind: 'not_sent', code: 'too_many_calls', message: 'The database was not asked: 1 read was open, and the connection takes no more at a time. Its turn did not come within 30 milliseconds.' })
+    over.resolve()
+    await long
+    expect(await patient).toBe('read')
+    // a free connection needs no wait
+    expect(await pool.use(never, async () => 'read', 0)).toBe('read')
+    expect(opened).toHaveLength(1)
+  })
+
   test('no connection is with two readers', async () => {
     const { pool } = poolOf(3)
     const busy = new Set<Session>()

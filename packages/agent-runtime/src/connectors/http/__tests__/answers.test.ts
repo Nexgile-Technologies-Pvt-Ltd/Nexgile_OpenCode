@@ -254,3 +254,31 @@ describe('with Ledgerly', () => {
     expect(refunds.map(({ idempotencyKey }) => idempotencyKey)).toEqual(['k-wrong_shape', 'k-twice'])
   })
 })
+
+test('a system that is too slow for all that is asked gets only calls whose answer is still waited for', async () => {
+  let [arrived, inside, most] = [0, 0, 0]
+  const server = Bun.serve({
+    port: 0, hostname: '127.0.0.1',
+    async fetch() {
+      arrived++
+      most = Math.max(most, ++inside)
+      await Bun.sleep(100)
+      inside--
+      return Response.json({ id: 'r-1' })
+    },
+  })
+  try {
+    const { connector } = connected({ url: `http://127.0.0.1:${server.port}`, at_once: 2 })
+    // it can do 20 in a second, and 40 come at once, each with 600 ms: half of that is for the line
+    const outcomes = await Promise.all(Array.from({ length: 40 }, () => connector.read(callOf({ method: 'GET', path: '/x' }, {}, { timeoutMs: 600 }))))
+    const done = outcomes.filter(({ kind }) => kind === 'done').length
+    expect(done).toBeGreaterThanOrEqual(4)
+    expect(arrived).toBe(done)
+    expect(most).toBe(2)
+    const others = outcomes.filter(({ kind }) => kind !== 'done')
+    expect(others[0]).toMatchObject({ kind: 'not_sent', code: 'too_many_calls', message: expect.stringMatching(/^The system "ledger" was not called: 2 calls to it were open, and it takes no more at a time\. Its turn did not come within \d+ milliseconds\.$/) })
+    expect(new Set(others.map((one) => 'code' in one && one.code))).toEqual(new Set(['too_many_calls']))
+  } finally {
+    await server.stop(true)
+  }
+})

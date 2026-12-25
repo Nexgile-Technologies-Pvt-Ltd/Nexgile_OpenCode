@@ -56,6 +56,31 @@ describe('the gate of a system', () => {
     }
   })
 
+  test('whoever does not come to the turn in time is told so, and takes no place', async () => {
+    const gate = new Gate('the system "ledger"')
+    const two = { atOnce: 2, perSecond: null }
+    const leaves = [await gate.enter(two, never), await gate.enter(two, never)]
+    const began = performance.now()
+    const late = gate.enter(two, never, 60).catch((error: unknown) => error)
+    const patient = gate.enter(two, never, 5_000)
+    expect(await late).toMatchObject({ kind: 'not_sent', code: 'too_many_calls', mayPass: false, message: 'The system "ledger" was not called: 2 calls to it were open, and it takes no more at a time. Its turn did not come within 60 milliseconds.' })
+    expect(performance.now() - began).toBeGreaterThanOrEqual(55)
+    leaves[0]!()
+    ;(await patient)()
+    // a free place needs no wait, also for one that may not wait at all
+    ;(await gate.enter(two, never, 0))()
+    leaves[1]!()
+  })
+
+  test('says that it is the number of calls in a second when it is that', async () => {
+    const gate = new Gate('the system')
+    const one = { atOnce: 100, perSecond: 1 }
+    ;(await gate.enter(one, never, 0))()
+    await expect(gate.enter(one, never, 40)).rejects.toThrow('The system was not called: it takes only so many calls in a second. Its turn did not come within 40 milliseconds.')
+    // the one behind it still gets its turn
+    ;(await gate.enter(one, never, 2_000))()
+  })
+
   test('whoever goes away while waiting takes no place', async () => {
     const gate = new Gate('the system')
     const one = { atOnce: 1, perSecond: null }

@@ -328,7 +328,7 @@ describe('time', () => {
     shop.connections.narrow = { settings: { ...shop.settings, at_once: 1 }, password: SECRET }
     const slow = read(query("select '1' as id, pg_sleep(0.6)::text as slept"), {}, { connection: 'narrow' })
     await Bun.sleep(100)
-    expect(codeOf(await read(BY_ID, { id: 'r-1' }, { connection: 'narrow', timeoutMs: 100 }))).toBe('not_sent timeout')
+    expect(codeOf(await read(BY_ID, { id: 'r-1' }, { connection: 'narrow', timeoutMs: 100 }))).toBe('not_sent too_many_calls')
     const waits = read(BY_ID, { id: 'r-1' }, { connection: 'narrow' })
     expect(codeOf(await slow)).toBe('done')
     expect(codeOf(await waits)).toBe('done')

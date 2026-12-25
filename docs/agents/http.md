@@ -45,6 +45,7 @@ areas:
 - The proxy of the company and its own certificates stand in the settings of the network and hold for this connector too.
 - `openapi` is a path behind `url`, asked with the sign-in of the connection, or a full address. A full address never gets the secret of the connection. With `sign_in: { person: … }` only a full address is possible, because the Runtime cannot sign in by itself. The description is JSON or YAML, OpenAPI 3.x or Swagger 2.0, and has at most 50 MB.
 - The limits hold for each process of the Runtime. With two of them, a system gets up to twice as much.
+- A call above a limit waits in line, for at most half of its time: 15 seconds for a read, 30 for a write. After that it is not sent, and the message says `was not called: 10 calls to it were open`. So a slow system is asked only for what somebody still waits for. If you see that message, the system is too slow or `at_once` is too low.
 - Calls in the name of a person use this person's own access and never the account of the connection. A connection has one or the other: without `person` in `sign_in`, such a call does not leave.
 
 ## What a package writes

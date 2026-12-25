@@ -1,4 +1,5 @@
 /** How much one system is asked: so many calls at the same time, so many in a second, and none while it asks for a pause. Whoever comes first goes first. */
+import { inWords } from '../deadline.ts'
 import { CallFailure } from '../failure.ts'
 
 export interface Limits {
@@ -40,8 +41,8 @@ export class Gate {
     return new CallFailure('not_sent', 'too_many_calls', `${this.system} has asked for a pause that lasts ${Math.ceil(pause / 1000)} more seconds, so it was not called.`)
   }
 
-  /** Waits until a call may begin. Gives what has to be called at its end. */
-  async enter(limits: Limits, signal: AbortSignal): Promise<() => void> {
+  /** Waits until a call may begin, for at most `mayWaitMs`. Gives what has to be called at its end. */
+  async enter(limits: Limits, signal: AbortSignal, mayWaitMs = Infinity): Promise<() => void> {
     signal.throwIfAborted()
     const tooLong = this.tooLong()
     if (tooLong !== null) throw tooLong
@@ -55,9 +56,16 @@ export class Gate {
     signal.addEventListener('abort', stop, { once: true })
     this.waiting.push(mine)
     this.next()
+    const late = mayWaitMs === Infinity || !this.waiting.includes(mine) ? null : setTimeout(() => {
+      this.waiting = this.waiting.filter((one) => one !== mine)
+      const reason = this.open >= limits.atOnce ? `${limits.atOnce} ${limits.atOnce === 1 ? 'call to it was' : 'calls to it were'} open, and it takes no more at a time` : 'it takes only so many calls in a second'
+      reject(new CallFailure('not_sent', 'too_many_calls', `${this.system} was not called: ${reason}. Its turn did not come within ${inWords(mayWaitMs)}.`))
+      this.next()
+    }, mayWaitMs)
     try {
       await promise
     } finally {
+      if (late !== null) clearTimeout(late)
       signal.removeEventListener('abort', stop)
     }
     let isOver = false

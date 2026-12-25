@@ -105,7 +105,8 @@ export function createSqlConnector({ connectionOf, now = () => new Date() }: Sql
           const answer = await found.pool.use(over.signal, (session) => {
             hasLeft = true
             return session.read({ question, person, limit, timeoutMs: Math.max(1, Math.min(MAX_READ_MS, end - Date.now())) }, over.signal)
-          })
+            // as in "Deadline": who comes to its turn late has no time left for the answer
+          }, Math.max(0, end - Date.now() - call.timeoutMs / 2))
           const { output, notes } = shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
           return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation, answer), ...notes] }
         } catch (error) {
