@@ -11,13 +11,13 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | --- | --- | --- | --- |
 | Accounts, organisations, roles and sign-in | 16 of 16 | 149 of 149 | 12 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 294 of 313 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 295 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 13 of 13 | 59 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 137 of 140 | 4 of 10 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 137 of 140 | 10 of 10 |
 | The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 120 of 124 | 133 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 95 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 173 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 108 of 110 | 7 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 108 of 110 | 10 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 2 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
