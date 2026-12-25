@@ -111,12 +111,12 @@ async function decide(call: RuleCall, by: 'expressions' | 'table'): Promise<Tool
     async (): Promise<Json> => {
       const started = performance.now()
       const why = await call.rules.whyNot(scope, rule.standing)
-      if (why !== null) return { ...refused(cannotUse(rule, why)) }
+      if (why !== null) return refused(cannotUse(rule, why)) as unknown as Json
       const result = evaluateRule(rule.decides, input, { id: scope.runId, caseId: scope.caseId, ...time })
-      if (!result.ok) return { ...refused(`The rule gave no decision (${result.code}). ${result.message}`) }
+      if (!result.ok) return refused(`The rule gave no decision (${result.code}). ${result.message}`) as unknown as Json
       const { output, row = null } = result
       await write(call, { type: 'rule.decided', v: 1, step: call.step, rule: rule.id, by, row, person: null, input, output })
-      return { ...told(rule, output), ms: Math.round(performance.now() - started) }
+      return { ...told(rule, output), ms: Math.round(performance.now() - started) } as unknown as Json
     },
     RECORD_OPTIONS,
   )

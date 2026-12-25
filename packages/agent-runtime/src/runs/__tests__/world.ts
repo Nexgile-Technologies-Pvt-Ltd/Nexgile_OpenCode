@@ -16,6 +16,7 @@ import { recordRetry, StoredRunRecord } from '../../record/index.ts'
 import { StopKeeper, StopSwitches, StoredStops } from '../../stops/index.ts'
 import { addRun, getRun, listSteps, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { MemoryGateway, ScriptedModel } from '../../testing/index.ts'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
@@ -112,7 +113,7 @@ export class RunsWorld {
     this.inner = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals: this.approvals })
     this.services = {
       releases, record, journal, engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
-      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }),
+      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },

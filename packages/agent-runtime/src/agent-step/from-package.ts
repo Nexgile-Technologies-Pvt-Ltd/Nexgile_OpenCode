@@ -14,12 +14,14 @@ import {
   type ObjectField,
   type Rule,
   toolOf,
+  useOf,
   whyNotInUse,
 } from '@nexgile/agent-spec/schema'
 import { checkRule } from '@nexgile/agent-spec/tables'
 import type { Decimal, Json, JsonObject, RunScope, Time } from '../contracts/index.ts'
 import { dayOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
+import { whoOf } from '../people/who.ts'
 import type { StepHelper } from './helper-step.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
 import type { RunTime, StepRule } from './own-tools.ts'
@@ -83,6 +85,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     key: input.key,
     scope: input.scope,
     workflowId,
+    packageName: pkg.manifest.name,
     forPerson: input.forPerson,
     input: input.input,
     about,
@@ -201,7 +204,8 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     }
     const entry = kind === 'read' ? pkg.reads[id]! : pkg.actions[id]!
     const does = kind === 'read' ? 'It only reads.' : 'It changes something in a business system.'
-    tools.push({ ref: { kind, id }, name, description: sentences(entry.title, entry.description, does), input: jsonSchemaOf(entry.input) })
+    const use = kind === 'read' ? useOf(pkg.reads[id]!) : null
+    tools.push({ ref: { kind, id }, name, description: sentences(entry.title, entry.description, does), input: jsonSchemaOf(entry.input), ...(use && { documents: { use, connection: entry.connection } }) })
   }
   return { tools, rules }
 }
@@ -235,7 +239,7 @@ function knowledgeOf(pkg: AgentPackage, refs: readonly string[], day: string): {
     const why = whyNotInUse(entry, day)
     const named = { kind, id, title: entry.title }
     if (why !== null) withheld.push({ ...named, why })
-    else knowledge.push({ ...named, content: kind === 'object' ? tellObject(entry as BusinessObject) : tellRule(entry as Rule) })
+    else knowledge.push({ ...named, owner: whoOf(entry.owner), until: entry.valid.until, content: kind === 'object' ? tellObject(entry as BusinessObject) : tellRule(entry as Rule) })
   }
   return { knowledge, withheld }
 }

@@ -186,7 +186,7 @@ async function wordsOfFunction(run: WorkflowRun, message: string, signal: AbortS
 
 /** Failures of an agent that a second attempt would only meet again, or must not. */
 const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
-  'content_refused', 'action_unknown', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'step_too_large', 'filtered', 'in_circles',
+  'content_refused', 'action_unknown', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'step_too_large', 'filtered', 'in_circles', 'not_known',
 ])
 
 /** An agent works on its task until it has an answer. Its models and its tools are durable steps of their own. */

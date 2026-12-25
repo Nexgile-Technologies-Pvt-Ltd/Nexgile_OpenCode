@@ -50,6 +50,8 @@ export async function othersDataOf(runtime: Runtime, area: string, runId: string
       if (event.type === 'action.done') return receipts.has(event.receipt)
       if (event.type === 'step.finished') return isShared || event.observationIds.some((id) => receipts.has(id))
       if (event.type === 'rule.decided') return !free.has(event.step)
+      // the documents that the person may read, and what they say
+      if (event.type === 'sources.compared') return true
       return event.type === 'run.finished' || (isShared && event.type === 'run.started')
     },
   }

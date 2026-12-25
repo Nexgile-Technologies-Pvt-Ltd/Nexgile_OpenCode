@@ -5,6 +5,7 @@
  */
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import type { RecordListRun } from './record-lists.ts'
+import { forgetNotes } from './source-answers.ts'
 import { endTeams } from './teams.ts'
 
 /** Holds the row of the area until the transaction ends, so that nobody adds an event to its record meanwhile. */
@@ -40,6 +41,7 @@ export async function takeOldRuns(tx: AreaTx, before: Date, limit?: number): Pro
 export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): Promise<void> {
   await sqlOf(tx)`select delete_run_records(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
   await endTeams(tx, runIds)
+  await forgetNotes(tx, runIds)
 }
 
 /** Notes in the runs which event of the area says that their records were deleted. */
@@ -64,6 +66,7 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   const [row] = await sql<{ runs: string | null }>`select to_json(forget_case(${caseId}))::text as runs`
   // what went to a worker and came back from it stays there for an hour
   if (row!.runs !== null) await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${row!.runs}::text::jsonb))`
+  if (row!.runs !== null) await forgetNotes(tx, JSON.parse(row!.runs) as string[])
   return row!.runs === null ? 'open' : { runs: JSON.parse(row!.runs) as string[], wasForgotten: before.was }
 }
 

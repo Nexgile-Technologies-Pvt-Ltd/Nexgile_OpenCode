@@ -33,6 +33,7 @@ import {
 } from '../contracts/index.ts'
 import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
 import type { SharedBudget } from './budget.ts'
+import { Decision } from './decision.ts'
 import { askPerson, checkForModel, type ContentNote, kindsWith, saysSomething, whyHeld } from './content-step.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
@@ -53,6 +54,8 @@ const READS_AT_ONCE = 8
 const MOST_CIRCLES = 3
 /** A model can write anything as the name of a tool. The record, which is not encrypted there, keeps only what can be a name. */
 const NAME = /^[A-Za-z0-9_:.-]{1,100}$/
+/** What a model may write about one source, also when the answers of the agent are short. */
+const SOURCE_TOKENS = 2_048
 /** The tool that reads the text of a skill. */
 const SKILL_TOOL = 'read-skill'
 
@@ -65,6 +68,7 @@ interface Offered {
   /** Null for a tool that the package answers itself, and for a helper. */
   ref: ToolRef | null
   helper?: StepHelper
+  documents?: StepTool['documents']
   call: (key: string, input: JsonObject, observationIds: string[]) => Promise<ToolOutcome>
 }
 
@@ -87,6 +91,8 @@ class AgentStep {
   private readonly budgets: readonly SharedBudget[]
   private readonly sameQuestions: SameQuestions | null
   private readonly output: Validator
+  /** Not null for an agent that searches for a decision: its answer has to be what the approved sources say. */
+  private readonly decision: Decision | null
   private readonly system: string
   /** Stops Pi's loop, not a call that is running: those are stopped by the engine or by their time limit. */
   private readonly loop = new AbortController()
@@ -97,6 +103,8 @@ class AgentStep {
 
   private counted = { messages: 0, tokens: 0 }
   private modelCalls = 0
+  /** Calls in which one source was read. The package cannot know how many there are, so its number does not count them; its budget does. */
+  private readingCalls = 0
   private toolCalls = 0
   private refusals = 0
   private repairs = 0
@@ -130,6 +138,10 @@ class AgentStep {
     this.budgets = team ? [...budgets, { runId: scope.runId, key, owner: `The agent "${agent.id}" with its helpers`, costUsd: limits.costUsd, tokens: limits.tokens }] : budgets
     this.sameQuestions = team ? new SameQuestions(services.ctx, key) : (request.sameQuestions ?? null)
     this.output = compileSchema(agent.outputSchema)
+    this.decision =
+      agent.output && agent.tools.some(({ documents }) => documents?.use === 'decide')
+        ? new Decision({ ...services, answers: services.sources, request, output: agent.output, actor: this.actor, ask: (callKey, instructions, messages) => this.askAlone(callKey, instructions, messages) })
+        : null
     for (const tool of agent.tools) this.offer(this.gatewayTool(tool))
     for (const rule of agent.rules) this.offer(this.ruleTool(rule))
     for (const helper of team?.helpers ?? []) this.offer(this.helperTool(helper))
@@ -156,7 +168,7 @@ class AgentStep {
         finishTurn: async ({ message, toolResults }) => {
           if (this.isOver()) return { action: 'end' }
           if (toolResults.length > 0) return undefined
-          this.readFinalAnswer(message.content, message.stopReason === 'length')
+          await this.readFinalAnswer(message.content, message.stopReason === 'length').catch((error) => this.escape(error))
           return this.isOver() ? { action: 'end' } : undefined
         },
         getFollowUpMessages: async () => {
@@ -195,42 +207,10 @@ class AgentStep {
   }
 
   private async nextAnswer(): Promise<{ answer: Answer; ended: AnswerEnd } | null> {
-    const { ctx, models, stops, content, questions, budgets } = this.services
-    const { agent, key, scope, workflowId, until = null, calledBy } = this.request
-    const result = await callModel({
-      ctx,
-      models,
-      stops,
-      key: `${key}/model-${++this.modelCalls}`,
-      scope,
-      who: { agentIds: [agent.id, ...(calledBy === undefined ? [] : [calledBy])], workflowId },
-      request: this.modelRequest(),
-      check: (request, signal) => checkForModel(content, scope, request, this.allowed, signal),
-      ask: async (callKey, note) => {
-        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: agent.id, note, until })
-        if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))
-        return isAllowed
-      },
-      limits: agent.limits,
-      budgets,
-      shared: this.budgets,
-      until,
-      use: this.use,
-      counted: this.counted,
-      report: (callKey, answer, note) => this.recordCall(callKey, answer, note),
-    })
-    if (result.kind === 'limit') return this.end(result.hit)
-    if (result.kind === 'overdue' || (result.kind === 'held' && until !== null && ctx.now() >= until)) {
-      this.ending = { kind: 'failed', code: 'overdue', message: 'The time of the run was over before the step had its answer.', attemptId: null }
-      return null
-    }
-    if (result.kind === 'held') {
-      this.ending = { kind: 'failed', code: 'content_refused', message: whyHeld(result.note), attemptId: null }
-      return null
-    }
-    if (result.kind === 'failed') return this.endWithFailure(result.answer.code, result.answer.message, result.triedOften)
-
-    const { ended, message, usage } = result.answer
+    const { agent } = this.request
+    const answered = await this.ask(`${this.request.key}/model-${++this.modelCalls}`, this.modelRequest(), this.counted, agent.limits.modelCalls + this.readingCalls)
+    if (answered === null) return null
+    const { ended, message, usage } = answered
     const toolCalls = withUniqueCallIds(message.toolCalls, this.callIds)
     for (const call of toolCalls) this.callIds.add(call.callId)
     const answer: Answer = { ...message, toolCalls }
@@ -243,6 +223,54 @@ class AgentStep {
     if (hit) return this.end(hit)
     this.use.toolCalls += toolCalls.length
     return { answer, ended }
+  }
+
+  /** A question beside the work of the agent, with messages of its own and without tools. */
+  private async askAlone(key: string, instructions: string, messages: ModelMessage[]): Promise<{ text: string; isCut: boolean } | null> {
+    const before = this.use.modelCalls
+    const request = { ...this.modelRequest(), instructions, messages: [...messages], tools: [], maxOutputTokens: Math.max(this.request.agent.maxOutputTokens, SOURCE_TOKENS) }
+    const answered = await this.ask(key, request, { messages: 0, tokens: 0 }, Number.MAX_SAFE_INTEGER)
+    this.readingCalls += this.use.modelCalls - before
+    return answered && { text: answered.message.text, isCut: answered.ended === 'length' }
+  }
+
+  /** One call of the model with everything around it. Null: the step is over, and `ending` says why. */
+  private async ask(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, mostCalls: number): Promise<Extract<ModelAnswer, { kind: 'answer' }> | null> {
+    const { ctx, models, stops, content, questions, budgets } = this.services
+    const { agent, scope, workflowId, until = null, calledBy } = this.request
+    const result = await callModel({
+      ctx,
+      models,
+      stops,
+      key,
+      scope,
+      who: { agentIds: [agent.id, ...(calledBy === undefined ? [] : [calledBy])], workflowId },
+      request,
+      check: (request, signal) => checkForModel(content, scope, request, this.allowed, signal),
+      ask: async (callKey, note) => {
+        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: agent.id, note, until })
+        if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))
+        return isAllowed
+      },
+      limits: { ...agent.limits, modelCalls: mostCalls },
+      budgets,
+      shared: this.budgets,
+      until,
+      use: this.use,
+      counted,
+      report: (callKey, answer, note) => this.recordCall(callKey, answer, note),
+    })
+    if (result.kind === 'answered') return result.answer
+    if (result.kind === 'limit') return this.end(result.hit)
+    if (result.kind === 'overdue' || (result.kind === 'held' && until !== null && ctx.now() >= until)) {
+      this.ending = { kind: 'failed', code: 'overdue', message: 'The time of the run was over before the step had its answer.', attemptId: null }
+      return null
+    }
+    if (result.kind === 'held') {
+      this.ending = { kind: 'failed', code: 'content_refused', message: whyHeld(result.note), attemptId: null }
+      return null
+    }
+    return this.endWithFailure(result.answer.code, result.answer.message, result.triedOften)
   }
 
   private modelRequest(): ModelRequest {
@@ -263,7 +291,7 @@ class AgentStep {
     this.tools.set(tool.name, { ...tool, check: compileSchema(tool.input) })
   }
 
-  private gatewayTool({ ref, name, description, input }: StepTool): Omit<Offered, 'check'> {
+  private gatewayTool({ ref, name, description, input, documents }: StepTool): Omit<Offered, 'check'> {
     const { ctx, gateway, stops } = this.services
     const { agent, scope, workflowId, forPerson, until, calledBy, about } = this.request
     return {
@@ -271,8 +299,9 @@ class AgentStep {
       name,
       description,
       input,
+      ...(documents && { documents }),
       call: (requestKey, given, observationIds) =>
-        callTool({ ctx, gateway, stops, workflowId, until, request: { scope, requestKey, tool: ref, input: given, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(about && { about }) } }),
+        callTool({ ctx, gateway, stops, workflowId, until, keepsDocuments: documents?.use === 'decide', request: { scope, requestKey, tool: ref, input: given, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(about && { about }) } }),
     }
   }
 
@@ -474,9 +503,19 @@ class AgentStep {
     const text = outcome?.text ?? textOf(event.message)
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
     this.lookForCircles(toolName, this.asked.get(toolCallId) ?? null, text)
+    if (outcome && !outcome.isError) this.tellDecision(toolName, outcome)
     if (!outcome?.receipt) return
     if (this.tools.get(toolName)?.ref?.kind === 'read') this.seen.add(outcome.receipt)
     else this.receipts.push(outcome.receipt)
+  }
+
+  /** What an answer for a decision rests on: the documents of its searches, and what the other tools say about the case. */
+  private tellDecision(name: string, { text, documents }: Extract<ToolOutcome, { kind: 'told' }>): void {
+    const tool = this.tools.get(name)
+    if (!this.decision || !tool) return
+    if (tool.documents?.use === 'decide') this.decision.found(tool.documents.connection, documents ?? [])
+    // what was only read to explain something is no source of a decision, and know-how is a part of the instructions
+    else if (!tool.documents && (tool.ref !== null || tool.helper || this.request.agent.rules.some((rule) => rule.name === name))) this.decision.heard(text)
   }
 
   /** The agent and a helper that go around in circles: only what is new brings the work on. */
@@ -571,11 +610,14 @@ class AgentStep {
       : `There is no tool "${name}". Your tools are: ${names.join(', ')}.`
   }
 
-  private readFinalAnswer(content: unknown, cut: boolean): void {
+  private async readFinalAnswer(content: unknown, cut: boolean): Promise<void> {
     const texts = (content as Array<{ type: string; text?: string }>).filter((part) => part.type === 'text')
     const reading = readAnswer(texts.map((part) => part.text ?? '').join('\n'), this.output, this.request.agent.output)
     if (reading.ok && !cut) {
-      this.ending = { kind: 'done', output: reading.value }
+      const settled = (await this.decision?.settle(reading.value)) ?? { kind: 'decided' }
+      if (settled.kind === 'decided') this.ending = { kind: 'done', output: reading.value }
+      if (settled.kind === 'again') this.repair = settled.message
+      if (settled.kind === 'failed') this.ending = { ...settled, attemptId: null }
       return
     }
     const message = cut

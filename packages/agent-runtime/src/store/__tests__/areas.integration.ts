@@ -97,6 +97,10 @@ const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
 const WAITS_AFTER_RESTORE: store.RecoveryQuestion = { questionId: 'question', recoveryId: 'recovery', saw: 'not_there', action: 'book-refund' }
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
 const PAGE = { connection: 'handbook', page: 'file/library/1', version: '1.0', title: 'Returns', address: 'https://acme.test/returns', owner: 'support-lead', from: '2027-01-01', until: '2027-12-31', holdsFor: {}, note: null, approvedBy: PERSON, approvedAt: at }
+const ANSWER: store.SourceAnswerRow = {
+  package: 'refunds', agent: 'refund-agent', field: 'days', between: [{ key: 'handbook:1', version: '1.0' }, { key: 'rule:days', version: 'a' }], right: null, note: 'since May', person: PERSON, at, runId: 'r',
+  said: [{ title: 'Returns', address: null, owner: 'support-lead', quote: '14 days' }, { title: 'Days', address: null, owner: 'support-lead', quote: '30' }],
+}
 const ERP: store.SourceName = { kind: 'database', source: 'erp' }
 const INVOICE: store.EntryName = { package: 'refunds', entry: 'object/invoice' }
 const FINDING: Parameters<typeof store.putFinding>[1] = { ...INVOICE, ...ERP, digest: 'd', title: 'Invoice', owner: 'finance-head', state: 'asked', seen: 's', changes: [], evidence: { facts: 1 }, usedBy: { workflows: [], agents: [] }, foundAt: at, until: at, isNews: true }
@@ -339,6 +343,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteApprovedPage: { call: (tx) => store.deleteApprovedPage(tx, PAGE), answer: false },
   putApprovedPage: { call: (tx) => store.putApprovedPage(tx, { ...PAGE, title: 'mine' }), answer: undefined },
   setPagesMessage: { call: (tx) => store.setPagesMessage(tx, [PAGE], 'mine'), answer: undefined },
+  // source-answers.ts: the same two sources of the same agent
+  listSourceAnswers: { call: (tx) => store.listSourceAnswers(tx), answer: [] },
+  forgetNotes: { call: (tx) => store.forgetNotes(tx, [ANSWER.runId]), answer: undefined },
+  putSourceAnswer: { call: (tx) => store.putSourceAnswer(tx, { ...ANSWER, note: 'mine' }), answer: undefined },
 
   // people.ts
   rolesOf: { call: (tx) => store.rolesOf(tx, PERSON), answer: [] },
@@ -360,6 +368,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endApproval: { call: (tx) => store.endApproval(tx, 'approval', { state: 'given', reason: null, at }), answer: undefined },
   useApproval: { call: (tx) => store.useApproval(tx, 'given', { requestKey: 'refund/2', at }), answer: false },
   addQuestion: { call: (tx, ids) => store.addQuestion(tx, questionIn(ids.runId, 'new')), answer: 'refused' },
+  listSameQuestions: { call: (tx) => store.listSameQuestions(tx, 'question'), answer: [] },
   getQuestion: { call: async (tx, ids) => [await store.getQuestion(tx, { id: 'question' }), await store.getQuestion(tx, { runId: ids.runId, requestKey: 'ask' }), await store.getQuestion(tx, { id: 'question' }, 'skip')], answer: [null, null, null] },
   listQuestionsAbout: { call: (tx) => store.listQuestionsAbout(tx, 'approval'), answer: [] },
   listOpenQuestions: { call: (tx, ids) => store.listOpenQuestions(tx, ids.runId), answer: [] },
@@ -581,6 +590,7 @@ beforeAll(async () => {
     await store.putEntryFacts(tx, ERP, [{ ...INVOICE, digest: 'd', facts: {}, accepted: [] }], at)
     await store.putFinding(tx, FINDING)
     await store.putApprovedPage(tx, PAGE)
+    await store.putSourceAnswer(tx, ANSWER)
     await store.addStop(tx, { id: 'stop-of-sales', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'r', by: 'p', at })
     await store.addStop(tx, { id: 'over', covers: 'area', form: 'pause', reason: 'r', by: 'p', at })
     await store.putStoppedRun(tx, { runId, step: 'book', stopId: 'over', at })
@@ -720,7 +730,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
       expect(await store.listAttempts(tx, { list: 'run', runId: ids.runId })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
-      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx)]
+      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx)]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
       expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(2)

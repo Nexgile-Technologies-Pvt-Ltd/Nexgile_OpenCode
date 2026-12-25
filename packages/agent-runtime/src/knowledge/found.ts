@@ -51,14 +51,18 @@ const REASONS: Record<Exclude<LeftOut, 'no_room' | 'not_read'>, [string, string]
   draft: ['it is a draft', 'they are drafts'],
 }
 
-/**
- * For the agent, after a search for a decision: that there is more, and that it may not guess what it says. No title stands here, because an
- * agent takes a note for our own words, and anybody can give a file any name. People see the titles in the record.
- */
-export function notesFor(documents: readonly SourceDocument[]): string[] {
+/** How many of these may not be used, and why. Null: none. No title stands here: anybody can give a file any name. */
+export function leftOut(documents: readonly SourceDocument[]): { total: number; words: string } | null {
   const left = Object.entries(REASONS).map(([why, words]) => ({ words, count: documents.filter((one) => one.why === why).length })).filter(({ count }) => count > 0)
-  if (left.length === 0) return []
-  const total = left.reduce((sum, { count }) => sum + count, 0)
+  if (left.length === 0) return null
   const words = left.map(({ words: [one, several], count }) => `${count === 1 ? one : several}${left.length === 1 ? '' : ` (${count})`}`).join(', ')
-  return [`${total === 1 ? 'One more document was' : `${total} more documents were`} found that may not be used here: ${words}. You do not know what ${total === 1 ? 'it says' : 'they say'}, so do not guess it.`]
+  return { total: left.reduce((sum, { count }) => sum + count, 0), words }
+}
+
+/** For the agent, after a search for a decision: that there is more, and that it may not guess what it says. People see the titles in the record. */
+export function notesFor(documents: readonly SourceDocument[]): string[] {
+  const left = leftOut(documents)
+  if (!left) return []
+  const isOne = left.total === 1
+  return [`${isOne ? 'One more document was' : `${left.total} more documents were`} found that may not be used here: ${left.words}. You do not know what ${isOne ? 'it says' : 'they say'}, so do not guess it.`]
 }

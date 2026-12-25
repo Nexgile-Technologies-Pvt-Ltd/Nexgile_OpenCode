@@ -44,11 +44,41 @@ A version that SharePoint does not tell cannot be approved. A draft that only it
 
 The record of the run has every document that was found, with its address, version, date, owner and the reason why it was not used. It is encrypted with the key of the case, because a title can say something about a person.
 
+## Before an answer counts
+
+An agent with a read for `decide` cannot end with what it believes. Its answer counts when the approved sources say it:
+
+1. The approved pages that its searches found, and the rules of the map that it knows, are its sources. A model reads **each one alone**: it sees the case and this one text, and not what another source or the agent says. For each field it gives the value and the passage from which it follows, or nothing.
+2. Code looks whether the passage stands in this document, in its own words. What the document quotes from another one does not count.
+3. Code compares the values, field by field. Fields that can be compared are numbers, amounts, days, choices, and yes or no, also in a list or in a field of a field. A free text cannot be compared.
+4. The answer of the agent has to have these values. When it does not, the agent hears which source says what, and answers again. After three answers that do not fit, the step fails (`answer_invalid`).
+
+| What the sources say about a field | What happens |
+| --- | --- |
+| One says it, or several say the same | It holds |
+| Two say different things, and one of them holds more closely for this case: for Germany, and the other one for everywhere | The closer one holds. The record has both |
+| Two say different things, and none is closer | [Their owners decide](#two-that-disagree) |
+| None says it, and the answer needs it | The step fails with `not_known`: "I do not know", with how many documents were found that may not be used, and why |
+| None says it, and the answer can be without it | The agent has to leave it out |
+
+The agent has to search, and its searches may find at most 12 sources. Each of them costs one call of the model. These calls count for the budget of the agent and not for its `modelCalls`, because nobody can know before how many there are.
+
+An answer that has only free texts is not compared. The record says so (`not_compared`).
+
+## Two that disagree
+
+The owners of both sources get one question with both passages, their versions, dates and addresses. The first answer counts: the one is right, or the other one, or none of them. When one owner is away, the other one answers. When both sources have one owner, the administrators are asked after two days. After four days without an answer, the end is "I do not know".
+
+The answer is kept for this field of this agent and these two versions. Nobody is asked again as long as both stay the same, and other runs that wait with the same question go on with the same answer. A new version of one of them ends it.
+
+The record has the event `sources.compared`: the sources with owner, version, date and last day, what each of them says with its passage, who decided, and what was found and not used.
+
 ## In a document
 
 A paragraph that quotes another document begins with `> `: quotes on web pages and pages of SharePoint, and the styles "Quote" and "Intense Quote" of Word. So an old rule that a new document quotes does not read like a rule.
 
 ## For developers
 
-- `packages/agent-runtime/src/knowledge`: `holds.ts` (cases, days, the closer page), `found.ts` (what may be used), `pages.ts` (the approved pages for the gateway). The table is [`approved_pages`](database.md).
+- `packages/agent-runtime/src/knowledge`: `holds.ts` (cases, days, the closer page), `found.ts` (what may be used), `pages.ts` (the approved pages for the gateway), `compare.ts` (what holds when several speak of one field), `statements.ts` (what a model reads in one source, and the check of its passage), `answers.ts` (what people said before). The tables are [`approved_pages` and `source_answers`](database.md).
+- `packages/agent-runtime/src/agent-step/decision.ts` is the way from the answer of the agent to its end. Every call, question and event is a step that is kept, so a restart asks nobody twice.
 - A connector for documents gets `onlyPages` in the call and names in `documents` what it has found. For a decision, one that does not name its documents is refused.

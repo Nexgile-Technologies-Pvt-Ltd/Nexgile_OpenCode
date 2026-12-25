@@ -158,7 +158,7 @@ test(`the same output, messages and record, whether or not the process is killed
   // each refund is booked once, and no call went out twice when the process stopped beside it
   const [booked] = await sql`select count(*)::int as bookings, count(distinct invoice)::int as invoices from trial_bookings`
   expect({ ...booked }).toEqual({ bookings: names.length, invoices: names.length })
-  // the model never got the number of the account
-  expect(JSON.stringify(asked)).not.toContain('3704')
+  // the model never got the number of the account. Four digits alone can stand in a mark of the data, which is made by chance
+  expect(JSON.stringify(asked)).not.toMatch(/3704 ?0044/)
   expect(new Set(asked.flatMap(({ tools }) => tools.map((tool) => tool.function.name)))).toEqual(new Set(['get-invoice', 'refund-allowed', 'goodwill', 'book-refund', 'read-skill']))
 }, 180_000)

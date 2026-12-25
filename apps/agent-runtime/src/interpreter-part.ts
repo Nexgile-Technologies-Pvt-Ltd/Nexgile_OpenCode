@@ -9,6 +9,7 @@ import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/g
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { StoredSourceAnswers } from '@nexgile/agent-runtime/knowledge'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { StoredTrySupport } from '@nexgile/agent-runtime/tries'
@@ -56,6 +57,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     rules: new StoredRulesInUse({ facts: base.facts, releases, clock }),
     rights: new StoredRights({ store, clock }),
     budgets: new StoredBudgets({ store, clock }),
+    sources: new StoredSourceAnswers({ store, clock }),
     journal, events, runs,
     tries: new StoredTrySupport({ store, releases, content: base.content }),
   }

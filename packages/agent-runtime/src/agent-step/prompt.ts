@@ -14,6 +14,9 @@ export interface KnowledgeEntry {
   title: string
   /** The entry as the package holds it. */
   content: Json
+  /** Who answers for it, and its last day, for a decision in which another source says something else. */
+  owner?: string
+  until?: string | null
 }
 
 /** An entry that the agent's file names and that is not in use, with the reason. The model hears of it, so that it does not guess. */

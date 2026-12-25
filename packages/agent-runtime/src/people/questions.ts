@@ -5,7 +5,7 @@
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, Question, QuestionRequest, Questions } from '../contracts/index.ts'
 import {
-  addDecision, addNotices, addQuestion, addQuestionFile, getQuestion, listQuestionFiles, lockInboxOfRun, sha256,
+  addDecision, addNotices, addQuestion, addQuestionFile, getQuestion, listQuestionFiles, listSameQuestions, lockInboxOfRun, sha256,
   type AreaTx, type PersonInArea, type QuestionFile, type QuestionRow,
 } from '../store/index.ts'
 import { askedOfQuestion, askFirst, finishQuestion, scopeOf, stepQuestion } from './change.ts'
@@ -42,6 +42,7 @@ export class PostgresQuestions implements Questions {
         {
           ...plan, id: newId, runId, requestKey: request.requestKey, title: request.title, request: kept, role: isTry ? TESTER_ROLE : whoOf(role), toPeople: null,
           standIn, about: null, askedAt: now, lastStep: null, standInAskedAt: null,
+          sameAs: request.same ?? null,
         },
         isOver ? { state: 'withdrawn', reason: 'The run is over.' } : undefined,
       )
@@ -64,6 +65,15 @@ export class PostgresQuestions implements Questions {
   }
 
   async answer(input: { areaId: string; questionId: string; person: string; answer: Json }): Promise<Answered> {
+    const { areaId, questionId } = input
+    const answered = await this.answerOne(input)
+    if (answered.kind !== 'taken' || answered.question.request.same === undefined) return answered
+    // When the program ends in the middle, the rest stays open, and the next answer to one of them counts for all that are left
+    for (const other of await this.deps.store.inArea(areaId, (tx) => listSameQuestions(tx, questionId), 'questions.same')) await this.answerOne({ ...input, questionId: other })
+    return answered
+  }
+
+  private async answerOne(input: { areaId: string; questionId: string; person: string; answer: Json }): Promise<Answered> {
     const { areaId, questionId } = input
     const seen = await this.deps.store.inArea(areaId, async tx => ({ row: await getQuestion(tx, { id: questionId }), files: await listQuestionFiles(tx, questionId) }), 'questions.get')
     if (seen.row === null) return NOT_FOUND

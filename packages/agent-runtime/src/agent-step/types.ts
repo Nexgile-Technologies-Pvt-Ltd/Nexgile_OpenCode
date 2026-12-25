@@ -1,6 +1,6 @@
 /** What an agent step gets and gives back (RTM-4). */
 
-import type { ObjectData } from '@nexgile/agent-spec/schema'
+import type { DocumentUse, ObjectData } from '@nexgile/agent-spec/schema'
 import type {
   ActionGateway,
   ContentChecks,
@@ -24,6 +24,7 @@ import type { LimitCode, StepLimits, StepUse } from './limits.ts'
 import type { RulesInUse, RunTime, StepRule, StepSkill } from './own-tools.ts'
 import type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './prompt.ts'
 import type { SameQuestions } from './same-questions.ts'
+import type { SourceAnswers } from '../knowledge/answers.ts'
 
 /** A read or an action that the agent's file names. */
 export interface StepTool {
@@ -33,6 +34,8 @@ export interface StepTool {
   description: string
   /** JSON Schema of the input. */
   input: JsonObject
+  /** For a read of documents: what they are for, and the connection as the package names it. */
+  documents?: { use: DocumentUse; connection: string }
 }
 
 export interface AgentStepRequest {
@@ -40,6 +43,7 @@ export interface AgentStepRequest {
   key: string
   scope: RunScope
   workflowId: string
+  packageName: string
   agent: {
     id: string
     role: string
@@ -102,6 +106,8 @@ export interface AgentStepServices {
   /** Who may change what in a case. An agent hands its right over to a helper for one call. */
   rights: Pick<WriteRights, 'give' | 'takeBack'>
   budgets: Budgets
+  /** What people have said about approved sources that disagree. */
+  sources: SourceAnswers
 }
 
 export type AgentStepFailure =
@@ -113,6 +119,8 @@ export type AgentStepFailure =
   | 'step_too_large'
   /** The answer did not fit the output schema, also not after two repairs. */
   | 'answer_invalid'
+  /** It had to decide by approved sources, and none says it, or two disagree and nobody has said which one is right (KDL-5). */
+  | 'not_known'
   /** The answer was cut at its highest length, also after two repairs. */
   | 'answer_cut'
   /** The rules of the area do not let a value go to a model, or a person said no to it. */

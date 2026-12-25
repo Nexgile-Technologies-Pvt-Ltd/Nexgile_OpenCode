@@ -2,6 +2,7 @@
 import type { StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, BudgetLimits, Budgets, RulesInUse } from '../agent-step/index.ts'
+import type { SourceAnswers } from '../knowledge/index.ts'
 import type { ContentNote } from '../agent-step/content-step.ts'
 import type {
   ActionGateway, Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, Stops, Time,
@@ -231,6 +232,8 @@ export interface InterpreterServices {
   /** The right to change an object, which one agent hands over to its helper. */
   rights: Pick<WriteRights, 'give' | 'takeBack'>
   budgets: Budgets
+  /** What people have said about approved sources that disagree. */
+  sources: SourceAnswers
   record: RunRecord
   journal: Journal
   runs: InnerRuns

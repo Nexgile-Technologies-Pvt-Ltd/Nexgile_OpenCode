@@ -24,6 +24,7 @@ import {
 } from '../../contracts/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues } from '../../content-checks/index.ts'
 import { MemoryRules } from '../../testing/memory-rules.ts'
+import { MemorySourceAnswers } from '../../testing/memory-sources.ts'
 import { MemoryBudgets, MemoryRights } from '../../testing/memory-teams.ts'
 import { type AgentStepRequest, type AgentStepResult, type AgentStepServices, runAgentStep, type StepTool } from '../index.ts'
 
@@ -300,6 +301,7 @@ export function stepRequest(change: Partial<AgentStepRequest['agent']> = {}): Ag
     key: 'check',
     scope: { areaId: 'finance', runId: 'run-1', caseId: 'case-1', releaseDigest: 'sha256-made-up' },
     workflowId: 'refund',
+    packageName: 'refunds',
     agent: {
       id: 'refund-agent',
       role: 'You check refunds.',
@@ -349,6 +351,7 @@ export function services(
     rules: new MemoryRules({ now: () => ctx.now() }),
     rights: new MemoryRights(),
     budgets: new MemoryBudgets({ now: () => new Date(0) }),
+    sources: new MemorySourceAnswers(),
     ...more,
   } as AgentStepServices & { ctx: TestContext; record: KeptRecord }
 }

@@ -32,7 +32,7 @@ import {
   moveRun,
   openStore,
   putPerson,
-  putRight,
+  putRight, putSourceAnswer,
   putTrigger,
   sha256,
   startStep,
@@ -124,6 +124,10 @@ async function fullRun(): Promise<RunScope> {
     await putRight(tx, caseId, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
     await holdBudget(tx, { runId, key: 'case' }, at)
     await takeFromBudget(tx, { runId, key: 'case' }, { id: `call-${runId}`, usd: 1_000_000, tokens: 10, until: at })
+    await putSourceAnswer(tx, {
+      package: 'refunds', agent: 'reader', field: `days ${runId}`, between: [{ key: 'handbook:1', version: '1.0' }, { key: 'handbook:2', version: '1.0' }], right: null, note: `because of ${ADA}`, person: 'sam', at, runId,
+      said: [{ title: 'A', address: null, owner: 'support', quote: '14 days' }, { title: 'B', address: null, owner: 'support', quote: '30 days' }],
+    })
     await startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', input: letter, at })
     await addObservation(tx, { id: `seen-${runId}`, runId, tool: { kind: 'read', id: 'get-customer' }, input: { name: ADA }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k', until: at } })
     await hideValues(tx, { caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'k' }], at })
@@ -168,6 +172,7 @@ const TABLES: Record<string, string> = {
   write_rights: 'x.run_id = $run',
   budgets: 'x.run_id = $run',
   budget_calls: 'x.run_id = $run',
+  source_answers: 'x.run_id = $run',
   limit_reservations: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
 }
 const whereOf = (table: string, scope: RunScope): string => TABLES[table]!.replaceAll('$run', `'${scope.runId}'`).replaceAll('$case', `'${scope.caseId}'`)
@@ -186,6 +191,16 @@ async function filesWith(text: string, folder = w.t.folder): Promise<string[]> {
 
 /** Columns that no person's data is in, and why. A new column of a table above is either emptied or gets a line here. */
 const NOT_PERSONAL: Record<string, string> = {
+  'source_answers.package': 'of the package',
+  'source_answers.agent': 'of the package',
+  'source_answers.field': 'of the package',
+  'source_answers.first_source': 'the number of a page or of a rule',
+  'source_answers.first_version': 'the number of a version',
+  'source_answers.second_source': 'as first_source',
+  'source_answers.second_version': 'as first_version',
+  'source_answers.right_source': 'one of the two',
+  'source_answers.said': 'titles and passages of documents of the company, as approved_pages has them, and nothing of the case',
+  'source_answers.answered_by': 'who did something',
   'cases.*': 'names of the package and of runs; the key is replaced and the data key is gone',
   'case_signs.*': 'letters and numbers by which values were replaced',
   'runs.package': 'of the package',
@@ -247,6 +262,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'questions.request_key': 'names the step and the call',
   'questions.role': 'of the installation',
   'questions.stand_in_role': 'of the installation',
+  'questions.same_as': 'a digest of the versions of two documents and the names of fields, and of nothing that the case says',
   'questions.state': 'a word of ours',
   'questions.asked_by': 'who did something',
   'questions.to_people': 'employees who were asked',
@@ -455,7 +471,7 @@ describe('the time that records stay', () => {
 
     const rows = await rowsOf(old)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'case_signs', 'cases', 'record_list_runs', 'runs', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'case_signs', 'cases', 'record_list_runs', 'runs', 'source_answers', 'starts'])
     expect(JSON.stringify(rows)).not.toContain('Ada')
     expect(JSON.parse(rows.cases![0]!)).toMatchObject({ data_key: null, key: `case of ${old.runId}` })
     expect(forgotten).toEqual([old.runId])

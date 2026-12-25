@@ -35,7 +35,7 @@ export async function tellRun(deps: PeopleDeps, areaId: string, kind: InboxKind,
   return true
 }
 
-type Asked = Pick<QuestionRequest, 'title' | 'text' | 'form' | 'details'>
+type Asked = Pick<QuestionRequest, 'title' | 'text' | 'form' | 'details' | 'same'>
 
 /** What the person reads. The request never changes. */
 export async function askedIn(deps: Pick<PeopleDeps, 'store'>, areaId: string, row: Pick<QuestionRow, 'request'>): Promise<Asked> {
@@ -54,11 +54,11 @@ export async function toQuestion(deps: Pick<PeopleDeps, 'store'>, areaId: string
   }, 'questions.get')
   if (found === null) return null
   const { row, scope } = found
-  const { title, text, form, details } = await askedIn(deps, areaId, row)
+  const { title, text, form, details, same } = await askedIn(deps, areaId, row)
   return {
     questionId,
     request: {
-      scope, requestKey: row.requestKey, title, text, form, ...(details && { details }),
+      scope, requestKey: row.requestKey, title, text, form, ...(details && { details }), ...(same !== undefined && { same }),
       people: { role: row.role ?? '', standInRole: row.standIn, deadline: row.deadlineAt.toISOString(), end: row.endsAt.toISOString() },
     },
     state: row.state,

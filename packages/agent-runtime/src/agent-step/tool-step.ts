@@ -15,6 +15,7 @@ import {
   type DurableContext,
   type Json,
   questionSignal,
+  type SourceDocument,
   type Stops,
   workerSignal,
 } from '../contracts/index.ts'
@@ -27,7 +28,7 @@ const MOST_APPROVALS = 5
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
-  | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number }
+  | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** Of a search for a decision. */ documents?: SourceDocument[] }
   | { kind: 'unknown'; attemptId: string; ms: number }
 
 type SavedAct =
@@ -44,6 +45,8 @@ export interface ToolStepInput {
   workflowId: string
   /** `requestKey` is also the key of the durable step. */
   request: ActionRequest
+  /** The step needs the documents that a read has found, and not only its answer. */
+  keepsDocuments?: boolean
   /** When the time of the run is over: a person is not waited for any longer. */
   until?: Date | null
 }
@@ -85,7 +88,7 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
 }
 
 /** `again`: the call was held back here, and the stop may be over. */
-async function act({ ctx, gateway, stops, workflowId }: ToolStepInput, request: ActionRequest, key: string, again: boolean): Promise<SavedAct> {
+async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false }: ToolStepInput, request: ActionRequest, key: string, again: boolean): Promise<SavedAct> {
   const { scope, requestKey, agentId, calledBy } = request
   // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of the agent that asked holds its helper too
   const agents = [agentId, calledBy].flatMap((id) => (typeof id === 'string' ? [{ agentId: id }] : []))
@@ -110,7 +113,8 @@ async function act({ ctx, gateway, stops, workflowId }: ToolStepInput, request: 
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
       if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access' || result.kind === 'needs_worker') return { ...result, ms }
       const receipt = result.kind === 'done' ? result.receipt : null
-      return { kind: 'told', text: tell(result, request), isError: result.kind !== 'done', receipt, ms }
+      const documents = keepsDocuments && result.kind === 'done' ? { documents: result.documents ?? [] } : {}
+      return { kind: 'told', text: tell(result, request), isError: result.kind !== 'done', receipt, ms, ...documents } satisfies ToolOutcome as unknown as Json
     },
     TOOL_OPTIONS,
   )

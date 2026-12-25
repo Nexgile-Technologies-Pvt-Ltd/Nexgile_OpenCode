@@ -1,0 +1,54 @@
+/** What people have said about two approved sources that disagree (KDL-5). Nobody is asked again as long as both stay the same. */
+import type { Clock } from '../contracts/index.ts'
+import { listSourceAnswers, putSourceAnswer, type Store } from '../store/index.ts'
+import type { SourceAnswer } from './compare.ts'
+
+/** Whose field it is: two agents can have a field of the same name for something else. */
+export interface AnswerPlace {
+  package: string
+  agent: string
+}
+
+/** One of the two, as the person has seen it. */
+export interface SaidOfSource {
+  title: string
+  address: string | null
+  owner: string
+  quote: string
+}
+
+export interface KeptAnswer extends SourceAnswer {
+  person: string
+  note: string | null
+  /** In the order of `between`. */
+  said: [SaidOfSource, SaidOfSource]
+  runId: string
+}
+
+export interface SourceAnswers {
+  /** Those about two of these sources, in these versions. */
+  about(areaId: string, place: AnswerPlace, sources: ReadonlyArray<{ key: string; version: string }>): Promise<SourceAnswer[]>
+  /** Takes the place of what was said about the same two before. The same once more changes nothing. */
+  keep(areaId: string, place: AnswerPlace, answer: KeptAnswer): Promise<void>
+}
+
+export class StoredSourceAnswers implements SourceAnswers {
+  constructor(private readonly deps: { store: Store; clock: Pick<Clock, 'now'> }) {}
+
+  async about(areaId: string, place: AnswerPlace, sources: ReadonlyArray<{ key: string; version: string }>): Promise<SourceAnswer[]> {
+    if (sources.length < 2) return []
+    const rows = await this.deps.store.inArea(areaId, (tx) => listSourceAnswers(tx, { ...place, sources: sources.map(({ key }) => key) }), 'pages.answers')
+    const isNow = ({ key, version }: { key: string; version: string }) => sources.some((one) => one.key === key && one.version === version)
+    return rows.filter(({ between }) => between.every(isNow)).map(({ field, between, right }) => ({ field, between, right }))
+  }
+
+  async keep(areaId: string, place: AnswerPlace, answer: KeptAnswer): Promise<void> {
+    await this.deps.store.inArea(areaId, (tx) => putSourceAnswer(tx, { ...place, ...inOrder(answer), at: this.deps.clock.now() }), 'pages.answer')
+  }
+}
+
+/** The same two are one row, whichever stood first. */
+function inOrder(answer: KeptAnswer): KeptAnswer {
+  const { between: [a, b], said: [ofA, ofB] } = answer
+  return a.key <= b.key ? answer : { ...answer, between: [b, a], said: [ofB, ofA] }
+}

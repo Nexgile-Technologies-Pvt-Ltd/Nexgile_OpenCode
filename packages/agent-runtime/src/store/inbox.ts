@@ -245,6 +245,8 @@ export interface NewQuestion extends InboxTimes {
   toPeople: readonly string[] | null
   standIn: string | null
   about: { approvalId: string; askedBy: string } | null
+  /** `QuestionRequest.same` */
+  sameAs?: string | null
 }
 
 export interface QuestionRow extends NewQuestion, OfRun {
@@ -286,13 +288,21 @@ export async function addQuestion(tx: AreaTx, q: NewQuestion, ended?: { state: '
   const request = toColumns(q.request, `runs/${q.runId}`)
   const rows = await sqlOf(tx)`
     insert into questions (area_id, id, run_id, request_key, title, request, request_digest, request_size, role, to_people, stand_in_role, about_approval, asked_by, state, created_at, remind_at, due_at,
-      remind_stand_in_at, ends_at, next_at, ended_at, ended_reason)
+      remind_stand_in_at, ends_at, next_at, ended_at, ended_reason, same_as)
     values (${tx.area}, ${q.id}, ${q.runId}, ${q.requestKey}, ${oneText(q.title)}, ${request.json}::text::jsonb, ${request.digest}, ${request.size}, ${q.role},
       case when ${q.toPeople !== null} then array(select jsonb_array_elements_text(${JSON.stringify(q.toPeople ?? [])}::text::jsonb)) end, ${q.standIn},
       ${q.about?.approvalId ?? null}, ${q.about?.askedBy ?? null}, ${ended?.state ?? 'open'}, ${q.askedAt}, ${q.remindAt}, ${q.deadlineAt}, ${q.remindStandInAt}, ${q.endsAt},
-      ${ended ? null : q.remindAt}, ${ended ? q.askedAt : null}, ${ended?.reason ?? null})
+      ${ended ? null : q.remindAt}, ${ended ? q.askedAt : null}, ${ended?.reason ?? null}, ${q.sameAs ?? null})
     on conflict (area_id, run_id, request_key) do nothing returning id`
   return rows.length > 0
+}
+
+/** The other open questions that ask exactly the same, and so the same role. */
+export async function listSameQuestions(tx: AreaTx, id: string): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select o.id from questions q join questions o on o.area_id = q.area_id and o.state = 'open' and o.role = q.role and o.same_as = q.same_as and o.id <> q.id
+    where q.area_id = ${tx.area} and q.id = ${id} order by o.created_at, o.id`
+  return rows.map((row) => row.id)
 }
 
 export async function getQuestion(tx: AreaTx, by: { id: string } | { runId: string; requestKey: string }, hold: 'no' | 'wait' | 'skip' = 'no'): Promise<QuestionRow | null> {
