@@ -1,8 +1,8 @@
 /**
  * A first agent: a customer asks where an order is, and an agent looks it up and answers.
  *
- * The guide docs/agents/kit-typescript.md walks through this file. A test builds it and runs the checks of the format on it
- * (packages/adk/src/kit/__tests__/guide.test.ts).
+ * The guide docs/agents/kit-typescript.md walks through this file, and then through next-step.ts beside it. A test builds both
+ * and runs the checks of the format on them (packages/adk/src/kit/__tests__/guide.test.ts).
  */
 import { agent, agentPackage, money, object, oneOf, policy, read, role, testCase, text, workflow } from '@nexgile/adk'
 
@@ -64,7 +64,9 @@ export const sentOrder = testCase('sent-order', {
   expect: { result: 'answered' },
 })
 
-// 5. The package: its name, its systems and models by name, and what belongs to it.
+// 5. The policy and the package: who may use what, the name, the systems and models by name, and what belongs to it.
+export const support = policy('support', 'permit (principal == Agent::"order-helper", action == Action::"get-order", resource);\n')
+
 export default agentPackage({
   name: 'first-agent',
   version: '1.0.0',
@@ -73,5 +75,5 @@ export default agentPackage({
   owner: SUPPORT,
   connections: { shop: { kind: 'http', access: 'itself' } },
   models: { main: {} },
-  contents: [whereIsMyOrder, sentOrder, policy('support', 'permit (principal == Agent::"order-helper", action == Action::"get-order", resource);\n')],
+  contents: [whereIsMyOrder, sentOrder, support],
 })

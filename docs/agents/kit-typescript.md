@@ -2,14 +2,14 @@
 
 The kit `@nexgile/adk` lets you write an [agent package](package-format.md) as code, with types, completion and tests. It describes a package and runs nothing: `build()` writes the same files that Studio writes, and the check, the signature and the Runtime work on those files as on any other package.
 
-This page builds a first agent in five steps. It takes about half an hour.
+This page builds a first agent in five steps, and then adds a decision to it. It takes about half an hour.
 
 ## Before you begin
 
 - [Bun](https://bun.sh) 1.4.4 or later, and a checkout of this repository with `bun install` done. The kit is not on npm yet, so a project lives in the repository for now, next to the two examples in `packages/adk/examples`.
-- An editor that knows TypeScript. Every function of the kit shows an example when you point at it.
+- An editor that knows TypeScript. Every function of the kit shows an example when you point at it, and a mistake is red while you type. Without an editor, `cd packages/adk && bun run typecheck` names the same mistakes, for every project under `packages/adk/examples`.
 
-A project is a folder with a `package.json` that names its entry (`"nexgile": { "entry": "src/index.ts" }`), and that entry exports the package as its default. The example of this page is `packages/adk/examples/first-agent`. A longer one, with a rule, an action, an approval and a person who is asked, is `packages/adk/examples/refund`.
+A project is a folder with a `package.json` and a file that exports the package as its default. The `package.json` names that file: `"nexgile": { "entry": "src/index.ts" }`. The example of this page is `packages/adk/examples/first-agent`. A longer one, with a rule, an action, an approval and a person who is asked, is `packages/adk/examples/refund`.
 
 ## A first agent
 
@@ -22,6 +22,8 @@ const SUPPORT = role('support-lead')
 /** What every entry of the business map says: who approved it for use, who is responsible, and from when it holds. */
 const APPROVED = { state: 'approved', owner: SUPPORT, valid: { from: '2027-01-01', until: null }, source: { kind: 'service', ref: 'shop' } } as const
 ```
+
+Every entry of the business map says four things, and `APPROVED` says them once for all: its `state` (only an approved entry may lead to an action), its `owner` (a role or a person; a role is a name of yours, and which person has it is decided where the package runs), the days on which it is `valid`, and its `source` (where you know it from; `ref` names the service, the table or the document).
 
 **1. The business map** says what an order is and how the shop is asked for one. The agent can use only what stands here, and a field that is not named does not reach it.
 
@@ -43,7 +45,9 @@ export const getOrder = read('get-order', {
 })
 ```
 
-**2. The agent** has a role, instructions, the tools it may use and a limit for what one step may cost. With `mode: 'read'` it can only look: an action among its tools does not compile.
+A field is one of the words `'text'`, `'integer'`, `'decimal'`, `'boolean'`, `'date'`, `'date-time'`, `'time'`, `'email'`, `'uri'`, `'file'`, or a function that says more: `text({ maxLength: 40 })`, `decimal(…)`, `oneOf(…)`, `list(…)`, `optional(…)`. Completion shows them.
+
+**2. The agent** has a role, instructions, the tools it may use and a limit for what one step may cost. With `mode: 'read'` it can only look: an action among its tools does not compile. `tools` can be an empty list, for an agent that only writes. `model: 'main'` is a name too: step 5 lists the names, and the area in which the package runs says which model stands behind each.
 
 ```ts
 // 2. The agent: what it is, what it may use, and what one step may cost.
@@ -60,7 +64,7 @@ export const orderHelper = agent('order-helper', {
 })
 ```
 
-**3. The workflow** says what happens with a case, step by step. `w.input` and `reply.output` stand for values that are known only in a run, so the editor completes their fields and refuses a field that is not there.
+**3. The workflow** says what happens with a case, step by step. `w.input` and `reply.output` stand for values that are known only in a run, so the editor completes their fields and refuses a field that is not there. `case.key` says what makes two starts the same case: a second start with the same order does not begin a second run. What the function gives back is the output of the workflow. It can give back nothing.
 
 ```ts
 // 3. The workflow: one question is one case, and the agent answers it.
@@ -81,7 +85,7 @@ export const whereIsMyOrder = workflow(
 )
 ```
 
-**4. A test** starts the workflow with an order that the shop is said to have, and says how the run has to end.
+**4. A test** starts the workflow with an order that the shop is said to have, and says how the run has to end. `start` names what each business system holds, by the name of its connection. A test does not say what the model answers: it says what has to be true at the end.
 
 ```ts
 // 4. A test: with this order in the shop, the run ends as "answered".
@@ -93,10 +97,12 @@ export const sentOrder = testCase('sent-order', {
 })
 ```
 
-**5. The package** has a name and a version, names its systems and models, and lists what belongs to it. An entry that another one uses comes along by itself: the agent brings its read, and the read its object.
+**5. The policy and the package.** Nothing is allowed until a policy allows it: this one lets the agent use its read. The package has a name and a version, names its systems and models, and lists what belongs to it. An entry that another one uses comes along by itself: the agent brings its read, and the read its object. `access: 'itself'` says that the agent reaches the shop with an account of its own, not with the rights of the person it works for.
 
 ```ts
-// 5. The package: its name, its systems and models by name, and what belongs to it.
+// 5. The policy and the package: who may use what, the name, the systems and models by name, and what belongs to it.
+export const support = policy('support', 'permit (principal == Agent::"order-helper", action == Action::"get-order", resource);\n')
+
 export default agentPackage({
   name: 'first-agent',
   version: '1.0.0',
@@ -105,20 +111,25 @@ export default agentPackage({
   owner: SUPPORT,
   connections: { shop: { kind: 'http', access: 'itself' } },
   models: { main: {} },
-  contents: [whereIsMyOrder, sentOrder, policy('support', 'permit (principal == Agent::"order-helper", action == Action::"get-order", resource);\n')],
+  contents: [whereIsMyOrder, sentOrder, support],
 })
 ```
 
 ## Build it and check it
 
-`build()` gives the files of the package, or a list of what is wrong. The file `build.ts` of the example writes them into a folder:
+`build()` gives the files of the package, or a list of what is wrong. The file `build.ts` of the example empties its folder, writes the files into it, and runs the checks of the format on them:
 
 ```ts
-/** Writes the package of this project into the folder ".nexgile/package". Run it with: bun build.ts */
-import { mkdirSync, writeFileSync } from 'node:fs'
+/** Writes the package of this project into the folder ".nexgile/package", and says what the checks find. Run it with: bun build.ts */
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { build } from '@nexgile/adk'
+import { checkPackage } from '@nexgile/agent-spec/check'
 import firstAgent from './src/index.ts'
+
+// the folder holds this build and nothing of an earlier one, also when this one fails
+const folder = join('.nexgile', 'package')
+rmSync(folder, { recursive: true, force: true })
 
 const built = build(firstAgent)
 if (!built.ok) {
@@ -126,12 +137,19 @@ if (!built.ok) {
   for (const { message, source } of built.problems) console.error(`${source?.file}:${source?.line}: ${message}`)
   process.exit(1)
 }
-const folder = join('.nexgile', 'package')
 for (const [path, bytes] of built.files) {
   mkdirSync(dirname(join(folder, path)), { recursive: true })
   writeFileSync(join(folder, path), bytes)
 }
 console.log(`${built.files.size} files in ${folder}`)
+
+// what the checks of the format find in the package, each with the line of the code that wrote the place
+const { findings } = checkPackage(built.files)
+for (const { severity, file, path, message, fix } of findings) {
+  const source = built.sourceOf(file, path)
+  console.error(`${source ? `${source.file}:${source.line}` : file}: ${severity}: ${message}${fix ? `\n    ${fix}` : ''}`)
+}
+if (findings.some(({ severity }) => severity === 'error')) process.exit(1)
 ```
 
 ```sh
@@ -140,7 +158,53 @@ bun build.ts                                        # 9 files in .nexgile/packag
 bun ../../src/cli/main.ts check .nexgile/package    # first-agent 1.0.0: 9 files, no findings.
 ```
 
-The second line is [`nexgile-agents check`](command-line.md), run from this repository. The same description gives the same bytes on every machine, so the package can be signed and compared.
+The second line is [`nexgile-agents check`](command-line.md), run from this repository. It runs the same checks on the folder. The same description gives the same bytes on every machine, so the package can be signed and compared.
+
+## The next step: a decision in a run
+
+An order that has arrived needs no agent. The second file of the example, `src/next-step.ts`, adds a workflow that looks the order up itself, as a step, and then decides:
+
+```ts
+// A read as a step of its own, and a decision that is made in the run.
+export const whereIsItNow = workflow(
+  'where-is-it-now',
+  {
+    timeZone: 'Europe/Berlin',
+    case: { key: ({ input }) => input.orderId },
+    triggers: [{ id: 'by-hand', kind: 'manual' }],
+    input: { orderId: text({ maxLength: 40 }), question: text({ maxLength: 2000 }) },
+    deadline: '1h',
+  },
+  (w) => {
+    const found = w.read('look-up', getOrder, { orderId: w.input.orderId })
+    w.choose('delivered', found.output.status.is('delivered'), {
+      yes: (b) => b.end('already-there', { message: `The order ${found.output.orderId} was delivered in ${found.output.city}.` }),
+      no: (b) => {
+        const reply = b.agent('answer', orderHelper, { orderId: w.input.orderId, question: w.input.question })
+        b.end('answered', { message: reply.output.answer })
+      },
+    })
+  },
+)
+```
+
+- `w.read` is a step like `w.agent`. What it found is `found.output`, with the fields of the read.
+- `w.choose` decides in the run. Its condition is written with the methods of the value (`is`, `above`, `oneOf`, `and`, `not`), and a yes-or-no field can stand there alone. The steps of each way are written with `b`.
+- An `if` of JavaScript cannot do this: `if (found.output.status.is('delivered'))` compiles, and `build()` refuses it, with the line and the reason.
+
+The workflow uses the read itself now, so a policy has to allow that to the workflow, as the first one allowed it to the agent:
+
+```ts
+// The workflow reads by itself now, so a policy allows that to the workflow.
+export const supportSteps = policy('support-steps', 'permit (principal == Workflow::"where-is-it-now", action == Action::"get-order", resource);\n')
+```
+
+The file exports version 1.1.0 of the package, with both workflows and a test for each way through the new one. To build it, import `./src/next-step.ts` in `build.ts`.
+
+## Run it
+
+- [`nexgile-agents dev`](dev.md) runs a package on your machine, with a model and a database: `nexgile-agents dev .nexgile/package --run sent-order` starts a run with the input of that test.
+- The command that runs every test of a package and compares how each one ends is not in the command line yet. It comes with [#1423](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1423).
 
 ## When something is wrong
 
@@ -149,8 +213,10 @@ A mistake shows at the earliest place that can see it.
 | Where | What it finds | Example |
 | --- | --- | --- |
 | The editor and `tsc` | A field that is not there, a value of the wrong kind, an entry of the wrong kind, a rule of an action that is missing | `Property 'approval' is missing`, `Type '"actions"' is not assignable to type '"reads"'` |
-| `build()` | What only shows when the code runs: an id that is there twice, a sign of JavaScript on a value of the case | `The id "look" is there twice in this workflow`, each with the file and the line of your code |
-| The check of the format | What needs the whole package: a read that no policy allows, an action without a way for its failure | `No policy allows the read "get-order" for the agent "order-helper"` |
+| `build()` | What only shows when the code runs: an id that is there twice, an `if` or a sign of JavaScript on a value of the case | `The id "look" is there twice in this workflow`, each with the file and the line of your code |
+| The checks of the format | What needs the whole package: a read that no policy allows, an action without a way for its failure | `No policy allows the read "get-order" for the agent "order-helper"` |
+
+A finding of the checks names a file of the built package, and says what to write into it. `build.ts` prints the line of your code that wrote the place, and what the finding wants written into `policies/<name>.cedar` goes into a `policy('<name>', '…')` of your `contents`.
 
 More than thirty wrong programs with the message of each are in `packages/adk/src/kit/__tests__/wrong`.
 
@@ -158,10 +224,11 @@ More than thirty wrong programs with the message of each are in `packages/adk/sr
 
 A condition is a small function, such as `when: ({ input }) => input.amount.above('500')`. It does not run when the agent runs. It is called once, when the package is built, and the kit writes down what it did: `${input.amount} > 500`, an [expression](expressions.md) of the format. So use the methods (`above`, `is`, `oneOf`, `and`, `or`, `not`), not the signs of JavaScript. `input.amount > 500` does not compile, and in plain JavaScript `build()` refuses it with a sentence that explains why.
 
-For the same reason an `if` or a loop of JavaScript decides while the package is built: a loop that calls `w.read` ten times makes ten steps. What has to be decided in a run is a step: `w.choose`, `w.each`, `w.repeat`.
+For the same reason an `if` or a loop of JavaScript decides while the package is built. That is useful with what is known then: a loop over a list of yours that calls `w.read` ten times makes ten steps. With a value of the case it is a mistake, and `build()` says so. What has to be decided in a run is a step: `w.choose`, `w.each`, `w.repeat`.
 
 ## What the kit does not do
 
 - It does not run a package. [`nexgile-agents dev`](dev.md) does that on your machine.
 - A workflow is not free code with `await`. It is data, so that the canvas can show it and the Runtime can continue it after a stop.
 - A time such as `'2 d'` compiles, because TypeScript lets a blank through there. `build()` refuses it.
+- What a test says under `start` below the name of the connection is not compared with the reads of the package. A field that is written wrong there shows only when the test runs.
