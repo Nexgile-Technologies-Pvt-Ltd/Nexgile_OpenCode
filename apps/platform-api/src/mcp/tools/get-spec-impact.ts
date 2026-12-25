@@ -104,7 +104,7 @@ export const getSpecImpactTool = defineSpecsTool('get_spec_impact', async (deps,
     return { result, text: [`What ${oneLine(read.spec.title)} touches is not known. ${wait}`, ...apisText(apis)].join('\n') }
   }
   const { counts: n } = report
-  const tests = n.rulesWithoutTest === null ? '' : ` (${n.rulesWithoutTest} without a test${n.rulesTestUnknown ? `, and of ${n.rulesTestUnknown} it is not known` : ''})`
+  const tests = n.rulesWithoutTest === null ? '' : ` (no test was found for ${n.rulesWithoutTest} of them${n.rulesTestUnknown ? `, and for ${n.rulesTestUnknown} it is not known` : ''})`
   const text = [
     `${oneLine(read.spec.title)} touches ${n.files} files in ${n.modules} folders, ${n.routes} routes, ${n.jobs} jobs and ${n.rules} rules${tests}. Looked at on ${report.finishedAt.slice(0, 10)}${report.old ? `, and old since: ${report.old.why.join(', ')} changed` : ''}.`,
     ...(report.missing.length > 0 ? [`Not looked at: ${report.missing.map((m) => `${words(m.reason)}${m.repository ? ` (${m.repository})` : ''}`).join('; ')}.`] : []),

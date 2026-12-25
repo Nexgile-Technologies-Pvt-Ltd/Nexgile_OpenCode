@@ -265,7 +265,7 @@ async function holdInTheDemoShop(team: SpecsTeam, { fakeGithub, model }: { fakeG
   await expect(tab(page).locator('[data-impact-group="rules"]')).toContainText(RULES.cart)
   await expect(rule(page, RULES.cart)).toHaveCount(0)
   await expect(rule(page, RULES.discount).locator('[data-impact-rule-choose]')).toBeChecked()
-  await expect(tab(page).locator('[data-impact-sentence]')).toContainText('3 of these rules have no test.')
+  await expect(tab(page).locator('[data-impact-sentence]')).toContainText('No test was found for 3 of these rules.')
   await rule(page, RULES.once).locator('[data-impact-rule-choose]').uncheck()
   await holds(page).screenshot({ path: test.info().outputPath('demo-shop.png') })
   await without(page).locator('[data-impact-hold]').click()

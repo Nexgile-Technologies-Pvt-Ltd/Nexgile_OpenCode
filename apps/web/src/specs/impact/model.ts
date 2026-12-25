@@ -35,7 +35,7 @@ export const SHOWN = 50
 
 // ── the sentence ────────────────────────────────────────────────────────────
 
-/** "Touches 14 files in 3 modules, 2 routes and 6 rules. 2 of these rules have no test." The tab and the Approve dialog say the same. */
+/** "Touches 14 files in 3 modules, 2 routes and 6 rules. No test was found for 2 of these rules." The tab and the Approve dialog say the same. */
 export function sentenceOf(counts: ImpactCounts, t: Translate): string {
   const things = (['routes', 'jobs', 'rules', 'specs'] as const).flatMap((what) => (counts[what] > 0 ? [t(COUNT_KEYS[what], { count: counts[what] })] : []))
   if (counts.files > 0) things.unshift(t('specs.impact.count.filesIn', { files: t('specs.impact.count.files', { count: counts.files }), modules: t('specs.impact.count.modules', { count: counts.modules }) }))

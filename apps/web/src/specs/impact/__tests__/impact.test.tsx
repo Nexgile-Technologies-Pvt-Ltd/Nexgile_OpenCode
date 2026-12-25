@@ -48,9 +48,9 @@ describe('the sentence', () => {
   const counts = { files: 14, modules: 3, routes: 2, jobs: 0, rules: 6, rulesWithoutTest: 2, rulesTestUnknown: 0, specs: 0 }
   test("is the story's, with its plurals", () => {
     const say = (over: Partial<typeof counts>) => sentenceOf({ ...counts, ...over }, t)
-    expect(say({})).toBe('Touches 14 files in 3 modules, 2 routes and 6 rules. 2 of these rules have no test.')
-    expect(say({ files: 1, modules: 1, routes: 0, rules: 1, rulesWithoutTest: 1 })).toBe('Touches 1 file in 1 module and 1 rule. This rule has no test.')
-    expect(say({ rules: 3, rulesWithoutTest: 1, jobs: 1, specs: 2 })).toBe('Touches 14 files in 3 modules, 2 routes, 1 job, 3 rules and 2 other open specs. 1 of these rules has no test.')
+    expect(say({})).toBe('Touches 14 files in 3 modules, 2 routes and 6 rules. No test was found for 2 of these rules.')
+    expect(say({ files: 1, modules: 1, routes: 0, rules: 1, rulesWithoutTest: 1 })).toBe('Touches 1 file in 1 module and 1 rule. No test was found for this rule.')
+    expect(say({ rules: 3, rulesWithoutTest: 1, jobs: 1, specs: 2 })).toBe('Touches 14 files in 3 modules, 2 routes, 1 job, 3 rules and 2 other open specs. No test was found for 1 of these rules.')
     expect(say({ files: 0, routes: 0, rules: 0, rulesWithoutTest: 0 })).toBe('Touches nothing that Nexgile knows of.')
     // one who may not read tests is told nothing about them
     expect(sentenceOf({ ...counts, rulesWithoutTest: null, rulesTestUnknown: null }, t)).not.toContain('test')
@@ -59,7 +59,7 @@ describe('the sentence', () => {
   test('IMP-2: says of how many rules nobody knows whether they have a test, and does not count them as without', () => {
     const say = (over: Partial<typeof counts>) => sentenceOf({ ...counts, files: 0, routes: 0, ...over }, t)
     expect(say({ rulesWithoutTest: 0, rulesTestUnknown: 2 })).toBe('Touches 6 rules. It is not known whether 2 of these rules have a test.')
-    expect(say({ rulesWithoutTest: 3, rulesTestUnknown: 1 })).toBe('Touches 6 rules. 3 of these rules have no test. It is not known whether 1 of these rules has a test.')
+    expect(say({ rulesWithoutTest: 3, rulesTestUnknown: 1 })).toBe('Touches 6 rules. No test was found for 3 of these rules. It is not known whether 1 of these rules has a test.')
     expect(say({ rules: 1, rulesWithoutTest: 0, rulesTestUnknown: 1 })).toBe('Touches 1 rule. It is not known whether this rule has a test.')
   })
 
@@ -67,7 +67,7 @@ describe('the sentence', () => {
     const value = impact({ report: report({ rules: { entries: [entry()] } }, { missing: [{ reason: 'asleep', repository: 'acme/pay' }] }) })
     const of = (html: string) => textOf(/<p[^>]*data-impact-sentence="[^"]*"[^>]*>.*?<\/p>/s.exec(html)![0])
     const dialog = render(<ImpactApproveView impact={value} phase="design" required={false} href="/x" />)
-    expect(of(tab(value))).toContain('Touches 14 files in 3 modules, 2 routes and 6 rules. 2 of these rules have no test. Not all of the code could be looked at.')
+    expect(of(tab(value))).toContain('Touches 14 files in 3 modules, 2 routes and 6 rules. No test was found for 2 of these rules. Not all of the code could be looked at.')
     expect(of(dialog)).toBe(of(tab(value)))
   })
 })

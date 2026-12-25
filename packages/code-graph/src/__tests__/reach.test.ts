@@ -38,6 +38,9 @@ health.get('/refunds/:id/alive', alive)
   'old/Order.java': 'package old;\npublic class Order {\n  boolean ok(int n) { return n <= Limits.MAX; }\n  boolean some(int n) { return n >= Limits.MIN; }\n}\n',
   'old/Sender.java': 'package old;\npublic class Sender {\n  private final int port;\n  public Sender() { this(1); }\n  public Sender(int port) { this.port = port; }\n  void send() { }\n}\n',
   'old/Mailer.java': 'package old;\npublic class Mailer {\n  void run() { new Sender(25).send(); }\n}\n',
+  // Two constants of an enum on one line, as people write them: the second begins where the first ends
+  'old/Plan.groovy': 'package old\nenum Plan {\n  Both({ int n ->\n    [n, 40]\n  }), First({ int n ->\n    [n]\n  })\n  Closure steps\n  Plan(Closure steps) { this.steps = steps }\n}\n',
+  'old/Runs.groovy': 'package old\nclass Runs {\n  def one() { Plan.Both }\n  def two() { Plan.First }\n}\n',
   'shop/refund.test.ts': "import { mayRefund } from './refund'\ntest('limit', () => { expect(mayRefund(500)).toBe(true) })\n",
 }
 
@@ -150,6 +153,15 @@ describe.skipIf(!hasNode)('what a change reaches', () => {
     const field = await reach({ starts: [{ file: 'old/Limits.java', from: 3 }], steps: 5 })
     expect(field.starts[0]).toMatchObject({ things: [{ name: 'Limits', what: 'class' }], column: { name: 'MAX' } })
     expect(lines(field)).toEqual(['1 uses method Limits.fits old/Limits.java:5', '1 uses method Order.ok old/Order.java:3'])
+  }, 60_000)
+
+  it('lines that one member holds are that member, also when another one ends where it begins', async () => {
+    const columns = async (from: number, to: number) => (await reach({ starts: [{ file: 'old/Plan.groovy', from, to }] })).starts[0]!
+    expect(await columns(5, 6)).toMatchObject({ things: [{ name: 'Plan', what: 'enum' }], column: { name: 'First' } })
+    expect(await columns(3, 4)).toMatchObject({ column: { name: 'Both' } })
+    expect(lines(await reach({ starts: [{ file: 'old/Plan.groovy', from: 5, to: 7 }] }))).toEqual(['1 uses method Runs.two old/Runs.groovy:4'])
+    // lines over both of them start from both
+    expect((await columns(4, 6)).thingsTotal).toBe(2)
   }, 60_000)
 
   it('a name of several things asks which one, and takes the answer', async () => {

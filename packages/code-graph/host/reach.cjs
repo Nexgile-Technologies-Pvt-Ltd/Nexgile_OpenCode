@@ -92,7 +92,9 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
     // So with the fields of a class: `static LIMIT = 5` is not the whole class
     if (outermost.length === 1 && CLASSES.has(outermost[0].kind) && from > outermost[0].startLine) {
       const members = nodes.filter(node => over.get(node.id)?.[0] === outermost[0].id)
-      if (members.length > 0) return members.map(node => ({ thing: whole(outermost[0]), column: node.name, member: node }))
+      // One that holds all of the lines is meant alone: `}), Second({` begins on the line that the first one ends on
+      const all = members.filter(node => node.startLine <= from && node.endLine >= to)
+      if (members.length > 0) return (all.length > 0 ? all : members).map(node => ({ thing: whole(outermost[0]), column: node.name, member: node }))
     }
     return outermost.map(node => ({ thing: whole(node), column: null }))
   }

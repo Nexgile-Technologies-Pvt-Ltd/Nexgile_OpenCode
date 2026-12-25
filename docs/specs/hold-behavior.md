@@ -30,6 +30,10 @@ agent's machine and look again to find out.
 A test that reaches the routine is not always a test of this rule. When you know that it is not, make the work item for the
 tests yourself.
 
+It can also be the other way round. A test that calls the code in a way which only shows while it runs, such as by a name that is
+put together or through a mock, is not found. That is why the page says that no test **was found**. When you know the test, take the
+rule out of the choice before you press **Hold today's behaviour**.
+
 ## Hold today's behaviour
 
 Editors and above choose the rules and press **Hold today's behaviour**. The rules that are known to have no test are chosen

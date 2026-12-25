@@ -6,8 +6,8 @@ rest on that code, and who else works on it. The answer is kept as a report, so 
 list.
 
 You find it on the **Impact** tab of a spec, after its documents. **Look at what it touches** makes the first report, which
-takes a few seconds. The sentence on top has the numbers: "Touches 14 files in 3 modules, 2 routes and 6 rules. 2 of these
-rules have no test." Below it are the starting points, what could not be looked at, and the entries in groups, 50 of a group
+takes a few seconds. The sentence on top has the numbers: "Touches 14 files in 3 modules, 2 routes and 6 rules. No test was
+found for 2 of these rules." Below it are the starting points, what could not be looked at, and the entries in groups, 50 of a group
 at a time.
 
 ## Where a report starts
