@@ -226,12 +226,12 @@ export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<st
   return new Map(rows.map(({ id, name }) => [id, name]))
 }
 
-/** How many members with one of these roles are none of `without`. */
-export async function countOthers(tx: OrgTx, roles: readonly string[], without: readonly string[]): Promise<number> {
-  const [row] = await tx.named('studio.releases.others')<{ n: number }>`
-    select count(*)::int as n from memberships where org_id = ${tx.orgId} and role = any(${textArray(roles)}::text[])
+/** The members with one of these roles who are none of `without`. */
+export async function othersOf(tx: OrgTx, roles: readonly string[], without: readonly string[]): Promise<string[]> {
+  const rows = await tx.named('studio.releases.others')<{ id: string }>`
+    select user_id as id from memberships where org_id = ${tx.orgId} and role = any(${textArray(roles)}::text[])
       and user_id not in (select jsonb_array_elements_text((${{ without }}::jsonb)->'without')::uuid)`
-  return row!.n
+  return rows.map(({ id }) => id)
 }
 
 // ── test reports ─────────────────────────────────────────────────────────────

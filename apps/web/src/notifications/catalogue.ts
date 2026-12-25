@@ -27,15 +27,15 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
 /**
  * ADR 0014: the types a personal space is never sent. `authorize()` refuses there what they report
  * (`PERSONAL_SPACE_BLOCKED_ACTIONS`: inviting a member, single sign-on, deleting the space alone), it has no guests
- * (SGN-2) and nobody to pass things on to (SGN-9) or to stand in (SGN-8), and each of their sentences speaks of an organisation or of its
+ * (SGN-2), nobody to pass things on to (SGN-9), to stand in (SGN-8) or to approve a release (#1580), and each of their sentences speaks of an organisation or of its
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.release.decided', 'studio.release.waits'])
 
-/** The types to list for a space: all of them, or in a personal space those it can be sent. */
-export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean } | null | undefined): readonly T[] {
-  return space?.personal === true ? types.filter(info => !NEVER_IN_A_PERSONAL_SPACE.has(info.type)) : types
+/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not). */
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean } | null | undefined): readonly T[] {
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')))
 }
 
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
@@ -198,6 +198,20 @@ const HANDOVER_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['declined', 'web.notifications.email.handover.declined.subject'],
 ])
 
+const STUDIO_RELEASE_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['waits', 'web.notifications.inbox.studioRelease.waits'],
+  ['approved', 'web.notifications.inbox.studioRelease.approved'],
+  ['refused', 'web.notifications.inbox.studioRelease.refused'],
+  ['signed', 'web.notifications.inbox.studioRelease.signed'],
+  ['taken_back', 'web.notifications.inbox.studioRelease.takenBack'],
+])
+
+/** STU-8 (#1580): who did what with which version. The project is the item's subject. */
+const studioReleaseDetail = (what: unknown, payload: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail | null => {
+  const [key, version] = [STUDIO_RELEASE_KEYS.get(what), textOf(payload, 'version')]
+  return key && version ? { key, values: { version, actorName: personName(payload.actorName, somebody) } } : null
+}
+
 /** Items whose payload has a number or a person and neither a name nor a key: their title alone does not say what happened. */
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   'quota.warning': ({ limitKey, percent }) => typeof percent === 'number' && typeof limitKey === 'string' && Object.hasOwn(QUOTA_KEYS, limitKey) ? { key: QUOTA_KEYS[limitKey]!, values: { percent } } : null,
@@ -206,6 +220,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null
   },
   'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: 'web.notifications.email.handover.left.subject', values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
+  'studio.release.waits': (payload, words) => studioReleaseDetail('waits', payload, words),
+  'studio.release.decided': (payload, words) => studioReleaseDetail(payload.what, payload, words),
   'handover.passed_on': (payload, { somebody }) => {
     // of several somebody was asked for, a no says which one it is about
     const connectionName = payload.kind === 'declined' ? textOf(payload, 'connectionName') : null

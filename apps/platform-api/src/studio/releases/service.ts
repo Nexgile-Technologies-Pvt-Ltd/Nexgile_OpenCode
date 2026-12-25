@@ -32,8 +32,9 @@ import { changesSinceRelease } from './editors.ts'
 import { refuseStep, type ReleaseEnv } from './env.ts'
 import { signWith } from './keys.ts'
 import { missingFor, needsFor, type ReleaseFacts } from './needs.ts'
+import { tellDecided, tellOthers } from './notices.ts'
 import {
-  activeKey, cameBack, changedBy, countOthers, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, nextReportId, numbersOf, openReleases, publishedOf, readArchive, releaseJson, reportDays, setPublished,
+  activeKey, cameBack, changedBy, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, nextReportId, numbersOf, openReleases, othersOf, publishedOf, readArchive, releaseJson, reportDays, setPublished,
   setReviewed, setTakenBack, setWithdrawn, statementOf, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
@@ -89,6 +90,8 @@ interface Situation {
   /** The newest report about these files, with what it proves. */
   report: { row: ReportRow; shown: StudioTestReport | null; reasons: Looked['reasons'] } | null
   editors: Editors
+  /** Who may approve it: they have the right, and changed nothing in it. Nobody in a personal space. */
+  others: string[]
   facts: ReleaseFacts
 }
 
@@ -123,14 +126,15 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
   const reasons = looks.flatMap((one, index) => reasonsWith(one, days).map((reason, nth) => (approvedReport !== null && index + nth === 0 ? { ...reason, message: `${reason.message} ${ASK_AGAIN}` } : reason)))
   const editors = await editorsOf(tx, project.id, project.version)
   const { personal } = await releaseApprovalOf(tx)
+  const others = personal ? [] : await othersOf(tx, APPROVERS, editors.ids)
   const named = looked.package
   return {
-    project, digest, files, looked, editors,
+    project, digest, files, looked, editors, others,
     report: newest && { row: newest, shown: looked.report && reportJson(newest, looked.report, reasonsWith(looked, days), days), reasons },
     facts: {
       digest, package: named, errors: looked.errors, findings: looked.findings, notApproved: looked.notApproved,
       map: await approvedHere(tx, project), reasons: newest ? reasons : null, numbers: named ? await numbersOf(tx, named.name, project.id) : [],
-      isPersonal: personal, others: personal ? 0 : await countOthers(tx, APPROVERS, editors.ids), isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
+      isPersonal: personal, others: others.length, isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
     },
   }
 }
@@ -251,6 +255,7 @@ export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     id, projectVersion: project.version, package: name, version, digest: at.digest, forTests: body.forTests, statement, beforeId: at.editors.before?.id ?? null, userId: actor.userId, at: new Date(now), words: body.words,
   })
   await record(env, tx, actor, 'studio.release.asked', projectId, { releaseId: id, version, projectVersion: project.version, digest: at.digest, forTests: body.forTests })
+  if (!body.forTests) await tellOthers(env, tx, actor, project, { id, version }, at.others)
   return json(tx, projectId, id, at.digest)
 }
 
@@ -299,14 +304,16 @@ export async function approve(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, p
   if (!made.ok) throw cannot(made.message)
   await setReviewed(tx, id, { state: 'approved', userId: actor.userId, at: new Date(now), words: body.words, reportId: report.id, statement: made.envelope })
   await record(env, tx, actor, 'studio.release.approved', projectId, { releaseId: id, version: row.version, digest, reportId: report.id, unknownWriters: at.editors.json.unknown.length })
+  await tellDecided(env, tx, actor, project, row, 'approved')
   return json(tx, projectId, id, digest)
 }
 
 /** Somebody with the right to release says no, also to one that was approved and is not signed yet. */
 export async function refuse(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string, words: string): Promise<StudioRelease> {
-  const { row, digest } = await holdOpen(tx, projectId, id, ['asked', 'approved'])
+  const { project, row, digest } = await holdOpen(tx, projectId, id, ['asked', 'approved'])
   await setReviewed(tx, id, { state: 'refused', userId: actor.userId, at: new Date(env.now()), words, reportId: row.reportId ?? (await newestReport(tx, projectId, row.digest))?.id ?? null, statement: null })
   await record(env, tx, actor, 'studio.release.refused', projectId, { releaseId: id, version: row.version, digest: row.digest, wasApproved: row.state === 'approved' })
+  await tellDecided(env, tx, actor, project, row, 'refused')
   return json(tx, projectId, id, digest)
 }
 
@@ -355,14 +362,16 @@ export async function sign(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, proj
   if (!packed.ok) throw cannot(packed.message)
   await setPublished(tx, id, { userId: actor.userId, at: new Date(env.now()), keyId: key.id, statement: signed.envelope, archive: packed.archive, digest: packed.digest })
   await record(env, tx, actor, 'studio.release.published', projectId, { releaseId: id, version: row.version, digest, fileDigest: packed.digest, fingerprint: key.keyId, forTests: row.forTests })
+  await tellDecided(env, tx, actor, project, row, 'signed')
   await releasesChanged(tx)
   return json(tx, projectId, id, digest)
 }
 
 export async function takeBack(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string, words: string): Promise<StudioRelease> {
-  const { row, digest } = await holdOpen(tx, projectId, id, ['published'])
+  const { project, row, digest } = await holdOpen(tx, projectId, id, ['published'])
   await setTakenBack(tx, id, { userId: actor.userId, at: new Date(env.now()), words })
   await record(env, tx, actor, 'studio.release.taken_back', projectId, { releaseId: id, version: row.version, digest: row.digest })
+  await tellDecided(env, tx, actor, project, row, 'taken_back')
   await releasesChanged(tx)
   return json(tx, projectId, id, digest)
 }

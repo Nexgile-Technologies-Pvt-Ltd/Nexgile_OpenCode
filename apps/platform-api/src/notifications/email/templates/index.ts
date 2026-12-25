@@ -567,6 +567,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.programme.joined': programmeJoinedEmail,
   'specs.programme.week_sent': programmeWeekEmail,
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
+  'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
+  'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx, data.kind === 'declined' ? data.connectionName : undefined),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -1055,6 +1057,19 @@ function handoverEmail(kind: 'left' | NotificationPayload<'handover.passed_on'>[
     heading: subject,
     paragraphs: [{ key: `${P}.handover.${kind}.${kind === 'left' && data.projectKey ? 'bodyIn' : 'body'}`, params }],
     action: { label: { key: `${P}.handover.${kind}.action` }, href: `${orgPath(ctx)}${place}` },
+    reason: reason(ctx),
+  }
+}
+
+/** STU-8 (#1580): that a release waits for the recipient, or what became of it. What it holds and what somebody wrote is read on its page. */
+function studioReleaseEmail(kind: 'waits' | NotificationPayload<'studio.release.decided'>['what'], data: NotificationPayload<'studio.release.waits'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, version: data.version, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.release.${kind}.subject`, params } : { key: `${P}.studio.release.${kind}.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.release.${kind}.body`, params }],
+    action: { label: { key: `${P}.studio.release.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/releases?release=${enc(data.releaseId)}` },
     reason: reason(ctx),
   }
 }

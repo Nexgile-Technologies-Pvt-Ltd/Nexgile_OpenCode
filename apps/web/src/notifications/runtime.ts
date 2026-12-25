@@ -24,6 +24,8 @@ import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type I
 import { linkFor } from './links'
 // SPC-16: the `specs.` links register here too, so the inbox and alerts have them before the Specs area ever loaded
 import '../specs/notification-links'
+// #1580: and those of Studio
+import '../studio/notification-links'
 import { NOTIFICATIONS_CHANNEL, NotificationCenter, type ChannelLike, type LockManagerLike } from './stream'
 
 const notificationsPage: NotificationsPage = {

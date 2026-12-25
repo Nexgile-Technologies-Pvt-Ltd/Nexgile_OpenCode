@@ -44,6 +44,13 @@ describe('the catalogue and its words', () => {
     expect(notificationTypeInfo('nope')).toBeUndefined()
   })
 
+  test('the notices of Studio are listed only where Studio is open (#1580)', () => {
+    const ofStudio = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter(type => type.startsWith('studio.'))
+    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided'])
+    for (const space of [{ studio: false }, { studio: true, personal: true }, { studio: false, personal: true }]) expect(ofStudio(space)).toEqual([])
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 2)
+  })
+
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {
     for (const type of NEVER_IN_A_PERSONAL_SPACE) expect({ type, known: notificationTypeInfo(type) !== undefined }).toEqual({ type, known: true })
     expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length)
@@ -195,6 +202,23 @@ describe('detailOf (SGN-8)', () => {
     // a newer server's words, or days that are none
     expect(said('specs.deputy.changed', { ...payload, kind: 'moved' })).toBeNull()
     expect(said('specs.deputy.changed', { ...payload, from: 'soon' })!.values.from).toBe('')
+  })
+})
+
+describe('a release of Studio (#1580)', () => {
+  test('the project, and who did what with which version', () => {
+    const payload = { projectId: 'p', releaseId: 'r', name: 'Refunds', version: '1.4.0', actorName: 'Ada' }
+    const lines = (type: string, more: object = {}) => linesOf({ type: `studio.release.${type}`, payload: { ...payload, ...more } }, { somebody: 'Somebody', locale: 'en' })
+    expect(lines('waits')).toEqual({ subject: 'Refunds', detail: { key: 'web.notifications.inbox.studioRelease.waits', values: { version: '1.4.0', actorName: 'Ada' } } })
+    const said = (what: string, more: object = {}) => {
+      const { key, values } = lines('decided', { what, ...more }).detail!
+      return (en as Record<string, string>)[key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name]))
+    }
+    expect(['approved', 'refused', 'signed', 'taken_back'].map(what => said(what))).toEqual(['Ada approved version 1.4.0.', 'Ada refused version 1.4.0.', 'Ada signed version 1.4.0.', 'Ada took version 1.4.0 back.'])
+    expect(said('signed', { actorName: null })).toBe('Somebody signed version 1.4.0.')
+    // a newer server's word, or no version: the project alone
+    expect(lines('decided', { what: 'moved' })).toEqual({ subject: 'Refunds', detail: null })
+    expect(lines('waits', { version: 7 })).toEqual({ subject: 'Refunds', detail: null })
   })
 })
 

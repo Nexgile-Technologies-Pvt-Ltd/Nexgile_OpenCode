@@ -56,6 +56,13 @@ test('off by default: no link, the address says so without showing the page firs
 
   const refused = await page.request.get(`${stack.web}/api/v1/orgs/${org.id}/studio`)
   expect([refused.status(), ((await refused.json()) as { error: { code: string; details: unknown } }).error]).toEqual([403, expect.objectContaining({ code: 'feature_disabled', details: { flag: 'studio.enabled' } })])
+
+  // and the settings of the account do not speak of it (#1580)
+  await page.goto('/account/notifications')
+  await page.getByRole('button', { name: en('web.notifications.preferences.scope') }).click()
+  await page.getByRole('menuitemradio', { name: org.name, exact: true }).click()
+  await expect(page.getByText(en('web.notifications.types.thread.needs_you.title'), { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(en('web.notifications.types.studio.release.waits.title'), { exact: true })).toHaveCount(0)
 })
 
 test('on for one organisation: the start page, the second approver, the last product used, and the switch turned off meanwhile', async ({ page, org, addMember, consoleGuard }) => {

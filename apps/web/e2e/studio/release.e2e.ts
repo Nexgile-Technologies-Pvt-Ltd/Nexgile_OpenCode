@@ -6,6 +6,7 @@
  * - A change after the approval, a request that is old, whoever wrote something, in a file or in the map, and cannot approve, two people at once,
  *   tests that failed.
  * - Whoever approved it leaves the organisation before the signature.
+ * - Whoever can approve it hears of it in their inbox, and whoever asked hears the answer (#1580).
  * - A key that stays with the customer: a private key does not leave the browser, a wrong signature, the right one.
  * - A team of agents beside one agent alone: the numbers, and a reason when it is not better (TMS-2).
  * - Two projects with one package name: both pages say from which project the release came that this one replaces (#1483).
@@ -361,6 +362,52 @@ test('the only one who could approve it has approved, and leaves: the owner sign
   await shot(page, 'approver-has-left')
   await page.locator('[data-sign-release]').click()
   await expect(state(page)).toHaveAttribute('data-state', 'published')
+})
+
+test('a second person hears that it waits, opens it from the inbox and approves it, and whoever asked hears that', async ({ page, org, addMember, browser }) => {
+  const project = await readyProject(page, org, addMember)
+  await addReport(page.request, org, project)
+  const waits = (on: Page): Locator => on.locator('[data-inbox-item]').filter({ hasText: en('web.notifications.types.studio.release.waits.title') })
+  const decided = (on: Page): Locator => on.locator('[data-inbox-item]').filter({ hasText: en('web.notifications.types.studio.release.decided.title') })
+  // the inbox is open before anything happens: the notice comes without a reload
+  const orgOf = async (on: Page): Promise<void> => {
+    await expect(on.locator('[data-inbox-filter="all"]')).toBeVisible()
+    if (await on.locator('[data-inbox-org]').count() > 0) await on.locator('[data-inbox-org]').selectOption(org.id)
+  }
+  await page.goto('/inbox')
+  await orgOf(page)
+  await expect(waits(page)).toHaveCount(0)
+  await pageOf(browser, EDITOR, releasesPath(org, project), async (theirs) => {
+    await words(theirs, 'ask').fill('Refunds up to 5,000. SECRET-WORDS')
+    await theirs.locator('[data-ask-form="real"]').getByRole('button').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'asked')
+    await theirs.goto('/inbox')
+    await orgOf(theirs)
+    await expect(waits(theirs)).toHaveCount(0)
+
+    await expect(waits(page)).toHaveCount(1, { timeout: 15_000 })
+    await expect(waits(page).locator('[data-inbox-subject]')).toHaveText('Refund a customer')
+    await expect(waits(page).locator('[data-inbox-detail]')).toHaveText(/^\S.* asked for version 1\.0\.0\.$/)
+    await expect(page.locator('body')).not.toContainText('SECRET-WORDS')
+    await expectAccessible(page)
+    await shot(page, 'inbox-waits')
+    await waits(page).getByRole('link').click()
+    await expect(state(page)).toHaveAttribute('data-state', 'asked')
+    await words(page, 'review').fill('Read and right.')
+    await page.locator('[data-approve]').click()
+    await expect(state(page)).toHaveAttribute('data-state', 'approved')
+
+    await expect(decided(theirs)).toHaveCount(1, { timeout: 15_000 })
+    await expect(decided(theirs).locator('[data-inbox-detail]')).toHaveText(/^\S.* approved version 1\.0\.0\.$/)
+    await shot(theirs, 'inbox-approved')
+    await decided(theirs).getByRole('link').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'approved')
+  })
+  // a phone, and the switches in the settings of the account
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto('/account/notifications')
+  for (const type of ['waits', 'decided']) await expect(page.getByText(en(`web.notifications.types.studio.release.${type}.title`), { exact: true }).first()).toBeVisible()
+  await expectNoSidewaysScroll(page, 'the settings of the notifications')
 })
 
 test('a team that is not better than one agent: both beside each other, and a reason from a second person', async ({ page, org, addMember, browser }) => {

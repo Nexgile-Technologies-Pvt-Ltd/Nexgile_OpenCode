@@ -1,0 +1,22 @@
+/** Where Studio's notifications lead (#1580). */
+import { describe, expect, test } from 'bun:test'
+import type { InboxItem } from '../../notifications/inbox-store'
+import { linkFor } from '../../notifications/links'
+import { studioReleaseLink } from '../notification-links'
+
+const [PROJECT, RELEASE] = ['0195d8a4-6c1e-7a00-8000-0000000000f1', '0195d8a4-6c1e-7a00-8000-0000000000f2']
+const ORG = { slug: 'acme-dev' }
+const link = (payload: unknown) => studioReleaseLink({ payload } as Pick<InboxItem, 'payload'>, ORG)
+
+describe('a release', () => {
+  test('its own page, for both kinds of notices', () => {
+    for (const type of ['studio.release.waits', 'studio.release.decided']) {
+      expect(linkFor({ type, payload: { projectId: PROJECT, releaseId: RELEASE } } as unknown as InboxItem, ORG)).toBe(`/o/acme-dev/studio/projects/${PROJECT}/releases?release=${RELEASE}`)
+    }
+  })
+
+  test('an id that is none leads to the page above, and never anywhere else', () => {
+    expect(link({ projectId: PROJECT.toUpperCase(), releaseId: '../../settings' })).toBe(`/o/acme-dev/studio/projects/${PROJECT}/releases`)
+    for (const payload of [null, {}, { projectId: '../../../account', releaseId: RELEASE }, { projectId: `${PROJECT}/map`, releaseId: RELEASE }, { projectId: 7 }]) expect(link(payload)).toBe('/o/acme-dev/studio')
+  })
+})

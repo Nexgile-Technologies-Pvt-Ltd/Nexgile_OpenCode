@@ -169,6 +169,14 @@ const HandoverPayload = z.strictObject({
   personName: Display.nullable(),
   count: z.number().int().min(1),
 })
+/** STU-8 (#1580): a release of a project of Studio, by the project's title and the version. Never the words of a person, a finding or a file. */
+const StudioReleasePayload = z.strictObject({
+  projectId: Id,
+  releaseId: Id,
+  name: Display,
+  version: z.string().min(1).max(60),
+  actorName: Display.nullable(),
+})
 /** No document at all: somebody who is no member is not told. */
 // SGN-10: the project a guest's access is about, and how many days before its end somebody is asked
 const GuestProjectOf = { projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/) }
@@ -1257,6 +1265,22 @@ export const NOTIFICATION_TYPES = {
     owner: 'SGN-9',
     payload: HandoverPayload.extend({ kind: z.enum(['passed', 'asked', 'declined']), actorName: Display.nullable(), connectionName: Display.optional() }),
     defaults: { inApp: true, email: true },
+  },
+  // STU-8 (#1580): somebody asked for a release of a project of Studio: to everybody who may approve exactly this one.
+  'studio.release.waits': {
+    category: 'agents',
+    owner: 'STU-8',
+    payload: StudioReleasePayload,
+    defaults: { inApp: true, email: true },
+  },
+  // STU-8 (#1580): what became of a release: to whoever asked for it, and to whoever approved or signed one that somebody
+  // else refuses or takes back. Batched: the approval and the signature often come within a minute.
+  'studio.release.decided': {
+    category: 'agents',
+    owner: 'STU-8',
+    payload: StudioReleasePayload.extend({ what: z.enum(['approved', 'refused', 'signed', 'taken_back']) }),
+    defaults: { inApp: true, email: true },
+    batch: true,
   },
 } as const satisfies Record<string, NotificationTypeSpec>
 

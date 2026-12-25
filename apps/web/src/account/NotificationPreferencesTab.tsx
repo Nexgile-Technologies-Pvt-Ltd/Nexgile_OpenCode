@@ -22,6 +22,7 @@ import { browserNotifications, browserNotificationSwitch, toastError } from '../
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { platform } from '../shell/platform'
+import { flagsStore } from '../shell/flags'
 import { useSession } from '../shell/session'
 import { everySpaceWording, spaceWording } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
@@ -29,6 +30,16 @@ import { hasOwnRows, hasSwitch, PreferencesStore, switchValue, typesByCategory, 
 
 const EVERY_ORG = 'all'
 const SAVED_MS = 2000
+
+/** Studio is opened for one organisation at a time (`studio.enabled`): where none of these has it, nothing here speaks of it. */
+function useStudioIn(orgIds: readonly string[]): boolean {
+  useSyncExternalStore(flagsStore.subscribe, flagsStore.snapshot, flagsStore.snapshot)
+  const asked = orgIds.join()
+  useEffect(() => {
+    for (const orgId of asked.split(',')) if (orgId && !flagsStore.hasAnswer(orgId)) void flagsStore.load(orgId)
+  }, [asked])
+  return orgIds.some(orgId => flagsStore.isSetOn(orgId, 'studio.enabled'))
+}
 
 const FAILED_KEYS = {
   save: 'web.notifications.preferences.saveFailed',
@@ -94,7 +105,8 @@ export default function NotificationPreferencesTab() {
   const wording = spaceWording(space)
   // and without the types a personal space is never sent (a new member, single sign-on, the space's own deletion)
   const personal = space?.personal === true
-  const groups = useMemo(() => typesByCategory(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal })), [personal])
+  const studio = useStudioIn(scoped ? [scoped.orgId] : memberships.map(m => m.orgId))
+  const groups = useMemo(() => typesByCategory(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, studio })), [personal, studio])
 
   const change = (info: NotificationTypeInfo, channel: PreferenceChannel, enabled: boolean) => store.set({ orgId, type: info.type, channel, enabled }, info)
 

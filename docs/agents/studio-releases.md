@@ -101,6 +101,28 @@ back do not: whoever stops something should not have to look for a password firs
 
 When two people decide at the same moment, one decision counts, and the other person reads who was faster.
 
+## Who is told
+
+Everybody hears in the app and by email, and can switch each of the two off in the settings of their account.
+
+| What happened | Who hears it | Notice |
+| --- | --- | --- |
+| Somebody asked for a release | every Owner and Admin who can approve exactly this one, because they changed nothing in it | `studio.release.waits`. The email goes out at once |
+| It was approved, or signed | whoever asked for it | `studio.release.decided`. The email waits ten minutes, so that the approval and the signature are often one email |
+| It was refused | whoever asked for it, and whoever had approved it | the same |
+| It was taken back | whoever asked for it, approved it and signed it | the same |
+
+- Nobody hears of what they did themselves. A request that is withdrawn, one that is outdated and a step that the server refused tell nobody.
+- A release only for tests waits for nobody, so nobody hears that somebody asked for one.
+- A notice names the project, the version and who did it. What somebody wrote, what the tests found and the names of files are on the page of
+  the release only. An organisation that wants [emails without names](../cloud/notifications.md) gets a subject without the project and the
+  version.
+- The link leads to the page of the release, which shows how it stands by now.
+- The settings of an account list these notices only where an organisation of the person has Studio.
+- There is no reminder. Somebody who becomes an Admin while a request waits sees it on the page of the project.
+
+The code is `apps/platform-api/src/studio/releases/notices.ts`. Each notice is written in the transaction of its step.
+
 ## Only for tests
 
 A person alone, for example in a personal space, can release a package **for tests**. It needs a package without errors, a number and a key,
