@@ -197,6 +197,8 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
       // Notify renderer to re-read automations.json
       this.broadcastAutomationsChanged(workspaceId)
     },
+    // An open automation page shows the run that just ended, whatever started it
+    onAutomationsHistoryChange: () => this.broadcastAutomationsChanged(workspaceId),
     onPagesListChange: (pages) => {
       sessionLog.info(`Pages changed in ${workspaceId} (${pages.length} pages)`)
       // Rebuild the synthetic page-refresh cron matchers (page.json is the

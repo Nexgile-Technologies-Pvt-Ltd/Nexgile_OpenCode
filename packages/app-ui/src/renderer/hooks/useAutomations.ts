@@ -39,7 +39,7 @@ export interface UseAutomationsResult {
   handleDeleteAutomation?: (automationId: string) => void
   confirmDeleteAutomation: () => void
   getAutomationHistory: (automationId: string) => Promise<ExecutionEntry[]>
-  handleReplayAutomation?: (automationId: string, event: string) => void
+  handleReplayAutomation?: (automationId: string, event: string, timestamp: number) => void
 }
 
 export function useAutomations(
@@ -99,6 +99,7 @@ export function useAutomations(
       workspaceId: activeWorkspaceId,
       automationId: automation.id,
       automationName: automation.name,
+      event: automation.event,
       actions: automation.actions,
       permissionMode: automation.permissionMode,
       labels: automation.labels,
@@ -199,11 +200,14 @@ export function useAutomations(
   }, [activeWorkspaceId, findAutomation])
 
   // Replay failed webhook actions for a specific automation
-  const handleReplayAutomation = useCallback((automationId: string, event: string) => {
+  const handleReplayAutomation = useCallback((automationId: string, event: string, timestamp: number) => {
     if (!activeWorkspaceId) return
-    window.electronAPI.replayAutomation(activeWorkspaceId, automationId, event)
-      .then(() => {
-        toast.success(t('toast.webhookReplayCompleted'))
+    window.electronAPI.replayAutomation(activeWorkspaceId, automationId, event, timestamp)
+      .then(({ results }) => {
+        // Sent is not received: the receiver, or the network access of the workspace, can refuse it again
+        const refused = results.find(result => !result.success)
+        if (refused) toast.error(t('toast.replayFailed', { error: refused.error ?? `HTTP ${refused.statusCode}` }))
+        else toast.success(t('toast.webhookReplayCompleted'))
       })
       .catch((err: Error) => {
         toast.error(t("toast.replayFailed", { error: err.message }))

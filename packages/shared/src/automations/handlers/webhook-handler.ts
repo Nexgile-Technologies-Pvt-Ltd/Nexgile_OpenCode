@@ -11,7 +11,7 @@ import type { EventBus, BaseEventPayload } from '../event-bus.ts';
 import type { AutomationHandler, AutomationsConfigProvider } from './types.ts';
 import { APP_EVENTS, type AutomationEvent, type WebhookAction, type WebhookActionResult, type AppEvent } from '../types.ts';
 import { matcherMatches, buildWebhookEnv, expandEnvVars } from '../utils.ts';
-import { executeWithRetry, redactUrl, isTransientFailure, createWebhookHistoryEntry, expandWebhookAction } from '../webhook-utils.ts';
+import { executeWithRetry, redactUrl, isTransientFailure, createWebhookHistoryEntry, expandWebhookAction, webhookReplay } from '../webhook-utils.ts';
 import { RetryScheduler } from '../retry-scheduler.ts';
 import { appendAutomationHistoryEntry } from '../history-store.ts';
 
@@ -35,6 +35,8 @@ export interface WebhookHandlerOptions {
 /** A webhook action paired with the matcher that triggered it */
 interface WebhookTask {
   action: WebhookAction;
+  /** Its place among the matcher's actions, for a later Retry */
+  index: number;
   matcherId: string;
 }
 
@@ -147,11 +149,9 @@ export class WebhookHandler implements AutomationHandler {
     for (const matcher of matchers) {
       if (!matcherMatches(matcher, event, payload as unknown as Record<string, unknown>)) continue;
 
-      for (const action of matcher.actions) {
-        if (action.type === 'webhook') {
-          webhookTasks.push({ action, matcherId: matcher.id ?? 'unknown' });
-        }
-      }
+      matcher.actions.forEach((action, index) => {
+        if (action.type === 'webhook') webhookTasks.push({ action, index, matcherId: matcher.id ?? 'unknown' });
+      });
     }
 
     if (webhookTasks.length === 0) return;
@@ -232,6 +232,7 @@ export class WebhookHandler implements AutomationHandler {
         attempts: result.attempts,
         error: result.error,
         responseBody: result.responseBody,
+        replay: webhookReplay(task.action, task.index, env),
       });
       try {
         await appendAutomationHistoryEntry(this.options.workspaceRootPath, entry);
@@ -245,7 +246,7 @@ export class WebhookHandler implements AutomationHandler {
       if (isTransientFailure(result)) {
         if (result.attempts && result.attempts > 1) {
           const expandedAction = expandWebhookAction(task.action, env);
-          this.retryScheduler.enqueue(task.matcherId, expandedAction, result.url, result.error)
+          this.retryScheduler.enqueue(task.matcherId, expandedAction, result.url, result.error, webhookReplay(task.action, task.index, env))
             .catch(e => log.debug(`[WebhookHandler] Failed to enqueue for deferred retry: ${e}`));
         }
       }

@@ -66,7 +66,7 @@ export {
 // Utilities
 // ============================================================================
 
-export { parsePromptReferences, buildScriptEnv, buildBaseScriptEnv, type ScriptEnvOptions } from './utils.ts';
+export { parsePromptReferences, buildScriptEnv, buildBaseScriptEnv, buildWebhookEnv, type ScriptEnvOptions } from './utils.ts';
 
 // ============================================================================
 // Re-exports from sub-modules
@@ -82,7 +82,7 @@ export { AutomationsConfigSchema, AutomationConditionSchema, TimeConditionSchema
 export { evaluateConditions, type ConditionContext } from './conditions.ts';
 
 // Webhook execution utilities
-export { executeWebhookRequest, executeWithRetry, createWebhookHistoryEntry, createPromptHistoryEntry, type ExecuteWebhookOptions, type RetryConfig } from './webhook-utils.ts';
+export { executeWebhookRequest, executeWithRetry, createWebhookHistoryEntry, createPromptHistoryEntry, type ExecuteWebhookOptions, type RetryConfig, type WebhookReplay } from './webhook-utils.ts';
 
 // Script execution utilities
 export {

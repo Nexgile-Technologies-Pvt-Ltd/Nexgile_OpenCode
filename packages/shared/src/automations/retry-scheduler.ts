@@ -15,7 +15,7 @@
 import { readFile, writeFile, appendFile } from 'fs/promises';
 import { join } from 'path';
 import { createLogger } from '../utils/debug.ts';
-import { executeWebhookRequest, createWebhookHistoryEntry } from './webhook-utils.ts';
+import { executeWebhookRequest, createWebhookHistoryEntry, type WebhookReplay } from './webhook-utils.ts';
 import { AUTOMATIONS_RETRY_QUEUE_FILE } from './constants.ts';
 import { appendAutomationHistoryEntry } from './history-store.ts';
 import type { WebhookAction, WebhookActionResult } from './types.ts';
@@ -55,6 +55,8 @@ export interface RetryQueueEntry {
   createdAt: number;
   /** Last error message */
   lastError?: string;
+  /** Kept for the history entry of the last failure, whose Retry fills the action in again */
+  replay?: WebhookReplay;
 }
 
 // ============================================================================
@@ -105,6 +107,7 @@ export class RetryScheduler {
     action: WebhookAction,
     expandedUrl: string,
     lastError?: string,
+    replay?: WebhookReplay,
   ): Promise<void> {
     const entry: RetryQueueEntry = {
       id: `${matcherId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -115,6 +118,7 @@ export class RetryScheduler {
       nextRetryAt: Date.now() + DEFERRED_DELAYS_MS[0]!,
       createdAt: Date.now(),
       lastError,
+      replay,
     };
 
     const queuePath = join(this.workspaceRootPath, AUTOMATIONS_RETRY_QUEUE_FILE);
@@ -210,6 +214,7 @@ export class RetryScheduler {
             durationMs: result.durationMs ?? 0,
             attempts: entry.deferredAttempt + 1,
             error: result.error ?? 'Unknown error',
+            replay: entry.replay,
           });
           try {
             await appendAutomationHistoryEntry(this.workspaceRootPath, historyEntry);

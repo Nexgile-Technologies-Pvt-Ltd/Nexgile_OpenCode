@@ -895,9 +895,9 @@ When a limit is hit, further events of that type are **silently dropped** for th
 
 1. **Check URL** — Must be a valid `http://` or `https://` URL. Other protocols (ftp, ws, etc.) are rejected at runtime with a clear error.
 2. **Check env vars** — Ensure `NEXGILE_WH_*` variables are set in your shell profile and Nexgile Code was restarted after adding them. URLs using `$VAR` templates are validated after variable expansion — if the variable is empty or unset, the URL will be invalid.
-3. **Use the Test button** — Tests connectivity to the URL (note: env vars are not expanded during test)
+3. **Use the Test button** — Sends the request with your `NEXGILE_WH_*` secrets filled in. No event happened, so an event's own variable, such as `${NEXGILE_LABEL}`, is sent as it is written
 4. **Check method** — Some endpoints require specific HTTP methods (POST, PUT, etc.)
-5. **Check response** — The automation history shows HTTP status codes for webhook executions
+5. **Check response** — The automation history shows HTTP status codes for webhook executions. "Blocked by the Nexgile sandbox network policy" means that the request never left: the network access of the workspace does not allow that address
 
 ### Retrying failed webhooks
 
@@ -905,10 +905,10 @@ When a webhook execution fails (shown with a red indicator in the timeline), you
 
 1. Open the automation's detail page
 2. In the "Recent Activity" timeline, failed webhook entries show a **Retry** button
-3. Click "Retry" to re-execute the webhook actions immediately
-4. The retry result is recorded as a new history entry
+3. Click "Retry" to send that webhook again at once; the other actions of the automation do not run
+4. The retry result is recorded as a new history entry, and a message says whether it went through
 
-> **Note:** Retries execute the webhook actions as currently configured. If you've changed the URL or headers since the original failure, the retry uses the updated configuration. Environment variables are not expanded during replay (same as the Test button).
+> **Note:** Retries execute the webhook actions as currently configured. If you've changed the URL or headers since the original failure, the retry uses the updated configuration. The variables of the event have the values they had in the run that failed; secrets (`NEXGILE_WH_*`) are read again and never written to the history.
 
 ## Best Practices
 

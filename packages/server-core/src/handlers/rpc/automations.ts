@@ -4,6 +4,7 @@ import { RPC_CHANNELS, AUTOMATIONS_LOAD_ISSUES_KEY } from '@nexgile/shared/proto
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { appendAutomationHistoryEntry } from '@nexgile/shared/automations/history-store'
 import { AUTOMATION_HISTORY_MAX_RUNS_PER_MATCHER } from '@nexgile/shared/automations/constants'
+import type { WebhookReplay } from '@nexgile/shared/automations'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 
@@ -109,6 +110,23 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
 ] as const
 
+/** What a failed webhook run of the history needs to be sent again; undefined for one that did not keep it. */
+async function failedWebhookRun(workspaceRootPath: string, automationId: string, ts: number): Promise<WebhookReplay | undefined> {
+  let content: string
+  try {
+    content = await readFile(join(workspaceRootPath, HISTORY_FILE), 'utf-8')
+  } catch {
+    return undefined
+  }
+  for (const line of content.split('\n')) {
+    try {
+      const entry = JSON.parse(line) as { id?: string; ts?: number; ok?: boolean; replay?: WebhookReplay }
+      if (entry.id === automationId && entry.ts === ts && !entry.ok) return entry.replay
+    } catch { /* skip malformed lines */ }
+  }
+  return undefined
+}
+
 export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps): void {
   const log = deps.platform.logger
 
@@ -161,15 +179,18 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
 
     const results: import('@nexgile/shared/protocol').TestAutomationActionResult[] = []
     const { parsePromptReferences } = await import('@nexgile/shared/automations')
-    const { executeWebhookRequest, createWebhookHistoryEntry, createPromptHistoryEntry } = await import('@nexgile/shared/automations/webhook-utils')
+    const { executeWebhookRequest, createWebhookHistoryEntry, createPromptHistoryEntry, withPlaceholders } = await import('@nexgile/shared/automations/webhook-utils')
+    const { buildWebhookEnv } = await import('@nexgile/shared/automations')
 
     for (const action of payload.actions) {
       const start = Date.now()
 
       if (action.type === 'webhook') {
-        // Execute webhook action using shared utility (no env expansion for test — raw URLs)
+        // No event happened, so the event's own values stay as written; the secrets and what is known are filled in.
         // Cast needed: protocol DTO uses loose `method?: string`, WebhookAction uses strict union
-        const result = await executeWebhookRequest(action as import('@nexgile/shared/automations').WebhookAction)
+        const webhook = action as import('@nexgile/shared/automations').WebhookAction
+        const env = buildWebhookEnv((payload.event ?? 'SchedulerTick') as import('@nexgile/shared/automations').AutomationEvent, { workspaceId: payload.workspaceId, timestamp: Date.now() })
+        const result = await executeWebhookRequest(webhook, { env: withPlaceholders(webhook, env) })
         const method = action.method ?? 'POST'
 
         results.push({
@@ -182,11 +203,12 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
             matcherId: payload.automationId,
             ok: result.success,
             method,
-            url: action.url as string,
+            url: result.url,
             statusCode: result.statusCode,
             durationMs: result.durationMs ?? 0,
             error: result.error,
             responseBody: result.responseBody,
+            replay: { action: payload.actions.indexOf(action), vars: {} },
           })
           try {
             await appendAutomationHistoryEntry(workspace.rootPath, entry)
@@ -458,13 +480,16 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         .filter((e): e is HistoryEntry => e?.id === automationId)
         .slice(-clampedLimit)
         .reverse()
+        // What Retry fills in stays here
+        .map(({ replay: _, ...entry }: HistoryEntry & { replay?: WebhookReplay }) => entry as HistoryEntry)
     } catch {
       return [] // File doesn't exist yet
     }
   })
 
-  // Replay webhook actions for a specific automation matcher
-  server.handle(RPC_CHANNELS.automations.REPLAY, async (_ctx, workspaceId: string, automationId: string, eventName: string) => {
+  // Retry a failed webhook: the run of `ts` in the history, filled in with what its event said.
+  // Without one (an older app), or for a run from before its values were kept, every webhook of the automation goes out.
+  server.handle(RPC_CHANNELS.automations.REPLAY, async (_ctx, workspaceId: string, automationId: string, eventName: string, ts?: number) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error('Workspace not found')
 
@@ -477,7 +502,11 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     const matcher = matchers.find(m => m.id === automationId)
     if (!matcher) throw new Error('Automation not found')
 
-    const webhookActions = (matcher.actions ?? []).filter(a => a.type === 'webhook')
+    const { executeWebhookRequest, createWebhookHistoryEntry, withPlaceholders } = await import('@nexgile/shared/automations/webhook-utils')
+    const { buildWebhookEnv } = await import('@nexgile/shared/automations')
+    const failed = typeof ts === 'number' ? await failedWebhookRun(workspace.rootPath, automationId, ts) : undefined
+    const all = (matcher.actions ?? []).map((action, index) => ({ action, index })).filter(({ action }) => action.type === 'webhook')
+    const webhookActions = failed && all.some(({ index }) => index === failed.action) ? all.filter(({ index }) => index === failed.action) : all
     if (webhookActions.length === 0) {
       const hasScripts = (matcher.actions ?? []).some(a => a.type === 'script')
       throw new Error(hasScripts
@@ -485,15 +514,19 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         : 'No webhook actions to replay')
     }
 
-    const { executeWebhookRequest, createWebhookHistoryEntry } = await import('@nexgile/shared/automations/webhook-utils')
-    const results = await Promise.all(
-      webhookActions.map(a => executeWebhookRequest(a as unknown as import('@nexgile/shared/automations').WebhookAction))
-    )
+    const env = {
+      ...buildWebhookEnv(eventName as import('@nexgile/shared/automations').AutomationEvent, { workspaceId, timestamp: Date.now() }),
+      ...failed?.vars,
+    }
+    const results = await Promise.all(webhookActions.map(({ action }) => {
+      const webhook = action as unknown as import('@nexgile/shared/automations').WebhookAction
+      return executeWebhookRequest(webhook, { env: withPlaceholders(webhook, env) })
+    }))
 
     // Write history entries for replay — use index to correctly attribute method per action
     for (let i = 0; i < results.length; i++) {
       const result = results[i]!
-      const action = webhookActions[i]!
+      const { action, index } = webhookActions[i]!
       const entry = createWebhookHistoryEntry({
         matcherId: automationId,
         ok: result.success,
@@ -502,6 +535,8 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         statusCode: result.statusCode,
         durationMs: result.durationMs ?? 0,
         error: result.error,
+        responseBody: result.responseBody,
+        replay: { action: index, vars: failed?.vars ?? {} },
       })
       try {
         await appendAutomationHistoryEntry(workspace.rootPath, entry)

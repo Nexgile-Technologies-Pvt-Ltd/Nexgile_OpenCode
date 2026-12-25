@@ -8,7 +8,8 @@
 
 import type { WebhookAction, WebhookActionResult } from './types.ts';
 import type { ScheduledRunThread } from '../threads/scheduled-tasks.ts';
-import { expandEnvVars, expandEnvVarsInJson } from './utils.ts';
+import { ENV_VAR_PATTERN, WEBHOOK_SECRET_PREFIX, expandEnvVars, expandEnvVarsInJson } from './utils.ts';
+import { BLOCKED_HEADER } from '../sandbox/egress-proxy.ts';
 import { DEFAULT_WEBHOOK_METHOD, HISTORY_FIELD_MAX_LENGTH } from './constants.ts';
 
 /**
@@ -27,6 +28,46 @@ export function redactUrl(url: string): string {
   }
 }
 
+/** Which action of an automation failed, and the event's values it was filled in with. */
+export interface WebhookReplay {
+  /** Its place among the automation's actions */
+  action: number;
+  /** The event's variables that the action names. Never a secret: `NEXGILE_WH_*` is read again at the retry. */
+  vars: Record<string, string>;
+}
+
+/** The names of the variables written in an action, as `$NAME` or `${NAME}`. */
+function variablesIn(action: WebhookAction): Set<string> {
+  const names = new Set<string>();
+  const look = (value: unknown): void => {
+    if (typeof value === 'string') {
+      for (const [, braced, bare] of value.matchAll(ENV_VAR_PATTERN)) names.add((braced ?? bare)!);
+    } else if (Array.isArray(value)) value.forEach(look);
+    else if (value !== null && typeof value === 'object') Object.entries(value).forEach(([key, item]) => { look(key); look(item); });
+  };
+  look([action.url, action.headers, action.body, action.auth]);
+  return names;
+}
+
+/** What a failed run has to keep, so that Retry sends what the event said. */
+export function webhookReplay(action: WebhookAction, index: number, env: Record<string, string>): WebhookReplay {
+  const vars: Record<string, string> = {};
+  for (const name of variablesIn(action)) {
+    if (!name.startsWith(WEBHOOK_SECRET_PREFIX) && env[name] !== undefined) vars[name] = env[name]!;
+  }
+  return { action: index, vars };
+}
+
+/**
+ * The variables for a request without its event (Run test, or Retry of an old run): what has no value keeps its
+ * placeholder, so that the receiver and the error show which one it is, and not an empty text.
+ */
+export function withPlaceholders(action: WebhookAction, env: Record<string, string>): Record<string, string> {
+  const filled = { ...env };
+  for (const name of variablesIn(action)) filled[name] ??= `\${${name}}`;
+  return filled;
+}
+
 /**
  * Create a webhook history entry for appending to the history JSONL file.
  */
@@ -40,11 +81,14 @@ export function createWebhookHistoryEntry(opts: {
   attempts?: number;
   error?: string;
   responseBody?: string;
+  /** What Retry needs of a run that failed; not kept for one that went through. */
+  replay?: WebhookReplay;
 }): Record<string, unknown> {
   return {
     id: opts.matcherId,
     ts: Date.now(),
     ok: opts.ok,
+    ...(!opts.ok && opts.replay ? { replay: opts.replay } : {}),
     webhook: {
       method: opts.method ?? DEFAULT_WEBHOOK_METHOD,
       url: redactUrl(opts.url),
@@ -269,8 +313,12 @@ export async function executeWebhookRequest(
     // Optionally capture it when requested (truncated to 4KB).
     const MAX_RESPONSE_SIZE = 4096;
     let responseBody: string | undefined;
+    // Refused on the way by the network policy of the workspace: the receiver never saw it
+    const blocked = !success && response.headers.get(BLOCKED_HEADER) !== null;
+    let error = success ? undefined : `HTTP ${response.status} ${response.statusText}`;
     try {
       const text = await response.text();
+      if (blocked && text.trim()) error = text.trim();
       if (action.captureResponse) {
         responseBody = text.length > MAX_RESPONSE_SIZE
           ? text.slice(0, MAX_RESPONSE_SIZE) + '...(truncated)'
@@ -285,7 +333,7 @@ export async function executeWebhookRequest(
       url,
       statusCode: response.status,
       success,
-      error: success ? undefined : `HTTP ${response.status} ${response.statusText}`,
+      error,
       durationMs: Date.now() - start,
       ...(responseBody !== undefined ? { responseBody } : {}),
     };

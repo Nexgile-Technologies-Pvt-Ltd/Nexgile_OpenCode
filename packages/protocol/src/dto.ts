@@ -1439,6 +1439,8 @@ export interface TestAutomationPayload {
   workspaceId: string
   automationId?: string
   automationName?: string
+  /** What starts the automation: a webhook that names its event says so in a test too */
+  event?: string
   actions: TestAutomationAction[]
   permissionMode?: PermissionMode
   labels?: string[]

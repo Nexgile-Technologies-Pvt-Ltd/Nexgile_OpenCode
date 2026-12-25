@@ -43,7 +43,7 @@ function formatDuration(ms: number): string {
 export interface AutomationEventTimelineProps {
   entries: ExecutionEntry[]
   className?: string
-  onReplay?: (automationId: string, event: string) => void
+  onReplay?: (automationId: string, event: string, timestamp: number) => void
 }
 
 function CopyButton({ details }: { details: import('./types').WebhookDetails }) {
@@ -155,7 +155,7 @@ export function AutomationEventTimeline({ entries, className, onReplay }: Automa
               {entry.status === 'error' && isWebhook && onReplay && (
                 <button
                   className="shrink-0 cursor-pointer rounded-xs text-label-sm text-accent hover:underline"
-                  onClick={(e) => { e.stopPropagation(); onReplay(entry.automationId, entry.event) }}
+                  onClick={(e) => { e.stopPropagation(); onReplay(entry.automationId, entry.event, entry.timestamp) }}
                 >
                   {t('automations.retry')}
                 </button>

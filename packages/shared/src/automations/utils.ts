@@ -28,6 +28,9 @@ export function toSnakeCase(str: string): string {
   return str.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 }
 
+/** A variable in a text: `${NAME}` (first group) or `$NAME` (second). */
+export const ENV_VAR_PATTERN = /\$\{([^}]+)\}|\$([A-Z_][A-Z0-9_]*)/gi;
+
 /**
  * Expand environment variables in a string.
  * Supports both $VAR and ${VAR} syntax; unknown variables become ''.
@@ -42,7 +45,7 @@ export function toSnakeCase(str: string): string {
  */
 export function expandEnvVars(str: string, env: Record<string, string>): string {
   return str.replace(
-    /\$\{([^}]+)\}|\$([A-Z_][A-Z0-9_]*)/gi,
+    ENV_VAR_PATTERN,
     (_, braced: string | undefined, bare: string | undefined) => env[(braced ?? bare)!] ?? '',
   );
 }

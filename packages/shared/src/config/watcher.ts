@@ -55,7 +55,7 @@ import {
 } from '../statuses/storage.ts';
 import { readSessionHeader } from '../sessions/jsonl.ts';
 import type { SessionHeader } from '../sessions/types.ts';
-import { AUTOMATIONS_CONFIG_FILE } from '../automations/constants.ts';
+import { AUTOMATIONS_CONFIG_FILE, AUTOMATIONS_HISTORY_FILE } from '../automations/constants.ts';
 import { loadAppTheme, loadPresetThemes, loadPresetTheme, getAppThemesDir } from './storage.ts';
 import type { ThemeOverrides, PresetTheme } from './theme.ts';
 
@@ -193,6 +193,8 @@ export interface ConfigWatcherCallbacks {
   // Automations callbacks
   /** Called when automations.json changes */
   onAutomationsConfigChange?: (workspaceId: string) => void;
+  /** Called when an automation ran, was tested or was retried: its history file grew */
+  onAutomationsHistoryChange?: (workspaceId: string) => void;
 
   // Page callbacks
   /**
@@ -558,6 +560,10 @@ export class ConfigWatcher {
     if (relativePath === AUTOMATIONS_CONFIG_FILE) {
       debug('[ConfigWatcher] automations config change detected:', relativePath);
       this.debounce('automations-config', () => this.handleAutomationsConfigChange());
+      return;
+    }
+    if (relativePath === AUTOMATIONS_HISTORY_FILE) {
+      this.debounce('automations-history', () => this.callbacks.onAutomationsHistoryChange?.(this.workspaceId));
       return;
     }
 
