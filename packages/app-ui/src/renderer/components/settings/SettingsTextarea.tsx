@@ -13,6 +13,8 @@ import { settingsUI } from './SettingsUIConstants'
 export interface SettingsTextareaProps {
   /** Textarea label */
   label?: string
+  /** The accessible name of a field whose label is the title of its section */
+  ariaLabel?: string
   /** Optional description below label */
   description?: string
   /** Current value */
@@ -50,6 +52,7 @@ export interface SettingsTextareaProps {
  */
 export function SettingsTextarea({
   label,
+  ariaLabel,
   description,
   value,
   onChange,
@@ -91,6 +94,7 @@ export function SettingsTextarea({
           placeholder={placeholder}
           rows={rows}
           disabled={disabled}
+          aria-label={label ? undefined : ariaLabel}
           aria-invalid={error || isOverLimit ? true : undefined}
           className={cn(
             'resize-y min-h-[120px]',

@@ -4,7 +4,7 @@
  * agent new chats start with (KR-28).
  *
  * The composer has no agent picker: the built-in Spec, Bug Fix and Quick Spec agents are the
- * modes of the same names (the mode button and `/bugfix`, `/quick-spec`), and custom agents are
+ * modes of the same names (the Modes section of the `/` menu and `/bugfix`, `/quick-spec`), and custom agents are
  * `/agent-name` commands in the `/` menu. This page is where they are made and managed.
  */
 

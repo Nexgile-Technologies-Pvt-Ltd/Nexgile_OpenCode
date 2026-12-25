@@ -201,6 +201,7 @@ export default function PreferencesPage() {
       >
         <SettingsCard divided={false}>
           <SettingsTextarea
+            ariaLabel={t("settings.preferences.notes")}
             value={formState.notes}
             onChange={(v) => updateField('notes', v)}
             disabled={readOnly}

@@ -5071,7 +5071,7 @@
   "settings.agentIgnore.title": "Agent ignore files",
   "settings.agents.description": "Your own agents, and the agent new chats start with",
   "settings.agents.empty": "No agents yet",
-  "settings.agents.emptyHint": "Make one with New agent. Spec, Bug Fix and Quick Spec are modes: pick them in the mode button.",
+  "settings.agents.emptyHint": "Make one with New agent. Spec, Bug Fix and Quick Spec are modes: type / in a chat and choose one under Modes.",
   "settings.agents.issues": "Some agent files could not be loaded:",
   "settings.agents.newChats.description": "The agent a new chat in this workspace starts with.",
   "settings.agents.newChats.title": "New chats",

@@ -88,7 +88,7 @@ export const modeIsolationSchema = z.enum(['shared', 'worktree']);
 export const INHERIT_MODEL = 'inherit';
 
 export const modeConfigSchema = z.object({
-  slug: z.string().regex(/^[a-zA-Z0-9-]+$/, 'Slug must contain only letters numbers and dashes'),
+  slug: z.string().regex(/^[a-zA-Z0-9-]+$/, 'Slug must contain only letters, numbers and dashes'),
   name: z.string().min(1, 'Name is required'),
   roleDefinition: z.string().min(1, 'Role definition is required'),
   whenToUse: z.string().optional(),

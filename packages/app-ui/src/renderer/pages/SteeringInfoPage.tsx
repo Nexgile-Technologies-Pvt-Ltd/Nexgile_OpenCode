@@ -213,7 +213,7 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
               <Info_Table.Row label={t('steering.field.inclusion')}>
                 <div className="flex flex-col gap-1">
                   <Select value={draft.inclusion} disabled={readOnly} onValueChange={(v) => update({ inclusion: v as SteeringInclusion })}>
-                    <SelectTrigger aria-label={t('steering.field.inclusion')} className="w-56"><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label={t('steering.field.inclusion')} className="w-full max-w-56"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {STEERING_INCLUSIONS.map(mode => (
                         <SelectItem key={mode} value={mode}>{inclusionLabel(mode)}</SelectItem>

@@ -19,3 +19,11 @@ test('each error keeps its own line', () => {
   const markup = renderToStaticMarkup(<SettingsTextarea label="Block-list" value="" onChange={() => {}} error={'http://: no host\nexa mple: a space'} />)
   expect(markup).toMatch(/<p class="[^"]*whitespace-pre-line[^"]*text-destructive[^"]*">http:\/\/: no host\nexa mple: a space<\/p>/)
 })
+
+test('a field whose label is the title of its section has that title as its name', () => {
+  const named = renderToStaticMarkup(<SettingsTextarea ariaLabel="Notes" value="" onChange={() => {}} />)
+  expect(named).toMatch(/<textarea[^>]* aria-label="Notes"/)
+  // With a visible label, that label names it
+  const labelled = renderToStaticMarkup(<SettingsTextarea label="Block-list" ariaLabel="Notes" value="" onChange={() => {}} />)
+  expect(labelled).not.toContain('aria-label')
+})

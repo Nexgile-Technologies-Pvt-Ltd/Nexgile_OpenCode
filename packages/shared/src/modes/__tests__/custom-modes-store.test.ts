@@ -97,7 +97,7 @@ describe('custom modes on disk', () => {
     expect(() => saveCustomMode('docs-writer', { ...REVIEWER, name: 'Other' }, here.projectRoot(), { isNew: true })).toThrow(/already used by the mode "Docs Writer"/);
     expect(() => saveCustomMode('code', { ...REVIEWER, slug: 'code', name: 'My Code' }, here.projectRoot(), { isNew: true })).toThrow(/already used by the mode "Code"/);
     expect(() => saveCustomMode('x', { ...REVIEWER, slug: 'x', name: 'docs writer' }, here.projectRoot(), { isNew: true })).toThrow(/A mode named "docs writer" already exists/);
-    expect(() => saveCustomMode('bad slug', { ...REVIEWER, slug: 'bad slug', name: 'Bad' }, here.projectRoot(), { isNew: true })).toThrow(/Slug must contain only letters numbers and dashes/);
+    expect(() => saveCustomMode('bad slug', { ...REVIEWER, slug: 'bad slug', name: 'Bad' }, here.projectRoot(), { isNew: true })).toThrow(/Slug must contain only letters, numbers and dashes/);
     expect(modeSchemaErrors({ ...REVIEWER, slug: 'a_b', name: '' })).toMatchObject({ slug: expect.any(String), name: 'Name is required' });
   });
 
@@ -147,7 +147,7 @@ describe('custom modes on disk', () => {
     writeFileSync(getFolderModesPath(folder), 'customModes:\n  - slug: "bad slug"\n    name: X\n    roleDefinition: r\n    groups: [read]\n');
     const listing = listModes({ projectRoot: folder, projectTrusted: true });
     expect(listing.customModes).toEqual([]);
-    expect(listing.errors[0]).toContain('Slug must contain only letters numbers and dashes');
+    expect(listing.errors[0]).toContain('Slug must contain only letters, numbers and dashes');
   });
 });
 

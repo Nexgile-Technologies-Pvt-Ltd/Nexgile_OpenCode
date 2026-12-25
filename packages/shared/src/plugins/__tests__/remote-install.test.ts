@@ -21,7 +21,7 @@ import {
   updatePluginCustomization,
 } from '../index.ts';
 import { safeArchivePath } from '../archive.ts';
-import { removeGitClone } from '../git.ts';
+import { gitErrorText, removeGitClone } from '../git.ts';
 
 let tempDir: string;
 let workspaceRoot: string;
@@ -123,6 +123,33 @@ describe('install from a Git repository (KR-122)', () => {
     const result = await installPluginFromGit(workspaceRoot, repo);
     expect(result.success).toBe(false);
     expect(result.error).toContain('No single plugin');
+  });
+
+  it('installs from a local repository path where git may not read folders on its own (a cloud workspace)', async () => {
+    const { repo, work } = makeRepo();
+    const config = join(tempDir, 'gitconfig');
+    write(config, '[protocol]\n\tallow = never\n[protocol "https"]\n\tallow = always\n');
+    const before = process.env.GIT_CONFIG_GLOBAL;
+    process.env.GIT_CONFIG_GLOBAL = config;
+    try {
+      const result = await installPluginFromGit(workspaceRoot, { url: repo, path: 'plugins/notes' });
+      expect(result.error).toBeUndefined();
+      expect(result.success).toBe(true);
+      expect((await installPluginFromGit(workspaceRoot, { url: `file://${work}`, path: 'plugins/todo' })).success).toBe(true);
+      expect((await checkPluginUpdates(workspaceRoot)).map(check => check.error)).toEqual([undefined, undefined]);
+    } finally {
+      if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+      else process.env.GIT_CONFIG_GLOBAL = before;
+    }
+  });
+
+  it("says what a credential helper refused, without git's own line about the helper", () => {
+    const helper = "fatal: credential helper '/opt/bin/git-credential' told us to quit";
+    expect(gitErrorText(`This repository is not connected to this cloud workspace.\n${helper}\n`)).toBe(
+      'This repository is not connected to this cloud workspace.',
+    );
+    expect(gitErrorText(helper)).toBe(helper);
+    expect(gitErrorText('a\nb\nc\nd\n')).toBe('b c d');
   });
 
   it('reports a clone failure', async () => {

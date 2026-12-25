@@ -550,14 +550,14 @@ export const actions = {
   'chat.nextMode': {
     id: 'chat.nextMode',
     label: 'Next Mode',
-    description: 'Switch the session to the next mode in the mode picker',
+    description: 'Switch the session to the next mode of the list under / in the composer',
     defaultHotkey: 'mod+alt+.',
     category: 'Chat',
   },
   'chat.previousMode': {
     id: 'chat.previousMode',
     label: 'Previous Mode',
-    description: 'Switch the session to the previous mode in the mode picker',
+    description: 'Switch the session to the previous mode of the list under / in the composer',
     defaultHotkey: 'mod+alt+shift+.',
     category: 'Chat',
   },

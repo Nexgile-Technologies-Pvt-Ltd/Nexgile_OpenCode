@@ -28,7 +28,7 @@ import type {
   MarketplaceStatus,
   MarketplacesView,
 } from '../catalog/types.ts';
-import { COMMIT_PATTERN, describeGitUrl, normalizeRepoSubpath, parseGitPluginUrl, removeGitClone, runGit } from '../plugins/git.ts';
+import { COMMIT_PATTERN, describeGitUrl, gitTransport, normalizeRepoSubpath, parseGitPluginUrl, removeGitClone, runGit } from '../plugins/git.ts';
 import { readMarketplaceManifest, findMarketplaceManifest, type MarketplaceManifest, type MarketplacePlugin } from './manifest.ts';
 
 /** Marketplaces that ship with the app, off until the user turns them on (no network use by default) */
@@ -333,12 +333,13 @@ function hasLocalCopy(m: ResolvedMarketplace, configDir: string): boolean {
 async function cloneTo(source: Extract<MarketplaceSource, { type: 'git' }>, dir: string): Promise<string> {
   removeGitClone(dir);
   mkdirSync(dirname(dir), { recursive: true });
+  const { config, shallow } = gitTransport(source.url);
   if (source.ref && COMMIT_PATTERN.test(source.ref)) {
-    await runGit(['clone', '--quiet', '--no-checkout', '--', source.url, dir]);
+    await runGit([...config, 'clone', '--quiet', '--no-checkout', '--', source.url, dir]);
     await runGit(['checkout', '--quiet', source.ref], dir);
   } else {
     const branch = source.ref ? ['--branch', source.ref] : [];
-    await runGit(['clone', '--quiet', '--depth', '1', ...branch, '--', source.url, dir]);
+    await runGit([...config, 'clone', '--quiet', ...shallow, ...branch, '--', source.url, dir]);
   }
   return (await runGit(['rev-parse', 'HEAD'], dir)).trim();
 }
@@ -348,7 +349,8 @@ async function pull(source: Extract<MarketplaceSource, { type: 'git' }>, dir: st
   if (source.ref && COMMIT_PATTERN.test(source.ref)) {
     await runGit(['checkout', '--quiet', '--force', source.ref], dir);
   } else {
-    await runGit(['fetch', '--quiet', '--depth', '1', 'origin', source.ref ?? 'HEAD'], dir);
+    const { config, shallow } = gitTransport(source.url);
+    await runGit([...config, 'fetch', '--quiet', ...shallow, 'origin', source.ref ?? 'HEAD'], dir);
     await runGit(['reset', '--quiet', '--hard', 'FETCH_HEAD'], dir);
   }
   return (await runGit(['rev-parse', 'HEAD'], dir)).trim();

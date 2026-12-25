@@ -82,6 +82,30 @@ export function describeGitUrl(url: string): string {
   return github ? `${github[1]}/${github[2]}` : url;
 }
 
+/**
+ * Git's last error lines, for a person. A cloud workspace's credential helper says why it refuses ("This repository
+ * is not connected to this cloud workspace.") and stops; git then adds that a helper at such a path "told us to
+ * quit", which tells the person nothing.
+ */
+export function gitErrorText(stderr: string): string {
+  const lines = stderr.trim().split('\n').filter(Boolean);
+  const said = lines.filter(line => !/^fatal: credential helper '.*' told us to quit$/.test(line.trim()));
+  return (said.length > 0 ? said : lines).slice(-3).join(' ');
+}
+
+/**
+ * What a clone (or fetch) of an address needs besides the address. A folder of this machine that the person named is
+ * read with git's `file` transport, which a cloud workspace turns off for what a repository names itself (a submodule,
+ * a remote); and git has no `--depth` for such a folder (it only warns).
+ */
+export function gitTransport(url: string): { config: string[]; shallow: string[] } {
+  const folder = isAbsolute(url);
+  return {
+    config: folder || /^file:\/\//i.test(url) ? ['-c', 'protocol.file.allow=always'] : [],
+    shallow: folder ? [] : ['--depth', '1'],
+  };
+}
+
 /** Run a git command without prompts; rejects with git's last error lines */
 export function runGit(args: string[], cwd?: string): Promise<string> {
   return new Promise((resolvePromise, reject) => {
@@ -99,7 +123,7 @@ export function runGit(args: string[], cwd?: string): Promise<string> {
           reject(new Error('Git is not installed. Install Git to add plugins or marketplaces from a repository.'));
           return;
         }
-        const detail = String(stderr || error.message).trim().split('\n').filter(Boolean).slice(-3).join(' ');
+        const detail = gitErrorText(String(stderr || error.message));
         reject(new Error(detail || 'git failed'));
         return;
       }
@@ -155,13 +179,14 @@ export async function cloneGitPlugin(location: GitPluginLocation): Promise<Clone
   const parent = mkdtempSync(join(tmpdir(), 'nexgile-plugin-'));
   const dir = join(parent, 'repo');
   const cleanup = () => removeGitClone(parent);
+  const { config, shallow } = gitTransport(location.url);
   try {
     if (location.ref && COMMIT_PATTERN.test(location.ref)) {
-      await runGit(['clone', '--quiet', '--no-checkout', '--', location.url, dir]);
+      await runGit([...config, 'clone', '--quiet', '--no-checkout', '--', location.url, dir]);
       await runGit(['checkout', '--quiet', location.ref], dir);
     } else {
       const branch = location.ref ? ['--branch', location.ref] : [];
-      await runGit(['clone', '--quiet', '--depth', '1', ...branch, '--', location.url, dir]);
+      await runGit([...config, 'clone', '--quiet', ...shallow, ...branch, '--', location.url, dir]);
     }
     const commit = (await runGit(['rev-parse', 'HEAD'], dir)).trim();
     const sub = normalizeRepoSubpath(location.path);
@@ -182,7 +207,7 @@ export async function cloneGitPlugin(location: GitPluginLocation): Promise<Clone
 /** The commit a remote ref points at now (the default branch when no ref is given) */
 export async function getRemoteCommit(url: string, ref?: string): Promise<string> {
   if (ref && COMMIT_PATTERN.test(ref)) return ref.toLowerCase();
-  const out = await runGit(['ls-remote', '--', url, ref ?? 'HEAD']);
+  const out = await runGit([...gitTransport(url).config, 'ls-remote', '--', url, ref ?? 'HEAD']);
   const lines = out.trim().split('\n').filter(Boolean).map(l => l.split(/\s+/));
   if (lines.length === 0) throw new Error(ref ? `Branch or tag "${ref}" not found` : 'The repository has no commits');
   // An annotated tag lists the tag object and the peeled commit (`^{}`); prefer the commit

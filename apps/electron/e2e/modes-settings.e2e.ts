@@ -93,7 +93,7 @@ test('Settings → Modes: create, rename, delete, reset, preview, export and imp
   await create.getByLabel('Slug', { exact: true }).fill('bad slug')
   await create.getByTestId('create-mode-submit').click()
   await expect(create.getByTestId('create-mode-name-error')).toHaveText('A mode named "Code" already exists. Choose another name.')
-  await expect(create.getByTestId('create-mode-slug-error')).toHaveText('Slug must contain only letters numbers and dashes')
+  await expect(create.getByTestId('create-mode-slug-error')).toHaveText('Slug must contain only letters, numbers and dashes')
   await expect(create.getByTestId('create-mode-role-error')).toHaveText('Role definition is required')
   await create.getByLabel('Name', { exact: true }).fill('Docs Writer')
   await expect(create.getByLabel('Slug', { exact: true })).toHaveValue('docs-writer')
