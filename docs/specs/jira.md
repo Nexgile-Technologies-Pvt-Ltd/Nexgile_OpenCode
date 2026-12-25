@@ -224,7 +224,8 @@ means. Until then the work item keeps its priority.
 **People.** Jira does not tell Nexgile the email address of a person, so you say once who each of them is. It counts for all
 projects of this Jira. **Fill in people with the same name** does it for names that only one member of the project has; look at
 them before you save. You can choose members of the project who may edit work items. A work item whose ticket is assigned to
-somebody who is nobody here yet has no assignee.
+somebody who is nobody here yet has no assignee. The list has everybody who has a ticket of this project. For somebody who has
+none yet, assign one to them in Jira first.
 
 ### How fast
 
@@ -351,6 +352,9 @@ A work item without a ticket stays in Nexgile until somebody makes one. **Make a
 item, while changes are sent to a Jira project. Choose the type and press it. The ticket gets the title, the purpose and the
 other fields that Nexgile knows, and from then on the two are in step. When Jira does not say whether it made the ticket, the
 work item finds it by itself, and you cannot make a second one for ten minutes.
+
+Where Jira sets the assignee and nobody has said yet which account there the assignee is, nobody is assigned to the ticket,
+and then to the work item. The page says so before you press **Make a ticket**.
 
 ### New tickets
 

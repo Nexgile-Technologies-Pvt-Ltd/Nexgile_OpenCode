@@ -103,6 +103,9 @@ describe('the words and rules', () => {
     expect(sameNames(shown, draft, [...MEMBERS, { userId: id(0xa3), displayName: 'Ben Okoro' }])).toEqual({})
     expect(sameNames(shown, draft, [{ userId: BEN, displayName: null }])).toEqual({})
     expect(sameNames(shown, { people: { ...draft.people, 'acc-2': ANA } }, MEMBERS)).toEqual({})
+    // an apostrophe as Word writes it, and one as the keyboard does
+    const fay = { people: [{ accountId: 'acc-2', name: 'Fay  O’Neill', tickets: 1, user: null }] }
+    expect(sameNames(fay, draft, [{ userId: BEN, displayName: "Fay O'Neill" }])).toEqual({ 'acc-2': BEN })
   })
 
   test('each refusal has a sentence; the switch, a wrong person and what Jira does not allow have their own', () => {

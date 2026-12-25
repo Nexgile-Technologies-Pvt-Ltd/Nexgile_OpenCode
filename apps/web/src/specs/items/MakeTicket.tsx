@@ -79,6 +79,7 @@ export function MakeTicket({ orgId, itemKey, client, onMade }: { orgId: string; 
         <SecondaryButton type="submit" disabled={busy} data-make-ticket="go">{busy ? t('specs.workItems.ticket.make.making', { tracker: trackerName(target.kind) }) : t('specs.workItems.ticket.make.go')}</SecondaryButton>
       </div>
       <p className="text-label-sm text-foreground/70">{t('specs.workItems.ticket.make.hint')}</p>
+      {target.loses !== null && <p className="break-words text-label-sm" data-make-ticket="loses">{t('specs.workItems.ticket.make.loses', { name: target.loses || t('specs.workItems.formerMember'), tracker: trackerName(target.kind) })}</p>}
       {problem && <RequestError problem={problem} />}
     </form>
   )

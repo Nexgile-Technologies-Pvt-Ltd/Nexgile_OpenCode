@@ -75,7 +75,8 @@ export interface Member {
   userId: string
   displayName: string | null
 }
-const nameKey = (name: string): string => name.normalize('NFKC').trim().toLowerCase()
+/** The apostrophe of O'Neill is typed in two ways, and some names have two spaces: the same name all the same. */
+const nameKey = (name: string): string => name.normalize('NFKC').replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase()
 /** Members for the accounts that are nobody yet and have the same name as exactly one member. It is offered, not done. */
 export function sameNames(view: Pick<TrackerSync, 'people'>, draft: Pick<SyncDraft, 'people'>, members: readonly Member[]): Record<string, string> {
   const byName = new Map<string, Member | null>()

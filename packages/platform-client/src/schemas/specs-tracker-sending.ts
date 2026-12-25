@@ -91,6 +91,8 @@ export const WorkItemTicketTargets = z.strictObject({
         name: Name,
         /** `suggested`: such a ticket would become an item of this type. */
         types: z.array(z.strictObject({ id: JiraId, name: Name, suggested: z.boolean() })).max(500),
+        /** The item's assignee, when they would lose it: the tracker sets the assignee, and nobody has said which account there they are. */
+        loses: Name.nullable(),
       }),
     )
     .max(50),

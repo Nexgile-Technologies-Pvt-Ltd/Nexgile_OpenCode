@@ -160,7 +160,7 @@ test('a ticket is made of a work item, and a work item of each new ticket that t
   const { trackerId, projectId, jira } = await shop(team)
   // the ticket that Jira refuses
   team.owner.consoleGuard.allow(/status of 409/)
-  const { key } = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId }, body: { title: 'Einen Korb teilen 🧺', status: 'ready' } }, { idempotencyKey: randomUUID() })
+  const { key } = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId }, body: { title: 'Einen Korb teilen 🧺', status: 'ready', assigneeId: team.owner.userId } }, { idempotencyKey: randomUUID() })
   await inStep(team, trackerId, { status: 'nexgile', title: 'nexgile' })
 
   await test.step('nothing is offered before changes are sent', async () => {
@@ -173,6 +173,8 @@ test('a ticket is made of a work item, and a work item of each new ticket that t
     await order('jira', { product: 'cloud', project: jira.key, refuse: { summary: 'A title starts with a verb.' } })
     await reloadShown(page, team, page.locator('[data-item-make-ticket]'))
     const make = page.locator('[data-item-make-ticket]')
+    // Jira sets the assignee, and nobody has said which account the owner has there
+    await expect(make.locator('[data-make-ticket="loses"]')).toContainText('Nobody has said yet which account in Jira is that of')
     await make.locator('[data-make-ticket="type"]').selectOption({ label: 'Bug' })
     await make.locator('[data-make-ticket="go"]').click()
     await expect(make).toContainText(en('specs.workItems.ticket.make.errors.refused', { tracker: 'Jira', words: 'A title starts with a verb.' }))

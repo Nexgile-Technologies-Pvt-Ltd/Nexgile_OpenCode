@@ -27,7 +27,7 @@ import { finishMade, noteMade, startMaking } from './making.ts'
 import { sendSoon } from './queue.ts'
 import { titleThere } from './rules.ts'
 import { openWriter, readAgain } from './send.ts'
-import { writerOf } from './store.ts'
+import { accountsAt, writerOf } from './store.ts'
 
 /** A person waits for these calls. */
 const CALL_TIMEOUT_MS = 25_000
@@ -60,7 +60,9 @@ export async function ticketTargets(tx: OrgTx, item: WorkItemRow): Promise<WorkI
   const targets: WorkItemTicketTargets['targets'] = []
   for (const tracker of await targetsOf(tx, item)) {
     const type = typeOf((await mappingOf(tx, tracker)).mapping)
-    targets.push({ trackerId: tracker.id, kind: ticketKindOf(tracker.kind), key: tracker.key, name: tracker.name, types: typesOf(tracker).map(({ id, name }) => ({ id, name, suggested: type({ typeId: id, type: name }) === TYPE_OF[item.type] })) })
+    // the new ticket is assigned to nobody then, and what the tracker sets counts for the item from the next moment on
+    const loses = item.assigneeId !== null && (await syncOf(tx, tracker.id)).owners.assignee === 'jira' && !(await accountsAt(tx, tracker.address)).accounts.has(item.assigneeId)
+    targets.push({ trackerId: tracker.id, kind: ticketKindOf(tracker.kind), key: tracker.key, name: tracker.name, types: typesOf(tracker).map(({ id, name }) => ({ id, name, suggested: type({ typeId: id, type: name }) === TYPE_OF[item.type] })), loses: loses ? (item.assigneeName ?? '').slice(0, 200) : null })
   }
   return { targets }
 }

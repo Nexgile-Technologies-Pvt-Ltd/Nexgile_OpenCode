@@ -250,6 +250,25 @@ describe('a person makes the ticket of a work item', () => {
     expect(cloud.keys('SHOP')).toEqual([keys[0]!, 'SHOP-2'])
   })
 
+  test('who would lose the item, because nobody said which account in Jira they are, is named before the ticket is made', async () => {
+    const { id, keys } = await ready({ assignee: 'jira' })
+    const mia = cloud.person('Mia at Jira', 'mia@fabrikam.test')
+    const key = await item({ title: 'Gift cards', assigneeId: P.editor.userId }, null)
+    const name = (await read(key)).assigneeName
+    expect(name).toBeTruthy()
+    expect((await targets(key))[0]!.loses).toBe(name)
+    // an item of nobody loses nobody
+    expect((await targets(await item({ title: 'Of nobody' }, null)))[0]!.loses).toBeNull()
+    // whoever has a ticket there can be named
+    cloud.change(keys[0]!, { assignee: mia })
+    await minutes(id, 6)
+    await set(id, { people: [{ accountId: mia.accountId, userId: P.editor.userId }] })
+    expect((await targets(key))[0]!.loses).toBeNull()
+    await set(id, { people: [{ accountId: mia.accountId, userId: null }], owners: { ...HERE, assignee: 'nexgile' } })
+    // the item's own assignee stays, and the ticket's page says what did not get through
+    expect((await targets(key))[0]!.loses).toBeNull()
+  })
+
   test('where Jira sets the fields, the new ticket gets the values of the item first', async () => {
     const { id } = await ready({ status: 'jira', priority: 'jira', labels: 'jira', title: 'jira', purpose: 'jira' })
     const key = await item({ title: 'Gift cards', status: 'in_progress', priority: 'high', labels: ['shop'], description: { purpose: 'For friends.' } }, null)
