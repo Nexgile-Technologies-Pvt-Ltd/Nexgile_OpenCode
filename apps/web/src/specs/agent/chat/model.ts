@@ -64,11 +64,19 @@ export function sendProblem(error: unknown): AgentProblem {
   return chatProblem(error)
 }
 
-/** AGT-2.4: opening a chat (a link to it, the Agent page's `?chat=<id>`): 404 is a chat deleted, or someone else's. */
-export function openProblem(error: unknown): AgentProblem {
-  if (!isHandledBySession(error) && (codeOf(error) === 'not_found' || statusOf(error) === 404) && detailString(error, 'reason') !== 'context_not_found') return { key: 'specs.agent.chat.errors.chatGone' }
-  return chatProblem(error)
-}
+/**
+ * A call about one chat that exists for the page (opening it, asking in it, canceling its answer): a 404 that names
+ * nothing else is the chat itself, deleted in another tab, or someone else's. The agent job's words do not fit there.
+ */
+export const aboutChat =
+  (of: (error: unknown) => AgentProblem) =>
+  (error: unknown): AgentProblem => {
+    const problem = of(error)
+    return problem.key === 'specs.agent.errors.gone' ? { ...problem, key: 'specs.agent.chat.errors.chatGone' } : problem
+  }
+
+/** AGT-2.4: opening a chat (a link to it, the Agent page's `?chat=<id>`). */
+export const openProblem = aboutChat(chatProblem)
 
 /**
  * AGT-5: the sentence of a refused Rename, Pin, Archive or Download (and AGT-7's change of model): the pinned chats'
@@ -149,7 +157,7 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
     case 'plan_limit':
       return 'specs.agent.errors.planLimit'
     case 'lost':
-      return 'specs.agent.errors.lost'
+      return 'specs.agent.chat.errors.lost'
     case 'code_unavailable':
       return 'specs.agent.errors.codeUnavailable'
     case 'context_full':

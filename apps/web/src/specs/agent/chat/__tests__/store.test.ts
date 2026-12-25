@@ -352,7 +352,7 @@ describe('the answer stream', () => {
     await gone.store.open(CHAT)
     await settle()
     expect(gone.timers).toHaveLength(0)
-    expect(gone.store.snapshot().problem?.key).toBe('specs.agent.errors.gone')
+    expect(gone.store.snapshot().problem?.key).toBe('specs.agent.chat.errors.chatGone')
 
     const quiet = setup({ 'specs.agentChats.get': () => ({ chat: chat(), messages: [question('Q'), message({ status: 'done', text: 'A.' })] }) })
     await quiet.store.open(CHAT)
@@ -411,6 +411,48 @@ describe('the open chat', () => {
     expect(store.snapshot().chatId).toBeNull()
     expect(store.snapshot().messages).toEqual([])
     expect(calls.at(-1)!.input).toEqual({ params: { orgId: ORG, chatId: CHAT } })
+  })
+
+  test('a chat deleted in another tab: each call in it says so in the words of a chat, and the question stays in the box', async () => {
+    const GONE = { status: 404, code: 'not_found' }
+    const open = async (messages: AgentChatMessage[]) => {
+      const t = setup({
+        'specs.agentChats.get': () => ({ chat: chat({ streaming: messages.at(-1)!.status === 'streaming' }), messages }),
+        'specs.agentChats.send': () => GONE,
+        'specs.agentChats.cancel': () => GONE,
+        'specs.agentChats.delete': () => GONE,
+      })
+      await t.store.open(CHAT)
+      await settle()
+      expect(t.store.snapshot().problem).toBeNull()
+      return t.store
+    }
+    const inQuestion = { key: 'specs.agent.chat.errors.chatGone', at: 'question' }
+    const quiet = await open([question('Q'), message({ status: 'done', text: 'A.' })])
+    quiet.setDraft('And then?')
+    expect(await quiet.send()).toBe(false)
+    expect(quiet.snapshot().problem).toEqual(inQuestion as never)
+    expect(quiet.snapshot().draft).toBe('And then?')
+    const again = await open([question('Q'), message({ status: 'done', text: 'A.' })])
+    expect(await again.ask('Fix it.')).toBe(false)
+    expect(again.snapshot().problem).toEqual(inQuestion as never)
+    const card = await open([question('Q'), message({ status: 'done', text: 'Two fit.' })])
+    expect(await card.answer({ messageId: A, answers: [{ questionId: 'q1', optionId: 'a' }] })).toBe(false)
+    expect(card.snapshot().problem).toEqual(inQuestion as never)
+    const running = await open([question('Q'), message({ text: 'Par' })])
+    await running.cancel()
+    expect(running.snapshot().problem).toEqual(inQuestion as never)
+    const deleted = await open([question('Q'), message({ status: 'done', text: 'A.' })])
+    expect(await deleted.remove(CHAT)).toBe(false)
+    expect(deleted.snapshot().problem).toEqual({ key: 'specs.agent.chat.errors.chatGone' })
+  })
+
+  test('a first question refused with 404 is not a chat that is gone: there is none yet', async () => {
+    const { store } = setup({ 'specs.agentChats.create': () => ({ status: 404, code: 'not_found' }) })
+    store.setDraft('How does sign-in work?')
+    expect(await store.send()).toBe(false)
+    expect(store.snapshot().problem).toEqual({ key: 'specs.agent.errors.gone', at: 'question' })
+    expect(store.snapshot().draft).toBe('How does sign-in work?')
   })
 
   test('apply sends the proposal with an idempotency key and puts the applied answer in place', async () => {

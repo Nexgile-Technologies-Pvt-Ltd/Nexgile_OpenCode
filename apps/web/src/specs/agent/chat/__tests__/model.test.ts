@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_CHAT_ERROR_CODES, ERROR_CODES } from '@nexgile/platform-client'
 import { en } from '../../../__tests__/fixtures'
-import { answerProblemKey, applyProblem, chatProblem, openProblem, toolsNoteKey } from '../model'
+import { aboutChat, answerProblemKey, applyProblem, chatProblem, openProblem, sendProblem, toolsNoteKey } from '../model'
 
 const err = (code: string, status: number, details?: unknown, retryAfterSeconds?: number) => ({ code, status, details, retryAfterSeconds })
 
@@ -94,6 +94,9 @@ describe('an answer that did not end done', () => {
     }
     expect(answerProblemKey({ status: 'failed', errorCode: 'cost_limit' })).toBe('specs.agent.chat.errors.costLimit')
     expect(answerProblemKey({ status: 'failed', errorCode: 'timeout' })).toBe('specs.agent.chat.errors.timeout')
+    // a restart: what the answer had written stays, so the words are not those of a job to start again
+    expect(answerProblemKey({ status: 'failed', errorCode: 'lost' })).toBe('specs.agent.chat.errors.lost')
+    expect(en('specs.agent.chat.errors.lost')).toBe('A restart interrupted this answer, so it may be incomplete. Ask again, or ask the agent to continue.')
     expect(answerProblemKey({ status: 'failed', errorCode: null })).toBe('specs.agent.errors.turnFailed')
   })
 
@@ -120,5 +123,18 @@ describe('opening a chat (AGT-2.4: a link to it, the Agent page with ?chat=<id>)
     expect(openProblem(err('not_found', 404, { reason: 'context_not_found' }))).toEqual({ key: 'specs.agent.chat.errors.contextGone' })
     expect(openProblem(err('feature_disabled', 403, { flag: 'specs.agent_chat' }))).toEqual({ key: 'specs.agent.chat.errors.featureDisabled' })
     expect(openProblem(err('turn_in_progress', 409))).toEqual(chatProblem(err('turn_in_progress', 409)))
+  })
+
+  test('a question to a chat that is gone says the same, and what the question itself named keeps its own words', () => {
+    const asked = aboutChat(sendProblem)
+    expect(asked(err('not_found', 404))).toEqual({ key: 'specs.agent.chat.errors.chatGone' })
+    for (const [reason, key] of [
+      ['reference_not_found', 'referenceGone'],
+      ['attachment_not_found', 'attachmentGone'],
+      ['context_not_found', 'contextGone'],
+      ['skill_not_found', 'skillGone'],
+    ] as const)
+      expect(asked(err('not_found', 404, { reason }))).toEqual({ key: `specs.agent.chat.errors.${key}` })
+    expect(asked({ status: 401, code: 'unauthenticated' }).silent).toBe(true)
   })
 })

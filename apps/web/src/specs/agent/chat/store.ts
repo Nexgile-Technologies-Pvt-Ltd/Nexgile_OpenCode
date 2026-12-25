@@ -67,7 +67,7 @@ import type { AgentProblem } from '../model'
 import { noteAgentRefusal } from '../readiness'
 import { announceAppliedProposal } from './applied'
 import { browserTimeZone, chatFileName } from './history'
-import { applyProblem, chatProblem, historyProblem, openProblem, sendProblem } from './model'
+import { aboutChat, applyProblem, chatProblem, historyProblem, openProblem, sendProblem } from './model'
 import type { CardAnswers } from './questions'
 import { addReference, ATTACHMENT_MAX_MB, attachmentNameOf, fileRefusal, fileRefusalKey, referenceRefusalKey, type DraftReference, type FileRefusal, type ReferenceRefusal } from './references'
 import type { ChatSkill } from './skill-menu'
@@ -533,9 +533,9 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (res.body) await readSse(res.body, { onEvent: (e) => onEvent(chatId, e) }, abort.signal)
       } catch (error) {
         if (abort.signal.aborted) return
-        const problem = chatProblem(error)
+        const problem = openProblem(error)
         // the chat (or access to it) is gone, or the session ended: nothing more to read
-        gone = problem.key === 'specs.agent.errors.gone' || problem.key === 'specs.agent.errors.forbidden' || problem.silent === true
+        gone = problem.key === 'specs.agent.chat.errors.chatGone' || problem.key === 'specs.agent.errors.forbidden' || problem.silent === true
         if (gone && !problem.silent) set({ problem })
       }
       if (stream?.abort !== abort) return
@@ -942,7 +942,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (stopped) return false
         // ACC-2: the agent has no AI connection it can use now: the setup card reads why
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
-        set({ busy: false, problem: problemOf(error, sendProblem, 'question') })
+        set({ busy: false, problem: problemOf(error, chatId ? aboutChat(sendProblem) : sendProblem, 'question') })
         if (chatId) markRefused(chatId, refs, error)
         return false
       }
@@ -961,7 +961,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       } catch (error) {
         if (stopped) return false
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
-        set({ busy: false, problem: problemOf(error, sendProblem, 'question') })
+        set({ busy: false, problem: problemOf(error, aboutChat(sendProblem), 'question') })
         return false
       }
     },
@@ -979,7 +979,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       } catch (error) {
         if (stopped) return false
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
-        set({ busy: false, problem: problemOf(error, chatProblem, 'question') })
+        set({ busy: false, problem: problemOf(error, openProblem, 'question') })
         // answered or closed meanwhile (another tab, another message), or answered there with its next turn still
         // running (GRN-3.1's test found that tab's card left open): show the chat as it is now
         if ((codeOf(error) === 'questions_closed' || codeOf(error) === 'turn_in_progress') && state.chatId === chatId) {
@@ -1008,7 +1008,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         }
       } catch (error) {
         if (stopped) return
-        set({ busy: false, problem: problemOf(error, chatProblem, 'question') })
+        set({ busy: false, problem: problemOf(error, openProblem, 'question') })
       }
     },
 
@@ -1050,7 +1050,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         return true
       } catch (error) {
         if (stopped) return false
-        set({ busy: false, problem: problemOf(error) })
+        set({ busy: false, problem: problemOf(error, openProblem) })
         return false
       }
     },

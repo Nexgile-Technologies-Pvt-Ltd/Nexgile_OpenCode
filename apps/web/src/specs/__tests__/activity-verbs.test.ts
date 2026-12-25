@@ -41,4 +41,14 @@ describe('the sentences of recent activity', () => {
   test('each names a string that exists', () => {
     expect(Object.values(VERB_KEYS).filter(key => en(key) === key)).toEqual([])
   })
+
+  test('a source that changed, or that still holds, is not called a file or lines of code: it may be a row of a table, a frame or a measurement', () => {
+    const said = [VERB_KEYS['specs.source.changed']!, VERB_KEYS['specs.source.confirmed']!, 'web.notifications.email.specs.source.changed.body_one', 'web.notifications.email.specs.source.changed.body_other', 'web.notifications.types.specs.source.changed.description']
+    for (const key of said) {
+      expect(en(key)).toMatch(/\bsource\b/i)
+      expect(en(key)).not.toMatch(/\bfiles?\b|lines of code/i)
+    }
+    // only a knowledge file is withdrawn or ends, so these words may name it
+    expect(en('web.notifications.email.specs.source.changed.withdrawnBody_one')).toMatch(/^A file was withdrawn/)
+  })
 })
