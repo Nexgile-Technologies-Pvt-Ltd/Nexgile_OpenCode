@@ -1,0 +1,149 @@
+/**
+ * The routes of Studio's projects (STU-2, `STUDIO_PROJECT_ROUTES`; docs/agents/projects.md). Every member may read; Owners, Admins and
+ * Editors create, change, delete and bring back. A project of another organisation is 404.
+ */
+import type { STUDIO_PROJECT_ROUTES } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_LIMITS as L } from '@nexgile/platform-client'
+import { auditActor } from '../../audit/route-hook.ts'
+import { orgScope } from '../../authz/authorize.ts'
+import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import { bringBackProject, createProject, deleteProject, knownVersion, openProject, restoreVersion, saveVersion, updateProject, type StudioActor, type StudioEnv } from './service.ts'
+import { changesOf, filesOf, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
+
+const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
+/** Answers with all files of a package. */
+const PACKAGES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+/** The canvas saves after each finished change of a person. */
+const SAVES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+
+const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
+const CREATE = { action: 'studio.project.create', orgFrom: 'params.orgId' } as const
+const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
+const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
+
+function actorOf(ctx: RequestContext): StudioActor {
+  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
+  const actor = auditActor(ctx.principal)
+  return {
+    userId: ctx.principal.userId,
+    audit: { type: actor.actorType, id: actor.actorId },
+    meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null },
+  }
+}
+
+export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PROJECT_ROUTES> {
+  const env: StudioEnv = { audit: deps.auditSink, now: deps.now }
+  /** A version of a project that is not deleted. */
+  const readable = async (ctx: RequestContext, projectId: string, version: number) => {
+    const { tx } = orgScope(ctx)
+    await openProject(tx, projectId)
+    return { tx, version: await knownVersion(tx, projectId, version) }
+  }
+
+  return {
+    'studio.projects.list': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      handle: async (ctx, { query }) => ({ projects: (await listProjects(orgScope(ctx).tx, query.deleted === 'true')).map(projectJson), limit: L.projects }),
+    },
+    'studio.projects.create': {
+      authz: CREATE,
+      rateLimit: CHANGES,
+      audit: OWN_ROWS,
+      handle: (ctx, { body }) => createProject(env, orgScope(ctx).tx, actorOf(ctx), body),
+    },
+    'studio.projects.get': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      handle: async (ctx, { params }) => projectJson(await openProject(orgScope(ctx).tx, params.projectId)),
+    },
+    'studio.projects.update': {
+      authz: EDIT,
+      rateLimit: CHANGES,
+      audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => updateProject(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body),
+    },
+    'studio.projects.delete': {
+      authz: CREATE,
+      rateLimit: CHANGES,
+      audit: OWN_ROWS,
+      async handle(ctx, { params }) {
+        await deleteProject(env, orgScope(ctx).tx, actorOf(ctx), params.projectId)
+        return undefined
+      },
+    },
+    'studio.projects.bringBack': {
+      authz: CREATE,
+      rateLimit: CHANGES,
+      audit: OWN_ROWS,
+      handle: (ctx, { params }) => bringBackProject(env, orgScope(ctx).tx, actorOf(ctx), params.projectId),
+    },
+    'studio.versions.list': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        await openProject(tx, params.projectId)
+        const rows = await listVersions(tx, params.projectId, query.before ?? null, query.limit + 1)
+        return { versions: rows.slice(0, query.limit).map(versionJson), more: rows.length > query.limit }
+      },
+    },
+    'studio.versions.save': {
+      authz: EDIT,
+      rateLimit: SAVES,
+      audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => saveVersion(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body),
+    },
+    'studio.versions.get': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx, version } = await readable(ctx, params.projectId, params.version)
+        return { version: versionJson(version), changes: await changesOf(tx, params.projectId, params.version) }
+      },
+    },
+    'studio.versions.files': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = await readable(ctx, params.projectId, params.version)
+        return { version: params.version, files: await filesOf(tx, params.projectId, params.version) }
+      },
+    },
+    'studio.versions.file': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = await readable(ctx, params.projectId, params.version)
+        const [file] = await readFiles(tx, params.projectId, params.version, [query.path])
+        if (!file) throw new ApiError('not_found', 'This version has no such file.')
+        return file
+      },
+    },
+    'studio.versions.package': {
+      authz: VIEW,
+      rateLimit: PACKAGES,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = await readable(ctx, params.projectId, params.version)
+        return { version: params.version, files: await readFiles(tx, params.projectId, params.version) }
+      },
+    },
+    'studio.versions.restore': {
+      authz: EDIT,
+      rateLimit: CHANGES,
+      audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => restoreVersion(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.version, body),
+    },
+  }
+}

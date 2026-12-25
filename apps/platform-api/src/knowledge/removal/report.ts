@@ -153,6 +153,7 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   // its page opens for the people on its list only
   finding: (tx, ids) => tx.named('knowledge.removals.findings')<Named>`select id::text as id, null as title, 'security/' || id as path from restricted_findings where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   skill: (tx, ids) => tx.named('knowledge.removals.skills')<Named>`select id::text as id, name as title, '/specs/skills-library/' || id as path from library_skills where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  studio_project: (tx, ids) => tx.named('knowledge.removals.studio')<Named>`select id::text as id, title, '/studio/' || id as path, deleted_at is not null as gone from studio_projects where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   quality_question: (tx, ids) => tx.named('knowledge.removals.quality')<Named>`select entry_id as id, null as title, '/specs/quality-questions' as path from quality_entries where org_id = ${tx.orgId} and entry_id in (select jsonb_array_elements_text((${{ ids }}::jsonb) -> 'ids'))`,
   // SRC-6, SCP-2: that a copy is there is said to everyone here, and what it is called and where it opens to those who may read it
   topic: (tx, ids) => tx.named('knowledge.removals.topics')<Named>`select id::text as id, content ->> 'name' as title, '/specs/topics' as path from organization_topics where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,

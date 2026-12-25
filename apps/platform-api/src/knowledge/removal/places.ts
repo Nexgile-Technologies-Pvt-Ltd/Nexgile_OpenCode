@@ -394,6 +394,17 @@ export const SCANS: readonly Scan[] = [
       from library_skills s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
   },
   {
+    kind: 'studio_project',
+    tables: ['studio_projects', 'studio_versions', 'studio_files'],
+    rows: 5,
+    read: (tx, after, limit) => tx.named('knowledge.places.studio')<ScanRow>`
+      select p.id::text as id, p.id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.description,
+        (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is null)) as text,
+        jsonb_build_array((select jsonb_agg(v.message) from studio_versions v where v.org_id = p.org_id and v.project_id = p.id),
+          (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is not null)) as old
+      from studio_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
+  },
+  {
     kind: 'project_request',
     tables: ['project_requests'],
     rows: 200,

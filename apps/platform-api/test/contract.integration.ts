@@ -129,6 +129,19 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'mcp.post': 'MCP over streamable HTTP, which the typed client does not speak: src/mcp/__tests__/route.test.ts (the SDK Client)',
   // STU-1: off by default, and this process reads the switches of its own database
   'studio.home.get': 'the switch studio.enabled is off here: src/studio/__tests__/rights.integration.ts (every answer parsed with its schema)',
+  'studio.projects.list': 'the switch studio.enabled is off here: src/studio/projects/__tests__/studio-projects.integration.ts (every answer parsed with its schema)',
+  'studio.projects.create': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.projects.get': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.projects.update': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.projects.delete': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.projects.bringBack': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.versions.list': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.versions.save': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.versions.get': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.versions.files': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.versions.file': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.versions.package': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.versions.restore': 'src/studio/projects/__tests__/studio-projects.integration.ts',
   // OPS-10: an operator route on the internal listener, with the operator token
   'ops.launchStatus': 'internal listener and the operator token: test/launch-status.integration.ts (every answer parsed with its schema)',
 }

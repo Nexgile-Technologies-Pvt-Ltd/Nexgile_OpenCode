@@ -35,6 +35,29 @@ the newest version as `base`.
 The joined text is checked by reading it again. A file that is no valid YAML in one of the three states is not joined; the whole file is then
 one place. `packages/agent-spec/src/merge` does all of this without a server, so a command line or a page can use it too.
 
+## The routes
+
+All of them are under `/api/v1/orgs/:orgId/studio/projects` and need a session. Every member reads; Owners, Admins and Editors change. A
+project of another organisation answers 404. As long as the switch `studio.enabled` is off, each of them answers 403 `feature_disabled`.
+
+| Route | What it does |
+| --- | --- |
+| `GET /` | the projects, the one changed last first; `?deleted=true` lists those that can be brought back |
+| `POST /` | makes a project, empty or with `files`; version 1 |
+| `GET`, `PATCH`, `DELETE /:projectId` | the project; its title and description; deletes it |
+| `POST /:projectId/bring-back` | brings a deleted project back |
+| `GET /:projectId/versions` | the versions, the newest first; `limit` (up to 100) and `before` |
+| `POST /:projectId/versions` | saves a change: `base`, `files`, `deleted`, `message` |
+| `GET /:projectId/versions/:version` | a version with the files it added, changed and deleted |
+| `GET /:projectId/versions/:version/files` | the names, sizes and SHA-256 of its files |
+| `GET /:projectId/versions/:version/file?path=` | one file |
+| `GET /:projectId/versions/:version/package` | all files with their content |
+| `POST /:projectId/versions/:version/restore` | a new version with the files of this one; `base` is the newest version that the person saw |
+
+The two routes that save and the one that makes a project take an `Idempotency-Key`: the same request again gets the same answer and makes
+nothing twice. A page takes a new key for each change, also when it saves again after a 409. A page that sends no key is safe too: a save
+whose content already stands in the newest version makes no version and answers `saved: false`.
+
 ## How it is stored
 
 `studio_files` has each content of a file once, with the versions in which it stood (`from_version`, and `to_version` when another content

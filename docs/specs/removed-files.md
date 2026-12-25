@@ -90,7 +90,7 @@ the two ways has an entry:
 - why it went, when, who deleted it, its project and source, how many versions and how much was stored, and how many quotes were
   taken out. **It has no name**: a list of the names of deleted files would keep what had to go.
 - **Its words still stand in 3 places**, with **Show them**: each document, suggestion, comment, conversation, ticket, work item,
-  test case, change request, finding, version of a [shared requirement](shared-requirements.md) or other text that has at least 40 characters of the file in a row. Spaces, line breaks, capitals, dashes
+  test case, change request, finding, version of a [shared requirement](shared-requirements.md), [project in Studio](../agents/projects.md) or other text that has at least 40 characters of the file in a row. Spaces, line breaks, capitals, dashes
   and formatting do not count. Each entry says how many characters, whether only an earlier version has them, and whether the
   text was deleted since. A press on the name opens it, so that you can change it.
 - **Another file with the same words** is another knowledge file, of any project or of the organisation, that has at least 40

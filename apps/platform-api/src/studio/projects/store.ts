@@ -189,10 +189,10 @@ export function readFiles(tx: OrgTx, projectId: string, version: number, paths: 
     order by f.path`
 }
 
-/** What a version added, changed and deleted. */
+/** What a version added, changed and deleted. A content that still stands has no `to_version`: `bool_and` would leave its null out. */
 export function changesOf(tx: OrgTx, projectId: string, version: number): Promise<StudioFileChange[]> {
   return tx.named('studio.files.changes')<StudioFileChange>`
-    select f.path, case when bool_and(f.from_version = ${version}) then 'added' when bool_and(f.to_version = ${version}) then 'deleted' else 'changed' end as change
+    select f.path, case when bool_and(f.from_version = ${version}) then 'added' when bool_and(f.to_version is not distinct from ${version}) then 'deleted' else 'changed' end as change
     from studio_files f where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and (f.from_version = ${version} or f.to_version = ${version})
     group by f.path order by f.path`
 }

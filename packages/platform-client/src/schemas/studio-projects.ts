@@ -5,8 +5,25 @@
  * A save names the version it is based on. When somebody else saved in between, the server joins the two changes if they are of
  * different files, or of different entries and fields of one file, and says so (`StudioSaved.joined`). Otherwise it answers 409
  * `conflict` with `StudioSaveConflict` as its details, and changes nothing.
+ *
+ * Under /api/v1/orgs/:orgId/studio/projects:
+ *
+ * GET    /                                       studio.projects.list       studio.project.view
+ * POST   /                                       studio.projects.create     studio.project.create
+ * GET    /:projectId                             studio.projects.get        studio.project.view
+ * PATCH  /:projectId                             studio.projects.update     studio.package.edit
+ * DELETE /:projectId                             studio.projects.delete     studio.project.create
+ * POST   /:projectId/bring-back                  studio.projects.bringBack  studio.project.create
+ * GET    /:projectId/versions                    studio.versions.list       studio.project.view
+ * POST   /:projectId/versions                    studio.versions.save       studio.package.edit
+ * GET    /:projectId/versions/:version           studio.versions.get        studio.project.view
+ * GET    /:projectId/versions/:version/files     studio.versions.files      studio.project.view
+ * GET    /:projectId/versions/:version/file      studio.versions.file       studio.project.view
+ * GET    /:projectId/versions/:version/package   studio.versions.package    studio.project.view
+ * POST   /:projectId/versions/:version/restore   studio.versions.restore    studio.package.edit
  */
 import { z } from 'zod'
+import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 
 const MiB = 1024 * 1024
@@ -203,3 +220,44 @@ export const StudioFileProblem = z.strictObject({
   column: Count.optional(),
 })
 export type StudioFileProblem = z.infer<typeof StudioFileProblem>
+
+/** `?deleted=true`: the deleted ones that can still be brought back. */
+export const StudioProjectsQuery = z.strictObject({ deleted: z.enum(['true', 'false']).default('false') })
+export const StudioProjectList = z.strictObject({ projects: z.array(StudioProject).max(L.projects), limit: Count })
+export type StudioProjectList = z.infer<typeof StudioProjectList>
+
+export const StudioVersionsQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  /** Only versions before this one: the last one of the page before. */
+  before: z.coerce.number().int().min(1).optional(),
+})
+export const StudioVersionList = z.strictObject({ versions: z.array(StudioVersion).max(100), more: z.boolean() })
+export type StudioVersionList = z.infer<typeof StudioVersionList>
+
+const PROJECTS = '/api/v1/orgs/:orgId/studio/projects'
+const PROJECT = `${PROJECTS}/:projectId` as const
+const VERSION = `${PROJECT}/versions/:version` as const
+const ofOrg = z.strictObject({ orgId: Id })
+const ofProject = z.strictObject({ orgId: Id, projectId: Id })
+const ofVersion = z.strictObject({ orgId: Id, projectId: Id, version: z.coerce.number().int().min(1).max(L.versions) })
+const own = { auth: 'session', scope: 'org' } as const
+
+export const STUDIO_PROJECT_ROUTES = {
+  'studio.projects.list': defineRoute({ ...own, id: 'studio.projects.list', method: 'GET', path: PROJECTS, params: ofOrg, query: StudioProjectsQuery, response: StudioProjectList }),
+  'studio.projects.create': defineRoute({
+    ...own, id: 'studio.projects.create', method: 'POST', path: PROJECTS, params: ofOrg, body: StudioProjectCreate, response: StudioProject, status: 201, idempotency: 'supported', maxBodyBytes: L.requestBytes,
+  }),
+  'studio.projects.get': defineRoute({ ...own, id: 'studio.projects.get', method: 'GET', path: PROJECT, params: ofProject, response: StudioProject }),
+  'studio.projects.update': defineRoute({ ...own, id: 'studio.projects.update', method: 'PATCH', path: PROJECT, params: ofProject, body: StudioProjectUpdate, response: StudioProject }),
+  'studio.projects.delete': defineRoute({ ...own, id: 'studio.projects.delete', method: 'DELETE', path: PROJECT, params: ofProject, response: z.undefined(), status: 204 }),
+  'studio.projects.bringBack': defineRoute({ ...own, id: 'studio.projects.bringBack', method: 'POST', path: `${PROJECT}/bring-back`, params: ofProject, response: StudioProject }),
+  'studio.versions.list': defineRoute({ ...own, id: 'studio.versions.list', method: 'GET', path: `${PROJECT}/versions`, params: ofProject, query: StudioVersionsQuery, response: StudioVersionList }),
+  'studio.versions.save': defineRoute({
+    ...own, id: 'studio.versions.save', method: 'POST', path: `${PROJECT}/versions`, params: ofProject, body: StudioSave, response: StudioSaved, idempotency: 'supported', maxBodyBytes: L.requestBytes,
+  }),
+  'studio.versions.get': defineRoute({ ...own, id: 'studio.versions.get', method: 'GET', path: VERSION, params: ofVersion, response: StudioVersionDetail }),
+  'studio.versions.files': defineRoute({ ...own, id: 'studio.versions.files', method: 'GET', path: `${VERSION}/files`, params: ofVersion, response: StudioFileList }),
+  'studio.versions.file': defineRoute({ ...own, id: 'studio.versions.file', method: 'GET', path: `${VERSION}/file`, params: ofVersion, query: z.strictObject({ path: Path }), response: StudioFile }),
+  'studio.versions.package': defineRoute({ ...own, id: 'studio.versions.package', method: 'GET', path: `${VERSION}/package`, params: ofVersion, response: StudioPackage }),
+  'studio.versions.restore': defineRoute({ ...own, id: 'studio.versions.restore', method: 'POST', path: `${VERSION}/restore`, params: ofVersion, body: StudioRestore, response: StudioSaved, idempotency: 'supported' }),
+} as const

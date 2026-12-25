@@ -3422,6 +3422,33 @@ function librarySkillFixture(make: (skillId: string, orgId: string) => { params:
   }
 }
 
+/** STU-2: a project of A in Studio with two versions, made through the API. */
+async function aStudioProject(ctx: TwoOrgContext): Promise<{ projectId: string; ids: string[] }> {
+  const title = `a-secret-studio-project-${++n}`
+  const { editor } = ctx.members.A
+  const path = `/api/v1/orgs/${A(ctx)}/studio/projects`
+  const made = await ctx.world.call(editor, 'POST', path, { title, files: [{ path: 'agents/secret-of-a.yaml', content: 'id: secret-of-a\n' }] })
+  const projectId = made.body.id as string
+  await ctx.world.call(editor, 'POST', `${path}/${projectId}/versions`, { base: 1, message: 'a secret sentence of A', files: [{ path: 'agents/secret-of-a.yaml', content: 'id: secret-of-a # again\n' }] })
+  return { projectId, ids: [projectId, title, 'secret-of-a', 'a secret sentence of A'] }
+}
+
+/** A fixture of a route that names A's project of Studio in its path. */
+function studioProjectFixture(request: { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; deleted?: true } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      if (request.deleted) await ctx.world.call(ctx.members.A.editor, 'DELETE', `/api/v1/orgs/${A(ctx)}/studio/projects/${p.projectId}`)
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...request.params },
+        ...(request.query && { query: request.query }),
+        ...(request.body !== undefined && { body: request.body }),
+      })
+      return { input: make(A(ctx)), ids: p.ids, mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** A fixture of a route that names A's running workspace and A's library skill in its path. */
 function libraryWorkspaceFixture(): IsolationFixture {
   return {
@@ -5550,4 +5577,23 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   // STU-1: who may approve and how many people that are is said to members only
   'studio.home.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  // STU-2: the projects of A, their versions and files
+  'studio.projects.list': {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: p.ids }
+    },
+  },
+  'studio.projects.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { title: 'Made by B' } }, ids: [] }) },
+  'studio.projects.get': studioProjectFixture(),
+  'studio.projects.update': studioProjectFixture({ body: { title: 'Renamed by B' } }),
+  'studio.projects.delete': studioProjectFixture(),
+  'studio.projects.bringBack': studioProjectFixture({ deleted: true }),
+  'studio.versions.list': studioProjectFixture(),
+  'studio.versions.save': studioProjectFixture({ body: { base: 2, files: [{ path: 'agents/by-b.yaml', content: 'id: by-b\n' }] } }),
+  'studio.versions.get': studioProjectFixture({ params: { version: '2' } }),
+  'studio.versions.files': studioProjectFixture({ params: { version: '1' } }),
+  'studio.versions.file': studioProjectFixture({ params: { version: '1' }, query: { path: 'agents/secret-of-a.yaml' } }),
+  'studio.versions.package': studioProjectFixture({ params: { version: '1' } }),
+  'studio.versions.restore': studioProjectFixture({ params: { version: '1' }, body: { base: 2 } }),
 }

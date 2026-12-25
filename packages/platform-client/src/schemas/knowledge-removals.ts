@@ -57,6 +57,7 @@ export const KNOWLEDGE_REMOVAL_PLACE_KINDS = [
   'change_request',
   'finding',
   'skill',
+  'studio_project',
   'quality_question',
   'topic',
   'knowledge_file',

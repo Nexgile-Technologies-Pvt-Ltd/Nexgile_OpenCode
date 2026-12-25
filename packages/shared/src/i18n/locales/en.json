@@ -17172,6 +17172,7 @@
   "specs.knowledge.removal.places.sharedRequirement": "Requirement shared with other projects",
   "specs.knowledge.removal.places.skill": "Skill",
   "specs.knowledge.removal.places.spec": "Spec",
+  "specs.knowledge.removal.places.studioProject": "Project in Studio",
   "specs.knowledge.removal.places.suggestion": "Suggestion in a document",
   "specs.knowledge.removal.places.template": "Template",
   "specs.knowledge.removal.places.term": "Term",

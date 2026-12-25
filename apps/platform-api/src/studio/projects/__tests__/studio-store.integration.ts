@@ -99,6 +99,8 @@ describe('versions', () => {
     const { id } = await project([{ path: 'agents/a.yaml', content: 'id: a\n' }])
     expect(await save(id, 1, [{ path: 'agents/a.yaml', content: 'id: a\n' }], ['agents/never.yaml'])).toMatchObject({ saved: false, joined: null, version: { version: 1 } })
     await save(id, 1, [{ path: 'agents/a.yaml', content: 'id: a\ntitle: A\n' }])
+    // the newest version, whose contents all still stand
+    expect(await inA((tx) => changesOf(tx, id, 2))).toEqual([{ path: 'agents/a.yaml', change: 'changed' }])
     // the same save again, on the old base: what a page sends when it never heard the answer
     expect(await save(id, 1, [{ path: 'agents/a.yaml', content: 'id: a\ntitle: A\n' }])).toMatchObject({ saved: false, version: { version: 2 } })
     expect(await rows('studio_versions', id)).toBe(2)
