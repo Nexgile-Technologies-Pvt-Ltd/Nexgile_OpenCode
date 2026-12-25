@@ -38,6 +38,8 @@ const WITHOUT: Record<string, string> = {
   shared_requirements: 'the same: whether a place of use is one to decide does not depend on who reads it',
   spec_projects: 'its name and key, which the person sees; `specs/reads.ts` leaves out its description for them',
   spec_project_members: 'who works on the project, which every person with a role there sees',
+  studio_files: 'a project of Studio, which is no project of Specs and has no parts: every member with the right sees all of it',
+  studio_versions: 'the same',
   spec_work_item_statuses: 'the names of the project\'s statuses, which every item of theirs has',
 }
 

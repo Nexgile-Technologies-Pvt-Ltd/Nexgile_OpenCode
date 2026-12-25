@@ -112,6 +112,7 @@ import {
   TEST_RESULTS,
   TEST_RESULT_SOURCES,
   SPECS_AREA_ROLES,
+  STUDIO_MADE_BY,
   THEME_STATUSES,
   EMPTY_THEME_CASE,
   THEME_CASE_OPEN_STATES,
@@ -5834,6 +5835,44 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ scope: z.enum(['workspace', 'person']), workspaceId: Uuid.nullable() }),
     description: "A skill was uninstalled from a cloud workspace, or from the actor's own desktop apps (`person`).",
     sample: { scope: 'person', workspaceId: null },
+  },
+
+  // STU-2: Studio's projects (ids, numbers of versions and counts; never a title, a path or a text of the package).
+  'studio.project.created': {
+    targetType: 'studio_project',
+    details: z.strictObject({ files: Count, sizeBytes: Bytes }),
+    description: 'A person made a project in Studio, empty or with the files of its first version.',
+    sample: { files: 12, sizeBytes: 48_211 },
+  },
+  'studio.project.described': {
+    targetType: 'studio_project',
+    details: z.strictObject({ changed: z.array(z.enum(['title', 'description'])).max(2) }),
+    description: "A person changed a project's title or its description.",
+    sample: { changed: ['title'] },
+  },
+  'studio.project.deleted': {
+    targetType: 'studio_project',
+    details: z.strictObject({ version: Count }),
+    description: 'A person deleted a project. It can be brought back for 30 days, then `studio.projects.purge` deletes it with all its versions.',
+    sample: { version: 7 },
+  },
+  'studio.project.brought_back': {
+    targetType: 'studio_project',
+    details: z.strictObject({ version: Count }),
+    description: 'A person brought a deleted project back.',
+    sample: { version: 7 },
+  },
+  'studio.version.saved': {
+    targetType: 'studio_project',
+    details: z.strictObject({ version: Count, basedOn: Count, joined: z.boolean(), madeBy: z.enum(STUDIO_MADE_BY), changedFiles: Count }),
+    description: "A new version of a project's package was saved: on which version it was based, whether it was joined with what others had saved since, and who wrote it (a person, the assistant for them, or the customer's Git).",
+    sample: { version: 8, basedOn: 6, joined: true, madeBy: 'person', changedFiles: 1 },
+  },
+  'studio.version.restored': {
+    targetType: 'studio_project',
+    details: z.strictObject({ version: Count, restoredFrom: Count, changedFiles: Count }),
+    description: 'A person took the files of an old version again, as a new version.',
+    sample: { version: 9, restoredFrom: 5, changedFiles: 3 },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

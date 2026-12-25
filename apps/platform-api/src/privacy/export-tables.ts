@@ -18,6 +18,7 @@ import { objectIsReadable } from '../knowledge/readers/objects.ts'
 import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
+import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import type { ExportKind } from './exports.ts'
 
 type Row = Record<string, unknown>
@@ -333,6 +334,8 @@ export const TABLE_FILES: Record<string, TableFile> = {
   },
   // SPC-13's part (#1132): the specs projects, with their documents, versions, comments, work items and approvals.
   ...SPEC_TABLE_FILES,
+  // STU-2: Studio's projects with every version of their files
+  ...STUDIO_TABLE_FILES,
 }
 
 /**
@@ -441,6 +444,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // agent-chats.json (SAG-09's part, specs/agent-chat/privacy.ts): the person's chats that are not deleted, with their messages
     spec_agent_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'context', 'created_at', 'updated_at'],
     spec_agent_chat_messages: ['id', 'org_id', 'chat_id', 'role', 'text', 'status', 'error_code', 'citations', 'proposals', 'tools_unreachable', 'cost_usd', 'model', 'context', 'refs', 'questions', 'answers', 'attachments', 'skill_ids', 'delivery', 'steered_into', 'queued_at', 'created_at', 'finished_at'],
+    // studio-versions.json (STU-2's part, studio/privacy.ts): the versions the person made of Studio's projects
+    studio_projects: ['title'],
+    studio_versions: ['org_id', 'project_id', 'version', 'made_by', 'created_by', 'created_at', 'message'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)
     spec_agent_chat_attachments: ['id', 'org_id', 'chat_id', 'user_id', 'message_id', 'name', 'content_type', 'size_bytes', 'sha256', 'status', 'width', 'height', 'created_at', 'ready_at'],
   },

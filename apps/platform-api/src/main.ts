@@ -228,6 +228,8 @@ import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
 import { registerSkillsLibraryJobs } from './skills-library/jobs.ts'
+import { registerStudioExportPart } from './studio/privacy.ts'
+import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
@@ -987,6 +989,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFeedbackDeletionStep()
     // SAG-03: library changes reach running cloud workspaces (skills:syncLibrary); rejected versions go after 30 days
     registerSkillsLibraryJobs(registry, () => ({ runnerCalls: deps.runnerCalls, objects: deps.objects }))
+    // STU-2: a project of Studio is gone 30 days after somebody deleted it
+    registerStudioJobs(registry)
+    registerStudioExportPart()
     // CAG-2: nexgile-work-item, approved and For everyone, in each new organisation's library
     registerSeedBuiltinJob(registry, () => ({
       library: (log) => ({ db, objects: deps.objects, audit: deps.auditSink, metrics: { publish: deps.metrics.skillsLibraryPublish, bundleBytes: deps.metrics.skillsLibraryBundleBytes }, log }),

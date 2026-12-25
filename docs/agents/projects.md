@@ -1,0 +1,58 @@
+# Projects in Studio
+
+A **project** holds one agent package: a set of text files that say what a team of agents does, what it knows and what it may do. People
+work on it at the same time, on the canvas, in the chat or in code. Every change makes a new version, and no version is ever overwritten.
+
+The code is in `apps/platform-api/src/studio/projects`, the schemas are in `packages/platform-client/src/schemas/studio-projects.ts`, and
+the names come from [ADR 0033](../adr/0033-studio-runtime-and-adk.md).
+
+## Versions
+
+- A version has a number that counts up in its project, who made it and when, one sentence, and the version it is based on. `madeBy` says
+  whether a person wrote it, the assistant for a person, or the customer's own Git.
+- A save sends only the files that are new, changed or deleted. It says on which version the change was made (`base`).
+- A save without a difference makes no version and says so (`saved: false`). So a page that never heard an answer can send its save again.
+- Restoring takes the files of an old version again, as a new version. If somebody saved a version that the person has not seen, the answer
+  is 409 `conflict` with `reason: newer_version`.
+
+## When two people change the same project
+
+The second save has an old `base`. The server compares three states of each file: the base, the newest version, and what was sent.
+
+| What the two changed | What happens |
+| --- | --- |
+| Different files | Both changes are in the new version |
+| The same file, but different entries (a step, a rule, a statement of a policy, a paragraph of know-how) or different fields of one entry | The file is joined, with every comment, and the answer names it in `joined.files` |
+| The same field; one deleted what the other changed; both put something new in the same place | 409 `conflict` with `reason: same_place_changed`. Nothing is saved, also not the files without a conflict |
+
+A small group of values that only makes sense together counts as one field: a limit with its currency and its period, an approval with its
+deadline, a period of validity. Two people can never make a limit that neither of them chose.
+
+The 409 names each place with the file, the way to it in the file, and up to three values: `base`, `theirs` and `mine`. A value of more than
+4,000 characters is left out (`long: true`), and the page reads it from the two versions. The person decides, and the page saves again with
+the newest version as `base`.
+
+The joined text is checked by reading it again. A file that is no valid YAML in one of the three states is not joined; the whole file is then
+one place. `packages/agent-spec/src/merge` does all of this without a server, so a command line or a page can use it too.
+
+## How it is stored
+
+`studio_files` has each content of a file once, with the versions in which it stood (`from_version`, and `to_version` when another content
+took its place). Version *n* is every row with `from_version <= n` and no `to_version` up to *n*. A save of one changed file in a package of
+200 writes one row. A save holds the row of its project, so two saves never get the same number.
+
+Every content has a SHA-256, which is also how a save finds out what changed: the server reads the text of a file only when two people
+changed it.
+
+## Limits
+
+500 projects in an organisation, 5,000 versions of a project, 2,000 files and 20 MB in a package, 1 MB in a file, and 500 MB for all versions
+of a project together. [Limits](../cloud/limits.md#studio) has the answers.
+
+## Deleting
+
+Anybody who may edit can delete a project, and bring it back for 30 days. Then the daily job `studio.projects.purge` deletes it with all its
+versions. A request to a deleted project answers 404 with `reason: project_deleted`, by whom and when, so an open page can offer to bring it
+back.
+
+The audit log has a row for each of these changes, with numbers only: never a title, a path or a text of the package.

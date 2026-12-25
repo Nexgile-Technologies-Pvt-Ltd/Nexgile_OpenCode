@@ -172,6 +172,7 @@ import {
   TRACKER_LIMITS,
   CONFIG_TABLE_LIMITS,
   UNUSED_CODE_LIMITS,
+  STUDIO_PROJECT_LIMITS,
   FIGMA_LIMITS,
   PUBLISHING_LIMITS,
   TRACKER_SENDING_LIMITS,
@@ -1722,6 +1723,26 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
   ]
 }
 
+function studioArea(): LimitArea {
+  const s = STUDIO_PROJECT_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-2' })
+  const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
+  const files = '400 `validation_failed` naming each file'
+  return {
+    title: 'Studio',
+    intro: 'STU-2: projects, and the packages of agents in them.',
+    limits: [
+      row('Projects not deleted', 'organisation', num(s.projects), reached('studio_projects_per_org')),
+      row('Versions', 'project', num(s.versions), reached('studio_versions_per_project')),
+      row('Files of a package, and their size together', 'version', `${num(s.files)} and ${bytes(s.packageBytes)}`, '422 `limit_reached` (`details.limit`: `studio_files_per_package` or `studio_package_bytes`)'),
+      row('One file, and the characters of its path', 'file', `${bytes(s.fileBytes)} and ${num(s.path)}`, files),
+      row('What all versions store together (a version stores only the files it changed)', 'project', bytes(s.storedBytes), reached('studio_stored_bytes')),
+      row('Places of a conflict that an answer names, and the characters of a value in it', 'answer', `${num(s.conflicts)} and ${num(s.conflictValueChars)}`, 'the answer counts all of them, and says that a value is long'),
+      row('A deleted project can be brought back', 'project', duration(s.deletedDays * 86_400), 'it is gone, with all its versions'),
+    ],
+  }
+}
+
 /** SAG-05's feedback: the fields of an item, the public form's day, how long an outsider's name and email stay, and a theme's business case (SCP-8). */
 function feedbackRows(c: PlatformConfig): Limit[] {
   const f = FEEDBACK_LIMITS
@@ -2199,6 +2220,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     storageArea(config),
     notificationArea(config),
     specsArea(config),
+    studioArea(),
   ]
 }
 

@@ -1,0 +1,218 @@
+/**
+ * Studio's projects (STU-2, docs/agents/projects.md): what a save, a restore and a deletion do.
+ *
+ * A save holds the project's row, so the saves of one project come one after the other. It compares what was sent with the version it is
+ * based on and with the newest one by the sums of the files, and reads the content of a file only when two people changed it. Then
+ * `@nexgile/agent-spec/merge` joins the two changes, or names each place where they do not go together (409, and nothing is written).
+ *
+ * Every change writes its audit row in its own transaction. No row and no log line holds a text of the package.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { joinPackages, type Conflict, type TextFiles } from '@nexgile/agent-spec/merge'
+import { STUDIO_PROJECT_LIMITS as L, type StudioConflict, type StudioFileInput, type StudioMadeBy, type StudioProject, type StudioSaveConflict, type StudioSaved } from '@nexgile/platform-client'
+import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
+import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
+import { ApiError } from '../../http/errors.ts'
+import { checkPackage, packageFile, readSent, refuseLimit, type PackageFile } from './files.ts'
+import {
+  advanceProject, countProjects, describeProject, filesOf, findProject, findVersion, insertProject, insertVersion, lockProject, markDeleted, projectJson, readFiles, takeAgain, versionJson, writeFiles,
+  type NewVersion, type ProjectRow,
+} from './store.ts'
+
+/** Who changes something. `userId` is null for the customer's Git, which has no person. */
+export interface StudioActor {
+  userId: string | null
+  audit: { type: AuditActorType; id: string | null }
+  meta: { requestId: string | null; ip: string | null; userAgent: string | null }
+}
+
+export interface StudioEnv {
+  audit: AuditSink
+  now: () => number
+}
+
+interface Change {
+  base: number
+  message: string
+  files: readonly StudioFileInput[]
+  deleted: readonly string[]
+}
+
+function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, actor: StudioActor, action: A, projectId: string, details: AuditDetailsOf<A>): Promise<void> {
+  return env.audit.record({ orgId: tx.orgId, actor: actor.audit, action, target: { type: 'studio_project', id: projectId }, outcome: 'success', ...actor.meta, details }, tx)
+}
+
+/** 404, which says so when the project is there but deleted: a page that still shows it can offer to bring it back. */
+function missing(project: ProjectRow | null): ApiError {
+  const deleted = project && projectJson(project).deleted
+  if (!deleted) return new ApiError('not_found', 'This project does not exist.')
+  return new ApiError('not_found', 'This project was deleted.', { details: { reason: 'project_deleted', deleted } })
+}
+
+/** The project, unless it is deleted. */
+export async function openProject(tx: OrgTx, projectId: string): Promise<ProjectRow> {
+  const project = await findProject(tx, projectId)
+  if (!project || project.deletedAt) throw missing(project)
+  return project
+}
+
+async function holdProject(tx: OrgTx, projectId: string): Promise<ProjectRow> {
+  const project = await lockProject(tx, projectId)
+  if (!project || project.deletedAt) throw missing(project)
+  return project
+}
+
+/** A number of a version as a request names it: 404 for one that the project does not have. */
+export async function knownVersion(tx: OrgTx, projectId: string, version: number) {
+  const row = await findVersion(tx, projectId, version)
+  if (!row) throw new ApiError('not_found', 'This project has no such version.')
+  return row
+}
+
+// ── projects ─────────────────────────────────────────────────────────────────
+
+export async function createProject(
+  env: StudioEnv, tx: OrgTx, actor: StudioActor, input: { title: string; description: string; files: readonly StudioFileInput[]; message: string }, madeBy: StudioMadeBy = 'person',
+): Promise<StudioProject> {
+  const { files } = readSent(input.files, [])
+  const size = checkPackage(new Map(files.map((file) => [file.path, file])))
+  if ((await countProjects(tx)) >= L.projects) refuseLimit('projects', `An organisation can have at most ${L.projects} projects. Delete one that nobody needs.`)
+  const id = Bun.randomUUIDv7()
+  const at = new Date(env.now())
+  await insertProject(tx, { id, title: input.title, description: input.description, userId: actor.userId, at }, size)
+  await insertVersion(tx, id, {
+    version: 1, madeBy, createdBy: actor.userId, createdAt: at, message: input.message, basedOn: null, joined: false, restoredFrom: null, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: size.count,
+  })
+  await writeFiles(tx, id, 1, [], files)
+  await record(env, tx, actor, 'studio.project.created', id, { files: size.count, sizeBytes: size.sizeBytes })
+  return projectJson((await findProject(tx, id))!)
+}
+
+export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, to: { title?: string; description?: string }): Promise<StudioProject> {
+  const project = await holdProject(tx, projectId)
+  const next = { title: to.title ?? project.title, description: to.description ?? project.description }
+  const changed = (['title', 'description'] as const).filter((field) => next[field] !== project[field])
+  if (changed.length > 0) {
+    await describeProject(tx, projectId, next, new Date(env.now()))
+    await record(env, tx, actor, 'studio.project.described', projectId, { changed })
+  }
+  return projectJson((await findProject(tx, projectId))!)
+}
+
+export async function deleteProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string): Promise<void> {
+  const project = await holdProject(tx, projectId)
+  await markDeleted(tx, projectId, { userId: actor.userId, at: new Date(env.now()) })
+  await record(env, tx, actor, 'studio.project.deleted', projectId, { version: project.version })
+}
+
+export async function bringBackProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string): Promise<StudioProject> {
+  const project = await lockProject(tx, projectId)
+  if (!project) throw missing(null)
+  // a second click finds it open already
+  if (!project.deletedAt) return projectJson(project)
+  if ((await countProjects(tx)) >= L.projects) refuseLimit('projects', `An organisation can have at most ${L.projects} projects. Delete one that nobody needs.`)
+  await markDeleted(tx, projectId, null)
+  await record(env, tx, actor, 'studio.project.brought_back', projectId, { version: project.version })
+  return projectJson((await findProject(tx, projectId))!)
+}
+
+// ── versions ─────────────────────────────────────────────────────────────────
+
+/** Files of the newest version by path: only what decides whether something changed. */
+type Sums = Map<string, { sha256: string; sizeBytes: number }>
+
+const sumsOf = async (tx: OrgTx, projectId: string, version: number): Promise<Sums> => new Map((await filesOf(tx, projectId, version)).map((file) => [file.path, file]))
+
+export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, change: Change, madeBy: StudioMadeBy = 'person'): Promise<StudioSaved> {
+  const sent = readSent(change.files, change.deleted)
+  const project = await holdProject(tx, projectId)
+  if (change.base > project.version) throw new ApiError('not_found', 'This project has no such version.')
+  const newest = await sumsOf(tx, projectId, project.version)
+  const base = change.base === project.version ? newest : await sumsOf(tx, projectId, change.base)
+
+  const write: PackageFile[] = []
+  const gone: string[] = []
+  const bothChanged: Array<{ path: string; file: PackageFile | null }> = []
+  for (const { path, file } of [...sent.files.map((file) => ({ path: file.path, file })), ...sent.deleted.map((path) => ({ path, file: null }))]) {
+    const [was, now, mine] = [base.get(path)?.sha256, newest.get(path)?.sha256, file?.sha256]
+    if (mine === was || mine === now) continue
+    if (was !== now) bothChanged.push({ path, file })
+    else if (file) write.push(file)
+    else gone.push(path)
+  }
+  const joinedFiles = bothChanged.length > 0 ? await joinBoth(tx, project, change.base, bothChanged) : []
+  for (const file of joinedFiles) if (file.sha256 !== newest.get(file.path)?.sha256) write.push(file)
+
+  const older = change.base < project.version
+  if (write.length === 0 && gone.length === 0) return { saved: false, version: versionJson(await knownVersion(tx, projectId, project.version)), joined: null }
+
+  const after: Sums = new Map(newest)
+  for (const path of gone) after.delete(path)
+  for (const file of write) after.set(file.path, file)
+  const version = await nextVersion(tx, project, after, { madeBy, createdBy: actor.userId, createdAt: new Date(env.now()), message: change.message, basedOn: change.base, joined: older, restoredFrom: null }, write.length + gone.length, sizeOf(write))
+  await writeFiles(tx, projectId, version.version, [...gone, ...write.filter((file) => newest.has(file.path)).map((file) => file.path)], write)
+  await record(env, tx, actor, 'studio.version.saved', projectId, { version: version.version, basedOn: change.base, joined: older, madeBy, changedFiles: version.changedCount })
+  return {
+    saved: true,
+    version: versionJson(await knownVersion(tx, projectId, version.version)),
+    joined: older ? { from: change.base + 1, to: project.version, files: joinedFiles.map((file) => file.path) } : null,
+  }
+}
+
+const sizeOf = (files: ReadonlyArray<{ sizeBytes: number }>): number => files.reduce((sum, file) => sum + file.sizeBytes, 0)
+
+/** Counts and writes the next version of a project that the caller holds. The files are the caller's to write. */
+async function nextVersion(
+  tx: OrgTx, project: ProjectRow, after: Sums, about: Pick<NewVersion, 'madeBy' | 'createdBy' | 'createdAt' | 'message' | 'basedOn' | 'joined' | 'restoredFrom'>, changedCount: number, storedBytes: number,
+): Promise<NewVersion> {
+  const size = checkPackage(after)
+  if (project.version >= L.versions) refuseLimit('versions', `A project can have at most ${L.versions} versions. Make a new project from this one.`)
+  if (project.storedBytes + storedBytes > L.storedBytes) refuseLimit('storedBytes', `All versions of a project can take at most ${L.storedBytes / 1024 / 1024} MB. Make a new project from this one.`)
+  const version: NewVersion = { ...about, version: project.version + 1, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount }
+  await insertVersion(tx, project.id, version)
+  await advanceProject(tx, project.id, version, storedBytes)
+  return version
+}
+
+/** The files that this save and a save after `base` changed both, with both changes in them. 409 if one of them cannot be joined. */
+async function joinBoth(tx: OrgTx, project: ProjectRow, base: number, changed: ReadonlyArray<{ path: string; file: PackageFile | null }>): Promise<PackageFile[]> {
+  const paths = changed.map(({ path }) => path)
+  const texts = async (version: number): Promise<TextFiles> => new Map((await readFiles(tx, project.id, version, paths)).map((file) => [file.path, file.content]))
+  const mine: TextFiles = new Map(changed.flatMap(({ path, file }) => (file ? [[path, file.content] as const] : [])))
+  const joined = joinPackages(await texts(base), await texts(project.version), mine)
+  if (joined.kind === 'conflict') {
+    refuseConflict({ reason: 'same_place_changed', base, currentVersion: project.version, conflicts: joined.conflicts.slice(0, L.conflicts).map(conflictJson), total: joined.conflicts.length })
+  }
+  return [...joined.files].map(([path, content]) => packageFile(path, content))
+}
+
+function refuseConflict(details: StudioSaveConflict): never {
+  throw new ApiError('conflict', details.reason === 'newer_version' ? 'Somebody saved a newer version.' : 'Somebody else changed the same place.', { details })
+}
+
+function conflictJson(conflict: Conflict): StudioConflict {
+  const { file, path, what } = conflict
+  const values = { ...('base' in conflict && { base: conflict.base }), ...('theirs' in conflict && { theirs: conflict.theirs }), ...('mine' in conflict && { mine: conflict.mine }) }
+  const long = Object.values(values).some((value) => (typeof value === 'string' ? value : JSON.stringify(value) ?? '').length > L.conflictValueChars)
+  return { file, path, what, ...(long ? { long: true } : values) }
+}
+
+/** A new version with the files of an old one. `base` is the newest version that the person saw: a newer one is never taken back unseen. */
+export async function restoreVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, from: number, input: { base: number; message: string }): Promise<StudioSaved> {
+  const project = await holdProject(tx, projectId)
+  await knownVersion(tx, projectId, from)
+  if (input.base !== project.version) refuseConflict({ reason: 'newer_version', base: input.base, currentVersion: project.version, conflicts: [], total: 0 })
+  const newest = await sumsOf(tx, projectId, project.version)
+  const old = await sumsOf(tx, projectId, from)
+  const again = [...old].filter(([path, file]) => newest.get(path)?.sha256 !== file.sha256)
+  const ended = [...newest].filter(([path, file]) => old.get(path)?.sha256 !== file.sha256).map(([path]) => path)
+  if (again.length === 0 && ended.length === 0) return { saved: false, version: versionJson(await knownVersion(tx, projectId, project.version)), joined: null }
+
+  const about = { madeBy: 'person' as const, createdBy: actor.userId, createdAt: new Date(env.now()), message: input.message, basedOn: project.version, joined: false, restoredFrom: from }
+  const changed = new Set([...ended, ...again.map(([path]) => path)]).size
+  const version = await nextVersion(tx, project, old, about, changed, sizeOf(again.map(([, file]) => file)))
+  await writeFiles(tx, projectId, version.version, ended, [])
+  await takeAgain(tx, projectId, version.version, from, again.map(([path]) => path))
+  await record(env, tx, actor, 'studio.version.restored', projectId, { version: version.version, restoredFrom: from, changedFiles: changed })
+  return { saved: true, version: versionJson(await knownVersion(tx, projectId, version.version)), joined: null }
+}

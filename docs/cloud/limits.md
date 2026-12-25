@@ -2350,6 +2350,20 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A co-editing socket without messages | connection | 30 min (`SPECS_COLLAB_IDLE_CLOSE_SECONDS`) | — | the socket closes with 4408 | SPC-02 |
 | Offline edits sent without asking | person | 14 days (`SPECS_COLLAB_OFFLINE_MAX_DAYS`) | — | older offline edits wait for the person to send or discard them | SPC-02 |
 
+## Studio
+
+STU-2: projects, and the packages of agents in them.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Projects not deleted | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `studio_projects_per_org`) | STU-2 |
+| Versions | project | 5,000 | — | 422 `limit_reached` (`details.limit`: `studio_versions_per_project`) | STU-2 |
+| Files of a package, and their size together | version | 2,000 and 20 MiB | — | 422 `limit_reached` (`details.limit`: `studio_files_per_package` or `studio_package_bytes`) | STU-2 |
+| One file, and the characters of its path | file | 1 MiB and 255 | — | 400 `validation_failed` naming each file | STU-2 |
+| What all versions store together (a version stores only the files it changed) | project | 500 MiB | — | 422 `limit_reached` (`details.limit`: `studio_stored_bytes`) | STU-2 |
+| Places of a conflict that an answer names, and the characters of a value in it | answer | 100 and 4,000 | — | the answer counts all of them, and says that a value is long | STU-2 |
+| A deleted project can be brought back | project | 30 days | — | it is gone, with all its versions | STU-2 |
+
 ## Not on main yet
 
 Limits later issues add. When one lands, its variables are added to an area above (the catalogue test fails until they are).

@@ -1512,6 +1512,9 @@ The base tables:
   approvals beside a version of a connected source, which a person must have written. Expand only.
 - `0356_studio_flags.sql` (STU-1, [ADR 0033](../adr/0033-studio-runtime-and-adk.md)) lets the keys of `feature_flags` and
   `feature_flag_changes` begin with `studio.` too. No row changes. Expand only.
+- `0357_studio_projects.sql` (STU-2, [projects](../agents/projects.md)) adds `studio_projects`, `studio_versions` and `studio_files`:
+  Studio's projects, who made each version of a project's package, and the files. A content of a file is stored once, with the versions in
+  which it stood (`from_version`, `to_version`), so a save writes only what it changed. No content and no version is ever overwritten.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

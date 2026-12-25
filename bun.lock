@@ -267,6 +267,7 @@
         "@mixmark-io/domino": "2.2.0",
         "@modelcontextprotocol/sdk": "1.32.2",
         "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
+        "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
         "@nexgile/platform-client": "workspace:*",
         "@nexgile/server-core": "workspace:*",

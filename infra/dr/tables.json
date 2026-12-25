@@ -1082,6 +1082,15 @@
   "storage_usage": {
     "optional": true
   },
+  "studio_files": {
+    "optional": true
+  },
+  "studio_projects": {
+    "optional": true
+  },
+  "studio_versions": {
+    "optional": true
+  },
   "subprocessor_notices": {
     "optional": true
   },
