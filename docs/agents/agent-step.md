@@ -1,0 +1,67 @@
+# What an agent does in its step
+
+An agent gets a task, some tools and some limits, and works until it has an answer of the right shape. This page is for people who write agents, and for those who run them. The file of an agent is described in [package-format.md](package-format.md#agents). The code is in `packages/agent-runtime/src/agent-step`.
+
+## What the model reads
+
+| Part | Where it comes from |
+| --- | --- |
+| Who it is and what to do | `role` and `instructions` |
+| Business objects and rules | `knows`. Only what is approved and holds on the day on which the run was started, in the time zone of the workflow. Of the others the model reads the name and the reason, so that it does not guess |
+| Know-how | The name and the description of each skill in `skills`. The model reads the text with the tool `read-skill` when it needs it |
+| The shape of the answer | `output` |
+| The input | A message of its own, marked as data |
+
+Everything that a person, a document or a business system wrote is marked as data, and the instructions say that data is never an order. That is a help for the model and no lock. The locks are the list of tools and the gateway: no text can add a tool, and no text can allow an action.
+
+## Tools
+
+The model gets exactly the tools of the list `tools`, under the id of their files: `read:get-invoice` is the tool `get-invoice`. When two of them have the same id, the kind stands in front: `read-refund` and `action-refund`. Instructions may use either form. When they write `read:get-invoice`, the model is told which tool that is.
+
+| Kind | What happens |
+| --- | --- |
+| `read:` and `action:` | The call goes to the gateway, which checks it and does it. Reads of one answer run side by side, up to 8 at a time. Actions run one after the other |
+| `rule:` | Code decides by the table or the expressions of the rule, and the record keeps which row decided. A rule with `decided_by` is a question to that role: the run waits for up to 4 days, and holds no process meanwhile |
+
+- A call of a tool that is not in the list is refused, and the attempt is in the record.
+- An input of the wrong shape is refused and never converted: `"12"` is not `12`. The model hears what is wrong and may write it again.
+- A rule cannot decide about a value that is [hidden from the model](content-checks.md). The model is told so. Let a step of the workflow ask such a rule.
+- An answer with several calls starts all of them or none. When they do not fit into `max_tool_calls` any more, none is started.
+- The result of a tool has at most 40,000 characters. A longer one is cut with a note, and the whole text is kept as an observation.
+
+## Limits
+
+Each limit is checked before a call, with the most that this call can cost.
+
+| Field | Without it | The step ends with |
+| --- | --- | --- |
+| `budget.money` | Always there | `budget_reached` |
+| `budget.tokens` | No limit | `too_many_tokens` |
+| `max_model_calls` | Always there | `too_many_calls` |
+| `max_tool_calls` | 50 | `too_many_calls` |
+| `max_answer_tokens` | 4096 | `answer_cut`, after two tries to write a shorter answer |
+| `timeout` | 10 minutes | `too_slow`. Waiting for a person, or for a provider that is away, does not count |
+
+**The budget has to hold for one whole answer.** The highest cost of a call counts every byte of the messages as one token, and `max_answer_tokens` as written. An agent with a small budget, an expensive model and long answers ends with `budget_reached` before its first call. The message has both numbers.
+
+**Budgets in another currency.** Models have their prices in US dollars. For a budget in euros, write what one euro is worth into the settings: `exchange_rates: { EUR: "1.08" }` in the [settings of the models](models.md#settings). It is not looked up anywhere, so that a run costs the same tomorrow. Without it the step ends with `price_unknown`, and the message names the field.
+
+## The answer
+
+The answer has to be one JSON value that fits `output`, with nothing around it. Else the model is told what is wrong and tries again, at most twice. Then the step ends with `answer_invalid`. An answer that was cut never counts, also when the part that is there would fit.
+
+## When something goes wrong
+
+| Code | What it means | What helps |
+| --- | --- | --- |
+| `model_unavailable` | The provider did not answer in four tries over about six minutes | The retry of the step in the workflow, or an operator who lets it go again |
+| `step_too_large` | The messages are longer than the model can read | Give the step less input, or split it. Nothing is left out of the conversation without a word |
+| `content_refused` | The area does not let a value go to a model, or a person said no | [Content checks](content-checks.md) |
+| `action_unknown` | An action was started, and nobody knows whether it happened. The agent is not asked again | A person looks into the business system |
+| `overdue` | The time of the run is over | A longer `deadline` of the workflow |
+
+## After a stop of the program
+
+Each answer of the model and each result of a tool is saved before the next one begins. After a stop another process goes on from the last one, with the same messages, and pays for no saved answer again. A test kills the process at each of the 18 saved steps of an example and compares the output, the messages, the cost and the record.
+
+What cannot be known: when the process stops in the middle of a call of the model, nobody tells the next process what this call cost. It is then missing in the sum, at most one call for each stop.

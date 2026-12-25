@@ -3,9 +3,6 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { AgentStepRequest } from '../../agent-step/index.ts'
-import type { JsonObject } from '../../contracts/index.ts'
-import type { AgentRequests } from '../index.ts'
 
 const EXAMPLE = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/refund')
 const filesOf = (folder: string): Array<[string, Uint8Array]> =>
@@ -75,18 +72,3 @@ export function packageWith(...workflows: Array<[path: string, text: string]>): 
 
 /** A workflow with the id `flow`, alone in its package. */
 export const flow = (steps: string, more?: string): AgentPackage => packageWith(workflowFile('flow', steps, more))
-
-/** The request of an agent step, without the words that the agent is told. */
-export const madeUpAgents: AgentRequests = {
-  requestFor({ pkg, agentId, key, scope, workflowId, forPerson, input, observationIds }): AgentStepRequest {
-    const agent = pkg.agents[agentId]!
-    return {
-      key, scope, workflowId, forPerson, input, observationIds, knowledge: [], documents: [],
-      agent: {
-        id: agentId, role: agent.role, instructions: agent.instructions, model: 'main', outputSchema: agent.output as unknown as JsonObject, maxOutputTokens: 1_000,
-        tools: agent.tools.map(ref => ({ ref: { kind: 'read', id: ref.split(':')[1]! }, description: ref, input: pkg.reads[ref.split(':')[1]!]!.input as unknown as JsonObject })),
-        limits: { costUsd: '1.00', tokens: null, modelCalls: 8, toolCalls: 5, activeMs: 300_000 },
-      },
-    }
-  },
-}

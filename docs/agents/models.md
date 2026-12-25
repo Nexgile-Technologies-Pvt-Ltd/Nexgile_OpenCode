@@ -14,6 +14,7 @@ network:
   certificates: [/etc/nexgile/company-ca.pem] # trusted beside the usual authorities
 
 models:
+  exchange_rates: { EUR: "1.08", CHF: "1.15" } # what one unit is worth in US dollars
   connections:
     claude:
       kind: anthropic
@@ -72,6 +73,7 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 - **Tokens from the vendor's cache are counted apart.** Without a `cache_read` or `cache_write`, they cost as much as any other input.
 - **`above` gives other prices for a long input:** `above: [{ input_tokens: 200000, input: "6.00", output: "22.50" }]`. They hold for the whole call when all its input, also from the cache, is longer.
 - **Before a call, the highest possible cost is known.** One token is counted for each byte, which no usual vendor exceeds, and the most expensive rate that the call can reach. What the vendor counted in an earlier answer of the same conversation is not estimated again. When the reserve may answer, its price counts too.
+- **Budgets in another currency.** A package may write a budget in euros. `exchange_rates` says what one euro is worth in US dollars. It is only used for limits, it is not looked up anywhere, and without it an agent with such a budget does not start.
 - **No price is known:** an agent with a limit of money does not start, and says for which model the price is missing. An agent without such a limit runs, and its record says that the cost is unknown.
 - **The vendor sends no numbers, or an answer breaks off:** the highest possible number counts, and the record marks it as an estimate.
 

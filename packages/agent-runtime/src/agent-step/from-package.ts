@@ -1,0 +1,243 @@
+/**
+ * Makes the request of an agent step out of the files of a signed package (RTM-4). The same package, the same input and
+ * the same start of the run always give the same request, also after a restart. Only the money limit follows a setting: what
+ * a currency is worth in US dollars.
+ */
+
+import {
+  type Agent,
+  type AgentPackage,
+  type BusinessObject,
+  durationMs,
+  filePath,
+  jsonSchemaOf,
+  type ObjectField,
+  type Rule,
+  toolOf,
+  whyNotInUse,
+} from '@nexgile/agent-spec/schema'
+import { checkRule } from '@nexgile/agent-spec/tables'
+import type { Decimal, Json, JsonObject, RunScope, Time } from '../contracts/index.ts'
+import { windowOf } from '../ledger/window.ts'
+import { formProblem } from '../people/form.ts'
+import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
+import type { RunTime, StepRule } from './own-tools.ts'
+import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
+import type { AgentStepRequest, StepTool } from './types.ts'
+
+/** What counts when the agent's file says nothing. The descriptions in `agents.ts` of the package format name the same numbers. */
+export const DEFAULTS = { answerTokens: 4_096, toolCalls: 50, activeMs: 600_000 } as const
+
+/** The longest name that every provider of models takes. */
+const LONGEST_TOOL_NAME = 64
+/** The largest limit that the arithmetic of the step takes, in US dollars. Nobody means more for one step. */
+const MOST_DOLLARS = 999_999n
+
+export interface AgentRequestInput {
+  pkg: AgentPackage
+  agentId: string
+  /** Unique in the run. */
+  key: string
+  scope: RunScope
+  workflowId: string
+  forPerson: string | null
+  input: JsonObject
+  observationIds: readonly string[]
+  /** When the run was started. Its day decides which entries of the business map hold. */
+  startedAt: Time
+}
+
+export interface AgentRequestOptions {
+  /** What one unit of a currency is worth in US dollars, in which models have their prices. Null: nobody wrote it down. */
+  dollarsFor: (currency: string) => Decimal | null
+}
+
+export function agentRequests({ dollarsFor }: AgentRequestOptions): { requestFor(input: AgentRequestInput): AgentStepRequest } {
+  return { requestFor: (input) => requestFor(input, dollarsFor) }
+}
+
+function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['dollarsFor']): AgentStepRequest {
+  const { pkg, agentId, workflowId, startedAt } = input
+  const problem = agentProblem(pkg, agentId)
+  if (problem) throw new Error(problem)
+  const agent = pkg.agents[agentId]!
+  const time: RunTime = { startedAt, timeZone: pkg.workflows[workflowId]!.time_zone }
+  const day = windowOf('day', new Date(startedAt), time.timeZone, null).key.slice('day:'.length)
+  const names = toolNames(agent.tools)
+  const skills = (agent.skills ?? []).map((id) => pkg.skills[id]!)
+  const { knowledge, withheld } = knowledgeOf(pkg, agent.knows ?? [], day)
+  const words = [agent.role, agent.instructions, ...skills.map(({ body }) => body)].join('\n')
+  return {
+    key: input.key,
+    scope: input.scope,
+    workflowId,
+    forPerson: input.forPerson,
+    input: input.input,
+    observationIds: input.observationIds,
+    documents: [],
+    knowledge,
+    withheld,
+    time,
+    agent: {
+      id: agentId,
+      role: agent.role,
+      instructions: agent.instructions,
+      model: agent.model,
+      ...toolsOf(pkg, agent, names, day),
+      skills,
+      writtenNames: agent.tools.filter((written) => mentions(words, written)).map((written) => ({ written, name: names.get(written)! })),
+      output: agent.output,
+      outputSchema: jsonSchemaOf(agent.output),
+      maxOutputTokens: agent.max_answer_tokens ?? DEFAULTS.answerTokens,
+      limits: limitsOf(agent, dollarsFor),
+    },
+  }
+}
+
+/** Why this agent cannot run, or null. The check of the package finds the same before a release; the Runtime does not rely on it. */
+export function agentProblem(pkg: AgentPackage, agentId: string): string | null {
+  const file = filePath('agents', agentId)
+  const has = (all: Record<string, unknown>, id: string) => Object.hasOwn(all, id)
+  if (!has(pkg.agents, agentId)) return `The release has no agent "${agentId}".`
+  const agent = pkg.agents[agentId]!
+  const parts = { read: pkg.reads, action: pkg.actions, rule: pkg.rules, object: pkg.objects }
+  for (const ref of [...agent.tools, ...(agent.knows ?? [])]) {
+    const { kind, id } = partOf(ref)
+    if (!has(parts[kind], id)) return `${file}: the release has no ${kind} "${id}".`
+  }
+  for (const id of agent.skills ?? []) if (!has(pkg.skills, id)) return `${file}: the release has no skill "${id}".`
+  for (const ref of agent.tools) {
+    const { kind, id } = toolOf(ref)
+    if (kind === 'action' && agent.mode === 'read') return `${file}: this agent only reads ("mode: read"), and "${ref}" changes something.`
+    if (kind === 'rule' && !checkRule(pkg.rules[id]!).checked) return `${filePath('rules', id)}: this rule has mistakes.`
+  }
+  if (agent.timeout !== undefined && durationMs(agent.timeout) === null) return `${file}: "${agent.timeout}" is no duration.`
+  return null
+}
+
+const partOf = (ref: string) => toolOf(ref) as { kind: 'read' | 'action' | 'rule' | 'object'; id: string }
+
+/** Whether a text names a tool as a package writes it. `read:get-invoice` is not named by `read:get-invoice-lines`. */
+function mentions(text: string, written: string): boolean {
+  for (let at = text.indexOf(written); at >= 0; at = text.indexOf(written, at + 1)) {
+    if (!/[a-z0-9-]/.test(text[at + written.length] ?? '')) return true
+  }
+  return false
+}
+
+/**
+ * The name by which the model calls each tool. Providers take no ":" in it, so it is the id of the file, with the kind in front
+ * of it when two tools of the agent have the same id.
+ */
+export function toolNames(refs: readonly string[]): Map<string, string> {
+  const uses = new Map<string, number>()
+  for (const ref of refs) uses.set(toolOf(ref).id, (uses.get(toolOf(ref).id) ?? 0) + 1)
+  const names = new Map<string, string>()
+  const taken = new Set<string>()
+  const take = (ref: string, wanted: string) => {
+    let name = wanted.slice(0, LONGEST_TOOL_NAME)
+    for (let number = 2; taken.has(name); number++) name = `${wanted.slice(0, LONGEST_TOOL_NAME - 1 - String(number).length)}-${number}`
+    taken.add(name)
+    names.set(ref, name)
+  }
+  // First those that keep their own id: nobody else may take it.
+  for (const ref of refs) if (uses.get(toolOf(ref).id) === 1) take(ref, toolOf(ref).id)
+  for (const ref of refs) if (!names.has(ref)) take(ref, `${toolOf(ref).kind}-${toolOf(ref).id}`)
+  return names
+}
+
+function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, string>, day: string): { tools: StepTool[]; rules: StepRule[] } {
+  const tools: StepTool[] = []
+  const rules: StepRule[] = []
+  for (const ref of agent.tools) {
+    const { kind, id } = toolOf(ref)
+    const name = names.get(ref)!
+    if (kind === 'rule') {
+      rules.push(ruleOf(pkg.rules[id]!, name, day))
+      continue
+    }
+    const entry = kind === 'read' ? pkg.reads[id]! : pkg.actions[id]!
+    const does = kind === 'read' ? 'It only reads.' : 'It changes something in a business system.'
+    tools.push({ ref: { kind, id }, name, description: sentences(entry.title, entry.description, does), input: jsonSchemaOf(entry.input) })
+  }
+  return { tools, rules }
+}
+
+function ruleOf(rule: Rule, name: string, day: string): StepRule {
+  const decides = checkRule(rule).checked!
+  const byPerson = decides.way.by === 'person'
+  const does = byPerson ? 'A person decides, which can take days.' : 'A rule of the company decides.'
+  return {
+    id: rule.id,
+    name,
+    title: rule.title,
+    description: sentences(rule.title, rule.description, does, 'It changes nothing.'),
+    question: rule.description ?? rule.title,
+    input: jsonSchemaOf(rule.input),
+    decides,
+    closed: whyNotInUse(rule, day) ?? (byPerson ? formProblem(rule.output) : null),
+  }
+}
+
+const sentences = (...parts: Array<string | undefined>): string =>
+  parts.flatMap((part) => (part === undefined ? [] : [/[.!?。？！]$/.test(part.trim()) ? part.trim() : `${part.trim()}.`])).join(' ')
+
+function knowledgeOf(pkg: AgentPackage, refs: readonly string[], day: string): { knowledge: KnowledgeEntry[]; withheld: WithheldEntry[] } {
+  const knowledge: KnowledgeEntry[] = []
+  const withheld: WithheldEntry[] = []
+  for (const ref of refs) {
+    const { kind, id } = partOf(ref) as { kind: 'object' | 'rule'; id: string }
+    const entry = kind === 'object' ? pkg.objects[id]! : pkg.rules[id]!
+    const why = whyNotInUse(entry, day)
+    const named = { kind, id, title: entry.title }
+    if (why !== null) withheld.push({ ...named, why })
+    else knowledge.push({ ...named, content: kind === 'object' ? tellObject(entry as BusinessObject) : tellRule(entry as Rule) })
+  }
+  return { knowledge, withheld }
+}
+
+/** What an object is. Where it lies in its source and who answers for it does not help a model. */
+function tellObject({ description, key, fields }: BusinessObject): Json {
+  const shape = (field: ObjectField) => {
+    const { column: _, personal: __, ignore_changes: ___, ...rest } = field
+    return jsonSchemaOf(rest)
+  }
+  return withoutGaps({ description, key, fields: Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, shape(field)])) })
+}
+
+function tellRule({ description, input, output, expressions, table, decided_by }: Rule): Json {
+  return withoutGaps({ description, input: jsonSchemaOf(input), output: jsonSchemaOf(output), expressions, table, decided_by })
+}
+
+const withoutGaps = (fields: Record<string, unknown>): JsonObject =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as JsonObject
+
+function limitsOf(agent: Agent, dollarsFor: AgentRequestOptions['dollarsFor']): StepLimits {
+  const { amount, currency } = agent.budget.money
+  const rate = currency === 'USD' ? '1' : dollarsFor(currency)
+  const blocked: LimitHit | null = rate === null
+    ? {
+        code: 'price_unknown',
+        message:
+          `The budget of this agent is in ${currency}, and models have their prices in US dollars. ` +
+          `Write into the settings what one ${currency} is worth in US dollars: models.exchange_rates.${currency}.`,
+      }
+    : null
+  return {
+    costUsd: inDollars(amount, rate ?? '0'),
+    tokens: agent.budget.tokens ?? null,
+    modelCalls: agent.max_model_calls,
+    toolCalls: agent.max_tool_calls ?? DEFAULTS.toolCalls,
+    activeMs: agent.timeout === undefined ? DEFAULTS.activeMs : durationMs(agent.timeout)!,
+    ...(blocked && { blocked }),
+  }
+}
+
+/** Exact, and rounded down to a billionth of a dollar: a limit never grows by its conversion. */
+export function inDollars(amount: Decimal, rate: Decimal): Decimal {
+  const [whole = '0', part = ''] = amount.split('.')
+  const millionths = BigInt(whole) * 1_000_000n + BigInt(part.padEnd(6, '0').slice(0, 6))
+  const billionths = (millionths * BigInt(moneyToBillionths(rate))) / 1_000_000n
+  const most = MOST_DOLLARS * 1_000_000_000n
+  return asMoney(Number(billionths < most ? billionths : most))
+}

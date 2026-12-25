@@ -1,5 +1,6 @@
 /** What an agent step gets and gives back (RTM-4). */
 
+import type { ObjectData } from '@nexgile/agent-spec/schema'
 import type {
   ActionGateway,
   ContentChecks,
@@ -17,11 +18,14 @@ import type {
   ToolRef,
 } from '../contracts/index.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
-import type { KnowledgeEntry, SourceText } from './prompt.ts'
+import type { RunTime, StepRule, StepSkill } from './own-tools.ts'
+import type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './prompt.ts'
 
-/** A tool that the agent's file names: a read or an action of the package. The model calls it by the id of its file. */
+/** A read or an action that the agent's file names. */
 export interface StepTool {
   ref: ToolRef
+  /** The name by which the model calls it: the id of its file, or with its kind when another tool of the agent has the same id. */
+  name: string
   description: string
   /** JSON Schema of the input. */
   input: JsonObject
@@ -38,9 +42,16 @@ export interface AgentStepRequest {
     instructions: string
     /** A role of `models.yaml`, such as `main`. */
     model: string
-    /** Exactly the tools that the agent's file names. */
+    /** Exactly the reads and actions that the agent's file names. */
     tools: readonly StepTool[]
+    /** Exactly the rules that it names as tools. */
+    rules: readonly StepRule[]
+    skills: readonly StepSkill[]
+    /** The names of tools as the instructions write them, where the model knows them by another one. */
+    writtenNames: readonly WrittenName[]
     outputSchema: JsonObject
+    /** The same as the package writes it: it also knows amounts, which a JSON Schema cannot compare. */
+    output?: ObjectData
     maxOutputTokens: number
     limits: StepLimits
   }
@@ -48,6 +59,9 @@ export interface AgentStepRequest {
   forPerson: string | null
   /** The approved entries of the business map that the agent needs. */
   knowledge: readonly KnowledgeEntry[]
+  /** Entries that the agent's file names and that are not in use on this day. */
+  withheld: readonly WithheldEntry[]
+  time: RunTime
   input: Json
   documents: readonly SourceText[]
   /** What the input and the documents rest on. */

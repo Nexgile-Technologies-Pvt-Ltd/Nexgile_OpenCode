@@ -3,9 +3,7 @@ import { type AgentPackage, durationMs, type PackageTest } from '@nexgile/agent-
 import { evaluateCondition } from '@nexgile/agent-spec/expr'
 import { checkPlace, placesOfAction } from '@nexgile/agent-spec/places'
 import { approvalSignal, type Clock, type Json, type JsonObject, type ModelClient } from '../../contracts/index.ts'
-import type { AgentRequests } from '../../interpreter/index.ts'
 import { MemoryGateway, MemoryWorkflows, type Reply, ScriptedModel, SystemSays } from '../../testing/index.ts'
-import { madeUpAgents } from '../../interpreter/__tests__/made-up.ts'
 import { runnableOf } from '../agent-alone.ts'
 import { changesBetween } from '../changes.ts'
 import type { AttemptFact, Bench, FaultOrder, Look, OpenAsk, Room, RunFacts, TestSystem } from '../types.ts'
@@ -78,7 +76,6 @@ export class SmallFinance implements TestSystem {
 export interface MemoryBenchOptions {
   /** What the model says in a test, by its id. */
   model?: (test: PackageTest, system: SmallFinance) => Reply | ModelClient
-  agents?: AgentRequests
   /** Beside what the package names: what an action does in the system. */
   actions?: (system: SmallFinance, room: MemoryRoom) => ConstructorParameters<typeof MemoryGateway>[0]['actions']
   isForTests?: Bench['isForTests']
@@ -140,7 +137,7 @@ export class MemoryRoom implements Room {
       actions: { 'book-refund': { key: ['invoiceId'], needsApproval, run: (input) => this.watch(() => system.book(input)) }, ...options.actions?.(system, this) },
     })
     const model = options.model?.(test, system)
-    this.workflows = new MemoryWorkflows(this.run.pkg, { gateway: this.gateway, agents: options.agents ?? madeUpAgents, ...(model && { models: typeof model === 'function' ? new ScriptedModel(model) : model }) })
+    this.workflows = new MemoryWorkflows(this.run.pkg, { gateway: this.gateway, ...(model && { models: typeof model === 'function' ? new ScriptedModel(model) : model }) })
   }
 
   private advanceTo(time: Date): Promise<void> {

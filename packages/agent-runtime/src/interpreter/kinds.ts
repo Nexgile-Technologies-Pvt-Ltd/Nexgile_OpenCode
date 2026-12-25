@@ -128,7 +128,7 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
   let { retries } = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
-    const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests })
+    const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, startedAt: start.startedAt })
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
     const result = await runAgentStep({ ...request, until: frame.deadline, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })

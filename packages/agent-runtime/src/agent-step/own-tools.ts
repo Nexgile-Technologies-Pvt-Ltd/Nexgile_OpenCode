@@ -1,0 +1,161 @@
+/**
+ * The tools that a package answers itself, without a business system (RTM-4): a rule of the business map and the
+ * know-how of a skill. They change nothing outside, so they do not go through the gateway.
+ */
+
+import { evaluateRule, type CheckedRule } from '@nexgile/agent-spec/tables'
+import { signsIn } from '../content-checks/signs.ts'
+import {
+  type Actor,
+  type DurableContext,
+  type Json,
+  type JsonObject,
+  type Question,
+  type Questions,
+  questionSignal,
+  type RunEvent,
+  type RunRecord,
+  type RunScope,
+  type Time,
+} from '../contracts/index.ts'
+import { markAsData } from './data-text.ts'
+import { RECORD_OPTIONS } from './steps.ts'
+import type { ToolOutcome } from './tool-step.ts'
+
+/** A rule that the agent may ask for its decision. The model never decides: code does, or a person. */
+export interface StepRule {
+  id: string
+  /** The name of the tool. */
+  name: string
+  title: string
+  /** For the model. */
+  description: string
+  /** For a person who decides. */
+  question: string
+  /** JSON Schema of the input. */
+  input: JsonObject
+  decides: CheckedRule
+  /** Why it cannot be asked in this run, such as "Nobody has approved it yet.", or null. */
+  closed: string | null
+}
+
+/** Know-how that the agent reads when it needs it. */
+export interface StepSkill {
+  name: string
+  description: string
+  body: string
+}
+
+/** What the expressions of a rule know about the run. */
+export interface RunTime {
+  /** `today()` is the day of this moment. */
+  startedAt: Time
+  timeZone: string
+}
+
+/** How long a person has for a rule that a person decides, because a rule names no time. */
+const ANSWER_MS = 2 * 86_400_000
+
+export interface RuleCall {
+  ctx: DurableContext
+  questions: Questions
+  record: RunRecord
+  scope: RunScope
+  actor: Actor
+  time: RunTime
+  until: Date | null
+  /** The step that asks. */
+  step: string
+  /** Unique in the run, and also the key of the durable step. */
+  key: string
+  rule: StepRule
+  input: JsonObject
+}
+
+export async function askRule(call: RuleCall): Promise<ToolOutcome> {
+  const { rule } = call
+  if (rule.closed !== null) return refused(`The rule "${rule.id}" cannot be used. ${rule.closed}`)
+  return rule.decides.way.by === 'person' ? askPerson(call, rule.decides.way.role) : decide(call, rule.decides.way.by)
+}
+
+async function decide(call: RuleCall, by: 'expressions' | 'table'): Promise<ToolOutcome> {
+  const { ctx, scope, time, rule, key, input } = call
+  // A sign stands for a value that the model may not see. Only the gateway puts it back, and the rule would decide about the sign.
+  const hidden = Object.entries(input).filter(([, value]) => signsIn(JSON.stringify(value)).length > 0)
+  if (hidden.length > 0) {
+    return refused(`The value of ${hidden.map(([field]) => `"${field}"`).join(', ')} is hidden from you, and the rule needs it. Say in your answer that this is not decided.`)
+  }
+  const saved = await ctx.step(
+    key,
+    async (): Promise<Json> => {
+      const started = performance.now()
+      const result = evaluateRule(rule.decides, input, { id: scope.runId, caseId: scope.caseId, ...time })
+      if (!result.ok) return { ...refused(`The rule gave no decision (${result.code}). ${result.message}`) }
+      const { output, row = null } = result
+      await write(call, { type: 'rule.decided', v: 1, step: call.step, rule: rule.id, by, row, person: null, input, output })
+      return { ...told(rule, output), ms: Math.round(performance.now() - started) }
+    },
+    RECORD_OPTIONS,
+  )
+  return saved as ToolOutcome
+}
+
+/** Nobody could write the rule down exactly, so a person decides. The run waits for the answer in the engine. */
+async function askPerson(call: RuleCall, role: string): Promise<ToolOutcome> {
+  const { ctx, questions, scope, rule, key, input, until } = call
+  const asks = ctx.now().getTime()
+  const facts = Object.entries(input).map(([field, is]) => `${field}: ${typeof is === 'string' ? is : JSON.stringify(is)}`)
+  const questionId = await ctx.step(
+    key,
+    async (): Promise<Json> => {
+      const asked = await questions.ask({
+        scope,
+        requestKey: key,
+        title: rule.title,
+        text: [rule.question, ...facts].join('\n'),
+        form: rule.decides.rule.output as unknown as JsonObject,
+        people: {
+          role,
+          standInRole: null,
+          deadline: new Date(asks + ANSWER_MS).toISOString(),
+          end: new Date(asks + 2 * ANSWER_MS).toISOString(),
+        },
+      })
+      return asked.questionId
+    },
+    RECORD_OPTIONS,
+  )
+  const signal = await ctx.waitFor(questionSignal(questionId as string), until ? { until } : {})
+  if (signal.kind === 'deadline') return refused('The time of the run was over before a person decided.')
+  const { state, answer, answeredBy } = signal.value as unknown as Pick<Question, 'state' | 'answer' | 'answeredBy'>
+  if (state !== 'answered') return refused('Nobody decided in time.')
+  const output = answer as JsonObject
+  await ctx.step(
+    `${key}/decided`,
+    async () => {
+      await write(call, { type: 'rule.decided', v: 1, step: call.step, rule: rule.id, by: 'person', row: null, person: answeredBy, input, output })
+      return null
+    },
+    RECORD_OPTIONS,
+  )
+  return told(rule, output)
+}
+
+const write = ({ record, scope, actor, key }: RuleCall, event: RunEvent) =>
+  record.append({ scope, eventKey: `${key}/${event.type}`, actor, event })
+
+export function readSkill(skills: readonly StepSkill[], name: unknown): ToolOutcome {
+  const skill = skills.find((candidate) => candidate.name === name)
+  // It is a part of the signed package, like the instructions, so it is not marked as data.
+  if (skill) return { kind: 'told', text: skill.body, isError: false, receipt: null, ms: 0 }
+  return refused(`There is no know-how ${JSON.stringify(name)}. There is: ${skills.map((candidate) => candidate.name).join(', ')}.`)
+}
+
+const told = (rule: StepRule, output: Json): ToolOutcome => ({
+  kind: 'told',
+  text: markAsData(`rule ${rule.id}`, JSON.stringify(output, null, 2)),
+  isError: false,
+  receipt: null,
+  ms: 0,
+})
+const refused = (text: string): ToolOutcome => ({ kind: 'told', text, isError: true, receipt: null, ms: 0 })

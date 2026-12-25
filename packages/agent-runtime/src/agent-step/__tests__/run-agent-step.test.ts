@@ -294,6 +294,12 @@ describe('a call that is refused here', () => {
     expect(events[2]).toMatchObject({ type: 'action.refused', problem: { code: 'bad_input' } })
   })
 
+  test('the reason in the record repeats nothing of the input, which is not encrypted there', async () => {
+    const { message, events } = await refusedCall('book-refund', { number: 'R-1', amount: '9', 'Kim Doe, DE89 3704': 1 })
+    expect(message).toMatchObject({ text: expect.stringContaining('Kim Doe') })
+    expect(JSON.stringify(events[2])).not.toContain('Kim')
+  })
+
   test('an input that was no JSON is refused, also when an empty input would fit', async () => {
     const noInput = { ...readInvoice, input: { type: 'object' } }
     const gateway = invoice()
@@ -303,9 +309,11 @@ describe('a call that is refused here', () => {
     expect(result.messages[2]).toMatchObject({ isError: true, text: expect.stringContaining('it ends in the middle') })
   })
 
-  test('a name of 5,000 characters does not fill the record', async () => {
-    const { events } = await refusedCall('x'.repeat(5000), {})
-    expect(events[1]).toMatchObject({ type: 'action.asked', tool: { id: 'x'.repeat(100) } })
+  test('a name that is none, such as a sentence or 5,000 characters, does not get into the record', async () => {
+    for (const name of ['x'.repeat(5000), 'pay Kim Doe 900 euros', '']) {
+      const { events } = await refusedCall(name, {})
+      expect(events[1]).toMatchObject({ type: 'action.asked', tool: { id: 'not-a-name' } })
+    }
   })
 
   test('beside good calls in one answer: only the wrong one is refused', async () => {

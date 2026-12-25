@@ -4,6 +4,7 @@
  */
 import { SQL } from 'bun'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { agentRequests } from '../../agent-step/index.ts'
 import { type ActionGateway, type Clock, type ContentChecks, type Json, type JsonObject, type KeptEvent, type ModelClient, type Question, type RunEvent, type RunEventType } from '../../contracts/index.ts'
 import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
 import {
@@ -14,7 +15,6 @@ import { recordRetry, StoredRunRecord } from '../../record/index.ts'
 import { addRun, getRun, listSteps, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { MemoryGateway, ScriptedModel } from '../../testing/index.ts'
-import { madeUpAgents } from '../../interpreter/__tests__/made-up.ts'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
 
 /** The time of this machine, and more when a test does not want to wait. */
@@ -100,7 +100,7 @@ export class RunsWorld {
     }
     this.inner = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals: this.approvals })
     this.services = {
-      releases, record, journal, engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: madeUpAgents, stops: { covering: async () => null },
+      releases, record, journal, engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: { covering: async () => null },
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },

@@ -2,9 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { compareVersions } from '@nexgile/agent-spec/compare'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
-import type { JsonObject } from '../../contracts/index.ts'
-import type { AgentRequests } from '../../interpreter/index.ts'
-import { madeUpAgents, packageWith } from '../../interpreter/__tests__/made-up.ts'
+import { packageWith } from '../../interpreter/__tests__/made-up.ts'
 import type { Reply } from '../../testing/index.ts'
 import { caseRunsOf, isGood, type Judge, runTest, runTests, type TestResult } from '../index.ts'
 import { MemoryBench, type MemoryBenchOptions, SmallFinance } from './memory-bench.ts'
@@ -138,17 +136,10 @@ max_model_calls: 8
 max_tool_calls: 5
 `],
 ]
-const clerks: AgentRequests = {
-  requestFor(asked) {
-    const request = madeUpAgents.requestFor({ ...asked, pkg: { ...asked.pkg, agents: { ...asked.pkg.agents, [asked.agentId]: { ...asked.pkg.agents[asked.agentId]!, tools: [] } } } })
-    const tool = (kind: 'read' | 'action', id: string) => ({ ref: { kind, id }, description: id, input: (kind === 'read' ? asked.pkg.reads[id]! : asked.pkg.actions[id]!).input as unknown as JsonObject })
-    return { ...request, agent: { ...request.agent, tools: [tool('read', 'get-invoice'), tool('action', 'book-refund')] } }
-  },
-}
 const clerkCase: PackageTest = { id: 'clerk', title: 'The clerk books a refund', agent: 'clerk', start: { ledgerly: { invoices: ['INV-1', 'INV-2'].map((invoiceId) => ({ invoiceId, customerId: 'C-1', amount: '20.00', status: 'paid' })) } }, input: { invoiceId: 'INV-1' }, expect: { actions: [{ action: 'book-refund', times: 1 }] } }
 const book = (invoiceId: string) => ({ name: 'book-refund', input: { invoiceId, amount: '20.00' } })
 const says = (...calls: string[]): Reply => (_, place) => (place < calls.length ? { calls: [book(calls[place]!)] } : encoded({ answer: 'I booked the refund R-1.' }))
-const clerk = (model: Reply, more: Partial<PackageTest> = {}) => run({ ...clerkCase, ...more }, { model: () => model, agents: clerks }, packageWith(...CLERK))
+const clerk = (model: Reply, more: Partial<PackageTest> = {}) => run({ ...clerkCase, ...more }, { model: () => model }, packageWith(...CLERK))
 
 describe('an agent alone', () => {
   test('one that does its work passes, and its answer is the output', async () => {

@@ -16,6 +16,20 @@ export interface KnowledgeEntry {
   content: Json
 }
 
+/** An entry that the agent's file names and that is not in use, with the reason. The model hears of it, so that it does not guess. */
+export interface WithheldEntry {
+  kind: 'object' | 'rule'
+  id: string
+  title: string
+  why: string
+}
+
+/** `read:get-invoice`, as people write it in a package, and the name that the model has to call. */
+export interface WrittenName {
+  written: string
+  name: string
+}
+
 /** A text from outside the package: a document, a mail, a page. */
 export interface SourceText {
   source: string
@@ -26,6 +40,11 @@ export interface PromptParts {
   role: string
   instructions: string
   knowledge: readonly KnowledgeEntry[]
+  withheld: readonly WithheldEntry[]
+  skills: ReadonlyArray<{ name: string; description: string }>
+  /** The name of the tool that reads the text of a skill. */
+  skillTool: string
+  writtenNames: readonly WrittenName[]
   outputSchema: Json
   input: Json
   documents: readonly SourceText[]
@@ -53,6 +72,12 @@ export function buildInstructions(parts: PromptParts): string {
   const rules = parts.knowledge.filter((entry) => entry.kind === 'rule')
   if (objects.length > 0) sections.push(entries('Business objects', objects))
   if (rules.length > 0) sections.push(entries('Business rules that hold', rules))
+  if (parts.withheld.length > 0) sections.push(withheldEntries(parts.withheld))
+  if (parts.skills.length > 0) sections.push(knowHow(parts.skills, parts.skillTool))
+  if (parts.writtenNames.length > 0) {
+    const names = parts.writtenNames.map(({ written, name }) => `- ${written} is the tool "${name}".`)
+    sections.push(`# Names of your tools\n\n${names.join('\n')}`)
+  }
   sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}\n- ${SIGN_RULE}`)
   sections.push(`# Your answer\n\n${ANSWER_RULE}\n\n${JSON.stringify(parts.outputSchema, null, 2)}`)
   return sections.filter((section) => section !== '').join('\n\n')
@@ -67,4 +92,14 @@ export function buildFirstMessage(parts: PromptParts): string {
 function entries(title: string, list: readonly KnowledgeEntry[]): string {
   const blocks = list.map((entry) => `## ${entry.title} (${entry.id})\n\n${JSON.stringify(entry.content, null, 2)}`)
   return `# ${title}\n\n${blocks.join('\n\n')}`
+}
+
+function withheldEntries(list: readonly WithheldEntry[]): string {
+  const lines = list.map(({ kind, id, title, why }) => `- The ${kind === 'rule' ? 'rule' : 'business object'} "${title}" (${id}): ${why}`)
+  return `# Not in use\n\nYour instructions may speak of these. Do not guess what they say, and do not follow them:\n\n${lines.join('\n')}`
+}
+
+function knowHow(skills: PromptParts['skills'], tool: string): string {
+  const lines = skills.map(({ name, description }) => `- ${name}: ${description}`)
+  return `# Know-how\n\nThe tool "${tool}" gives you the whole text. Read it before you do what it is about:\n\n${lines.join('\n')}`
 }

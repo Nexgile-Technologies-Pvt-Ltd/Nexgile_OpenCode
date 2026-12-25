@@ -30,8 +30,8 @@ beforeEach(async () => {
 
 const text = { type: 'string' } as const
 const tools: StepTool[] = [
-  { ref: { kind: 'read', id: 'get-invoice' }, description: 'Reads one invoice.', input: { type: 'object', properties: { invoiceId: text }, required: ['invoiceId'] } },
-  { ref: { kind: 'action', id: 'book-refund' }, description: 'Books a refund.', input: { type: 'object', properties: { invoiceId: text, amount: text, note: text }, required: ['invoiceId', 'amount'] } },
+  { ref: { kind: 'read', id: 'get-invoice' }, name: 'get-invoice', description: 'Reads one invoice.', input: { type: 'object', properties: { invoiceId: text }, required: ['invoiceId'] } },
+  { ref: { kind: 'action', id: 'book-refund' }, name: 'book-refund', description: 'Books a refund.', input: { type: 'object', properties: { invoiceId: text, amount: text, note: text }, required: ['invoiceId', 'amount'] } },
 ]
 const requestOf = (letter: string): AgentStepRequest => ({ ...stepRequest({ tools }), scope, input: { letter }, observationIds: [] })
 /** Reads the invoice, books it with the account of the letter and the card of the invoice as it sees them, and is done. */

@@ -149,7 +149,8 @@ they make a file hard to read or read it in a way that nobody meant:
 An agent gets a task and some tools, and works until it has an answer of the right shape. It can do nothing that is not
 in its list of tools. With `mode: read` it only looks. An answer of another shape is refused: the agent is told what is
 wrong and may repair it twice, then the step fails. `budget` and `max_model_calls` are ceilings and not a plan: an answer
-without tools takes one call, and each use of a tool about one more.
+without tools takes one call, and each use of a tool about one more. What the model reads, what each limit does and what
+each failure means stands in [agent-step.md](agent-step.md).
 
 <!-- example: refund/agents/letter-reader.yaml -->
 

@@ -1,4 +1,5 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { agentRequests } from '../agent-step/index.ts'
 import type { ActionGateway, ContentChecks, Json, JsonObject, ModelClient, Stops } from '../contracts/index.ts'
 import {
   cancelRun, CannotRun, type EventWaits, eventSignal, type Functions, type InnerRuns, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
@@ -53,7 +54,7 @@ export class MemoryWorkflows {
           return this.pkg
         },
       },
-      agents: options.agents ?? { requestFor: () => Promise.reject(new Error('No agent was made up')) as never },
+      agents: options.agents ?? agentRequests({ dollarsFor: () => '1.10' }),
       models: options.models ?? new ScriptedModel([]),
       gateway: this.gateway,
       functions: { call: options.functions ?? (async () => ({ kind: 'failed', code: 'no_worker', message: 'No function was made up.', again: false })) },

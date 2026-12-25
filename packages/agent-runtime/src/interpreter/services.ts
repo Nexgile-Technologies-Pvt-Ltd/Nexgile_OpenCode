@@ -1,6 +1,6 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { AgentStepRequest } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest } from '../agent-step/index.ts'
 import type { ContentNote } from '../agent-step/content-step.ts'
 import type {
   ActionGateway, Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, Stops, Time,
@@ -44,16 +44,7 @@ export interface Releases {
 
 /** Makes the request of an agent step from the agent's file (RTM-4). The same input always gives the same request. */
 export interface AgentRequests {
-  requestFor(input: {
-    pkg: AgentPackage
-    agentId: string
-    key: string
-    scope: RunScope
-    workflowId: string
-    forPerson: string | null
-    input: JsonObject
-    observationIds: readonly string[]
-  }): AgentStepRequest
+  requestFor(input: AgentRequestInput): AgentStepRequest
 }
 
 export interface FunctionCall {

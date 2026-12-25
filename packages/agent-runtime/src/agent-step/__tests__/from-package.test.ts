@@ -1,0 +1,162 @@
+import { describe, expect, test } from 'bun:test'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { packageWith } from '../../interpreter/__tests__/made-up.ts'
+import { agentProblem, type AgentRequestInput, agentRequests } from '../index.ts'
+import { DEFAULTS, inDollars, toolNames } from '../from-package.ts'
+import { buildInstructions } from '../prompt.ts'
+
+const rates: Record<string, string> = { EUR: '1.10' }
+const { requestFor } = agentRequests({ dollarsFor: (currency) => rates[currency] ?? null })
+
+/** The example package with another agent. A copy, because a package that was read is frozen. */
+function changed(change: Record<string, unknown> = {}, more: (pkg: AgentPackage) => void = () => {}): AgentPackage {
+  const pkg = structuredClone(packageWith())
+  Object.assign(pkg.agents['letter-reader']!, change)
+  more(pkg)
+  return pkg
+}
+
+const input = (pkg: AgentPackage, more: Partial<AgentRequestInput> = {}): AgentRequestInput => ({
+  pkg,
+  agentId: 'letter-reader',
+  key: 'read-letter',
+  scope: { areaId: 'finance', runId: 'run-1', caseId: 'case-1', releaseDigest: 'sha256:made-up' },
+  workflowId: 'refund',
+  forPerson: null,
+  input: { invoiceId: 'R-1', letter: 'I want my money back.' },
+  observationIds: ['seen-1'],
+  startedAt: '2027-03-01T09:00:00Z',
+  ...more,
+})
+const instructionsOf = (pkg: AgentPackage, more?: Partial<AgentRequestInput>): string => {
+  const request = requestFor(input(pkg, more))
+  return buildInstructions({ ...request.agent, ...request, skillTool: 'read-skill' })
+}
+
+describe('the request of the example package', () => {
+  test('holds the tools, the limits and the shape of the answer as the file says them', () => {
+    const { agent, ...request } = requestFor(input(packageWith()))
+    expect(request).toMatchObject({ key: 'read-letter', workflowId: 'refund', forPerson: null, observationIds: ['seen-1'], withheld: [], documents: [] })
+    expect(agent.tools).toEqual([
+      {
+        ref: { kind: 'read', id: 'get-invoice' },
+        name: 'get-invoice',
+        description: 'Read an invoice. It only reads.',
+        input: { type: 'object', properties: { invoiceId: { type: 'string', minLength: 1, maxLength: 40 } }, required: ['invoiceId'], additionalProperties: false },
+      },
+    ])
+    expect(agent.limits).toEqual({ costUsd: '0.22', tokens: null, modelCalls: 8, toolCalls: 5, activeMs: 300_000 })
+    expect(agent).toMatchObject({ id: 'letter-reader', model: 'main', maxOutputTokens: DEFAULTS.answerTokens, rules: [] })
+    expect(agent.outputSchema).toMatchObject({ type: 'object', required: ['amount', 'reason'], additionalProperties: false })
+  })
+
+  test('tells the approved object, the know-how and the name of the tool, and nothing about their owners and sources', () => {
+    const text = instructionsOf(packageWith())
+    expect(text).toContain('## Invoice (invoice)')
+    expect(text).toContain('What a customer has to pay, or has paid.')
+    expect(text).toContain('- refund-letters: How customers write about refunds.')
+    expect(text).toContain('- read:get-invoice is the tool "get-invoice".')
+    for (const inside of ['role:finance-head', 'ledgerly', 'approved', '20 euros off']) expect(text).not.toContain(inside)
+  })
+
+  test('is the same each time', () => {
+    expect(JSON.stringify(requestFor(input(packageWith())))).toBe(JSON.stringify(requestFor(input(packageWith()))))
+  })
+})
+
+describe('what is not in use', () => {
+  test('on a day on which it does not hold is named with the reason, and its content is not told', () => {
+    const pkg = changed({ knows: ['object:invoice', 'rule:refund-allowed'] })
+    const text = instructionsOf(pkg, { startedAt: '2026-12-31T22:59:59Z' })
+    expect(text).toContain('- The rule "When a refund is allowed" (refund-allowed): It holds from 2027-01-01 on, and it is 2026-12-31.')
+    expect(text).not.toContain('at_most')
+    expect(text).not.toContain('# Business objects')
+  })
+
+  test('the day is the one in the time zone of the workflow', () => {
+    // 23:00 in UTC is midnight in Berlin
+    expect(requestFor(input(packageWith(), { startedAt: '2026-12-31T23:00:00Z' })).withheld).toEqual([])
+  })
+
+  test.each([['draft', 'Nobody has approved it yet.'], ['outdated', 'Its source has changed since it was approved.']] as const)('%s: neither told nor asked', (state, why) => {
+    const pkg = changed({ knows: ['rule:refund-allowed'], tools: ['rule:refund-allowed'] }, ({ rules }) => (rules['refund-allowed']!.state = state))
+    const request = requestFor(input(pkg))
+    expect(request.withheld).toEqual([{ kind: 'rule', id: 'refund-allowed', title: 'When a refund is allowed', why }])
+    expect(request.knowledge).toEqual([])
+    expect(request.agent.rules[0]!.closed).toBe(why)
+  })
+
+  test('a rule in use is told with its table', () => {
+    const text = instructionsOf(changed({ knows: ['rule:refund-allowed'] }))
+    expect(text).toContain('# Business rules that hold')
+    expect(text).toContain('"at_most": "5000.00"')
+    expect(text).not.toContain('# Not in use')
+  })
+})
+
+describe('the names of the tools', () => {
+  test('are the ids, with the kind in front only when two have the same id', () => {
+    expect([...toolNames(['read:refund', 'action:refund', 'rule:limit'])]).toEqual([['rule:limit', 'limit'], ['read:refund', 'read-refund'], ['action:refund', 'action-refund']])
+  })
+
+  test('are never the same, and never too long for a provider', () => {
+    const long = 'a'.repeat(64)
+    const names = [...toolNames(['read:x', 'action:x', 'rule:read-x', `read:${long}`, `action:${long}`, `rule:${long}`, `rule:read-${'a'.repeat(59)}`]).values()]
+    expect(new Set(names).size).toBe(7)
+    expect(Math.max(...names.map((name) => name.length))).toBe(64)
+  })
+
+  test('are explained only where the texts of the agent use the other form', () => {
+    const names = (instructions: string) => requestFor(input(changed({ instructions, tools: ['read:get-invoice', 'read:get-refund'] }))).agent.writtenNames
+    expect(names('Look at the invoice.')).toEqual([])
+    expect(names('Use read:get-invoice-lines and (read:get-refund).')).toEqual([{ written: 'read:get-refund', name: 'get-refund' }])
+  })
+})
+
+describe('the limits', () => {
+  test('without a word in the file are those that its descriptions name', () => {
+    const pkg = changed()
+    const agent = pkg.agents['letter-reader']!
+    delete agent.timeout
+    delete agent.max_tool_calls
+    expect(requestFor(input(pkg)).agent.limits).toMatchObject({ toolCalls: 50, activeMs: 600_000, tokens: null })
+    const long = changed({ max_answer_tokens: 20_000, budget: { money: { amount: '3.00', currency: 'USD' }, tokens: 9_000 } })
+    expect(requestFor(input(long)).agent).toMatchObject({ maxOutputTokens: 20_000, limits: { costUsd: '3.00', tokens: 9_000 } })
+  })
+
+  test('in a currency whose worth nobody wrote down stop the step before its first call, and say what to do', () => {
+    const { blocked } = requestFor(input(changed({ budget: { money: { amount: '3.00', currency: 'CHF' } } }))).agent.limits
+    expect(blocked).toEqual({ code: 'price_unknown', message: expect.stringContaining('models.exchange_rates.CHF') })
+  })
+
+  test.each([
+    ['0.20', '1.10', '0.22'],
+    ['0.000001', '1.123456789', '0.000001123'],
+    ['0.10', '0.0091', '0.00091'],
+    ['1000000', '1.10', '999999.00'],
+    ['999999999999999999.999999', '999999.999999999', '999999.00'],
+    ['5', '0', '0.00'],
+  ])('%s at %s is %s dollars, never more than exact', (amount, rate, dollars) => {
+    expect(inDollars(amount, rate)).toBe(dollars)
+  })
+})
+
+describe('an agent that cannot run', () => {
+  const rule = (table: unknown) => ({ rules }: AgentPackage) => Object.assign(rules['refund-allowed']!, { table })
+  test.each<[string, AgentPackage, string]>([
+    ['it is not there', changed({}, ({ agents }) => delete agents['letter-reader']), 'The release has no agent "letter-reader".'],
+    ['a tool is not there', changed({ tools: ['read:nowhere'] }), 'agents/letter-reader.yaml: the release has no read "nowhere".'],
+    ['what it knows is not there', changed({ knows: ['object:nowhere'] }), 'the release has no object "nowhere"'],
+    ['a skill is not there', changed({ skills: ['nowhere'] }), 'the release has no skill "nowhere"'],
+    ['it only reads and has an action', changed({ tools: ['action:book-refund'] }), '"action:book-refund" changes something'],
+    ['its rule has mistakes', changed({ tools: ['rule:refund-allowed'] }, rule({ rows: [{ id: 'a', when: { amount: { more: 'a lot' } }, then: {} }] })), 'ontology/rules/refund-allowed.yaml: this rule has mistakes'],
+    ['a name of a prototype is no entry', changed({ tools: ['read:constructor'] }), 'the release has no read "constructor"'],
+  ])('%s', (_what, pkg, message) => {
+    expect(agentProblem(pkg, 'letter-reader')).toContain(message)
+    expect(() => requestFor(input(pkg))).toThrow(message)
+  })
+
+  test('the example has no problem', () => {
+    expect(agentProblem(packageWith(), 'letter-reader')).toBeNull()
+  })
+})

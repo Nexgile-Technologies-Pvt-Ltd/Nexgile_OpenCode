@@ -33,6 +33,7 @@ import { askPerson, checkForModel, type ContentNote, kindsWith, saysSomething, w
 import { asMoney, emptyUse, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { callModel } from './model-step.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
+import { askRule, readSkill, type StepRule } from './own-tools.ts'
 import { buildFirstMessage, buildInstructions } from './prompt.ts'
 import { RECORD_OPTIONS } from './steps.ts'
 import { callTool, type ToolOutcome } from './tool-step.ts'
@@ -42,8 +43,21 @@ import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServ
 const MOST_REPAIRS = 2
 /** How many reading tools of one answer run at the same time. */
 const READS_AT_ONCE = 8
-/** A model can write a name of any length. The record keeps this much of it. */
-const LONGEST_NAME = 100
+/** A model can write anything as the name of a tool. The record, which is not encrypted there, keeps only what can be a name. */
+const NAME = /^[A-Za-z0-9_:.-]{1,100}$/
+/** The tool that reads the text of a skill. */
+const SKILL_TOOL = 'read-skill'
+
+/** A tool as the model sees it, and what a call of it does. */
+interface Offered {
+  name: string
+  description: string
+  input: JsonObject
+  check: Validator
+  /** Null for a tool that the package answers itself. */
+  ref: ToolRef | null
+  call: (key: string, input: JsonObject, observationIds: string[]) => Promise<ToolOutcome>
+}
 
 type Ending =
   | { kind: 'done'; output: Json }
@@ -59,7 +73,7 @@ class AgentStep {
   private readonly receipts: string[] = []
   private readonly seen: Set<string>
   private readonly actor: Actor
-  private readonly tools = new Map<string, { tool: StepTool; input: Validator }>()
+  private readonly tools = new Map<string, Offered>()
   private readonly output: Validator
   private readonly system: string
   /** Stops Pi's loop, not a call that is running: those are stopped by the engine or by their time limit. */
@@ -77,7 +91,7 @@ class AgentStep {
   private repair: string | null = null
   private readonly callIds = new Set<string>()
   /** The calls of the last answer that passed the checks here and have not started yet. */
-  private ready: Array<{ callId: string; tool: ToolRef; input: JsonObject; key: string }> = []
+  private ready: Array<{ callId: string; tool: Offered; input: JsonObject; key: string }> = []
   private readonly running = new Map<string, Promise<ToolOutcome>>()
   private readonly outcomes = new Map<string, ToolOutcome>()
   /** The kinds of values that a person let go to the model in this step. */
@@ -95,18 +109,18 @@ class AgentStep {
     this.actor = { kind: 'agent', id: agent.id }
     this.seen = new Set(request.observationIds)
     this.output = compileSchema(agent.outputSchema)
-    for (const tool of agent.tools) {
-      const { id } = tool.ref
-      if (this.tools.has(id)) throw new Error(`The agent "${agent.id}" has two tools with the name "${id}"`)
-      this.tools.set(id, { tool, input: compileSchema(tool.input) })
-    }
-    const parts = { ...agent, ...request }
+    for (const tool of agent.tools) this.offer(this.gatewayTool(tool))
+    for (const rule of agent.rules) this.offer(this.ruleTool(rule))
+    let skillTool = SKILL_TOOL
+    while (this.tools.has(skillTool)) skillTool += '-text'
+    if (agent.skills.length > 0) this.offer(this.skillTool(skillTool))
+    const parts = { ...agent, ...request, skillTool }
     this.system = buildInstructions(parts)
     this.messages.push({ role: 'user', text: buildFirstMessage(parts) })
   }
 
   async run(): Promise<AgentStepResult> {
-    const tools = this.request.agent.tools.map((tool) => this.piTool(tool))
+    const tools = [...this.tools.values()].map((tool) => this.piTool(tool))
     await runAgentLoop(
       [{ role: 'user', content: '', timestamp: 0 }],
       { messages: [], tools },
@@ -214,19 +228,66 @@ class AgentStep {
       role: agent.model,
       instructions: this.system,
       messages: [...this.messages],
-      tools: agent.tools.map(({ ref, description, input }) => ({ name: ref.id, description, input })),
+      tools: [...this.tools.values()].map(({ name, description, input }) => ({ name, description, input })),
       maxOutputTokens: agent.maxOutputTokens,
     }
   }
 
-  private piTool(tool: StepTool): AgentTool {
+  private offer(tool: Omit<Offered, 'check'>): void {
+    if (this.tools.has(tool.name)) throw new Error(`The agent "${this.request.agent.id}" has two tools with the name "${tool.name}"`)
+    this.tools.set(tool.name, { ...tool, check: compileSchema(tool.input) })
+  }
+
+  private gatewayTool({ ref, name, description, input }: StepTool): Omit<Offered, 'check'> {
+    const { ctx, gateway } = this.services
+    const { agent, scope, forPerson, until } = this.request
     return {
-      name: tool.ref.id,
-      label: tool.ref.id,
+      ref,
+      name,
+      description,
+      input,
+      call: (requestKey, given, observationIds) =>
+        callTool({ ctx, gateway, until, request: { scope, requestKey, tool: ref, input: given, agentId: agent.id, forPerson, observationIds } }),
+    }
+  }
+
+  private ruleTool(rule: StepRule): Omit<Offered, 'check'> {
+    const { ctx, questions, record } = this.services
+    const { key: step, scope, time, until = null } = this.request
+    const { name, description, input } = rule
+    return {
+      ref: null,
+      name,
+      description,
+      input,
+      call: (key, given) => askRule({ ctx, questions, record, scope, actor: this.actor, time, until, step, key, rule, input: given }),
+    }
+  }
+
+  private skillTool(name: string): Omit<Offered, 'check'> {
+    const { skills } = this.request.agent
+    return {
+      ref: null,
+      name,
+      description: 'Gives the whole text of one piece of know-how. It changes nothing.',
+      input: {
+        type: 'object',
+        properties: { name: { type: 'string', enum: skills.map((skill) => skill.name) } },
+        required: ['name'],
+        additionalProperties: false,
+      },
+      call: async (_key, input) => readSkill(skills, input.name),
+    }
+  }
+
+  private piTool(tool: Offered): AgentTool {
+    return {
+      name: tool.name,
+      label: tool.name,
       description: tool.description,
       // `checkCall` holds the input to the schema of the tool. Pi's own check knows no signs, and it guesses.
       parameters: { type: 'object' },
-      executionMode: tool.ref.kind === 'read' ? 'parallel' : 'sequential',
+      executionMode: tool.ref?.kind === 'action' ? 'sequential' : 'parallel',
       execute: async (callId) => {
         try {
           return toPiResult(await this.start(callId))
@@ -247,12 +308,12 @@ class AgentStep {
     if (this.isOver()) return { block: true, reason: 'The step is over.' }
     const known = this.tools.get(call.name)
     if (!known) return { block: true, reason: this.missingTool(call.name) }
-    const errors = schemaErrors(known.input, call.arguments)
+    const errors = schemaErrors(known.check, call.arguments)
     if (errors.length > 0) {
       return { block: true, reason: `The input does not fit:\n${errors.map((line) => `- ${line}`).join('\n')}` }
     }
     const key = `${this.request.key}/tool-${++this.toolCalls}`
-    this.ready.push({ callId: call.id, tool: known.tool.ref, input: call.arguments as JsonObject, key })
+    this.ready.push({ callId: call.id, tool: known, input: call.arguments as JsonObject, key })
     return undefined
   }
 
@@ -278,15 +339,11 @@ class AgentStep {
     return outcome
   }
 
-  private async runBatch(batch: ReadonlyArray<{ tool: ToolRef; input: JsonObject; key: string }>): Promise<ToolOutcome[]> {
-    const { ctx, gateway } = this.services
-    const { agent, scope, forPerson, until } = this.request
+  private async runBatch(batch: ReadonlyArray<{ tool: Offered; input: JsonObject; key: string }>): Promise<ToolOutcome[]> {
+    const { ctx } = this.services
     // Everything that the model saw so far counts, because nobody can say what its question rests on.
     const observationIds = [...this.seen]
-    const branches = batch.map(({ tool, input, key }) => () => {
-      const request = { scope, requestKey: key, tool, input, agentId: agent.id, forPerson, observationIds }
-      return callTool({ ctx, gateway, request, until })
-    })
+    const branches = batch.map(({ tool, input, key }) => () => tool.call(key, input, observationIds))
     const first = branches[0]
     const outcomes = branches.length === 1 && first ? [await first()] : await ctx.all(branches, { atOnce: READS_AT_ONCE })
     const times = outcomes.map((outcome) => outcome.ms)
@@ -308,7 +365,7 @@ class AgentStep {
   private async onEvent(event: AgentEvent): Promise<void> {
     if (event.type === 'tool_execution_start') this.asked.set(event.toolCallId, event.args)
     if (event.type === 'tool_execution_end' && !this.outcomes.has(event.toolCallId) && !this.isOver()) {
-      await this.recordRefusal(event.toolName, this.asked.get(event.toolCallId) ?? {}, textOf(event.result))
+      await this.recordRefusal(event.toolName, this.asked.get(event.toolCallId) ?? {})
       return
     }
     if (event.type !== 'message_end' || event.message.role !== 'toolResult' || this.escaped) return
@@ -318,17 +375,23 @@ class AgentStep {
     const text = outcome?.text ?? textOf(event.message)
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
     if (!outcome?.receipt) return
-    if (this.tools.get(toolName)?.tool.ref.kind === 'read') this.seen.add(outcome.receipt)
+    if (this.tools.get(toolName)?.ref?.kind === 'read') this.seen.add(outcome.receipt)
     else this.receipts.push(outcome.receipt)
   }
 
   /**
    * A call that never reached the gateway leaves no trace there, so the step writes both events itself: what was asked,
-   * and that it was refused.
+   * and that it was refused. The model reads what is wrong with its input. The record says only that something is, because
+   * such a sentence can repeat a value, and `problem` is not encrypted.
    */
-  private async recordRefusal(name: string, input: unknown, message: string): Promise<void> {
-    const known = this.tools.get(name)?.tool.ref
-    const code: Refusal = known ? 'bad_input' : 'not_named'
+  private async recordRefusal(name: string, input: unknown): Promise<void> {
+    const tool = this.tools.get(name)
+    // A rule and a skill change nothing and give nothing away, so a wrong input for them is no refusal.
+    if (tool && tool.ref === null) return
+    const known = tool?.ref
+    const problem: { code: Refusal; message: string } = known
+      ? { code: 'bad_input', message: 'The input did not have the shape that the tool takes.' }
+      : { code: 'not_named', message: "The agent's file names no tool with this name." }
     const requestKey = `${this.request.key}/refused-${++this.refusals}`
     const { key, agent, forPerson } = this.request
     const asked: RunEvent = {
@@ -336,13 +399,13 @@ class AgentStep {
       v: 1,
       requestKey,
       step: key,
-      tool: known ?? { kind: 'action', id: name.slice(0, LONGEST_NAME) },
+      tool: known ?? { kind: 'action', id: NAME.test(name) ? name : 'not-a-name' },
       agentId: agent.id,
       forPerson,
       input: input as JsonObject,
       undoes: null,
     }
-    const refused: RunEvent = { type: 'action.refused', v: 1, requestKey, problem: { code, message } }
+    const refused: RunEvent = { type: 'action.refused', v: 1, requestKey, problem }
     try {
       await this.write(requestKey, [asked, refused])
     } catch (error) {
@@ -392,7 +455,7 @@ class AgentStep {
 
   private readFinalAnswer(content: unknown, cut: boolean): void {
     const texts = (content as Array<{ type: string; text?: string }>).filter((part) => part.type === 'text')
-    const reading = readAnswer(texts.map((part) => part.text ?? '').join('\n'), this.output)
+    const reading = readAnswer(texts.map((part) => part.text ?? '').join('\n'), this.output, this.request.agent.output)
     if (reading.ok && !cut) {
       this.ending = { kind: 'done', output: reading.value }
       return

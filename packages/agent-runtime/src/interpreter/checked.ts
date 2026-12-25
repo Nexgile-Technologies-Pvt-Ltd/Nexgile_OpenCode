@@ -6,6 +6,7 @@ import type { CheckedPlace } from '@nexgile/agent-spec/places'
 import { checkPlace, placesOfWorkflow } from '@nexgile/agent-spec/places'
 import { type AgentPackage, durationMs, listsInside, type Step, type Workflow, walkSteps } from '@nexgile/agent-spec/schema'
 import { type CheckedRule, checkRule } from '@nexgile/agent-spec/tables'
+import { agentProblem } from '../agent-step/index.ts'
 import { type Order, orderOf, orderProblem } from './next.ts'
 import { CannotRun } from './problems.ts'
 
@@ -84,7 +85,11 @@ export class CheckedWorkflow {
     }
     if (step.kind === 'read') missing('read', this.pkg.reads, step.read)
     else if (step.kind === 'action') missing('action', this.pkg.actions, step.action)
-    else if (step.kind === 'agent') missing('agent', this.pkg.agents, step.agent)
+    else if (step.kind === 'agent') {
+      missing('agent', this.pkg.agents, step.agent)
+      const problem = agentProblem(this.pkg, step.agent)
+      if (problem) throw new CannotRun(`${place}: ${problem}`)
+    }
     else if (step.kind === 'workflow') missing('workflow', this.pkg.workflows, step.workflow)
     else if (step.kind === 'rule') this.rule(step.rule)
   }

@@ -15,6 +15,8 @@ export interface StepLimits {
   toolCalls: number
   /** Time at work, in milliseconds. Waiting for a person, or for a model to be available again, does not count. */
   activeMs: number
+  /** Why no call may start at all, such as a budget in a currency whose worth nobody wrote down. */
+  blocked?: LimitHit
 }
 
 /** What a step used so far. */
@@ -47,6 +49,7 @@ export function emptyUse(): StepUse {
 
 /** The limit that forbids the next model call, or null when it may start. */
 export function limitForModelCall(use: StepUse, limits: StepLimits, highest: HighestUse): LimitHit | null {
+  if (limits.blocked) return limits.blocked
   if (use.activeMs >= limits.activeMs) return outOfTime(limits)
   if (use.modelCalls >= limits.modelCalls) {
     return {

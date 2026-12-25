@@ -6,6 +6,7 @@
 
 import { compile, type JsonSchema, type Validator } from '@earendil-works/pi-schema'
 import { formats } from '@earendil-works/pi-schema/formats'
+import { checkData, type DataSchema } from '@nexgile/agent-spec/schema'
 import { signsIn } from '../content-checks/signs.ts'
 import type { Json } from '../contracts/index.ts'
 
@@ -40,7 +41,8 @@ export function schemaErrors(validator: Validator, value: unknown): string[] {
   return lines
 }
 
-export function readAnswer(text: string, validator: Validator): AnswerReading {
+/** `shape` is what the schema was made from, when there is one: it also refuses an amount below its minimum. */
+export function readAnswer(text: string, validator: Validator, shape?: DataSchema): AnswerReading {
   const body = withoutFence(text.trim())
   if (body === '') {
     return { ok: false, problem: 'empty', message: 'The answer was empty. Answer with one JSON value.' }
@@ -65,6 +67,7 @@ export function readAnswer(text: string, validator: Validator): AnswerReading {
     }
   }
   const errors = schemaErrors(validator, value)
+  if (errors.length === 0 && shape) errors.push(...shapeErrors(shape, value))
   if (errors.length > 0) {
     return {
       ok: false,
@@ -73,6 +76,11 @@ export function readAnswer(text: string, validator: Validator): AnswerReading {
     }
   }
   return { ok: true, value }
+}
+
+function shapeErrors(shape: DataSchema, value: Json): string[] {
+  const problems = checkData(shape, value).filter(({ path }) => !holdsSign(path.reduce<unknown>((at, part) => (at as Record<string, unknown>)[part], value)))
+  return problems.slice(0, MAX_ERRORS_SHOWN).map(({ path, message }) => `${path.length === 0 ? 'the value' : path.join('.')}: ${message}`)
 }
 
 /** Models often put the value into one Markdown fence. A fence around the whole answer changes nothing about it. */

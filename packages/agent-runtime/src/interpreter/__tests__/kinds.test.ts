@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { RunEvent } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { StopPlace } from '../../testing/index.ts'
-import { madeUpAgents, packageWith, workflowFile } from './made-up.ts'
+import { packageWith, workflowFile } from './made-up.ts'
 
 type React = (workflows: MemoryWorkflows) => Promise<boolean>
 
@@ -34,9 +34,9 @@ const answer = (value: Record<string, string | boolean>): React => async ({ ques
 const KINDS: Record<string, Kind> = {
   agent: {
     steps: '- { id: it, title: It, kind: agent, agent: letter-reader, with: { invoiceId: R-1, letter: Please. } }',
-    options: () => ({ gateway: gateway(), agents: madeUpAgents, models: new ScriptedModel([{ calls: [{ name: 'get-invoice', input: { invoiceId: 'R-1' } }] }, '{"amount":"40.00","reason":"late"}']) }),
+    options: () => ({ gateway: gateway(), models: new ScriptedModel([{ calls: [{ name: 'get-invoice', input: { invoiceId: 'R-1' } }] }, '{"amount":"40.00","reason":"late"}']) }),
     output: { amount: '40.00', reason: 'late' },
-    fails: { options: () => ({ agents: madeUpAgents, models: new ScriptedModel(() => ({ fails: 'not_set_up' })) }), code: 'not_set_up' },
+    fails: { options: () => ({ models: new ScriptedModel(() => ({ fails: 'not_set_up' })) }), code: 'not_set_up' },
   },
   read: {
     steps: '- { id: it, title: It, kind: read, read: get-invoice, with: { invoiceId: "${input.invoiceId}" } }',

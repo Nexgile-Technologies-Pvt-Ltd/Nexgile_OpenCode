@@ -2,8 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { type ActionRequest, approvalSignal, type JsonObject, type RunEvent } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays, turn } from '../../testing/index.ts'
-import type { AgentRequests } from '../index.ts'
-import { flow, madeUpAgents, packageWith, workflowFile } from './made-up.ts'
+import { flow, packageWith, workflowFile } from './made-up.ts'
 
 const RUN = 'run-flow'
 const HOUR = 3_600_000
@@ -568,7 +567,7 @@ describe('agents', () => {
   }
 
   test('a second attempt begins anew after the wait, and its cost is added', async () => {
-    const workflows = make(step(', retry: { attempts: 2, wait: 10m, errors: any_error }'), undefined, { agents: madeUpAgents, models: second() })
+    const workflows = make(step(', retry: { attempts: 2, wait: 10m, errors: any_error }'), undefined, { models: second() })
     const begun = workflows.clock.now().getTime()
     expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
     expect(workflows.clock.now().getTime() - begun).toBe(HOUR / 6)
@@ -579,28 +578,23 @@ describe('agents', () => {
   })
 
   test('without "retry" the first failure counts, and it has its cost too', async () => {
-    const workflows = make(step(''), undefined, { agents: madeUpAgents, models: second() })
+    const workflows = make(step(''), undefined, { models: second() })
     expect(await workflows.run('flow')).toMatchObject({ result: 'failed', problem: { code: 'answer_invalid' } })
     expect(Number(workflows.record.of(RUN, 'run.finished')[0]!.costUsd)).toBeGreaterThan(0)
   })
 
   test('a limit of the budget is not tried again', async () => {
-    const workflows = make(step(', retry: { attempts: 5, wait: 1s, errors: any_error }'), undefined, { agents: madeUpAgents, models: new ScriptedModel(() => GOOD, { prices: null }) })
+    const workflows = make(step(', retry: { attempts: 5, wait: 1s, errors: any_error }'), undefined, { models: new ScriptedModel(() => GOOD, { prices: null }) })
     const begun = workflows.clock.now().getTime()
     expect(await workflows.run('flow')).toMatchObject({ result: 'failed', problem: { code: 'price_unknown' } })
     expect(workflows.clock.now().getTime()).toBe(begun)
   })
 
   test.each([['before_effect', 1], ['any_error', 2]] as const)('an agent that has changed something and fails then: with "%s" it is tried %i times', async (errors, times) => {
-    const mayBook: AgentRequests = {
-      requestFor: input => {
-        const request = madeUpAgents.requestFor(input)
-        const { input: schema } = input.pkg.actions['book-refund']!
-        return { ...request, agent: { ...request.agent, tools: [{ ref: { kind: 'action', id: 'book-refund' }, description: 'Books.', input: schema as unknown as JsonObject }] } }
-      },
-    }
+    const pkg = structuredClone(flow(step(`, retry: { attempts: 2, wait: 1s, errors: ${errors} }`)))
+    Object.assign(pkg.agents['letter-reader']!, { mode: 'act', tools: ['action:book-refund'] })
     const models = new ScriptedModel(({ messages }) => (messages.length === 1 ? { calls: [{ name: 'book-refund', input: { invoiceId: 'R-1', amount: '40.00' } }] } : 'no JSON'))
-    const workflows = make(step(`, retry: { attempts: 2, wait: 1s, errors: ${errors} }`), undefined, { agents: mayBook, models })
+    const workflows = new MemoryWorkflows(pkg, { gateway: bank(), models })
     expect(await workflows.run('flow')).toMatchObject({ result: 'failed', problem: { code: 'answer_invalid' } })
     expect(new Set(workflows.record.of(RUN, 'model.called').map(({ step: key }) => key)).size).toBe(times)
     expect((workflows.gateway as MemoryGateway).calls).toHaveLength(1)
@@ -608,13 +602,13 @@ describe('agents', () => {
 
   test('what an agent has cost counts also when the time of the run was over', async () => {
     const models = new ScriptedModel(({ messages }) => (messages.length === 1 ? { calls: [{ name: 'get-invoice', input: { invoiceId: 'R-1' } }] } : { fails: 'server_error' }))
-    const workflows = make(step(''), 'deadline: 30s', { agents: madeUpAgents, models })
+    const workflows = make(step(''), 'deadline: 30s', { models })
     expect(await workflows.run('flow')).toMatchObject({ result: 'overdue' })
     expect(Number(workflows.record.of(RUN, 'run.finished')[0]!.costUsd)).toBeGreaterThan(0)
   })
 
   test('an agent whose model is away waits, and the deadline of the run ends that wait', async () => {
-    const workflows = make(step(''), 'deadline: 30s', { agents: madeUpAgents, models: new ScriptedModel(() => ({ fails: 'server_error' })) })
+    const workflows = make(step(''), 'deadline: 30s', { models: new ScriptedModel(() => ({ fails: 'server_error' })) })
     const begun = workflows.clock.now().getTime()
     expect(await workflows.run('flow')).toMatchObject({ result: 'overdue' })
     expect(workflows.clock.now().getTime() - begun).toBe(30_000)

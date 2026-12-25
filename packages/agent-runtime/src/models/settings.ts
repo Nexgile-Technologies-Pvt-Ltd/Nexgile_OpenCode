@@ -116,8 +116,13 @@ export type ModelChoice = z.output<typeof choice>
 
 const roles = z.record(id, choice)
 
+const RATE = 'write what one unit is worth in US dollars as text, such as "1.08"'
+const rate = z.string({ error: RATE }).regex(/^\d{1,6}(\.\d{1,9})?$/, RATE).refine(text => /[1-9]/.test(text), 'a currency is worth more than nothing')
+
 const modelSettings = z
   .strictObject({
+    /** What one unit of a currency is worth in US dollars. A package may name its budgets in the customer's currency, and prices are in dollars. */
+    exchange_rates: z.record(z.string().regex(/^[A-Z]{3}$/, 'use the three letters of a currency, such as EUR').refine(name => name !== 'USD', 'prices are in US dollars already'), rate).default({}),
     connections: z.record(id, connection),
     /** Area, then role. */
     areas: z.record(id, roles),
@@ -158,6 +163,12 @@ export function readModelSettings(value: unknown, under = 'models'): SettingsRea
   if (result.success) return { ok: true, settings: result.data }
   return { ok: false, problems: result.error.issues.flatMap(issue => problemsOf(issue, under)) }
 }
+
+/** What one unit of a currency is worth in US dollars, or null when nobody wrote it down. For `agentRequests` of the agent step. */
+export const dollarsFor =
+  ({ exchange_rates: rates }: Pick<ModelSettings, 'exchange_rates'>) =>
+  (currency: string): string | null =>
+    Object.hasOwn(rates, currency) ? rates[currency]! : null
 
 /**
  * An unknown field is named itself, and not only the object that holds it. The issue must come from a reading with

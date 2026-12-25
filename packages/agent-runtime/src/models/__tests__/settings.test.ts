@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readModelSettings } from '../settings.ts'
+import { dollarsFor, readModelSettings } from '../settings.ts'
 
 const key = { variable: 'KEY' }
 const problems = (value: unknown): string[] => {
@@ -50,6 +50,14 @@ describe('settings of the models', () => {
   test('a connection that does not exist is named, also when its name is one that every object has', () => {
     expect(withMain({ connection: 'nobody', model: 'm' })).toEqual(['models.areas.finance.main.connection: there is no connection "nobody"'])
     expect(withMain({ connection: 'constructor', model: 'm' })).toEqual(['models.areas.finance.main.connection: there is no connection "constructor"'])
+  })
+
+  test('what a currency is worth is a text above zero, for each currency but the dollar', () => {
+    const wrong = { EUR: 1.08, CHF: '0.00', GBP: '1,2', euro: '1', USD: '1' }
+    expect(problems({ exchange_rates: wrong, connections: {}, areas: {} }).map(line => line.split(': ')[0]!).sort()).toEqual(['CHF', 'EUR', 'GBP', 'USD', 'euro'].map(name => `models.exchange_rates.${name}`))
+    const reading = readModelSettings({ exchange_rates: { EUR: '1.08' }, connections: {}, areas: {} })
+    if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
+    expect(['EUR', 'CHF', 'constructor'].map(dollarsFor(reading.settings))).toEqual(['1.08', null, null])
   })
 
   test('a reserve that is down at the same time as the main model is refused', () => {

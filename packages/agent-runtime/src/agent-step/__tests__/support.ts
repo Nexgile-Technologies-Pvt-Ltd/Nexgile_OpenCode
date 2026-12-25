@@ -271,12 +271,14 @@ export class PlayedQuestions implements Questions {
 
 export const readInvoice: StepTool = {
   ref: { kind: 'read', id: 'get-invoice' },
+  name: 'get-invoice',
   description: 'Reads one invoice.',
   input: { type: 'object', properties: { number: { type: 'string' } }, required: ['number'], additionalProperties: false },
 }
 
 export const bookRefund: StepTool = {
   ref: { kind: 'action', id: 'book-refund' },
+  name: 'book-refund',
   description: 'Books a refund.',
   input: {
     type: 'object',
@@ -297,6 +299,9 @@ export function stepRequest(change: Partial<AgentStepRequest['agent']> = {}): Ag
       instructions: 'Read the invoice and decide.',
       model: 'main',
       tools: [readInvoice, bookRefund],
+      rules: [],
+      skills: [],
+      writtenNames: [],
       outputSchema: {
         type: 'object',
         properties: { decision: { enum: ['refund', 'reject'] } },
@@ -309,6 +314,8 @@ export function stepRequest(change: Partial<AgentStepRequest['agent']> = {}): Ag
     },
     forPerson: null,
     knowledge: [],
+    withheld: [],
+    time: { startedAt: '2027-01-04T09:00:00Z', timeZone: 'Europe/Berlin' },
     input: { invoice: 'R-1' },
     documents: [],
     observationIds: ['seen-before'],
