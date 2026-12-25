@@ -14,6 +14,7 @@ import type { SafeResponse } from '../../../http/safe-fetch.ts'
 import { HostUnavailableError } from '../gitlab.ts'
 import { BitbucketRefusedError, messageOf, missingPermissionOf, objectOf, type BitbucketApi } from './api.ts'
 import { BITBUCKET_REPOSITORIES_MAX, BitbucketPlaceError, type BitbucketPlaceInfo, type BitbucketRepository } from './cloud.ts'
+import { serverNameOf } from './names.ts'
 import type { BitbucketPlace } from './place.ts'
 
 /** The oldest version that this was written for; Atlassian keeps up none before it. */
@@ -26,14 +27,6 @@ export const BRANCHES_ASKED = { request: 30, job: 400 } as const
 const BRANCHES_AT_ONCE = 4
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
-const KEY = /^~?[\w.@-]{1,128}$/
-const SLUG = /^[\w.-]{1,128}$/
-
-/** A repository's name, `<PROJECT>/<repository>`, of an answer or an event; null for what is none. */
-export function serverNameOf(v: Record<string, unknown> | null): string | null {
-  const { key } = obj(v?.project)
-  return typeof key === 'string' && KEY.test(key) && typeof v?.slug === 'string' && SLUG.test(v.slug) ? `${key}/${v.slug}` : null
-}
 
 /** The address of a repository at its server: its page, and what Git clones. */
 export function serverRepositoryAddress(baseUrl: string, fullName: string): { webUrl: string; cloneUrl: string } {

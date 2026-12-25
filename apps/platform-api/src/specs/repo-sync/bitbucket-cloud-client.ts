@@ -18,9 +18,9 @@
  *   cannot ask who it is, so a comment is known by its first line and by Bitbucket letting the token change it.
  */
 import type { SafeResponse } from '../../http/safe-fetch.ts'
-import { CLOUD_SCOPES } from '../../modules/git/bitbucket/cloud.ts'
+import { CLOUD_SCOPES, cloudRepositoryAddress } from '../../modules/git/bitbucket/cloud.ts'
 import { objectOf, scopesOf } from '../../modules/git/bitbucket/api.ts'
-import { cloudNameOf, cloudRepositoryAddress } from '../../modules/git/bitbucket/cloud.ts'
+import { cloudNameOf } from '../../modules/git/bitbucket/names.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { patchesOf } from './diff-text.ts'
 import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type GitFileChange, type HostChangeText, type NewGitCommit, type RepoRef } from './git-host.ts'

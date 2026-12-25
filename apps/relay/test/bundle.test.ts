@@ -33,6 +33,7 @@ test('of platform-api only what reads documents, requests to a Git server and it
     'knowledge/convert/confluence-storage.ts',
     'modules/git/azure-devops/names.ts',
     'modules/git/bitbucket/events.ts',
+    'modules/git/bitbucket/names.ts',
     'modules/git/ref-updates.ts',
     'modules/git/url-normalise.ts',
     'relay/git-events.ts',

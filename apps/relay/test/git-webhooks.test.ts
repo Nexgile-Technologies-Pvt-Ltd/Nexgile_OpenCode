@@ -66,7 +66,7 @@ describe('a webhook', () => {
 
   test('of Bitbucket is passed on, with its id', async () => {
     expect((await said(bitbucket(REFS)))[0]).toBe(200)
-    expect(heard).toEqual([{ source: 'bitbucket', id: 'r-1', event: 'repo:refs_changed', content: { repositoryId: '21', defaultBranch: null, refs: [{ name: 'refs/heads/main', before: A, after: B }] } }])
+    expect(heard).toEqual([{ source: 'bitbucket', id: 'r-1', event: 'repo:refs_changed', content: { repositoryId: '21', defaultBranch: null, fullName: 'PLANT/control', refs: [{ name: 'refs/heads/main', before: A, after: B }] } }])
   })
 
   test('without an id that can be used has one made of its message, the same each time', async () => {

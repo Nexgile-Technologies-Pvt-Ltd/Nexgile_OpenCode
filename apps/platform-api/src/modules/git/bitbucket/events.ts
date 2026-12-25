@@ -22,8 +22,7 @@
  * `bitbucketEventOf` keeps the fields named here and nothing else: no message of a commit, no person, no title. Pure.
  */
 import type { GitEvent } from '../event-bus.ts'
-import { cloudNameOf } from './cloud.ts'
-import { serverNameOf } from './server.ts'
+import { cloudNameOf, serverNameOf } from './names.ts'
 import { branchOfRef, commitIdOf, objectOf, refUpdates, textOf, type HostEvent, type Obj } from '../ref-updates.ts'
 
 export const BITBUCKET_PUSH_EVENT = 'repo:push'

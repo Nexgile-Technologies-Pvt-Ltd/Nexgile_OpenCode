@@ -10,6 +10,7 @@ import { GIT_CONNECTION_REPOSITORIES_MAX, type BitbucketProblem } from '@nexgile
 import type { SafeResponse } from '../../../http/safe-fetch.ts'
 import { HostUnavailableError } from '../gitlab.ts'
 import { BitbucketRefusedError, messageOf, missingPermissionOf, objectOf, scopesOf, type BitbucketApi } from './api.ts'
+import { cloudNameOf } from './names.ts'
 import type { BitbucketPlace } from './place.ts'
 
 /** Most repositories of one connection. */
@@ -59,13 +60,9 @@ export interface BitbucketPlaceInfo {
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 const UUID = /^\{([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\}$/i
-const NAME = /^[\w.-]{1,128}\/[\w.-]{1,128}$/
 
 const FIELDS = ['uuid', 'full_name', 'scm', 'is_private', 'updated_on', 'mainbranch.name']
 const fields = (prefix: string, more: readonly string[] = []) => `fields=${[...more, ...FIELDS.map((f) => `${prefix}${f}`)].map(encodeURIComponent).join(',')}`
-
-/** A repository's name, `<workspace>/<repository>`, of an answer or an event; null for what is none. */
-export const cloudNameOf = (v: unknown): string | null => (typeof v === 'string' && NAME.test(v) ? v : null)
 
 /** The addresses are made here: they are the same for every repository, and the ones of an answer would have to be checked. */
 export const cloudRepositoryAddress = (fullName: string): { webUrl: string; cloneUrl: string } => ({ webUrl: `https://bitbucket.org/${fullName}`, cloneUrl: `https://bitbucket.org/${fullName}.git` })
