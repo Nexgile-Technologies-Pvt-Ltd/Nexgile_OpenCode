@@ -204,6 +204,15 @@ describe('people', () => {
     expect(messages(result)).toContain('answer book: The answer of "role:cleaner" was not taken: Nobody asked "role:cleaner".')
   })
 
+  test('an approval that is not asked for any more: the end is as expected, and the test fails all the same', async () => {
+    // below the limit nobody is asked. So it looks when somebody took the approval out of the action
+    for (const answer of [yes, { step: 'book', by: 'role:finance-lead', answer: 'none' as const }]) {
+      const result = await run(refund({ answers: [answer] }))
+      expect([result.result, messages(result)]).toEqual(['failed', [`answer: The test has an answer${'by' in answer ? ' of "role:finance-lead"' : ''} for the step "book", and nobody was asked there.`]])
+    }
+    expect(messages(await run(large({ answers: [yes, yes] })))).toEqual(['answer: The test has an answer for the step "book", and nobody was asked there.'])
+  })
+
   test('a case about a run that waits', async () => {
     const waits = large({ expect: { state: 'waiting', actions: [{ action: 'book-refund', times: 0 }] } })
     const result = await run(waits)
@@ -243,17 +252,20 @@ describe('could not run', () => {
   })
 
   test('a model that did not answer says nothing about the package, unless something was done that nobody expected', async () => {
-    const away = { step: 'read-letter', problem: { code: 'model_unavailable', message: 'The model did not answer in several tries.' } }
-    const change = (touch: boolean): MemoryBenchOptions['change'] => (room) => {
+    const change = (touch: boolean, code = 'model_unavailable'): MemoryBenchOptions['change'] => (room) => {
       const { facts } = room
       room.facts = async (runId) => {
         if (touch) room.system.touch('INV-1', 'status', 'open')
-        return { ...(await facts.call(room, runId)), failedSteps: [away] }
+        return { ...(await facts.call(room, runId)), failedSteps: [{ step: 'read-letter', problem: { code, message: 'The model did not answer in several tries.' } }] }
       }
     }
     const refused = refund({ start: start('120.00', 'open') })
     expect(await run(refused, { change: change(false) })).toMatchObject({ result: 'could_not_run', failures: [], problem: { code: 'model_away', message: 'The model of the step "read-letter" did not answer. The model did not answer in several tries.' } })
     expect(await run(refund(), { change: change(true) })).toMatchObject({ result: 'failed', problem: null, failures: [{ check: 'other_change' }] })
+    // a wrong key or a missing price comes from the settings. An answer that nobody can use comes from the package
+    for (const [code, result] of [['not_allowed', 'could_not_run'], ['not_set_up', 'could_not_run'], ['model_gone', 'could_not_run'], ['price_unknown', 'could_not_run'], ['answer_invalid', 'failed'], ['budget_reached', 'failed']] as const) {
+      expect([code, (await run(refused, { change: change(false, code) })).result]).toEqual([code, result])
+    }
     // the reserve did the work, or the workflow goes on without it, and the end is right
     expect((await run(refund(), { change: change(false) })).result).toBe('passed')
   })
@@ -263,6 +275,28 @@ describe('could not run', () => {
     const stop = AbortSignal.abort(new Error('Ctrl+C'))
     expect(runTest(bench, EXAMPLE, refund(), { signal: stop })).rejects.toThrow('Ctrl+C')
   })
+})
+
+test('whoever stops many tests goes on when every room is closed, and no other one opens', async () => {
+  const stop = new AbortController()
+  let looks = 0
+  const bench = new MemoryBench({
+    model: () => reader,
+    change: (room) => {
+      const { close } = room
+      room.look = async () => {
+        if (++looks === 10) stop.abort(new Error('Ctrl+C'))
+        return { kind: 'busy' }
+      }
+      room.close = async () => {
+        for (let turn = 0; turn < 50; turn++) await Promise.resolve()
+        await close.call(room)
+      }
+    },
+  })
+  const tests = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`case-${index}`, refund({ id: `case-${index}` })]))
+  await expect(runTests(bench, { ...EXAMPLE, tests }, { atOnce: 4, signal: stop.signal })).rejects.toThrow('Ctrl+C')
+  expect([bench.openNow, bench.rooms.length]).toEqual([0, 4])
 })
 
 describe('a model judges', () => {

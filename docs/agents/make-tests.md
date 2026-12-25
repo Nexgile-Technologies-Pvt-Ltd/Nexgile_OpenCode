@@ -6,6 +6,7 @@ knows exactly where it ends. `nexgile-agents tests make` writes these cases as f
 
 ```sh
 nexgile-agents tests make my-agent           # writes the files below my-agent/tests/
+nexgile-agents test my-agent                 # runs them, and those by hand (tests.md)
 nexgile-agents tests make my-agent --check   # on a build server: ends with 1 when a rule has changed and its tests were not made again
 ```
 

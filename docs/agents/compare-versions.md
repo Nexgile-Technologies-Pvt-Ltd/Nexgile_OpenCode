@@ -3,6 +3,8 @@
 A model answers differently each time. "Yesterday 82%, today 85%" can be chance. `compareVersions` of `@nexgile/agent-spec/compare` takes the
 results of two versions that ran the same tests and says whether the new one is better, worse, or whether nobody can say (EVL-2, #1424).
 
+[`nexgile-agents test --before <package>`](tests.md#how-often) runs the tests with both versions and compares them. In code:
+
 ```ts
 import { compareVersions } from '@nexgile/agent-spec/compare'
 

@@ -104,7 +104,7 @@ async function prepare(server: string, place: Place): Promise<Pick<Database, 'ow
 }
 
 /** The database and the login of this folder. */
-export async function forgetIn(server: string, place: Place): Promise<void> {
+async function forgetIn(server: string, place: Place): Promise<void> {
   const { host } = new URL(server)
   const client = await open(server).catch((err: unknown) => Promise.reject(refused(err, host)))
   try {
@@ -116,6 +116,14 @@ export async function forgetIn(server: string, place: Place): Promise<void> {
   } finally {
     await client.end().catch(() => {})
   }
+}
+
+/** The same wherever it is. `server`: null for a container of Docker. */
+export async function deleteDatabase(place: Place, server: string | null, docker: Docker | null): Promise<void> {
+  if (server !== null) return forgetIn(server, place)
+  const name = containerOf(place, 'database')
+  await docker!.remove(name)
+  await docker!.forget(name)
 }
 
 export async function useServer(server: string, place: Place): Promise<Database> {

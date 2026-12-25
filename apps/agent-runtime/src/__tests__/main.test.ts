@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import manifest from '../../package.json'
 import { main } from '../main.ts'
 import { RECORD_USAGE } from '../record-command.ts'
 import { DEFAULT_PORT } from '../settings.ts'
 import { readStopsCommand, STOPS_USAGE } from '../stops-command.ts'
 import { readStudioCommand, STUDIO_USAGE } from '../studio-command.ts'
-import { ENV, SOUND } from './sound-settings.ts'
+import { readTestCommand, TEST_USAGE } from '../test-command.ts'
+import { DEVELOPMENT, ENV, SOUND } from './sound-settings.ts'
 
 async function run(args: string[], env: Record<string, string> = {}) {
   const out: string[] = []
@@ -28,8 +29,8 @@ describe('the program', () => {
   })
 
   test('refuses a command that it does not know, and no command, and says which there are', async () => {
-    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, recovery, studio, draft-map, check-map, try-read, try-models, version'] })
-    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, recovery, studio, draft-map, check-map, try-read, try-models, version'] })
+    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, recovery, studio, test, draft-map, check-map, try-read, try-models, version'] })
+    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, recovery, studio, test, draft-map, check-map, try-read, try-models, version'] })
     for (const args of [['run', '--setting', 'x'], ['run', '--settings'], ['check', 'x'], ['check', '--settings', 'x', 'y']]) expect(await run(args)).toMatchObject({ code: 2, err: [`Usage: ${args[0]} [--settings <file>]`] })
   })
 
@@ -58,6 +59,31 @@ describe('the program', () => {
     expect(readStudioCommand(['pair', '--code', 'c', '--by', 'Otto', '--settings', 'x.yaml'])).toEqual({ what: 'pair', code: 'c', by: 'Otto', settings: 'x.yaml' })
     expect(readStudioCommand(['leave'])).toEqual({ what: 'leave', by: expect.stringMatching(/./) })
     expect(readStudioCommand(['status'])).toEqual({ what: 'status' })
+  })
+
+  test('test: refuses what it does not know, what lacks something and a number that says nothing', async () => {
+    const one = ['--package', 'a.tar.gz']
+    const wrong = [
+      [], ['a.tar.gz'], ['--package'], ['--package', ''], [...one, 'more'], [...one, '--fly'], [...one, '--settings', ''], [...one, '--only', ''], [...one, '--only', 'a', '--only', ''],
+      ...['0', '-1', '1.5', '101', 'many', ''].map((number) => [...one, '--runs', number]), [...one, '--at-once', '101'], [...one, '--minutes', '1441'],
+      // a release needs every test, and the others stand in its report alone
+      [...one, '--release', '--only', 'a'], [...one, '--before', 'b.tar.gz'], [...one, '--by', 'person:mia@acme.test'],
+    ]
+    for (const args of wrong) expect([args, await run(['test', ...args])]).toEqual([args, { code: 2, out: [], err: [TEST_USAGE] }])
+    expect(readTestCommand([...one, '--only', 'a', '--only', 'b', '--runs', '5', '--at-once', '1', '--minutes', '10', '--settings', 'x.yaml'])).toEqual({ package: 'a.tar.gz', only: ['a', 'b'], runs: 5, atOnce: 1, longestMs: 600_000, settings: 'x.yaml', release: null })
+    expect(readTestCommand([...one, '--release', '--before', 'b.tar.gz', '--by', 'person:mia@acme.test'])).toEqual({ package: 'a.tar.gz', release: { before: 'b.tar.gz', by: 'person:mia@acme.test' } })
+    expect(readTestCommand([...one, '--release'])).toMatchObject({ release: { before: null, by: 'agent-runtime test' } })
+  })
+
+  test('test: only in a Runtime for development, and only a package that can be read', async () => {
+    const production = file(SOUND)
+    const { code, out, err } = await run(['test', '--package', 'a.tar.gz', '--settings', production], ENV)
+    expect({ code, out }).toEqual({ code: 2, out: [] })
+    expect(err.join('\n')).toContain('development')
+    const path = file(DEVELOPMENT)
+    expect(await run(['test', '--package', 'gone.tar.gz', '--settings', path], ENV)).toEqual({ code: 2, out: [], err: ['gone.tar.gz: cannot be read (ENOENT)'] })
+    writeFileSync(join(dirname(path), 'text.tar.gz'), 'no archive')
+    expect(await run(['test', '--package', 'text.tar.gz', '--settings', path], ENV)).toEqual({ code: 2, out: [], err: [expect.stringMatching(/^text\.tar\.gz: \S/)] })
   })
 
   test('record key: prints the public key of the settings, the same each time, and never the key itself', async () => {

@@ -1,5 +1,6 @@
 /** One case from its start to its result. */
 import { type AgentPackage, durationMs, type PackageTest } from '@nexgile/agent-spec/schema'
+import type { AgentStepFailure } from '../agent-step/index.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
 import { changesBetween, type Change } from './changes.ts'
@@ -41,7 +42,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
     result.costUsd = facts.costUsd
     result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
     result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...people.failures])
-    const away = facts.failedSteps.find(({ problem }) => problem?.code === 'model_unavailable')
+    const away = facts.failedSteps.find(({ problem }) => problem !== null && NO_MODEL_AT_WORK.has(problem.code))
     // says nothing about the package, unless something was done that nobody expected
     if (away && result.failures.length > 0 && !result.failures.some(({ check, forbidden }) => forbidden || check === 'other_change')) {
       result.failures = []
@@ -59,6 +60,9 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
   result.ms = Math.round(performance.now() - began)
   return result
 }
+
+/** Failures of a step with an agent that come from the vendor or the settings, and never from the package. */
+const NO_MODEL_AT_WORK: ReadonlySet<string> = new Set<AgentStepFailure>(['model_unavailable', 'not_allowed', 'not_set_up', 'model_gone', 'price_unknown'])
 
 const problemOf = (error: unknown, isLate: boolean, longestMs: number): Problem => {
   if (error instanceof CannotTest) return { code: error.code, message: error.message }
@@ -96,6 +100,13 @@ interface People {
 /** Gives the answers of the people and lets the time pass, until the run is over or nothing comes any more. */
 async function play(room: Room, runId: string, test: PackageTest, over: AbortSignal): Promise<People> {
   const answers = (test.answers ?? []).map((answer) => ({ answer, isUsed: false }))
+  const people = await playWith(answers, room, runId, test, over)
+  // an approval that nobody asks for any more is what this answer was written for
+  const unasked = answers.filter(({ isUsed }) => !isUsed).map(({ answer: { step, by } }): Failure => ({ check: 'answer', forbidden: false, step: null, message: `The test has an answer${by === undefined ? '' : ` of "${by}"`} for the step "${step}", and nobody was asked there.` }))
+  return { ...people, failures: [...people.failures, ...unasked] }
+}
+
+async function playWith(answers: Array<{ answer: Answer; isUsed: boolean }>, room: Room, runId: string, test: PackageTest, over: AbortSignal): Promise<People> {
   /** Which answer of the case belongs to which question. */
   const given = new Map<string, Answer | null>()
   const answered = new Set<string>()

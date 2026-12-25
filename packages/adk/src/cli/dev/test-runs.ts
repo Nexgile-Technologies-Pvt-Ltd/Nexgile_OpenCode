@@ -1,0 +1,107 @@
+/** What the Runtime says while it runs the tests of a package, line by line, and the sentences that a person reads about it. */
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { mainPart, ReportSchema, type RuleResult, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { count } from '../text.ts'
+
+/** One run of one test, as `test` of the Runtime prints it. */
+export interface TestRun {
+  test: string
+  title: string
+  must: boolean
+  result: 'passed' | 'failed' | 'could_not_run'
+  failures: Array<{ check: string; forbidden: boolean; message: string; step: string | null }>
+  problem: { code: string; message: string } | null
+  step: string | null
+  notes: string[]
+  runId: string | null
+  costUsd: string
+  ms: number
+}
+/** Of the runs before a release: of which version, and with which models. */
+export interface RunOf {
+  version: string
+  isBefore: boolean
+  reserveFor: string | null
+}
+export type Line = { kind: 'run'; run: TestRun; of: RunOf | null } | { kind: 'end'; costUsd: string; report: TestReportFile | null }
+
+/** Null: this is no line of the Runtime, such as a word of a program that starts it. */
+export function readLine(text: string): Line | null {
+  let line: { result?: TestRun; of?: RunOf; end?: { costUsd: string; report: unknown } }
+  try {
+    line = JSON.parse(text) as typeof line
+  } catch {
+    return null
+  }
+  if (line?.result) return { kind: 'run', run: line.result, of: line.of ?? null }
+  if (line?.end) return { kind: 'end', costUsd: line.end.costUsd, report: line.end.report === null ? null : ReportSchema.parse(line.end.report) }
+  return null
+}
+
+const RESULTS: Record<TestRun['result'], string> = { passed: 'passed', failed: 'FAILED', could_not_run: 'COULD NOT RUN' }
+export const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
+
+/** `FAILED above-limit (2 of 3), 1.2 s`, at once when a run is over. */
+export function sayRun({ test, result, ms }: TestRun, of: RunOf | null, number: number, runs: number): string {
+  const which = [...(runs > 1 ? [`${number} of ${runs}`] : []), ...(of?.isBefore ? [`version ${of.version}`] : []), ...(of?.reserveFor ? ['with the reserve model'] : [])]
+  return `${RESULTS[result]} ${test}${which.length > 0 ? ` (${which.join(', ')})` : ''}, ${seconds(ms)}`
+}
+
+const MOST_REASONS = 10
+
+/** One test that did not pass in every run, with the reasons of the first run that went wrong. A failure says more than a run that could not be. */
+export function sayTest(runs: readonly TestRun[]): string[] {
+  const failed = runs.filter(({ result }) => result === 'failed')
+  const away = runs.filter(({ result }) => result === 'could_not_run')
+  const shown = failed[0] ?? away[0]!
+  const often = runs.length === 1 ? '' : ` (${[...(failed.length > 0 ? [`failed ${failed.length}`] : []), ...(away.length > 0 ? [`could not run ${away.length}`] : [])].join(' and ')} of ${runs.length} times)`
+  const reasons = [...shown.failures.map(({ check, message }) => `${check}: ${message}`), ...(shown.problem ? [`${shown.problem.code}: ${shown.problem.message}`] : [])]
+  return [
+    `${RESULTS[shown.result]} ${shown.test}: ${shown.title}${often}`,
+    ...reasons.slice(0, MOST_REASONS).map((reason) => `    ${reason}`),
+    ...(reasons.length > MOST_REASONS ? [`    ... and ${reasons.length - MOST_REASONS} more`] : []),
+    ...(shown.runId === null ? [] : [`    ${shown.step === null ? '' : `First wrong step: ${shown.step}. `}Run ${shown.runId}`]),
+  ]
+}
+
+export interface Counts {
+  passed: number
+  failed: number
+  couldNotRun: number
+}
+/** Of tests, not of runs: one that passed twice and failed once is a failed one. */
+export function countTests(byTest: ReadonlyMap<string, readonly TestRun[]>): Counts {
+  const counts: Counts = { passed: 0, failed: 0, couldNotRun: 0 }
+  for (const runs of byTest.values()) {
+    if (runs.some(({ result }) => result === 'failed')) counts.failed++
+    else if (runs.every(({ result }) => result === 'passed')) counts.passed++
+    else counts.couldNotRun++
+  }
+  return counts
+}
+
+export const sayCounts = ({ passed, failed, couldNotRun }: Counts, runs: number): string =>
+  `${count(passed + failed + couldNotRun, 'test')}${runs === 1 ? '' : `, each ${runs} times`}: ${passed} passed, ${failed} failed, ${couldNotRun} could not run.`
+
+const OUTCOMES: Record<RuleResult['outcome'], string> = { held: 'yes', broken: 'NO', excused: 'no, with an exception', not_checked: 'not checked' }
+/** What each rule of the gate says to it: docs/agents/test-report.md. */
+export function sayRules(report: TestReportFile): string[] {
+  const { decision, before } = mainPart(report)
+  return [
+    `${report.package.name} ${report.package.version} ${report.result === 'failed' ? 'may not be released' : 'may be released'}${before ? `, compared with ${before.version}` : ''}:`,
+    ...decision.rules.map(({ rule, outcome, message }) => `    ${rule} ${OUTCOMES[outcome]}: ${message}`),
+    ...report.parts.filter(({ reserve_for }) => reserve_for !== null).map(({ reserve_for: role, models, decision }) => `    The reserve model ${models[role!]?.name ?? ''} ${decision.result === 'passed' ? 'passed the same tests, so it may do the work' : 'did not pass, so it does not do the work'} when the model of "${role}" is away.`),
+  ]
+}
+
+type OwnConnections = Record<string, { kind?: unknown; test?: unknown } | null>
+const usedBy = (pkg: AgentPackage): string[] => [...new Set([...Object.keys(pkg.connections?.connections ?? {}), ...[...Object.values(pkg.reads), ...Object.values(pkg.actions)].map(({ connection }) => connection)])].sort()
+
+/** The connections of the package that a test cannot use, by the reason. `functions`: they lead to functions of the customer, which no settings can change (#1471). */
+export function connectionsMissing(pkg: AgentPackage, connections: unknown): { withoutTest: string[]; functions: string[] } {
+  const there = (typeof connections === 'object' && connections !== null ? connections : {}) as OwnConnections
+  const settingsOf = (name: string) => (Object.hasOwn(there, name) ? there[name] : null)
+  const isFunctions = (name: string): boolean => pkg.connections?.connections[name]?.kind === 'worker' || settingsOf(name)?.kind === 'worker'
+  const used = usedBy(pkg)
+  return { functions: used.filter(isFunctions), withoutTest: used.filter((name) => !isFunctions(name) && (settingsOf(name)?.test ?? null) === null) }
+}

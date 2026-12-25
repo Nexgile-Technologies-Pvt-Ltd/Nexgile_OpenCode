@@ -49,8 +49,8 @@ export interface Launcher {
   seen(path: string): string
   /** What the Runtime says, with the names that the files have on this machine. */
   words(text: string): string
-  /** `settingsFile` is its name in the folder of `dev`, and `text` what stands in it. */
-  command(what: 'check' | 'run', settingsFile: string, text: string, env: Record<string, string>): Promise<{ file: string; args: string[]; env: Surroundings['env'] }>
+  /** `settingsFile` is its name in the folder of `dev`, and `text` what stands in it. `more`: what else stands behind it, with files as this folder names them. */
+  command(what: 'check' | 'run' | 'test', settingsFile: string, text: string, env: Record<string, string>, more?: readonly string[]): Promise<{ file: string; args: string[]; env: Surroundings['env'] }>
   /** When a Runtime has stopped. */
   after?(): Promise<void>
 }
@@ -62,6 +62,8 @@ export interface Program {
   check(text: string, env: Record<string, string>): Promise<WrongSetting[]>
   /** Starts it, and returns when it answers. */
   start(text: string, env: Record<string, string>, address: string, signal: AbortSignal): Promise<Running>
+  /** Lets it run the tests of a package, and reads each line that it prints. `wrong`: what it does not take of its settings; then nothing ran. */
+  test(text: string, env: Record<string, string>, args: readonly string[], onLine: (line: string) => void, signal: AbortSignal): Promise<{ exit: number | null; wrong: WrongSetting[]; why(): string }>
 }
 
 /** `field (line 3): what is wrong`, as the Runtime prints it. The lines are those of a file that nobody has written by hand. */
@@ -81,7 +83,7 @@ export function bunLauncher(file: string, place: Place, around: Surroundings): L
     missing: ['no_bun', 'The Runtime runs with Bun 1.4.4 or later, and there is no Bun on this machine: https://bun.com/docs/installation'],
     seen: (one) => one,
     words: (text) => text,
-    command: (what, settingsFile, _, env) => Promise.resolve({ file: process.versions.bun ? process.execPath : 'bun', args: [path, what, '--settings', place.path(settingsFile)], env: { ...around.env, ...env } }),
+    command: (what, settingsFile, _, env, more = []) => Promise.resolve({ file: process.versions.bun ? process.execPath : 'bun', args: [path, what, '--settings', place.path(settingsFile), ...more], env: { ...around.env, ...env } }),
   }
 }
 
@@ -89,10 +91,17 @@ export function openProgram(launcher: Launcher, place: Place): Program {
   const write = (name: string, text: string) => writeWhole([{ path: place.path(name), bytes: new TextEncoder().encode(text), secret: true } satisfies NewFile], 'replace', () => place.show(name))
   const log = place.path(LOG)
 
+  const saidSince = (from: number): string => launcher.words(readFileSync(log).subarray(from).toString('utf8').trim())
+  const wrongIn = (text: string, exit: number | null): WrongSetting[] => (exit === 2 ? wrongSettings(text.slice(text.search(/^.*settings? (?:is|are) wrong\.$/m))) : [])
+  const beginLog = (how: 'a' | 'w'): number => {
+    closeSync(openSync(log, how, 0o600))
+    return statSync(log).size
+  }
+
   /** What it wrote since a place in its log: the last thing that went wrong. */
   const whyEnded = (from: number, exit: number | null): string => {
-    const text = launcher.words(readFileSync(log).subarray(from).toString('utf8').trim())
-    const wrong = exit === 2 ? wrongSettings(text.slice(text.search(/^.*settings? (?:is|are) wrong\.$/m))) : []
+    const text = saidSince(from)
+    const wrong = wrongIn(text, exit)
     if (wrong.length > 0) return `The Runtime does not start. ${wrong.map(({ field, message }) => `${field}: ${message}`).join('. ')}.`
     const lines = text.split('\n')
     const events = lines.flatMap((line) => {
@@ -123,8 +132,7 @@ export function openProgram(launcher: Launcher, place: Place): Program {
     },
     async start(text, env, address, signal) {
       await write(SETTINGS, text)
-      closeSync(openSync(log, 'a', 0o600))
-      const from = statSync(log).size
+      const from = beginLog('a')
       const { file, args, env: all } = await launcher.command('run', SETTINGS, text, env)
       const child = startChild(file, args, { env: all, log })
       let isStopped = false
@@ -153,6 +161,19 @@ export function openProgram(launcher: Launcher, place: Place): Program {
         await new Promise((resolve) => setTimeout(resolve, 50))
       }
       return { hasConsole: (await ask(`${address}/`))?.status === 200, gone: child.ended.then((exit) => (isStopped ? new Promise<string>(() => {}) : whyEnded(from, exit))), stop }
+    },
+    async test(text, env, more, onLine, signal) {
+      await write(SETTINGS, text)
+      const from = beginLog('w')
+      const { file, args, env: all } = await launcher.command('test', SETTINGS, text, env, more)
+      signal.throwIfAborted()
+      const child = startChild(file, args, { env: all, log, onLine })
+      const stop = () => void child.stop(STOP_MS)
+      signal.addEventListener('abort', stop, { once: true })
+      const exit = await child.ended
+      signal.removeEventListener('abort', stop)
+      await launcher.after?.()
+      return { exit, wrong: wrongIn(saidSince(from), exit), why: () => whyEnded(from, exit) }
     },
   }
 }

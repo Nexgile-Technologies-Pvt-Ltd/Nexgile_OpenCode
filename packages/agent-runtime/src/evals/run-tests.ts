@@ -39,13 +39,18 @@ export async function runTests(bench: Bench, pkg: AgentPackage, { only, runs = 1
   const worker = async (): Promise<void> => {
     for (let turn = next++; turn < work.length; turn = next++) {
       const { test, index } = work[turn]!
-      const done = () => runTest(bench, pkg, test, options)
+      const done = () => {
+        options.signal?.throwIfAborted()
+        return runTest(bench, pkg, test, options)
+      }
       // a system that all cases share would show one case what another one did
       results[index] = await (bench.hasOwnSystems ? done() : turns.take(done))
       onResult?.(results[index]!)
     }
   }
-  await Promise.all(Array.from({ length: Math.min(atOnce, work.length) }, worker))
+  // whoever stops it waits until every room is closed: what comes next can take away what they stand on
+  const ends = await Promise.allSettled(Array.from({ length: Math.min(atOnce, work.length) }, worker))
+  for (const end of ends) if (end.status === 'rejected') throw end.reason
   const count = (result: TestResult['result']) => results.filter((one) => one.result === result).length
   return { package: `${pkg.manifest.name} ${pkg.manifest.version}`, runs, results, passed: count('passed'), failed: count('failed'), couldNotRun: count('could_not_run') }
 }

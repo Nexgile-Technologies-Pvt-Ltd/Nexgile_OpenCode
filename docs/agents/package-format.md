@@ -1350,7 +1350,7 @@ expect:
 <!-- end -->
 
 The end is read from the business systems and from the record of the actions, never from what the agent says. A change
-that no action of the test names is a failure.
+that no action of the test names is a failure. [Test an agent](tests.md) says how they are run.
 
 A test names what it tests: a workflow, or one agent, one rule or one action alone. Then it runs as a workflow of one step, which is
 called `agent`, `rule` or `action`, and this is the name for its `answers`. The input of a rule or an action may be wrong on purpose:

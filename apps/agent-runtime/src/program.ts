@@ -2,7 +2,7 @@
  * Starts the Runtime from its settings and stops it in order. The order at the start: database, areas, parts, port. At the stop the
  * other way round, so that the port answers as long as something still works.
  */
-import type { Clock } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '@nexgile/agent-runtime/content-checks'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
@@ -77,6 +77,8 @@ export interface ProgramOptions {
   routes?: readonly Route[]
   /** Stands around each call to a business system, unless a recording does. */
   aroundCalls?: GatewayParts['aroundCalls']
+  /** The same for the calls to models. */
+  aroundModels?: (client: ModelClient) => ModelClient
   /** Shorter times for the lost workers of a test. */
   workerTimes?: Partial<WorkerTimes>
   /** Shorter times for the tries of drafts in a test. */
@@ -220,7 +222,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const releases = createReleases({ settings, store, clock }, closing.signal)
     const tape = recording && new Tape({ store, log, path: tapeIn(recording.folder), play })
     const vendors = await createModels({ settings, env, network, store, stops, releases, clock, log })
-    const models = tape?.models(vendors) ?? vendors
+    const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
     const secrets = createSecrets({ settings, store, network, env, clock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
     const time = await createSharedTime(clock, options.clock || replayClock ? null : options.sharedTime ?? (() => store.time()), log)

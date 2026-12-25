@@ -9,10 +9,10 @@ import { writeWhole } from '../whole-file.ts'
 export const BUILD_FOLDER = '.nexgile'
 
 /** Refuses a place where the archive would be a file of the package itself. */
-export function assertBeside(folder: string, path: string, { cwd }: Surroundings): void {
+export function assertBeside(folder: string, path: string, { cwd }: Surroundings, what = 'the archive'): void {
   const inside = relative(folder, path)
   if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside) || inside.split(sep).some((part) => part.startsWith('.'))) return
-  throw wrongUse(`${shown(path, cwd)} is in the folder of the package, so the archive would become a part of the package. Choose a place beside it, or one below a name with a dot.`)
+  throw wrongUse(`${shown(path, cwd)} is in the folder of the package, so ${what} would become a part of the package. Choose a place beside it, or one below a name with a dot.`)
 }
 
 export const build: Command = {

@@ -36,8 +36,8 @@ interface Said {
   content: string | null | Array<{ text?: string }>
 }
 const textOf = ({ content }: Said): string => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('\n'))
-/** The JSON between the marks that the Runtime puts around data. */
-export const dataIn = (text: string): JsonObject => JSON.parse(/<data-\w+[^>]*>\n([\s\S]*)\n<\/data-/.exec(text)![1]!) as JsonObject
+/** The JSON between the first marks that the Runtime puts around data. */
+export const dataIn = (text: string): JsonObject => JSON.parse(/<(data-\w+)[^>]*>\n([\s\S]*?)\n<\/\1>/.exec(text)![2]!) as JsonObject
 
 const REASONS: ReadonlyArray<[RegExp, string]> = [
   [/broken/, 'broken'],

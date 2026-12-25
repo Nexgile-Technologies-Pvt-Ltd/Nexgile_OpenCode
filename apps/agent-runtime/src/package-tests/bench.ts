@@ -4,8 +4,9 @@
  *
  * What a customer has and a test has not: schedules and events of the package, emails, and the watch over the business systems.
  */
+import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
-import { type Bench, CannotTest, type Room } from '@nexgile/agent-runtime/evals'
+import { type Bench, CannotTest, type Judge, modelJudge, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
 import { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { giveRole, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
@@ -42,6 +43,8 @@ interface Running {
   program: Program
   time: SharedTime
   inbox: InboxClockwork
+  /** One of its areas: all have the same models. */
+  anyArea: string
   /** The areas that no test has had. */
   free: string[]
   /** The people that the program knows, or is told about right now: rooms that need the same ones wait for one another. */
@@ -90,6 +93,8 @@ async function assertDatabaseForTests({ database: { ownerUrl } }: Settings): Pro
 
 export class ProgramBench implements Bench {
   readonly hasOwnSystems: boolean
+  /** The model of the role `judge`, in the program that has the test. */
+  readonly judge: Judge = modelJudge({ call: (request, signal) => this.running!.program.runtime.models.call(request, signal) }, () => this.running!.anyArea)
   private readonly area: AreaSettings
   /** What a test may reach. The others are not even known in its area. */
   private readonly connections: ConnectionSettings[]
@@ -97,6 +102,8 @@ export class ProgramBench implements Bench {
   private key: Promise<{ key: TestKey; releases: TestReleases }> | null = null
   /** Of the rooms that are open, by their areas. */
   private readonly writes = new Map<string, Writes>()
+  /** What the vendors called their models, by the role that asked. */
+  private readonly versions = new Map<string, string>()
   private last: Promise<unknown> = Promise.resolve()
   /** The areas of an earlier bench stay in the database, with everything that happened in them. */
   private readonly prefix = `${AREAS}${crypto.randomUUID().slice(0, 8)}-`
@@ -117,6 +124,12 @@ export class ProgramBench implements Bench {
   isForTests(connection: string): boolean | null {
     const found = this.area.connections.find(({ name }) => name === connection)
     return found ? found.test !== undefined : null
+  }
+
+  /** The models that worked, as a test report names them. */
+  models(roles: readonly string[]): ReturnType<ReleaseBench['models']> {
+    const chosen = this.settings.models.areas[this.area.id] ?? {}
+    return Object.fromEntries(roles.flatMap((role) => (Object.hasOwn(chosen, role) ? [[role, { name: chosen[role]!.model, version: this.versions.get(role) ?? null }]] : [])))
   }
 
   async open(pkg: AgentPackage, test: PackageTest): Promise<Room> {
@@ -141,8 +154,7 @@ export class ProgramBench implements Bench {
           peopleOf: (role) => peopleWith(role),
           close: async () => {
             try {
-              await endRuns(runtime, areaId)
-              await systems.close()
+              await endRuns(runtime, areaId).finally(() => systems.close())
             } finally {
               this.writes.delete(areaId)
               leave()
@@ -235,9 +247,9 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(free.map((id) => [id, settings.models.areas[area.id] ?? {}])) },
       areas: free.map((id) => ({ ...area, id, name: id, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, clock, aroundCalls: this.aroundCalls, parts: partsOf })
+    const program = await startProgram(own, { ...options, clock, aroundCalls: this.aroundCalls, aroundModels: this.aroundModels, parts: partsOf })
     const { store, record, engine, log } = program.runtime
-    this.running = { program, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, clock, log }, { mail: null }), time: new SharedTime(clock, () => engine.clockWasSet()) }
+    this.running = { program, anyArea: free[0]!, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, clock, log }, { mail: null }), time: new SharedTime(clock, () => engine.clockWasSet()) }
   }
 
   /** Around each call of the program: what a write changes belongs to its attempt. */
@@ -245,6 +257,15 @@ export class ProgramBench implements Bench {
     const writes = way === 'write' && attemptId !== null ? this.writes.get(areaId) : undefined
     return writes ? writes.around(connection, attemptId!, send) : send()
   }
+
+  private readonly aroundModels = (client: ModelClient): ModelClient => ({
+    highestCost: (request) => client.highestCost(request),
+    call: async (request, signal) => {
+      const answer = await client.call(request, signal)
+      if (answer.kind === 'answer' && answer.model.version !== null) this.versions.set(request.role, answer.model.version)
+      return answer
+    },
+  })
 
   private async stop(): Promise<void> {
     const { running } = this

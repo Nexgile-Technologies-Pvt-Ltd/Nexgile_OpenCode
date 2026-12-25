@@ -210,7 +210,7 @@ The file exports version 1.1.0 of the package, with both workflows and a test fo
 ## Run it
 
 - [`nexgile-agents dev`](dev.md) runs a package on your machine, with a model and a database: `nexgile-agents dev --run sent-order` in the folder of the project starts a run with the input of that test, and again after each saved file.
-- The command that runs every test of a package and compares how each one ends is not in the command line yet. It comes with [#1423](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1423).
+- [`nexgile-agents test`](tests.md) runs every test of the package, and compares what is true in the business systems at the end with what the test expects.
 
 ## When something is wrong
 

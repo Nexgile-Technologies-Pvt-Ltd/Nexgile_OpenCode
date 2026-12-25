@@ -3,18 +3,29 @@ import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../contracts/index.ts'
 import { type GateRules, makeReport, type PartInput, START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { runTests, type RunTestsOptions } from './run-tests.ts'
-import type { Bench } from './types.ts'
+import type { Bench, Judge, TestResult } from './types.ts'
 
 /** Where the cases run, and with which models. */
 export interface ReleaseBench {
   bench: Bench
+  judge?: Judge
   /** The role whose model is away here, so that its reserve does the work. Left out: every model is there. */
   reserveFor?: string
   /** The model that did the work of each role, by its exact name, and the version that the vendor named. Asked when the runs are over. */
   models(): PartInput['models']
+  /** When its cases are over, and before those of the next one begin: a program has one engine. */
+  close?(): Promise<void>
 }
 
-export interface TestReleaseOptions extends Omit<RunTestsOptions, 'only' | 'runs'> {
+/** Which of the runs a result is from. */
+export interface ReleaseRun {
+  version: string
+  /** With the version that is active now, for the comparison. */
+  isBefore: boolean
+  reserveFor: string | null
+}
+
+export interface TestReleaseOptions extends Omit<RunTestsOptions, 'only' | 'runs' | 'judge' | 'onResult'> {
   package: AgentPackage
   /** The digest of the files of the package. */
   digest: string
@@ -28,18 +39,24 @@ export interface TestReleaseOptions extends Omit<RunTestsOptions, 'only' | 'runs
   madeBy: string
   program: { name: string; version: string }
   clock: Clock
+  onResult?(result: TestResult, of: ReleaseRun): void
 }
 
-export async function testRelease({ package: pkg, digest, active, benches, locked = [], rules = START_RULES, madeBy, program, clock, ...options }: TestReleaseOptions): Promise<TestReportFile> {
+export async function testRelease({ package: pkg, digest, active, benches, locked = [], rules = START_RULES, madeBy, program, clock, onResult, ...options }: TestReleaseOptions): Promise<TestReportFile> {
   // the active version runs the cases of the new one: its own set may be older. A case that it cannot run is named and not compared
   const tests = Object.fromEntries([...Object.values(pkg.tests), ...locked].map((test) => [test.id, test]))
   const parts: PartInput[] = []
-  for (const { bench, reserveFor, models } of benches) {
-    const run = async (version: AgentPackage) => (await runTests(bench, { ...version, tests }, { ...options, runs: rules.runs })).results
+  for (const one of benches) {
+    const { bench, judge, reserveFor } = one
+    const run = async (version: AgentPackage) => {
+      const of: ReleaseRun = { version: version.manifest.version, isBefore: version !== pkg, reserveFor: reserveFor ?? null }
+      return (await runTests(bench, { ...version, tests }, { ...options, ...(judge && { judge }), runs: rules.runs, onResult: (result) => onResult?.(result, of) })).results
+    }
     const firstRunAt = clock.now()
     const results = await run(pkg)
     const before = active && { version: active.package.manifest.version, digest: active.digest, results: await run(active.package) }
-    parts.push({ ...(reserveFor !== undefined && { reserveFor }), models: models(), firstRunAt, lastRunAt: clock.now(), results, before })
+    parts.push({ ...(reserveFor !== undefined && { reserveFor }), models: one.models(), firstRunAt, lastRunAt: clock.now(), results, before })
+    await one.close?.()
   }
   return makeReport({ package: pkg, digest, locked, parts, rules, madeAt: clock.now(), madeBy, program })
 }

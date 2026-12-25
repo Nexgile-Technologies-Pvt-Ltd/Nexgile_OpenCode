@@ -1,0 +1,275 @@
+import { rmSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { packPackage } from '@nexgile/agent-spec/release'
+import { type AgentPackage, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
+import { type TestReportFile, writeReport } from '@nexgile/agent-spec/test-report'
+import type { Call, Command, Result, Surroundings } from '../command.ts'
+import { deleteDatabase, useDocker, useServer, type Database } from '../dev/database.ts'
+import { inTheirFile, LAUNCH_OPTIONS, launchOf } from '../dev/launch.ts'
+import { hold } from '../dev/lock.ts'
+import { openPlace, type Place } from '../dev/place.ts'
+import { DEV_FILE, modelRoles, ownModel, readDevFile, runtimeSettings, type OwnModel } from '../dev/settings.ts'
+import { connectionsMissing, countTests, readLine, sayCounts, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
+import { CommandError, EXIT, wrongUse } from '../exit.ts'
+import { checkFolder, openPackage, shown } from '../folder.ts'
+import { readSide } from '../side.ts'
+import { count } from '../text.ts'
+import { writeWhole } from '../whole-file.ts'
+import { assertBeside } from './build.ts'
+
+const problem = (code: string, message: string): CommandError => new CommandError(EXIT.problem, code, message)
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+
+/** The role of the model that judges, as the settings of a Runtime name it. */
+const JUDGE = 'judge'
+/** What the Runtime does without `--runs`. */
+const RUNS = { alone: 1, forRelease: 3 }
+/** The Runtime looks for a port of its own, and nobody calls it. */
+const ANY_PORT = 4170
+const NO_MODEL: OwnModel = { connection: { kind: 'openai-compatible', address: 'http://127.0.0.1:9/v1', key: 'none' }, model: 'none', prices: { input: '0', output: '0' }, says: 'none' }
+
+export const test: Command = {
+  name: 'test',
+  summary: 'Run the tests of a package, and look at what is true at the end',
+  words: '[folder]',
+  options: {
+    only: { value: '<test>', many: true, says: 'Only this one, by its id. Or all of one part, such as rule:refund-allowed.' },
+    runs: { value: '<number>', says: 'How often each test runs. A model answers differently each time, so 3 and more say something. Without it: 1, and 3 for a report.' },
+    'at-once': { value: '<number>', says: 'How many run at the same time. Without it: 20.' },
+    minutes: { value: '<number>', says: 'How long one test may take. Without it: 5.' },
+    before: { value: '<package>', says: 'The version that is in use now, as a folder or an archive. It runs the same tests, and the two are compared.' },
+    report: { value: '<file>', says: 'Write the report that a release needs: "nexgile-agents sign --report <file>" takes it.' },
+    by: { value: '<person>', says: 'Who let the tests run, for the report, such as person:mia@acme.test.' },
+    list: { says: 'Name the tests and end. Nothing runs.' },
+    ...LAUNCH_OPTIONS,
+  },
+  more: `It starts the same Runtime as in production, with a database of its own that is deleted afterwards. Each test gets an area of its own, with
+systems of its own and made-up people. What an agent says about its work does not count: the systems are read before and after, and every
+change that the test does not name is a failure.
+
+A connection leads to a system only when the settings say that it is there for tests, with the field "test". How such a system is made, and
+what a test can say, is explained in docs/agents/tests.md.
+
+A test that could not run has not passed: then nobody knows. The log of the Runtime is in .nexgile/test, by the ids of the runs.`,
+  examples: [
+    { line: 'ANTHROPIC_API_KEY=... nexgile-agents test', says: 'Runs every test of the package in this folder, with a small model of Anthropic.' },
+    { line: 'nexgile-agents test refund --only above-the-limit --runs 5', says: 'One test, five times.' },
+    { line: 'nexgile-agents test refund --before refund-1.0.0.release.tar.gz', says: 'Is the new version better than 1.0.0, worse, or can nobody tell?' },
+    { line: 'nexgile-agents test refund --report refund.report.json --before refund-1.0.0.release.tar.gz --by person:mia@acme.test', says: 'The runs before a release, and the report for "sign".' },
+  ],
+  exits: {
+    0: 'Every test passed in every run. With --report or --before: the rules allow a release.',
+    1: 'A test failed or could not run, the package or the settings have an error, or the database or the Runtime does not start.',
+    2: 'Wrong use, or there is no such folder, package or test.',
+    130: 'Ctrl+C. Everything is stopped, and no report is written.',
+  },
+  async run(call, around) {
+    const { options, lists, switches } = call
+    const read = await openPackage(call.words[0], around)
+    const { folder, files, project } = read
+    if (!project && !files.has('agent-package.yaml')) throw wrongUse(`There is no package in ${shown(folder, around.cwd)}: it has no agent-package.yaml. "nexgile-agents init" makes one.`)
+    const numbers = numbersIn(call)
+    const isForRelease = options.report !== undefined || options.before !== undefined
+    if (isForRelease && lists.only) throw wrongUse('--only does not go together with --report or --before: a release needs every test.')
+    if (options.by !== undefined && options.report === undefined) throw wrongUse('--by belongs to --report: it stands in the report.')
+    const reportPath = options.report === undefined ? null : resolve(around.cwd, options.report)
+    if (reportPath !== null && !project) assertBeside(folder, reportPath, around, 'the report')
+
+    const { package: pkg, findings, hidden } = checkFolder(read)
+    if (!pkg) return { exit: EXIT.problem, json: {}, findings, hidden }
+    const chosen = choose(pkg, lists.only)
+    if (switches.has('list')) return { exit: EXIT.ok, json: { tests: chosen.map(({ id, title, must = true, ...one }) => ({ test: id, title, must, tests: sayTested(one) })) }, lines: chosen.map(({ id, title, ...one }) => `${id}  ${sayTested(one)}  ${title}`) }
+    const before = options.before === undefined ? null : await readSide(options.before, around)
+    if (before && !before.open) return { exit: EXIT.problem, json: {}, findings: before.findings }
+    if (chosen.length === 0) throw problem('no_tests', 'The package has no test, and without one nobody knows what it does. Write one into tests/, or let "nexgile-agents tests make" write those that follow from its rules.')
+
+    const stop = around.untilStopped()
+    const place = await openPlace(folder, around, 'test')
+    const letGo = await hold(place.keys.id, around.windows)
+    if (letGo === null) throw problem('runs_already', `The tests of ${shown(folder, around.cwd)} run already, in another window. Wait for their end, or end them there with Ctrl+C.`)
+    try {
+      const packages = [{ name: 'package.tar.gz', files }, ...(before ? [{ name: 'before.tar.gz', files: before.files }] : [])]
+      await writeWhole(packages.map(({ name, files }) => ({ path: place.path(name), bytes: packed(files), secret: true })), 'replace', () => place.show(''))
+      const args = [
+        '--package', 'package.tar.gz', ...numbers,
+        ...(lists.only ? chosen.flatMap(({ id }) => ['--only', id]) : []),
+        ...(isForRelease ? ['--release', ...(before ? ['--before', 'before.tar.gz'] : []), '--by', options.by ?? 'nexgile-agents test'] : []),
+      ]
+      return await new Tests({ call, pkg, chosen, place, around, stop, args, isForRelease, reportPath, runs: Number(options.runs ?? (isForRelease ? RUNS.forRelease : RUNS.alone)) }).run()
+    } catch (err) {
+      if (stop.aborted) throw new CommandError(EXIT.stopped, 'stopped', `Stopped, before every test was over.${reportPath === null ? '' : ' No report is written.'}`)
+      throw err
+    } finally {
+      letGo()
+    }
+  },
+}
+
+function numbersIn({ options }: Call): string[] {
+  return ([['runs', 100], ['at-once', 100], ['minutes', 1440]] as const).flatMap(([name, most]) => {
+    const given = options[name]
+    if (given === undefined) return []
+    if (!/^[1-9]\d{0,3}$/.test(given) || Number(given) > most) throw wrongUse(`--${name} is a number from 1 to ${most}.`)
+    return [`--${name}`, given]
+  })
+}
+
+const sayTested = (one: Parameters<typeof testedBy>[0]): string => {
+  const { kind, id } = testedBy(one)
+  return `${kind}:${id}`
+}
+
+/** By the ids of tests, or by what they test. */
+function choose({ tests }: AgentPackage, only: readonly string[] | undefined): PackageTest[] {
+  const all = Object.values(tests)
+  if (!only) return all
+  const wanted = new Set<string>()
+  for (const word of only) {
+    const found = all.filter((one) => (word.includes(':') ? sayTested(one) === word : one.id === word))
+    if (found.length === 0) throw wrongUse(`There is no test ${word.includes(':') ? 'of ' : ''}${word} in this package. ${all.length === 0 ? 'It has none.' : '"nexgile-agents test --list" names them.'}`)
+    for (const { id } of found) wanted.add(id)
+  }
+  return all.filter(({ id }) => wanted.has(id))
+}
+
+function packed(files: ReadonlyMap<string, Uint8Array>): Uint8Array {
+  const made = packPackage(files)
+  // the check finds everything that this refuses
+  if (!made.ok) throw new Error('A package without findings could not be packed')
+  return made.archive
+}
+
+interface Work {
+  call: Call
+  pkg: AgentPackage
+  chosen: readonly PackageTest[]
+  place: Place
+  around: Surroundings
+  stop: AbortSignal
+  /** For the Runtime. */
+  args: readonly string[]
+  isForRelease: boolean
+  reportPath: string | null
+  runs: number
+}
+
+/** From the settings to the result. */
+class Tests {
+  /** The runs of this version with its own models, by their tests. */
+  private readonly own = new Map<string, TestRun[]>()
+  private readonly notes = new Set<string>()
+  /** How often a test has run, for each version and each model. */
+  private readonly often = new Map<string, number>()
+  private end: { costUsd: string; report: TestReportFile | null } | null = null
+
+  constructor(private readonly work: Work) {
+    for (const { id } of work.chosen) this.own.set(id, [])
+  }
+
+  async run(): Promise<Result> {
+    const { call, pkg, place, around, stop, args } = this.work
+    const tell = around.tell ?? (() => {})
+    const file = readDevFile(place.folder, call.options.settings, around)
+    if (file.findings.length > 0) return { exit: EXIT.problem, json: {}, findings: file.findings }
+    const missing = connectionsMissing(pkg, file.value.connections)
+    const named = (names: readonly string[]) => names.map((name) => `"${name}"`).join(', ')
+    if (missing.functions.length > 0) throw problem('own_functions', `This package uses functions of your own (${named(missing.functions)}), and no test can call them yet. "nexgile-agents dev" runs such a package.`)
+    if (missing.withoutTest.length > 0) throw problem('not_for_tests', `Tests never touch a system that is not marked as one for tests. ${file.name} has to say this about ${named(missing.withoutTest)}, below "connections": "test: { worlds: <address>, system: <name> }" for systems that are made for each test, or "test: true" for one that all tests share. docs/agents/tests.md explains both.`)
+    const launch = launchOf(call, place, around)
+    const { program, server } = launch
+    const model = this.model()
+    const settingsWith = (database: Pick<Database, 'ownerUrl' | 'programUrl'>) => runtimeSettings(place, file, { port: ANY_PORT, database, model, roles: this.roles(), around, seen: program.seen })
+    const { withoutModel } = settingsWith(NOWHERE)
+    if (withoutModel.length > 0) throw problem('no_model', `There is no model for ${withoutModel.map((role) => `"${role}"`).join(', ')}. Set ANTHROPIC_API_KEY or OPENAI_API_KEY, name a service with --model-service and --model, or write the models into ${DEV_FILE}.`)
+
+    await launch.findDocker(tell, stop)
+    const { docker } = launch
+    const deleteAll = async () => {
+      await deleteDatabase(place, server, docker)
+      rmSync(place.path('objects'), { recursive: true, force: true })
+    }
+    // what a killed one has left: the Runtime would go on with its runs
+    await deleteAll()
+    const begin = performance.now()
+    const looked = settingsWith(NOWHERE)
+    const [started, wrong] = await Promise.allSettled([server === null ? useDocker(docker!, place, around.env, pause, stop) : useServer(server, place), program.check(looked.text, looked.env)])
+    try {
+      if (wrong.status === 'rejected') throw wrong.reason
+      if (wrong.value.length > 0) return { exit: EXIT.problem, json: {}, findings: inTheirFile(wrong.value, file) }
+      if (started.status === 'rejected') throw started.reason
+      stop.throwIfAborted()
+      if (model && model !== NO_MODEL) tell(`Model: ${model.says}`)
+      tell(`Running ${count(this.work.chosen.length, 'test')} of ${pkg.manifest.name} ${pkg.manifest.version}${this.work.runs === 1 ? '' : `, each ${this.work.runs} times`}. The log of the Runtime is ${place.show('runtime.log')}`)
+      const { text, env } = settingsWith(started.value)
+      const ended = await program.test(text, env, args, (line) => this.read(line, tell), stop)
+      stop.throwIfAborted()
+      if (ended.wrong.length > 0) return { exit: EXIT.problem, json: {}, findings: inTheirFile(ended.wrong, file) }
+      if (!this.end) throw problem('runtime_failed', ended.why())
+      return await this.result(this.end, performance.now() - begin)
+    } finally {
+      if (started.status === 'fulfilled') await started.value.stop()
+      await deleteAll()
+    }
+  }
+
+  /** The roles of models that have to be there. */
+  private roles(): string[] {
+    const { pkg, chosen } = this.work
+    return [...modelRoles(pkg), ...(chosen.some(({ expect }) => expect.judge) ? [JUDGE] : [])]
+  }
+
+  /** Without a model at all, rules and actions can still be tested: their tests ask none, and the package names one all the same. */
+  private model(): OwnModel | null {
+    const { call, chosen, around, isForRelease } = this.work
+    const own = ownModel(call, around)
+    const asksNone = !isForRelease && chosen.every(({ rule, action, expect }) => (rule !== undefined || action !== undefined) && !expect.judge)
+    return own ?? (asksNone ? NO_MODEL : null)
+  }
+
+  private read(text: string, tell: (line: string) => void): void {
+    const line = readLine(text)
+    if (!line) return
+    if (line.kind === 'end') {
+      this.end = line
+      return
+    }
+    const { run, of } = line
+    if (!of?.isBefore && !of?.reserveFor) this.own.get(run.test)?.push(run)
+    for (const note of run.notes) this.notes.add(note)
+    tell(sayRun(run, of, this.numberOf(run, of), this.work.runs))
+  }
+
+  private numberOf({ test }: TestRun, of: RunOf | null): number {
+    const key = JSON.stringify([test, of])
+    const number = (this.often.get(key) ?? 0) + 1
+    this.often.set(key, number)
+    return number
+  }
+
+  private async result({ costUsd, report }: { costUsd: string; report: TestReportFile | null }, ms: number): Promise<Result> {
+    const { pkg, around, isForRelease, reportPath, runs } = this.work
+    const show = (path: string) => shown(path, around.cwd)
+    const counts = countTests(this.own)
+    if (report && reportPath !== null) await writeWhole([{ path: reportPath, bytes: writeReport(report) }], 'replace', show)
+    const isGood = isForRelease ? report?.result === 'passed' : counts.passed === this.own.size
+    const { name, version } = pkg.manifest
+    const all = [...this.own.values()]
+    return {
+      exit: isGood ? EXIT.ok : EXIT.problem,
+      json: {
+        name, version, runs, passed: counts.passed, failed: counts.failed, could_not_run: counts.couldNotRun, seconds: Math.round(ms / 100) / 10, cost_usd: costUsd,
+        results: all.flat().map(({ runId, costUsd: cost, ...run }) => ({ ...run, run: runId, cost_usd: cost })),
+        ...(report && { release: { result: report.result, rules: report.parts.map(({ reserve_for, decision }) => ({ reserve_for, ...decision })) } }),
+        ...(reportPath !== null && { report: show(reportPath) }),
+      },
+      lines: [
+        ...all.filter((one) => one.some(({ result }) => result !== 'passed')).flatMap(sayTest),
+        ...(report ? sayRules(report) : []),
+        sayCounts(counts, runs),
+      ],
+      notes: [...this.notes, `${(ms / 1000).toFixed(1)} seconds, ${costUsd} US dollars.`, ...(reportPath === null ? [] : [`The report is ${show(reportPath)}. A release takes it with it: nexgile-agents sign --report ${show(reportPath)}`])],
+    }
+  }
+}
+
+const NOWHERE = { ownerUrl: 'postgres://not-yet', programUrl: 'postgres://not-yet' }

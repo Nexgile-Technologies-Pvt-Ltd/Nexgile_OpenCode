@@ -20,6 +20,8 @@ export interface ExitCase {
   env?(database: string): Record<string, string>
   /** What a person types into the terminal, one after the other; null is Ctrl+C. Without it, there is no terminal. */
   typed?: Array<string | null>
+  /** Ctrl+C, as soon as it asks for the database, which does not answer. */
+  interrupted?: true
   /** What the person reads, on either output. */
   reads: string | RegExp
 }
@@ -83,6 +85,13 @@ function withTable(folder: string): void {
   put(folder, 'ontology/objects/order.yaml', 'id: order\ntitle: Order\ntable: public.orders\nkey: [id]\nfields:\n  id: { type: integer }\nstate: draft\nsource: { kind: database, ref: orders }\n')
 }
 
+/** With a system for tests. Nothing of it is reached. */
+function forTests(folder: string): void {
+  refund(folder)
+  put(folder, '.nexgile-dev.yaml', 'connections:\n  ledgerly: { kind: http, settings: { url: "http://127.0.0.1:9", sign_in: none }, test: true }\n')
+  put(folder, '.runtime.ts', '')
+}
+
 const APPROVED = 'refund/ontology/objects/invoice.yaml'
 async function toApprove(folder: string): Promise<void> {
   await signable(folder)
@@ -129,6 +138,10 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'map approvals', exit: 0, says: 'a map without an approval', args: ['map', 'approvals', 'mine', '--public-key', 'signing.pem.pub'], make: async (folder) => (await keys(folder), cpSync(join(FIXTURES, 'smallest'), join(folder, 'mine'), { recursive: true })), reads: '0 approvals are signed.' },
   { command: 'map approvals', exit: 1, says: 'approvals that nobody has signed', args: ['map', 'approvals', 'refund', '--public-key', 'signing.pem.pub'], make: signable, reads: /^refund\/ontology\/objects\/invoice\.yaml not_(signed|approved) approved: /m },
   { command: 'map approvals', exit: 2, says: 'no key', args: ['map', 'approvals', 'refund'], make: signable, reads: 'Give at least one key that you trust' },
+  { command: 'test', exit: 0, says: 'only their names', args: ['test', '--list', '--only', 'workflow:refund'], make: refund, reads: /^small-refund {2}workflow:refund {2}/m },
+  { command: 'test', exit: 1, says: 'a system that is not there for tests', args: ['test'], make: refund, reads: 'Tests never touch a system that is not marked as one for tests. .nexgile-dev.yaml has to say this about "ledgerly"' },
+  { command: 'test', exit: 2, says: 'a number that is none', args: ['test', '--runs', '0'], make: refund, reads: '--runs is a number from 1 to 100.' },
+  { command: 'test', exit: 130, says: 'Ctrl+C', args: ['test', '--program', '.runtime.ts', '--database', 'ORDERS', '--report', '../refund.json'], make: forTests, env: (database) => ({ ORDERS: database, ANTHROPIC_API_KEY: 'hidden-word' }), interrupted: true, reads: 'Stopped, before every test was over. No report is written.' },
   { command: 'tests make', exit: 0, says: 'the example package', args: ['tests', 'make'], make: refund, reads: /^tests\/refund-allowed-[0-9a-f]{10}\.yaml new refund-allowed: amount 5000\.01, status paid$/m },
   { command: 'tests make', exit: 1, says: 'a build server, and nobody has made the tests', args: ['tests', 'make', '--check'], make: refund, reads: 'Nothing was written, because --check is there.' },
   { command: 'tests make', exit: 2, says: 'a rule that is not there', args: ['tests', 'make', '--only', 'rule:gone'], make: refund, reads: 'There is no rule:gone in this package. There are: rule:refund-allowed, action:book-refund.' },

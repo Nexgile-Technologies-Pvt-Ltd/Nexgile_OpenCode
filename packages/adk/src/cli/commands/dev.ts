@@ -3,14 +3,14 @@ import { join, resolve } from 'node:path'
 import type { Recording } from '@nexgile/agent-spec/recording'
 import type { Call, Command, Result, Surroundings } from '../command.ts'
 import { hold } from '../dev/lock.ts'
-import { containerOf, DATABASE_VARIABLE, forgetIn, serverOf, useDocker, useServer, type Database } from '../dev/database.ts'
+import { deleteDatabase, serverOf, useDocker, useServer, type Database } from '../dev/database.ts'
 import { Desk } from '../dev/desk.ts'
 import { Deployer, NotDeployed, readSource, type Source } from '../dev/deploy.ts'
-import { openDocker, type Docker } from '../dev/docker.ts'
+import { openDocker } from '../dev/docker.ts'
+import { inTheirFile, LAUNCH_OPTIONS, launchOf } from '../dev/launch.ts'
 import { signIn, type Person } from '../dev/people.ts'
-import { hasPlace, openPlace, type Place } from '../dev/place.ts'
-import { imageLauncher, imageOf, IMAGE_OPTIONS } from '../dev/image.ts'
-import { bunLauncher, openProgram, portFor, PROGRAM_OPTIONS, PROGRAM_VARIABLE, type Running } from '../dev/program.ts'
+import { hasPlace, openPlace, PLACES, type Place } from '../dev/place.ts'
+import { portFor, type Running } from '../dev/program.ts'
 import { placeOfRecording, readRecording, Recorder, settingsToRecord, TAPE } from '../dev/recording.ts'
 import { Replay, settingsOfReplay } from '../dev/replay.ts'
 import { Runs, startWith, testsOfWorkflows, type Waiting } from '../dev/runs.ts'
@@ -31,11 +31,7 @@ export const dev: Command = {
   summary: 'Run the package of a folder on this machine, and again after each change',
   words: '[folder]',
   options: {
-    ...MODEL_OPTIONS,
-    settings: { value: '<file>', says: `Models and business systems. Without it: ${DEV_FILE} in the folder, if it is there.` },
-    database: { value: '<variable>', says: `The name of the variable with the address of a PostgreSQL 16. Without it: ${DATABASE_VARIABLE}, or else a container of Docker.` },
-    ...IMAGE_OPTIONS,
-    ...PROGRAM_OPTIONS,
+    ...LAUNCH_OPTIONS,
     port: { value: '<number>', says: 'Where the Runtime answers on this machine. Without it: 4170, or the next one that is free.' },
     run: { value: '<test>', says: 'Start a run with the input of this test of a workflow, and again after each change.' },
     record: { value: '<file>', says: 'Write the runs into this file, with everything that models, business systems and people answered.' },
@@ -67,7 +63,7 @@ A recording holds true data of the business systems: look through it before you 
     const { folder: given, files, project } = await openPackage(call.words[0], around)
     if (!project && !files.has('agent-package.yaml')) throw wrongUse(`There is no package in ${shown(given, around.cwd)}: it has no agent-package.yaml. "nexgile-agents init" makes one.`)
     const recorded = modeOf(call, given, around)
-    if (call.switches.has('forget') && !hasPlace(given) && !hasPlace(given, 'replay')) return { exit: EXIT.ok, json: { folder: shown(given, around.cwd) }, notes: ['There is nothing to delete: "dev" has kept nothing for this folder.'] }
+    if (call.switches.has('forget') && !PLACES.some((name) => hasPlace(given, name))) return { exit: EXIT.ok, json: { folder: shown(given, around.cwd) }, notes: ['There is nothing to delete: "dev" has kept nothing for this folder.'] }
     const stop = around.untilStopped()
     const place = await openPlace(given, around, recorded?.kind === 'replay' ? 'replay' : 'dev')
     const letGo = await hold(place.keys.id, around.windows)
@@ -88,18 +84,13 @@ async function forget({ options }: Call, place: Place, around: Surroundings): Pr
     if (answer.trim().toLowerCase() !== 'yes') throw problem('not_wanted', 'Nothing was deleted.')
   }
   const docker = server === null ? await openDocker(place.keys.id, around.env, () => {}, around.untilStopped()) : null
-  for (const one of [place, ...(hasPlace(place.folder, 'replay') ? [await openPlace(place.folder, around, 'replay')] : [])]) {
+  for (const name of PLACES) {
+    if (!hasPlace(place.folder, name)) continue
+    const one = await openPlace(place.folder, around, name)
     await deleteDatabase(one, server, docker)
     rmSync(one.root, { recursive: true, force: true })
   }
   return { exit: EXIT.ok, json: { folder: shown(place.folder, around.cwd) }, notes: ['Deleted. The next "nexgile-agents dev" begins anew.'] }
-}
-
-async function deleteDatabase(place: Place, server: string | null, docker: Docker | null): Promise<void> {
-  if (server !== null) return forgetIn(server, place)
-  const name = containerOf(place, 'database')
-  await docker!.remove(name)
-  await docker!.forget(name)
 }
 
 /** What `--record` and `--replay` want. */
@@ -179,12 +170,8 @@ class Development {
     if (file.findings.length > 0) return { exit: EXIT.problem, json: {}, findings: file.findings }
     const { recorded } = this
     const model = recorded?.kind === 'replay' ? null : ownModel(call, around)
-    if (call.options.program !== undefined && call.options.image !== undefined) throw wrongUse('--image and --program both say which Runtime starts. Take one of the two.')
-    const own = call.options.program ?? (call.options.image === undefined ? around.env[PROGRAM_VARIABLE] : undefined)
-    const image = own ? null : imageOf(call.options.image, around)
-    let docker: Docker | null = null
-    const program = openProgram(image === null ? bunLauncher(own!, place, around) : imageLauncher(image, () => docker!, place, around), place)
-    const server = serverOf(call.options.database, around)
+    const launch = launchOf(call, place, around)
+    const { program, server } = launch
     this.port = await portFor(call.options.port, place.state.port)
 
     let database: Database | null = null
@@ -195,10 +182,10 @@ class Development {
     /** What the Runtime does not take, as findings in the file. */
     const wrongIn = async (of: DevFile): Promise<Finding[]> => {
       const { text, env } = settingsWith(of)
-      return (await program.check(text, env)).map(({ field, message }) => of.findingFor(field, message) ?? { file: of.name, code: 'wrong_setting', severity: 'error', place: field, message })
+      return inTheirFile(await program.check(text, env), of)
     }
-    const needs = [...(server === null ? ['database' as const] : []), ...(image === null ? [] : ['runtime' as const])]
-    if (needs.length > 0) docker = await openDocker(place.keys.id, around.env, this.tell, stop, needs)
+    await launch.findDocker(this.tell, stop)
+    const { docker } = launch
     if (recorded?.kind === 'replay') await this.beginAnew(recorded.recording, () => deleteDatabase(place, server, docker))
     // both take a second or more
     const [begun, wrong] = await Promise.allSettled([server === null ? useDocker(docker!, place, around.env, pause, stop) : useServer(server, place), wrongIn(file)])

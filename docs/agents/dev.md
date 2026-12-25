@@ -35,7 +35,7 @@ The first start downloads two images, once, and says how long that took. The lin
 
 ## Runs in the terminal
 
-- **`run <test>`** starts a workflow with the `input` of a file in `tests/`. The rest of the test is not used: the model answers itself, and an action is done in the business system that your settings name. `run` alone does the same again.
+- **`run <test>`** starts a workflow with the `input` of a file in `tests/`. The rest of the test is not used: the model answers itself, and an action is done in the business system that your settings name. The whole test, with what it expects, runs with [`nexgile-agents test`](tests.md). `run` alone does the same again.
 - **`nexgile-agents dev --run <test>`** starts that run at once, and again after each file that you save.
 - **Every run** of the folder is shown, also one that the Console, an event or the clock has started: what the model cost, what a rule decided, what an action was done with, and what came of each step. A long value is cut. The Console has all of it.
 - **The same case again** begins anew here, with new actions. Everywhere else, a case that has a run keeps it.

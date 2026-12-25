@@ -16,6 +16,7 @@ alias nexgile-agents="node ~/bin/nexgile-agents.mjs"
 nexgile-agents init my-agent     # a small package that works: an agent, a workflow, a test
 nexgile-agents dev my-agent      # runs it on this machine, and again after each change (see dev.md)
 nexgile-agents check my-agent    # every mistake, with its file and line
+nexgile-agents test my-agent     # runs its tests, and looks at what is true at the end (see tests.md)
 nexgile-agents build my-agent    # one file: my-agent/.nexgile/my-agent-0.1.0.tar.gz
 
 nexgile-agents keygen ~/keys/mine.pem       # once: a private key, and mine.pem.pub for everybody
@@ -39,6 +40,7 @@ nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-k
 | `map approve [folder]` | Shows entries of the map that wait, one at a time, and asks a person to approve each with their key. Only in a terminal. See [below](#approve-without-studio) | `--entry <entry>`: only this one, such as `object/invoice`, or the path of its file; it can be there several times<br>`--by <person>`: who you are<br>`--key-file <file>`: your private key<br>`--note <text>`: a sentence about your decision |
 | `map approvals [folder]` | Checks that every approval of the map is signed by somebody whom you trust. See [below](#approve-without-studio) | `--public-key <file>`: the key of somebody who may approve, once or several times |
 | `map types [folder]` | Writes the approved entries of the business map as types for your code. See [below](#types-for-your-code) | `--typescript <file>`: where the TypeScript types go<br>`--python <file>`: where the Python classes go<br>`--drafts`: also what nobody has approved yet, with `Draft` in its name |
+| `test [folder]` | Runs the tests of a package in a Runtime of their own, and reads the business systems before and after each. See [Test an agent](tests.md) | `--only <test>`: one test by its id, or all of one part, such as `rule:refund-allowed`, once or several times<br>`--runs <number>`: how often each test runs; 1 without it, and 3 for a report<br>`--at-once <number>`: how many run at the same time, 20 without it<br>`--minutes <number>`: how long one test may take, 5 without it<br>`--before <package>`: the version that is in use now, which runs the same tests, so that the two are compared<br>`--report <file>`: write the report that a release needs<br>`--by <person>`: who let the tests run, for the report<br>`--list`: name the tests, and run nothing<br>`--model <name>`, `--model-service <address>`, `--model-key <variable>`, `--settings <file>`, `--database <variable>`, `--image <name>` and `--program <file>`: as in `dev` |
 | `tests make [folder]` | Writes the tests that follow from the approved rules and limits: at each edge, a little below and a little above. It never touches a test by hand. See [Tests that a rule makes itself](make-tests.md) | `--only <entry>`: only for this rule or action, such as `rule:refund-allowed`, once or several times<br>`--most <number>`: for one rule or action, 200 without it<br>`--check`: write nothing, and end with 1 when something would change |
 | `keygen <file>` | Makes a pair of keys: the private one in `<file>`, for you alone, and the public one in `<file>.pub`. It never replaces a key | |
 | `sign [folder]` | Checks the package, signs it and packs it into one [release](release.md). Prints the path of the release | `--released-by <person>`: who releases it, needed<br>`--key-file <file>`: the private key; without it, the variable `NEXGILE_SIGNING_KEY`<br>`--report <file>`: the report of the tests<br>`--out <file>`: a place of your choice |
@@ -62,7 +64,7 @@ A folder is the one in which `agent-package.yaml` stands, or a [project in TypeS
 
 ## A project in TypeScript
 
-`check`, `build`, `sign`, `diff` and `dev` also take a package that is [written in code](kit-typescript.md): a folder whose `package.json` names the file that exports it.
+`check`, `build`, `sign`, `diff`, `dev` and `test` also take a package that is [written in code](kit-typescript.md): a folder whose `package.json` names the file that exports it.
 
 ```json
 { "type": "module", "nexgile": { "entry": "src/index.ts" } }

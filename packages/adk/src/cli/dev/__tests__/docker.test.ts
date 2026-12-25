@@ -47,7 +47,7 @@ const start = async (script: string | null): Promise<string> => {
 
 describe.skipIf(process.platform === 'win32')('Docker', () => {
   test('is not there, is not started, or is not for this person', async () => {
-    expect(await start(null)).toStartWith('There is no Docker on this machine, and "dev" needs a database. Install Docker (https://docs.docker.com/get-started/get-docker/), or give the address of a PostgreSQL 16 with --database.')
+    expect(await start(null)).toStartWith('There is no Docker on this machine, and this command needs a database. Install Docker (https://docs.docker.com/get-started/get-docker/), or give the address of a PostgreSQL 16 with --database.')
     expect(await start('echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2; exit 1')).toMatch(/^Docker is installed and not started: Cannot connect .*\. Start it \(Docker Desktop, or "sudo systemctl start docker"\), or give the address/)
     expect(await start('echo "permission denied while trying to connect to the Docker daemon socket" >&2; exit 1')).toMatch(/^Docker is here, and you may not use it: permission denied .* add yourself to the group "docker"/)
   })

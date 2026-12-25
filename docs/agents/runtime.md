@@ -150,6 +150,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)), `servicenow` ([servicenow.md](servicenow.md)), `sharepoint` ([sharepoint.md](sharepoint.md)), `sql` ([databases.md](databases.md)) or `worker`, for [your own functions](workers.md#let-it-in) |
 | `….settings` | yes | Where the system is and how the Runtime signs in, as the page of the kind says |
 | `….secret` | when it signs in, secret | Where the key, the token or the password lies: a file, a variable, a key service, or `stored` in the Runtime ([secrets.md](secrets.md#where-a-secret-can-lie)). A changed secret works without a restart |
+| `….test` | no | For the tests of a package alone: `true` for a system that is there for tests, or where one is made for each test ([tests.md](tests.md#business-systems-for-tests)). Without it no test calls this connection. Not for a `worker` |
 | `….secrets` | only for a `worker`, secret | Where the secrets of its functions lie. `….settings.functions` says which function gets which ([workers.md](workers.md#secrets-for-a-function)) |
 | `areas.<id>.events.<start>` | no | With which secret another system signs the events that [start a workflow](starts.md#with-a-signature). `<start>` is the package, the workflow and the id of the start, such as `refunds.refund.order-returned` |
 | `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#four-ways-to-install) |

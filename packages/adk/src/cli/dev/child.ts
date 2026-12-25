@@ -4,6 +4,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { closeSync, openSync } from 'node:fs'
+import { createInterface } from 'node:readline'
 import type { Surroundings } from '../command.ts'
 
 export interface Ended {
@@ -46,12 +47,12 @@ export interface Child {
   stop(ms: number): Promise<void>
 }
 
-/** Starts a program that goes on. What it prints goes into the file. */
-export function startChild(file: string, args: readonly string[], { env, cwd, log }: { env: Surroundings['env']; cwd?: string; log: string }): Child {
+/** Starts a program that goes on. What it prints goes into the file; with `onLine`, only its error output, and somebody reads the other one. */
+export function startChild(file: string, args: readonly string[], { env, cwd, log, onLine }: { env: Surroundings['env']; cwd?: string; log: string; onLine?: (line: string) => void }): Child {
   const to = openSync(log, 'a')
   let child: ChildProcess
   try {
-    child = spawn(file, args, { env, ...(cwd === undefined ? {} : { cwd }), stdio: ['pipe', to, to], detached: process.platform !== 'win32', windowsHide: true })
+    child = spawn(file, args, { env, ...(cwd === undefined ? {} : { cwd }), stdio: ['pipe', onLine ? 'pipe' : to, to], detached: process.platform !== 'win32', windowsHide: true })
   } finally {
     closeSync(to)
   }
@@ -59,8 +60,10 @@ export function startChild(file: string, args: readonly string[], { env, cwd, lo
   const ended = new Promise<number | null>((resolve) => {
     const end = (exit: number | null) => ((isOver = true), resolve(exit))
     child.on('error', () => end(null))
-    child.on('exit', end)
+    // the last lines can come after its end
+    child.on(onLine ? 'close' : 'exit', end)
   })
+  if (onLine) createInterface({ input: child.stdout!, crlfDelay: Infinity }).on('line', onLine)
   child.stdin!.on('error', () => {})
   const isDone = (ms: number) => {
     let timer: ReturnType<typeof setTimeout>

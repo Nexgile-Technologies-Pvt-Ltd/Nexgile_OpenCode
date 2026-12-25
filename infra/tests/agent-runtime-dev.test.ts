@@ -1,13 +1,16 @@
 /**
  * `nexgile-agents dev` with real containers (ADK-3, #1417): the image of the Runtime and PostgreSQL, from an empty folder to a finished
- * run. NEXGILE_IMAGE_TESTS=1 as for agent-runtime-image.test.ts. What needs no Docker is in apps/agent-runtime/src/__tests__/dev*.ts.
+ * run. And `nexgile-agents test` (EVL-1, #1423). NEXGILE_IMAGE_TESTS=1 as for agent-runtime-image.test.ts. What needs no Docker is in
+ * apps/agent-runtime/src/__tests__/dev*.ts and test-command.integration.ts.
  */
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { startScriptedModel } from '../../apps/agent-runtime/src/package-tests/__tests__/scripted-model'
 import { startVendors, type Vendors } from '../../packages/agent-runtime/src/testing/vendors'
+import { DEV_LEDGERLY, startFakeBusiness } from '../dev/fake-business'
 
 const ROOT = resolve(import.meta.dir, '../..')
 const ONLY = process.env.NEXGILE_IMAGE_ONLY
@@ -25,8 +28,8 @@ describe.skipIf(!ENABLED)(`nexgile-agents dev with containers (NEXGILE_IMAGE_TES
   const running = new Set<{ kill(signal?: number | NodeJS.Signals): void }>()
 
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NEXGILE_|proxy|_API_KEY$/i.test(name))) as Record<string, string>
-  const start = (folder: string, options: string[], env: Record<string, string> = {}) => {
-    const child = Bun.spawn(['node', command, 'dev', folder, ...options], { cwd: root, env: { ...inherited, NEXGILE_DEBUG: '1', NEXGILE_DEV_IMAGE: IMAGE, ...env }, stdout: 'pipe', stderr: 'pipe' })
+  const start = (folder: string, options: string[], env: Record<string, string> = {}, what: 'dev' | 'test' = 'dev') => {
+    const child = Bun.spawn(['node', command, what, folder, ...options], { cwd: root, env: { ...inherited, NEXGILE_DEBUG: '1', NEXGILE_DEV_IMAGE: IMAGE, ...env }, stdout: 'pipe', stderr: 'pipe' })
     running.add(child)
     let said = ''
     const read = async (stream: ReadableStream<Uint8Array>) => {
@@ -34,7 +37,7 @@ describe.skipIf(!ENABLED)(`nexgile-agents dev with containers (NEXGILE_IMAGE_TES
       for await (const part of stream) said += decoder.decode(part, { stream: true })
     }
     const isRead = Promise.all([read(child.stdout), read(child.stderr)])
-    const id = () => (JSON.parse(readFileSync(join(root, folder, `.nexgile/${options.includes('--replay') ? 'replay' : 'dev'}/keys.json`), 'utf8')) as { id: string }).id
+    const id = () => (JSON.parse(readFileSync(join(root, folder, `.nexgile/${options.includes('--replay') ? 'replay' : what}/keys.json`), 'utf8')) as { id: string }).id
     let from = 0
     return {
       child, id,
@@ -152,6 +155,43 @@ describe.skipIf(!ENABLED)(`nexgile-agents dev with containers (NEXGILE_IMAGE_TES
     expect(dev.read()).toMatch(/Docker could not download localhost:9\/no\/such:1: .+\. Name another one with --image, or start the Runtime as a program with --program\./)
     expect(containers(dev.id())).toEqual([])
   }, 120_000)
+
+  test('the tests of a package run in the image, with a database in a container, and neither stays', async () => {
+    const [systems, model] = [await startFakeBusiness({ port: 0 }), startScriptedModel()]
+    try {
+      cpSync(join(ROOT, 'packages/agent-runtime/examples/refund'), join(root, 'refund'), { recursive: true })
+      writeFileSync(join(root, 'refund/.nexgile-dev.yaml'), `connections:
+  ledgerly:
+    kind: http
+    settings: { url: "${systems.urls.ledgerly}", sign_in: { header: X-Api-Key } }
+    secret: { env: LEDGERLY_KEY }
+    test: { worlds: "${systems.url}/_dev/worlds", system: ledgerly }
+models:
+  connections: { own: { kind: openai-compatible, address: "${model.url}", key: none } }
+  roles: { main: { connection: own, model: made-up, prices: { input: "1.00", output: "2.00" } } }
+`)
+      const report = join(root, 'refund.report.json')
+      const tests = start('refund', ['--report', report, '--runs', '1'], { LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk }, 'test')
+      await tests.line(/^passed \S+, \d+\.\d s$/)
+      const id = tests.id()
+      expect(containers(id)).toEqual([`nexgile-dev-${id}-database`, `nexgile-dev-${id}-runtime`])
+      const exit = await tests.ended
+      expect([exit, exit === 0 ? '' : tests.read()]).toEqual([0, ''])
+      expect(tests.read()).toMatch(/^(\d+) tests: \1 passed, 0 failed, 0 could not run\.$/m)
+      expect(JSON.parse(readFileSync(report, 'utf8'))).toMatchObject({ result: 'passed' })
+      expect([hasVolume(id), containers(id)]).toEqual([false, []])
+
+      rmSync(report)
+      const stopped = start('refund', ['--report', report], { LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk }, 'test')
+      await stopped.line(/^passed /)
+      stopped.child.kill('SIGINT')
+      expect(await stopped.ended).toBe(130)
+      expect([hasVolume(id), containers(id), existsSync(report)]).toEqual([false, [], false])
+      expect(((await (await fetch(`${systems.url}/_dev/worlds`)).json()) as { worlds: unknown[] }).worlds).toEqual([])
+    } finally {
+      await Promise.all([systems.stop(), model.stop()])
+    }
+  }, 180_000)
 
   // Docker Desktop runs the containers in a machine of its own. A script stands before the real Docker: it has that name, and gives the
   // machine outside under the same name. What listens on 127.0.0.1 here is not reached from there, so it listens a second time

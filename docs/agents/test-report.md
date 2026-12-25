@@ -4,6 +4,9 @@
 the rules say to it (EVL-3, #1425). It lies in the signed release as `.release/test-report.json`, so nobody can change it afterwards: the
 [signature](release.md) names its digest.
 
+[`nexgile-agents test --report <file>`](tests.md#how-often) writes one, and `nexgile-agents sign --report <file>` puts it into the release. In
+code:
+
 ```ts
 import { checkReport, explainReport, writeReport } from '@nexgile/agent-spec/test-report'
 import { testRelease } from '@nexgile/agent-runtime/evals'

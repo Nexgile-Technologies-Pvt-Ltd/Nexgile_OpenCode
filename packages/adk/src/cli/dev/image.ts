@@ -111,15 +111,15 @@ export function imageLauncher(image: string, docker: () => Docker, place: Place,
     missing: ['no_docker', 'There is no Docker on this machine any more.'],
     seen,
     words: (text) => [...files].reduce((all, [path, inside]) => all.replaceAll(inside, path), text),
-    async command(what, settingsFile, text, env) {
+    async command(what, settingsFile, text, env, more = []) {
       const network = await (ready ??= prepare())
       const settings: unknown = JSON.parse(text)
       const port = Number(new URL((settings as { address: string }).address).port)
       const variables = [...new Set([...Object.keys(env), ...variablesIn(settings), ...PROXIES])]
-      const name = containerOf(place, what === 'run' ? 'runtime' : 'check')
+      const name = containerOf(place, what === 'check' ? 'check' : 'runtime')
       const authority = certificates ? seen(resolve(around.cwd, certificates)) : null
       const mounts = [[place.root, HOME, ''], ...[...files].filter(([path]) => existsSync(path)).map(([path, inside]) => [path, inside, ',readonly'])]
-      const own = what === 'run' ? ['run', '--settings', `${HOME}/${settingsFile}`] : ['check', '--settings', `${HOME}/${settingsFile}`]
+      const own = [what, '--settings', `${HOME}/${settingsFile}`, ...more]
       const all = { ...around.env, ...env }
       const outside = portsHere(settings, variables.map((variable) => all[variable]), port)
       // a port in the container that nobody means

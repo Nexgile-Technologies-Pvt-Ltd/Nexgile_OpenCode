@@ -40,6 +40,8 @@ export interface DevFolders {
   /** Runs a command to its end. */
   call(args: string[], env?: Record<string, string | undefined>): Promise<{ exit: number | null; error: string }>
   start(folder: string, options?: string[], env?: Record<string, string | undefined>): Dev
+  /** The same with another command than `dev`, such as `test`. */
+  startOther(command: string, folder: string, options?: string[], env?: Record<string, string | undefined>): Dev
   atTerminal(folder: string, options?: string[], env?: Record<string, string | undefined>): TypedDev
   /** The databases and logins of these folders that are still on the server. */
   left(): Promise<string[]>
@@ -63,14 +65,12 @@ export async function devFolders(): Promise<DevFolders> {
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (text: string) => (texts.all += text))
     return { child, texts, ended: new Promise((done) => child.on('close', (exit) => (running.delete(child), done(exit)))) }
   }
+  /** `file` of each command that has a Runtime of its own. */
+  const filesOf = (folder: string, file: string): string[] => ['dev', 'replay', 'test'].map((place) => join(folder, '.nexgile', place, file)).filter((path) => existsSync(path)).map((path) => readFileSync(path, 'utf8'))
   const remember = (folder: string): void => {
-    const keys = join(folder, '.nexgile/dev/keys.json')
-    if (existsSync(keys)) ids.add((JSON.parse(readFileSync(keys, 'utf8')) as { id: string }).id)
+    for (const keys of filesOf(folder, 'keys.json')) ids.add((JSON.parse(keys) as { id: string }).id)
   }
-  const troublesOf = (folder: string): string => {
-    const log = join(folder, '.nexgile/dev/runtime.log')
-    return existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter((line) => !line.includes('"level":"info"')).join('\n') : ''
-  }
+  const troublesOf = (folder: string): string => filesOf(folder, 'runtime.log').flatMap((log) => log.split('\n')).filter((line) => !line.includes('"level":"info"')).join('\n')
   /** Reads what a program writes, one line after the other. */
   const reading = (folder: string, read: () => string, isOver: () => boolean) => {
     let from = 0
@@ -89,6 +89,17 @@ export async function devFolders(): Promise<DevFolders> {
       }
     }
   }
+  const startOther: DevFolders['startOther'] = (command, folder, options = [], env) => {
+    const { child, texts, ended } = begin([command, folder, ...options], env)
+    let isOver = false
+    void ended.then(() => (isOver = true))
+    return {
+      process: child,
+      ended,
+      read: () => texts.all,
+      line: reading(folder, () => texts.all, () => isOver),
+    }
+  }
   const server = async <T>(use: (sql: SQL) => Promise<T>): Promise<T> => {
     const sql = new SQL(process.env.TEST_DATABASE_URL!, { max: 1 })
     return use(sql).finally(() => sql.close())
@@ -103,19 +114,12 @@ export async function devFolders(): Promise<DevFolders> {
     },
     async call(args, env) {
       const { texts, ended } = begin(args, env)
-      return { exit: await ended, error: texts.all }
+      const exit = await ended
+      if (args[1] !== undefined) remember(resolve(root, args[1]))
+      return { exit, error: texts.all }
     },
-    start(folder, options = [], env) {
-      const { child, texts, ended } = begin(['dev', folder, ...options], env)
-      let isOver = false
-      void ended.then(() => (isOver = true))
-      return {
-        process: child,
-        ended,
-        read: () => texts.all,
-        line: reading(folder, () => texts.all, () => isOver),
-      }
-    },
+    start: (folder, options, env) => startOther('dev', folder, options, env),
+    startOther,
     atTerminal(folder, options = [], env = {}) {
       const reader = new TextDecoder()
       let screen = ''

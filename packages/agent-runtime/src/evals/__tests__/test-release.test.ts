@@ -100,4 +100,24 @@ describe('the runs before a release', () => {
     expect([report.result, report.parts.map(({ decision }) => decision.result)]).toEqual(['passed', ['passed', 'passed', 'failed']])
     expect(['made-up-small-1', 'made-up-small-0', 'made-up-large-2'].map((name) => passedWithReserve(report, 'main', name))).toEqual([true, false, false])
   })
+
+  test('one bench after the other, each with a judge of its own, and whoever listens knows of which version a run is', async () => {
+    const judged = refund('small', { expect: { result: 'booked', actions: [{ action: 'book-refund', times: 1 }], judge: ['Is it polite?'] } })
+    const events: string[] = []
+    const heard = new Map<string, number>()
+    const bench = (name: string, yes: boolean, reserveFor?: string) => ({
+      bench: new MemoryBench({ model: () => reader }), models: () => (events.push(`models of ${name}`), { main: { name, version: null } }), close: async () => void events.push(`${name} closed`),
+      judge: { ask: async () => (events.push(`${name} judges`), { yes, reason: 'So it is.', costUsd: '0' }) }, ...(reserveFor !== undefined && { reserveFor }),
+    })
+    const report = await release(version('1.1.0', [judged]), version('1.0.0', []), {
+      benches: [bench('large', true), bench('small', false, 'main')],
+      onResult: ({ test, result }, of) => {
+        const key = JSON.stringify([test, result, of])
+        heard.set(key, (heard.get(key) ?? 0) + 1)
+      },
+    })
+    expect(events).toEqual([...Array.from({ length: 6 }, () => 'large judges'), 'models of large', 'large closed', ...Array.from({ length: 6 }, () => 'small judges'), 'models of small', 'small closed'])
+    expect(report.parts.map(({ decision }) => decision.result)).toEqual(['passed', 'failed'])
+    expect(Object.fromEntries(heard)).toEqual(Object.fromEntries([[null, 'passed'], ['main', 'failed']].flatMap(([reserveFor, result]) => [['1.1.0', false], ['1.0.0', true]].map(([version, isBefore]) => [JSON.stringify(['small', result, { version, isBefore, reserveFor }]), 3]))))
+  })
 })

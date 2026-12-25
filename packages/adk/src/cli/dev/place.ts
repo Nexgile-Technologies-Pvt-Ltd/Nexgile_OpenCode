@@ -34,7 +34,7 @@ export interface State {
 export interface Place {
   /** The folder of the package. */
   folder: string
-  /** `.nexgile/dev` in it, or `.nexgile/replay`. */
+  /** `.nexgile/dev` in it, or `replay` or `test` in place of `dev`. */
   root: string
   keys: Keys
   state: State
@@ -60,8 +60,9 @@ function read<T>(path: string, is: (value: unknown) => value is T): T | null {
 
 const random = (bytes: number): string => randomBytes(bytes).toString('base64url')
 
-/** `replay`: a replay has a database and runs of its own, so that it begins anew each time and changes nothing of the others. */
-type PlaceName = 'dev' | 'replay'
+/** `replay` and `test` have a database and runs of their own, so that they begin anew each time and change nothing of the others. */
+export const PLACES = ['dev', 'replay', 'test'] as const
+export type PlaceName = (typeof PLACES)[number]
 const rootIn = (folder: string, name: PlaceName): string => join(folder, '.nexgile', name)
 export const hasPlace = (folder: string, name: PlaceName = 'dev'): boolean => existsSync(join(rootIn(folder, name), 'keys.json'))
 

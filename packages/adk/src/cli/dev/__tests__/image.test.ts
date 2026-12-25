@@ -56,12 +56,12 @@ describe('the container', () => {
     forget: () => Promise.resolve(),
     labels: ['--label', 'nexgile-agents.dev=x'],
   })
-  const commandOf = async (info: string, what: 'check' | 'run', env: Record<string, string> = {}) => {
+  const commandOf = async (info: string, what: 'check' | 'run' | 'test', env: Record<string, string> = {}, more?: readonly string[]) => {
     writeFileSync(join(folder, 'key one.txt'), 'the-key')
     writeFileSync(join(folder, 'pkg/.nexgile-dev.yaml'), 'connections: { ledger: { kind: http, settings: { url: "http://127.0.0.1:8080", sign_in: bearer }, secret: { file: "../key one.txt" } }, other: { kind: http, settings: { url: "http://127.0.0.1:4150", sign_in: bearer }, secret: { env: OTHER_KEY } }, gone: { secret: { file: ./gone.txt } } }\n')
     const launcher = imageLauncher('some/image:1', () => docker(info), place, around({ PATH: '/bin', OTHER_KEY: 'other-key', ...env }))
     const { text, env: made } = runtimeSettings(place, readDevFile(place.folder, undefined, around()), { port: 4170, database: { ownerUrl: 'postgres://o:owner-word@127.0.0.1:32768/x', programUrl: 'postgres://p:program-word@127.0.0.1:32768/x' }, model: null, roles: [], around: around(), seen: launcher.seen })
-    return { launcher, text, ...(await launcher.command(what, 'runtime.yaml', text, made)) }
+    return { launcher, text, ...(await launcher.command(what, 'runtime.yaml', text, made, more)) }
   }
   const valuesOf = (args: readonly string[], option: string) => args.flatMap((arg, at) => (arg === option ? [args[at + 1]!] : []))
 
@@ -98,6 +98,15 @@ describe('the container', () => {
     expect(check.args).not.toContain('--publish')
     expect(valuesOf(check.args, '--name')).toEqual([`nexgile-dev-${place.keys.id}-check`])
     expect(check.args.slice(-3)).toEqual(['check', '--settings', '/nexgile-dev/runtime.yaml'])
+  })
+
+  test('for the tests of a package it takes what they need, reaches the systems of this machine, and nobody reaches it', async () => {
+    const more = ['--package', 'package.tar.gz', '--runs', '3']
+    const { args } = await commandOf('Docker Desktop\n[]', 'test', {}, more)
+    expect(args).not.toContain('--publish')
+    expect(valuesOf(args, '--name')).toEqual([`nexgile-dev-${place.keys.id}-runtime`])
+    expect(args.slice(-8)).toEqual([expect.stringContaining('["127.0.0.1",8080,"host.docker.internal",8080]'), 'test', '--settings', '/nexgile-dev/runtime.yaml', ...more])
+    expect((await commandOf('Some Linux\n[]', 'test', {}, more)).args.slice(-8)).toEqual(['some/image:1', 'test', '--settings', '/nexgile-dev/runtime.yaml', ...more])
   })
 
   test('the certificates of a company go in with it', async () => {
