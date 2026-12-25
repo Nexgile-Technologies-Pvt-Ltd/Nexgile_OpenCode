@@ -618,6 +618,9 @@ export class WorkerExchange {
 
   private async goRound(): Promise<void> {
     const { signal } = this.closing
+    // One listener for all rounds: one for each would stay until the program ends
+    let wake: (() => void) | null = null
+    signal.addEventListener('abort', () => wake?.(), { once: true })
     while (!signal.aborted) {
       try {
         await this.round()
@@ -625,7 +628,7 @@ export class WorkerExchange {
         this.judgesFrom = null
         this.deps.log.warn('workers.round_failed', { error: errorName(error) })
       }
-      if (!signal.aborted) await sleep(this.times.roundMs, (resolve) => signal.addEventListener('abort', resolve, { once: true }))
+      if (!signal.aborted) await sleep(this.times.roundMs, (resolve) => (wake = resolve))
     }
   }
 

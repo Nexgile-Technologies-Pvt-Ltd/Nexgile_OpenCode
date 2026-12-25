@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { getEventListeners } from 'node:events'
 import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../../connectors/failure.ts'
 import { workerSignal } from '../../contracts/index.ts'
 import { addAttempt, awaitSignal, getRun, listTroubles, listWaitingFor, listWorkers, NO_WORKER, type OfferedFunction, putConnection } from '../../store/index.ts'
@@ -1240,4 +1241,22 @@ describe('what is cleaned', () => {
     await x.round()
     expect(await w.row(action)).toBeUndefined()
   })
+})
+
+test('a program that goes round for weeks keeps nothing of a round, and ends in the middle of a pause', async () => {
+  await fresh()
+  const x = w.exchange({ roundMs: 1 })
+  let rounds = 0
+  const { round } = x
+  x.round = () => (rounds++, round.call(x))
+  x.start()
+  while (rounds < 20) await Bun.sleep(10)
+  expect(getEventListeners(x['closing'].signal, 'abort')).toHaveLength(1)
+  await x.stop()
+  const slow = w.exchange({ roundMs: 60_000 })
+  slow.start()
+  await Bun.sleep(200)
+  const began = performance.now()
+  await slow.stop()
+  expect(performance.now() - began).toBeLessThan(2_000)
 })
