@@ -345,12 +345,13 @@ describe('how a run ends with its answer', () => {
     expect(triggerDocumentOf({ type: 'manual' })).toBeNull()
   })
 
-  test("the chat's context: the trigger's document, work item, feedback item or knowledge file; none for a schedule, a push or Run now", () => {
+  test("the chat's context: the trigger's document, work item, feedback item, knowledge file or bug; none for a schedule, a push or Run now", () => {
     const id = '0190a1b2-0000-7000-8000-0000000000d1'
     expect(triggerContextOf({ type: 'document_edited', documentId: id })).toEqual({ kind: 'document', documentId: id })
     expect(triggerContextOf({ type: 'work_item_status', objectType: 'work_item', objectId: id, statusTo: 'in_review' })).toEqual({ kind: 'workItem', itemId: id })
     expect(triggerContextOf({ type: 'feedback_created', objectType: 'feedback_item', objectId: id })).toEqual({ kind: 'feedbackItem', itemId: id })
     expect(triggerContextOf({ type: 'knowledge_file_added', objectType: 'knowledge_file', objectId: id })).toEqual({ kind: 'knowledgeFile', fileId: id })
+    expect(triggerContextOf({ type: 'bug_reported', objectType: 'test_bug', objectId: id, bug: 'BUG-3' })).toEqual({ kind: 'testBug', bugId: id })
     const others: Array<Record<string, string | number | boolean | null>> = [{ type: 'schedule', dueAt: '2026-12-19T08:00:00.000Z' }, { type: 'code_push', commit: 'abc123' }, { type: 'manual' }, { type: 'work_item_created', objectType: 'work_item', objectId: 42 }]
     for (const summary of others) {
       expect(triggerContextOf(summary)).toBeNull()

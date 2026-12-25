@@ -74,7 +74,9 @@ them as `{{event.<name>}}`. Every trigger of a project event gives `type`, `verb
 `{{event.trigger}}` (the trigger's type) are there too. A webhook on **A test run ends** that posts
 `{"run": "{{event.testRunId}}", "failed": "{{event.fail}}"}` gets the run's id and how many of its cases failed.
 **Run the agent with a prompt** names the same ids and keys in its first message ("What started this run: …, bug:
-BUG-3"), so the agent reads the case with `get_test_case` before it acts. A schedule, a set time and **Run now** have
+BUG-3"), so the agent reads the case with `get_test_case` before it acts. A document, a work item, a feedback item, a
+knowledge file or a bug that started the run is also what its chat is about: the agent has its text from the start, as data
+([what the agent reads first](ask-the-agent.md#what-the-agent-can-see)). A schedule, a set time and **Run now** have
 no record: the first message says so, with the time the run was due ("This run was started on its schedule, due
 2026-12-18T16:00:00.000Z: no record started it."), and a **Test** of a schedule says it runs as if its time had come
 (KB-5). A run's page says what started it in words

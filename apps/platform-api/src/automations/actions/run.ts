@@ -230,8 +230,8 @@ export function triggerDocumentOf(summary: RunRow['triggerSummary']): string | n
 }
 
 /**
- * What an `agent_prompt` run's chat is about (AGT-1's context): the trigger's document, work item, feedback item or
- * knowledge file; null for a schedule, a push or Run now. Pure.
+ * What an `agent_prompt` run's chat is about (AGT-1's context): the trigger's document, work item, feedback item,
+ * knowledge file or bug; null for a schedule, a push or Run now. Pure.
  */
 export function triggerContextOf(summary: RunRow['triggerSummary']): AgentChatContext | null {
   const documentId = triggerDocumentOf(summary)
@@ -241,6 +241,8 @@ export function triggerContextOf(summary: RunRow['triggerSummary']): AgentChatCo
   if (summary.objectType === 'work_item') return { kind: 'workItem', itemId: id }
   if (summary.objectType === 'feedback_item') return { kind: 'feedbackItem', itemId: id }
   if (summary.objectType === 'knowledge_file') return { kind: 'knowledgeFile', fileId: id }
+  // no tool of the agent reads a bug: this is how it learns what the bug says (a test case it reads with get_test_case)
+  if (summary.objectType === 'test_bug') return { kind: 'testBug', bugId: id }
   return null
 }
 
