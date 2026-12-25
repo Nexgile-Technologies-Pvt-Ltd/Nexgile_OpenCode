@@ -125,6 +125,24 @@ describe('manifest', () => {
     write(join(dir, 'skills', 'a', 'SKILL.md'), '---\nname: A\ndescription: a\n---\nA\n');
     expect(validatePluginDir(dir).valid).toBe(false);
   });
+
+  it('takes a plugin that holds only hooks, and says which hooks file it could not read', async () => {
+    const dir = join(tempDir, 'only-hooks');
+    write(join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'only-hooks', version: '0.1.0', description: 'Says hello' }));
+    const hooksFile = join(dir, 'hooks', 'hooks.json');
+    write(hooksFile, JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'echo hello' }] }] } }));
+    expect(validatePluginDir(dir)).toEqual({ valid: true, name: 'only-hooks', issues: [] });
+    // The person sees the hook before it is installed, as with any plugin that brings one
+    const held = await installPluginFromFolder(workspaceRoot, dir);
+    expect([held.needsReview, held.scan?.findings.map(finding => finding.excerpt)]).toEqual([true, ['SessionStart: echo hello']]);
+    const installed = await installPluginFromFolder(workspaceRoot, dir, { acceptScan: held.scan?.contentHash });
+    expect([installed.success, installed.plugin?.hookCount]).toEqual([true, 1]);
+
+    write(hooksFile, '{ "hooks": ');
+    const broken = validatePluginDir(dir);
+    expect(broken.valid).toBe(false);
+    expect(broken.issues.map(issue => [issue.severity, issue.file])).toEqual([['warning', 'hooks/hooks.json'], ['error', '.claude-plugin/plugin.json']]);
+  });
 });
 
 describe('install', () => {

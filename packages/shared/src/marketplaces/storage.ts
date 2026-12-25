@@ -169,6 +169,10 @@ export function parseMarketplaceInput(input: string, ref?: string): MarketplaceS
     }
     if (findMarketplaceManifest(folder)) return { type: 'local', path: resolve(folder) };
     // Otherwise a local Git repository (a bare repository too): clone it
+    const repository = /\.git[\\/]*$/i.test(text) || existsSync(join(text, '.git')) || existsSync(join(text, 'HEAD'));
+    if (!repository) {
+      throw new Error('This folder has no .claude-plugin/marketplace.json');
+    }
   }
 
   let location;

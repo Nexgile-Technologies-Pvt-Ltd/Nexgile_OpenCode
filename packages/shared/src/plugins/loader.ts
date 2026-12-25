@@ -17,6 +17,7 @@ import {
   readPluginMarkdownFile,
   readPluginMcpServers,
 } from './manifest.ts';
+import { loadPluginFolderHooks } from './hooks.ts';
 import { getPluginPath, isValidPluginName } from './paths.ts';
 import { listPluginFolders } from './roots.ts';
 import { folderSourceKey, mcpSourceKey } from './sources.ts';
@@ -190,8 +191,13 @@ export function loadPluginFromDir(
     sources.push({ key, name: displayName, type, origin: 'sources', ...workspaceSlugFor(key) });
   }
 
-  if (skills.length + commands.length + agents.length + sources.length === 0 && !instructions) {
-    issues.push({ severity: 'error', file: manifestFile ?? '.claude-plugin/plugin.json', message: 'Plugin has no skills, commands, agents, sources or POWER.md instructions' });
+  // ── Hooks ─────────────────────────────────────────────────
+  // They are a part like the others: many of Claude Code's plugins hold nothing else
+  const hooks = loadPluginFolderHooks(workspaceRoot ?? '', name, pluginRoot);
+  issues.push(...hooks.issues.map(issue => ({ severity: 'warning' as const, file: rel(pluginRoot, issue.filePath), message: issue.message })));
+
+  if (skills.length + commands.length + agents.length + sources.length + hooks.hooks.length === 0 && !instructions) {
+    issues.push({ severity: 'error', file: manifestFile ?? '.claude-plugin/plugin.json', message: 'Plugin has no skills, commands, agents, sources, hooks or POWER.md instructions' });
   }
 
   const keywords = customization?.keywords ?? manifest.keywords ?? [];
@@ -210,6 +216,7 @@ export function loadPluginFromDir(
     commands,
     agents,
     sources,
+    hookCount: hooks.hooks.length,
     customized: hasCustomization(customization),
     issues,
   };

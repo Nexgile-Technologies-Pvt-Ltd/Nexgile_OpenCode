@@ -299,6 +299,8 @@ export interface LoadedPlugin {
   commands: PluginCommandInfo[];
   agents: PluginAgentInfo[];
   sources: PluginSourceInfo[];
+  /** How many hooks its hooks files hold (absent from a workspace of an older version) */
+  hookCount?: number;
   /** True when the user changed keywords, activation or turned parts off */
   customized: boolean;
   issues: PluginIssue[];

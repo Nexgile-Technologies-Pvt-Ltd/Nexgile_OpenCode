@@ -466,6 +466,7 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
     t('settings.plugins.countCommands', { count: plugin.commands.length }),
     t('settings.plugins.countAgents', { count: plugin.agents.length }),
     t('settings.plugins.countSources', { count: plugin.sources.length }),
+    ...(plugin.hookCount ? [t('settings.plugins.countHooks', { count: plugin.hookCount })] : []),
   ].join(' · ')
 
   return (

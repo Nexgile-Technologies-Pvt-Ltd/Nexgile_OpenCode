@@ -173,6 +173,10 @@ describe('parseMarketplaceInput', () => {
     expect(() => parseMarketplaceInput('  ')).toThrow('owner/repo');
     expect(() => parseMarketplaceInput('not a repo')).toThrow('owner/repo');
     expect(() => parseMarketplaceInput(join(tempDir, 'missing'))).toThrow('Folder not found');
+    // A folder that is there but holds neither a marketplace nor a Git repository
+    const plain = join(tempDir, 'plain');
+    mkdirSync(plain, { recursive: true });
+    expect(() => parseMarketplaceInput(plain)).toThrow('This folder has no .claude-plugin/marketplace.json');
     expect(() => parseMarketplaceInput('https://example.com/marketplace.json')).toThrow('not a link to its marketplace.json');
   });
 
