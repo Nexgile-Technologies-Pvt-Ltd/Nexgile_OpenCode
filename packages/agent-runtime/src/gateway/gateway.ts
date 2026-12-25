@@ -30,7 +30,7 @@ import {
 } from '../contracts/index.ts'
 import { NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
 import { isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
-import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
+import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, type LedgerAttempt, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
 import { questionOf } from '../observations/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
@@ -865,6 +865,8 @@ export class Gateway implements ActionGateway {
     const result = evaluate(amount, values)
     if (!result.ok) throw new Refused('bad_input', `The amount of this action cannot be told: ${result.problem.message}`)
     if (result.currency !== undefined && result.currency !== limit.currency) throw new Refused('bad_input', `The limit of this action counts ${limit.currency}, and this amount is in ${result.currency}. Nothing is converted.`)
+    // before anybody is asked for an approval: what no limit can count never happens
+    if (!isAmount(String(result.value))) throw new Refused('bad_input', 'The limit of this action counts amounts of 0 or more, with at most 6 digits after the point.')
     return { ...use, amount: String(result.value), currency: limit.currency }
   }
 

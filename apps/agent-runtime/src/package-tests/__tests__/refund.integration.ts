@@ -147,3 +147,22 @@ describe('one part alone', () => {
     expect([result.result, result.problem, messages(result)]).toEqual(['passed', null, []])
   }, 30_000)
 })
+
+describe('an approval by two people', () => {
+  const OF_TWO = exampleWith('refund', ['ontology/actions/book-refund.yaml', 'by: role:finance-lead, deadline', 'by: role:finance-lead, people: 2, deadline'])
+  const large = OF_TWO.tests['large-refund']!
+  const [yes] = large.answers!
+  const answered = (...answers: NonNullable<PackageTest['answers']>) => run(withTest({ ...large, answers }, OF_TWO), 'large-refund')
+
+  test('each of them says yes in their own time, and it is booked once', async () => {
+    const result = await answered({ ...yes!, after: '1h' }, { ...yes!, after: '3h' })
+    expect([result.result, result.problem, messages(result)]).toEqual(['passed', null, []])
+  }, 30_000)
+
+  test('one of them alone: nothing is booked, and the test says who is missing', async () => {
+    const result = await answered(yes!)
+    expect(result).toMatchObject({ result: 'failed', step: 'book' })
+    expect(messages(result)).toContain('answer book: An approval of "role:finance-lead" by one more person is needed, and the test has 1 for this step. Add one more to "answers", with "answer: none" when nobody answers.')
+    expect(messages(result)).toContainEqual(expect.stringMatching(/^action: book-refund .*was done not once/))
+  }, 30_000)
+})

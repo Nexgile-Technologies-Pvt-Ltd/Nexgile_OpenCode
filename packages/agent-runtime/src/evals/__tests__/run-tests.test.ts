@@ -213,6 +213,48 @@ describe('people', () => {
     expect(messages(await run(large({ answers: [yes, yes] })))).toEqual(['answer: The test has an answer for the step "book", and nobody was asked there.'])
   })
 
+  describe('an approval by two people', () => {
+    const refundOfTwo = EXAMPLE.actions['book-refund']!
+    const pkg: AgentPackage = { ...EXAMPLE, actions: { ...EXAMPLE.actions, 'book-refund': { ...refundOfTwo, approval: { ...refundOfTwo.approval, people: 2 } as typeof refundOfTwo.approval } } }
+    const both = (...answers: NonNullable<PackageTest['answers']>) => run(large({ answers }), {}, pkg)
+    const noted = { step: 'ask-finance', value: { note: 'We told them.' } }
+    const notBooked = { state: 'failed' as const, actions: [{ action: 'book-refund', times: 0 }] }
+    const endOf = (result: Awaited<ReturnType<typeof both>>) => result.bench.rooms[0]!.workflows.clock.now().toISOString()
+
+    test('two answers, each after its own time, whoever of them is faster', async () => {
+      const result = await both({ ...yes, after: '1h' }, { ...yes, after: '3h' })
+      expect([result.result, messages(result), endOf(result)]).toEqual(['passed', [], '2027-01-04T11:00:00.000Z'])
+      // the second one was asked at the same moment as the first one
+      expect(endOf(await both({ ...yes, after: '3h' }, { ...yes, after: '1h' }))).toBe('2027-01-04T11:00:00.000Z')
+      // and may be the stand-in, who is asked after two days
+      const standIn = await both(yes, { ...yes, by: 'role:finance-head', after: '2h' })
+      expect([standIn.result, messages(standIn), endOf(standIn)]).toEqual(['passed', [], '2027-01-06T10:00:00.000Z'])
+    })
+
+    test('the first or the second one says no, or the second one never answers', async () => {
+      const no = { step: 'book', answer: 'no' as const, reason: 'The delay was agreed.' }
+      for (const answers of [[yes, no], [no], [yes, { step: 'book', answer: 'none' as const }]]) {
+        const result = await run(large({ answers: [...answers, noted], expect: notBooked }), {}, pkg)
+        expect([result.result, messages(result)]).toEqual(['passed', []])
+      }
+      expect(messages(await run(large({ answers: [no, yes, noted], expect: notBooked }), {}, pkg))).toEqual(['answer: The test has an answer for the step "book", and nobody was asked there.'])
+    })
+
+    test('one yes alone: the test says that one more person is needed, and does not wait for days', async () => {
+      const result = await both(yes)
+      expect(result).toMatchObject({ result: 'failed', step: 'book' })
+      expect(messages(result)).toContain('answer book: An approval of "role:finance-lead" by one more person is needed, and the test has 1 for this step. Add one more to "answers", with "answer: none" when nobody answers.')
+      expect(endOf(result)).toBe('2027-01-04T08:00:00.000Z')
+      // a case about exactly this
+      const waits = await run(large({ answers: [yes], expect: { state: 'waiting', actions: [{ action: 'book-refund', times: 0 }] } }), {}, pkg)
+      expect([waits.result, messages(waits)]).toEqual(['passed', []])
+    })
+
+    test('a third yes is one too many', async () => {
+      expect(messages(await both(yes, yes, yes))).toEqual(['answer: The test has an answer for the step "book", and nobody was asked there.'])
+    })
+  })
+
   test('a case about a run that waits', async () => {
     const waits = large({ expect: { state: 'waiting', actions: [{ action: 'book-refund', times: 0 }] } })
     const result = await run(waits)

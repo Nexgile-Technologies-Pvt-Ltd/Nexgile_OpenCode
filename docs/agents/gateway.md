@@ -103,7 +103,7 @@ A limit counts a sum in one currency, or the number of actions, for each hour, d
 
 - The amount is taken before the call. Only a proven failure gives it back; an `unknown` attempt keeps it.
 - Another currency than that of the limit is refused. Nothing is converted.
-- An amount below zero is refused, so nobody makes room with it.
+- An amount below zero is refused, so nobody makes room with it. This is found before a person is asked for an approval, and so is another currency.
 - Each action has counters of its own. Two actions that call the same thing do not share one.
 - An action that is taken back does not give its amount back.
 - `for: person` needs a person, and is refused without one.

@@ -63,10 +63,10 @@ async function digestOf(kind: 'rule' | 'action', entry: Rule | Action): Promise<
 }
 
 /** The id follows from what goes in, so that the same case has the same file after its rule was changed. */
-async function testOf(kind: 'rule' | 'action', id: string, { same, title, description, ...draft }: Draft, digest: string): Promise<PackageTest> {
+async function testOf(kind: 'rule' | 'action', id: string, { same, title, ...draft }: Draft, digest: string): Promise<PackageTest> {
   const name = (await sha256(bytesOf(`${kind}\n${id}\n${canonical(same)}`))).slice(0, 10)
   const file = `${id.slice(0, PACKAGE_LIMITS.id - name.length - 1).replace(/-+$/, '')}-${name}`
-  const test = { id: file, title, description, [kind]: id, made_from: { entry: `${kind}:${id}`, digest, test: '' }, ...draft } as PackageTest
+  const test = { id: file, title, ...(draft.description !== undefined && { description: draft.description }), [kind]: id, made_from: { entry: `${kind}:${id}`, digest, test: '' }, ...draft } as PackageTest
   return signed(test)
 }
 

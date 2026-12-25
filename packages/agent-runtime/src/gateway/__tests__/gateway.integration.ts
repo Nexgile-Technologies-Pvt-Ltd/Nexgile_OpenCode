@@ -308,6 +308,16 @@ describe('limits', () => {
   test('an amount below zero gives nothing back to a limit', async () => {
     expect(codeOf(await act(book(scope, { amount: '-5.00' })))).toBe('refused bad_input')
     expect(w.finance.writes).toHaveLength(0)
+    // and no person is asked about what can never happen
+    const asked = async () => (await w.people.sql`select id from approvals`).length
+    const before = await asked()
+    const { approval } = w.package.actions['book-refund']!
+    for (const more of [{}, { together: { max_amount: { amount: '100.00', currency: 'EUR' }, reason: 'They are small.' } }]) {
+      w.package = { ...w.package, actions: { ...w.package.actions, 'book-refund': { ...w.package.actions['book-refund']!, approval: { ...approval, when: 'always', ...more } as typeof approval } } }
+      w.restart()
+      for (const amount of ['-5.00', '0.0000001']) expect(codeOf(await act(book(scope, { amount })))).toBe('refused bad_input')
+    }
+    expect(await asked()).toBe(before)
   })
 
   test('a limit that is used up does not use up the yes of a person', async () => {

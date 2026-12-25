@@ -51,11 +51,11 @@ describe('the cases of the refund example', () => {
     const states = (value: string) => ofAction.filter((one) => amount(value)(one) && one.input.invoiceId === 'INV-1' && one.at === '2027-01-15T12:00:00Z').map(({ expect: { state, actions }, answers }) => [state, actions![0]!.times, answers?.[0]?.answer ?? null])
     expect(states('499.99')).toEqual([['done', 1, null]])
     expect(states('500.00')).toEqual([['done', 1, null]])
-    expect(states('500.01')).toEqual([['waiting', 0, null]])
     expect(states('5000.00')).toEqual([['waiting', 0, null]])
     expect(states('5000.01')).toEqual([['failed', 0, 'yes']])
     expect(states('0.00')).toEqual([['failed', 0, null]])
-    expect(states('2750.00')).toEqual([['waiting', 0, null], ['done', 1, 'yes'], ['failed', 0, 'no'], ['failed', 0, 'none']])
+    // a person answers just above the edge, because the invoice of the test by hand has to hold what is paid back
+    expect(states('500.01')).toEqual([['waiting', 0, null], ['done', 1, 'yes'], ['failed', 0, 'no'], ['failed', 0, 'none']])
     expect(ofAction.filter(({ at }) => at !== '2027-01-15T12:00:00Z').map(({ at, expect: { state } }) => [at, state])).toEqual([['2026-12-31T12:00:00Z', 'failed'], ['2027-01-01T12:00:00Z', 'waiting']])
   })
 

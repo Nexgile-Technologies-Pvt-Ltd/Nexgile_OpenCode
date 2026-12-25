@@ -45,6 +45,15 @@ expect:
     - { action: book-refund, times: 1 }
 ```
 
+**When two people have to say yes** (`people: 2` in the approval), write an answer for each of them, in the order in which they answer.
+Both were asked at the same moment, so each `after` counts from there. The role needs no names: the test takes two different people.
+
+```yaml
+answers:
+  - { step: hand-over, by: role:accounts-lead, answer: "yes", after: 1h }
+  - { step: hand-over, by: role:accounts-lead, answer: "yes", after: 3h }    # or "no", or "none" when nobody else answers
+```
+
 What can fail, the weightiest first:
 
 | Word | What is wrong |

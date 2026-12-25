@@ -16,7 +16,7 @@ import type { Json } from '../schema/values.ts'
 import { type Case, chooseCases, inputOf } from './choose.ts'
 import { daysOf, noon } from './days.ts'
 import { type Field, fieldsOf, type Point, pointsOf } from './points.ts'
-import { sayPoints, titleOf } from './say.ts'
+import { describedBy, sayPoints, titleOf } from './say.ts'
 import { type Draft, type Drafts, type JsonFields, type MakeOptions, runAt } from './types.ts'
 
 /** What the gateway does with an input. `asks`: a person has to say yes first. */
@@ -126,7 +126,9 @@ export function casesOfAction(action: Action, pkg: AgentPackage, { most }: MakeO
   const make = new Maker(decider, fields, example)
   const drafts = cases.map(({ points: chosen }) => make.case(chosen, at, 'usual'))
   const first = (mark: string) => cases.find((one) => one.mark === mark)
-  const asked = first('done asks')
+  // Where a person is asked only from an amount on: just above it and not far, because the business system has to hold so much when the action happens
+  const justAbove = first('done') && cases.find(({ mark, points: chosen }) => mark === 'done asks' && chosen.some(({ kind }) => kind === 'edge'))
+  const asked = justAbove ?? first('done asks')
   if (asked) for (const answer of ['yes', 'no', 'none'] as const) drafts.push(make.case(asked.points, at, 'usual', answer))
   const passes: Case | undefined = asked ?? (example ? first('done') : undefined)
   if (passes) {
@@ -135,7 +137,7 @@ export function casesOfAction(action: Action, pkg: AgentPackage, { most }: MakeO
 
   const made = drafts.filter((draft) => draft !== null).slice(0, most)
   const left = drafts.filter((draft) => draft === null).length
-  if (left > 0) notes.push(`${left} cases in which the action happens are left out: they need something that is there to be changed. Write one test by hand with "action: ${action.id}" and "start", and make the cases again.`)
+  if (left > 0) notes.push(`${left === 1 ? 'One case in which the action happens is left out: it needs' : `${left} cases in which the action happens are left out: they need`} something that is there to be changed. Write one test by hand with "action: ${action.id}" and "start", and make the cases again.`)
   else if (example && made.some(({ start }) => start !== undefined)) notes.push(`What the business system holds at the start comes from the test "${example.test}".`)
   for (const limit of limitsOf(action)) if ('count_of' in limit) notes.push(aboutCount(limit))
   return { cases: made, notes }
@@ -211,7 +213,7 @@ class Maker {
     return {
       same: { input, day, answer: answer ?? null },
       title: titleOf(action.id, this.fields, points, `${onDay}${end}`),
-      description: [decided.why, ...sayPoints(this.fields, points)].join(' ').slice(0, 2_000),
+      ...describedBy(decided.why, ...sayPoints(this.fields, points)),
       at,
       input,
       ...(happens && { start: this.example!.start }),

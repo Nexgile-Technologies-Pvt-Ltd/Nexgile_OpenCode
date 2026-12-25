@@ -44,6 +44,8 @@ export interface OpenAsk {
   step: string
   role: string
   standInRole: string | null
+  /** How many different people have to answer. Always 1 for a question. */
+  peopleNeeded: number
   askedAt: Date
   /** Null as long as only `role` is asked. */
   standInAskedAt: Date | null

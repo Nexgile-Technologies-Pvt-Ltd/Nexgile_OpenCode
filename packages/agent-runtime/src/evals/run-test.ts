@@ -107,9 +107,10 @@ async function play(room: Room, runId: string, test: PackageTest, over: AbortSig
 }
 
 async function playWith(answers: Array<{ answer: Answer; isUsed: boolean }>, room: Room, runId: string, test: PackageTest, over: AbortSignal): Promise<People> {
-  /** Which answer of the case belongs to which question. */
-  const given = new Map<string, Answer | null>()
-  const answered = new Set<string>()
+  /** Which answers of the case belong to which question: one for each person who has to answer. Null: the case says nothing about this person. */
+  const given = new Map<string, Array<Answer | null>>()
+  const answered = new Map<string, number>()
+  const answerNow = ({ id }: OpenAsk): Answer | null | undefined => given.get(id)?.[answered.get(id) ?? 0]
   const failures: Failure[] = []
   for (let looks = 0; ; looks++) {
     over.throwIfAborted()
@@ -123,16 +124,19 @@ async function playWith(answers: Array<{ answer: Answer; isUsed: boolean }>, roo
     let next = look.next
     let isAnswered = false
     for (const ask of look.asks) {
-      if (answered.has(ask.id)) continue
-      if (!given.has(ask.id)) {
+      const before = answered.get(ask.id) ?? 0
+      if (before >= ask.peopleNeeded) continue
+      if (answerNow(ask) === undefined) {
         const found = answers.find(({ answer, isUsed }) => !isUsed && answer.step === stepIdOf(ask.step) && (answer.answer === undefined) === (ask.kind === 'question'))
         if (found) found.isUsed = true
-        given.set(ask.id, found?.answer ?? null)
+        given.set(ask.id, [...(given.get(ask.id) ?? []), found?.answer ?? null])
       }
-      const answer = given.get(ask.id)!
+      const answer = answerNow(ask)!
       if (answer === null) {
         if (test.expect.state === 'waiting') continue
-        failures.push({ check: 'answer', forbidden: false, step: ask.step, message: `${ask.kind === 'approval' ? 'An approval' : 'An answer'} of "${ask.role}" is needed, and the test says nothing about it. Add it to "answers", with "answer: none" when nobody answers.` })
+        const who = `${ask.kind === 'approval' ? 'An approval' : 'An answer'} of "${ask.role}"`
+        const says = before === 0 ? `${who} is needed, and the test says nothing about it. Add it to "answers"` : `${who} by one more person is needed, and the test has ${before} for this step. Add one more to "answers"`
+        failures.push({ check: 'answer', forbidden: false, step: ask.step, message: `${says}, with "answer: none" when nobody answers.` })
         return { failures, isWaiting: true }
       }
       if (answer.answer === 'none') continue
@@ -143,13 +147,13 @@ async function playWith(answers: Array<{ answer: Answer; isUsed: boolean }>, roo
         continue
       }
       const taken = await room.answer(ask, { role: answer.by ?? ask.role, answer: answer.answer ?? null, value: (answer.value as never) ?? null, reason: answer.reason ?? null })
-      answered.add(ask.id)
+      answered.set(ask.id, before + 1)
       isAnswered = true
       if (taken.kind === 'refused') failures.push({ check: 'answer', forbidden: false, step: ask.step, message: `The answer of "${answer.by ?? ask.role}" was not taken: ${taken.message}` })
     }
     if (isAnswered) continue
     // the case is about a run that waits
-    if (test.expect.state === 'waiting' && look.asks.every(({ id }) => given.get(id) === null)) return { failures, isWaiting: true }
+    if (test.expect.state === 'waiting' && look.asks.every((ask) => answerNow(ask) === null)) return { failures, isWaiting: true }
     if (next === null) return { failures, isWaiting: true }
     await room.forwardTo(next)
   }

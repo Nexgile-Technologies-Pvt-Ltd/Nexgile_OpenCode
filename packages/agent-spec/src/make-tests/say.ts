@@ -23,6 +23,12 @@ export function titleOf(id: string, fields: readonly Field[], points: readonly P
   return [...write(count)].slice(0, PACKAGE_LIMITS.title).join('')
 }
 
+/** The sentences that there are. A rule that only calculates says nothing about an everyday value, and an empty description is no description. */
+export function describedBy(...sentences: readonly string[]): { description?: string } {
+  const said = sentences.filter((sentence) => sentence !== '').join(' ')
+  return said === '' ? {} : { description: [...said].slice(0, PACKAGE_LIMITS.description).join('') }
+}
+
 /** A sentence for each value that stands at an edge or is wrong. */
 export function sayPoints(fields: readonly Field[], points: readonly Point[]): string[] {
   return fields.flatMap(({ name }, index) => {

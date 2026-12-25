@@ -17,7 +17,7 @@ export function runnableOf(pkg: AgentPackage, test: PackageTest): { pkg: AgentPa
 
   const { title, input, hasOutput } = partOf(pkg, kind, tested)
   // the step has the name of its kind, so that a test can answer for it
-  const base = { id: kind, title, with: Object.fromEntries(Object.keys(test.input).map((field) => [field, `\${input.${field}}`])) }
+  const base = { id: kind, title, with: Object.fromEntries(Object.keys(input.properties).map((field) => [field, `\${input.${field}}`])) }
   const step: Step = kind === 'agent' ? { ...base, kind, agent: tested } : kind === 'rule' ? { ...base, kind, rule: tested } : { ...base, kind, action: tested, on_failure: 'stop' }
   let id = `test-${tested}`.slice(0, LONGEST_ID)
   while (Object.hasOwn(pkg.workflows, id)) id = `${id.slice(0, LONGEST_ID - 6)}-alone`

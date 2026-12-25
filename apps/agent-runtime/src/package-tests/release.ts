@@ -2,7 +2,7 @@
 import { runnableOf } from '@nexgile/agent-runtime/evals'
 import { writePackage } from '@nexgile/agent-spec/files'
 import { digestPackage, generateKeys, keySigner, signRelease, type Signer, type TrustedKey } from '@nexgile/agent-spec/release'
-import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
 
 /** A key for this one program: it signs what the program tests, nobody else trusts it, and it is gone with the process. */
 export interface TestKey {
@@ -40,8 +40,9 @@ export class TestReleases {
     const runnable = runnableOf(pkg, test)
     const own = this.made.get(pkg) ?? new Map<string, Promise<Tested>>()
     this.made.set(pkg, own)
-    // the input of a test of one part alone says which fields its step gets
-    const name = runnable.pkg === pkg ? runnable.workflow : `test ${test.id}`
+    // a rule and an action can have the same id
+    const { kind, id } = testedBy(test)
+    const name = `${kind}:${id}`
     const found = own.get(name)
     if (found) return found.then(({ archive }) => ({ ...runnable, archive }))
     const making = this.make(runnable)

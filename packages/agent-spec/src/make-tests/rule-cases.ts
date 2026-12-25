@@ -9,7 +9,7 @@ import { type Case, chooseCases, inputOf } from './choose.ts'
 import { dayOf, daysOf, noon } from './days.ts'
 import { expectedOutput } from './expect.ts'
 import { type Field, fieldsOf, MISSING, type Point, pointsOf } from './points.ts'
-import { sayInput, sayPoints, titleOf } from './say.ts'
+import { describedBy, sayInput, sayPoints, titleOf } from './say.ts'
 import { type Draft, type Drafts, type JsonFields, type MakeOptions, runAt } from './types.ts'
 
 const FAILED = { state: 'failed' } as const
@@ -85,7 +85,7 @@ function draftOf(checked: CheckedRule, fields: readonly Field[], { points }: Pic
   return {
     same: { input, day },
     title: titleOf(checked.rule.id, fields, points, when),
-    description: [decided, ...sayPoints(fields, points), ...(day === 'first' || day === 'last' ? [`This is the ${day} day on which the rule holds.`] : [])].join(' ').slice(0, 2_000),
+    ...describedBy(decided, ...sayPoints(fields, points), day === 'first' || day === 'last' ? `This is the ${day} day on which the rule holds.` : ''),
     at,
     input,
     expect,

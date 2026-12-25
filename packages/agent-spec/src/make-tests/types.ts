@@ -10,7 +10,8 @@ export interface Draft {
   /** What makes this case the same one next time, although the day or the result is another. */
   same: Json
   title: string
-  description: string
+  /** Left out when nothing is to be said beside the title. */
+  description?: string
   at: string
   input: JsonFields
   start?: PackageTest['start']

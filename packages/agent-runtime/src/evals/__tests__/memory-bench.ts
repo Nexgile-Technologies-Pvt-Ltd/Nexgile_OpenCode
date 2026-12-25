@@ -110,6 +110,8 @@ export class MemoryRoom implements Room {
   private readonly gateway: MemoryGateway
   private readonly changes = new Map<string, AttemptFact['changes']>()
   private readonly asks = new Map<string, OpenAsk & { deadline: Date; endsAt: Date }>()
+  /** The approvals to which somebody has said yes. */
+  private readonly saidYes = new Set<string>()
   private readonly run: ReturnType<typeof runnableOf>
   private isOver = false
 
@@ -167,13 +169,13 @@ export class MemoryRoom implements Room {
     const { engine, clock, questions } = this.workflows
     await engine.quiet()
     if (this.isOver) return { kind: 'over' }
-    for (const { questionId, request: { requestKey, people }, state } of questions.asked) if (state === 'open') this.note(questionId, 'question', requestKey, people.role, people.standInRole, new Date(people.deadline), new Date(people.end))
+    for (const { questionId, request: { requestKey, people }, state } of questions.asked) if (state === 'open') this.note({ id: questionId, kind: 'question', step: requestKey, role: people.role, standInRole: people.standInRole, peopleNeeded: 1, deadline: new Date(people.deadline), endsAt: new Date(people.end) })
     for (const { approvalId, request, state } of this.gateway.approvals) {
       if (state !== 'open') continue
-      const { by, stand_in: standIn = null, deadline } = this.pkg.actions[request.tool.id]!.approval as { by: string; stand_in?: string; deadline: string }
+      const { by: role, stand_in: standInRole = null, people: peopleNeeded = 1, deadline } = this.pkg.actions[request.tool.id]!.approval as { by: string; stand_in?: string; people?: number; deadline: string }
       const ms = durationMs(deadline)!
       const at = this.asks.get(approvalId)?.askedAt ?? clock.now()
-      this.note(approvalId, 'approval', request.requestKey, by, standIn, new Date(at.getTime() + ms), new Date(at.getTime() + 2 * ms))
+      this.note({ id: approvalId, kind: 'approval', step: request.requestKey, role, standInRole, peopleNeeded, deadline: new Date(at.getTime() + ms), endsAt: new Date(at.getTime() + 2 * ms) })
     }
     const asks = [...this.asks.values()]
     const ends = asks.map((ask) => (ask.standInRole !== null && ask.standInAskedAt === null ? ask.deadline : ask.endsAt))
@@ -181,13 +183,15 @@ export class MemoryRoom implements Room {
     return { kind: 'waiting', asks, next: times.length === 0 ? null : new Date(Math.min(...times)), waitsFor: 'something' }
   }
 
-  private note(id: string, kind: OpenAsk['kind'], step: string, role: string, standInRole: string | null, deadline: Date, endsAt: Date): void {
-    if (this.asks.has(id)) return
-    this.asks.set(id, { id, kind, step, role, standInRole, askedAt: this.workflows.clock.now(), standInAskedAt: null, deadline, endsAt })
+  private note(ask: Omit<OpenAsk, 'askedAt' | 'standInAskedAt'> & { deadline: Date; endsAt: Date }): void {
+    if (!this.asks.has(ask.id)) this.asks.set(ask.id, { ...ask, askedAt: this.workflows.clock.now(), standInAskedAt: null })
   }
 
   async answer(ask: OpenAsk, { role, answer, value }: Parameters<Room['answer']>[1]) {
     if (role !== ask.role && !(role === ask.standInRole && ask.standInAskedAt)) return { kind: 'refused' as const, message: `Nobody asked "${role}".` }
+    const isFirst = !this.saidYes.has(ask.id)
+    if (answer === 'yes') this.saidYes.add(ask.id)
+    if (answer === 'yes' && ask.peopleNeeded === 2 && isFirst) return { kind: 'taken' as const }
     this.asks.delete(ask.id)
     if (ask.kind === 'question') {
       await this.workflows.questions.answer({ areaId: this.areaId, questionId: ask.id, person: role, answer: value })

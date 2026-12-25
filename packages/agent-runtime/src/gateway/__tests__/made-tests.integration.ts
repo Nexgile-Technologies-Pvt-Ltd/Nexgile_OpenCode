@@ -84,7 +84,7 @@ describe('a planted mistake is found by the cases that were made before it', () 
     'nobody is asked': [(action) => (action.approval = { when: 'never', reason: 'A mistake.' }), '500.01'],
     'the limit is one cent higher': [(action) => (action.limit = { ...action.limit, max: '5000.01' } as Action['limit']), '5000.01'],
     'a refund of nothing is possible': [(action) => (action.input.properties.amount = { type: 'string', format: 'decimal', currency: 'EUR' }), '0.00'],
-    'the action holds one day later': [(action) => (action.valid = { from: '2027-01-02', until: null }), '2750.00'],
+    'the action holds one day later': [(action) => (action.valid = { from: '2027-01-02', until: null }), '500.01'],
   }
   for (const [name, [change, amount]] of Object.entries(MISTAKES)) {
     test(name, async () => expect(await failing(plant(change))).toContain(amount), 60_000)

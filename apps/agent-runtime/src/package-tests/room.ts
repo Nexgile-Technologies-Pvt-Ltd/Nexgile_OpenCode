@@ -135,6 +135,7 @@ export class ProgramRoom implements Room {
     return open.map(({ kind, row }) => ({
       id: row.id, kind, step: row.requestKey, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
       role: row.role === null ? 'the person who was asked' : `role:${row.role}`, standInRole: row.standIn && `role:${row.standIn}`,
+      peopleNeeded: kind === 'approval' ? row.peopleNeeded : 1,
     }))
   }
 

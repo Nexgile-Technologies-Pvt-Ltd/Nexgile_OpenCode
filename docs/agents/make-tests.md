@@ -27,7 +27,8 @@ expect:
 ```
 
 Such a test runs one rule or one action alone, as a workflow of one step. The action goes through the real [gateway](gateway.md): its
-limit, its approval and the record of what was sent.
+limit, its approval and the record of what was sent. All of them pass with the package from which they were made. One that does not
+has found something: read [An action needs something to change](#which-cases-there-are) first.
 
 ## Which cases there are
 
@@ -46,7 +47,8 @@ One rule or action gives at most 200 cases (`--most`). When cases are left out, 
 
 **An action needs something to change.** What the business system holds at the start cannot be made up, so it comes from a test by hand
 in which the action happens: one with `action:` and `start`, or one of a workflow that uses the action. Without such a test, only the
-cases in which nothing happens are made, and the command says so.
+cases in which nothing happens are made, and the command says so. The cases change the amounts up to the edges, and the system has to
+hold that much: when a person is asked above 500 euros, give the invoice of your test a total of more than 500, or the system refuses.
 
 **Not made:** cases of a rule that a person decides (`decided_by`), and of an action that works with the access of a person or has a limit
 for each person. A limit that counts actions, such as three on one day, is not tested either: each of these cases has one action.
