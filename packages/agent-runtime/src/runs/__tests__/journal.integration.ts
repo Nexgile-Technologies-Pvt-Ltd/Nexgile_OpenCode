@@ -181,6 +181,12 @@ test('an event goes to every step that waits, also when the engine has forgotten
   for (const key of ['r-7', 'R7', 'R- 7', ' ']) expect([key, await waits.tell({ ...event, key })]).toEqual([key, 0])
   await waits.forget({ scope, step: 'one' })
   expect(await waits.tell(event)).toBe(1)
+  // a key out of the data of another system, with signs that no text in the database can have
+  for (const [n, key] of ['R\0-8', 'R-8\ud83d'].entries()) {
+    await waits.expect({ ...wait, step: `odd-${n}`, key })
+    expect([key, await waits.tell({ ...event, key })]).toEqual([key, 1])
+  }
+  expect(await waits.tell({ ...event, key: 'R-8' })).toBe(0)
   // Any other error is no answer: whoever has the event brings it again
   const away = new StoredEventWaits({ store: w.t.store, engine: { signal: () => Promise.reject(new Error('The database is away')) }, clock: w.clock, content: w.services.content, keys: KEYS })
   await expect(away.tell(event)).rejects.toThrow('away')

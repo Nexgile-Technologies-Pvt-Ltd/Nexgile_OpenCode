@@ -14,7 +14,7 @@ import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import {
-  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, keepTriggerEvent, type Kept, letGoOfCase, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, isSaveable, keepTriggerEvent, type Kept, letGoOfCase, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
   type TriggerEventRow,
 } from '../store/index.ts'
 import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
@@ -369,7 +369,7 @@ function opened(pkg: AgentPackage, workflow: string): CheckedStart | null {
 /** A name as the database can hold it: not too long, and without what is no text in PostgreSQL. */
 function shortened(key: string): string {
   const characters = [...key]
-  if (characters.length <= LONGEST_KEY && key.isWellFormed() && !key.includes('\u0000')) return key
+  if (characters.length <= LONGEST_KEY && isSaveable(key)) return key
   return `${characters.slice(0, SHOWN_OF_LONG_KEY).join('').toWellFormed().replaceAll('\u0000', '\ufffd')}… ${sha256(JSON.stringify(key))}`
 }
 

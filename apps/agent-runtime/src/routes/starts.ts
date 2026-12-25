@@ -133,6 +133,7 @@ export const startRoutes = [
       /** Only in development: a case that has a run begins anew, and every kind of start will do. */
       trial: z.boolean().optional(),
     }),
+    anyText: 'the input goes into the run as it came, as that of an event does, and the key of its case is one that can be saved',
     answer: { own: '201: the run is new. 200: the case had this run already.', json: { 200: Started, 201: Started } },
     errors: ['conflict', 'unavailable'],
     async handle({ runtime, request, caller, area, params, body }) {
@@ -157,6 +158,7 @@ export const startRoutes = [
     who: { kind: 'anyone', why: 'the event proves who sent it, with a signature or an access key, before anything in it is read' },
     summary: 'Takes an event of another system and starts the workflow that waits for it. When the answer comes, the run is written down. Signed as Standard Webhooks has it (webhook-id, webhook-timestamp, webhook-signature), or with an access key.',
     params: z.object({ address: z.string() }),
+    anyText: 'an address that cannot be saved is one that nobody has, and a stranger hears the same about it as about every other',
     file: { type: 'application/json', max: MAX_BODY },
     answer: { own: '202: the run is written down, and its work begins. The same event again gives the same run.', json: { 202: Started } },
     errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict'],
@@ -194,6 +196,7 @@ export const startRoutes = [
       /** What it brings. Each step takes from it what its `output` names. */
       value: z.record(z.string(), z.unknown()).default({}),
     }),
+    anyText: 'a key that cannot be saved is compared by its digest, and the value goes into the run as it came',
     answer: z.object({ heard: z.number() }),
     async handle({ runtime, request, caller, area, body: { event, key, value } }) {
       // The same name of another caller, or for another event, means something else

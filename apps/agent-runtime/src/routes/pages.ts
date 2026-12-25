@@ -5,7 +5,7 @@
 import { DeskRefused, type DeskRefusal, draftOf } from '@nexgile/agent-runtime/knowledge'
 import { z } from 'zod'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
-import { Id, RoleName, Search, Time } from '../http/fields.ts'
+import { Day, Id, RoleName, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
@@ -24,7 +24,6 @@ async function asked<T>(work: Promise<T>): Promise<T> {
 
 const Connection = z.string().min(1).max(200)
 const Page = z.string().min(1).max(1000).regex(/^\P{Cc}*$/u, 'has signs in it that nobody can see')
-const Day = z.iso.date('is not a day such as 2027-01-31')
 /** The name of a field of the input, and the values for which the page holds. */
 const HoldsFor = z.record(z.string(), z.array(z.string()))
 const word = z.string().trim().min(1).max(200).regex(/^\P{Cc}*$/u, 'has signs in it that nobody can see')
@@ -130,7 +129,7 @@ export const pageRoutes = [
         from: Day,
         until: Day,
         holdsFor: NewHoldsFor,
-        note: z.string().trim().max(2000).refine((text) => !text.includes('\0') && text.isWellFormed(), 'has a sign in it that cannot be saved').nullable(),
+        note: z.string().trim().max(2000).nullable(),
       })
       // a day that is none has its own message
       .refine(({ from, until }) => from <= until || !Day.safeParse(from).success || !Day.safeParse(until).success, { path: ['until'], message: 'is before the first day' }),

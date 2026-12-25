@@ -4,7 +4,7 @@ import { type Clock, type ContentChecks, type DurableEngine, type Json, type Run
 import { eventSignal, type EventWaits, lookAtEvent } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { deleteEventWaits, listEventWaits, putEventWait, sha256, type Store } from '../store/index.ts'
+import { deleteEventWaits, isSaveable, listEventWaits, putEventWait, sha256, type Store } from '../store/index.ts'
 
 export interface EventFromOutside {
   areaId: string
@@ -19,8 +19,9 @@ export interface EventFromOutside {
 }
 
 const MOST_KEY = 500
-/** A key that is too long for an index is compared by its digest. */
+/** A key that is too long for an index, or that the database cannot hold, is compared by its digest. */
 const digestOf = (key: string): string => `sha256:${sha256(key)}`
+const canStand = (key: string): boolean => key.length <= MOST_KEY && isSaveable(key)
 
 export class StoredEventWaits implements EventWaits {
   private readonly sealer: Sealer
@@ -40,7 +41,7 @@ export class StoredEventWaits implements EventWaits {
   async expect({ scope: { areaId, runId }, step, event, key: given, isHidden, takes, until }: Parameters<EventWaits['expect']>[0]): Promise<void> {
     const { store, clock } = this.options
     const key = spelled(given)
-    await store.inArea(areaId, tx => putEventWait(tx, { runId, step, event, key: isHidden ? this.hidden(areaId, event, key)[0]! : key.length > MOST_KEY ? digestOf(key) : key, until, takes, at: clock.now() }), 'events.expect')
+    await store.inArea(areaId, tx => putEventWait(tx, { runId, step, event, key: isHidden ? this.hidden(areaId, event, key)[0]! : canStand(key) ? key : digestOf(key), until, takes, at: clock.now() }), 'events.expect')
   }
 
   async forget({ scope: { areaId, runId }, step }: { scope: RunScope; step: string }): Promise<void> {
@@ -55,7 +56,7 @@ export class StoredEventWaits implements EventWaits {
     const { store, engine, content } = this.options
     // how the sender spells the key does not matter, as for the key of a case
     const key = spelled(given)
-    const waits = await store.inArea(areaId, tx => listEventWaits(tx, event, [...(key.length <= MOST_KEY ? [key] : []), digestOf(key), ...this.hidden(areaId, event, key)]), 'events.tell')
+    const waits = await store.inArea(areaId, tx => listEventWaits(tx, event, [...(canStand(key) ? [key] : []), digestOf(key), ...this.hidden(areaId, event, key)]), 'events.tell')
     // the number holds a digest of the key, and stays in the tables of the engine
     const [signal] = this.sealer.digests(eventId, ['signal', areaId])
     let heard = 0

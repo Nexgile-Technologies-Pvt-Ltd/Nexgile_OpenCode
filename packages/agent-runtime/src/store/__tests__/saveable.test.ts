@@ -1,0 +1,24 @@
+import { describe, expect, test } from 'bun:test'
+import { isSaveable, unsaveableIn } from '../saveable.ts'
+
+describe('text that the database does not take', () => {
+  test('has the sign 0 or half of a character in it, and nothing else is refused', () => {
+    for (const text of ['\0', 'a\0b', '\ud800', 'a\udc00', '\udc00\ud800']) expect([text, isSaveable(text)]).toEqual([text, false])
+    for (const text of ['', ' ', '\u0001\n\t', '😀', '\ufffd', '\\u0000', '\u202e']) expect([text, isSaveable(text)]).toEqual([text, true])
+  })
+
+  test('is found wherever it stands, and the first one is named', () => {
+    expect(unsaveableIn({ a: 1, b: [null, true, { c: 'fine' }], d: '\\u0000' })).toBeNull()
+    expect(unsaveableIn('a\0')).toEqual([])
+    expect(unsaveableIn({ a: 'fine', b: ['fine', { c: 'a\ud800' }], d: '\0' })).toEqual(['b', '1', 'c'])
+    expect(unsaveableIn({ '\0': 1 })).toEqual(['\ufffd'])
+    expect(unsaveableIn({ a: { 'x\ud800': {} } })).toEqual(['a', 'x\ufffd'])
+    for (const nothing of [null, undefined, 0, true, {}, []]) expect(unsaveableIn(nothing)).toBeNull()
+  })
+
+  test('is found in a value that is deeper than a function can call itself', () => {
+    let value: unknown = '\0'
+    for (let depth = 0; depth < 200_000; depth++) value = [value]
+    expect(unsaveableIn(value)).toHaveLength(200_000)
+  })
+})

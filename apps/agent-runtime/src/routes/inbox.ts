@@ -12,7 +12,7 @@ import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, type AnswerProble
 import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
-import { Id, RoleName, Time } from '../http/fields.ts'
+import { Cursor, Id, RoleName, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { alikeOf, AlikeLine } from '../inbox/alike.ts'
 import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
@@ -64,17 +64,6 @@ const Entry = z.object({
   run: Id,
   caseKey: z.string(),
   isTest: z.boolean(),
-})
-
-/** `2026-12-25T08:00:00.000Z~<id>`: the last entry of a page. */
-const Cursor = z.string().max(300).transform((text, ctx) => {
-  const [at = '', id = ''] = text.split('~')
-  const until = new Date(at)
-  if (!Id.safeParse(id).success || Number.isNaN(until.getTime())) {
-    ctx.addIssue({ code: 'custom', message: 'is not one that a list has given' })
-    return z.NEVER
-  }
-  return { until, id }
 })
 
 type Context = Pick<RouteContext, 'runtime' | 'area' | 'caller'>
@@ -129,7 +118,7 @@ export const inboxRoutes = [
       /** Only what ends before this time. */
       until: z.iso.datetime().transform((text) => new Date(text)).optional(),
       /** `next` of the page before. */
-      after: Cursor.optional(),
+      after: Cursor.transform(({ at, id }) => ({ until: at, id })).optional(),
       limit: z.coerce.number().int().min(1).max(100).default(50),
     }),
     answer: z.object({ entries: z.array(Entry), next: z.string().nullable(), roles: z.array(z.string()) }),
@@ -210,6 +199,7 @@ export const inboxRoutes = [
       /** With a no: the input that the person wants instead. The run may ask for it anew. */
       wanted: z.record(z.string(), z.unknown()).nullable().default(null),
     }),
+    anyText: 'what the person wrote is refused with words for the page, and stays in its field',
     answer: ApprovalAnswer,
     async handle(ctx) {
       const { runtime, area, params, body, caller } = ctx
@@ -225,6 +215,7 @@ export const inboxRoutes = [
     summary: 'Asks the person who started the run, or the operators, before the decision. The clock goes on.',
     params: ApprovalPath,
     body: z.strictObject({ question: z.string() }),
+    anyText: 'what the person wrote is refused with words for the page, and stays in its field',
     answer: ApprovalAnswer,
     async handle(ctx) {
       const { runtime, area, params, body, caller } = ctx
@@ -290,6 +281,7 @@ export const inboxRoutes = [
       answer: z.enum(['yes', 'no']),
       reason: z.string().nullable().default(null),
     }),
+    anyText: 'what the person wrote is refused with words for the page, and stays in its field',
     answer: z.object({ results: z.array(z.object({ id: Id, outcome: z.enum([...Outcome.options, 'not_together']), problem: Problem.nullable() })) }),
     async handle(ctx) {
       const { runtime, area, body, caller } = ctx
@@ -328,6 +320,7 @@ export const inboxRoutes = [
     summary: 'Answers. The first answer that fits the form counts; what does not fit is said for each field, and the question stays open.',
     params: QuestionPath,
     body: z.strictObject({ answer: z.record(z.string(), z.unknown()) }),
+    anyText: 'what the person wrote is refused with words for the page, and stays in its field',
     answer: z.object({ outcome: Outcome, problem: Problem.nullable(), question: QuestionView }),
     async handle(ctx) {
       const { runtime, area, params, body, caller } = ctx

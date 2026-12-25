@@ -59,6 +59,11 @@ export interface Route {
   params?: z.ZodType
   query?: z.ZodType
   body?: z.ZodType
+  /**
+   * A text that PostgreSQL does not take, with the sign 0 or with half of a character, is refused before the route sees it. Here the route
+   * takes such a path and such a body and deals with them itself: the text says how.
+   */
+  anyText?: string
   /** The largest body in bytes (1 MB). */
   maxBody?: number
   /** In place of `body`: the route takes the bytes of a file, of this type and no more than `max`. */
@@ -108,6 +113,7 @@ export function routeProblems(routes: readonly Route[]): string[] {
     const inArea = /^\/api\/v1\/areas\/:area(?:\/|$)/.test(path)
     if (path.includes(':area') !== inArea) say('names its area in another place than /api/v1/areas/:area')
     if (route.body && route.file) say('takes JSON and a file')
+    if (route.anyText !== undefined && ((!route.body && !route.params) || route.anyText.trim() === '')) say('takes any text without a place for it or without a word about it')
     if (!who) say('does not say who may call it')
     else if (who.kind === 'roles') {
       if (!inArea) say('has roles, but no area in its path')

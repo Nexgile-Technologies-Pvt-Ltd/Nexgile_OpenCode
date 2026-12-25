@@ -279,7 +279,7 @@ The key of an agent of another kit (`"role": "agent"`) names the agent with `"ag
 
 `GET /api/v1/areas/<area>/access-keys/choices` says what a new key can be for: the connections for action workers with the functions that the active packages call and the settings name, and the agents of the active packages with their workflows. `DELETE …/access-keys/<key>` ends a key at once.
 
-The routes are described in [runtime-openapi.json](runtime-openapi.json), which each Runtime also answers at `/api/v1/openapi.json`. An error is always `{ "error": { "code", "message", "requestId" } }`, for some routes with a `reason` that says more than the code.
+The routes are described in [runtime-openapi.json](runtime-openapi.json), which each Runtime also answers at `/api/v1/openapi.json`. An error is always `{ "error": { "code", "message", "requestId" } }`, for some routes with a `reason` that says more than the code, and for a wrong request with `fields`, which names each field that is wrong. No request can have a text with the sign 0 or with half of a character in it, because the database cannot hold one: that is a wrong field too. The input of a run, an event and the result of a worker can, and go into the run as they came.
 
 ## Reading runs
 

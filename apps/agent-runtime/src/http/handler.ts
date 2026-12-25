@@ -1,4 +1,5 @@
 /** Answers one request: finds its route, asks who calls and whether they may, reads what was sent, and calls the route. */
+import { unsaveableIn } from '@nexgile/agent-runtime/store'
 import type { z } from 'zod'
 import type { ConsoleFiles } from '../console.ts'
 import { errorWords } from '../log.ts'
@@ -30,12 +31,13 @@ function finish(response: Response, runtime: Runtime, requestId: string, build: 
   return response
 }
 
-/** `value` as the schema wants it; else 400 with each field that is wrong. */
-function check(schema: z.ZodType | undefined, value: unknown, what: string): unknown {
+/** `value` as the schema wants it, with nothing in it that the database does not take; else 400 with each field that is wrong. */
+function check(schema: z.ZodType | undefined, value: unknown, what: string, anyText = false): unknown {
   if (!schema) return undefined
   const read = schema.safeParse(value)
-  if (read.success) return read.data
-  const fields = read.error.issues.slice(0, 20).map((issue) => ({ field: issue.path.map(String).join('.') || what, message: issue.message }))
+  const bad = read.success && !anyText ? unsaveableIn(value) : null
+  if (read.success && !bad) return read.data
+  const fields = bad ? [{ field: bad.join('.') || what, message: 'has a sign in it that cannot be saved' }] : read.error!.issues.slice(0, 20).map((issue) => ({ field: issue.path.map(String).join('.') || what, message: issue.message }))
   throw new HttpError('bad_request', `The ${what} of the request is wrong: ${fields.map((f) => `${f.field}: ${f.message}`).join('; ')}`, { fields })
 }
 
@@ -82,9 +84,9 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
     requestId,
     caller,
     area,
-    params: route.params ? check(route.params, decoded, 'path') : decoded,
+    params: route.params ? check(route.params, decoded, 'path', route.anyText !== undefined) : decoded,
     query: check(route.query, Object.fromEntries(url.searchParams), 'query'),
-    body: route.body ? check(route.body, await readJson(request, route.maxBody ?? MAX_BODY), 'body') : undefined,
+    body: route.body ? check(route.body, await readJson(request, route.maxBody ?? MAX_BODY), 'body', route.anyText !== undefined) : undefined,
     file: route.file ? await readFile(request, route.file) : new Uint8Array(),
   }
   const result = await route.handle(ctx as Parameters<Route['handle']>[0])

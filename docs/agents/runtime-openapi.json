@@ -385,7 +385,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "name": {
                       "type": "string"
@@ -405,7 +405,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "name": {
                             "type": "string"
@@ -515,7 +515,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "name": {
                       "type": "string"
@@ -1236,7 +1236,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -1390,7 +1390,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -1992,7 +1992,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "name": {
                             "type": "string"
@@ -2180,7 +2180,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "name": {
                             "type": "string"
@@ -2315,7 +2315,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -2423,7 +2423,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -2559,7 +2559,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "name": {
                             "type": "string"
@@ -2646,7 +2646,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "createdByName": {
                             "type": [
@@ -2808,7 +2808,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}]*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
                   },
                   "role": {
                     "type": "string",
@@ -2898,7 +2898,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "key": {
                       "type": "string"
@@ -3117,7 +3117,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "title": {
                                   "type": "string"
@@ -3234,7 +3234,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -3373,7 +3373,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "name": {
                                 "type": "string"
@@ -3657,7 +3657,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -3668,7 +3668,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -3683,7 +3683,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200,
-                    "pattern": "^\\P{Cc}*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                   },
                   "until": {
                     "type": "string",
@@ -3695,13 +3695,13 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "additionalProperties": {
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     }
                   },
                   "seen": {
@@ -3910,7 +3910,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -3921,7 +3921,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -4022,7 +4022,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 500,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -4090,7 +4090,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "title": {
                             "type": "string"
@@ -4136,7 +4136,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "version": {
                                 "type": "string"
@@ -4161,7 +4161,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "title": {
                                   "type": "string"
@@ -4187,7 +4187,7 @@
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 200,
-                                    "pattern": "^\\P{Cc}*$"
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                   },
                                   "name": {
                                     "type": "string"
@@ -4228,7 +4228,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             }
                           },
                           "today": {
@@ -4426,7 +4426,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -4437,7 +4437,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -4471,7 +4471,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "title": {
                           "type": "string"
@@ -4517,7 +4517,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "version": {
                               "type": "string"
@@ -4542,7 +4542,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "title": {
                                 "type": "string"
@@ -4568,7 +4568,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "name": {
                                   "type": "string"
@@ -4609,7 +4609,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           }
                         },
                         "today": {
@@ -4743,7 +4743,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "title": {
                                 "type": "string"
@@ -4765,7 +4765,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "title": {
                                 "type": "string"
@@ -4787,7 +4787,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "title": {
                                 "type": "string"
@@ -4846,7 +4846,7 @@
                                                 "type": "string",
                                                 "minLength": 1,
                                                 "maxLength": 200,
-                                                "pattern": "^\\P{Cc}*$"
+                                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                               },
                                               "title": {
                                                 "type": "string"
@@ -5036,13 +5036,13 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "runId": {
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "workflow": {
                                 "type": "string"
@@ -5611,7 +5611,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -5663,7 +5663,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "package": {
                             "type": "string"
@@ -5782,7 +5782,7 @@
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 200,
-                                    "pattern": "^\\P{Cc}*$"
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                   },
                                   "version": {
                                     "type": "string"
@@ -5984,7 +5984,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "package": {
                           "type": "string"
@@ -6103,7 +6103,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "version": {
                                   "type": "string"
@@ -6192,7 +6192,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "package": {
                           "type": "string"
@@ -6311,7 +6311,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "version": {
                                   "type": "string"
@@ -6512,7 +6512,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -6528,7 +6528,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "package": {
                       "type": "string"
@@ -6647,7 +6647,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "version": {
                               "type": "string"
@@ -6905,7 +6905,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -7029,7 +7029,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -7040,7 +7040,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -7061,7 +7061,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "version": {
                               "type": "string"
@@ -7329,7 +7329,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -7350,7 +7350,7 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 200,
-                        "pattern": "^\\P{Cc}*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                       },
                       {
                         "type": "null"
@@ -7381,7 +7381,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "package": {
                           "type": "string"
@@ -7500,7 +7500,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "version": {
                                   "type": "string"
@@ -7554,7 +7554,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "package": {
                               "type": "string"
@@ -7673,7 +7673,7 @@
                                       "type": "string",
                                       "minLength": 1,
                                       "maxLength": 200,
-                                      "pattern": "^\\P{Cc}*$"
+                                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                     },
                                     "version": {
                                       "type": "string"
@@ -7886,7 +7886,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -7925,7 +7925,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "package": {
                           "type": "string"
@@ -8044,7 +8044,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "version": {
                                   "type": "string"
@@ -8230,7 +8230,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -8394,7 +8394,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "caseKey": {
                             "type": "string"
@@ -8570,7 +8570,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -8740,7 +8740,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "code": {
                             "type": "string"
@@ -8915,7 +8915,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -9067,7 +9067,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "covers": {
                             "type": "string",
@@ -9299,7 +9299,7 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 200,
-                        "pattern": "^\\P{Cc}*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                       },
                       {
                         "type": "null"
@@ -9347,7 +9347,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "covers": {
                           "type": "string",
@@ -9528,7 +9528,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -9798,13 +9798,13 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "runId": {
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "action": {
                             "type": "string"
@@ -10163,7 +10163,7 @@
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 200,
-                                    "pattern": "^\\P{Cc}*$"
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                   },
                                   "state": {
                                     "type": "string",
@@ -10318,7 +10318,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "package": {
                           "type": "string"
@@ -10437,7 +10437,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "version": {
                                   "type": "string"
@@ -10526,7 +10526,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "package": {
                           "type": "string"
@@ -10645,7 +10645,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "version": {
                                   "type": "string"
@@ -11070,7 +11070,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -11096,7 +11096,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -11396,7 +11396,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -11422,7 +11422,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -11852,13 +11852,11 @@
                   },
                   "from": {
                     "type": "string",
-                    "format": "date",
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   },
                   "until": {
                     "type": "string",
-                    "format": "date",
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   },
                   "holdsFor": {
                     "type": "object",
@@ -12141,7 +12139,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 500,
-                    "pattern": "^\\P{Cc}*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                   }
                 },
                 "required": [
@@ -12674,7 +12672,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "draft": {
                             "anyOf": [
@@ -12985,7 +12983,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -13008,7 +13006,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -13284,7 +13282,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -13307,7 +13305,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -13917,7 +13915,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -13939,13 +13937,13 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200,
-                    "pattern": "^\\P{Cc}*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                   },
                   "trigger": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200,
-                    "pattern": "^\\P{Cc}*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                   },
                   "inMyName": {
                     "type": "boolean"
@@ -13974,7 +13972,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "isNew": {
                       "type": "boolean"
@@ -14000,7 +13998,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "isNew": {
                       "type": "boolean"
@@ -14157,7 +14155,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "isNew": {
                       "type": "boolean"
@@ -14292,7 +14290,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200,
-                    "pattern": "^\\P{Cc}*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                   },
                   "key": {
                     "type": "string",
@@ -14454,7 +14452,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 500,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -14473,7 +14471,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -14484,7 +14482,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -14525,7 +14523,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "caseKey": {
                             "type": "string"
@@ -14633,7 +14631,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "role": {
                                   "type": [
@@ -14699,7 +14697,7 @@
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 200,
-                                    "pattern": "^\\P{Cc}*$"
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                   },
                                   "namedCase": {
                                     "type": "boolean"
@@ -14851,7 +14849,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -14867,7 +14865,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "caseKey": {
                       "type": "string"
@@ -14975,7 +14973,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "role": {
                             "type": [
@@ -15041,7 +15039,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "namedCase": {
                               "type": "boolean"
@@ -15089,7 +15087,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         {
                           "type": "null"
@@ -15105,7 +15103,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "package": {
                             "type": "string"
@@ -15179,7 +15177,7 @@
                                       "type": "string",
                                       "minLength": 1,
                                       "maxLength": 200,
-                                      "pattern": "^\\P{Cc}*$"
+                                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                     },
                                     "workflow": {
                                       "type": "string"
@@ -15496,7 +15494,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -15758,7 +15756,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -15978,7 +15976,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -16157,7 +16155,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -16265,7 +16263,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -16281,7 +16279,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "state": {
                       "type": "string",
@@ -16384,7 +16382,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "state": {
                               "type": "string",
@@ -16430,7 +16428,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "state": {
                               "type": "string",
@@ -16462,7 +16460,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "caseKey": {
                           "type": "string"
@@ -16762,7 +16760,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -16814,7 +16812,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "state": {
                           "type": "string",
@@ -16917,7 +16915,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "state": {
                                   "type": "string",
@@ -16963,7 +16961,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "state": {
                                   "type": "string",
@@ -16995,7 +16993,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "caseKey": {
                               "type": "string"
@@ -17302,7 +17300,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -17406,7 +17404,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -17603,7 +17601,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "title": {
                             "type": "string"
@@ -17675,7 +17673,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "caseKey": {
                             "type": "string"
@@ -17923,7 +17921,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -17939,7 +17937,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "state": {
                       "type": "string",
@@ -18285,7 +18283,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         {
                           "type": "null"
@@ -18301,7 +18299,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "state": {
                             "type": "string",
@@ -18471,7 +18469,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "text": {
                             "type": "string"
@@ -18618,7 +18616,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "caseKey": {
                           "type": "string"
@@ -18968,7 +18966,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -19161,7 +19159,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -19309,7 +19307,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "state": {
                           "type": "string",
@@ -19655,7 +19653,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             {
                               "type": "null"
@@ -19671,7 +19669,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -19841,7 +19839,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "text": {
                                 "type": "string"
@@ -19988,7 +19986,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "caseKey": {
                               "type": "string"
@@ -20366,7 +20364,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -20488,7 +20486,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "state": {
                           "type": "string",
@@ -20834,7 +20832,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             {
                               "type": "null"
@@ -20850,7 +20848,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -21020,7 +21018,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "text": {
                                 "type": "string"
@@ -21167,7 +21165,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "caseKey": {
                               "type": "string"
@@ -21545,7 +21543,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -21648,7 +21646,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "state": {
                           "type": "string",
@@ -21994,7 +21992,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             {
                               "type": "null"
@@ -22010,7 +22008,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -22180,7 +22178,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "text": {
                                 "type": "string"
@@ -22327,7 +22325,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "caseKey": {
                               "type": "string"
@@ -22685,7 +22683,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -22904,7 +22902,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -22931,7 +22929,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "title": {
                             "type": "string"
@@ -22975,7 +22973,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "caseKey": {
                             "type": "string"
@@ -23104,7 +23102,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     }
                   },
                   "answer": {
@@ -23148,7 +23146,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "outcome": {
                             "type": "string",
@@ -23366,7 +23364,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -23382,7 +23380,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "state": {
                       "type": "string",
@@ -23469,7 +23467,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "field": {
                             "type": "string"
@@ -23541,7 +23539,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "title": {
                               "type": "string"
@@ -23596,7 +23594,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "caseKey": {
                           "type": "string"
@@ -23812,7 +23810,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -23938,7 +23936,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "state": {
                           "type": "string",
@@ -24025,7 +24023,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200,
-                                "pattern": "^\\P{Cc}*$"
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                               },
                               "field": {
                                 "type": "string"
@@ -24097,7 +24095,7 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200,
-                                  "pattern": "^\\P{Cc}*$"
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                 },
                                 "title": {
                                   "type": "string"
@@ -24152,7 +24150,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "caseKey": {
                               "type": "string"
@@ -24396,7 +24394,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           },
           {
@@ -24538,7 +24536,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "field": {
                               "type": "string"
@@ -24709,7 +24707,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "kind": {
                             "anyOf": [
@@ -24745,7 +24743,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "caseKey": {
                             "type": "string"
@@ -24856,7 +24854,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -24872,7 +24870,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "pattern": "^\\P{Cc}*$"
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "state": {
                       "type": "string",
@@ -25088,7 +25086,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "caseKey": {
                           "type": "string"
@@ -25395,7 +25393,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -25457,7 +25455,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "state": {
                           "type": "string",
@@ -25673,7 +25671,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "caseKey": {
                               "type": "string"
@@ -26006,7 +26004,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\P{Cc}*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -26032,7 +26030,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200,
-                          "pattern": "^\\P{Cc}*$"
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                         },
                         "state": {
                           "type": "string",
@@ -26248,7 +26246,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "caseKey": {
                               "type": "string"
@@ -26895,7 +26893,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}]*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
                   },
                   "connection": {
                     "type": "string",
@@ -27021,7 +27019,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200,
-                              "pattern": "^\\P{Cc}*$"
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                             },
                             "step": {
                               "type": "string"
@@ -27484,7 +27482,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "pattern": "^\\P{Cc}*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                           },
                           "functions": {
                             "type": "array",

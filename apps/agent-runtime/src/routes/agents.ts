@@ -6,7 +6,7 @@ import { AGENT_PROBLEMS, type AgentOverview, overviewOf } from '../agents/overvi
 import { agentsInUse } from '../agents/in-use.ts'
 import { rightsOf } from '../agents/rights.ts'
 import { HttpError } from '../http/errors.ts'
-import { Id, Search, Time } from '../http/fields.ts'
+import { Day, Id, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 
@@ -130,7 +130,6 @@ const Cost = z.object({
   tokensIn: z.number(),
   tokensOut: z.number(),
 })
-const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'is not a day such as 2027-12-31').refine((text) => !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text), 'is no day of the calendar')
 const whole = (least: number, most: number, usual: number) => z.coerce.number().int().min(least).max(most).default(usual)
 
 const matches = (words: readonly string[], { one: { agent, pkg, release }, identity }: AgentOverview): boolean => {

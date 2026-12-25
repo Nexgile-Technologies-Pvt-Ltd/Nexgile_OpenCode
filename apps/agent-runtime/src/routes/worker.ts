@@ -171,6 +171,7 @@ export const workerRoutes = [
     summary: 'The worker gives what the function gave, or why it failed, or gives the call back because it has to stop. The same once more changes nothing.',
     params: TicketPath,
     body: Result,
+    anyText: 'what it did in the business system is not lost for one sign: a message is kept without it, and the output goes into the run as it came',
     maxBody: MOST_RESULT_BYTES,
     answer: z.object({ taken: z.boolean(), why: Why.optional() }),
     handle: async ({ runtime, caller, params, body }) => {

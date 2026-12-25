@@ -11,7 +11,7 @@ import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Js
 import { limitsLeft } from '../ledger/index.ts'
 import {
   addApproval, addDecision, addQuestion, getApproval, getQuestion, listDecisions, listLiveApprovals, listOpenQuestions, listQuestionsAbout, lockApprovalsLike,
-  lockInboxOfRun, moveApproval, noteNothingDone, sha256, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
+  lockInboxOfRun, moveApproval, noteNothingDone, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn } from '../stops/index.ts'
 import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, scopeOf, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
@@ -98,8 +98,7 @@ export class PostgresApprovals implements Approvals {
     const bad = reason === null ? null : sentenceProblem(reason)
     if (bad) return bad
     if (answer === 'yes' && wanted !== null) return refused('wanted_with_yes', 'A yes is for exactly what is shown. Say no, and what you want instead.')
-    const wantedText = JSON.stringify(wanted)
-    if (wantedText.length > LARGEST_WANTED || wantedText.includes('\\u0000')) return refused('wanted_unusable', 'What you want instead is too large, or holds a character that cannot be saved.')
+    if (JSON.stringify(wanted).length > LARGEST_WANTED || unsaveableIn(wanted)) return refused('wanted_unusable', 'What you want instead is too large, or holds a character that cannot be saved.')
 
     return await this.change(input, async (tx, row, now, request) => {
       const may = await this.mayDecide(tx, row, input.person)

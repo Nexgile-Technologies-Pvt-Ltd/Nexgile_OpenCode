@@ -24,6 +24,8 @@ describe('the table of routes', () => {
     ['open without a reason', [line({ path: '/open', who: { kind: 'anyone', why: ' ' } })], 'is open to anyone without a reason'],
     ['the same id twice', [line(), line({ path: '/api/v1/areas/:area/more' })], 'there are two with this id'],
     ['the same path twice', [line(), line({ id: 'things.other', path: '/api/v1/areas/:area/things' })], 'has the path of things.list'],
+    ['any text without a place for it', [line({ anyText: 'The route deals with it' })], 'takes any text without a place for it or without a word about it'],
+    ['any text without a reason', [line({ method: 'POST', body: z.object({}), anyText: ' ' })], 'takes any text without a place for it or without a word about it'],
     ['a path that is none', [line({ path: '/api/v1/areas/:area/Things/' })], 'its path /api/v1/areas/:area/Things/ is not like'],
   ]
   test.each(wrong)('finds %s', (_, routes, says) => {

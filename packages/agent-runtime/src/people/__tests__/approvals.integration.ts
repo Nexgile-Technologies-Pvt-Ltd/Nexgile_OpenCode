@@ -301,9 +301,10 @@ describe('a no', () => {
   test('is refused with a yes that wants something else, with a text that cannot be kept, or with one that is too long', async () => {
     const a = await asked()
     expect(codeOf(await w.approvals.decide({ ...area, approvalId: a.id, person: 'ada', answer: 'yes', reason: null, wanted: { amount: '1' } }))).toBe('wanted_with_yes')
-    expect(codeOf(await decide(a.id, 'ada', 'no', 'a\u0000b'))).toBe('bad_character')
+    for (const bad of ['a\u0000b', 'a\ud83d']) expect(codeOf(await decide(a.id, 'ada', 'no', bad))).toBe('bad_character')
     expect(codeOf(await decide(a.id, 'ada', 'no', 'x'.repeat(2_001)))).toBe('too_long')
     expect(codeOf(await w.approvals.decide({ ...area, approvalId: a.id, person: 'ada', answer: 'no', reason: 'x', wanted: { a: 'a\u0000' } }))).toBe('wanted_unusable')
+    expect(codeOf(await w.approvals.decide({ ...area, approvalId: a.id, person: 'ada', answer: 'no', reason: 'x', wanted: { a: ['b', { 'c\ud83d': 1 }] } }))).toBe('wanted_unusable')
     expect(codeOf(await w.approvals.decide({ ...area, approvalId: a.id, person: 'ada', answer: 'no', reason: 'x', wanted: { a: 'x'.repeat(70_000) } }))).toBe('wanted_unusable')
     expect((await decide(a.id, 'ada', 'no', `${'😀'.repeat(1_990)} "'; drop`)).kind).toBe('taken')
   })
