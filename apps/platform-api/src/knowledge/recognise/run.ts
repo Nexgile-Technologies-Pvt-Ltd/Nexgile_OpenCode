@@ -1,7 +1,8 @@
 /**
  * Reads scanned pages in a child process (DRD-5): `recognise/worker.ts`, which answers page after page. A page that
  * takes longer than the page time limit, needs more memory than the converter may have, or crashes the engine is
- * answered as `failed`, and a new child goes on with the next one: one bad page never costs the others.
+ * answered as `failed`, and a new child goes on with the next one: one bad page never costs the others. The child runs with a
+ * low priority, so a page can be late because the machine was busy: it is read once more before it is given up.
  */
 import { fileURLToPath } from 'node:url'
 import { CONVERT_ERROR_EXIT, ENGINE_MISSING_EXIT } from '../converter-exits.ts'
@@ -17,7 +18,7 @@ export interface RecogniseSettings {
   languages: readonly string[]
   /** KNOWLEDGE_OCR_LANGUAGE_DIR: where the operator's own language files are. */
   languageDir: string | null
-  /** KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: a page that takes longer is not read. */
+  /** KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: a page that takes longer twice is not read. */
   pageTimeoutMs: number
 }
 
@@ -42,9 +43,14 @@ export class CannotRecognise extends Error {
   }
 }
 
+/** How often a page is tried that takes too long. */
+export const TRIES_IN_TIME = 2
+
 /** One result for each of `pages`, in their order; leaving the loop early stops the work. */
 export async function* recogniseInProcess(run: RecogniseRun, bytes: Uint8Array, contentType: string, pages: readonly number[], signal?: AbortSignal): AsyncGenerator<PageResult> {
   const left = [...pages]
+  /** The tries of the page at the head of the list that took too long. */
+  let late = 0
   while (left.length > 0) {
     const before = left.length
     const end = yield* oneChild(run, bytes, contentType, left, signal)
@@ -53,7 +59,10 @@ export async function* recogniseInProcess(run: RecogniseRun, bytes: Uint8Array, 
     if (end.code === CONVERT_ERROR_EXIT) throw new CannotOpen()
     if (end.code === ENGINE_MISSING_EXIT) throw new CannotRecognise('text recognition is not installed, or one of its languages is missing')
     // The child ended by itself after a page it answered: the next one goes on. In every other case the page it was at is lost.
+    if (left.length < before) late = 0
     if (end.code === 0 && !end.failure && left.length < before) continue
+    if (end.failure === 'timeout' && ++late < TRIES_IN_TIME) continue
+    late = 0
     yield { page: left.shift()!, failed: end.failure ?? 'convert_error' }
   }
 }

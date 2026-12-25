@@ -168,6 +168,18 @@ describe('one bad page does not cost the others', () => {
     expect(await read({ slow: [1, 2, 3, 4] }, [1, 2, 3, 4], { pageTimeoutMs: 1500 })).toEqual([1, 2, 3, 4].map(good))
   }, 30_000)
 
+  test('a page that was late because the machine was busy is read once more, one that is late again is given up', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'late-pages-'))
+    try {
+      pids.length = 0
+      expect(await read({ late: [2, 3], sleep: [4], mark: join(dir, 'late') }, [1, 2, 3, 4, 5], { pageTimeoutMs: 1500 })).toEqual([good(1), good(2), good(3), { page: 4, failed: 'timeout' }, good(5)])
+      // 1 and 2; 2 and 3; 3 and 4; 4; 5
+      expect(pids).toHaveLength(5)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 30_000)
+
   test.if(LINUX)('the memory cap', async () => {
     expect(await read({ allocate: [1] }, [1, 2], { maxRssMb: 200 })).toEqual([{ page: 1, failed: 'too_large' }, good(2)])
   }, 30_000)

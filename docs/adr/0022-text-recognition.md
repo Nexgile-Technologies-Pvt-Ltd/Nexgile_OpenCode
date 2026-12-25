@@ -42,7 +42,7 @@ A2. It keeps the owner's decision, needs no image of its own for the extract ser
 
 Tesseract, as WebAssembly inside the converter's child process, with PDFium drawing the pages (2026-12-22). No page picture and no text leaves the process except in its answer to platform-api.
 
-- `recognise/worker.ts` reads the pages one after another. A page that is too slow (`KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, 30 seconds), needs too much memory (`KNOWLEDGE_EXTRACT_MAX_RSS_MB`) or crashes the engine is reported as unread, and a new process goes on with the next one.
+- `recognise/worker.ts` reads the pages one after another. A page that is too slow (`KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, 30 seconds) is read once more, because the process has a low priority and the machine may have been busy. One that is too slow again, needs too much memory (`KNOWLEDGE_EXTRACT_MAX_RSS_MB`) or crashes the engine is reported as unread, and a new process goes on with the next one.
 - Pages are drawn at 300 dots an inch, in grey, in memory; one of more than 25 million pixels is drawn smaller.
 - English and German come with the product. An operator adds a language with a file (`KNOWLEDGE_OCR_LANGUAGES`, `KNOWLEDGE_OCR_LANGUAGE_DIR`).
 - The build of Tesseract with its older engine is used, not the smaller one: only it finds out which way up a page is.

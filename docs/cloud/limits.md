@@ -2019,7 +2019,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Converting one knowledge file, or one page of a PDF or part of a long Word file or text (DRD-12) | file or part | 1 min (`KNOWLEDGE_EXTRACT_TIMEOUT_MS`) | — | the file ends `failed` / `timeout` (it stays downloadable); a page or part is left out, and past 20 of them the file fails | SAG-02 |
 | Text of one knowledge file, or of one page or part | file or part | 2,000,000 characters (`KNOWLEDGE_EXTRACT_MAX_CHARS`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
 | Memory of one conversion | file | 1,024 MB (`KNOWLEDGE_EXTRACT_MAX_RSS_MB`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
-| Reading one page of a scan | page | 30 s (`KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`) | — | the page is not read; the others are | DRD-5 |
+| Reading one page of a scan | page | 30 s (`KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`) | — | it is read once more, then not at all; the others are | DRD-5 |
 | Scanned pages that are read | file | 300 (`KNOWLEDGE_OCR_MAX_PAGES`) | — | the pages after them are not read, and the file says so | DRD-5 |
 | One recording of a meeting | file | 480 MiB (`KNOWLEDGE_RECORDING_MAX_BYTES`) | — | 413 `payload_too_large` | DRD-14 |
 | Length of one recording | file | 180 minutes (`KNOWLEDGE_RECORDING_MAX_MINUTES`) | — | the file ends `failed` / `too_long`; nobody can open the recording | DRD-14 |

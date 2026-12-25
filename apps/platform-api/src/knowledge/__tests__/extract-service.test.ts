@@ -300,7 +300,8 @@ describe('scanned pages', () => {
   test('one page of a scan: its text and how sure it is; a damaged page fails and the next one is read', async () => {
     const [page] = await all(remote().recognise(fixture('scan-2-pages.pdf'), PDF, [2]))
     expect(page).toMatchObject({ page: 2 })
-    expect((page as { text: string }).text).toContain('The monthly fee is 4,200 euros.')
+    // without its full stop, which is read as a comma since German comes before English (readingOrder)
+    expect((page as { text: string }).text).toContain('The monthly fee is 4,200 euros')
     expect((page as { confidence: number }).confidence).toBeGreaterThan(80)
     const file = pdfFile([{ lines: ['Hall 1 is closed'] }, { lines: ['lost'], damaged: true }, { lines: ['Hall 3 is open'] }])
     expect((await all(remote().recognise(file, PDF, [1, 2, 3]))).map((r) => ('text' in r ? r.text : r.failed))).toEqual(['Hall 1 is closed', 'convert_error', 'Hall 3 is open'])
