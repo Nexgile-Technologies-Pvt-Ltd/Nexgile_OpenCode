@@ -1,3 +1,4 @@
+import type { ApprovedVersion, FoundDocument } from './documents.ts'
 import type { Json, JsonObject, Time } from './json.ts'
 
 /** One call to a business system. Everything in it is checked by the gateway before. */
@@ -26,6 +27,12 @@ export interface ToolCall {
   from?: { runId: string; requestKey: string }
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
+  /**
+   * For a read of documents: only these may be in the answer, each in exactly this version. Every other one that the person may read is
+   * named in `documents`, and nothing of its text is anywhere in the outcome. Not there: every document. A connector that reads no documents
+   * does not look at it.
+   */
+  onlyPages?: readonly ApprovedVersion[]
 }
 
 /** What is known after a call. There is no fifth way: a connector that cannot tell answers `not_known`. */
@@ -44,6 +51,8 @@ export type ToolOutcome =
        * them. The words are ours: they name a field when that helps, and never quote a value or a text of the system.
        */
       notes: string[]
+      /** From a read of documents: those that it has found, the best ones first. Another read has none. */
+      documents?: FoundDocument[]
     }
   /** The system answered no, so nothing was changed. */
   | { kind: 'refused'; code: string; message: string }
@@ -51,6 +60,18 @@ export type ToolOutcome =
   | { kind: 'not_sent'; code: string; message: string }
   /** The call left and no clear answer came: a timeout, a closed connection, a 502 or 504. It may have happened. */
   | { kind: 'not_known'; code: string; message: string }
+
+/** One document, for whoever reads it as a whole or wants to know whether it is still the same. */
+export interface DocumentCall extends Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'> {
+  /** `FoundDocument.page`. */
+  page: string
+  /** False: only its name and its version. */
+  withText: boolean
+}
+export type DocumentOutcome =
+  /** `document` is null when it is not there, or this person may not read it: nobody tells which of the two. `why` is `draft`, `not_read` or null. */
+  | { kind: 'done'; at: Time; document: FoundDocument | null; notes: string[] }
+  | Exclude<ToolOutcome, { kind: 'done' }>
 
 /** What a look for the work of one attempt shows. */
 export type FoundWrite =
@@ -124,6 +145,15 @@ export interface ToolConnector {
    * - Cancel: does not concern it. When the run is over, the signal does not come any more.
    */
   workerFor?(need: WorkerNeed): Promise<string | null>
+
+  /**
+   * Reads one document by its number, with all of its parts. Only a connector for documents has it. It must not change anything in the system.
+   *
+   * - Repeat: safe. The connector itself repeats it up to three times when the failure may pass.
+   * - Restart: call again.
+   * - Cancel: ends with `not_known` and the code `canceled`.
+   */
+  document?(call: DocumentCall, signal?: AbortSignal): Promise<DocumentOutcome>
 }
 
 /** What a run wants to call, and `isBusy`: a call has just met no worker that had a place for it. */

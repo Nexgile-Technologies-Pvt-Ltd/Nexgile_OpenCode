@@ -162,7 +162,7 @@ describe('the form of an event', () => {
       for (const [field, value] of Object.entries(example)) walk(value as Json, [field], (next) => ({ ...example, [field]: next }) as unknown as RunEvent)
     }
     // the gateway writes the notes itself, and they never quote an answer (docs/agents/gateway.md)
-    expect([...new Set(open)]).toEqual(['action.done v2: notes.0'])
+    expect([...new Set(open)]).toEqual(['action.done v3: notes.0'])
   })
 
   test('without what is personal, an event has its form and none of the values, and the rest is as it was', () => {

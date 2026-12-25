@@ -10,6 +10,7 @@
 
 import { z } from 'zod'
 import { type Json, type JsonObject, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
+import { LEFT_OUT } from '../contracts/documents.ts'
 import { CONTENT_GAPS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '../contracts/content.ts'
 
 const personalFields = new WeakSet<z.ZodType>()
@@ -44,6 +45,15 @@ const allowedBy = z.array(name).max(1_000)
 const model = z.strictObject({ connection: name, model: name, version: name.nullable() })
 const usage = z.strictObject({ input: count, output: count, cacheRead: count, cacheWrite: count, estimated: z.boolean() })
 const places = z.array(z.string().max(2_000)).max(100)
+const document = z.strictObject({
+  page: name,
+  title: words,
+  address: words,
+  version: name,
+  changedAt: time.nullable(),
+  why: z.enum(LEFT_OUT).nullable(),
+  approval: z.strictObject({ owner: name, until: z.iso.date(), holdsFor: z.record(name, z.array(name).max(100)) }).nullable(),
+})
 const decision = z.strictObject({
   person: name,
   answer: z.enum(['yes', 'no']),
@@ -149,6 +159,17 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       allowedBy,
       saw: personal(words.nullable()),
       notes: z.array(words).max(100),
+    }),
+    3: z.strictObject({
+      type: z.literal('action.done'),
+      v: z.literal(3),
+      requestKey: name,
+      receipt: name,
+      output: personal(json),
+      allowedBy: z.array(name).max(1_000),
+      saw: personal(words.nullable()),
+      notes: z.array(words).max(100),
+      documents: personal(z.array(document).max(1_000)),
     }),
   },
   'action.refused': {

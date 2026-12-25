@@ -320,7 +320,7 @@ export class Gateway implements ActionGateway {
     if (!seen.shown) throw new Refused('content', 'A check of the content refuses the answer of the system, so it cannot be shown.')
     const output = seen.shown.value
     const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output })
-    return this.end(p, `done/${observationId}`, { type: 'action.done', v: 2, requestKey, receipt: observationId, output, allowedBy, saw: null, notes: seen.notes }, doneWith(output, observationId, seen.notes))
+    return this.end(p, `done/${observationId}`, { type: 'action.done', v: 3, requestKey, receipt: observationId, output, allowedBy, saw: null, notes: seen.notes, documents: [] }, doneWith(output, observationId, seen.notes))
   }
 
   private async change(p: Passage): Promise<ActionResult> {

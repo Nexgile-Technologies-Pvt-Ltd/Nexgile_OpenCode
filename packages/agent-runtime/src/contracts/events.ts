@@ -1,5 +1,6 @@
 import type { ApprovalDecision } from './approvals.ts'
 import type { ContentFinding, ContentGap, ContentMark, ContentPlace } from './content.ts'
+import type { SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
@@ -158,7 +159,7 @@ interface ActionAsked {
   undoes: string | null
 }
 
-type ActionDone = ActionDone1 | ActionDone2
+type ActionDone = ActionDone1 | ActionDone2 | ActionDone3
 
 interface ActionDone1 {
   type: 'action.done'
@@ -176,6 +177,12 @@ interface ActionDone2 extends Omit<ActionDone1, 'v'> {
   v: 2
   /** What else was told about the answer (`ActionResult.notes`). */
   notes: string[]
+}
+
+interface ActionDone3 extends Omit<ActionDone2, 'v'> {
+  v: 3
+  /** Those that a read has found, also what could not be used. Their text is in `output`. */
+  documents: Omit<SourceDocument, 'parts'>[]
 }
 
 interface ActionRefused1 {
@@ -368,7 +375,7 @@ export const RUN_EVENTS = {
   'rule.decided': [1],
   'model.called': [1],
   'action.asked': [1],
-  'action.done': [1, 2],
+  'action.done': [1, 2, 3],
   'action.refused': [1, 2],
   'action.failed': [1, 2],
   'action.unknown': [1, 2],

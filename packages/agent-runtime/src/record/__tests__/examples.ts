@@ -27,6 +27,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'action.asked', v: 1, requestKey: 'pay/1', step: 'pay', tool: { kind: 'action', id: 'book-refund' }, agentId: 'refund-agent', forPerson: null, input: { customer: 'Ada Example', amount: '300.00' }, undoes: null },
   { type: 'action.done', v: 1, requestKey: 'pay/1', receipt: 'refund-88', output: { id: 'refund-88', to: 'Ada Example' }, allowedBy: ['small-refund', 'approval-1'], saw: 'the refund of Ada Example in the list' },
   { type: 'action.done', v: 2, requestKey: 'pay/1', receipt: 'refund-88', output: { id: 'refund-88', to: 'Ada Example' }, allowedBy: ['small-refund', 'approval-1'], saw: 'the refund of Ada Example in the list', notes: ['A rule of the system changed the field "to".'] },
+  { type: 'action.done', v: 3, requestKey: 'pay/1', receipt: 'refund-88', output: { id: 'refund-88', to: 'Ada Example' }, allowedBy: ['small-refund', 'approval-1'], saw: 'the refund of Ada Example in the list', notes: ['A rule of the system changed the field "to".'], documents: [{ page: 'file/library/1', title: 'Letter of Ada Example', address: 'https://acme.test/letters/ada', version: '3.0', changedAt: '2027-01-04T08:00:00.000Z', why: null, approval: { owner: 'finance-lead', until: '2027-12-31', holdsFor: { country: ['DE'] } } }] },
   { type: 'action.refused', v: 1, requestKey: 'pay/2', problem },
   { type: 'action.refused', v: 2, requestKey: 'pay/2', problem: said, allowedBy: [] },
   { type: 'action.failed', v: 1, requestKey: 'pay/3', attemptId: null, problem, saw: 'no refund for Ada Example' },

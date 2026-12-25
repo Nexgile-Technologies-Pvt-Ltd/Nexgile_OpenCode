@@ -108,7 +108,7 @@ describe('what a connector says about an answer', () => {
     const request = book(scope, { invoiceId: 'inv-notes' })
     const first = await act(request)
     expect(first).toMatchObject({ kind: 'done', notes: [LOCKED] })
-    expect(await endsOf(request)).toMatchObject([{ type: 'action.done', v: 2, notes: [LOCKED] }])
+    expect(await endsOf(request)).toMatchObject([{ type: 'action.done', v: 3, notes: [LOCKED], documents: [] }])
     w.finance.notesOfWrites = null
     w.restart()
     expect(await act(request)).toEqual(first)
@@ -138,7 +138,7 @@ describe('what a connector says about an answer', () => {
     expect(notes.slice(0, 2)).toEqual(['There is more than this: a limit cut it.', 'The data is a copy.'])
     expect(notes[2]).toBe(`${'x'.repeat(1_000)}…`)
     expect(notes).toHaveLength(50)
-    expect((await w.events(scope.runId)).filter((event) => event.type === 'action.done' && event.requestKey === 'read/noted')).toMatchObject([{ v: 2, notes }])
+    expect((await w.events(scope.runId)).filter((event) => event.type === 'action.done' && event.requestKey === 'read/noted')).toMatchObject([{ v: 3, notes }])
   })
 
   test('stays with an attempt that nobody can prove, for the person who looks', async () => {

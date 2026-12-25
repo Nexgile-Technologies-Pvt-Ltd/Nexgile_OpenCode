@@ -59,7 +59,7 @@ export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | '
   const { allowedBy = [] } = a.note
   switch (a.state) {
     case 'done':
-      return { type: 'action.done', v: 2, requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes }
+      return { type: 'action.done', v: 3, requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes, documents: [] }
     case 'unknown':
       return { type: 'action.unknown', v: 2, requestKey, attemptId: a.attemptId, problem: recordedProblem(problem), allowedBy }
     case 'failed':

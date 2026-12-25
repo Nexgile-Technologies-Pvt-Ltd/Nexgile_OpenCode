@@ -1,3 +1,4 @@
+import type { SourceDocument } from './documents.ts'
 import type { Json, JsonObject } from './json.ts'
 import type { RunScope, ToolRef } from './scope.ts'
 
@@ -20,6 +21,8 @@ export interface ActionRequest {
   forPerson: string | null
   /** The observations that the request rests on (`Observations`). Empty for a request that rests on nothing that was read. */
   observationIds: string[]
+  /** What the work is about, for a read of documents that hold for some cases only: the input of the step. Not there: `input` says it. */
+  about?: JsonObject
   /** The approval that an earlier `waiting` named, once it is given. */
   approvalId?: string
 }
@@ -29,8 +32,9 @@ export type ActionResult =
    * It happened, and the system says so. For an action, `receipt` is the number of the attempt in the ledger; for a read, of the observation.
    * `notes`: what the reader has to know about the answer, in plain words and without a value of it, such as "A limit cut it." or "A rule of
    * the system changed the field "priority"." Not there when there is nothing to say.
+   * `documents`: what a read of documents has found, also what it may not use. No model gets it: it is for people and for our own checks.
    */
-  | { kind: 'done'; output: Json; receipt: string; notes?: string[] }
+  | { kind: 'done'; output: Json; receipt: string; notes?: string[]; documents?: SourceDocument[] }
   /**
    * The gateway or the business system said no. Nothing happened. `message` helps an agent to go on and does not quote the policy.
    * `changed`: with `data_changed`, the observations that do not hold any more.

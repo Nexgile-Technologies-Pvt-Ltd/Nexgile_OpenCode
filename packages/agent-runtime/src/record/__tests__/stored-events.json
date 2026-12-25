@@ -711,6 +711,33 @@
       },
       "private": "AAGXtHaOlJ03j7Umnykv0o2M0kvlIjJhoXhc3JR+scCY/0gULNMHWx1i/zc5+kU62sp7jsMFa8j+MNrkc6u8gI88ScwNq6gUi5rd4Qi76iuxtXqORBXhorcqdMMRN05U+Jg=",
       "digest": "9147a439802e3ebe62bfd81cea07bfcfabc40f91f190887069dd0b5b381efa4d"
+    },
+    {
+      "number": 29,
+      "key": "example-29",
+      "at": "2026-12-04T10:00:29.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.done",
+      "v": 3,
+      "previousDigest": "9147a439802e3ebe62bfd81cea07bfcfabc40f91f190887069dd0b5b381efa4d",
+      "details": {
+        "type": "action.done",
+        "v": 3,
+        "requestKey": "pay/1",
+        "receipt": "refund-88",
+        "allowedBy": [
+          "small-refund",
+          "approval-1"
+        ],
+        "notes": [
+          "A rule of the system changed the field \"to\"."
+        ]
+      },
+      "private": "AAGnWhX1m/oyrCdVL4+0MWExQ5V05rIN9ignar+cfDjfiPJEj92uxU94ov4lRwwSZ6xoaxAHt7PicsUmAzblInLmx2GIYXM+woWshuPROL4ePc5BED+Qj6ihGMY7AQpM9fMRxrZ048KtDeOQh23PAnqf0BF/zTBQbJTcW/bqXTR5U35GHnfRcE8jdoIV/T19QuLZ7a+9y891vT0+kdCCsqIa2TgNHnecD+zWfU9i2iVIeWPxFC0uOqCyfyQpCtz6is4Yg75XhgBsh5MQ0p2K96mGWZsmNeCokYQ7ZoQ8WrBV8d9H/YI8oUx2KeZMTdHNNxccprqBLOXX1izAJaLmMfIpVHOaCWZ1YzU1I048duVWSxzn4o8Y0TO4y0RyUgqrDHjme+IRlArO0WIy/GxjLhr98IPXktzBGjMO5fWuZ4MFXIu7//hOpA3D3OE7t0Z7XBgdE+cAzanduqjQtkUZtVGqYmx0JIj+idb5cGCqxfcrscCcY0ZZLI8QXcFYzyQ4Hama2Ut5fA==",
+      "digest": "4404abe2eb421ce7d3b812115f30017693f2fab06d9a1d47e7309451c4941a84"
     }
   ]
 }

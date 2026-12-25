@@ -1,5 +1,5 @@
 /** What a connector needs to sign in, and how it keeps that to itself. */
-import type { ToolOutcome } from '../contracts/index.ts'
+import type { FoundDocument, Json, ToolOutcome } from '../contracts/index.ts'
 import { cleanedValue, secretCleaner } from '../secrets/without.ts'
 import { CallFailure } from './failure.ts'
 
@@ -27,7 +27,8 @@ export function usableSecret(secret: string | null, system: string): string {
 export function cleaned(outcome: ToolOutcome, secrets: readonly string[]): ToolOutcome {
   if (secrets.length === 0) return outcome
   const words = secretCleaner(secrets)
-  return outcome.kind === 'done' ? { ...outcome, output: cleanedValue(outcome.output, words) } : { ...outcome, message: words(outcome.message) }
+  if (outcome.kind !== 'done') return { ...outcome, message: words(outcome.message) }
+  return { ...outcome, output: cleanedValue(outcome.output, words), ...(outcome.documents && { documents: cleanedValue(outcome.documents as unknown as Json, words) as unknown as FoundDocument[] }) }
 }
 
 /** The two ways to sign in never mix: a person's own account, or one that belongs to the connection. */
