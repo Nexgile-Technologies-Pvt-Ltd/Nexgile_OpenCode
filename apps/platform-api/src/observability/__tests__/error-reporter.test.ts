@@ -99,12 +99,13 @@ describe('sending', () => {
       id: 'things.boom',
       method: 'POST',
       path: '/api/v1/boom',
+      query: z.strictObject({ email: z.string(), token: z.string() }),
       body: z.strictObject({ password: z.string(), email: z.string() }),
       response: z.strictObject({ ok: z.boolean() }),
       auth: 'session',
       scope: 'user',
     })
-    const boomGet = defineRoute({ id: 'things.boom_get', method: 'GET', path: '/api/v1/boom', response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'none' })
+    const boomGet = defineRoute({ id: 'things.boom_get', method: 'GET', path: '/api/v1/boom', query: z.strictObject({ token: z.string() }), response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'none' })
     const t = buildTestApp({
       routes: { 'things.boom': boom, 'things.boom_get': boomGet },
       handlers: {
