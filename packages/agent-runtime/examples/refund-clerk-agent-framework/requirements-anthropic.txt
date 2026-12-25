@@ -1,0 +1,2 @@
+# What `--model <name>` needs beside requirements.txt. There is no version of this package yet that its makers call finished
+agent-framework-anthropic==1.0.0b261215

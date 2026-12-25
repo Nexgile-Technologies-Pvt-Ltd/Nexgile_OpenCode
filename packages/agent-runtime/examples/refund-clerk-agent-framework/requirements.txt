@@ -1,5 +1,5 @@
 # The versions that this example was written for and tested with, on Python 3.13. The kit needs Python 3.11 or later.
 agent-framework-core==1.29.0
-# the MCP client behind `MCPStreamableHTTPTool`, and what it needs to connect again after a lost connection
+# the MCP client behind `MCPStreamableHTTPTool`, and what the kit loads for it
 mcp==2.4.1
 tenacity==9.2.1

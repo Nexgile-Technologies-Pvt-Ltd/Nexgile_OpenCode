@@ -1,0 +1,2 @@
+# What `--model anthropic:<name>` needs beside requirements.txt
+langchain-anthropic==1.9.3

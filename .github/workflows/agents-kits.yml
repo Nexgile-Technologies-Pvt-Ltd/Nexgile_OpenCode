@@ -63,12 +63,12 @@ jobs:
       - name: Install LangGraph
         run: |
           python -m venv "$RUNNER_TEMP/langgraph"
-          "$RUNNER_TEMP/langgraph/bin/pip" install -r packages/agent-runtime/examples/refund-clerk-langgraph/requirements.txt
+          "$RUNNER_TEMP/langgraph/bin/pip" install -r packages/agent-runtime/examples/refund-clerk-langgraph/requirements.txt -r packages/agent-runtime/examples/refund-clerk-langgraph/requirements-anthropic.txt
 
       - name: Install the Microsoft Agent Framework
         run: |
           python -m venv "$RUNNER_TEMP/agent-framework"
-          "$RUNNER_TEMP/agent-framework/bin/pip" install -r packages/agent-runtime/examples/refund-clerk-agent-framework/requirements.txt
+          "$RUNNER_TEMP/agent-framework/bin/pip" install -r packages/agent-runtime/examples/refund-clerk-agent-framework/requirements.txt -r packages/agent-runtime/examples/refund-clerk-agent-framework/requirements-anthropic.txt
 
       # NEXGILE_KITS_REQUIRED: a kit that is missing here fails the job. On a machine without the kits the test leaves them out
       - name: Both examples do the refund task on the real Runtime

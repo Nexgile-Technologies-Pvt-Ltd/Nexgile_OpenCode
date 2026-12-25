@@ -59,6 +59,30 @@ describe('the example agents of other kits', () => {
     for (const state of states) expect([state, first!.includes(`"${state}"`)]).toEqual([state, true])
     // a model that hears "not known yet" must never conclude that nothing happened
     expect(first).toContain('Never say that it did not happen')
+    // a kit says "failed" when no answer came, and that is not the "failed" of the door
+    expect(first).toContain('No "state" at all, whatever else it says: no answer came, and it may have happened.')
+  })
+
+  test('both wait for a call only as long as they are told, and end with 1 when no answer came', () => {
+    const [first, second] = KITS.map((kit) => readFileSync(join(EXAMPLES, kit, 'agent.py'), 'utf8'))
+    expect(first).toContain('timeout=args.patience)')
+    expect(second).toContain('request_timeout=args.patience)')
+    for (const agent of [first!, second!]) {
+      expect(agent).toContain('return ends_with(answers)')
+      expect(agent).toContain('if answer.get("state") in (None, "not_known_yet")')
+    }
+    // the guide shows the same lines
+    expect(guide).toContain('headers=headers), timeout=60)')
+    expect(guide).toContain('load_prompts=False, request_timeout=60)')
+  })
+
+  test('what a real model needs beside the kit is named with its exact version, on the page and in the CI job', () => {
+    for (const kit of KITS) {
+      const lines = readFileSync(join(EXAMPLES, kit, 'requirements-anthropic.txt'), 'utf8').split('\n').filter((line) => line !== '' && !line.startsWith('#'))
+      expect([kit, lines]).toEqual([kit, [expect.stringMatching(/^[a-z-]+-anthropic==\d+\.\d+\.\d+(b\d+)?$/)]])
+      expect(readFileSync(join(EXAMPLES, kit, 'README.md'), 'utf8')).toContain('pip install -r requirements-anthropic.txt')
+      expect(workflow).toContain(`-r packages/agent-runtime/examples/${kit}/requirements-anthropic.txt`)
+    }
   })
 
   test('the key and the address come from the environment, the case goes with every request, and no file holds a key', () => {

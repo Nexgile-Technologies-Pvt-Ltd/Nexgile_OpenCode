@@ -41,9 +41,14 @@ The agent prints one line of JSON for each answer of a tool, and one for its las
 {"said": "The script is at its end."}
 ```
 
-With a real model of Anthropic, install `agent-framework-anthropic`, set `ANTHROPIC_API_KEY`, and start with
-`--model <name of the model> --task "Pay 120.00 of invoice inv-1 back: it came broken."`. **We have not run this way yet:** the tests
-of this repository use the scripted model, because they must not cost money.
+With a real model of Anthropic, install its package with `pip install -r requirements-anthropic.txt`, set `ANTHROPIC_API_KEY`, and start
+with `--model <name of the model> --task "Pay 120.00 of invoice inv-1 back: it came broken."`. **We have not asked a real model yet**,
+because the tests of this repository must not cost money. They run this way with a made-up vendor that checks the tools as a real one
+does and answers by a script.
+
+**The program ends with 1 when no answer came for a call**, and names the tool on the error output. The refund may have been booked. Start
+it again with the same case: what was done is not done twice, and the answer comes then. `--patience` says how many seconds it waits for
+the answer to one call, 60 without it.
 
 ## What this kit does with the answers of the door
 
@@ -60,14 +65,23 @@ of this repository use the scripted model, because they must not cost money.
 - **`waits_for_approval`.** The agent ends. Start it again later for the same case and let it call `state_of_approval` with the
   `approvalId`: when the person has said yes, that call books and gives the result.
 - **How many requests.** One for each call of a tool, and two at the start.
-- **Too many requests** (HTTP 429). The model gets `Error: Function failed.` with the words `Server returned an error response`. It
-  does not learn why, or when to come again. Nothing was done by that call.
+- **No answer** is not `failed`, although the kit uses this word. When the connection breaks, the model gets `Error: Function failed.` with
+  `Connection closed`, and after the time that `--patience` says, with `Request 'tools/call' timed out`. The door may have booked the
+  refund. So the example tells its model: an answer without a `state` says nothing; ask once more for exactly the same.
+- **After a broken connection the kit does not connect again.** Every later call of the same program gets `Connection closed` and never
+  reaches the door. End the program and start it again with the same case. After a time that was over, the next call does reach the door.
+- **Too many requests** (HTTP 429). The model gets `Error: Function failed.` with the words `Server returned an error response`, and does
+  not learn why, or when to come again. Nothing was done by that call. But the words are the same when a proxy between the agent and the
+  door says 502, and then it may have been done: do not go by them.
+- **A case with other signs than those of ASCII** (`Müller`) is sent in UTF-8, and the door refuses each call with it. The example says it
+  at its start.
 - **A key that is not valid** (401) is an error of the connection: the program ends with an error.
 
 ## How it is tested
 
 `apps/agent-runtime/src/__tests__/kits.integration.ts` starts the real Runtime with a made-up business system and runs this agent as
 its own program: a small refund goes through, a large one waits for a person and is booked after the yes, one above the limit of the
-day is refused, a stop holds at the next call, a key that asked too often is sent back, and a key that was taken back does nothing.
+day is refused, a stop holds at the next call, a key that asked too often is sent back, a key that was taken back does nothing, and an
+answer that gets lost after the booking books nothing a second time.
 The kit is not on every machine, so the test runs where `NEXGILE_KIT_AGENT_FRAMEWORK_PYTHON` names a Python that has it, and in the CI job
 "Agents, kits", which is started by hand.

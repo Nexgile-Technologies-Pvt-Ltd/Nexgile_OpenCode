@@ -85,13 +85,13 @@ The refund clerk of the package `packages/agent-runtime/examples/refund-clerk`, 
 | LangGraph | `refund-clerk-langgraph` | `langgraph` 1.3.6, `langchain` 1.7.1, `fastmcp` 4.2.11, `mcp` 2.4.1 |
 | Microsoft Agent Framework | `refund-clerk-agent-framework` | `agent-framework-core` 1.29.0, `mcp` 2.4.1, `tenacity` 9.2.1 |
 
-Each folder has the agent (`agent.py`), its `requirements.txt` with these versions, a model that follows a script (`scripted_model.py`), and a page that says how to start it. With the scripted model the example needs no key of a model vendor and costs nothing. A real model takes its place with one argument. We have not run the examples with a real model yet.
+Each folder has the agent (`agent.py`), its `requirements.txt` with these versions, a model that follows a script (`scripted_model.py`), and a page that says how to start it. With the scripted model the example needs no key of a model vendor and costs nothing. A real model takes its place with one argument. We have not asked a real model yet; the tests run this way with a made-up vendor that checks the tools as a real one does.
 
 The lines that connect the kit with the door, with LangGraph:
 
 ```python
 headers = {"Authorization": f"Bearer {os.environ['NEXGILE_DOOR_KEY']}", "Nexgile-Case": case}
-door = Client(StreamableHttpTransport(os.environ["NEXGILE_DOOR_URL"], headers=headers))
+door = Client(StreamableHttpTransport(os.environ["NEXGILE_DOOR_URL"], headers=headers), timeout=60)
 tools = await MCPAdapter(door).list_tools()
 agent = create_agent(model, tools, system_prompt=INSTRUCTIONS)
 ```
@@ -101,7 +101,7 @@ And with the Microsoft Agent Framework:
 ```python
 headers = {"Authorization": f"Bearer {os.environ['NEXGILE_DOOR_KEY']}", "Nexgile-Case": case}
 client.function_invocation_configuration["include_detailed_errors"] = True
-door = MCPStreamableHTTPTool(name="nexgile", url=os.environ["NEXGILE_DOOR_URL"], static_headers=headers, load_prompts=False)
+door = MCPStreamableHTTPTool(name="nexgile", url=os.environ["NEXGILE_DOOR_URL"], static_headers=headers, load_prompts=False, request_timeout=60)
 async with door:
     agent = Agent(client=client, instructions=INSTRUCTIONS, name="refund-clerk", tools=door)
 ```
@@ -116,14 +116,19 @@ The key comes from the environment of the program and is in no file. Both kits s
 | Three such answers in a row | Nothing | The kit asks for no further tool in that request |
 | An input with a missing field | It goes to the door, which answers `refused` with `bad_input` | The kit refuses it itself (`Error: Argument parsing failed.`), and the door sees nothing |
 | Requests for one call of a tool | Three, and two at the start: about 99 calls in a minute with [300 requests](#too-many-requests) | One, and two at the start |
-| The answer 429 to a call | The model gets `MCP tool '…' failed with JSON-RPC error -32603.` | The model gets `Error: Function failed.` with `Server returned an error response` |
+| The connection breaks during a call | The model gets `MCP tool '…' failed with RemoteProtocolError. The server may be unavailable; retry or continue without it.` The next call connects again | The model gets `Error: Function failed.` with `Connection closed`. **Every later call of this program gets the same** and never reaches the door: start the program again |
+| No answer in time | The kit waits without an end when its client has no `timeout`: **set one**, as the example does. Then the model gets `MCP tool '…' timed out. It may still be running on the server, so retrying may repeat its work.` | After `request_timeout` (30 seconds without it) the model gets `Error: Function failed.` with `Request 'tools/call' timed out` |
+| The answer 429 to a call, or 502 of a proxy | The model gets `MCP tool '…' failed with JSON-RPC error -32603.` for both | The model gets `Error: Function failed.` with `Server returned an error response` for both |
 | A key that is not valid | The program ends with an error | The program ends with an error |
 
-Neither kit tells the model why a request was sent back with 429 or when to come again. Nothing was done by such a call.
+**"Failed" of a kit is not `failed` of the door.** Only an answer with a `state` comes from the door. Without one, no answer came, and the refund may have been booked: we lost the answer after the booking, and both kits told their model that the tool had failed. A 429 did nothing, but the words of the kit do not tell it from a 502. So both examples do two things, and your agent should do them too:
+
+- They tell their model that an answer without a `state` says nothing, and that it should ask once more for exactly the same. The door never does it twice, also when the kit warns of that.
+- They look at the answers themselves, and not at what the model says. When one has no `state` at the end, or `not_known_yet`, the program names the tool and ends with 1. Whoever started it starts it again with the same case.
 
 Both examples end when an answer says `waits_for_approval`. The program is started again later for the same case and calls `state_of_approval`.
 
-The test `apps/agent-runtime/src/__tests__/kits.integration.ts` runs both examples against the real Runtime with a made-up business system: a small refund goes through, a large one waits for a person and is booked after the yes, one above the limit of the day is refused, a stop holds at the next call. The kits are not on every machine. The test runs where `NEXGILE_KIT_LANGGRAPH_PYTHON` and `NEXGILE_KIT_AGENT_FRAMEWORK_PYTHON` name a Python that has them, and in the CI job **Agents, kits**, which is started by hand.
+The test `apps/agent-runtime/src/__tests__/kits.integration.ts` runs both examples against the real Runtime with a made-up business system: a small refund goes through, a large one waits for a person and is booked after the yes, one above the limit of the day is refused, a stop holds at the next call, and an answer that gets lost after the booking books nothing a second time. The kits are not on every machine. The test runs where `NEXGILE_KIT_LANGGRAPH_PYTHON` and `NEXGILE_KIT_AGENT_FRAMEWORK_PYTHON` name a Python that has them, and in the CI job **Agents, kits**, which is started by hand.
 
 ## Cases
 
@@ -177,7 +182,7 @@ Your program stands outside the Runtime, so it sees what a program of the Runtim
 
 | What your program sees | Do |
 | --- | --- |
-| No answer: the connection broke, the Runtime restarted, or your kit waited long enough | Send the same call again, with the same case id and the same input. With more than one address of the Runtime, any of them will do: they share one ledger |
+| No answer: the connection broke, the Runtime restarted, or your kit waited long enough. A kit can call this "failed" ([above](#two-example-agents)) | Send the same call again, with the same case id and the same input. With more than one address of the Runtime, any of them will do: they share one ledger |
 | An HTTP answer from 500 on | The same |
 | The HTTP answer 429 | Wait as `retry-after` says, then send the same call again |
 | `not_known_yet` | Wait a moment, then send the same call again |

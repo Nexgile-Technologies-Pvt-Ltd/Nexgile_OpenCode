@@ -11,9 +11,12 @@
  * The CI job "Agents, kits" (.github/workflows/agents-kits.yml, started by hand) installs both and sets NEXGILE_KITS_REQUIRED, so that
  * a kit that is missing there fails and is not left out.
  */
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/client/validators/ajv'
 import { ManualClock } from '@nexgile/agent-runtime/testing'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness, type World } from '../../../../infra/dev/fake-business.ts'
 import type { Program } from '../program.ts'
@@ -25,19 +28,54 @@ setDefaultTimeout(180_000)
 
 const EXAMPLES = join(import.meta.dir, '../../../../packages/agent-runtime/examples')
 const KITS = [
-  { name: 'LangGraph', folder: 'refund-clerk-langgraph', python: process.env.NEXGILE_KIT_LANGGRAPH_PYTHON, requestsForACall: 3 },
-  { name: 'Microsoft Agent Framework', folder: 'refund-clerk-agent-framework', python: process.env.NEXGILE_KIT_AGENT_FRAMEWORK_PYTHON, requestsForACall: 1 },
+  { name: 'LangGraph', folder: 'refund-clerk-langgraph', python: process.env.NEXGILE_KIT_LANGGRAPH_PYTHON, requestsForACall: 3, connectsAgain: true, vendor: 'langchain_anthropic', model: 'anthropic:made-up', says: { broken: 'RemoteProtocolError', sentBack: 'failed with JSON-RPC error -32603' } },
+  { name: 'Microsoft Agent Framework', folder: 'refund-clerk-agent-framework', python: process.env.NEXGILE_KIT_AGENT_FRAMEWORK_PYTHON, requestsForACall: 1, connectsAgain: false, vendor: 'agent_framework_anthropic', model: 'made-up', says: { broken: 'Connection closed', sentBack: 'Server returned an error response' } },
 ].map((kit) => ({ ...kit, python: kit.python === '' ? undefined : kit.python }))
 const GRANT = { package: 'refund-clerk', agent: 'refund-clerk', workflow: 'refunds-by-clerk' }
 /** So many requests in a minute has a key at the second process of the installation. */
 const MOST = 5
 
 interface Answer { state?: string; code?: string; message?: string; approvalId?: string; output?: Record<string, unknown> | null; receipt?: string; text?: string }
+type JsonSchema = Parameters<AjvJsonSchemaValidator['getValidator']>[0]
 interface Step { tool: string; input: Record<string, unknown> }
 
-test('where both kits are asked for, both are there', () => {
-  if (process.env.NEXGILE_KITS_REQUIRED) expect(KITS.filter(({ python }) => python === undefined).map(({ name }) => name)).toEqual([])
+/** Whether this Python can also speak to a model of Anthropic (`requirements-anthropic.txt`). */
+const hasVendor = ({ python, vendor }: (typeof KITS)[number]): boolean => python !== undefined && Bun.spawnSync([python, '-c', `import importlib.util, sys; sys.exit(importlib.util.find_spec("${vendor}") is None)`]).exitCode === 0
+
+test('where both kits are asked for, both are there, with the packages for a real model', () => {
+  if (process.env.NEXGILE_KITS_REQUIRED) expect(KITS.filter((kit) => !hasVendor(kit)).map(({ name }) => name)).toEqual([])
 })
+
+/** What becomes of the answer to the first booking on its way back: a proxy says 502, the connection breaks, or nothing comes. */
+type Lost = '502' | 'broken' | 'silent'
+
+/** Stands between an agent and the door. The door does the first booking, and its answer never reaches the agent. */
+async function losesOneAnswer(how: Lost, door: string): Promise<{ url: string; stop(): void }> {
+  let isLost = false
+  const server = createServer(async (request, response) => {
+    const parts: Buffer[] = []
+    for await (const part of request) parts.push(part as Buffer)
+    const body = Buffer.concat(parts).toString()
+    const headers = Object.entries(request.headers).filter(([name]) => !['host', 'connection', 'content-length', 'accept-encoding'].includes(name)) as Array<[string, string]>
+    const answer = await fetch(door, { method: request.method!, headers, ...(body === '' ? {} : { body }) })
+    const text = await answer.text()
+    if (!isLost && body.includes('"tools/call"') && body.includes('book-refund')) {
+      isLost = true
+      if (how === '502') response.writeHead(502, { 'content-type': 'text/html' }).end('<h1>502 Bad Gateway</h1>')
+      if (how === 'broken') request.socket.destroy()
+      return
+    }
+    response.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? 'text/plain' }).end(text)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+    stop() {
+      server.closeAllConnections()
+      server.close()
+    },
+  }
+}
 
 describe.skipIf(KITS.every(({ python }) => python === undefined))('the example agents of other kits', () => {
   let business: FakeBusiness
@@ -55,6 +93,7 @@ describe.skipIf(KITS.every(({ python }) => python === undefined))('the example a
   let key: string
   let scripts = 0
 
+  const doorOf = (at: Program): string => `${at.url}/api/v1/door/mcp`
   /** What Ledgerly booked. */
   const booked = (): number => ledgerly.calls.filter(({ method, path, status }) => method === 'POST' && path === '/refunds' && status < 300).length
   const runsOf = async (caseId: string): Promise<Array<{ id: string; state: string }>> =>
@@ -64,20 +103,25 @@ describe.skipIf(KITS.every(({ python }) => python === undefined))('the example a
   const refund = (invoiceId: string, amount: string): Step => ({ tool: 'book-refund', input: { invoiceId, amount, reason: 'broken' } })
   const read = (invoiceId: string): Step => ({ tool: 'get-invoice', input: { invoiceId } })
 
-  /** Starts the agent as its own program, as a customer would, and gives what it printed: the answer of each tool, and its last words. */
-  async function run(kit: (typeof KITS)[number], caseId: string, script: Step[], more: { key?: string; at?: Program } = {}): Promise<{ answers: Array<{ tool: string; answer: Answer }>; said: string; words: string }> {
+  function scriptOf(steps: Step[]): string {
     const file = join(t.folder, `script-${(scripts += 1)}.json`)
-    writeFileSync(file, JSON.stringify(script))
-    const child = Bun.spawn([kit.python!, join(EXAMPLES, kit.folder, 'agent.py'), '--case', caseId, '--script', file], {
+    writeFileSync(file, JSON.stringify(steps))
+    return file
+  }
+
+  /** Starts the agent as its own program, as a customer would, and gives what it printed: the answer of each tool, and its last words. */
+  async function run(kit: (typeof KITS)[number], caseId: string, script: Step[] | { arguments: string[] }, more: { key?: string; at?: Program; door?: string; env?: Record<string, string>; endsWith?: number } = {}): Promise<{ answers: Array<{ tool: string; answer: Answer }>; said: string; words: string }> {
+    const own = Array.isArray(script) ? ['--script', scriptOf(script)] : script.arguments
+    const child = Bun.spawn([kit.python!, join(EXAMPLES, kit.folder, 'agent.py'), '--case', caseId, ...own], {
       // the address of the program is of this machine: no proxy stands between the agent and the door
-      env: { ...process.env, NEXGILE_DOOR_URL: `${(more.at ?? program).url}/api/v1/door/mcp`, NEXGILE_DOOR_KEY: more.key ?? key, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', PYTHONDONTWRITEBYTECODE: '1' },
+      env: { ...process.env, NEXGILE_DOOR_URL: more.door ?? doorOf(more.at ?? program), NEXGILE_DOOR_KEY: more.key ?? key, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', PYTHONDONTWRITEBYTECODE: '1', ...more.env },
       stdout: 'pipe',
       stderr: 'pipe',
     })
     const [out, words, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     // the key is never in what the agent prints or in what its kit writes to the log
     expect(out + words).not.toContain(more.key ?? key)
-    if (code !== 0) throw new Error(`The agent of ${kit.name} ended with ${code}:\n${words.slice(-3000)}`)
+    if (code !== (more.endsWith ?? 0)) throw new Error(`The agent of ${kit.name} ended with ${code}:\n${words.slice(-3000)}`)
     const lines = out.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line) as { tool?: string; answer?: Answer; said?: string })
     return { answers: lines.filter((line) => line.tool !== undefined).map((line) => ({ tool: line.tool!, answer: line.answer! })), said: lines.find((line) => line.said !== undefined)?.said ?? '', words }
   }
@@ -193,12 +237,13 @@ describe.skipIf(KITS.every(({ python }) => python === undefined))('the example a
       test('a key that has asked too often in this minute: the model hears that its call failed, nothing more is read, and in the next minute the agent goes on', async () => {
         await clock.advance(60_000)
         const reads = ledgerly.calls.length
-        const { answers } = await run(kit, letter(5), [read(invoice(7)), read(invoice(7)), read(invoice(7)), read(invoice(7))], { at: small })
+        const { answers } = await run(kit, letter(5), [read(invoice(7)), read(invoice(7)), read(invoice(7)), read(invoice(7))], { at: small, endsWith: 1 })
         // the hello of both kits is two requests. A call is one request with the Agent Framework, and three with the adapter of LangChain
         const went = Math.floor((MOST - 2) / kit.requestsForACall)
         expect([kit.name, answers.map(({ answer }) => answer.state ?? 'no answer of the door')]).toEqual([kit.name, [...Array.from({ length: went }, () => 'done'), ...Array.from({ length: 4 - went }, () => 'no answer of the door')]])
         // what the kit tells the model in place of the answer 429 says that the call failed, and has no word of the key
         for (const { answer } of answers.slice(went)) expect(answer.text).toMatch(/failed/i)
+        expect(answers.at(-1)!.answer.text).toContain(kit.says.sentBack)
         // Ledgerly was asked for the reads that went through, and for none of the others
         expect(ledgerly.calls.length).toBe(reads + went)
         await clock.advance(60_000)
@@ -213,6 +258,105 @@ describe.skipIf(KITS.every(({ python }) => python === undefined))('the example a
         expect(ended).toMatch(/ended with [1-9]/)
         expect(ledgerly.calls.length).toBe(before)
         expect(await runsOf(letter(4))).toEqual([])
+      })
+
+      describe('the refund is booked and the answer gets lost on its way back', () => {
+        const again = 'No answer came for: book-refund. It may have been done. Start this again with the same case.'
+        const lost = async (how: Lost, m: number, script: Step[], endsWith: 0 | 1) => {
+          const between = await losesOneAnswer(how, doorOf(program))
+          const before = booked()
+          try {
+            const ended = await run(kit, letter(m), script, { door: between.url, endsWith })
+            // it was booked, whatever the agent heard
+            expect(booked()).toBe(before + 1)
+            return ended
+          } finally {
+            between.stop()
+          }
+        }
+
+        test('a proxy says 502: the words of the kit have no state, the same call again gets the answer, and it is booked once', async () => {
+          await t.owner`update limit_counters set reserved = 0, spent = 0`
+          const { answers, words } = await lost('502', 6, [refund(invoice(8), '10.00'), refund(invoice(8), '10.00')], 0)
+          // "failed" is a word of the kit here and no state of the door: an agent that believes it tells the customer that nothing was paid
+          expect(answers[0]!.answer).toEqual({ text: expect.stringMatching(/failed/i) })
+          // the same words as for a request that was sent back and did nothing: nobody can go by them
+          expect(answers[0]!.answer.text).toContain(kit.says.sentBack)
+          expect(answers[1]!.answer).toMatchObject({ state: 'done', output: { id: expect.stringMatching(/^ref-/) } })
+          expect(words).not.toContain(again)
+        })
+
+        test('the connection breaks: the program ends with 1 and says that it is open, and its next start with the same case hears that it was done', async () => {
+          const { answers, words } = await lost('broken', 7, [refund(invoice(9), '10.00')], 1)
+          expect(answers.map(({ answer }) => answer)).toEqual([{ text: expect.stringContaining(kit.says.broken) }])
+          expect(words).toContain(again)
+          const before = booked()
+          expect((await run(kit, letter(7), [refund(invoice(9), '10.00')])).answers.map(({ answer }) => answer.state)).toEqual(['done'])
+          expect(booked()).toBe(before)
+        })
+
+        test(`after a broken connection the kit ${kit.connectsAgain ? 'connects again by itself' : 'never connects again: only a new start helps, as the guide says'}`, async () => {
+          const { answers } = await lost('broken', 8, [refund(invoice(10), '10.00'), refund(invoice(10), '10.00')], kit.connectsAgain ? 0 : 1)
+          expect(answers.map(({ answer }) => answer.state)).toEqual([undefined, kit.connectsAgain ? 'done' : undefined])
+        })
+
+        test('no answer comes at all: the agent waits as long as it was told and no longer', async () => {
+          const between = await losesOneAnswer('silent', doorOf(program))
+          const before = booked()
+          const began = performance.now()
+          try {
+            const { answers, words } = await run(kit, letter(9), { arguments: ['--patience', '2', '--script', scriptOf([refund(invoice(6), '10.00')])] }, { door: between.url, endsWith: 1 })
+            expect(answers.map(({ answer }) => answer)).toEqual([{ text: expect.stringMatching(/timed out/i) }])
+            expect(words).toContain(again)
+          } finally {
+            between.stop()
+          }
+          expect(performance.now() - began).toBeLessThan(25_000)
+          expect(booked()).toBe(before + 1)
+        })
+      })
+
+      test('a case with an umlaut is refused before anything is asked, because a header cannot carry it in one way', async () => {
+        const { words, answers } = await run(kit, 'Brief M\u00fcller 4711', [read(invoice(1))], { endsWith: 2 })
+        expect(words).toContain('--case goes into a header')
+        expect(answers).toEqual([])
+      })
+
+      test.skipIf(!hasVendor(kit))('with --model: a made-up vendor that checks the tools as a real one does gets valid schemas, two calls in one answer are done, and it hears the words of the door', async () => {
+        await t.owner`update limit_counters set reserved = 0, spent = 0`
+        const before = booked()
+        const schemas = new AjvJsonSchemaValidator()
+        const asked: Array<{ system: unknown; messages: Array<{ role: string; content: unknown }>; tools: Array<{ name: string; input_schema: JsonSchema }> }> = []
+        const use = (id: string, { tool, input }: Step) => ({ type: 'tool_use', id, name: tool, input })
+        const vendor = Bun.serve({
+          port: 0,
+          hostname: '127.0.0.1',
+          async fetch(request) {
+            const body = (await request.json()) as (typeof asked)[number]
+            asked.push(body)
+            try {
+              for (const { input_schema } of body.tools) schemas.getValidator(input_schema)
+            } catch (error) {
+              return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: `input_schema: JSON schema is invalid: ${String(error)}` } }, { status: 400 })
+            }
+            const turn = body.messages.filter(({ role }) => role === 'assistant').length
+            const content = [[use('a', read(invoice(1))), use('b', refund(invoice(7), '700.00'))], [use('c', refund('inv-404', '1.00'))]][turn] ?? [{ type: 'text', text: 'One waits, one is refused.' }]
+            return Response.json({ id: `msg_${turn}`, type: 'message', role: 'assistant', model: 'made-up', content, stop_reason: turn < 2 ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } })
+          },
+        })
+        try {
+          const { answers, said } = await run(kit, letter(10), { arguments: ['--model', kit.model, '--task', 'Pay it back.'] }, { env: { ANTHROPIC_API_KEY: 'made-up', ANTHROPIC_BASE_URL: `http://127.0.0.1:${vendor.port}` } })
+          expect(answers.map(({ tool, answer }) => [tool, answer.state])).toEqual([['get-invoice', 'done'], ['book-refund', 'waits_for_approval'], ['book-refund', 'refused']])
+          expect(said).toBe('One waits, one is refused.')
+        } finally {
+          vendor.stop(true)
+        }
+        expect(booked()).toBe(before)
+        expect(asked[0]!.tools.map(({ name }) => name)).toEqual(['get-invoice', 'book-refund', 'state_of_approval', 'close_case'])
+        expect(JSON.stringify(asked[0]!.tools)).toContain('in EUR, at least 0.01')
+        expect(JSON.stringify(asked[0]!.system)).toContain('Never say that it did not happen')
+        // the refusal reaches the model with its state, its code and its sentence
+        expect(JSON.stringify(asked.at(-1)!.messages)).toMatch(/state\\+": ?\\+"refused/)
       })
     })
   }
