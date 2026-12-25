@@ -2,7 +2,8 @@
  * What of the documents that a search has found may be used (KDL-5): with `explain` everything that the person may read, with `decide` only
  * pages that their owner has approved, in exactly this version, for this day and this case. Pure.
  */
-import type { ApprovedVersion, DocumentApproval, FoundDocument, JsonObject, LeftOut, SourceDocument } from '../contracts/index.ts'
+import { isDeepStrictEqual } from 'node:util'
+import type { ApprovedVersion, DocumentApproval, FoundDocument, JsonObject, LeftOut, SeenPage, SourceDocument } from '../contracts/index.ts'
 import type { ApprovedPageRow } from '../store/index.ts'
 import { isForCase, isOnDay } from './holds.ts'
 
@@ -37,6 +38,16 @@ export function sourcesOf(documents: readonly FoundDocument[], approvals: readon
     // the connector knows only that it is not among the pages that may be used
     return { ...document, why: document.why === 'not_approved' ? (why ?? 'not_approved') : document.why, approval: said(approval) }
   })
+}
+
+/** On which pages whatever comes from this answer rests. For a decision, also approved ones for which it had no room: nobody decides before they are read too. */
+export const pagesOf = (sources: readonly SourceDocument[], use: 'explain' | 'decide'): SeenPage[] =>
+  sources.filter(({ why, approval }) => why === null || (use === 'decide' && why === 'no_room' && approval !== null)).map(({ page, version, approval }) => ({ page, version, holdsFor: approval?.holdsFor ?? null }))
+
+/** Whether the owner still says about a page what was so when it was read: the same version, for the same cases, and also on this day. */
+export function isStillApproved({ page, version, holdsFor }: SeenPage, approvals: readonly PageApproval[], day: string): boolean {
+  const now = approvals.find((one) => one.page === page)
+  return now !== undefined && now.version === version && now.newerVersion === null && isOnDay(now, day) && isDeepStrictEqual(now.holdsFor, holdsFor)
 }
 
 /** The versions of approved pages that somebody sees. A draft is seen by its writers alone and says nothing about the page. */

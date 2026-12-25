@@ -1,6 +1,6 @@
 /** What people have said about two approved sources that disagree (KDL-5). Nobody is asked again as long as both stay the same. */
-import type { Clock } from '../contracts/index.ts'
-import { listSourceAnswers, putSourceAnswer, type Store } from '../store/index.ts'
+import type { Clock, RunScope } from '../contracts/index.ts'
+import { listSourceAnswers, markDecided, putSourceAnswer, type Store } from '../store/index.ts'
 import type { SourceAnswer } from './compare.ts'
 
 /** Whose field it is: two agents can have a field of the same name for something else. */
@@ -30,6 +30,8 @@ export interface SourceAnswers {
   about(areaId: string, place: AnswerPlace, sources: ReadonlyArray<{ key: string; version: string }>): Promise<SourceAnswer[]>
   /** Takes the place of what was said about the same two before. The same once more changes nothing. */
   keep(areaId: string, place: AnswerPlace, answer: KeptAnswer): Promise<void>
+  /** The answer of a step was held to what the pages of these reads say. An action that rests on other reads of documents waits for a person. */
+  decided(scope: RunScope, step: string, observationIds: readonly string[]): Promise<void>
 }
 
 export class StoredSourceAnswers implements SourceAnswers {
@@ -44,6 +46,10 @@ export class StoredSourceAnswers implements SourceAnswers {
 
   async keep(areaId: string, place: AnswerPlace, answer: KeptAnswer): Promise<void> {
     await this.deps.store.inArea(areaId, (tx) => putSourceAnswer(tx, { ...place, ...inOrder(answer), at: this.deps.clock.now() }), 'pages.answer')
+  }
+
+  async decided({ areaId, runId }: RunScope, step: string, observationIds: readonly string[]): Promise<void> {
+    await this.deps.store.inArea(areaId, (tx) => markDecided(tx, runId, observationIds, step), 'pages.decided')
   }
 }
 

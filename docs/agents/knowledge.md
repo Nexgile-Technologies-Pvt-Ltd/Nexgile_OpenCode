@@ -73,12 +73,25 @@ The answer is kept for this field of this agent and these two versions. Nobody i
 
 The record has the event `sources.compared`: the sources with owner, version, date and last day, what each of them says with its passage, who decided, and what was found and not used.
 
+## Before something is done
+
+An action names the reads on which it rests ([observations](observations.md)). When one of them is a search for documents, the gateway asks two more things:
+
+| Question | When not |
+| --- | --- |
+| Was the answer behind it held to approved sources, as [above](#before-an-answer-counts)? | A person decides about the action, with the sentence that nobody has checked these documents. The owner of the action is asked, unless the package names somebody. Several of these cannot be decided at once |
+| Is each page still what was read? Right before the write, the gateway asks the document system for its version, as the person or the account that has read it, and the area for its approval | The action is refused with `data_changed`, and nothing is written. The same when the reader may not read the page any more. When the document system or the area does not answer at the moment, the action is refused with `unavailable` and can be tried again |
+
+So an action waits for a person after each of these: a read with `explain`, an answer of free text only, and an agent that searches and acts in the same step, because its answer is compared only at its end. Let the agent decide, and let the next step of the workflow act.
+
+After the yes of a person, the pages are looked at once more. A new version that came meanwhile stops the action. For a page that was read with `explain`, only its version counts, because nobody has approved it.
+
 ## In a document
 
 A paragraph that quotes another document begins with `> `: quotes on web pages and pages of SharePoint, and the styles "Quote" and "Intense Quote" of Word. So an old rule that a new document quotes does not read like a rule.
 
 ## For developers
 
-- `packages/agent-runtime/src/knowledge`: `holds.ts` (cases, days, the closer page), `found.ts` (what may be used), `pages.ts` (the approved pages for the gateway), `compare.ts` (what holds when several speak of one field), `statements.ts` (what a model reads in one source, and the check of its passage), `answers.ts` (what people said before). The tables are [`approved_pages` and `source_answers`](database.md).
+- `packages/agent-runtime/src/knowledge`: `holds.ts` (cases, days, the closer page), `found.ts` (what may be used), `pages.ts` (the approved pages for the gateway), `compare.ts` (what holds when several speak of one field), `statements.ts` (what a model reads in one source, and the check of its passage), `answers.ts` (what people said before). The tables are [`approved_pages` and `source_answers`](database.md). `gateway/gateway.ts` asks before an action; the pages of a read and the step that held them to the sources stand in `observations`.
 - `packages/agent-runtime/src/agent-step/decision.ts` is the way from the answer of the agent to its end. Every call, question and event is a step that is kept, so a restart asks nobody twice.
 - A connector for documents gets `onlyPages` in the call and names in `documents` what it has found. For a decision, one that does not name its documents is refused.

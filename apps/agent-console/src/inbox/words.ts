@@ -28,9 +28,10 @@ export const deedOf = ({ t, language }: Texts, { title, amount }: { title: strin
 
 export const toolName = ({ tools }: PackageNames, kind: string, id: string): string => visible(nameIn(tools, `${kind}:${id}`) ?? id)
 
-/** `action:book-refund`, `rule:who-approves`, `content-check`: who wanted that a person looks. */
+/** `action:book-refund`, `rule:who-approves`, `content-check`, `documents-check`: who wanted that a person looks. */
 export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): string {
   if (askedBy === 'content-check') return t('inbox.why.content')
+  if (askedBy === 'documents-check') return t('inbox.why.documents')
   const [kind = '', id = ''] = askedBy.split(/:(.*)/s)
   if (kind === 'action') return t('inbox.why.action', { action: toolName(names, 'action', id) })
   return t('inbox.why.rule', { rule: visible(nameIn(names.rules, id || kind)?.title ?? (id || kind)) })

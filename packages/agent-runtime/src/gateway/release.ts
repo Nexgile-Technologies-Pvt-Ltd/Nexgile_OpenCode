@@ -139,11 +139,11 @@ export class PreparedRelease {
 
   /**
    * What of the answer of a read an action rests on: the fields that `depends_on` names, or all fields of the object that it changes. A read
-   * that does not name its object may still hold it.
+   * that does not name its object may still hold it. A read of documents holds none: what rests on it rests on its pages.
    */
   countsIn(action: PreparedAction, read: ToolRef): Counts[] {
     const tool = this.tool(read)
-    if (tool?.kind !== 'read') return []
+    if (tool?.kind !== 'read' || tool.use !== null) return []
     const wanted = new Map<string, string[] | null>()
     if (!action.action.depends_on) wanted.set(action.action.object, null)
     for (const name of action.action.depends_on ?? []) {

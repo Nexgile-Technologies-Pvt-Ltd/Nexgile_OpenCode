@@ -49,7 +49,7 @@ const eventsOf = async (request: ActionRequest): Promise<RunEvent[]> => (await w
 const left = async (amount: string): Promise<string> => codeOf(await act(book(scope, { amount })))
 
 describe('when something cannot be asked, nothing is allowed', () => {
-  for (const part of ['packages', 'facts.run', 'facts.person', 'facts.notUsable', 'facts.digestsOf', 'stops', 'policy', 'content', 'observations', 'approvals', 'ledger', 'ledger.findRequest', 'ledger.find', 'ledger.claim', 'ledger.send', 'record'])
+  for (const part of ['packages', 'facts.run', 'facts.person', 'facts.notUsable', 'facts.digestsOf', 'facts.documentReadsOf', 'stops', 'policy', 'content', 'observations', 'approvals', 'ledger', 'ledger.findRequest', 'ledger.find', 'ledger.claim', 'ledger.send', 'record'])
     test(part, async () => {
       w.finance.invoices.set('inv-seen', { invoiceId: 'inv-seen', amount: '600.00' })
       const seen = await act({ scope, requestKey: 'read/1', tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-seen' }, agentId: 'refund-agent', forPerson: 'ada', observationIds: [] })

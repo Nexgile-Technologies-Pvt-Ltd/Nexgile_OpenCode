@@ -18,8 +18,8 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 6. Person | For a connection with the [account of the person](person-access.md): they have taken back their access. When they have not connected it, the result is `needs_access`, and nothing is refused | `no_access` |
 | 6. Writer | In this case, another agent changes this object, or the agent that asked a helper has not handed the right over to it ([teams](teams.md#one-writer)) | `not_the_writer` |
 | 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused. [After a restore](restore.md) the business system is asked too, and what it does not show waits for an operator with the result `needs_access` | `key_reused` |
-| 8. Approval | The package wants one, or a check of the content does: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
-| 9. Data | [What the decision rests on](observations.md) is read again and has changed, or cannot be read any more | `data_changed` |
+| 8. Approval | The package wants one, or a check of the content does, or the action rests on [documents](knowledge.md#before-something-is-done) that nobody has held to approved ones: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
+| 9. Data | [What the decision rests on](observations.md) is read again and has changed, or cannot be read any more. Of documents, the version and the [approval](knowledge.md#before-something-is-done) are asked for | `data_changed` |
 | 9. Data | The read, or the connection it goes through, is stopped, so nobody can look | `stopped` |
 | 10. Limit | The amount is not left. The key and the amounts are taken in one transaction | `over_limit` |
 | 11. Do it | The business system refuses. Between 10 and 11 the stops are asked once more | the system's code |

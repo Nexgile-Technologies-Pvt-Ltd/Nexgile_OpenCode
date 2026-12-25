@@ -39,6 +39,7 @@ test('who asks for a person: the action, a rule, or the check of the content', (
   expect(askerOf(en, 'rule:who-approves', NAMES)).toBe('The rule “Who approves” asks for a person.')
   expect(askerOf(en, 'action:gone', NAMES)).toBe('The action “gone” asks for a person.')
   expect(askerOf(en, 'content-check', NAMES)).toStartWith('The check of the content')
+  expect(askerOf(en, 'documents-check', NAMES)).toStartWith('This rests on documents')
 })
 
 test('a role of the Runtime has its name, and one of a package is read as words', () => {

@@ -58,6 +58,26 @@ export class Systems {
     return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [] }
   }
 
+  /**
+   * One document as it is now, without its text: null when it is not there, or this person may not read it. It is a call as any other one, so
+   * what stands around the calls sees it as a read of this one document.
+   */
+  async document(asking: Asking, tool: PreparedRead, page: string, forPerson: string | null): Promise<{ kind: 'done'; document: FoundDocument | null } | Exclude<Seen, { kind: 'done' }>> {
+    const to = await this.wayTo(asking, tool, { input: {}, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: whole(tool, READ_WITHIN_MS) }, false)
+    if ('code' in to) return to
+    const { connector } = to
+    if (!connector.document) return { kind: 'refused', code: 'no_documents', message: `The connection "${tool.connection.name}" cannot look at one document.` }
+    const { areaId, connection, timeoutMs } = to.call
+    const call: ToolCall = { ...to.call, operation: { document: page }, outputSchema: null }
+    const send = async (): Promise<ToolOutcome> => {
+      const outcome = await connector.document!({ areaId, connection, forPerson, timeoutMs, page, withText: false }, asking.signal)
+      return outcome.kind === 'done' ? { kind: 'done', output: null, at: outcome.at, version: null, more: false, notes: [], documents: outcome.document ? [outcome.document] : [] } : outcome
+    }
+    const { aroundCalls } = this.parts
+    const outcome = await this.inTime(asking, tool, call, () => (aroundCalls ? aroundCalls('read', call, send) : send()))
+    return outcome.kind === 'done' ? { kind: 'done', document: outcome.documents?.[0] ?? null } : { ...outcome, message: await this.words(asking, outcome.message) }
+  }
+
   /** Names and texts of documents come from outside, as the answer does. Null: a check refuses to show them. */
   private async documents(asking: Asking, documents: readonly FoundDocument[]): Promise<FoundDocument[] | null> {
     if (documents.length === 0) return []
@@ -169,7 +189,7 @@ export class Systems {
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
-  private async wayTo({ scope: { areaId, runId }, requestKey, accounts, onlyForTests }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
+  private async wayTo({ scope: { areaId, runId }, requestKey, accounts, onlyForTests }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
     const { name, kind } = tool.connection
     const account = accounts.get(name)
     if (account === undefined) return { kind: 'not_sent', code: 'no_access', message: `Nobody here may use the connection "${name}".` }
@@ -178,7 +198,7 @@ export class Systems {
     const connector = await this.parts.connectors.of(areaId, account)
     if (!connector) return { kind: 'not_sent', code: 'no_connection', message: `The connection "${name}" is not set up in this area.` }
     if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: `The connection "${name}" is of the kind "${connector.kind}" here, and the package needs "${kind}".` }
-    const sent = sentData(tool.input, given.input)
+    const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
     return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, from: { runId, requestKey }, outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
   }

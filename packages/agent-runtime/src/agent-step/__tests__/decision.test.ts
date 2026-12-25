@@ -62,7 +62,8 @@ class DecidingModel implements ModelClient {
 
 const asks = (question = 'days', tool = 'find-rules') => says('', calls([tool, { question }]))
 const answers = (more: JsonObject) => says(JSON.stringify({ reason: 'It says so.', ...more }))
-const found = (...documents: SourceDocument[]) => (): ActionResult => ({ kind: 'done', output: { documents: documents.map(({ title }) => title) }, receipt: 'seen-pages', documents })
+let reads = 0
+const found = (...documents: SourceDocument[]) => (): ActionResult => ({ kind: 'done', output: { documents: documents.map(({ title }) => title) }, receipt: `seen-pages-${++reads}`, documents })
 const requestFor = (change: Partial<AgentStepRequest['agent']> = {}, more: Partial<AgentStepRequest> = {}): AgentStepRequest => ({ ...stepRequest({ tools: SEARCHES, output: OUTPUT, outputSchema: jsonSchemaOf(OUTPUT), ...change }), ...more })
 
 interface Played {
@@ -76,6 +77,7 @@ interface Played {
 }
 
 async function play({ documents = [], script = [asks(), answers({ days: 14 })], read, request = requestFor(), person = [], sources = new MemorySourceAnswers() }: Played) {
+  reads = 0
   const model = new DecidingModel(script, read)
   const find = typeof documents === 'function' ? documents : () => documents
   const gateway = new PlayedGateway({
@@ -95,6 +97,15 @@ const messageOf = (result: AgentStepResult) => (result.kind === 'failed' ? `${re
 const lastToAgent = (model: DecidingModel) => (model.agents.at(-1)!.messages.at(-1) as { text: string }).text
 
 describe('when the approved sources say it', () => {
+  test('its searches are held to be decided, and no other read; where nobody says it, none is', async () => {
+    const script = [says('', calls(['get-invoice', { number: 'R-1' }], ['look-up', { question: 'x' }], ['find-rules', { question: 'days' }], ['find-rules', { question: 'again' }])), answers({ days: 14 })]
+    const good = await play({ documents: [page('a', 'days: 14')], script })
+    expect([...good.sources.decidedIn]).toEqual([['seen-pages-2', 'check'], ['seen-pages-3', 'check']]) // the first one is the look-up
+    for (const bad of [await play({ documents: [page('a', 'nothing')] }), await play({ documents: [page('a', 'days: 14'), page('b', 'days: 30')], person: ['over'] }), await play({ documents: [page('a', 'days: 14')], script: [asks(), answers({ days: 30 })] })]) {
+      expect([bad.result.kind, bad.sources.decidedIn.size]).toEqual(['failed', 0])
+    }
+  })
+
   test('the answer counts, and the record has each source with its owner and date, and what was not used', async () => {
     const { result, compared, questions } = await play({ documents: [page('returns', 'days: 14'), old('letter', 'not_approved'), old('other', 'other_version', { approval: { owner: 'role:x', until: '2027-12-31', holdsFor: {} } })] })
     expect(messageOf(result)).toBe('done: {"reason":"It says so.","days":14}')
@@ -156,6 +167,12 @@ describe('when the approved sources say it', () => {
     const { result, compared, questions } = await play({ documents: [page('all', 'days: 30'), german] })
     expect([messageOf(result), questions.asked.length]).toEqual(['done: {"reason":"It says so.","days":14}', 0])
     expect(compared[0]!.fields[0]).toEqual({ field: 'days', value: 14, said: [{ source: 'handbook:de', value: 14, quote: 'days: 14', stands: 'holds' }, { source: 'handbook:all', value: 30, quote: 'days: 30', stands: 'wider' }] })
+  })
+  test('a rule of the map whose last day is over while the run waits is no source any more', async () => {
+    const standing = { id: 'return-days', state: 'approved' as const, valid: { from: '2026-01-01', until: '2026-12-31' } }
+    const knowledge = [{ kind: 'rule' as const, id: 'return-days', title: 'Days for returns', content: { days: 14 }, owner: 'role:sales-lead', until: '2026-12-31', standing }]
+    const over = await play({ documents: [page('a', 'days: 30')], request: requestFor({}, { knowledge }), script: [asks(), answers({ days: 30 })] })
+    expect([over.result.kind, over.questions.asked.length, over.compared[0]!.sources.map(({ key }) => key)]).toEqual(['done', 0, ['handbook:a']])
   })
   test('a rule of the map that the agent knows is a source too', async () => {
     const knowledge = [{ kind: 'rule' as const, id: 'return-days', title: 'Days for returns', content: { days: 14 }, owner: 'role:sales-lead', until: null }]

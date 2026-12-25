@@ -89,7 +89,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `question_files` | Files in an answer: name, type, digest, who gave them. The bytes lie in the object store | Inbox | With their run |
 | `notices` | Who still has to hear by email that something waits, that a stop still holds, or that entries of the business map need them. No text and no amount | Inbox | 30 days after the email |
 | `decisions` | What a person answered, in which role, and the text that they saw | Inbox, **only added** | With their run |
-| `observations` | [What an agent read](observations.md): the question, the digest of the answer, where the encrypted answer lies | Gateway | The row with its run, the answer after the `observationDays` of the area |
+| `observations` | [What an agent read](observations.md): the question, the digest of the answer, where the encrypted answer lies. Of a search for documents also the pages with their versions, and the step that [held them to approved sources](knowledge.md#before-something-is-done) | Gateway | The row with its run, the answer after the `observationDays` of the area |
 | `case_signs` | The letters and the last numbers of the signs that stand in place of hidden values in a case ([content checks](content-checks.md)) | Content checks | Always, so that no value gets the sign of an older one |
 | `hidden_values` | What these signs stand for, encrypted. The key is never in this database | Content checks | Until the personal data of the case is deleted. Rows are only added and deleted |
 | `entry_states` | The state of each entry of the business map: approved, outdated, and why | Watch, owners of entries | One row for each entry |

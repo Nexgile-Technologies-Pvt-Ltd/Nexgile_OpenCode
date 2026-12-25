@@ -1,7 +1,7 @@
 /** Which approved page holds for a case and a day, and which of two holds more closely (KDL-5). */
 import { describe, expect, test } from 'bun:test'
 import type { FoundDocument, JsonObject, LeftOut } from '../../contracts/index.ts'
-import { isCloser, isForCase, isOnDay, notesFor, type PageApproval, sourcesOf, usableOf, versionsOf } from '../index.ts'
+import { isCloser, isForCase, isOnDay, isStillApproved, notesFor, pagesOf, type PageApproval, sourcesOf, usableOf, versionsOf } from '../index.ts'
 
 const approval = (more: Partial<PageApproval> = {}): PageApproval => ({ page: 'file/a/1', version: '1.0', owner: 'support-lead', from: '2027-01-01', until: '2027-12-31', holdsFor: {}, newerVersion: null, ...more })
 const document = (more: Partial<FoundDocument> = {}): FoundDocument => ({ page: 'file/a/1', title: 'Returns', address: 'https://acme.test/returns', version: '1.0', changedAt: null, why: null, parts: [], ...more })
@@ -76,5 +76,34 @@ describe('what the documents of a search are', () => {
     expect(notesFor([left('not_approved'), left('not_approved')])).toEqual(['2 more documents were found that may not be used here: nobody has approved them for decisions. You do not know what they say, so do not guess it.'])
     expect(notesFor([left('not_approved'), left('not_approved'), left('other_version')])[0]).toContain('3 more documents were found that may not be used here: nobody has approved them for decisions (2), its owner has approved another version (1).')
     expect(JSON.stringify(notesFor([left('other_case')]))).not.toContain('IGNORE')
+  })
+})
+
+describe('on which pages an answer rests', () => {
+  const holds = { owner: 'support-lead', until: '2027-12-31', holdsFor: { country: ['DE'] } }
+  const given = [
+    { ...document(), approval: holds },
+    { ...document({ page: 'b', version: '2.0', why: 'no_room' }), approval: { ...holds, holdsFor: {} } },
+    { ...document({ page: 'c', why: 'no_room' }), approval: null },
+    { ...document({ page: 'd', why: 'not_approved' }), approval: null },
+    { ...document({ page: 'e', why: 'other_version' }), approval: holds },
+  ]
+
+  test('for a decision also on an approved one for which it had no room, and never on one that was left out', () => {
+    expect(pagesOf(given, 'decide')).toEqual([{ page: 'file/a/1', version: '1.0', holdsFor: { country: ['DE'] } }, { page: 'b', version: '2.0', holdsFor: {} }])
+    expect(pagesOf(given, 'explain').map(({ page }) => page)).toEqual(['file/a/1'])
+    expect(pagesOf([{ ...document(), approval: null }], 'explain')).toEqual([{ page: 'file/a/1', version: '1.0', holdsFor: null }])
+  })
+
+  test('its owner still says the same about it, or it is not approved any more', () => {
+    const seen = { page: 'file/a/1', version: '1.0', holdsFor: { country: ['DE'] } }
+    const still = (more: Partial<PageApproval>, day = NOW.day) => isStillApproved(seen, [approval({ page: 'other' }), approval({ holdsFor: { country: ['DE'] }, ...more })], day)
+    expect(still({})).toBe(true)
+    // who owns it, and a longer time, change nothing of what was read
+    expect(still({ owner: 'finance-head', until: '2028-12-31' })).toBe(true)
+    for (const more of [{ page: 'b' }, { version: '2.0' }, { newerVersion: '1.1' }, { holdsFor: {} }, { holdsFor: { country: ['DE', 'AT'] } }, { until: '2027-05-31' }, { from: '2027-06-02' }] as Array<Partial<PageApproval>>) expect([more, still(more)]).toEqual([more, false])
+    expect([still({}, '2027-12-31'), still({}, '2028-01-01')]).toEqual([true, false])
+    expect(isStillApproved({ ...seen, holdsFor: null }, [approval()], NOW.day)).toBe(false)
+    expect(isStillApproved(seen, [], NOW.day)).toBe(false)
   })
 })

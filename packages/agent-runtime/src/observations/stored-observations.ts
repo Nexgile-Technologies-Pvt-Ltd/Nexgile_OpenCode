@@ -77,7 +77,7 @@ export class StoredObservations implements Observations {
 }
 
 const asObservation = (scope: RunScope, row: ObservationRow): Observation => ({
-  observationId: row.id, scope, tool: row.tool, input: row.input satisfies JsonObject, forPerson: row.forPerson, at: row.at.toISOString(), version: row.version, digest: row.digest,
+  observationId: row.id, scope, tool: row.tool, input: row.input satisfies JsonObject, forPerson: row.forPerson, at: row.at.toISOString(), version: row.version, digest: row.digest, ...(row.documents && { documents: row.documents }),
 })
 
 /** A few at a time, and all of them end before the first failure is told: no read is left alone. */

@@ -11,6 +11,7 @@ import { compareField, comparedFields, type ComparedField, type FieldResult, isS
 import { leftOut } from '../knowledge/found.ts'
 import { instructionsFor, messageFor, type Reading, readStatements } from '../knowledge/statements.ts'
 import { markAsData } from './data-text.ts'
+import type { RuleStanding, RulesInUse } from './own-tools.ts'
 import type { KnowledgeEntry } from './prompt.ts'
 import { RECORD_OPTIONS } from './steps.ts'
 import type { AgentStepFailure, AgentStepRequest } from './types.ts'
@@ -35,6 +36,7 @@ export interface DecisionDeps {
   questions: Questions
   record: RunRecord
   answers: SourceAnswers
+  rules: RulesInUse
   request: AgentStepRequest
   output: ObjectData
   actor: Actor
@@ -52,10 +54,12 @@ export type Settled =
 
 export class Decision {
   private readonly fields: ComparedField[]
-  private readonly rules: Source[]
+  /** The rules of the map that the agent knows. */
+  private readonly rules: ReadonlyArray<{ source: Source; standing: RuleStanding | null }>
   /** The newest look at each document, by its key. */
   private readonly documents = new Map<string, SourceDocument & { key: string }>()
-  private hasSearched = false
+  /** The searches of this step, by the numbers of their observations. */
+  private readonly searches: string[] = []
   /** What the other tools said about the case. */
   private readonly facts: string[] = []
   /** What each source says about the case, by the digest of both. */
@@ -63,17 +67,18 @@ export class Decision {
   private reminders = 0
   private readings = 0
   private rounds = 0
+  private settled = 0
   /** Who has said last which source is right. */
   private person: string | null = null
 
   constructor(private readonly deps: DecisionDeps) {
     this.fields = comparedFields(deps.output)
-    this.rules = deps.request.knowledge.filter(({ kind }) => kind === 'rule').map(ruleAsSource)
+    this.rules = deps.request.knowledge.filter(({ kind }) => kind === 'rule').map((rule) => ({ source: ruleAsSource(rule), standing: rule.standing ?? null }))
   }
 
   /** A search for the decision has an answer. */
-  found(connection: string, documents: readonly SourceDocument[]): void {
-    this.hasSearched = true
+  found(connection: string, observationId: string, documents: readonly SourceDocument[]): void {
+    this.searches.push(observationId)
     for (const document of documents) {
       const key = `${connection}:${document.page}`
       const before = this.documents.get(key)
@@ -90,12 +95,13 @@ export class Decision {
   }
 
   async settle(answer: Json): Promise<Settled> {
-    if (!this.hasSearched) return this.remind('You have to decide by what the approved documents of the company say, and you have not searched for them yet. Search first, and then answer again.', () => this.notKnown('The agent did not search for the approved documents.', []))
+    if (this.searches.length === 0) return this.remind('You have to decide by what the approved documents of the company say, and you have not searched for them yet. Search first, and then answer again.', () => this.notKnown('The agent did not search for the approved documents.', []))
     const approved = [...this.documents.values()].filter(({ why, approval }) => approval !== null && (why === null || why === 'no_room'))
-    if (approved.some(({ parts }) => parts.length === 0) || approved.length + this.rules.length > MOST_SOURCES) {
+    const rules = await this.rulesNow()
+    if (approved.some(({ parts }) => parts.length === 0) || approved.length + rules.length > MOST_SOURCES) {
       return this.remind(`Your searches found more approved documents than can be read. Search once more with words that are more exact, and then answer again.`, () => this.notKnown('More approved documents were found than can be read, so nobody knows whether they agree.', []))
     }
-    const sources = new Map([...approved.map(documentAsSource), ...this.rules].map((source) => [source.key, source]))
+    const sources = new Map([...approved.map(documentAsSource), ...rules].map((source) => [source.key, source]))
     if (sources.size === 0) return this.notKnown('No approved document says anything about it.', [])
     if (this.fields.length === 0) {
       // nobody can say whether two free texts agree, so an action that rests on this answer waits for a person
@@ -116,8 +122,25 @@ export class Decision {
 
     const wrong = this.differences(answer, results, sources)
     if (wrong !== null) return this.remind(wrong, () => ({ kind: 'failed', code: 'answer_invalid', message: `The agent did not give what the approved sources say in ${MOST_REMINDERS + 1} tries.` }))
+    const { ctx, answers, request: { key, scope } } = this.deps
+    await ctx.step(
+      `${key}/decided`,
+      async () => {
+        await answers.decided(scope, key, this.searches)
+        return null
+      },
+      RECORD_OPTIONS,
+    )
     await this.write('decided', results, sources)
     return { kind: 'decided' }
+  }
+
+  /** Those that may still decide: a run can wait over the last day of a rule. */
+  private async rulesNow(): Promise<Source[]> {
+    if (this.rules.length === 0) return []
+    const { ctx, rules, request: { key, scope } } = this.deps
+    const isUsable = await ctx.step(`${key}/rules-${++this.settled}`, () => Promise.all(this.rules.map(async ({ standing }) => standing === null || (await rules.whyNot(scope, standing)) === null)), RECORD_OPTIONS)
+    return this.rules.filter((_, index) => isUsable[index]).map(({ source }) => source)
   }
 
   // --- What each source says -------------------------------------------------------------------------------------------------

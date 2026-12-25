@@ -6,6 +6,7 @@
 
 import type { Json } from '../contracts/index.ts'
 import { markAsData } from './data-text.ts'
+import type { RuleStanding } from './own-tools.ts'
 
 /** An approved entry of the business map that the agent needs, as text for the model. */
 export interface KnowledgeEntry {
@@ -17,6 +18,8 @@ export interface KnowledgeEntry {
   /** Who answers for it, and its last day, for a decision in which another source says something else. */
   owner?: string
   until?: string | null
+  /** Of a rule: what tells whether it may still decide. */
+  standing?: RuleStanding
 }
 
 /** An entry that the agent's file names and that is not in use, with the reason. The model hears of it, so that it does not guess. */

@@ -240,6 +240,8 @@ const NOT_PERSONAL: Record<string, string> = {
   'action_attempts.receipt': 'the number of a booking in the business system, which still has to be found there',
   'action_attempts.settled_by': 'a word of ours',
   'action_attempts.noted_by': 'who did something',
+  'observations.documents': 'numbers and versions of pages, and the cases for which they hold',
+  'observations.decided_in': 'names the step',
   'observations.tool_kind': 'a word of ours',
   'observations.tool': 'of the package',
   'observations.for_person': 'for which employee it was read',

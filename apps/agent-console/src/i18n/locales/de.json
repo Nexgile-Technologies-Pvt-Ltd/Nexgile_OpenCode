@@ -934,6 +934,7 @@
   "inbox.why": "Warum Sie gefragt werden",
   "inbox.why.action": "Die Aktion „{{action}}“ verlangt, dass ein Mensch entscheidet.",
   "inbox.why.content": "Die Prüfung der Inhalte hat in diesem Lauf etwas gefunden. Deshalb entscheidet bei jeder Änderung ein Mensch.",
+  "inbox.why.documents": "Die Aktion beruht auf Dokumenten, die niemand mit freigegebenen verglichen hat. Sehen Sie sich die Dokumente an, bevor Sie entscheiden.",
   "inbox.why.rule": "Die Regel „{{rule}}“ verlangt, dass ein Mensch entscheidet.",
   "inbox.why.when": "Das gilt, wenn:",
   "overview.roles": "Was Sie hier dürfen",

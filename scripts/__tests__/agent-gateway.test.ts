@@ -14,8 +14,8 @@ const RUNTIME = 'packages/agent-runtime/src'
 
 /** Which methods lead to a business system, by the interface that declares them, and the files that may call them. */
 const WAYS: Record<string, { methods: string[]; by: string[] }> = {
-  ToolConnector: { methods: ['read', 'write'], by: [`${RUNTIME}/gateway/systems.ts`] },
-  Systems: { methods: ['read', 'write', 'look'], by: [`${RUNTIME}/gateway/gateway.ts`, `${RUNTIME}/gateway/systems.ts`] },
+  ToolConnector: { methods: ['read', 'write', 'document'], by: [`${RUNTIME}/gateway/systems.ts`] },
+  Systems: { methods: ['read', 'write', 'look', 'document'], by: [`${RUNTIME}/gateway/gateway.ts`, `${RUNTIME}/gateway/systems.ts`] },
   // What the gateway hands to the ledger, to repeat a call or to look
   AttemptTools: { methods: ['call', 'look'], by: [`${RUNTIME}/ledger/resolve.ts`, `${RUNTIME}/gateway/gateway.ts`] },
   ConnectorSource: { methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`] },
@@ -84,7 +84,7 @@ describe('no way around the gateway', () => {
     const calls = callsOf(files, config.options)
     expect(calls.filter((call) => !allowed(call))).toEqual([])
     // and it found the calls that are there
-    for (const way of ['ToolConnector.read', 'ToolConnector.write', 'Systems.write', 'AttemptTools.call', 'ConnectorSource.of']) expect(calls.some((call) => call.endsWith(` ${way}`))).toBe(true)
+    for (const way of ['ToolConnector.read', 'ToolConnector.write', 'ToolConnector.document', 'Systems.write', 'Systems.document', 'AttemptTools.call', 'ConnectorSource.of']) expect(calls.some((call) => call.endsWith(` ${way}`))).toBe(true)
   }, 60_000)
 
   test('it finds a call by a name, by a variable, by taking the method out, and on a class that is a connector', () => {

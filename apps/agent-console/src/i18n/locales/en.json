@@ -934,6 +934,7 @@
   "inbox.why": "Why you are asked",
   "inbox.why.action": "The action “{{action}}” asks for a person.",
   "inbox.why.content": "The check of the content found something in this run, so a person looks at every change.",
+  "inbox.why.documents": "This rests on documents that nobody has checked against approved ones. Look at them before you decide.",
   "inbox.why.rule": "The rule “{{rule}}” asks for a person.",
   "inbox.why.when": "It does so when:",
   "overview.roles": "What you may do here",

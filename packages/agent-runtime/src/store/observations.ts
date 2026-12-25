@@ -1,4 +1,5 @@
 /** What an agent saw (KDL-4): the question and the digest of the answer. The answer itself lies encrypted in the object store. */
+import type { SeenPage } from '../contracts/documents.ts'
 import type { JsonObject } from '../contracts/json.ts'
 import type { ToolRef } from '../contracts/scope.ts'
 import { sqlOf, type AreaTx } from './internal.ts'
@@ -18,13 +19,17 @@ export interface ObservationRow {
   kept: { digest: string; size: number; keyId: string | null; until: Date }
   /** The bytes are gone: the time to keep them is over. */
   deletedAt: Date | null
+  /** Null: it is no read of documents. */
+  documents: SeenPage[] | null
+  /** The step whose answer was held to what these pages say. */
+  decidedIn: string | null
 }
 
-export async function addObservation(tx: AreaTx, seen: Omit<ObservationRow, 'deletedAt'>): Promise<void> {
+export async function addObservation(tx: AreaTx, seen: Omit<ObservationRow, 'deletedAt' | 'documents' | 'decidedIn'> & { documents?: SeenPage[] | null }): Promise<void> {
   await sqlOf(tx)`
-    insert into observations (area_id, id, run_id, tool_kind, tool, input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until)
+    insert into observations (area_id, id, run_id, tool_kind, tool, input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, documents)
     values (${tx.area}, ${seen.id}, ${seen.runId}, ${seen.tool.kind}, ${seen.tool.id}, ${JSON.stringify(seen.input)}::text::jsonb, ${seen.forPerson}, ${seen.at}, ${seen.version}, ${seen.digest},
-      ${seen.kept.digest}, ${seen.kept.size}, ${seen.kept.keyId}, ${seen.kept.until})`
+      ${seen.kept.digest}, ${seen.kept.size}, ${seen.kept.keyId}, ${seen.kept.until}, ${seen.documents ? JSON.stringify(seen.documents) : null}::text::jsonb)`
 }
 
 interface RawObservation {
@@ -42,6 +47,8 @@ interface RawObservation {
   key_id: string | null
   keep_until: Date
   deleted_at: Date | null
+  documents: string | null
+  decided_in: string | null
 }
 
 const toObservation = (row: RawObservation): ObservationRow => ({
@@ -55,6 +62,8 @@ const toObservation = (row: RawObservation): ObservationRow => ({
   digest: row.digest,
   kept: { digest: row.kept_digest, size: Number(row.kept_size), keyId: row.key_id, until: row.keep_until },
   deletedAt: row.deleted_at,
+  documents: row.documents === null ? null : (JSON.parse(row.documents) as SeenPage[]),
+  decidedIn: row.decided_in,
 })
 
 /** Those of `ids` that this run has read, or a run that belongs together with it, the oldest first. What any other run has read is not here. */
@@ -62,7 +71,7 @@ export async function getObservations(tx: AreaTx, runId: string, ids: readonly s
   if (ids.length === 0) return []
   const runs = await runsThatRead(tx, runId, ids)
   const rows = await sqlOf(tx)<RawObservation>`
-    select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at
+    select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at, documents::text as documents, decided_in
     from observations where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb)))
       and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) order by at, id`
   return rows.map(toObservation)
@@ -86,7 +95,7 @@ export async function runsThatRead(tx: AreaTx, runId: string, observationIds: re
 
 export async function listObservations(tx: AreaTx, runId: string): Promise<ObservationRow[]> {
   const rows = await sqlOf(tx)<RawObservation>`
-    select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at
+    select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at, documents::text as documents, decided_in
     from observations where area_id = ${tx.area} and run_id = ${runId} order by at, id`
   return rows.map(toObservation)
 }
@@ -109,10 +118,17 @@ export async function readForOthers(tx: AreaTx, runId: string, reader: string | 
   return rows.map((row) => ({ id: row.id, runId: row.run_id, tool: { kind: row.tool_kind, id: row.tool } }))
 }
 
+/** The answer of a step was held to what the pages of these reads say. */
+export async function markDecided(tx: AreaTx, runId: string, ids: readonly string[], step: string): Promise<void> {
+  await sqlOf(tx)`
+    update observations set decided_in = ${step} where area_id = ${tx.area} and run_id = ${runId} and documents is not null and decided_in is null
+      and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
+}
+
 /** Observations whose time is over by `now` and whose bytes are still there, at most `limit`. Delete the bytes, then call `forgetObservation`. */
 export async function overdueObservations(tx: AreaTx, now: Date, limit = 100): Promise<ObservationRow[]> {
   const rows = await sqlOf(tx)<RawObservation>`
-    select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at
+    select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at, documents::text as documents, decided_in
     from observations where area_id = ${tx.area} and keep_until <= ${now} and deleted_at is null order by keep_until limit ${limit}`
   return rows.map(toObservation)
 }

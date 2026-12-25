@@ -3,7 +3,7 @@
  * here beside them are facts that only the gateway needs, and `StoredFacts` of `facts.ts` reads them from the database.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, Approvals, Clock, ContentChecks, Observations, PolicyDecider, RunRecord, Stops, Time, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
+import type { ActionRequest, Approvals, Clock, ContentChecks, Observations, PolicyDecider, RunRecord, SeenPage, Stops, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
@@ -53,6 +53,18 @@ export interface GatewayFacts {
   notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[]): Promise<Array<{ entry: string; state: string; reason: string | null }>>
   /** The digest of what each observation of this run saw, in the order of `ids`; null for one that is not there. */
   digestsOf(scope: ActionRequest['scope'], ids: readonly string[]): Promise<Array<string | null>>
+  /** Those of the observations that are reads of documents. */
+  documentReadsOf(scope: ActionRequest['scope'], ids: readonly string[]): Promise<DocumentRead[]>
+}
+
+/** A read of documents on which an action rests (KDL-5). */
+export interface DocumentRead {
+  observationId: string
+  tool: ToolRef
+  forPerson: string | null
+  pages: SeenPage[]
+  /** The answer of an agent was held to what these pages say. */
+  isDecided: boolean
 }
 
 export interface PackageSource {

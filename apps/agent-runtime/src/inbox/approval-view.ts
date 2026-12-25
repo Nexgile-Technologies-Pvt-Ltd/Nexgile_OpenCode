@@ -63,6 +63,8 @@ export const ApprovalView = z.object({
   seen: z.array(Seen.extend({ titles: Titles })),
   /** The rule or the action of the package that asks for people, and its condition. */
   askedBy: z.string(),
+  /** It rests on documents, and nobody has held what is done to what approved ones say. */
+  hasOpenDocuments: z.boolean(),
   because: z.string().nullable(),
   ownAllowed: z.string().nullable(),
   /** The package lets equal small ones be decided at once, for this reason. */
@@ -177,7 +179,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   return {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputTitles: titlesOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })),
-    askedBy: row.rule, because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    askedBy: row.rule, hasOpenDocuments: request?.hasOpenDocuments ?? false, because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,

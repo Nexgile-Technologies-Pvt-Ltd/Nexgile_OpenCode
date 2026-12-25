@@ -16469,6 +16469,9 @@
                     "askedBy": {
                       "type": "string"
                     },
+                    "hasOpenDocuments": {
+                      "type": "boolean"
+                    },
                     "because": {
                       "type": [
                         "string",
@@ -17118,6 +17121,7 @@
                     "inputTitles",
                     "seen",
                     "askedBy",
+                    "hasOpenDocuments",
                     "because",
                     "ownAllowed",
                     "together",
@@ -17792,6 +17796,9 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "hasOpenDocuments": {
+                          "type": "boolean"
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -18441,6 +18448,7 @@
                         "inputTitles",
                         "seen",
                         "askedBy",
+                        "hasOpenDocuments",
                         "because",
                         "ownAllowed",
                         "together",
@@ -18924,6 +18932,9 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "hasOpenDocuments": {
+                          "type": "boolean"
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -19573,6 +19584,7 @@
                         "inputTitles",
                         "seen",
                         "askedBy",
+                        "hasOpenDocuments",
                         "because",
                         "ownAllowed",
                         "together",
@@ -20037,6 +20049,9 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "hasOpenDocuments": {
+                          "type": "boolean"
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -20686,6 +20701,7 @@
                         "inputTitles",
                         "seen",
                         "askedBy",
+                        "hasOpenDocuments",
                         "because",
                         "ownAllowed",
                         "together",

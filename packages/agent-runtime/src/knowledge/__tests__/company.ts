@@ -23,6 +23,8 @@ export function withHandbook(pkg: AgentPackage): AgentPackage {
   for (const id of ['refund-agent', 'reader']) pkg.agents[id]!.tools.push('read:ask-handbook', 'read:find-rules')
   const workflow = pkg.workflows.refund!
   workflow.steps.push(...(['ask-handbook', 'find-rules'] as const).map((read) => ({ id: read, title: read, kind: 'read' as const, read, with: { question: '${input.invoiceId}' } })))
+  // after the agent has decided, the workflow does something that needs no person by itself
+  workflow.steps.push({ id: 'book-small', title: 'Book it', kind: 'action', action: 'book-small-refund', with: { invoiceId: '${input.invoiceId}', amount: '10.00' } })
   return pkg
 }
 

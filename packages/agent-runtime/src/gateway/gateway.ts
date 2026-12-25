@@ -11,8 +11,9 @@
  *                 person's own account, the person is asked for it here
  *    7. Key       it was done before: the first result comes back. After a restore from a backup the key alone does not tell:
  *                 it is looked for in the business system, and what cannot be told waits for an operator
- *    8. Approval  a person has to say yes: it waits, and begins again at 1 with the approval
- *    9. Data      what the decision rests on has changed since it was read
+ *    8. Approval  a person has to say yes: it waits, and begins again at 1 with the approval. Also for what rests on documents, unless the
+ *                 answer behind it was held to what approved ones say
+ *    9. Data      what the decision rests on has changed since it was read, or a page is not approved any more
  *   10. Limit     the amount is not left. The amount and the key are taken in one transaction
  *   11. Do it     the business system says no
  *   12. Look      the check of the action shows that it happened
@@ -28,7 +29,7 @@ import {
   type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, undoKey,
 } from '../contracts/index.ts'
 import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../connectors/failure.ts'
-import { notesFor, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
+import { isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
 import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt } from '../ledger/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
@@ -36,7 +37,7 @@ import { HELD_BACK } from '../workers/index.ts'
 import { NO_WORKER } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, saidBy, stepOf } from './events.ts'
-import type { Accounts, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
+import type { Accounts, DocumentRead, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
 import { AccessMissing, Refused, WorkerMissing } from './refused.ts'
 import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { type Asking, errorName, personOf, type Seen, Systems, writeWithinMs } from './systems.ts'
@@ -52,6 +53,8 @@ const LONGEST_REQUEST_KEY = 500
 /** Of one refusal. An action can rest on many records. */
 const MOST_CHANGES = 200
 const NAMED_CHANGES = 20
+/** How many documents are looked at in the same moment, right before an action. */
+const PAGES_AT_ONCE = 5
 /** While something is stopped or away, the run waits and comes again; and with another input it is not what the people said yes to. */
 const SAYS_NOTHING_ABOUT_A_YES: ReadonlySet<string> = new Set(['stopped', 'unavailable', 'approval_refused'])
 /** An approval that a check of the content asks for, when the package names nobody for the action. */
@@ -250,7 +253,7 @@ export class Gateway implements ActionGateway {
       const request: ActionRequest = { scope, requestKey, tool: { kind: 'action', id: actionId }, input, agentId: null, forPerson: null, observationIds }
       const passage: Passage = { request, undoes: null, by, shown: input, run, release, signal, first: null, accounts: new Map([...others, ...own]) }
       await this.stop(passage, tool)
-      const result = await this.compared(passage, tool, { ...this.asking(passage), note: async () => {} }, null)
+      const result = await this.compared(passage, tool, { ...this.asking(passage), note: async () => {} }, null, await this.documentReads(passage))
       return result.kind === 'same' ? { kind: 'same' } : result
     } catch (err) {
       if (signal?.aborted) throw signal.reason
@@ -321,7 +324,7 @@ export class Gateway implements ActionGateway {
     }
     if (!seen.shown) throw new Refused('content', 'A check of the content refuses the answer of the system, so it cannot be shown.')
     const output = seen.shown.value
-    const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output })
+    const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output, ...(tool.use && { documents: pagesOf(seen.sources, tool.use) }) })
     const { sources, notes } = seen
     const documents = sources.map(({ parts: _, ...one }) => one)
     return this.end(p, `done/${observationId}`, { type: 'action.done', v: 3, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents }, doneWith(output, observationId, notes, sources))
@@ -367,9 +370,12 @@ export class Gateway implements ActionGateway {
     await this.worker(p, tool, input.value)
     const claim = this.claimOf(p, tool, input, who.timeZone) // the key of 7 and the amounts of 10
     const isAsked = this.needsApproval(p, tool, input, who.timeZone)
+    const reads = await this.documentReads(p)
+    const hasOpenDocuments = reads.some(({ isDecided }) => !isDecided)
+    const isHeld = isAsked || input.raisesApproval || hasOpenDocuments
     // with nothing between them, the key and the limit are one question to the ledger, which then writes the event too
     const { afterRestore } = p.run
-    let looksFirst = isAsked || input.raisesApproval || request.observationIds.length > 0 || afterRestore !== null
+    let looksFirst = isHeld || request.observationIds.length > 0 || afterRestore !== null
     if (looksFirst) await this.noteAsked(p)
 
     for (;; looksFirst = true) {
@@ -388,9 +394,9 @@ export class Gateway implements ActionGateway {
       const ended = afterRestore && (await this.beforeRestore(p, tool, input, claim, policies, afterRestore))
       if (ended) return ended
 
-      const approval = isAsked || input.raisesApproval ? await this.approval(p, tool, input, claim, isAsked) : null // 8
+      const approval = isHeld ? await this.approval(p, tool, input, claim, { isAsked, hasOpenDocuments }) : null // 8
       if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
-      const seen = await this.data(p, tool, input.value) // 9
+      const seen = await this.data(p, tool, input.value, reads) // 9
       p.signal?.throwIfAborted()
 
       const taken = await this.parts.ledger.claim(claim, this.beside(p, tool, input, who.timeZone, { allowedBy: approval ? [...policies, approval.approvalId] : policies, ...seen })) // 10
@@ -586,8 +592,8 @@ export class Gateway implements ActionGateway {
     throw new Refused('not_the_writer', why, { object, holder })
   }
 
-  /** A person has to say yes. `isAsked`: because of the package, and not only of a check of the content. */
-  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, isAsked: boolean): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
+  /** A person has to say yes. `isAsked`: because of the package, and not only of a check of the content or of the documents behind it. */
+  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isAsked, hasOpenDocuments }: { isAsked: boolean; hasOpenDocuments: boolean }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
     const { request } = p
     const money = claim.limits.find((limit) => limit.currency !== null)
     const amount = money ? { value: money.amount, currency: money.currency! } : null
@@ -608,13 +614,15 @@ export class Gateway implements ActionGateway {
     const now = this.parts.clock.now().getTime()
     const at = (ms: number) => new Date(now + ms).toISOString()
     const deadlineMs = asks ? durationMs(asks.deadline)! : CONTENT_APPROVAL.deadlineMs
+    // the owner of the action can say whether documents that nobody approved are good enough for it. What the content check found is for an operator
+    const role = asks?.by ?? (input.raisesApproval ? OPERATOR_ROLE : tool.action.owner)
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds,
-      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : 'content-check', because: isAsked && asks && asks.when !== 'always' ? asks.when : null,
-      together: isAsked && !input.raisesApproval && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
+      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.raisesApproval ? 'content-check' : 'documents-check', ...(hasOpenDocuments && { hasOpenDocuments }), because: isAsked && asks && asks.when !== 'always' ? asks.when : null,
+      together: isAsked && !input.raisesApproval && !hasOpenDocuments && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: asks?.own?.reason ?? null, twoPeople: asks?.people === 2,
-      people: { role: asks?.by ?? OPERATOR_ROLE, standInRole: asks?.stand_in ?? null, deadline: at(deadlineMs), end: at(asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs) },
+      people: { role, standInRole: asks ? (asks.stand_in ?? null) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, deadline: at(deadlineMs), end: at(asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs) },
     }
     const approval = await this.parts.approvals.ask(asking)
     const isOpen = this.waits(approval)
@@ -641,18 +649,19 @@ export class Gateway implements ActionGateway {
   }
 
   /** What the decision rests on is read again. Gives the version that the record must have when it is written. */
-  private async data(p: Passage, tool: PreparedAction, trueInput: JsonObject): Promise<Pick<AttemptNote, 'version' | 'versionOf'>> {
+  private async data(p: Passage, tool: PreparedAction, trueInput: JsonObject, reads: readonly DocumentRead[]): Promise<Pick<AttemptNote, 'version' | 'versionOf'>> {
     if (p.request.observationIds.length === 0) return { version: null }
-    const result = await this.compared(p, tool, this.asking(p), trueInput)
+    const result = await this.compared(p, tool, this.asking(p), trueInput, reads)
     if (result.kind === 'same') return { version: result.version, versionOf: result.versionOf }
     const { changes } = result
     throw new Refused('data_changed', `${wordsOf(changes)} Read it again and decide again.`, { changes: changes.slice(0, MOST_CHANGES).map(({ observationId, record, field, isGone }) => ({ observationId, record, field, isGone })) }, [...new Set(changes.map(({ observationId }) => observationId))])
   }
 
   /** `trueInput`: what the write goes out with, when there is one. Without it nobody needs a version. */
-  private compared(p: Passage, tool: PreparedAction, asking: Asking, trueInput: JsonObject | null): Promise<Comparison> {
+  private async compared(p: Passage, tool: PreparedAction, asking: Asking, trueInput: JsonObject | null, reads: readonly DocumentRead[]): Promise<Comparison> {
     const { scope, observationIds } = p.request
-    return this.parts.observations.compare({
+    const pages = await this.changedPages(p, asking, reads)
+    const result = await this.parts.observations.compare({
       scope,
       observationIds,
       about: { object: tool.action.object, input: p.shown },
@@ -678,6 +687,57 @@ export class Gateway implements ActionGateway {
         throw new Error(`The read "${again.id}" gave no answer: ${seen.code}`)
       },
     })
+    return pages.length === 0 ? result : { kind: 'changed', changes: [...pages, ...(result.kind === 'changed' ? result.changes : [])] }
+  }
+
+  /** The reads of documents on which it rests (KDL-5). */
+  private async documentReads({ request: { scope, observationIds } }: Passage): Promise<DocumentRead[]> {
+    return observationIds.length === 0 ? [] : this.parts.facts.documentReadsOf(scope, observationIds)
+  }
+
+  /**
+   * The pages that have another version now, or that their reader may not read any more. When an answer was held to them, also those that
+   * their owner does not approve any more, or for other cases. Each page is looked at now: nobody may have seen its new version yet.
+   */
+  private async changedPages(p: Passage, asking: Asking, reads: readonly DocumentRead[]): Promise<Change[]> {
+    const { areaId } = p.request.scope
+    const looked = new Map<string, string | null>()
+    const changes: Change[] = []
+    for (const { observationId, tool: ref, forPerson, pages, isDecided } of reads) {
+      const tool = p.release.tool(ref)
+      const connection = tool ? p.accounts.get(tool.connection.name) : undefined
+      if (tool?.kind !== 'read' || connection === undefined) {
+        changes.push({ observationId, record: null, field: null, isGone: true })
+        continue
+      }
+      await this.stop({ ...p, request: { ...p.request, tool: ref } }, tool)
+      const reader = personOf(tool, forPerson)
+      const placeOf = (page: string) => JSON.stringify([connection, reader, page])
+      const fresh = pages.filter(({ page }) => !looked.has(placeOf(page)))
+      for (let from = 0; from < fresh.length; from += PAGES_AT_ONCE) {
+        await Promise.all(fresh.slice(from, from + PAGES_AT_ONCE).map(async ({ page }) => looked.set(placeOf(page), await this.versionNow(p, asking, tool, connection, page, reader))))
+      }
+      const approvals = isDecided ? ((await this.parts.pages?.of(areaId, connection)) ?? []) : []
+      for (const seen of pages) {
+        const version = looked.get(placeOf(seen.page))!
+        if (version !== seen.version || (isDecided && !isStillApproved(seen, approvals, this.today(p)))) changes.push({ observationId, record: seen.page, field: null, isGone: version === null })
+      }
+    }
+    return changes
+  }
+
+  /** Null: it is not there any more, this person may not read it, or it is a draft and nobody can tell its version. */
+  private async versionNow(p: Passage, asking: Asking, tool: PreparedRead, connection: string, page: string, reader: string | null): Promise<string | null> {
+    const seen = await this.systems.document(asking, tool, page, reader)
+    if (seen.kind === 'done') {
+      if (!seen.document) return null
+      const { areaId } = p.request.scope
+      await this.parts.pages?.seen(areaId, connection, versionsOf([seen.document])).catch((err: unknown) => this.parts.log.warn('page_versions_not_noted', { connection, problem: errorName(err) }))
+      return seen.document.why === 'draft' ? null : seen.document.version
+    }
+    if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(connection, reader!)
+    if (seen.kind === 'refused' || seen.code === 'no_access') return null
+    throw new Error(`The document was not found out: ${seen.code}`)
   }
 
   /**

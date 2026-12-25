@@ -289,17 +289,31 @@ describe('connections, observations, entries and stops', () => {
   test('an observation keeps its digest when the bytes are gone', async () => {
     const runId = await addTestRun(t.store, 'finance', { releaseId })
     const seen = (n: number) => ({ id: `o-${n}`, runId, tool: { kind: 'read' as const, id: 'get-invoice' }, input: { id: n }, forPerson: n === 1 ? 'kim' : null, at: at(n), version: n === 1 ? '3' : null, digest: digest(n), kept: { digest: digest(n + 10), size: 7, keyId: 'k1', until: at(30 + n) } })
+    const open = { deletedAt: null, documents: null, decidedIn: null }
     await inFinance(async (tx) => {
       await store.addObservation(tx, seen(2))
       await store.addObservation(tx, seen(1))
     })
-    expect(await inFinance((tx) => store.listObservations(tx, runId))).toEqual([{ ...seen(1), deletedAt: null }, { ...seen(2), deletedAt: null }])
+    expect(await inFinance((tx) => store.listObservations(tx, runId))).toEqual([{ ...seen(1), ...open }, { ...seen(2), ...open }])
     expect((await inFinance((tx) => store.overdueObservations(tx, at(31)))).map((o) => o.id)).toEqual(['o-1'])
     expect(await inFinance((tx) => store.forgetObservation(tx, 'o-1', at(32)))).toBe(true)
     expect(await inFinance((tx) => store.forgetObservation(tx, 'o-1', at(33)))).toBe(false)
     expect((await inFinance((tx) => store.overdueObservations(tx, at(31))))).toEqual([])
-    expect(await inFinance((tx) => store.getObservations(tx, runId, ['o-1', 'gone']))).toEqual([{ ...seen(1), deletedAt: at(32) }])
+    expect(await inFinance((tx) => store.getObservations(tx, runId, ['o-1', 'gone']))).toEqual([{ ...seen(1), ...open, deletedAt: at(32) }])
     expect(await inFinance((tx) => store.getObservations(tx, runId, []))).toEqual([])
+  })
+
+  test('only a read of documents of the same run is decided, by the first step that does it', async () => {
+    const [runId, other] = [await addTestRun(t.store, 'finance', { releaseId }), await addTestRun(t.store, 'finance', { releaseId })]
+    const seen = (id: string, run: string, documents?: Array<{ page: string; version: string; holdsFor: null }>) => ({ id, runId: run, tool: { kind: 'read' as const, id: 'find' }, input: {}, forPerson: null, at: at(1), version: null, digest: digest(1), kept: { digest: digest(2), size: 1, keyId: null, until: at(30) }, ...(documents && { documents }) })
+    const pages = [{ page: 'file/1', version: '1.0', holdsFor: null }]
+    await inFinance(async (tx) => {
+      for (const one of [seen('d-1', runId, pages), seen('d-2', runId, []), seen('d-3', runId), seen('d-4', other, pages), seen('d-5', runId, pages)]) await store.addObservation(tx, one)
+      await store.markDecided(tx, runId, ['d-1', 'd-2', 'd-3', 'd-4', 'gone'], 'decide')
+      await store.markDecided(tx, runId, ['d-1'], 'later')
+    })
+    const rows = await inFinance(async (tx) => [...(await store.listObservations(tx, runId)), ...(await store.listObservations(tx, other))])
+    expect(rows.map(({ id, documents, decidedIn }) => [id, documents?.length ?? null, decidedIn])).toEqual([['d-1', 1, 'decide'], ['d-2', 0, 'decide'], ['d-3', null, null], ['d-5', 1, null], ['d-4', 1, null]])
   })
 
   test('an observation is found from every run that belongs together with the one that read it, and from no other', async () => {

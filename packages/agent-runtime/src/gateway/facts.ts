@@ -1,7 +1,7 @@
 /** The facts of `GatewayFacts`, from the database of the Runtime. Each is read again for every request: an answer of a second ago is no permission. */
 import type { RunScope } from '../contracts/index.ts'
 import { type AreaTx, FINAL_RUN_STATES, getArea, getConnection, getObservations, getPersonInArea, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, makerOfDoorRun, makerOfStart, type RunRow, type RunState, type Store } from '../store/index.ts'
-import type { Accounts, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
+import type { Accounts, DocumentRead, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
 /** A workflow starts another one, which starts another one, five levels deep (RTM-3). */
 const MOST_LEVELS = 10
@@ -78,6 +78,11 @@ export class StoredFacts implements GatewayFacts {
     if (ids.length === 0) return []
     const seen = await this.store.inArea(areaId, (tx) => getObservations(tx, runId, ids), 'gateway.observations')
     return ids.map((id) => seen.find((one) => one.id === id)?.digest ?? null)
+  }
+
+  async documentReadsOf({ areaId, runId }: RunScope, ids: readonly string[]): Promise<DocumentRead[]> {
+    const seen = await this.store.inArea(areaId, (tx) => getObservations(tx, runId, ids), 'gateway.documents')
+    return seen.flatMap(({ id, tool, forPerson, documents, decidedIn }) => (documents ? [{ observationId: id, tool, forPerson, pages: documents, isDecided: decidedIn !== null }] : []))
   }
 }
 

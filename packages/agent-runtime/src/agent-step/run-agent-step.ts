@@ -510,10 +510,10 @@ class AgentStep {
   }
 
   /** What an answer for a decision rests on: the documents of its searches, and what the other tools say about the case. */
-  private tellDecision(name: string, { text, documents }: Extract<ToolOutcome, { kind: 'told' }>): void {
+  private tellDecision(name: string, { text, documents, receipt }: Extract<ToolOutcome, { kind: 'told' }>): void {
     const tool = this.tools.get(name)
     if (!this.decision || !tool) return
-    if (tool.documents?.use === 'decide') this.decision.found(tool.documents.connection, documents ?? [])
+    if (tool.documents?.use === 'decide') this.decision.found(tool.documents.connection, receipt!, documents ?? [])
     // what was only read to explain something is no source of a decision, and know-how is a part of the instructions
     else if (!tool.documents && (tool.ref !== null || tool.helper || this.request.agent.rules.some((rule) => rule.name === name))) this.decision.heard(text)
   }

@@ -24,7 +24,7 @@ import { formProblem } from '../people/form.ts'
 import { whoOf } from '../people/who.ts'
 import type { StepHelper } from './helper-step.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
-import type { RunTime, StepRule } from './own-tools.ts'
+import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
 import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
 import type { AgentStepRequest, StepTool } from './types.ts'
 
@@ -222,13 +222,15 @@ function ruleOf(rule: Rule, name: string, day: string): StepRule {
     question: rule.description ?? rule.title,
     input: jsonSchemaOf(rule.input),
     decides,
-    standing: { id: rule.id, state: rule.state, valid: rule.valid, ...(rule.approved && { approved: rule.approved }) },
+    standing: standingOf(rule),
     closed: rule.state === 'approved' ? (byPerson ? formProblem(rule.output) : null) : whyNotInUse(rule, day),
   }
 }
 
 const sentences = (...parts: Array<string | undefined>): string =>
   parts.flatMap((part) => (part === undefined ? [] : [/[.!?。？！]$/.test(part.trim()) ? part.trim() : `${part.trim()}.`])).join(' ')
+
+const standingOf = ({ id, state, valid, approved }: Rule): RuleStanding => ({ id, state, valid, ...(approved && { approved }) })
 
 function knowledgeOf(pkg: AgentPackage, refs: readonly string[], day: string): { knowledge: KnowledgeEntry[]; withheld: WithheldEntry[] } {
   const knowledge: KnowledgeEntry[] = []
@@ -239,7 +241,7 @@ function knowledgeOf(pkg: AgentPackage, refs: readonly string[], day: string): {
     const why = whyNotInUse(entry, day)
     const named = { kind, id, title: entry.title }
     if (why !== null) withheld.push({ ...named, why })
-    else knowledge.push({ ...named, owner: whoOf(entry.owner), until: entry.valid.until, content: kind === 'object' ? tellObject(entry as BusinessObject) : tellRule(entry as Rule) })
+    else knowledge.push({ ...named, owner: whoOf(entry.owner), until: entry.valid.until, ...(kind === 'rule' && { standing: standingOf(entry as Rule) }), content: kind === 'object' ? tellObject(entry as BusinessObject) : tellRule(entry as Rule) })
   }
   return { knowledge, withheld }
 }

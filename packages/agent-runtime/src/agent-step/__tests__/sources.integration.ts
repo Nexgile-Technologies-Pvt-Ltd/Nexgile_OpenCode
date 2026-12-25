@@ -14,6 +14,7 @@ import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { until } from '../../testing/cases.ts'
 import { ManualClock, MemoryEngine, MemoryRules } from '../../testing/index.ts'
 import { type AgentStepRequest, runAgentStep } from '../index.ts'
+import { book } from '../../gateway/__tests__/world.ts'
 import { calls, PlayedStops, says, stepRequest } from './support.ts'
 
 let w: Company
@@ -35,7 +36,7 @@ const tool = { ref: { kind: 'read' as const, id: 'find-rules' }, name: 'find-rul
 /** Says at first what it wants, and then what it is told. A reader gives the number of days that stands in its document, and is asked by nobody else. */
 class Model implements ModelClient {
   readonly read: string[] = []
-  constructor(private readonly first: number) {}
+  constructor(private readonly first: number, private readonly isNumber: boolean) {}
   async highestCost() {
     return { kind: 'cost' as const, usd: '0.001' }
   }
@@ -47,7 +48,8 @@ class Model implements ModelClient {
       return says(JSON.stringify({ days: found && { value: Number(found[1]), quote: found[0] } }))
     }
     if (messages.length === 1) return says('', calls(['find-rules', { question: 'lantern' }]))
-    return says(JSON.stringify({ days: Number(/- days: (\d+), because/.exec(last.text)?.[1] ?? this.first) }))
+    const days = /- days: (\d+), because/.exec(last.text)?.[1] ?? this.first
+    return says(JSON.stringify({ days: this.isNumber ? Number(days) : String(days) }))
   }
 }
 
@@ -57,19 +59,21 @@ interface Run {
   /** Starts the program again, with nothing but what was kept. */
   again(): void
   end(): Promise<string>
+  /** The next step of the workflow books something that needs no person by itself. What comes of it, and how often it was booked. */
+  thenBooks(): Promise<[string, number]>
   events(): Promise<RunEvent[]>
   question(): Promise<{ id: string; state: string } | null>
 }
 
-async function decide({ first = 30, input = {}, forPerson = 'ada' }: { first?: number; input?: Json; forPerson?: string } = {}): Promise<Run> {
+async function decide({ first = 30, input = {}, output = OUTPUT }: { first?: number; input?: Json; output?: ObjectData } = {}): Promise<Run> {
   const { store } = w.people.t
   const scope = await w.newRun()
-  const model = new Model(first)
+  const model = new Model(first, output === OUTPUT)
   const start = (kept?: MemoryEngine) => {
     const engine = new MemoryEngine({ clock: kept?.clock ?? new ManualClock(w.people.clock.now()), ...(kept && { store: kept.store }) })
     // one program answers for all runs, as `answer` tells every run that waits
     const questions = new PostgresQuestions({ ...w.people.deps, engine: { signal: async (signal: Parameters<MemoryEngine['signal']>[0]) => { for (const one of engines) if (one.store.runs.has(signal.runId)) return one.signal(signal); throw new Error('no such run') } } as never })
-    const request: AgentStepRequest = { ...stepRequest({ tools: [tool], output: OUTPUT, outputSchema: jsonSchemaOf(OUTPUT) }), scope, forPerson, input, about: input as never, observationIds: [] }
+    const request: AgentStepRequest = { ...stepRequest({ tools: [tool], output, outputSchema: jsonSchemaOf(output) }), scope, forPerson: 'ada', input, about: input as never, observationIds: [] }
     engine.register('step', async (ctx) =>
       JSON.parse(JSON.stringify(await runAgentStep(request, { ctx, models: model, gateway: w.gateway, record: w.record, stops: new PlayedStops(), content: w.parts.content, questions, rules: new MemoryRules(w.people.clock), rights: new StoredRights({ store, clock: w.people.clock }), budgets: new StoredBudgets({ store, clock: w.people.clock }), sources: new StoredSourceAnswers({ store, clock: w.people.clock }) }))) as Json)
     asks = questions
@@ -91,6 +95,12 @@ async function decide({ first = 30, input = {}, forPerson = 'ada' }: { first?: n
       const { output, reason } = engine.store.runs.get(scope.runId)!.end!
       const said = output as { kind: string; output?: Json; code?: string; message?: string } | null
       return said === null ? `${reason}` : said.kind === 'done' ? JSON.stringify(said.output) : `${said.code}: ${said.message}`
+    },
+    async thenBooks() {
+      const { observationIds } = engine.store.runs.get(scope.runId)!.end!.output as { observationIds: string[] }
+      w.finance.writes.length = 0
+      const result = await w.gateway.act(book(scope, { tool: { kind: 'action', id: 'book-small-refund' }, agentId: null, observationIds }))
+      return ['code' in result ? `${result.kind} ${result.code}` : result.kind, w.finance.writes.length]
     },
     events: async () => (await w.events(scope.runId)).filter(({ type }) => type === 'sources.compared'),
     question: async () => ((await w.people.sql`select id, state from questions where run_id = ${scope.runId}`) as Array<{ id: string; state: string }>)[0] ?? null,
@@ -117,6 +127,7 @@ test('an old page that nobody has approved never gets into the answer, and the r
   const run = await decide()
   expect(await run.end()).toBe('{"days":14}')
   expect(run.model.read).toHaveLength(1)
+  expect(await run.thenBooks()).toEqual(['done', 1])
   expect(await run.events()).toMatchObject([{ result: 'decided', sources: [{ title: 'Rules.txt', version: '1.0', owner: 'finance-lead', until: '2030-12-31' }], fields: [{ field: 'days', value: 14 }], notUsed: [{ title: 'Old rules.txt', why: 'not_approved' }] }])
 })
 
@@ -125,6 +136,25 @@ test('without an approved page the end is "I do not know"', async () => {
   const run = await decide()
   expect(await run.end()).toBe('not_known: I do not know. No approved document says anything about it. One document was found that may not be used: nobody has approved it for decisions.')
   expect(run.model.read).toEqual([])
+})
+
+test('an answer of free text can be compared with nothing, so what is done with it waits for a person', async () => {
+  add('Rules.txt', 14)
+  await w.approve('Rules.txt')
+  const run = await decide({ output: { type: 'object', required: ['days'], properties: { days: { type: 'string' } } } })
+  expect(await run.end()).toBe('{"days":"30"}')
+  expect(await run.events()).toMatchObject([{ result: 'not_compared' }])
+  expect(await run.thenBooks()).toEqual(['waiting', 0])
+})
+
+test('a page that changes after the answer and before the action: nothing is done, and the next run says that it does not know', async () => {
+  add('Rules.txt', 14)
+  await w.approve('Rules.txt')
+  const run = await decide()
+  expect(await run.end()).toBe('{"days":14}')
+  w.handbook.library.change('Rules.txt', 'A lantern comes back within 15 days.')
+  expect(await run.thenBooks()).toEqual(['refused data_changed', 0])
+  expect(await (await decide()).end()).toContain('not_known')
 })
 
 describe('two approved pages that disagree', () => {
@@ -145,6 +175,7 @@ describe('two approved pages that disagree', () => {
     run.again()
     expect((await answer(id, 'cora', 'B.txt')).kind).toBe('taken')
     expect(await run.end()).toBe('{"days":30}')
+    expect(await run.thenBooks()).toEqual(['done', 1])
     expect((await run.events()).map((event) => event.type === 'sources.compared' && [event.result, event.person])).toEqual([['conflict', null], ['decided', 'cora']])
 
     const next = await decide({ first: 14 })

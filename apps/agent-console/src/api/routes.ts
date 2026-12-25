@@ -2061,6 +2061,7 @@ export interface ApiRoutes {
         titles: Record<string, string>
       }>
       askedBy: string
+      hasOpenDocuments: boolean
       because: string | null
       ownAllowed: string | null
       together: string | null
@@ -2246,6 +2247,7 @@ export interface ApiRoutes {
           titles: Record<string, string>
         }>
         askedBy: string
+        hasOpenDocuments: boolean
         because: string | null
         ownAllowed: string | null
         together: string | null
@@ -2406,6 +2408,7 @@ export interface ApiRoutes {
           titles: Record<string, string>
         }>
         askedBy: string
+        hasOpenDocuments: boolean
         because: string | null
         ownAllowed: string | null
         together: string | null
@@ -2564,6 +2567,7 @@ export interface ApiRoutes {
           titles: Record<string, string>
         }>
         askedBy: string
+        hasOpenDocuments: boolean
         because: string | null
         ownAllowed: string | null
         together: string | null

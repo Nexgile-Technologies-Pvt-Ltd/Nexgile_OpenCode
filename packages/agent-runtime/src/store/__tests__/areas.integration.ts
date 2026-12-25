@@ -225,6 +225,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   runsThatRead: { call: (tx, ids) => store.runsThatRead(tx, ids.runId, ['seen']), answer: [] },
   readForOthers: { call: (tx, ids) => store.readForOthers(tx, ids.runId, null), answer: [] },
   listObservations: { call: (tx, ids) => store.listObservations(tx, ids.runId), answer: [] },
+  markDecided: { call: (tx, ids) => store.markDecided(tx, ids.runId, ['seen'], 'decide'), answer: undefined },
   overdueObservations: { call: (tx) => store.overdueObservations(tx, new Date('2030-01-01')), answer: [] },
   forgetObservation: { call: (tx) => store.forgetObservation(tx, 'seen', at), answer: false },
   // hidden-values.ts: the same case is another one in another area, with letters and numbers of its own
