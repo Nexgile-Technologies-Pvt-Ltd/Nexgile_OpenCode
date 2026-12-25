@@ -244,6 +244,35 @@ describe('installSuggestionMarks and the records', () => {
     expect(reads).toBe(4 + RECORDS_RETRIES)
   })
 
+  test('#1116: a new id does not wait with an id that is never found', async () => {
+    const timers = fakeTimers()
+    let clock = 50_000
+    let reads = 0
+    let items: Suggestion[] = []
+    const records = createSuggestionRecords({ list: async () => (reads++, items), now: () => clock, setTimer: timers.setTimer })
+    records.want(['gone1'])
+    await settle()
+    for (let i = 0; i < 3; i++) {
+      clock += timers.pending()[0]!
+      timers.run()
+      await settle()
+    }
+    expect(timers.pending()).toEqual([16_000])
+    // its record is committed a moment after the marks reached the page
+    clock += 5_000
+    records.want(['gone1', 'mia1'])
+    await settle()
+    expect(reads).toBe(5)
+    items = [record('mia1', { authorName: 'Mia' })]
+    expect(timers.pending()).toContain(RECORDS_MIN_GAP_MS)
+    clock += RECORDS_MIN_GAP_MS
+    timers.run()
+    await settle()
+    expect(records.get('mia1')?.authorName).toBe('Mia')
+    // the timer that was to come later reads nothing more
+    expect(reads).toBe(6)
+  })
+
   test('an id asked for while a read runs is read again once it ends, not lost', async () => {
     const timers = fakeTimers()
     let clock = 10_000

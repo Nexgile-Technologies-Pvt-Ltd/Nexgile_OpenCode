@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { createDb, type Db } from '@nexgile/db'
 import { startTcpProxy, type TcpProxy } from '@nexgile/db/src/testing.ts'
 import { Suggestion, SuggestionList, SUGGESTION_LIMITS } from '@nexgile/platform-client'
-import { createCollabProvider, proposeSuggestion, suggestionsIn, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { createCollabProvider, proposeSuggestion, SPEC_COLLAB_FIELD, suggestionsIn, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsCollabConfig } from '../../config.ts'
@@ -529,6 +529,23 @@ describe('deciding', () => {
       { verb: 'specs.suggestion.outdated', source: 'system', actor: null, data: expect.objectContaining({ document_id: doc.id, kind: 'replace' }) },
     ])
     expect(await markdownOf(doc.id)).not.toContain('Remove this')
+  })
+
+  test('#1116: an outdated suggestion waits again when an undo brings its text back, and can be accepted', async () => {
+    const doc = await newDoc('Keep this line.\n\nRemove this sentence entirely.')
+    const editor = await connect(P.editor, doc)
+    const made = await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'sentence' } }, text: 'line' })
+    await until(() => marksIn(editor, doc.kind).has(made.body.id), 'the editor sees the marks')
+    const undo = new Y.UndoManager(editor.doc().getXmlFragment(SPEC_COLLAB_FIELD), { trackedOrigins: new Set(['editor']) })
+    yjsAdapter.edit(editor.doc(), doc.kind, (tr) => tr.delete(tr.doc.child(0).nodeSize, tr.doc.content.size), 'editor')
+    const status = async () => (await w.call(P.viewer, 'GET', onePath(made.body.id))).body.status
+    await until(async () => (await status()) === 'outdated', 'outdated', 5000)
+    undo.undo()
+    expect(marksIn(editor, doc.kind).has(made.body.id)).toBe(true)
+    await until(async () => (await status()) === 'pending', 'waiting again', 5000)
+    expect((await decide(P.owner, made.body.id, 'accept')).status).toBe(200)
+    await until(async () => (await markdownOf(doc.id)).includes('Remove this line entirely.'), 'the accepted text')
+    expect(marksIn(editor, doc.kind).has(made.body.id)).toBe(false)
   })
 
   test('withdraw: the author takes it back and the marks go; anyone else 403; then Accept is 409 already_decided (C21)', async () => {

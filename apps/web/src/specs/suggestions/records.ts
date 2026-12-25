@@ -45,23 +45,31 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
   let version = 0
   let lastRead = -Infinity
   let reading: Promise<void> | null = null
-  let queued = false
+  // when the queued read is due (a timer cannot be moved, so a sooner one is added and the later one does nothing)
+  let queued: number | null = null
   // ids the document shows that no read has had yet, and the reads made for them since one was first asked for
   const unknown = new Set<string>()
   let retries = 0
   const listeners = new Set<() => void>()
 
-  /** Reads after `wait` from the last read, unless a read is running (it schedules on its end) or one is queued. */
+  /**
+   * Reads after `wait` from the last read, unless a read is running (it schedules on its end) or one is queued for then
+   * or sooner: an id that no read ever finds waits for its next try up to 32 s, and a new id must not wait with it.
+   */
   const schedule = (wait: number) => {
-    if (reading || queued || unknown.size === 0) return
-    const delay = lastRead + wait - now()
+    if (reading || unknown.size === 0) return
+    const due = lastRead + wait
+    if (queued !== null && queued <= due) return
+    const delay = due - now()
     if (delay <= 0) {
+      queued = null
       void refresh()
       return
     }
-    queued = true
+    queued = due
     setTimer(() => {
-      queued = false
+      if (queued !== due) return
+      queued = null
       void refresh()
     }, delay)
   }

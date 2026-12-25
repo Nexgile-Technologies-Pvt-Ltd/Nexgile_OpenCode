@@ -48,7 +48,9 @@
  * - After every stored change (SPC-02's `onDocumentMaterialized` with `unchanged`, since marks alone leave the
  *   Markdown as it was), `suggestions.outdated` compares the document's pending records with the marks the live
  *   document holds: a record whose marks are gone becomes `outdated` (once its marks had been seen, or 10 minutes
- *   after it was registered), and a writer's record takes its before and after text from its marks.
+ *   after it was registered), and a writer's record takes its before and after text from its marks. One whose marks
+ *   are in the document again within a day (an undo brings its text back) waits again: marks of a record that nobody can
+ *   decide would stay in the text (#1116).
  *
  * Activity and audit: `specs.suggestion.created|accepted|rejected|withdrawn|outdated` with ids, source, kind and
  * byte counts, never the text.
@@ -1536,31 +1538,42 @@ interface PendingOfDocument {
   afterText: string
   marksSeenAt: Date | null
   createdAt: Date
+  status: 'pending' | 'outdated'
 }
 
+/** How long after a record became `outdated` its marks are looked for again. */
+const COMES_BACK_MS = 86_400_000
+
 /**
- * The `suggestions.outdated` handler: pending records whose marks are gone become `outdated`; records whose marks are
- * seen for the first time get `marks_seen_at`; a writer's record takes its kind, before and after text from its marks.
+ * The `suggestions.outdated` handler: pending records whose marks are gone become `outdated`, and pending again when
+ * the marks come back; records whose marks are seen for the first time get `marks_seen_at`; a writer's record takes its
+ * kind, before and after text from its marks.
  */
-export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<DocumentMaterialized, 'orgId' | 'documentId' | 'specId'>): Promise<{ outdated: number; filled: number }> {
+export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<DocumentMaterialized, 'orgId' | 'documentId' | 'specId'>): Promise<{ outdated: number; filled: number; back: number }> {
+  const now = env.now()
   const pending = await env.db.withOrg(
     e.orgId,
     (tx) =>
       tx.named('specs.suggestions.pending_of_document')<PendingOfDocument>`
-        select id, source, kind, before_text as "beforeText", after_text as "afterText", marks_seen_at as "marksSeenAt", created_at as "createdAt"
-        from spec_suggestions where org_id = ${tx.orgId} and document_id = ${e.documentId} and status = 'pending'`,
+        select id, source, kind, before_text as "beforeText", after_text as "afterText", marks_seen_at as "marksSeenAt", created_at as "createdAt", status
+        from spec_suggestions where org_id = ${tx.orgId} and document_id = ${e.documentId}
+          and (status = 'pending' or (status = 'outdated' and updated_at > ${new Date(now - COMES_BACK_MS)}))`,
     { name: 'specs.suggestions.pending_of_document' },
   )
-  if (pending.length === 0) return { outdated: 0, filled: 0 }
+  if (pending.length === 0) return { outdated: 0, filled: 0, back: 0 }
   const read = env.readLiveDocument ?? readLiveDocument
   const marks = await read(e.orgId, e.documentId, ({ doc, adapter, kind }) => suggestionsIn(adapter.read(doc, kind)))
-  if (!marks) return { outdated: 0, filled: 0 }
-  const now = env.now()
+  if (!marks) return { outdated: 0, filled: 0, back: 0 }
   const gone: string[] = []
   const seen: string[] = []
+  const back: string[] = []
   const fills: TextFill[] = []
   for (const p of pending) {
     const s = marks.get(p.id)
+    if (p.status === 'outdated') {
+      if (s) back.push(p.id)
+      continue
+    }
     if (!s) {
       if (p.marksSeenAt || now - p.createdAt.getTime() > UNSEEN_MARKS_GRACE_MS) gone.push(p.id)
       continue
@@ -1569,7 +1582,7 @@ export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<Document
     const fill = textFill(p, s)
     if (fill) fills.push(fill)
   }
-  if (gone.length === 0 && seen.length === 0 && fills.length === 0) return { outdated: 0, filled: 0 }
+  if (gone.length === 0 && seen.length === 0 && back.length === 0 && fills.length === 0) return { outdated: 0, filled: 0, back: 0 }
   return env.db.withOrg(
     e.orgId,
     async (tx) => {
@@ -1579,9 +1592,14 @@ export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<Document
           update spec_suggestions set marks_seen_at = coalesce(marks_seen_at, ${at})
           where org_id = ${tx.orgId} and id = any(${uuidArray(seen)}::uuid[]) and status = 'pending'`
       }
+      if (back.length > 0) {
+        await tx.named('specs.suggestions.back')`
+          update spec_suggestions set status = 'pending', marks_seen_at = coalesce(marks_seen_at, ${at}), updated_at = ${at}
+          where org_id = ${tx.orgId} and id = any(${uuidArray(back)}::uuid[]) and status = 'outdated'`
+      }
       await writeFills(tx, fills, at)
       const outdated = await markOutdated(env, tx, gone, () => e.specId)
-      return { outdated, filled: fills.length }
+      return { outdated, filled: fills.length, back: back.length }
     },
     { name: 'specs.suggestions.reconcile' },
   )
