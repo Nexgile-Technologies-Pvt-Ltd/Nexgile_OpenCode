@@ -90,6 +90,7 @@ In each case **no action leaves any area** until an operator has opened the area
 
 - Before an action, the Runtime looks for it in its business system, with the `check` that the package names for it. **Is it there already, the Runtime writes it down as done** and the run goes on with it. Nothing is called a second time, and the amount counts in its limits.
 - Is it not there, or can nobody tell, the run waits, and the operators find a question in their inbox.
+- **Was it done after the copy, and taken back too?** Then the check does not show it either. When the read of the check shows a value that comes with the answer of the action and that its undo needs, such as the number of a canceled refund, the action waits for an answer of its own, also when the area is open. Without such a value the Runtime cannot tell, and the question says so.
 - An action that waited for one of [your own workers](workers.md) when the copy was made goes to no worker any more. The Runtime looks for it as for the others. One that a worker had begun is not given to another worker, as always.
 - Everybody has to sign in again, because the copy may know sessions that were ended since.
 
@@ -132,6 +133,7 @@ The Runtime cannot know what people changed after the copy was made. Look at eac
 | [Stops](stops.md) | One that was set since is gone, one that was lifted holds again |
 | Roles given by hand | Somebody may have one again that was taken away. Roles from groups come right with the next sign-in |
 | [Releases](releases.md) | An older version may be active again. Install and activate the newer one |
+| Actions that [a person took back](gateway.md#asked-again-after-it-was-taken-back) | One that was done before the copy counts as done again, although somebody took it back since. Take it back once more in the Console: the Runtime finds that it is taken back, calls nothing, and from then on a person is asked before it is done again. One that was done **and** taken back after the copy is unknown: answer *Do not do it at all* for it before you open the area |
 | [Accounts of people](person-access.md) | Their tokens may be used up. The gateway then asks them to connect again |
 | Deleted personal data | A case that was deleted since is back. The Runtime does not know that any more: take the list from where the requests came in, and do [`record forget`](record.md#delete-the-personal-data-of-one-case) again for each |
 | [Studio](connect-studio.md) | The key of the connection may be older than the one that Studio knows. The log says `studio_refused`; pair again |

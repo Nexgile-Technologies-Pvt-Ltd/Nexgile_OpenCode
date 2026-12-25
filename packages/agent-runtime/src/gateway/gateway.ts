@@ -379,6 +379,7 @@ export class Gateway implements ActionGateway {
     const hasOpenDocuments = reads.length > 0 && (request.agentId !== null || reads.some(({ isDecided }) => !isDecided))
     let isHeld = isAsked || input.raisesApproval || hasOpenDocuments
     let takenBack: LedgerAttempt | null = null
+    let doneBefore: LedgerAttempt | null = null
     // with nothing between them, the key and the limit are one question to the ledger, which then writes the event too
     const { afterRestore } = p.run
     let looksFirst = isHeld || request.observationIds.length > 0 || afterRestore !== null
@@ -398,6 +399,7 @@ export class Gateway implements ActionGateway {
         if (undo?.state === 'done') {
           if (takenBack === null) await this.noteAsked(p)
           takenBack = undo
+          doneBefore = attempt
           isHeld = true
           claim = againAfter(own, undo)
           continue
@@ -411,7 +413,7 @@ export class Gateway implements ActionGateway {
           return this.answer(p, end, tool, input.value)
         }
       }
-      const ended = afterRestore && (await this.beforeRestore(p, tool, input, claim, policies, afterRestore))
+      const ended = afterRestore && (await this.beforeRestore(p, tool, input, claim, policies, afterRestore, doneBefore?.output ?? null))
       if (ended) return ended
 
       const approval = isHeld ? await this.approval(p, tool, input, claim, { isAsked, hasOpenDocuments, takenBack }) : null // 8
@@ -788,18 +790,19 @@ export class Gateway implements ActionGateway {
 
   /**
    * The database came back from a backup, and does not know what was done since: the business system is asked before anything leaves. Null:
-   * it was not done, and may be done now.
+   * it was not done, and may be done now. `known`: what the action answered the time before, when the ledger knows that a person took it back.
    */
-  private async beforeRestore(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, allowedBy: string[], { id, isOpened }: NonNullable<RunFacts['afterRestore']>): Promise<ActionResult | null> {
+  private async beforeRestore(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, allowedBy: string[], { id, isOpened }: NonNullable<RunFacts['afterRestore']>, known: Json): Promise<ActionResult | null> {
     const { scope, requestKey, forPerson } = p.request
     const timeZone = p.release.workflow(p.run.workflowId)?.timeZone ?? p.run.timeZone
-    const seen = await this.systems.look(this.asking(p), tool, input.value, forPerson, runOf(p.request, p.run, timeZone))
+    const { evidence: seen, shown } = await this.systems.lookAndShow(this.asking(p), tool, input.value, forPerson, runOf(p.request, p.run, timeZone))
     p.signal?.throwIfAborted()
     const beside = this.beside(p, tool, input, timeZone, { allowedBy, version: null, foundAfter: id })
     if (seen.saw === 'happened') return this.answer(p, await this.wasDone(p, claim, beside, async ({ attemptId }) => (await this.parts.ledger.saw(scope.areaId, attemptId, seen, 'check', scope.runId)).attempt))
-    const saw = seen.saw === 'not_happened' ? 'not_there' : 'unclear'
+    const since = seen.saw === 'not_happened' && p.undoes === null ? takenBackSince(tool, p.release, { shown, known, input: input.value }) : null
+    const saw = seen.saw === 'not_happened' && since?.hasTrace !== true ? 'not_there' : 'unclear'
     if (saw === 'not_there' && (isOpened || p.undoes !== null)) return null
-    const why = seen.saw === 'said_done' ? '' : seen.message
+    const why = [seen.saw === 'said_done' ? '' : seen.message, since?.words ?? ''].filter(Boolean).join(' ')
     // a person does this with their own hand, and looks for themselves
     if (p.undoes !== null) throw new Refused('unavailable', `The database came back from a backup, and nobody can tell now whether this was taken back since then. ${why}`)
 
@@ -1154,13 +1157,34 @@ function undoOf(first: LedgerAttempt, action: PreparedTool | null): string {
   return action.action.undo
 }
 
+const fieldsOf = (value: Json): JsonObject => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {})
+
 function undoInput(first: LedgerAttempt, undo: PreparedTool | null): JsonObject {
   if (undo?.kind !== 'action') throw cannotUndo('not_in_release', 'The release does not have the action that takes this one back.')
-  const answered = typeof first.output === 'object' && first.output !== null && !Array.isArray(first.output) ? first.output : {}
-  const known: JsonObject = { ...first.input, ...answered }
+  const known: JsonObject = { ...first.input, ...fieldsOf(first.output) }
   const missing = (undo.input.required ?? []).filter((name) => !Object.hasOwn(known, name))
   if (missing.length > 0) throw cannotUndo('missing_field', `To take it back, "${undo.id}" needs ${missing.map((name) => `"${name}"`).join(' and ')}, and neither the input nor the answer of the action has it.`)
   return Object.fromEntries(Object.entries(known).filter(([name]) => Object.hasOwn(undo.input.properties, name)))
+}
+
+/**
+ * After a restore: whether an action that its check does not show may have been done since the backup, and taken back again. There is a trace of
+ * it when the read shows what only the answer of the action gives and its undo needs, such as the number of the refund. That of the time before
+ * (`known`) is none, and a value of the input neither: a check that reads the invoice has its number under the same name. Null: it was not done.
+ */
+function takenBackSince(tool: PreparedAction, release: Pick<PreparedRelease, 'tool'>, { shown, known, input }: { shown: Json; known: Json; input: JsonObject }): { hasTrace: boolean; words: string } | null {
+  if (tool.action.undo === null) return null
+  const undo = release.tool({ kind: 'action', id: tool.action.undo })
+  const { output } = tool.check.read
+  const [asked, answered, read] = [tool.input.properties, tool.output?.properties ?? {}, output.type === 'object' ? output.properties : {}]
+  const proof = (undo?.input.required ?? []).filter((name) => !Object.hasOwn(asked, name))
+  const nobodyCanTell = { hasTrace: false, words: 'This also looks so when it was done since then and somebody took it back.' }
+  if (proof.length === 0 || proof.some((name) => !Object.hasOwn(answered, name) || !Object.hasOwn(read, name))) return nobodyCanTell
+  const [now, before] = [fieldsOf(shown), fieldsOf(known)]
+  if (proof.some((name) => (now[name] ?? '') === '')) return null
+  const traces = proof.filter((name) => now[name] !== before[name] && !Object.values(input).some((value) => String(value) === String(now[name])))
+  if (traces.length === 0) return nobodyCanTell
+  return { hasTrace: true, words: `But it shows ${traces.map((name) => `"${name}"`).join(' and ')}, which comes with the answer of the action. So it may have been done, and taken back since then: if so, it is not to be done.` }
 }
 
 /**

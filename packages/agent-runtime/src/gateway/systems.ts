@@ -125,9 +125,14 @@ export class Systems {
    * Reads the result back with the `check` of the action. Whatever goes wrong at the system proves nothing. It rejects when the settings of the
    * connection cannot be read now, because then nobody was asked.
    */
-  async look(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<Evidence> {
+  async look(...asked: Parameters<Systems['lookAndShow']>): Promise<Evidence> {
+    return (await this.lookAndShow(...asked)).evidence
+  }
+
+  /** `shown`: the whole answer of the read, also when it does not show the action. For the gateway alone. */
+  async lookAndShow(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<{ evidence: Evidence; shown: Json }> {
     const { check } = tool
-    const unclear = (code: string, message: string): Evidence => ({ saw: 'unclear', code, message })
+    const unclear = (code: string, message: string): { evidence: Evidence; shown: Json } => ({ evidence: { saw: 'unclear', code, message }, shown: null })
     const filled = check.with ? evaluateValue(check.with, { input, run }) : null
     if (filled && !filled.ok) return unclear('check_failed', `The input of the check cannot be made: ${filled.problem.message}`)
     // without "with", the fields of the same name are taken
@@ -138,12 +143,12 @@ export class Systems {
     if (seen.kind !== 'done') return unclear(seen.code, `The read "${check.read.id}" gave no answer: ${seen.message}`)
     const result = evaluateCondition(check.expect, { input, output: seen.output, run })
     if (!result.ok) return unclear('check_failed', `The check of the action cannot be decided: ${result.problem.message}`)
-    if (!result.value) return { saw: 'not_happened', code: 'not_there', message: `The read "${check.read.id}" does not show it.` }
+    if (!result.value) return { evidence: { saw: 'not_happened', code: 'not_there', message: `The read "${check.read.id}" does not show it.` }, shown: seen.output }
     const counted = check.times ? evaluate(check.times, { input, output: seen.output, run }) : null
     if (counted && !counted.ok) return unclear('check_failed', `The check of the action cannot count how often it happened: ${counted.problem.message}`)
     const times = Math.max(1, Number(counted?.value ?? 1))
     // the answer to the call says more. When it was lost, the check may hold the same fields
-    return { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, seen.shown.value) : null, notes: seen.notes }
+    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, seen.shown.value) : null, notes: seen.notes }, shown: seen.output }
   }
 
   /** What the run waits for when the system is an action worker and none is there; null when the call can leave. `ToolConnector.workerFor` */

@@ -204,3 +204,20 @@ test('when the personal data of the case is deleted, the values are gone and it 
   const { status, body } = await look(receipt)
   expect({ status, values: body.values, text: JSON.stringify(body).includes(invoiceId) }).toEqual({ status: 200, values: 'deleted', text: false })
 })
+
+// The check of this package reads the invoice, whose number has the same name as that of the refund (#1515)
+test('after a restore, a refund that was never booked goes out as soon as the area is opened, and one that was taken back since is told of in its question', async () => {
+  const own = await refundsIn(program)
+  const invoiceId = await invoice()
+  await t.owner`insert into recoveries (area_id, id, why, began_at, back_to, told_at) values ('finance', ${crypto.randomUUID()}, 'older', now(), now() - interval '1 hour', now())`
+  const waits = await own.ask(invoiceId, '40.00')
+  if (waits.kind !== 'needs_access') throw new Error(JSON.stringify(waits))
+  expect((await program.runtime.questions.get('finance', waits.questionId))!.request).toMatchObject({ text: expect.stringContaining('This also looks so when it was done since then and somebody took it back.') })
+  expect(inLedgerly(invoiceId)).toEqual([])
+  expect((await call(program, otto, 'POST', '/api/v1/areas/finance/recovery/open', { reason: 'Compared the list of refunds.' })).status).toBe(200)
+  await own.book(invoiceId, '40.00')
+  expect(inLedgerly(invoiceId)).toEqual(['booked'])
+  // and one that asks for the first time after that has no question at all
+  const next = await invoice()
+  expect((await own.ask(next, '40.00')).kind).toBe('done')
+})

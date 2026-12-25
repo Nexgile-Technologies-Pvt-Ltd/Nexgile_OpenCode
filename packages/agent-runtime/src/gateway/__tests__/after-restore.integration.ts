@@ -367,3 +367,141 @@ describe('taking something back', () => {
     expect(w.finance.writes).toEqual([])
   })
 })
+
+describe('what a person took back', () => {
+  const undo = (attemptId: string) => {
+    w.people.clock.forward(1_000)
+    return w.gateway.undo({ areaId: 'finance', attemptId, person: 'otto' })
+  }
+  const again = async ({ input }: ActionRequest): Promise<ActionRequest> => ({ ...book(await w.newRun()), input })
+  const yes = async (result: ActionResult): Promise<string> => {
+    if (result.kind !== 'waiting') throw new Error(JSON.stringify(result))
+    expect((await w.people.approvals.get('finance', result.approvalId))!.request.takenBack).toMatchObject({ person: 'otto' })
+    expect((await w.people.approvals.decide({ areaId: 'finance', approvalId: result.approvalId, person: 'ada', answer: 'yes', reason: null })).kind).toBe('taken')
+    return result.approvalId
+  }
+
+  test('after the backup, and the action was done before it: an operator says so with the same button, and then nobody is told that it is done', async () => {
+    const request = book(scope)
+    booked(request)
+    const { receipt } = (await act(request)) as { receipt: string }
+    booked(request, { status: 'canceled' })
+    // the ledger is as old as the backup
+    expect((await act(await again(request))).kind).toBe('done')
+    expect((await undo(receipt)).kind).toBe('undone_before')
+    await open()
+    expect((await act(await again(request))).kind).toBe('waiting')
+    expect(w.finance.writes).toEqual([])
+  })
+
+  test('before the backup, and it was done once more after it, with a yes that is gone: it is written down as done, and nobody is asked again', async () => {
+    const request = book(scope)
+    booked(request)
+    const first = (await act(request)) as { receipt: string }
+    expect((await undo(first.receipt)).kind).toBe('done')
+    w.finance.writes.length = 0
+    booked(request)
+    const once = await again(request)
+    const result = (await act(once)) as { kind: string; receipt: string }
+    expect(result.kind).toBe('done')
+    expect(result.receipt).not.toBe(first.receipt)
+    expect(await act(await again(request))).toMatchObject({ kind: 'done', receipt: result.receipt })
+    expect(w.finance.writes).toEqual([])
+    expect(await waiting()).toEqual([])
+  })
+
+  test('before the backup, and nothing happened since: it waits for the operator and for a yes, and is done once', async () => {
+    const request = book(scope)
+    booked(request)
+    expect((await undo(((await act(request)) as { receipt: string }).receipt)).kind).toBe('done')
+    w.finance.writes.length = 0
+    const once = await again(request)
+    await asked(once)
+    // the canceled refund is the one that the ledger knows
+    expect((await waiting()).map(({ saw }) => saw)).toEqual(['not_there'])
+    await open()
+    const result = await act(once)
+    expect(w.finance.writes).toEqual([])
+    expect((await act({ ...once, approvalId: await yes(result) })).kind).toBe('done')
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('before the backup, then done once more and taken back once more after it: the read has another number, so it waits for a word of its own', async () => {
+    const request = book(scope)
+    booked(request)
+    expect((await undo(((await act(request)) as { receipt: string }).receipt)).kind).toBe('done')
+    w.finance.writes.length = 0
+    booked(request, { status: 'canceled', refundId: 'rf-second' })
+    const once = await again(request)
+    const questionId = await asked(once)
+    expect((await waiting()).map(({ saw }) => saw)).toEqual(['unclear'])
+    await open()
+    expect(await asked(once)).toBe(questionId)
+    expect(w.finance.writes).toEqual([])
+  })
+
+  describe('and both are missing in the backup', () => {
+    const textOf = async (questionId: string) => ((await w.people.questions.get('finance', questionId))!.request as unknown as { text: string }).text
+
+    test('the read shows the number of the refund: it waits for a word of its own, also when the area is open', async () => {
+      const request = book(scope)
+      booked(request, { status: 'canceled' })
+      const questionId = await asked(request)
+      expect(await waiting()).toMatchObject([{ questionId, saw: 'unclear' }])
+      expect(await textOf(questionId)).toContain('it shows "refundId", which comes with the answer of the action. So it may have been done, and taken back since then')
+      await open()
+      expect(await asked(request)).toBe(questionId)
+      // who asks for the first time after that waits too
+      expect(await asked(await again(request))).not.toBe(questionId)
+      expect((await answer(questionId, 'leave_it')).kind).toBe('taken')
+      expect(codeOf(await act(request))).toBe('refused approval_refused')
+      expect(w.finance.writes).toEqual([])
+      expect(await w.attempts(scope)).toEqual([])
+    })
+
+    test('the operator can still say that it is done once more', async () => {
+      const request = book(scope)
+      booked(request, { status: 'canceled' })
+      expect((await answer(await asked(request), 'do_it')).kind).toBe('taken')
+      expect((await act(request)).kind).toBe('done')
+      expect(w.finance.writes).toHaveLength(1)
+    })
+
+    for (const [name, more] of [['nothing', null], ['an empty number', { status: 'none', refundId: '' }]] as const)
+      test(`what was never done, and the read gives ${name}: it goes out when the area is opened, without a word of its own`, async () => {
+        const request = book(scope)
+        if (more) booked(request, more)
+        expect(await textOf(await asked(request))).not.toContain('back since')
+        expect((await waiting()).map(({ saw }) => saw)).toEqual(['not_there'])
+        await open()
+        expect((await act(request)).kind).toBe('done')
+        expect(w.finance.writes).toHaveLength(1)
+      })
+
+    test('the read shows the number of the invoice under that name: this is no trace, and it goes out when the area is opened', async () => {
+      const request = book(scope)
+      booked(request, { status: 'none', refundId: request.input.invoiceId! })
+      expect(await textOf(await asked(request))).toContain('This also looks so when')
+      expect((await waiting()).map(({ saw }) => saw)).toEqual(['not_there'])
+      await open()
+      expect((await act(request)).kind).toBe('done')
+      expect(w.finance.writes).toHaveLength(1)
+    })
+
+    test('the read has no such number: nobody can tell, and the question says so', async () => {
+      const read = w.package.reads['get-refund']! as unknown as { output: { properties: Record<string, unknown> } }
+      delete read.output.properties.refundId
+      w.restart()
+      const request = book(scope)
+      booked(request, { status: 'canceled' })
+      const text = await textOf(await asked(request))
+      expect(text).toContain('This also looks so when it was done since then and somebody took it back.')
+      expect((await waiting()).map(({ saw }) => saw)).toEqual(['not_there'])
+    })
+
+    test('an action that nobody can take back has no word of it', async () => {
+      const request: ActionRequest = { ...book(scope), tool: { kind: 'action', id: 'send-letter' }, input: { invoiceId: `inv-${crypto.randomUUID().slice(0, 8)}` } }
+      expect(await textOf(await asked(request))).not.toContain('took it back')
+    })
+  })
+})
