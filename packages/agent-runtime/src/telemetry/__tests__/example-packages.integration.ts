@@ -1,0 +1,235 @@
+/**
+ * All example packages run with the real interpreter, gateway, inbox and record (CNS-5), and 20 values go in at every place where a value
+ * of the business comes in. None of them is in the traces, the numbers or the log that go to the collector.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { readPackage } from '@nexgile/agent-spec/files'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { Json, JsonObject, Observations, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import { attemptEvents, Gateway, StoredFacts } from '../../gateway/index.ts'
+import { inputDigest, PostgresLedger } from '../../ledger/index.ts'
+import { workflowFile } from '../../interpreter/__tests__/made-up.ts'
+import { addObservation, getObservations, putReceivers, sha256, type Store } from '../../store/index.ts'
+import { RunsWorld } from '../../runs/__tests__/world.ts'
+import { ScriptedModel, type ScriptedAnswer } from '../../testing/index.ts'
+import { eventCounter, Follower, LogSender, MetricsSender, traces, type Receiver } from '../index.ts'
+import { startReceiver, type TestReceiver } from '../testing/index.ts'
+
+const FIXTURES = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1')
+const EXAMPLES = readdirSync(FIXTURES).sort()
+
+const PLACES = [
+  'case key', 'email of the starter', 'name of the approver', 'letter', 'second input', 'answer of the model', 'thought of the model', 'input of a tool', 'answer of a read', 'field of a read',
+  'answer of an action', 'receipt', 'error of a system', 'code of a system', 'reason of a no', 'reason of a yes', 'answer to a question', 'event from outside', 'output of code', 'reason of a cancel',
+] as const
+/** They look like the values of a business: words, addresses, numbers. */
+const MARKS = Object.fromEntries(PLACES.map((place, at) => [place, place === 'output of code' ? '730512908' : at % 3 === 0 ? `mark${at}.zoe@customer.example` : at % 3 === 1 ? `Zoe Mark${at} Customer` : `mark${at}-zoe`])) as Record<(typeof PLACES)[number], string>
+
+function example(name: string, more: Array<[string, string]> = []): AgentPackage {
+  const folder = join(FIXTURES, name)
+  const files = new Map<string, Uint8Array>(readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(folder, path)).isFile()).map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(folder, path)))]))
+  for (const [path, text] of more) files.set(path, new TextEncoder().encode(text))
+  const read = readPackage(files)
+  if (!read.ok) throw new Error(JSON.stringify(read.problems))
+  const pkg = structuredClone(read.package.model)
+  // As the owners of the entries would have approved them for today
+  for (const entry of [pkg.objects, pkg.reads, pkg.actions, pkg.rules].flatMap((of) => Object.values(of))) Object.assign(entry, { state: 'approved', valid: { from: '2027-01-01', until: null } })
+  return pkg
+}
+
+let w: RunsWorld
+let collector: TestReceiver
+let logs: LogSender
+beforeAll(async () => {
+  w = await RunsWorld.open()
+  collector = startReceiver()
+  // the entries of the examples hold from 2027 on
+  w.clock.forward(30 * 86_400_000)
+  await w.sql`update people set email = ${MARKS['email of the starter']} where id = 'lea'`
+  await w.sql`update people set name = ${MARKS['name of the approver']} where id = 'hugo'`
+  for (const id of ['lea', 'hugo']) for (const role of ['shop-lead', 'shop-head']) await w.sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values ('finance', ${id}, ${role}, 'hand', 'test', now())`
+}, 30_000)
+afterAll(async () => {
+  await w?.drop()
+  await collector?.stop()
+})
+
+const simpleObservations = (store: Store): Observations => ({
+  async keep({ output, ...seen }) {
+    const [observationId, digest] = [`obs-${Bun.randomUUIDv7()}`, inputDigest(output)]
+    const at = new Date(seen.at)
+    await store.inArea(seen.scope.areaId, (tx) => addObservation(tx, { id: observationId, runId: seen.scope.runId, ...seen, at, digest, kept: { digest: sha256(''), size: 0, keyId: null, until: new Date(at.getTime() + 86_400_000) } }))
+    return { ...seen, observationId, digest }
+  },
+  async compare({ areaId, observationIds }) {
+    const there = await store.inArea(areaId, (tx) => getObservations(tx, observationIds))
+    return there.length === new Set(observationIds).size ? { kind: 'same', version: null } : { kind: 'gone', reason: 'It is not kept.' }
+  },
+})
+
+/** The business systems of all examples. */
+function systems(): ToolConnector {
+  const booked = new Set<string>()
+  const done = (output: Json): ToolOutcome => ({ kind: 'done', output, at: w.clock.now().toISOString(), version: MARKS['field of a read'], more: false, notes: [] })
+  return {
+    kind: 'http',
+    async read({ operation, input }) {
+      if (operation.path === '/refunds') return done(booked.has(String(input.invoiceId)) ? { refundId: MARKS['receipt'], status: 'booked' } : { status: 'none' })
+      if (String(operation.path).startsWith('/orders')) return done({ status: booked.has(String(input.orderId)) ? 'closed' : MARKS['answer of a read'], lines: [MARKS['field of a read'], 'x'] })
+      return done({ invoiceId: input.invoiceId!, customerId: MARKS['field of a read'], amount: '600.00', status: 'paid', title: MARKS['answer of a read'] })
+    },
+    async write({ input }) {
+      if (fails) return { kind: 'refused', code: MARKS['code of a system'], message: MARKS['error of a system'] } as ToolOutcome
+      booked.add(String(input.invoiceId ?? input.orderId))
+      return done({ refundId: MARKS['receipt'], status: MARKS['answer of an action'] })
+    },
+  }
+}
+let fails = false
+
+function connect(pkgOf: (digest: string) => AgentPackage): void {
+  const { store } = w.t
+  const finance = systems()
+  const log = { warn: (event: string, fields: Record<string, unknown> = {}) => logs.add({ at: w.clock.now(), level: 'warn', event, fields: fields as Record<string, string> }) }
+  const gateway = new Gateway({
+    packages: { load: async (_area, digest) => pkgOf(digest) },
+    facts: new StoredFacts(store),
+    policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'all', file: 'policies/all.cedar' }], errors: [] }) },
+    ledger: new PostgresLedger({ store, now: () => w.clock.now(), onChange: attemptEvents(w.record, store) }),
+    observations: simpleObservations(store),
+    connectors: { of: async () => finance },
+    content: { check: w.services.content.check, reveal: w.services.content.reveal } as never,
+    stops: { covering: async () => null },
+    approvals: w.approvals,
+    record: w.record,
+    clock: w.clock,
+    log,
+  })
+  // An example has a limit for each person, so its actions happen for one
+  w.outside.gateway = { act: (request, signal) => gateway.act({ ...request, forPerson: 'lea' }, signal) }
+  w.outside.functions = async () => ({ kind: 'done', output: Number(MARKS['output of code']) })
+}
+
+/** Everything that people and other systems do in the runs that are open, until all are over. */
+async function accompany(runIds: string[], options: { says?: 'no'; cancel?: true } = {}): Promise<void> {
+  let [events, quiet, before] = [0, 0, '']
+  const end = performance.now() + 25_000
+  for (;;) {
+    const open = (await w.sql`select id from runs where ended_at is null`) as Array<{ id: string }>
+    if (open.length === 0) break
+    if (performance.now() > end) throw new Error(`Still open: ${JSON.stringify(await w.sql`select id, state, workflow from runs where ended_at is null`)} ${JSON.stringify(await w.sql`select run_id, key, state from run_steps where ended_at is null`)}`)
+    for (const { id } of (await w.sql`select id from approvals where state = 'open'`) as Array<{ id: string }>) {
+      for (const person of ['lea', 'hugo']) await w.approvals.decide({ areaId: 'finance', approvalId: id, person, answer: options.says ?? 'yes', reason: MARKS[options.says ? 'reason of a no' : 'reason of a yes'] })
+    }
+    for (const { id, workflow } of (await w.sql`select q.id, r.workflow from questions q join runs r on r.area_id = q.area_id and r.id = q.run_id where q.state = 'open'`) as Array<{ id: string; workflow: string }>) {
+      const answer: JsonObject = workflow === 'everything' ? { choice: 'x', words: MARKS['answer to a question'], day: '2027-01-26' } : { note: MARKS['answer to a question'] }
+      expect(await w.questions.answer({ areaId: 'finance', questionId: id, person: 'lea', answer })).toMatchObject({ kind: 'taken' })
+    }
+    for (const { event, key } of (await w.sql`select distinct event, key from event_waits`) as Array<{ event: string; key: string }>) {
+      if (options.cancel) for (const runId of runIds) await w.cancel(runId, MARKS['reason of a cancel'])
+      else await w.waits.tell({ areaId: 'finance', event, key, value: { from: MARKS['event from outside'] }, eventId: `event ${events++}` })
+    }
+    await Bun.sleep(20)
+    // Nothing happens any more: what is left waits for the time
+    const now = JSON.stringify(await w.sql`select sum(event_count)::int as events, string_agg(state, ',' order by id) as states from runs`)
+    quiet = now === before ? quiet + 1 : 0
+    before = now
+    if (quiet > 10) {
+      await w.forward(12 * 3_600_000)
+      quiet = 0
+    }
+  }
+  for (const runId of runIds) await w.over(runId)
+}
+
+/** Sends all that there is to the collector. */
+async function send(): Promise<void> {
+  const { store } = w.t
+  const known = await store.asAdministrator((tx) => putReceivers(tx, ['traces', 'metrics'], w.clock.now()))
+  const target = { url: collector.url, headers: {}, tls: {} }
+  const service = { version: '1', instance: 'one' }
+  const saying = { onAway: () => {}, onBack: () => {}, onGivenUp: () => {}, onError: (err: unknown) => { throw err } }
+  const follow = (receiver: Receiver) => new Follower({ store, clock: w.clock, program: 'one', receiver, ...saying }).sendAll()
+  await follow(traces({ store, target, service, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }, salt: known.get('traces')!.salt, onRefused: () => {} }))
+  await follow(eventCounter(store))
+  await new MetricsSender({ store, clock: w.clock, target, version: '1', counter: { isTaken: true }, since: known.get('metrics')!.since, ...saying }).sendOnce()
+  await logs.sendAll()
+}
+
+describe('the example packages', () => {
+  test('are those that this test runs', () => {
+    expect(EXAMPLES).toEqual(['everything', 'refund', 'smallest'])
+  })
+
+  test('run, and none of 20 values of the business is in what goes to the collector', async () => {
+    expect(new Set(Object.values(MARKS)).size).toBe(20)
+    const known = await w.t.store.asAdministrator((tx) => putReceivers(tx, ['traces', 'metrics'], w.clock.now()))
+    expect(known.size).toBe(2)
+    logs = new LogSender({ target: { url: collector.url, headers: {}, tls: {} }, service: { version: '1', instance: 'one' }, clock: w.clock })
+
+    // This one is written to be read. Two of its steps cannot run without an amount, and one keeps nothing of what it hears
+    const runnable = [['with: { country: DE }', 'with: { country: DE, amount: "40.00" }'], ['action: close-order\n    with: { orderId: a }', 'action: close-order\n    with: { orderId: a, amount: "40.00" }'], ['output: { type: object, properties: {} }', 'output: { type: object, properties: { from: { type: string } } }']]
+      .reduce((text, [from, to]) => { expect(text).toContain(from!); return text.replace(from!, to!) }, readFileSync(join(FIXTURES, 'everything/workflows/everything.yaml'), 'utf8'))
+    const packages = {
+      refund: example('refund'),
+      everything: example('everything', [['workflows/everything.yaml', runnable]]),
+      // it has only an agent, so here is a workflow around it
+      smallest: example('smallest', [(([path, text]) => [path, text.replace('invoiceId:', 'letter: { type: string }\n    invoiceId:')])(workflowFile('flow', '- { id: read, title: Read, kind: agent, agent: reader, with: { letter: "${input.letter}" } }')) as [string, string]]),
+    }
+    connect((digest) => w.packages.get(digest)!.pkg)
+    w.outside.models = new ScriptedModel(({ messages, tools }): ScriptedAnswer => {
+      const names = tools.map(({ name }) => name)
+      const answers = messages.filter(({ role }) => role === 'assistant').length
+      const invoice = names.find((name) => name.includes('invoice'))
+      const order = names.find((name) => name.includes('order'))
+      if (answers === 0 && invoice) return { text: MARKS['thought of the model'], calls: [{ name: invoice, input: { invoiceId: MARKS['input of a tool'] } }] }
+      if (answers === 0 && order) return { text: MARKS['thought of the model'], calls: [{ name: order, input: { orderId: MARKS['input of a tool'].slice(0, 20) } }, { name: MARKS['input of a tool'], input: { orderId: MARKS['input of a tool'] } }] }
+      if (invoice) return { text: JSON.stringify({ amount: '600.00', reason: 'broken' }) }
+      if (order) return { text: JSON.stringify({ text: MARKS['answer of the model'] }) }
+      return { text: JSON.stringify({ topic: 'refund' }) }
+    })
+
+    const letter = { invoiceId: MARKS['second input'].slice(0, 40), letter: `I am ${MARKS['letter']} and want my money back.` }
+    const start = async (pkg: AgentPackage, workflow: string, input: JsonObject): Promise<string> => {
+      const runId = await w.start(pkg, input, { workflow })
+      await w.sql`update cases set key = ${`${MARKS['case key']} ${runId}`} where run_id = ${runId}`
+      return runId
+    }
+    const runs: string[] = [await start(packages.refund, 'refund', letter), await start(packages.smallest, 'flow', { letter: letter.letter }), await start(packages.everything, 'everything', { orderId: MARKS['second input'] })]
+    await accompany(runs)
+    expect((await w.over(runs[0]!)).result).toBe('done')
+    expect((await w.over(runs[1]!)).result).toBe('done')
+    // it starts itself, and may do that only so many levels deep
+    expect(await w.over(runs[2]!)).toMatchObject({ result: 'failed' })
+    // the same again, and a person says no; then the business system says no, and a person has to answer; then somebody cancels it
+    const refused = await start(packages.refund, 'refund', { ...letter, invoiceId: 'B' })
+    await accompany([refused], { says: 'no' })
+    fails = true
+    const failed = await start(packages.refund, 'refund', { ...letter, invoiceId: 'C' })
+    await accompany([failed])
+    fails = false
+    const canceled = await start(packages.everything, 'everything', { orderId: 'D' })
+    await accompany([canceled], { cancel: true })
+    expect((await w.row(canceled)).state).toBe('canceled')
+    logs.add({ at: w.clock.now(), level: 'info', event: 'stopped', fields: {} })
+    await send()
+
+    // the values were there: the record has every one of them
+    const kept = JSON.stringify([await Promise.all([...runs, refused, failed, canceled].map((runId) => w.kept(runId))), await w.sql`select key from cases`, await w.sql`select email, name from people`, await w.sql`select receipt, error::text from action_attempts`, await w.sql`select reason, own_reason from decisions`, w.outside.models instanceof ScriptedModel ? w.outside.models.requests : null, await w.sql`select error::text from runs`, await w.sql`select input::text, output::text from run_steps`])
+    expect(PLACES.filter((place) => !kept.includes(MARKS[place]) && !kept.includes(MARKS[place].slice(0, 20)))).toEqual([])
+
+    const sent = collector.got.map(({ body, path }) => `${path} ${body}`).join('\n')
+    for (const path of ['/v1/traces', '/v1/metrics', '/v1/logs']) expect(sent).toContain(path)
+    expect(Object.entries(MARKS).filter(([, mark]) => sent.includes(mark) || sent.includes(mark.slice(0, 12)))).toEqual([])
+    expect(sent).not.toMatch(/zoe|customer\.example/i)
+    expect(sent).not.toMatch(/\bmia\b|\blea\b|\bhugo\b/)
+
+    // and it is not empty: each kind of step of the examples has its span
+    const spans = collector.lines().flatMap((body) => (body.resourceSpans?.[0].scopeSpans[0].spans ?? []) as Array<{ name: string; attributes: Array<{ key: string; value: { stringValue?: string } }> }>)
+    const kinds = new Set(spans.flatMap(({ attributes }) => attributes.filter(({ key }) => key === 'nexgile.step.kind').map(({ value }) => value.stringValue)))
+    expect([...kinds].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'each', 'end', 'parallel', 'read', 'repeat', 'rule', 'wait', 'workflow'])
+    expect([...new Set(spans.map(({ name }) => name.split(' ')[0]))].sort()).toEqual(['approval', 'chat', 'execute_tool', 'question', 'run', 'step'])
+  }, 60_000)
+})

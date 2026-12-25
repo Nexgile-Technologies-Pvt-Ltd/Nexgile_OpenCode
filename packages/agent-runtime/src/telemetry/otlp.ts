@@ -27,15 +27,15 @@ export interface Service {
 }
 
 const KINDS = { internal: 1, server: 2, client: 3 } as const
-const SCOPE = { name: 'nexgile.agent-runtime', version: NAMES_VERSION }
+export const SCOPE = { name: 'nexgile.agent-runtime', version: NAMES_VERSION }
 
-const nanos = (at: Date): string => `${BigInt(at.getTime()) * 1_000_000n}`
+export const nanos = (at: Date): string => `${BigInt(at.getTime()) * 1_000_000n}`
 
 const valueOf = (value: AttributeValue): object => (typeof value === 'string' ? { stringValue: value } : typeof value === 'boolean' ? { boolValue: value } : Number.isInteger(value) ? { intValue: String(value) } : { doubleValue: value })
 
 export const attributesOf = (attributes: Attributes): object[] => Object.entries(attributes).flatMap(([key, value]) => (value === null || value === undefined ? [] : [{ key, value: valueOf(value) }]))
 
-const resourceOf = ({ version, instance }: Service): object => ({ attributes: attributesOf({ [SERVICE.name]: 'nexgile-agent-runtime', [SERVICE.version]: version, [SERVICE.instance]: instance }) })
+export const resourceOf = ({ version, instance }: Service): object => ({ attributes: attributesOf({ [SERVICE.name]: 'nexgile-agent-runtime', [SERVICE.version]: version, [SERVICE.instance]: instance }) })
 
 export function spansBody(service: Service, spans: readonly Span[]): object {
   return {

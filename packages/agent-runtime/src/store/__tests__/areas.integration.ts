@@ -66,6 +66,7 @@ interface Ids {
 /** The other rows of `sales` have these ids. */
 const PERSON = 'person-of-sales'
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
+const COUNT: store.EventCount = { name: 'nexgile.runs.finished', labels: { 'nexgile.result': 'done' }, value: 1, times: 1, buckets: null }
 const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
 
 /**
@@ -129,6 +130,13 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listRunEventsBefore: { call: (tx, ids) => store.listRunEventsBefore(tx, ids.runId, 1000), answer: [] },
   readSpanCounts: { call: (tx, ids) => store.readSpanCounts(tx, [ids.caseId]).then((counts) => counts.size), answer: 0 },
   addSpanCounts: { call: (tx, ids) => store.addSpanCounts(tx, new Map([[ids.caseId, 5]])), answer: undefined },
+  // metrics.ts
+  addEventCounts: { call: (tx) => store.addEventCounts(tx, [COUNT]), answer: undefined },
+  listEventCounts: { call: (tx) => store.listEventCounts(tx), answer: [] },
+  readAreaStanding: {
+    call: (tx) => store.readAreaStanding(tx, new Date('2030-01-01')),
+    answer: { runs: {}, approvals: { waiting: 0, oldest: null }, questions: { waiting: 0, oldest: null }, unknownActions: { open: 0, oldest: null }, troubles: {}, scheduleLate: null, sinceWatch: null },
+  },
   // connections.ts
   putConnection: { call: (tx) => store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: {}, by: 'p', at }), answer: undefined },
   getConnection: { call: (tx) => store.getConnection(tx, 'service-desk'), answer: null },
@@ -340,6 +348,7 @@ beforeAll(async () => {
     await store.putConnection(tx, { name: 'service-desk', kind: 'openapi', settings: { address: 'http://desk.example.com' }, secret: 'desk-key', by: 'p', at })
     await store.addObservation(tx, { id: 'seen', runId, tool: { kind: 'read', id: 'get-invoice' }, input: { id: 7 }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k1', until: at } })
     await store.hideValues(tx, { caseId: 'case-of-sales', tag: 'ccccc', values: [{ kind: 'card', digests: ['digest'], ciphertext: new Uint8Array([1]), keyId: 'k1' }], at })
+    await store.addEventCounts(tx, [COUNT])
     await store.putEventWait(tx, { runId, step: 'wait', event: 'paid', key: 'R-1', until: at, at })
     await store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd1', state: 'approved', at })
     await store.putToolVersion(tx, { connection: 'service-desk', tool: 'pay', digest: TOOL.new, definition: { name: 'pay' }, at })
@@ -407,7 +416,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['tool_changes', 'tool_looks', 'tool_versions', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['event_counts', 'tool_changes', 'tool_looks', 'tool_versions', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -427,6 +436,10 @@ describe('no function reaches a row of another area', () => {
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
       expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(2)
+      expect(await store.listEventCounts(tx)).toEqual([COUNT])
+      expect(await store.readAreaStanding(tx, new Date(at.getTime() + 60_000))).toEqual({
+        runs: { running: 1 }, approvals: { waiting: 1, oldest: 60 }, questions: { waiting: 1, oldest: 60 }, unknownActions: { open: 0, oldest: null }, troubles: { 'model.gone': 1 }, scheduleLate: 60, sinceWatch: 60,
+      })
       expect((await store.getHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }])).map((x) => x.tag)).toEqual(['ccccc'])
       expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form'])
       const operator = { personId: PERSON, who: ['operator'] }

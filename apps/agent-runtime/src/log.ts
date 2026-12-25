@@ -10,10 +10,18 @@ export interface Log {
   error(event: string, fields?: LogFields): void
 }
 
-export function jsonLog(write: (line: string) => void = (line) => void process.stdout.write(line), now: () => Date = () => new Date()): Log {
-  const put = (level: string) => (event: string, fields: LogFields = {}) => write(`${JSON.stringify({ time: now().toISOString(), level, event, ...fields })}\n`)
-  return { info: put('info'), warn: put('warn'), error: put('error') }
-}
+type Level = 'info' | 'warn' | 'error'
+const logOf = (put: (level: Level, event: string, fields: LogFields) => void): Log => ({ info: (event, fields = {}) => put('info', event, fields), warn: (event, fields = {}) => put('warn', event, fields), error: (event, fields = {}) => put('error', event, fields) })
+
+export const jsonLog = (write: (line: string) => void = (line) => void process.stdout.write(line), now: () => Date = () => new Date()): Log =>
+  logOf((level, event, fields) => write(`${JSON.stringify({ time: now().toISOString(), level, event, ...fields })}\n`))
+
+/** A log whose lines also go to somebody else. */
+export const alsoTo = (log: Log, add: (line: { level: Level; event: string; fields: LogFields }) => void): Log =>
+  logOf((level, event, fields) => {
+    log[level](event, fields)
+    add({ level, event, fields })
+  })
 
 /** What can be said of an error: its kind, its code and where in our code it came from. Never its text. */
 export function errorWords(err: unknown): LogFields {

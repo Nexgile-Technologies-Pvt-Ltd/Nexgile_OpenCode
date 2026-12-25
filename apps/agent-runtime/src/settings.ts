@@ -68,7 +68,7 @@ export interface TelemetrySettings {
   /** Every new event of the record, as a line. */
   record: { to: { kind: 'https'; target: TargetSettings } | { kind: 'file'; path: string }; personalData: boolean } | null
   /** A collector that speaks OpenTelemetry, and what it gets. */
-  openTelemetry: { target: TargetSettings; traces: boolean } | null
+  openTelemetry: { target: TargetSettings; traces: boolean; metrics: boolean; logs: boolean } | null
 }
 
 export interface Settings {
@@ -231,10 +231,10 @@ function schemas({ folder, env }: SettingsSource) {
     .transform((v) => ({ to: v.file === undefined ? { kind: 'https' as const, target: targetOf(v) } : { kind: 'file' as const, path: v.file }, personalData: v.personalData }))
 
   const openTelemetry = z
-    .strictObject({ ...target, url: target.url.unwrap(), traces: z.boolean().default(true) })
+    .strictObject({ ...target, url: target.url.unwrap(), traces: z.boolean().default(true), metrics: z.boolean().default(true), logs: z.boolean().default(true) })
     .refine(isAddress, { path: ['url'], message: NO_WEB_TARGET })
     .refine(isPair, NO_PAIR)
-    .transform((v) => ({ target: targetOf(v), traces: v.traces }))
+    .transform((v) => ({ target: targetOf(v), traces: v.traces, metrics: v.metrics, logs: v.logs }))
 
   const partly = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => z.strictObject(Object.fromEntries(names.map((name) => [name, value.optional()])))
   const content = z

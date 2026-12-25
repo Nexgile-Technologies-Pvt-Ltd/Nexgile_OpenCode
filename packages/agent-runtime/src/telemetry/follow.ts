@@ -43,14 +43,44 @@ const LONGEST_WAIT_MS = 60_000
 const SAY_AGAIN_MS = 3_600_000
 const AT_ONCE = 200
 
+/** Remembers that a receiver is away, so that it is said at once and then once an hour, and once when it is back. */
+export class Away {
+  private away: { since: Date; said: number; code: string } | null = null
+
+  constructor(private readonly options: Pick<FollowerOptions, 'clock' | 'onAway' | 'onBack'>) {}
+
+  /** True when it was said now. */
+  isAway(receiver: ReceiverName, code: string, areas: string[]): boolean {
+    const now = this.options.clock.now()
+    this.away ??= { since: now, said: Number.NEGATIVE_INFINITY, code }
+    if (now.getTime() - this.away.said < SAY_AGAIN_MS && this.away.code === code) return false
+    Object.assign(this.away, { said: now.getTime(), code })
+    this.options.onAway({ receiver, code, since: this.away.since, areas })
+    return true
+  }
+
+  isBack(receiver: ReceiverName): void {
+    if (!this.away) return
+    this.options.onBack({ receiver, awayMs: this.options.clock.now().getTime() - this.away.since.getTime() })
+    this.away = null
+  }
+}
+
 export class Follower {
   private readonly over = new AbortController()
   private working: Promise<void> = Promise.resolve()
   private takenUntil = 0
-  private away: { since: Date; said: number; code: string } | null = null
+  private readonly away: Away
   private waitMs = FIRST_WAIT_MS
 
-  constructor(private readonly options: FollowerOptions) {}
+  constructor(private readonly options: FollowerOptions) {
+    this.away = new Away(options)
+  }
+
+  /** This program sends now, and no other one. */
+  get isTaken(): boolean {
+    return this.takenUntil > this.options.clock.now().getTime()
+  }
 
   start(): void {
     this.working = this.run()
@@ -84,10 +114,10 @@ export class Follower {
         try {
           await receiver.send(areaId, events, had, this.over.signal)
         } catch (err) {
-          if (err instanceof NotSent && this.isAway(err.code, areas)) await this.giveUp()
+          if (err instanceof NotSent && this.away.isAway(this.name, err.code, areas)) await this.giveUp()
           throw err
         }
-        this.isBack()
+        this.away.isBack(this.name)
       }
     }
   }
@@ -123,27 +153,11 @@ export class Follower {
     return isTaken
   }
 
-  /** True at the first time, and then once an hour. */
-  private isAway(code: string, areas: string[]): boolean {
-    const now = this.options.clock.now()
-    this.away ??= { since: now, said: Number.NEGATIVE_INFINITY, code }
-    if (now.getTime() - this.away.said < SAY_AGAIN_MS && this.away.code === code) return false
-    Object.assign(this.away, { said: now.getTime(), code })
-    this.options.onAway({ receiver: this.name, code, since: this.away.since, areas })
-    return true
-  }
-
   private async giveUp(): Promise<void> {
     const { store, clock, receiver } = this.options
     if (receiver.keepMs === undefined) return
     const before = new Date(clock.now().getTime() - receiver.keepMs)
     const events = await store.asAdministrator((tx) => deleteOldUnsent(tx, this.name, before), 'telemetry.give-up')
     if (events > 0) this.options.onGivenUp({ receiver: this.name, events })
-  }
-
-  private isBack(): void {
-    if (!this.away) return
-    this.options.onBack({ receiver: this.name, awayMs: this.options.clock.now().getTime() - this.away.since.getTime() })
-    this.away = null
   }
 }

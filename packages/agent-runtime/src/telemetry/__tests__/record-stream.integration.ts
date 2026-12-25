@@ -275,7 +275,7 @@ describe('which receivers there are', () => {
     const before = await receivers(['record'])
     expect((await unsent())!.events).toBe(1)
     expect(await receivers(['record'])).toEqual(before)
-    expect(before.get('record')).toHaveLength(32)
+    expect(before.get('record')!.salt).toHaveLength(32)
     await receivers([])
     expect(await w.sql`select 1 from unsent_events`).toHaveLength(0)
     // an older program that still has it in its settings does nothing

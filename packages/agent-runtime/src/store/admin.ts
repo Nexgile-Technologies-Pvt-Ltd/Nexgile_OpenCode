@@ -230,14 +230,14 @@ export async function areasWithStarts(tx: AdminTx, now: Date): Promise<string[]>
 
 /**
  * Who hears of new events from now on (CNS-5). One that was there goes on where it stood; what was noted for one that is left out is
- * deleted. Gives the salt of each.
+ * deleted. Gives the salt of each, and since when it is there.
  */
-export async function putReceivers(tx: AdminTx, names: readonly ReceiverName[], at: Date): Promise<Map<ReceiverName, Uint8Array>> {
+export async function putReceivers(tx: AdminTx, names: readonly ReceiverName[], at: Date): Promise<Map<ReceiverName, { salt: Uint8Array; since: Date }>> {
   const sql = sqlOf(tx)
   for (const name of names) await sql`insert into receivers (name, since, salt) values (${name}, ${at}, ${crypto.getRandomValues(new Uint8Array(32))}) on conflict (name) do nothing`
   const gone = await sql<{ name: string }>`delete from receivers where name <> all (string_to_array(${names.join(',')}, ',')) returning name`
   if (gone.length > 0) await sql`delete from unsent_events where receiver <> all (string_to_array(${names.join(',')}, ','))`
-  return new Map((await sql<{ name: ReceiverName; salt: Uint8Array }>`select name, salt from receivers`).map(({ name, salt }) => [name, new Uint8Array(salt)]))
+  return new Map((await sql<{ name: ReceiverName; salt: Uint8Array; since: Date }>`select name, salt, since from receivers`).map(({ name, salt, since }) => [name, { salt: new Uint8Array(salt), since }]))
 }
 
 /** Of several programs, one sends to a receiver. False: another one does until its time is over. */

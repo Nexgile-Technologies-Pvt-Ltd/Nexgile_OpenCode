@@ -47,6 +47,8 @@ export const OUR = {
   step: 'nexgile.step',
   stepKind: 'nexgile.step.kind',
   toolKind: 'nexgile.tool.kind',
+  /** Of the time of a tool, how many seconds it waited for a person. */
+  waited: 'nexgile.waited',
   role: 'nexgile.role',
   costUsd: 'nexgile.cost.usd',
   /** The number of the event in the record of the run with which the span ends. */
@@ -56,3 +58,37 @@ export const OUR = {
   input: 'nexgile.input',
   output: 'nexgile.output',
 } as const
+
+/** The numbers. Those that end in `_age`, `late` and `duration` are seconds. */
+export const NUMBERS = {
+  // counted since the setting is there
+  runsFinished: 'nexgile.runs.finished',
+  runDuration: 'nexgile.run.duration',
+  stepsFinished: 'nexgile.steps.finished',
+  toolCalls: 'nexgile.tool.calls',
+  /** From the request to the answer, without the wait for a person. */
+  toolDuration: 'nexgile.tool.duration',
+  refusals: 'nexgile.tool.refusals',
+  approvals: 'nexgile.approvals.ended',
+  approvalDuration: 'nexgile.approval.duration',
+  modelCalls: 'nexgile.model.calls',
+  modelDuration: 'nexgile.model.duration',
+  modelTokens: 'nexgile.model.tokens',
+  modelCost: 'nexgile.model.cost.usd',
+  // as it is now
+  runsOpen: 'nexgile.runs.open',
+  approvalsWaiting: 'nexgile.approvals.waiting',
+  approvalsAge: 'nexgile.approvals.oldest_age',
+  questionsWaiting: 'nexgile.questions.waiting',
+  questionsAge: 'nexgile.questions.oldest_age',
+  unknownOpen: 'nexgile.actions.unknown',
+  unknownAge: 'nexgile.actions.unknown_oldest_age',
+  troubles: 'nexgile.troubles.open',
+  scheduleLate: 'nexgile.schedules.late',
+  watchAge: 'nexgile.watch.last_look_age',
+  unsent: 'nexgile.telemetry.waiting',
+  unsentAge: 'nexgile.telemetry.oldest_age',
+} as const
+
+/** Labels that only numbers have. */
+export const LABELS = { state: 'nexgile.state', code: 'nexgile.code', receiver: 'nexgile.receiver', tokenType: 'gen_ai.token.type' } as const

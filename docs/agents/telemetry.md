@@ -1,6 +1,6 @@
 # What your own systems hear
 
-The Runtime can tell systems that you have already what it does. The place where your company keeps its logs gets the [record](record.md) as a stream. A collector that speaks OpenTelemetry gets a trace of each case. Without a setting nothing goes out.
+The Runtime can tell systems that you have already what it does. The place where your company keeps its logs gets the [record](record.md) as a stream. A collector that speaks OpenTelemetry gets a trace of each case, the numbers for your charts and alerts, and the log of the program. Without a setting nothing goes out.
 
 A system that is away holds nothing up. The runs never wait for it. What it did not get waits in the database of the Runtime, and goes out when it is back.
 
@@ -42,7 +42,7 @@ telemetry:
     headers: { Authorization: { env: OTEL_TOKEN } }
 ```
 
-The Runtime sends OTLP over HTTP, as JSON packed with gzip, to `<url>/v1/traces`. The settings `headers`, `ca`, `certificate`, `key` and `requireTls` are the same as for the stream of the record. `traces: false` sends none.
+The Runtime sends OTLP over HTTP, as JSON packed with gzip, to `<url>/v1/traces`, `<url>/v1/metrics` and `<url>/v1/logs`. The settings `headers`, `ca`, `certificate`, `key` and `requireTls` are the same as for the stream of the record. `traces: false`, `metrics: false` and `logs: false` each leave one of them out.
 
 A **case** is one trace. In it there is one span for each run, and below it:
 
@@ -68,6 +68,43 @@ All of them have `nexgile.area`, `nexgile.package`, `nexgile.workflow`, `nexgile
 Ids, counts, times, cost, codes, and names that stand in the package. **Never** what goes in or out of a step, the words of an error, the title or the reason of an approval, a person, or the key of the case, which can be an email address. The id of a trace is a hash with a secret of the installation. A name or a code that looks like a sentence or an address is sent as `_OTHER`.
 
 An administrator can let the traces of one area hold what goes in and out, for 31 days at most. Then the spans of that time have `nexgile.input` and `nexgile.output`, and `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result` for tools, with at most 8,000 characters each. Who did it, until when and why stands in the record of the area (`telemetry.content_on`, `telemetry.content_off`). What the collector has got stays there, also after a deletion in the Runtime.
+
+## Numbers
+
+Once a minute all numbers go out, those of all areas together. The attribute `nexgile.area` says of which area one is.
+
+**What happened** is counted from the events of the record, since the setting is there for the first time. Each event counts once, also when a program stops in the middle, and a restart does not begin at 0 again. Test runs do not count. A duration is a histogram in seconds.
+
+| Name | Of what | Its attributes |
+| --- | --- | --- |
+| `nexgile.runs.finished`, `nexgile.run.duration` | Runs | `nexgile.package`, `nexgile.workflow`; the first also `nexgile.result` |
+| `nexgile.steps.finished` | Steps | `nexgile.package`, `nexgile.workflow`, `nexgile.step.kind`, `nexgile.result` |
+| `nexgile.tool.calls` | Reads and actions through the gateway, those that it refused too | `nexgile.package`, `gen_ai.tool.name`, `nexgile.tool.kind`, `nexgile.result` |
+| `nexgile.tool.refusals` | What the gateway refused | As above, with `nexgile.code` in place of the result |
+| `nexgile.tool.duration` | From the request to the answer, without the wait for a person | `nexgile.package`, `gen_ai.tool.name`, `nexgile.tool.kind` |
+| `nexgile.approvals.ended`, `nexgile.approval.duration` | Approvals, from the question to the answer | `nexgile.package`; the first also `nexgile.result` |
+| `nexgile.model.calls`, `nexgile.model.duration` | Calls of models | `nexgile.package`, `gen_ai.provider.name`, `gen_ai.request.model`; the first also `error.type` |
+| `nexgile.model.tokens` | Tokens | As above, with `gen_ai.token.type` `input` or `output` |
+| `nexgile.model.cost.usd` | Cost in US dollars | As above, with `nexgile.workflow` |
+
+**How things stand** is read at the moment at which it is sent. Ages are in seconds, and 0 when there is nothing.
+
+| Name | Meaning |
+| --- | --- |
+| `nexgile.runs.open` | Runs that are not over, by `nexgile.state` |
+| `nexgile.approvals.waiting`, `nexgile.approvals.oldest_age` | Approvals that wait for a person, and since when the oldest does |
+| `nexgile.questions.waiting`, `nexgile.questions.oldest_age` | The same for questions |
+| `nexgile.actions.unknown`, `nexgile.actions.unknown_oldest_age` | Actions of which nobody can say whether they happened |
+| `nexgile.troubles.open` | Problems that no operator took note of, by `nexgile.code` |
+| `nexgile.schedules.late` | How late the start of a schedule is that should have begun |
+| `nexgile.watch.last_look_age` | How long ago the Runtime looked whether the tools of a connected system are still the same. Missing when no active package needs a system |
+| `nexgile.telemetry.waiting`, `nexgile.telemetry.oldest_age` | What a receiver has not got yet, by `nexgile.receiver`. Not for each area |
+
+When the collector is away, the numbers of that time are missing in your charts. The counts are right again with the next ones.
+
+## The log
+
+Each line that the program writes to its standard output goes to the collector too: `event` as the text, `level` as the severity, and the other fields as attributes. They are names, ids, codes and times, never a text from a run ([runtime.md](runtime.md#the-log)). The lines go out every five seconds. When the collector is away, 5,000 lines wait in memory. Then the oldest are given up, and `log_lines_given_up` says how many. The standard output has all of them.
 
 ## When a receiver is away
 

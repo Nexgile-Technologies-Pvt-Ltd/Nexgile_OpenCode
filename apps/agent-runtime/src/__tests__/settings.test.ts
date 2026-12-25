@@ -87,7 +87,7 @@ describe('what goes to other systems', () => {
 
   test('is OpenTelemetry for a collector, all of it or a part', () => {
     const collector = (text: string) => but('areas:\n', `telemetry:\n  openTelemetry: ${text}\nareas:\n`)
-    expect(read(collector('{ url: https://otel.example.com }')).telemetry).toEqual({ record: null, openTelemetry: { target: { url: 'https://otel.example.com', headers: {}, tls: {} }, traces: true } })
+    expect(read(collector('{ url: https://otel.example.com }')).telemetry).toEqual({ record: null, openTelemetry: { target: { url: 'https://otel.example.com', headers: {}, tls: {} }, traces: true, metrics: true, logs: true } })
     expect(read(collector('{ url: http://collector:4318, requireTls: false, traces: false }')).telemetry.openTelemetry).toMatchObject({ target: { url: 'http://collector:4318' }, traces: false })
     expect(problems(collector('{ traces: true }'))).toMatchObject([{ field: 'telemetry.openTelemetry.url', message: 'is missing' }])
     expect(problems(collector('{ url: http://collector:4318 }'))).toMatchObject([{ field: 'telemetry.openTelemetry.url', message: expect.stringContaining('has to begin with https://') }])

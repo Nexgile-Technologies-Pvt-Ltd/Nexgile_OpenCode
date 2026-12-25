@@ -8,6 +8,7 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { createEngine, enginePart } from './engine-part.ts'
@@ -17,7 +18,7 @@ import { RouteTable, type Route } from './http/routes.ts'
 import { createInbox } from './inbox-part.ts'
 import { connectInterpreter } from './interpreter-part.ts'
 import { cleaning } from './cleaning.ts'
-import { errorWords, jsonLog, type Log } from './log.ts'
+import { alsoTo, errorWords, jsonLog, type Log } from './log.ts'
 import { createModels, openOutside, type Environment } from './models-part.ts'
 import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { recordPart } from './record-part.ts'
@@ -50,7 +51,12 @@ export interface ProgramOptions {
   consoleFolder?: string
 }
 
-export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'stops' | 'network' | 'models' | 'workflows' | 'log' | 'clock'> & { inbox: Part; recordKeeper: Part }
+export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'stops' | 'network' | 'models' | 'workflows' | 'log' | 'clock'> & {
+  inbox: Part
+  recordKeeper: Part
+  /** Which of several programs with one database this is. */
+  programId: string
+}
 
 /** What works by itself, in the order in which it starts. The systems that hear of events come before anything that makes one. */
 const partsOf = (base: PartsBase): Part[] => [telemetryPart(base), enginePart(base.engine, base.clock), base.inbox, base.recordKeeper, cleaning(base)]
@@ -108,7 +114,11 @@ async function putAreas(settings: Settings, store: Store, log: Log, at: Date): P
 }
 
 export async function startProgram(settings: Settings, options: ProgramOptions = {}): Promise<Program> {
-  const { log = jsonLog(), clock = systemClock, waitForDatabaseMs = 60_000, stopMs = STOP_MS, env = process.env } = options
+  const { log: ownLog = jsonLog(), clock = systemClock, waitForDatabaseMs = 60_000, stopMs = STOP_MS, env = process.env } = options
+  const programId = crypto.randomUUID()
+  const { openTelemetry } = settings.telemetry
+  const logSender = openTelemetry?.logs ? new LogSender({ target: openTelemetry.target, service: { version: VERSION, instance: programId }, clock }) : null
+  const log = logSender ? alsoTo(ownLog, (line) => logSender.add({ at: clock.now(), ...line })) : ownLog
   const table = new RouteTable(options.routes ?? ROUTES)
   const network = await openOutside(settings, env)
   const objects = objectsOf(settings.objects)
@@ -116,6 +126,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     throw asSettingsProblem(err, settings.objects.kind === 'folder' ? 'objects.folder' : 'objects.s3')
   })
   const store = await openDatabase(settings, objects, waitForDatabaseMs, log, clock, options.signal)
+  logSender?.start(network.fetch)
   try {
     await putAreas(settings, store, log, clock.now())
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys })
@@ -132,7 +143,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const copies = settings.record.copies && objectsOf(settings.record.copies)
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, network, models, workflows, inbox, recordKeeper, log, clock }), checks]
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, network, models, workflows, inbox, recordKeeper, programId, log, clock }), checks]
     const runtime: Runtime = { settings, store, record, recordCheck, engine, approvals, questions, content, stops, network, models, workflows, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
@@ -177,12 +188,14 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       await server.stop(true)
       await store.close()
       log.info('stopped', { late: late.join(', ') || null })
+      await logSender?.stop()
       return late
     }
     return { runtime, url: `http://${settings.listen.host.includes(':') ? `[${settings.listen.host}]` : settings.listen.host}:${server.port}`, stop: () => (stopped ??= stop()) }
   } catch (err) {
     log.error('start_failed', errorWords(err))
     await store.close()
+    await logSender?.stop()
     throw err
   }
 }

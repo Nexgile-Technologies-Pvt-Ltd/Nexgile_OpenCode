@@ -168,7 +168,16 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
     case 'action.unknown': {
       const { requestKey = '', problem } = saidOf<'action.refused'>(end)
       const isOf = (event: RunEventRow, ...types: RunEventType[]) => isType(event, ...types) && saidOf<'action.asked'>(event).requestKey === requestKey
-      const earlier = await before((event) => isOf(event, 'action.asked', 'action.unknown'))
+      let waitedMs = 0
+      let decided: RunEventRow | null = null
+      const earlier = await before((event) => {
+        if (isOf(event, 'approval.decided')) decided = event
+        if (isOf(event, 'approval.asked')) {
+          waitedMs += Math.max(0, (decided ?? end).at.getTime() - event.at.getTime())
+          decided = null
+        }
+        return isOf(event, 'action.asked', 'action.unknown')
+      })
       const unclear = earlier && isType(earlier, 'action.unknown') ? earlier : null
       const asked = unclear ? await before((event) => isOf(event, 'action.asked')) : earlier
       const { step, tool, agentId } = saidOf<'action.asked'>(asked)
@@ -184,7 +193,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
         kind: unclear ? 'internal' : 'client',
         start: unclear ?? asked,
         error: code,
-        attributes: { ...(unclear ? {} : { [AI.operation]: AI_OPERATIONS.tool, [AI.tool]: toolName }), [OUR.toolKind]: plain(tool?.kind), [AI.agent]: plain(agentId), [OUR.step]: plain(step), [OUR.result]: result },
+        attributes: { ...(unclear ? {} : { [AI.operation]: AI_OPERATIONS.tool, [AI.tool]: toolName }), [OUR.toolKind]: plain(tool?.kind), [AI.agent]: plain(agentId), [OUR.step]: plain(step), [OUR.result]: result, [OUR.waited]: waitedMs > 0 ? waitedMs / 1000 : null },
         inputOf: unclear ? null : asked,
         hasOutput: true,
       })

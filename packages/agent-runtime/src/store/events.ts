@@ -202,8 +202,8 @@ export async function isRunMarked(tx: AreaTx, runId: string): Promise<boolean> {
   return rows.length > 0
 }
 
-/** A system of the customer that hears of every new event (CNS-5): the stream of the record, and the traces. */
-export type ReceiverName = 'record' | 'traces'
+/** A system of the customer that hears of every new event (CNS-5): the stream of the record, the traces, and the numbers. */
+export type ReceiverName = 'record' | 'traces' | 'metrics'
 
 /** What an event belongs to, beside what it says itself. */
 export interface RunOfEvent {

@@ -1,5 +1,5 @@
 /** The whole program with a customer's system beside it (CNS-5): it hears everything, and holds nothing up when it is away. */
-import { listAreaEvents, listTroubles } from '@nexgile/agent-runtime/store'
+import { countUnsent, listAreaEvents, listTroubles } from '@nexgile/agent-runtime/store'
 import { startReceiver, type TestReceiver } from '@nexgile/agent-runtime/telemetry/testing'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { addPerson, call } from './callers.ts'
@@ -59,7 +59,7 @@ test('traces go to a collector, with what goes in and out only while an administ
     const administrator = await addPerson(program, 'administrator', { finance: ['administrator'] })
     const path = '/api/v1/areas/finance/telemetry/content'
     const content = (method: string, body?: unknown) => call(program, administrator, method, path, body)
-    const spansOf = (runId: string) => collector.lines().flatMap((body) => body.resourceSpans[0].scopeSpans[0].spans as Array<{ name: string }>).filter((span) => JSON.stringify(span).includes(runId))
+    const spansOf = (runId: string) => collector.lines().filter((body) => body.resourceSpans).flatMap((body) => body.resourceSpans[0].scopeSpans[0].spans as Array<{ name: string }>).filter((span) => JSON.stringify(span).includes(runId))
     const sent = async () => {
       const runId = await recordedRun(program)
       await until('the run is in a trace', () => spansOf(runId).some(({ name }) => name === 'run refund'))
@@ -86,6 +86,44 @@ test('traces go to a collector, with what goes in and out only while an administ
       ['telemetry.content_on', { kind: 'person', id: administrator.id }, { from: expect.any(String), until: end, reason: 'The booking is slow' }],
     ])
     await program.stop()
+  } finally {
+    await collector.stop()
+  }
+}, 60_000)
+
+test('numbers and the log go to a collector, each only where it is asked for', async () => {
+  const collector = startReceiver()
+  const told = (path: string) => collector.got.filter((one) => one.path.endsWith(path)).map(({ body }) => JSON.parse(body))
+  const withTelemetry = (more: string) => t.settings((text) => text.replace(/  record: \{.*\n/, `  openTelemetry: { url: '${collector.url}'${more} }\n`))
+  try {
+    const before = t.lines.length
+    let program = await t.start({}, withTelemetry(''))
+    await recordedRun(program)
+    await recordedRun(program)
+    await until('both are counted', async () => (await program.runtime.store.asAdministrator((tx) => countUnsent(tx))).every(({ events }) => events === 0))
+    await program.stop()
+
+    // The next program goes on where the first one stopped, and sends at once
+    program = await t.start({}, withTelemetry(''))
+    const numbers = () => told('/v1/metrics').at(-1)?.resourceMetrics[0].scopeMetrics[0].metrics as Array<{ name: string; sum?: { dataPoints: Array<{ asDouble: number; attributes: Array<{ value: object }> }> } }> | undefined
+    await until('the numbers are there', () => numbers()?.some(({ name }) => name === 'nexgile.runs.finished') ?? false)
+    const finished = numbers()!.find(({ name }) => name === 'nexgile.runs.finished')!.sum!.dataPoints
+    expect(finished.reduce((sum, { asDouble }) => sum + asDouble, 0)).toBeGreaterThanOrEqual(2)
+    expect(JSON.stringify(finished)).toContain('"finance"')
+    await program.stop()
+
+    // Every line of the standard output is there, also those of the start and the last one
+    const logged = told('/v1/logs').flatMap((body) => body.resourceLogs[0].scopeLogs[0].logRecords as Array<{ body: { stringValue: string }; severityText: string }>).map((line) => `${line.severityText} ${line.body.stringValue}`)
+    expect(logged.sort()).toEqual(t.lines.slice(before).map((line) => `${line.level} ${line.event}`).sort())
+    expect(logged).toContain('info stopped')
+    expect(JSON.stringify(collector.got)).not.toContain('Ada')
+
+    collector.got.length = 0
+    program = await t.start({}, withTelemetry(', metrics: false, logs: false'))
+    const runId = await recordedRun(program)
+    await until('the trace is there', () => JSON.stringify(told('/v1/traces')).includes(runId))
+    await program.stop()
+    expect(new Set(collector.got.map(({ path }) => path))).toEqual(new Set(['/in/v1/traces']))
   } finally {
     await collector.stop()
   }
