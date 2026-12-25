@@ -12,6 +12,7 @@ import { KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, recordRetry, setRecordDays, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
+import type { ConnectorsParts } from '@nexgile/agent-runtime/connectors'
 import type { GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
 import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
@@ -19,7 +20,7 @@ import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import { closeArea, listAreas, listForgottenKeyNames, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
-import { createConnectors, createPersonAccess, createSecrets, putConnections } from './connectors-part.ts'
+import { connectorsInWorld, createConnectors, createPersonAccess, createSecrets, putConnections } from './connectors-part.ts'
 import { createEngine, enginePart } from './engine-part.ts'
 import { createDoor } from './door-part.ts'
 import { createGateway } from './gateway-part.ts'
@@ -53,6 +54,7 @@ import { createSwitches } from './stops-part.ts'
 import { createStudio, studioPart } from './studio-part.ts'
 import { telemetryPart } from './telemetry-part.ts'
 import { createTries } from './tries-part.ts'
+import { TrySystems } from './try-systems.ts'
 import { VERSION } from './version.ts'
 import { watchPart } from './watch-part.ts'
 import { createWorkers } from './workers-part.ts'
@@ -229,7 +231,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const time = await createSharedTime(clock, options.clock || replayClock ? null : options.sharedTime ?? (() => store.time()), log)
     const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, time, log }, options.workerTimes)
     const worker = new WorkerConnector(workers)
-    const connectors = await createConnectors({ settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, log, toolChanged: ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen) })
+    const toolChanged: ConnectorsParts['toolChanged'] = ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen)
+    const connectors = await createConnectors({ settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, log, toolChanged })
+    const trySystems = new TrySystems({ settings, store, clock, fetch: network.fetch, log, connect: (urlOf) => connectorsInWorld({ store, network, secrets, toolChanged }, urlOf) }, options.tryTimes?.systemsMs)
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal) => connectors.lookAtTools(area, connection, signal), log })
     const sources = new SourceWatch({
       store, clock, packagesOf: (area) => releases.inUse(area), settingsOf: (area) => settings.areas.find(({ id }) => id === area)!, log,
@@ -237,7 +241,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       descriptionOf: (area, connection, signal) => connectors.descriptionOf(area, connection, signal),
     })
     const { part: recovery, installation, recoveries } = createRecovery({ isDevelopment: settings.development !== null, store, questions, signer: signersOf(settings.encryptionKeys)[0], copies, clock, log })
-    const { part: actions, gateway, facts, ledger } = await createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, operators: recoveries, log, time })
+    const { part: actions, gateway, facts, ledger } = await createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, operators: recoveries, log, time })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: new StoredPages({ store, clock }), ownersOf: (area) => settings.areas.find(({ id }) => id === area)?.pageOwners ?? [] })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, clock, ...(tape ? { around: (functions) => tape.functions(functions) } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
@@ -246,7 +250,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { door, part: doorPart } = createDoor({ store, record, gateway, approvals, releases, clock, log })
     await lookAtEventSecrets(settings, secretsOf, log)
     const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
-    const { part: triesPart, tries } = createTries({ settings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, workflows, clock, log }, options.tryTimes)
+    const { part: triesPart, tries } = createTries({ settings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, workflows, systems: trySystems, clock, log }, options.tryTimes)
     const studio = createStudio({
       settings, store, network, releases, clock, log, runners: { try: tries.run },
       async health() {
@@ -306,7 +310,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       const end = performance.now() + 5000
       while (running > 0 && performance.now() < end) await Bun.sleep(20)
       await server.stop(true)
-      await connectors.close()
+      await Promise.all([connectors.close(), trySystems.stop()])
       await store.close()
       log.info('stopped', { late: late.join(', ') || null })
       await logSender?.stop()

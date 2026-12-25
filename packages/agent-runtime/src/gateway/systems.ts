@@ -40,10 +40,15 @@ export interface Asking {
 /** What the call of an action needs beside what the package says. */
 type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
-type Parts = Pick<GatewayParts, 'aroundCalls' | 'connectors' | 'content' | 'log'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
+type Parts = Pick<GatewayParts, 'aroundCalls' | 'connectors' | 'content' | 'log' | 'trySystems'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
 
 export class Systems {
   constructor(private readonly parts: Parts) {}
+
+  /** Whether a draft that somebody tries may call this connection: it is for tests itself, or a system is made for each try. */
+  async isForTries(areaId: string, account: string): Promise<boolean> {
+    return this.parts.trySystems?.has(areaId, account) === true || this.parts.facts.isForTests(areaId, account)
+  }
 
   /** One read. Rejects when the content of the answer cannot be checked. `onlyPages`: for a decision, the approved documents that may be in the answer. */
   async read(asking: Asking, tool: PreparedRead, input: JsonObject, forPerson: string | null, onlyPages?: readonly ApprovedVersion[]): Promise<Seen> {
@@ -189,13 +194,16 @@ export class Systems {
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
-  private async wayTo({ scope: { areaId, runId }, requestKey, accounts, onlyForTests }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
+  private async wayTo({ scope: { areaId, caseId, runId }, requestKey, accounts, onlyForTests }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
     const { name, kind } = tool.connection
     const account = accounts.get(name)
     if (account === undefined) return { kind: 'not_sent', code: 'no_access', message: `Nobody here may use the connection "${name}".` }
     // The last moment before the call. Whatever was said or changed before does not count
-    if (onlyForTests && !(await this.parts.facts.isForTests(areaId, account))) return { kind: 'not_sent', code: 'no_access', message: notForTests(name) }
-    const connector = await this.parts.connectors.of(areaId, account)
+    if (onlyForTests && !(await this.isForTries(areaId, account))) return { kind: 'not_sent', code: 'no_access', message: notForTests(name) }
+    const { connectors, trySystems } = this.parts
+    const found = onlyForTests && trySystems?.has(areaId, account) ? await trySystems.of({ areaId, caseId }, account) : { connector: await connectors.of(areaId, account) }
+    if ('problem' in found) return { kind: 'not_sent', code: 'no_test_system', message: found.problem }
+    const { connector } = found
     if (!connector) return { kind: 'not_sent', code: 'no_connection', message: `The connection "${name}" is not set up in this area.` }
     if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: `The connection "${name}" is of the kind "${connector.kind}" here, and the package needs "${kind}".` }
     const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }

@@ -1,5 +1,6 @@
 /** What the settings of connections have in common: the address of a system, and what a person reads who has to repair them. */
 import { z } from 'zod'
+import type { Json, JsonObject } from '../contracts/index.ts'
 import { isHeaderValue } from './access.ts'
 
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/
@@ -47,6 +48,16 @@ export function signInAddresses(signIn: unknown): Array<[string[], string]> {
   return Object.entries(signIn).flatMap(([way, given]) =>
     typeof given === 'object' && given !== null ? Object.entries(given as Record<string, unknown>).flatMap(([name, value]) => (name.endsWith('_url') && typeof value === 'string' ? [[['sign_in', way, name], value] as [string[], string]] : [])) : [],
   )
+}
+
+/** The same connection to another copy of the system. A service for access tokens that is a part of the system is there too. */
+export function settingsAt(settings: JsonObject, url: string): JsonObject {
+  const { url: before, sign_in: signIn } = settings
+  if (typeof before !== 'string' || typeof signIn !== 'object' || signIn === null || Array.isArray(signIn)) return { ...settings, url }
+  const [from, to] = [before, url].map((one) => one.replace(/\/+$/, '')) as [string, string]
+  const moved = ([name, value]: [string, Json]): [string, Json] => [name, name.endsWith('_url') && typeof value === 'string' && value.startsWith(`${from}/`) ? to + value.slice(from.length) : value]
+  const ways = Object.entries(signIn).map(([way, given]): [string, Json] => [way, typeof given === 'object' && given !== null && !Array.isArray(given) ? Object.fromEntries(Object.entries(given).map(moved)) : given])
+  return { ...settings, url, sign_in: Object.fromEntries(ways) }
 }
 
 function addressProblem(value: string, example: string): string | null {

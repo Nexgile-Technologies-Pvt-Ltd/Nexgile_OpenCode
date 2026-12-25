@@ -93,19 +93,26 @@ beforeAll(async () => {
     forTests: true
     ${roles}
     connections: { ledgerly: ${ledgerly('')} }
+  made:
+    name: A system for each try
+    timeZone: Europe/Berlin
+    forTests: true
+    ${roles}
+    connections: { ledgerly: ${ledgerly(`, test: { worlds: "${business.url}/_dev/worlds", system: ledgerly }`)}, away: ${ledgerly(', test: { worlds: "http://127.0.0.1:1/worlds", system: ledgerly }')}, other: ${ledgerly(`, test: { worlds: "${business.url}/_dev/worlds", system: payroll }`)} }
 models:
   exchangeRates: { EUR: "1.10" }
   connections: { made-up: { kind: openai-compatible, address: "${vendors.address}/v1", key: none } }
   areas:
     try-out: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } }, quick: { connection: made-up, model: quick-1, prices: { input: "0.10", output: "0.50" } } }
     half: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } } }
+    made: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } } }
 `)
   program = await start()
   studio.codes.set('1111-BBBB-CCCC-DDDD', 'Acme GmbH')
   const code = await studioCommand(readStudioCommand(['pair', '--code', '1111-BBBB-CCCC-DDDD'])!, t.settings(), { out: () => {}, err: (text) => console.error(text) }, t.env)
   expect(code).toBe(0)
   await until('it is connected', () => studio.open === 1)
-  reader = await addPerson(program, 'Olga', { 'try-out': ['operator', 'auditor'], half: ['auditor'] })
+  reader = await addPerson(program, 'Olga', { 'try-out': ['operator', 'auditor'], half: ['auditor'], made: ['auditor'] })
 }, 60_000)
 afterAll(async () => {
   await t?.drop()
@@ -290,6 +297,79 @@ describe('what a draft reaches', () => {
     expect(await failed({ input: null })).toEqual(['input_refused', expect.stringContaining('"invoiceId" is missing')])
     expect(await failed({ model: 'huge' })).toEqual(['input_refused', 'The settings of the Runtime name no model "huge" for the area "try-out".'])
   }, 60_000)
+})
+
+describe('a connection whose settings say where a system is made for each try', () => {
+  const INVOICE = 'inv-1001'
+  const worlds = async (): Promise<Array<{ id: string; url: string }>> => ((await (await fetch(`${business.url}/_dev/worlds`)).json()) as { worlds: Array<{ id: string; url: string }> }).worlds
+  const refundsIn = async (url: string) => ((await (await fetch(`${url}/_dev/state`)).json()) as { ledgerly: { refunds: Array<{ invoiceId: string }> } }).ledgerly.refunds.filter(({ invoiceId }) => invoiceId === INVOICE).length
+  const book = { area: 'made', start: { workflow: 'short' }, input: { invoiceId: INVOICE, amount: '20.00' } }
+
+  test('two tries of the same work: each has its own, and the system at the address of the connection hears nothing', async () => {
+    const [before, calls] = [await worlds(), business.calls.length]
+    const results = await Promise.all([order(book), order(book)].map(resultOf))
+    expect(results.map(({ state }) => state)).toEqual(['done', 'done'])
+    const made = (await worlds()).filter(({ id }) => !before.some((one) => one.id === id))
+    expect(made.length).toBe(2)
+    expect(await Promise.all(made.map(({ url }) => refundsIn(url)))).toEqual([1, 1])
+    expect(business.calls.length).toBe(calls)
+  }, 60_000)
+
+  test('all steps of a try are in the same one, also those of a workflow that it starts and those after a restart; who goes on from it is there too', async () => {
+    const before = await worlds()
+    const first = await untilWhy({ area: 'made', input: { invoiceId: INVOICE, amount: '20.00' } })
+    await program.stop()
+    program = await start()
+    studio.endLeases()
+    await until('the program goes on', () => studio.open === 1)
+    await say(first, { do: 'answer', ask: openAsk(first, 'why').id, answer: { note: 'Broken' } })
+    expect(await resultOf(first)).toMatchObject({ state: 'done' })
+    const news = async () => (await worlds()).filter(({ id }) => !before.some((one) => one.id === id))
+    const [world, ...more] = await news()
+    expect(more).toEqual([])
+    expect(await refundsIn(world!.url)).toBe(1)
+
+    // the refund of the first try is there, so the check of the package finds two of them
+    const again = order({ area: 'made', input: { invoiceId: INVOICE, amount: '20.00' }, from: { order: first, step: 'book' } })
+    await until('it books there too', async () => (await refundsIn(world!.url)) === 2)
+    studio.stopOrder(again)
+    expect((await news()).length).toBe(1)
+    const outer = await resultOf(order({ ...book, start: { workflow: 'outer' } }))
+    expect(outer.state).toBe('done')
+    expect((await news()).length).toBe(2)
+    await over(again, 'canceled', 'made')
+  }, 90_000)
+
+  test('when none can be made, nothing is sent, and no message names an address', async () => {
+    const calls = business.calls.length
+    const through = (connection: string) => draft((files) => {
+      replaced('ontology/actions/book-refund.yaml', 'connection: ledgerly', `connection: ${connection}`)(files)
+      replaced('connections.yaml', 'connections:\n', `connections:\n  ${connection}: { kind: http, title: Another one, access: itself }\n`)(files)
+    })
+    for (const name of ['away', 'other']) {
+      const result = await resultOf(order(book, through(name)))
+      expect(result).toMatchObject({ state: 'failed', problem: { code: 'no_test_system', message: `The connection "${name}" has a system for each try, and none could be made now. The log of the Runtime says why.`, step: 'book' } })
+      expect(JSON.stringify(result)).not.toContain('127.0.0.1')
+    }
+    expect(business.calls.length).toBe(calls)
+  }, 60_000)
+
+  test('a day after the last try in them they are taken away, and nobody goes on from there', async () => {
+    const before = await worlds()
+    const done = order(book)
+    await resultOf(done)
+    const open = await untilWhy({ area: 'made', input: { invoiceId: INVOICE, amount: '20.00' } })
+    const left = async () => (await worlds()).filter(({ id }) => !before.some((one) => one.id === id)).length
+    expect(await left()).toBe(2)
+    await program.stop()
+    program = await start({ systemsMs: 0 })
+    studio.endLeases()
+    await until('that of the try that is over is gone', async () => (await left()) < 2)
+    expect(await left()).toBe(1)
+    expect(await answered(order({ ...book, from: { order: done, step: 'book' } }))).toMatchObject({ failed: 'input_refused', message: expect.stringContaining('are gone') })
+    studio.stopOrder(open)
+    await over(open, 'canceled', 'made')
+  }, 90_000)
 })
 
 describe('several tries', () => {
@@ -487,4 +567,4 @@ const runsIn = async (area: string) => {
   return Promise.all((body.runs as Array<{ id: string }>).map(async ({ id }) => (await call(program, reader, 'GET', `/api/v1/areas/${area}/runs/${id}`)).body as { id: string; state: string }))
 }
 const stateOf = async (id: string, area = 'try-out') => (await program.runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1 })))[0]?.state
-const over = (id: string, state = 'canceled') => until(`the run is ${state}`, async () => (await stateOf(id)) === state)
+const over = (id: string, state = 'canceled', area = 'try-out') => until(`the run is ${state}`, async () => (await stateOf(id, area)) === state)

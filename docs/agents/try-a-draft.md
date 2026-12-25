@@ -30,7 +30,7 @@ areas:
   a connection. A changed draft, a changed order or another name for the connection changes nothing about that.
 - A step that needs a connection without `test: true` fails with `no_access`, and nothing leaves the Runtime. The message names the connection.
   That holds for reads, actions, tools of agents and [functions of workers](workers.md).
-- A connection with `test: { worlds, … }`, which makes a system for each [test](test-sets.md), is not reached by a try yet.
+- With `test: { worlds, … }` in place of `test: true`, [a system is made for each try](#a-system-for-each-try).
 - A system that people use with [their own account](person-access.md) is not reached: nobody signs in for a try.
 - Without `test: true` anywhere, a draft can still be tried: its rules, agents, waits, questions and approvals work, and its first call to a
   system fails.
@@ -51,19 +51,42 @@ A release that is activated in an area for tests is something else. It was signe
 | Its version | The run stays on the draft with which it began. Two people can try two versions at the same time |
 | Its end | The person stops it, or it ends by itself. When nobody has ended it after a day, it is canceled. So is a try that was stopped while the Runtime was off, five minutes after its next start |
 
-All tries of an area change **the same test systems**. An action that looks afterwards whether it was done can then see what another try did:
+With `test: true`, all tries of an area change **the same test systems**. An action that looks afterwards whether it was done can then see what another try did:
 with a check such as "the sum paid back is this refund", a second try of the same invoice ends with `action_unknown`, after the time that the
-action gives late answers (`check.late`, five minutes when nothing is written). Take another invoice, or set the test system back.
+action gives late answers (`check.late`, five minutes when nothing is written). Take another invoice, set the test system back, or let one be made for
+each try.
 
 Everything else is as in a real run: the checks of the [content](content-checks.md) hide what the area hides, budgets end an agent that never
 ends, the [stop switch](stops.md) stops tries too, and each try has a [record](record.md).
+
+## A system for each try
+
+```yaml
+    connections:
+      ledgerly:
+        kind: http
+        settings: { url: https://ledgerly.example.com, sign_in: { header: X-Api-Key } }
+        secret: { env: LEDGERLY_KEY }
+        test: { worlds: "http://127.0.0.1:4151/_dev/worlds", system: ledgerly }
+```
+
+It is the same setting as for the [tests of a package](tests.md#business-systems-for-tests), and that page says what the address has to answer.
+
+- The first call of a try makes the system, with the records with which it always begins. All steps of the try are in it, also after a restart of
+  the Runtime. Two tries never see what the other one did, also when two models are compared.
+- **A try never goes to the `url` of such a connection**, which may be a real system. When no system can be made, the step fails with
+  `no_test_system`, and the log of the Runtime says why. The secret of the connection goes to the system for tests as well: take one that is for
+  tests, or let the program at this address accept any.
+- A try that goes on from an earlier one is in the same system, because its next steps look for what was done there. So are several models that
+  go on from the same try.
+- A day after the last try in it, the system is taken away. After that, nobody can go on from a try that was in it.
 
 ## Begin in the middle
 
 A try can go on from a step of an earlier one, with the same input for this step or another. The steps before it are not done again: they
 count as done with the results of the earlier try, and are marked as taken over. This works when
 
-- the earlier try was of the same workflow, in the same area, and is still kept;
+- the earlier try was of the same workflow, in the same area, and is still kept, with the [systems](#a-system-for-each-try) that were made for it;
 - the step stands in the workflow itself. A step inside an `each`, a `repeat` or a branch is begun with the step around it.
 
 A step whose text is another one in the new draft is done again, and so is every step that comes after it. What the earlier try had read is
@@ -86,7 +109,7 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
 - `packages/agent-runtime/src/tries` does the order `try` of [Studio](connect-studio.md): `tries.ts` begins, watches, hears and ends,
   `steps.ts` makes the steps out of the run and its record, `support.ts` says which connections a try reaches and what an earlier try did,
   `draft.ts` changes the package as far as the table above says. `apps/agent-runtime/src/tries-part.ts` ends what nobody watches and deletes
-  what is old.
+  what is old. `apps/agent-runtime/src/try-systems.ts` has the systems that are made for each try, and the gateway asks it before every call.
 - **What is told.** `POST /api/v1/studio-link/orders/:orderId/progress` brings whole steps, whenever one has changed; a step that comes again
   takes the place of the one before (`TryProgress` in `packages/agent-spec/src/studio-link/tries.ts`). Values longer than 100 KB come as their
   beginning. The answer to the order says how the run ended (`TryResult`).

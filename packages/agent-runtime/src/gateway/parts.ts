@@ -77,6 +77,16 @@ export interface ConnectorSource {
   of(areaId: string, connection: string): Promise<ToolConnector | null>
 }
 
+/**
+ * The business systems that are made for one try of a draft, where the settings of a connection say so. Such a connection may lead to a real
+ * system otherwise, and a try never goes there.
+ */
+export interface TrySystems {
+  has(areaId: string, connection: string): boolean
+  /** The way to the system of this try. The first call makes it, and the whole try stays in it. */
+  of(scope: Pick<ActionRequest['scope'], 'areaId' | 'caseId'>, connection: string): Promise<{ connector: ToolConnector | null } | { problem: string }>
+}
+
 /** Stands around each call to a business system, such as a recording. `send` makes the call; without it, the system hears nothing. */
 export type AroundCalls = (way: 'read' | 'write', call: ToolCall, send: () => Promise<ToolOutcome>) => Promise<ToolOutcome>
 
@@ -118,6 +128,8 @@ export interface GatewayParts {
   ledger: PostgresLedger
   record: Pick<RunRecord, 'append'>
   connectors: ConnectorSource
+  /** Without it, a try reaches only connections that are for tests themselves. */
+  trySystems?: TrySystems
   aroundCalls?: AroundCalls
   /** Without it, no system is used with the account of a person. */
   personAccess?: PeopleAccess

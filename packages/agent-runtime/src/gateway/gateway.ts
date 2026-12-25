@@ -487,7 +487,7 @@ export class Gateway implements ActionGateway {
     }
     for (const connection of connectionsOf(tool)) if (!accounts.has(connection)) throw new Refused('no_access', `Nobody of this package may use the system "${connection}" in this area, and it is needed here.`, { connection })
     if (p.run.isTry) {
-      for (const connection of connectionsOf(tool)) if (!(await this.parts.facts.isForTests(areaId, accounts.get(connection)!))) throw new Refused('no_access', notForTests(connection), { connection })
+      for (const connection of connectionsOf(tool)) if (!(await this.systems.isForTries(areaId, accounts.get(connection)!))) throw new Refused('no_access', notForTests(connection), { connection })
     }
     p.accounts = accounts
     if (accounts.get(tool.connection.name) !== tool.connection.name) await this.stop(p, tool)

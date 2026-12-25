@@ -276,10 +276,13 @@ areas:
         kind: http
         settings: { url: http://127.0.0.1:${ports.business}/ledgerly, sign_in: { header: X-Api-Key } }
         secret: { env: AGENTS_LEDGERLY_KEY }
+        # each try of a draft, and each test of a package, gets one of its own
+        test: { worlds: http://127.0.0.1:${ports.business}/_dev/worlds, system: ledgerly }
       stockly:
         kind: sql
         settings: { system: postgresql, host: 127.0.0.1, port: ${ports.postgres}, database: ${STOCKLY_DATABASE}, user: ${STOCKLY_LOGINS.reader.name}, tls: off, person_setting: ${STOCKLY_PERSON_SETTING} }
         secret: { env: AGENTS_STOCKLY_PASSWORD }
+        test: true
       # The own functions of the example packages/adk/examples/returned-goods
       return-desk-code: { kind: worker }
     roles:

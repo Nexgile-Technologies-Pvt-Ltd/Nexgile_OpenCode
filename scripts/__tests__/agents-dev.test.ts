@@ -771,8 +771,8 @@ describe('the settings that the Runtime gets', () => {
     const settings = read(runtimeSettings({ ...ports, business: 4251, postgres: 5543 }, 'a-client'))
     const [finance, support] = settings.areas
     expect(finance!.connections).toEqual([
-      { name: 'ledgerly', kind: 'http', forTests: false, settings: { url: 'http://127.0.0.1:4251/ledgerly', sign_in: { header: 'X-Api-Key' } }, secret: { env: 'AGENTS_LEDGERLY_KEY' } },
-      { name: 'stockly', kind: 'sql', forTests: false, settings: { system: 'postgresql', host: '127.0.0.1', port: 5543, database: 'stockly', user: 'stockly_reader', tls: 'off', person_setting: 'stockly.person' }, secret: { env: 'AGENTS_STOCKLY_PASSWORD' } },
+      { name: 'ledgerly', kind: 'http', forTests: false, settings: { url: 'http://127.0.0.1:4251/ledgerly', sign_in: { header: 'X-Api-Key' } }, secret: { env: 'AGENTS_LEDGERLY_KEY' }, test: { worlds: 'http://127.0.0.1:4251/_dev/worlds', system: 'ledgerly', leaveOut: [] } },
+      { name: 'stockly', kind: 'sql', forTests: true, settings: { system: 'postgresql', host: '127.0.0.1', port: 5543, database: 'stockly', user: 'stockly_reader', tls: 'off', person_setting: 'stockly.person' }, secret: { env: 'AGENTS_STOCKLY_PASSWORD' }, test: true },
       // the worker of the example "returned-goods", which the developer starts
       { name: 'return-desk-code', kind: 'worker', forTests: false, settings: { functions: {} }, secret: null, functionSecrets: [] },
     ])

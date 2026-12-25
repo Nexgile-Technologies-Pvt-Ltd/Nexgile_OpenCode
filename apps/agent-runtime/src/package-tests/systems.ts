@@ -9,11 +9,8 @@ import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { CannotTest, type FaultOrder, type TestSystem } from '@nexgile/agent-runtime/evals'
 import type { Fetch } from '../sign-in/service.ts'
 import type { ConnectionSettings, TestWorlds } from '../connectors-part.ts'
+import { askPlace, closeWorld, openWorld, urlIn, type World } from '../worlds.ts'
 
-/** How long the place for tests may take for one answer. */
-const ANSWER_MS = 10_000
-
-const World = z.object({ id: z.string().min(1).max(200), url: z.url(), urls: z.record(z.string(), z.url()) })
 const State = z.record(z.string(), z.json())
 
 export interface OpenSystems {
@@ -56,9 +53,7 @@ export async function openSystems(connections: readonly ConnectionSettings[], st
       const world = await MadeWorld.open(address, Object.fromEntries(Object.entries(starts).map(([system, names]) => [system, start[names![0]!.name]!])), fetch)
       open.push(world)
       for (const one of here) {
-        const url = world.urls[one.test.system]
-        if (url === undefined) throw new CannotTest('no_such_system', `${address} makes no system "${one.test.system}", which the connection "${one.name}" names. It makes ${Object.keys(world.urls).join(', ')}.`)
-        urls.set(one.name, url)
+        urls.set(one.name, urlIn(world.urls, one))
         systems.set(one.name, world.system(one, nameOf(one.name) === one.name))
       }
     }
@@ -80,11 +75,11 @@ class MadeWorld {
   private constructor(
     private readonly address: string,
     private readonly fetch: Fetch,
-    private readonly world: z.infer<typeof World>,
+    private readonly world: World,
   ) {}
 
   static async open(address: string, start: JsonObject, fetch: Fetch): Promise<MadeWorld> {
-    return new MadeWorld(address, fetch, await ask(fetch, World, 'POST', address, { start }))
+    return new MadeWorld(address, fetch, await openWorld(fetch, address, start))
   }
 
   get urls(): Record<string, string> {
@@ -97,17 +92,17 @@ class MadeWorld {
       state: async () => {
         // the changes of a system stand under the name of one connection
         if (!isFirst) return {}
-        const all = await ask(this.fetch, State, 'GET', at('state'))
+        const all = await askPlace(this.fetch, State, 'GET', at('state'))
         if (!Object.hasOwn(all, system)) throw new CannotTest('no_state', `${at('state')} does not show the state of "${system}".`)
         return without(all[system]!, leaveOut)
       },
-      settle: async (withinMs) => void (await ask(this.fetch, z.unknown(), 'POST', at('settle'), withinMs === undefined ? {} : { within_ms: withinMs })),
-      fault: async (order) => void (await ask(this.fetch, z.unknown(), 'POST', at('faults'), { system, ...faultFor(kind, order) })),
+      settle: async (withinMs) => void (await askPlace(this.fetch, z.unknown(), 'POST', at('settle'), withinMs === undefined ? {} : { within_ms: withinMs })),
+      fault: async (order) => void (await askPlace(this.fetch, z.unknown(), 'POST', at('faults'), { system, ...faultFor(kind, order) })),
     }
   }
 
-  async close(): Promise<void> {
-    await ask(this.fetch, z.unknown(), 'DELETE', `${this.address.replace(/\/$/, '')}/${encodeURIComponent(this.world.id)}`)
+  close(): Promise<void> {
+    return closeWorld(this.fetch, this.address, this.world.id)
   }
 }
 
@@ -141,29 +136,4 @@ export function without(state: Json, places: readonly string[]): Json {
     return rest.length === 0 ? others : { ...value, [name]: drop(inside!, rest) }
   }
   return places.reduce((left, place) => drop(left, place.split('.')), state)
-}
-
-async function ask<T>(fetch: Fetch, shape: z.ZodType<T>, method: string, url: string, body?: JsonObject): Promise<T> {
-  let response: Response
-  let text: string
-  try {
-    response = await fetch(url, { method, ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), signal: AbortSignal.timeout(ANSWER_MS) })
-    text = await response.text()
-  } catch (error) {
-    throw new CannotTest('systems_away', `${url}, where the systems for tests are, does not answer (${(error as { code?: string }).code ?? (error as Error).name}).`)
-  }
-  const answer = jsonIn(text)
-  // its own sentence says best what is wrong with a start or an order
-  if (!response.ok) throw new CannotTest('refused_by_systems', `${url} answers ${response.status}: ${String((answer as { error?: unknown } | null)?.error ?? text).slice(0, 500)}`)
-  const read = shape.safeParse(answer)
-  if (!read.success) throw new CannotTest('systems_differ', `${url} does not answer as docs/agents/tests.md says: ${read.error.issues[0]!.path.join('.')} ${read.error.issues[0]!.message}`)
-  return read.data
-}
-
-function jsonIn(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
 }

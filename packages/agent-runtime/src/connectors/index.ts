@@ -8,7 +8,7 @@ import { createHttpConnector, type HttpConnector } from './http/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
-import { personSignInOf } from './settings.ts'
+import { personSignInOf, settingsAt } from './settings.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
 
@@ -24,6 +24,8 @@ export interface ConnectorsParts {
   fetch?: McpConnectorOptions['fetch']
   /** The connectors of the other kinds of connections, such as `worker`. */
   others?: Partial<Record<string, ToolConnector>>
+  /** For systems that are made for one try: where each connection leads there. One without an address there does not exist: it may lead to a real system. */
+  urlOf?(connection: string): string | null
 }
 
 export interface Connectors {
@@ -41,9 +43,16 @@ export interface Connectors {
   close(): Promise<void>
 }
 
+export { settingsAt } from './settings.ts'
+
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, people, toolChanged, fetch, others = {} }: ConnectorsParts): Connectors {
-  const rowOf = (areaId: string, name: string): Promise<ConnectionRow | null> => store.inArea(areaId, (tx) => getConnection(tx, name), 'connectors.connection')
+export function connectorsOf({ store, secretOf, people, toolChanged, fetch, others = {}, urlOf }: ConnectorsParts): Connectors {
+  const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
+    const url = urlOf?.(name)
+    if (url === null) return null
+    const row = await store.inArea(areaId, (tx) => getConnection(tx, name), 'connectors.connection')
+    return row && url !== undefined ? { ...row, settings: settingsAt(row.settings, url) } : row
+  }
   const sql = createSqlConnector({
     async connectionOf(areaId, name) {
       const row = await rowOf(areaId, name)

@@ -17,7 +17,7 @@ import { type AnswerProblem, TESTERS } from '../people/index.ts'
 import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
 import { connectionsOf, problemsOf } from '../releases/index.ts'
 import { folderOf, openByDigest } from '../releases/releases.ts'
-import { addRelease, addRun, addTryCase, type AreaTx, findReleaseByDigest, forgetHiddenValues, getRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, putPerson, type RunRow, sha256, type Store } from '../store/index.ts'
+import { addRelease, addRun, addTryCase, type AreaTx, findReleaseByDigest, forgetHiddenValues, getRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, putPerson, type RunRow, sha256, shareTryWorlds, type Store } from '../store/index.ts'
 import { OrderFailed, OrderLeft, type OrderInput, type OrderRunner } from '../studio-link/orders.ts'
 import { runStart } from '../triggers/starts.ts'
 import { aloneId, asTried, draftDigest } from './draft.ts'
@@ -36,6 +36,8 @@ export const TRY_TIMES = {
   leftMs: 5 * MINUTE,
   /** So long what a person typed into a try, and what came of it, is kept. */
   keepMs: 30 * DAY,
+  /** So long after the last try in them, business systems that were made for tries stay: somebody may want to go on from a step. */
+  systemsMs: DAY,
 }
 export type TryTimes = typeof TRY_TIMES
 
@@ -173,11 +175,12 @@ export class Tries {
     }
     try {
       const first = await checked(order.input, pkg.workflows[workflow]!.input, 'The input')
-      const from = order.from && { runId: order.from.order, step: order.from.step, ...(await this.startOf(begun, order.from, checked)) }
+      const { caseId: earlierCase, ...given } = order.from ? await this.startOf(begun, order.from, checked) : {}
+      const from = order.from && { runId: order.from.order, step: order.from.step, ...given }
       const digest = draftDigest(opened.digest)
       if (!there) {
         const kept = await store.keep(areaId, `runs/${runId}`, first.input)
-        await this.write(begun, { archive, digest, version: opened.package.model.manifest.version, format: opened.package.model.manifest.format, caseId, input: kept, at })
+        await this.write(begun, { archive, digest, version: opened.package.model.manifest.version, format: opened.package.model.manifest.format, caseId, earlierCase, input: kept, at })
       }
       const trial = { ...(model !== undefined && { model }), ...(from && { from }) }
       const input: RunStart = { ...runStart({ areaId, runId, caseId, workflow, releaseDigest: digest, startedBy: STUDIO, forPerson: null, ...first, createdAt: at }), trial }
@@ -190,23 +193,25 @@ export class Tries {
     }
   }
 
-  /** Whether the try can begin at this step, and the input that the step gets in place of its own. */
-  private async startOf({ areaId, workflow, pkg }: Begun, { order: earlier, step: id, input }: NonNullable<TryOrder['from']>, checked: (value: unknown, form: ObjectData, what: string) => Promise<{ input: JsonObject }>): Promise<{ input?: JsonObject }> {
+  /** Whether the try can begin at this step, the input that the step gets in place of its own, and the case of the earlier try. */
+  private async startOf({ areaId, workflow, pkg }: Begun, { order: earlier, step: id, input }: NonNullable<TryOrder['from']>, checked: (value: unknown, form: ObjectData, what: string) => Promise<{ input: JsonObject }>): Promise<{ input?: JsonObject; caseId: string }> {
     const step = checkedWorkflow(pkg, workflow).notAfter(id) && pkg.workflows[workflow]!.steps.find((one) => one.id === id)
     if (!step) throw new OrderFailed('input_refused', `The draft has no step "${id}" to begin at. A step that stands in another one is begun with that one.`)
-    const isThere = await this.options.store.inArea(areaId, async (tx) => {
+    const there = await this.options.store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, earlier)
-      return run !== null && run.workflow === workflow && (await isTryCase(tx, run.caseId))
+      return run !== null && run.workflow === workflow && (await isTryCase(tx, run.caseId)) ? { caseId: run.caseId, worlds: await listTryWorlds(tx, run.caseId) } : null
     }, 'tries.earlier')
-    if (!isThere) throw new OrderFailed('input_refused', 'The try that this one goes on from is not kept here, or it was one of another workflow. Start one from the beginning.')
-    if (input === undefined) return {}
+    if (!there) throw new OrderFailed('input_refused', 'The try that this one goes on from is not kept here, or it was one of another workflow. Start one from the beginning.')
+    if (there.worlds.some(({ takenAwayAt }) => takenAwayAt !== null)) throw new OrderFailed('input_refused', 'The business systems that were made for the earlier try are gone, and with them what it did there. Start one from the beginning.')
+    const { caseId } = there
+    if (input === undefined) return { caseId }
     const form = inputOf(pkg, step)
     if (!form) throw new OrderFailed('input_refused', `The step "${id}" takes no input of its own.`)
-    return { input: (await checked(input, form, `The input of the step "${id}"`)).input }
+    return { caseId, input: (await checked(input, form, `The input of the step "${id}"`)).input }
   }
 
   /** The files of the draft, the case, the run and the people who answer for it, all at once. */
-  private async write({ areaId, runId, workflow, pkg }: Begun, { archive, digest, version, format, caseId, input, at }: { archive: Uint8Array; digest: string; version: string; format: string; caseId: string; input: Kept; at: Date }): Promise<void> {
+  private async write({ areaId, runId, workflow, pkg }: Begun, { archive, digest, version, format, caseId, earlierCase, input, at }: { archive: Uint8Array; digest: string; version: string; format: string; caseId: string; earlierCase: string | undefined; input: Kept; at: Date }): Promise<void> {
     const { store } = this.options
     const sum = sha256(archive)
     const name = pkg.manifest.name
@@ -225,6 +230,7 @@ export class Tries {
       const draft = added.isAdded ? releaseId : added.there.id
       // two programs that got the same order: the run is there already, and it is the same
       if (await addTryCase(tx, { package: name, workflow, key: `try ${runId}`, caseId, runId, until: new Date(at.getTime() + this.times.leftMs), at })) {
+        if (earlierCase !== undefined) await shareTryWorlds(tx, { from: earlierCase, to: caseId })
         await addRun(tx, { id: runId, caseId, releaseId: draft, package: name, workflow, state: 'queued', startedBy: STUDIO, isTest: true, input, at, deadlineAt: new Date(at.getTime() + checkedWorkflow(pkg, workflow).deadlineMs) })
       }
       return draft

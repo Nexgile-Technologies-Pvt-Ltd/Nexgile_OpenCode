@@ -6,6 +6,7 @@
  */
 import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
+import { settingsAt } from '@nexgile/agent-runtime/connectors'
 import { type Bench, CannotTest, type Judge, modelJudge, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
 import { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { giveRole, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
@@ -186,7 +187,7 @@ export class ProgramBench implements Bench {
       for (const role of roles) for (const personId of peopleWith(role)) await giveRole(tx, { personId, role, by: ISSUER, at })
       for (const { name, kind, settings, secret } of this.connections) {
         const url = urls.get(name)
-        if (url !== undefined) await putConnection(tx, { name, kind, settings: { ...settings, url }, secret: secret && name, by: ISSUER, at })
+        if (url !== undefined) await putConnection(tx, { name, kind, settings: settingsAt(settings, url), secret: secret && name, by: ISSUER, at })
       }
     }, 'tests.furnish')
   }

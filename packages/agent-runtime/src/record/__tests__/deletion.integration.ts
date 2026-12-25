@@ -173,6 +173,7 @@ const TABLES: Record<string, string> = {
   budgets: 'x.run_id = $run',
   budget_calls: 'x.run_id = $run',
   source_answers: 'x.run_id = $run',
+  try_worlds: 'x.case_id = $case',
   limit_reservations: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
 }
 const whereOf = (table: string, scope: RunScope): string => TABLES[table]!.replaceAll('$run', `'${scope.runId}'`).replaceAll('$case', `'${scope.caseId}'`)

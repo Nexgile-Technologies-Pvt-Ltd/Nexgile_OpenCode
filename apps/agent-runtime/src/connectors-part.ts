@@ -33,7 +33,7 @@ const worlds = z.strictObject({
   /** What a read changes there too, such as a counter: `tokens`, `invoices.lastSeen`. */
   leaveOut: z.array(z.string().min(1).max(200)).max(50).default([]),
 })
-/** Only with this field a test of a package reaches the system, and only with `true` a draft that somebody tries (docs/agents/try-a-draft.md). */
+/** Only with this field a test of a package reaches the system, and so does a draft that somebody tries (docs/agents/try-a-draft.md). */
 const test = forTests.optional()
 const testOrWorlds = z.union([forTests, worlds], { error: 'is true for a system that is there for tests, or { worlds, system } for one that is made for each test' }).optional()
 
@@ -107,10 +107,10 @@ export interface ConnectionSettings {
   name: string
   kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'worker'
   settings: JsonObject
-  /** A draft that somebody tries may reach it: the settings say `test: true`, or the program is one for development. */
+  /** A draft that somebody tries may reach it as it is: the settings say `test: true`, or the program is one for development. */
   forTests: boolean
   secret: SecretPlace | null
-  /** True: the system is there for tests. Else where one is made for each test. Without it, no test of a package calls it. */
+  /** True: the system is there for tests. Else where one is made for each test and each try. Without it, no test of a package calls it. */
   test?: true | TestWorlds
   /** Of a worker: its secrets by the names that they have in the database, and `field` as its functions get them. */
   functionSecrets?: Array<{ name: string; field: string; place: Exclude<SecretPlace, 'stored'> }>
@@ -190,8 +190,10 @@ export function createPersonAccess({ settings, store, network, secrets, question
   })
 }
 
+type ConnectorsBase = Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'toolChanged'>
+
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ settings, store, network, secrets, worker, people, log, toolChanged }: Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'toolChanged'>): Promise<Connectors> {
+export async function createConnectors({ settings, store, network, secrets, worker, people, log, toolChanged }: ConnectorsBase): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id, connections } of settings.areas) {
     const all = connections.flatMap(({ name, secret: place, functionSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...functionSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
@@ -207,3 +209,10 @@ export async function createConnectors({ settings, store, network, secrets, work
   }
   return connectorsOf({ store, people, toolChanged, fetch: network.fetch, secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
 }
+
+/**
+ * The ways to systems that were made for one try: they have their own limits and access tokens. A person's own account is not used there, and
+ * a worker is none that anybody could make once more.
+ */
+export const connectorsInWorld = ({ store, network, secrets, toolChanged }: Pick<ConnectorsBase, 'store' | 'network' | 'secrets' | 'toolChanged'>, urlOf: NonNullable<ConnectorsParts['urlOf']>): Connectors =>
+  connectorsOf({ store, toolChanged, fetch: network.fetch, secretOf: (areaId, name) => secrets.read(areaId, name), urlOf })

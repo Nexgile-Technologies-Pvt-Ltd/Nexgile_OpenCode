@@ -317,7 +317,7 @@ NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_A
 
 | It needs | Where the stack has it |
 | --- | --- |
-| The connection `ledgerly` | The settings give it to the area `finance`: Ledgerly at http://127.0.0.1:4151/ledgerly. A test takes the Ledgerly of a world |
+| The connection `ledgerly` | The settings give it to the area `finance`: Ledgerly at http://127.0.0.1:4151/ledgerly. A test and a [try of a draft](try-a-draft.md#a-system-for-each-try) take the Ledgerly of a world |
 | The models `main` and `reserve` | The scripted model, which the settings give to both areas |
 | The role `finance-lead` | `owner@acme.test` in the area `finance` |
 
