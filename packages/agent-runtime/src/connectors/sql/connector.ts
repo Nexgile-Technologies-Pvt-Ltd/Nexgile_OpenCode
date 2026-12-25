@@ -13,6 +13,7 @@ import { openPostgres } from './postgres.ts'
 import { SessionPool } from './pool.ts'
 import { behindInWords, operationOf, questionOf, secondsInWords, type Operation } from './question.ts'
 import { outputSchemaOf, shapeRows } from './rows.ts'
+import { openSqlServer } from './sqlserver.ts'
 import { SqlSettingsSchema, settingsProblem, type SqlSettings } from './settings.ts'
 
 export interface SqlConnection {
@@ -142,7 +143,7 @@ export function createSqlConnector({ connectionOf, now = () => new Date() }: Sql
   }
 }
 
-const open = (settings: SqlSettings, password: string, signal: AbortSignal): Promise<Session> => openPostgres(settings, password, signal)
+const open = (settings: SqlSettings, password: string, signal: AbortSignal): Promise<Session> => (settings.system === 'sqlserver' ? openSqlServer : openPostgres)(settings, password, signal)
 
 /** A connection whose account is no danger: for one that may do everything, no rule of the database holds. */
 async function openChecked(settings: SqlSettings, password: string, signal: AbortSignal): Promise<Session> {

@@ -1,6 +1,6 @@
 /** What the connector for databases does on a real PostgreSQL: values, limits, persons, attacks and failures. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
+import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { SqlSettingsSchema, createSqlConnector } from '../index.ts'
 import { openPostgres } from '../postgres.ts'
 import { ATTACKS } from './attacks.ts'
@@ -181,6 +181,26 @@ describe('values', () => {
     // the night when 02:30 comes twice, and the one when it does not come
     expect(await local('2027-10-31 02:30:00')).toMatchObject({ output: [{ a: '2027-10-31T00:30:00Z' }], notes: [expect.stringContaining('the clock changes')] })
     expect(await local('2027-03-28 02:30:00')).toMatchObject({ output: [{ a: '2027-03-28T01:30:00Z' }], notes: [expect.stringContaining('the clock changes')] })
+  })
+
+  test('a time in a question is the same moment as the time in the answer', async () => {
+    await shop.admin.query("update shop.orders set shipped_at = '2027-07-01 12:00:00', placed_at = '2027-07-01 12:00:00+02', due = '2027-07-01' where order_no = 'r-1'")
+    const find = (column: string, is: string, value?: Json) => read({ table: 'shop.orders', columns: { id: 'order_no', at: column }, where: [{ column, is, ...(value !== undefined && { value }) }], limit: 5 }, {}, { outputSchema: null, connection: 'berlin' })
+    for (const column of ['shipped_at', 'placed_at']) {
+      expect(await find(column, 'is_not_empty')).toMatchObject({ output: [{ at: '2027-07-01T10:00:00Z' }] })
+      for (const value of ['2027-07-01T10:00:00Z', '2027-07-01T15:30:00+05:30', '2027-07-01T12:00:00']) expect({ column, value, found: idsOf(await find(column, 'equals', value)) }).toEqual({ column, value, found: ['r-1'] })
+      expect(idsOf(await find(column, 'one_of', ['2027-07-01T10:00:00Z', '2027-01-01T10:00:00Z']))).toEqual(['r-1'])
+      expect(idsOf(await find(column, 'less', '2027-07-01T10:00:00Z'))).toEqual([])
+      expect(idsOf(await find(column, 'less', '2027-07-01T10:00:00.001Z'))).toEqual(['r-1'])
+      // a day begins at midnight in Berlin
+      expect(idsOf(await find(column, 'at_least', '2027-07-01'))).toEqual(['r-1'])
+      expect(idsOf(await find(column, 'less', '2027-07-01'))).toEqual([])
+      expect(codeOf(await find(column, 'less', '2027-02-30'))).toBe('refused bad_input')
+    }
+    expect(idsOf(await find('due', 'equals', '2027-07-01'))).toEqual(['r-1'])
+    expect(await find('due', 'less', '2027-07-01T10:00:00Z')).toMatchObject({ kind: 'refused', code: 'bad_input', message: expect.stringContaining('holds days') })
+    // a text that only looks like a time stays what it is
+    expect(idsOf(await find('order_no', 'equals', '2027-07-01T10:00:00Z'))).toEqual([])
   })
 
   test('lists, JSON, files and padded texts', async () => {

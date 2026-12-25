@@ -6,7 +6,7 @@ import pg from 'pg'
 import { MAX_ANSWER_BYTES, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { personSettingOf, type SqlSettings } from './settings.ts'
-import type { ColumnKind, SimpleKind } from './values.ts'
+import { timeForColumn, type ColumnKind, type SimpleKind } from './values.ts'
 
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
 
@@ -168,8 +168,7 @@ class PostgresSession implements Session {
 
   read(request: ReadRequest, signal: AbortSignal): Promise<RawAnswer> {
     return this.guarded(signal, async () => {
-      const { question, person, limit } = request
-      const { text, values } = postgresText(question, limit)
+      const { person, limit } = request
       const own: Record<string, string> = { ...FORMS, statement_timeout: String(Math.max(1, Math.ceil(request.timeoutMs))), idle_in_transaction_session_timeout: String(IDLE_MS), ...(person && { [personSettingOf(this.settings)]: person.id }) }
       await this.run('begin isolation level repeatable read read only')
       const names = Object.keys(own)
@@ -179,7 +178,7 @@ class PostgresSession implements Session {
       )
       const [pid, behind = null] = start[0]!.slice(-2)
       this.pid = pid ?? null
-
+      const { text, values } = postgresText(await this.withTimes(request.question), limit)
       await this.run(`declare nexgile_read no scroll cursor for ${text}\n`, values)
       if (person?.hasRowRules) await this.checkRowRules()
       const rows: RawAnswer['rows'] = []
@@ -214,6 +213,30 @@ class PostgresSession implements Session {
       if (isAboveRowRules === 't') warnings.push('The rules of the database about rows do not hold for this account (BYPASSRLS).')
       return { version: `PostgreSQL ${version}`, refusal: isSuperuser === 't' ? 'The account is a superuser, for which no rule of the database holds. Make an account that can only read.' : null, warnings }
     })
+  }
+
+  /**
+   * Days and times in the form of their column. PostgreSQL itself drops the zone of a value without a word when the column has none, and the
+   * comparison would be some hours wrong.
+   */
+  private async withTimes(question: Question): Promise<Question> {
+    if (question.kind !== 'table') return question
+    const isTime = (value: Scalar) => typeof value === 'string' && /^\d{4}-\d\d-\d\d/.test(value)
+    const names = question.where.filter((condition) => ('value' in condition && condition.is !== 'begins_with' && isTime(condition.value)) || ('values' in condition && condition.values.some(isTime))).map(({ column }) => column)
+    if (names.length === 0) return question
+    const types = new Map(await this.run('select attname, atttypid from pg_attribute where attrelid = to_regclass($1) and attname = any($2)', [question.table.map(quoted).join('.'), listText(names)]) as Array<[string, string]>)
+    const inForm = (column: string, value: Scalar): Scalar => {
+      const kind = kindOf(Number(types.get(column)))
+      if (kind !== 'date' && kind !== 'moment' && kind !== 'local_moment') return value
+      const text = timeForColumn(String(value), kind, this.settings.time_zone ?? 'UTC')
+      if (text === null) throw new SqlFailure('refused', 'bad_input', `The value for "${column}" does not fit: the column holds ${kind === 'date' ? 'days, such as 2027-03-31' : 'times, such as 2027-03-31T14:00:00Z'}.`)
+      return text
+    }
+    const where = question.where.map((condition): Condition => {
+      if ('values' in condition) return { ...condition, values: condition.values.map((value) => inForm(condition.column, value)) }
+      return 'value' in condition && condition.is !== 'begins_with' ? { ...condition, value: inForm(condition.column, condition.value) } : condition
+    })
+    return { ...question, where }
   }
 
   /**

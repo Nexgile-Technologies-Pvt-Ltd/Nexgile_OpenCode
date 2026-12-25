@@ -4,7 +4,7 @@ import type { Json, JsonObject } from '../../../contracts/index.ts'
 import type { RawAnswer } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { outputSchemaOf, shapeRows } from '../rows.ts'
-import { exactJson, toJson, type ColumnKind } from '../values.ts'
+import { exactJson, numberText, timeForColumn, toJson, type ColumnKind } from '../values.ts'
 
 const UTC = { name: 'UTC' }
 const value = (text: string, kind: ColumnKind, zone = 'UTC') => {
@@ -33,6 +33,24 @@ describe('one value', () => {
     expect(value('2027-10-31 03:00:00', 'local_moment', 'Europe/Berlin')).toBe('2027-10-31T02:00:00Z')
     expect(value('2027-10-31 01:59:59', 'local_moment', 'Europe/Berlin')).toBe('2027-10-30T23:59:59Z')
     for (const text of ['infinity', '-infinity', '0044-03-15 12:00:00 BC', '12000-01-01 00:00:00', '2027-13-01 00:00:00', '', '0001-01-01 00:00:00+01']) expect({ text, value: value(text, 'moment') }).toEqual({ text, value: { lost: 'no_day' } })
+  })
+
+  test('a time in a question takes the form of its column', () => {
+    expect(timeForColumn('2027-07-01T10:00:00Z', 'local_moment', 'Europe/Berlin')).toBe('2027-07-01T12:00:00')
+    expect(timeForColumn('2027-07-01T23:30:00.25-02:00', 'local_moment', 'Europe/Berlin')).toBe('2027-07-02T03:30:00.25')
+    expect(timeForColumn('2027-07-01T10:00:00', 'local_moment', 'Europe/Berlin')).toBe('2027-07-01T10:00:00')
+    expect(timeForColumn('2027-07-01', 'local_moment', 'Europe/Berlin')).toBe('2027-07-01T00:00:00')
+    expect(timeForColumn('2027-07-01', 'moment', 'Europe/Berlin')).toBe('2027-06-30T22:00:00Z')
+    expect(timeForColumn('2027-07-01T10:00:00', 'moment', 'Europe/Berlin')).toBe('2027-07-01T08:00:00Z')
+    expect(timeForColumn('2027-07-01T10:00:00+02:00', 'moment', 'America/New_York')).toBe('2027-07-01T08:00:00Z')
+    expect(timeForColumn('2027-07-01', 'date', 'Europe/Berlin')).toBe('2027-07-01')
+    for (const value of ['2027-07-01T10:00:00Z', '2027-02-30', '31.03.2027', '', 'infinity', '2027-7-1']) expect({ value, is: timeForColumn(value, 'date', 'UTC') }).toEqual({ value, is: null })
+    for (const value of ['2027-02-30', '2027-07-01T25:00:00Z', '2027', 'now', '2027-07-01T10:00Z ']) expect({ value, is: timeForColumn(value, 'moment', 'UTC') }).toEqual({ value, is: null })
+  })
+
+  test('a number in a question has every digit and no exponent', () => {
+    expect([0, -0.5, 1e21, 1.5e-7, '120.00', '-7', '9'.repeat(38)].map(numberText)).toEqual(['0', '-0.5', '1000000000000000000000', '0.00000015', '120.00', '-7', '9'.repeat(38)])
+    expect(['', '1e3', '1,5', ' 1', '0x1', 'NaN', true, '9'.repeat(39), 1e300].map(numberText)).toEqual(Array(9).fill(null))
   })
 
   test('a time that the clock shows twice or never is told', () => {

@@ -5,7 +5,7 @@ An agent reads the databases of a company where they are, live, and changes noth
 The rules that make this safe do not depend on a model:
 
 - A read stands in the package: a table with its columns and conditions, or a query that a person wrote. A model chooses only values, and each value goes to the database beside the text of the query, never in it.
-- Each read is a read-only transaction that is taken back at its end. The database itself refuses to write.
+- Each read is a transaction that is taken back at its end. On PostgreSQL it is read-only, so the database itself refuses to write. SQL Server has no such transaction. There an account that can change anything is refused, and so is a query with a word such as `delete` or `exec`.
 - The database ends a read after 5 seconds. A read of an agent gives at most as many rows as the package says, and at most 4 MB.
 - An account for which no rule of the database holds, such as a superuser, is refused.
 
@@ -38,6 +38,23 @@ at_once: 5                     # reads at the same time; the others wait
 - `tls: off` is for a database on the same machine. Then nothing is encrypted, also not the password.
 - The check of a connection tells an administrator when the account can change data, or when rules about rows do not hold for it.
 
+## Prepare a SQL Server database
+
+SQL Server 2016 or later, or Azure SQL. The account signs in with a name and a password; an account of Windows or Entra cannot be used yet.
+
+```sql
+create login agent_reader with password = '…';
+create user agent_reader for login agent_reader;
+grant select on sales.orders (order_no, buyer, amount, status) to agent_reader;
+```
+
+The settings are the same, with `system: sqlserver`. Without `port` it is 1433.
+
+- An account with `INSERT`, `UPDATE`, `DELETE`, `ALTER` or `CONTROL` on anything, one in `db_owner` or `db_datawriter`, and an administrator are refused with the right that is too much.
+- A value for a table with columns finds only what is written with the same signs. With its usual settings SQL Server also takes "Ａ" (a wide letter) for "A". Whether capital letters matter is left to the database.
+- In a query that a person wrote, the comparison is the server's own. For a `varchar` column write `where code = cast(:code as varchar(20))`, or its index is not used.
+- A list is JSON in a query: `where order_no in (select value from openjson(:orderNos))`. On PostgreSQL it is `where order_no = any(:orderNos)`.
+
 ## Reads in the name of a person
 
 When an agent answers a person, it must see only what this person may see. The database decides this, not the model. A read says in the package how, and without it such a read is refused:
@@ -59,6 +76,23 @@ create policy own_tickets on sales.tickets for select to agent_reader
 The setting is gone with the end of the read. The next read, of another person, begins without it.
 
 A view reads its tables with the rights of its owner, for whom the rules about rows often do not hold. Make it with `security_invoker = true` (PostgreSQL 15 or later), or let the view itself compare with `current_setting('app.person', true)`. A read with `row_rules` of another view, of a materialized view or of a table without an active rule is refused. In a query, one table with an active rule is enough, because a table of countries needs none: who writes the query looks at the others.
+
+A rule on SQL Server. The account needs `view definition` on the policy, so that the Runtime can see that it is there and active:
+
+```sql
+create function rules.own(@owner varchar(100)) returns table with schemabinding as
+  return select 1 as is_own where @owner = cast(session_context(N'app.person') as varchar(100));
+create security policy rules.tickets add filter predicate rules.own(owner) on sales.tickets with (state = on);
+grant view definition on object::rules.tickets to agent_reader;
+```
+
+SQL Server compares in its own way in a rule or a query, and can take a letter for a similar one. So a person whose name has other signs than those of English gets such a read refused. With `person: { column: owner }` it works for every name.
+
+## Times
+
+`time_zone` is the zone of times that the database keeps without one, and of a day in a condition: `at_least: 2027-07-01` begins at midnight there. A condition with a time and a zone, such as `2027-07-01T10:00:00Z`, is compared as this moment, whatever the column keeps. A column with days takes only days.
+
+In a query that a person wrote, the database reads the text of a time itself, and drops its zone when the column has none. Write `:since::timestamptz at time zone 'Europe/Berlin'` on PostgreSQL, and `cast(cast(:since as datetimeoffset) at time zone 'W. Europe Standard Time' as datetime2)` on SQL Server.
 
 ## What an agent gets
 

@@ -1,0 +1,466 @@
+/** What the connector for databases does on a real SQL Server: `bun run test:sqlserver`. The same questions as in `read.integration.ts`. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
+import { connectorTests } from '../../../testing/index.ts'
+import { startSqlServer, type TestSqlServer } from '../../../testing/sqlserver.ts'
+import { createSqlConnector } from '../index.ts'
+import { ATTACKS } from './attacks.ts'
+import { startProxy } from './proxy.ts'
+import { openSqlServerShop, type SqlServerShop } from './sqlserver-world.ts'
+import { BY_ID, callOf, rows } from './world.ts'
+
+const text = { type: 'string' }
+const RECORD: JsonObject = { type: 'object', properties: { id: text, name: text }, required: ['id', 'name'] }
+const amount = { type: 'string', format: 'decimal' }
+const NATURAL: Partial<ToolCall> = { outputSchema: null }
+const query = (text: string, more: JsonObject = {}): JsonObject => ({ query: text, limit: 10, ...more })
+const idsOf = (outcome: ToolOutcome): unknown => (outcome.kind === 'done' ? (outcome.output as Array<{ id: unknown }>).map(({ id }) => id) : `${outcome.kind} ${outcome.code}: ${outcome.message}`)
+const codeOf = (outcome: ToolOutcome): string => (outcome.kind === 'done' ? 'done' : `${outcome.kind} ${outcome.code}`)
+
+let server: TestSqlServer
+beforeAll(async () => {
+  server = await startSqlServer()
+}, 150_000)
+afterAll(() => server?.stop(), 30_000)
+
+describe('the tests of every connector, with a proxy before the server', () => {
+  connectorTests(async () => {
+    const shop = await openSqlServerShop(server)
+    await shop.run(`create table shop.people (id nvarchar(50) primary key, name nvarchar(50), internal varchar(20)); insert into shop.people values ('r-1', N'Ada ✓ 你好', 'secret'); grant select on shop.people to ${shop.reader}`)
+    // the server gets its text in UTF-16
+    const proxy = await startProxy({ host: shop.settings.host, port: shop.settings.port! }, Buffer.from('for json path', 'utf16le'))
+    shop.connections.people = { settings: { ...shop.settings, host: '127.0.0.1', port: proxy.port }, password: shop.secret }
+    return {
+      connector: shop.connector,
+      read: (id) => callOf({ table: 'shop.people', columns: { id: 'id', name: 'name', internal: 'internal' }, where: [{ column: 'id', is: 'equals', value: '${input.id}' }], limit: 5 }, { id }, { connection: 'people', outputSchema: RECORD }),
+      write: null,
+      knowsKeys: false,
+      foreignOperation: { method: 'GET', path: '/people' },
+      records: async () => (await shop.run('select id from shop.people order by id')).map(({ id }) => String(id)),
+      calls: () => Promise.resolve(proxy.reads()),
+      fault: (kind) => proxy.fault(kind),
+      secret: shop.secret,
+      async close() {
+        await proxy.close()
+        await shop.close()
+      },
+    }
+  })
+})
+
+describe('SQL Server', () => {
+  let shop: SqlServerShop
+  beforeAll(async () => {
+    shop = await openSqlServerShop(server)
+  }, 20_000)
+  afterAll(() => shop?.close(), 20_000)
+
+  const read = (...call: Parameters<typeof callOf>): Promise<ToolOutcome> => shop.connector.read(callOf(...call))
+  const table = (more: JsonObject): JsonObject => ({ table: 'shop.orders', columns: { id: 'order_no' }, order: [{ column: 'order_no', direction: 'up' }], limit: 10, ...more })
+  const where = async (column: string, is: string, value?: unknown, input: JsonObject = {}, connection = 'warehouse') => idsOf(await read(table({ where: [{ column, is, ...(value !== undefined && { value: value as string }) }] }), input, { connection }))
+
+  describe('a table with its columns', () => {
+    test('gives its rows as the output names them', async () => {
+      const outcome = await read(table({ columns: { id: 'order_no', amount: 'amount', isOpen: 'open', lines: 'lines', country: 'country' } }), {}, { outputSchema: rows({ id: text, amount, isOpen: { type: 'boolean' }, lines: { type: 'integer' }, country: { type: 'string', enum: ['DE', 'AT'] } }) })
+      expect(outcome).toMatchObject({
+        kind: 'done', more: false, notes: [], version: null,
+        output: [
+          { id: 'r-1', amount: '120.00', isOpen: true, lines: 2, country: 'DE' },
+          { id: 'r-2', amount: '80.10', isOpen: false, lines: 1, country: 'AT' },
+          { id: 'r-3', amount: '5000.01', isOpen: true, lines: 7, country: 'DE' },
+        ],
+      })
+    })
+
+    test('each way to compare', async () => {
+      expect(await where('amount', 'equals', '120')).toEqual(['r-1'])
+      // the server alone would cut the third digit and find it
+      expect(await where('amount', 'equals', '120.001')).toEqual([])
+      expect(await where('amount', 'less', '120.00')).toEqual(['r-2'])
+      expect(await where('amount', 'at_most', '120.00')).toEqual(['r-1', 'r-2'])
+      expect(await where('amount', 'more', 120)).toEqual(['r-3'])
+      expect(await where('amount', 'at_least', '120.00')).toEqual(['r-1', 'r-3'])
+      expect(await where('price', 'equals', '99.5')).toEqual(['r-1'])
+      expect(await where('country', 'not_equals', 'DE')).toEqual(['r-2'])
+      expect(await where('price', 'not_equals', 1)).toEqual(['r-1', 'r-3'])
+      expect(await where('order_no', 'one_of', ['r-1', 'r-3', 'r-9'])).toEqual(['r-1', 'r-3'])
+      expect(await where('order_no', 'one_of', '${input.ids}', { ids: ['r-2', 'a"b', 'a\\b', 'a,b', '[]', 'null', ''] })).toEqual(['r-2'])
+      expect(await where('order_no', 'one_of', '${input.ids}', { ids: Array.from({ length: 500 }, (_, index) => `r-${index}`) })).toEqual(['r-1', 'r-2', 'r-3'])
+      expect(await where('lines', 'one_of', [1, 7])).toEqual(['r-2', 'r-3'])
+      expect(await where('order_no', 'one_of', [])).toEqual([])
+      expect(await where('order_no', 'begins_with', 'r-')).toEqual(['r-1', 'r-2', 'r-3'])
+      for (const value of ['%', 'r_', '[r]', 'r[-]', '\\r', '^']) expect({ value, found: await where('order_no', 'begins_with', value) }).toEqual({ value, found: [] })
+      expect(await where('lines', 'begins_with', 7)).toEqual(['r-3'])
+      expect(await where('price', 'is_empty')).toEqual(['r-3'])
+      expect(await where('price', 'is_not_empty')).toEqual(['r-1', 'r-2'])
+      expect(await where('note', 'is_empty')).toEqual(['r-1', 'r-2', 'r-3'])
+      expect(await where('open', 'equals', false)).toEqual(['r-2'])
+      expect(await where('open', 'equals', 'true')).toEqual(['r-1', 'r-3'])
+    })
+
+    test('letters of another width or with another accent are another value, and capital letters are what the database says', async () => {
+      await shop.run("insert into shop.orders (order_no, code, buyer_mail) values (N'x-é', 'é', 'signs')")
+      try {
+        expect(await where('order_no', 'equals', 'r-\uff11')).toEqual([])
+        expect(await where('order_no', 'begins_with', '\uff52-')).toEqual([])
+        expect(await where('code', 'equals', '\uff21')).toEqual([])
+        expect(await where('order_no', 'one_of', ['r-\uff11', 'r-2'])).toEqual(['r-2'])
+        expect(await where('order_no', 'equals', 'x-e')).toEqual([])
+        expect(await where('order_no', 'equals', 'R-1')).toEqual(['r-1'])
+        expect(await where('order_no', 'equals', 'X-É')).toEqual(['x-é'])
+        expect(await where('code', 'equals', 'é')).toEqual(['x-é'])
+      } finally {
+        await shop.run("delete from shop.orders where buyer_mail = 'signs'")
+      }
+    })
+
+    test('a column in the signs of another language, and the index of an old column', async () => {
+      await shop.run(`create table shop.names (code varchar(20) collate SQL_Latin1_General_CP1_CI_AS primary key, name varchar(20) collate Cyrillic_General_CI_AS); insert into shop.names values ('A-1', N'Жук'), ('A-2', N'Bob'), ('?', '?'); grant select on shop.names to ${shop.reader}`)
+      const names = async (column: string, is: string, value: string) => idsOf(await read({ table: 'shop.names', columns: { id: 'code' }, where: [{ column, is, value }], limit: 5 }))
+      expect(await names('name', 'equals', 'Жук')).toEqual(['A-1'])
+      expect(await names('name', 'begins_with', 'Ж')).toEqual(['A-1'])
+      expect(await names('name', 'equals', '你')).toEqual([])
+      expect(await names('code', 'equals', '你')).toEqual([])
+      expect(await names('code', 'begins_with', 'A-')).toEqual(['A-1', 'A-2'])
+    })
+
+    test('a value that does not fit its column is refused, and never cut or guessed', async () => {
+      for (const [column, value] of [['lines', 'r-1'], ['amount', '1,5'], ['amount', '1e3'], ['amount', '9'.repeat(39)], ['due', '31.03.2027'], ['due', '2027-02-30'], ['due', '2027-03-31T10:00:00Z'], ['shipped_at', 'yesterday'], ['open', 'yes'], ['guid', '7c9e6679-7425-40de-944b-e07fc1f90ae7-and-more'], ['photo', 'a'], ['at_time', '25:00']]) {
+        expect({ column, value, said: await where(column!, 'equals', value) }).toEqual({ column, value, said: expect.stringMatching(/^refused bad_input: /) })
+      }
+    })
+
+    test('order, limit and whether there is more', async () => {
+      const down = table({ order: [{ column: 'country', direction: 'down' }, { column: 'amount', direction: 'down' }], limit: 2 })
+      expect(await read(down)).toMatchObject({ kind: 'done', more: true, output: [{ id: 'r-3' }, { id: 'r-1' }], notes: [] })
+      expect(await read(table({ limit: 3 }))).toMatchObject({ kind: 'done', more: false })
+      for (const direction of ['up', 'down']) expect((idsOf(await read(table({ order: [{ column: 'price', direction }] }))) as string[]).at(-1)).toBe('r-3')
+      expect(await read({ table: 'shop.orders', columns: { id: 'order_no' }, limit: 2 })).toMatchObject({ more: true, notes: [expect.stringContaining('names no order')] })
+    })
+
+    test('0 rows, one row, several rows, and a condition without a value', async () => {
+      const one: Partial<ToolCall> = { outputSchema: { type: 'object', properties: { id: text }, required: ['id'] } }
+      expect(await read(BY_ID, { id: 'r-9' })).toMatchObject({ kind: 'done', output: [], more: false })
+      expect(await read(BY_ID, { id: 'r-9' }, one)).toMatchObject({ kind: 'done', output: null })
+      expect(await read(BY_ID, { id: 'r-1' }, one)).toMatchObject({ kind: 'done', output: { id: 'r-1' } })
+      expect(codeOf(await read(table({}), {}, one))).toBe('refused several_rows')
+      for (const input of [{}, { id: null }, { id: '' }, { id: { $ne: null } }, { id: ['r-1'] }] as JsonObject[]) expect(codeOf(await read(BY_ID, input))).toBe('refused bad_input')
+    })
+
+    test('names with brackets, points and quotes are only names', async () => {
+      await shop.run("update shop.orders set [Odd ]]name[.x] = 'here' where order_no = 'r-1'")
+      expect(await read(table({ columns: { 'id': 'Odd ]name[.x' }, where: [{ column: 'Odd ]name[.x', is: 'equals', value: 'here' }] }))).toMatchObject({ kind: 'done', output: [{ id: 'here' }] })
+      for (const name of ['order_no] from shop.orders --', 'order_no; drop table shop.orders', "order_no' or 1=1", '*', '@@version', '1']) expect({ name, code: codeOf(await read(table({ columns: { id: name } }))) }).toEqual({ name, code: 'refused no_column' })
+      for (const name of ['shop.orders where 1=1', 'shop.orders; select 1', '"shop.orders"', 'orders', 'nothing.shop.orders']) expect({ name, code: codeOf(await read(table({ table: name }))) }).toEqual({ name, code: 'refused no_table' })
+      expect(idsOf(await read(table({ table: `${shop.settings.database}.shop.orders` })))).toEqual(['r-1', 'r-2', 'r-3'])
+    })
+  })
+
+  describe('a query that a person wrote', () => {
+    test('takes its parameters by name, with their types', async () => {
+      expect(await read(query("select order_no as id, ':id' as said from shop.orders where (order_no = :id or buyer_mail = :mail) and :id <> '' -- :nothing\n order by 1 desc;"), { id: 'r-3', mail: 'mia@acme.test' }, NATURAL)).toMatchObject({ kind: 'done', output: [{ id: 'r-3', said: ':id' }, { id: 'r-2', said: ':id' }, { id: 'r-1', said: ':id' }] })
+      expect(idsOf(await read(query('select order_no as id from shop.orders where order_no in (select value from openjson(:ids)) order by 1'), { ids: ['r-1', 'r-2'] }))).toEqual(['r-1', 'r-2'])
+      expect(idsOf(await read(query('select top (:n) order_no as id from shop.orders where amount > :least and [open] = :open order by amount desc'), { n: 1, least: 100.5, open: true }))).toEqual(['r-3'])
+      expect(idsOf(await read(query('select order_no as id from shop.orders where :country is null or country = :country order by 1'), {}))).toEqual(['r-1', 'r-2', 'r-3'])
+      expect(idsOf(await read(query('select order_no as id from shop.orders where order_no = :id'), {}))).toEqual([])
+      const long = 'x'.repeat(9_000)
+      expect(await read(query('select len(:long) as n'), { long }, NATURAL)).toMatchObject({ kind: 'done', output: [{ n: 9_000 }] })
+    })
+
+    test('the limit holds for it too, and its order stays', async () => {
+      expect(await read(query('select order_no as id from shop.orders order by amount desc', { limit: 2 }))).toMatchObject({ kind: 'done', more: true, output: [{ id: 'r-3' }, { id: 'r-1' }] })
+      expect(await read(query('with a as (select a.object_id as n from sys.all_objects a cross join sys.all_objects b) select concat(n, \'\') as id from a', { limit: 1000 }))).toMatchObject({ kind: 'done', more: true })
+      expect(idsOf(await read(query('select order_no as id from shop.orders order by order_no offset 1 rows fetch next 1 rows only')))).toEqual(['r-2'])
+      expect(idsOf(await read(query('select order_no as id from shop.orders order by order_no option (recompile)')))).toEqual(['r-1', 'r-2', 'r-3'])
+    })
+
+    test('mistakes in it are said without a value', async () => {
+      expect(await read(query('select nothing from shop.orders'))).toMatchObject({ kind: 'refused', code: 'no_column', message: expect.stringContaining("'nothing'") })
+      expect(await read(query('select a frm shop.orders b c'))).toMatchObject({ kind: 'refused', code: 'bad_query', message: expect.stringContaining('Incorrect syntax') })
+      expect(await read(query('select count(*) from shop.tickets'))).toMatchObject({ kind: 'refused', code: 'bad_query', message: expect.stringContaining('no name') })
+      expect(await read(query('select 1 as a, 2 as a'))).toMatchObject({ kind: 'refused', code: 'bad_query', message: expect.stringContaining('"a"') })
+      expect(await read(query('select 1 as [a.b]'))).toMatchObject({ kind: 'refused', code: 'bad_query', message: expect.stringContaining('"a.b"') })
+      const wrong = await read(query('select order_no as id from shop.orders where lines = :lines'), { lines: 'secret-4711' })
+      expect(wrong).toMatchObject({ kind: 'refused', code: 'bad_input' })
+      expect(JSON.stringify(wrong)).not.toContain('4711')
+      expect(await read(query('select 1 / (lines - lines) as id from shop.orders'))).toMatchObject({ kind: 'refused', code: 'failed', message: expect.stringContaining('8134') })
+    })
+  })
+
+  describe('values', () => {
+    const only = async (list: string, schema: JsonObject | null = null, connection = 'warehouse'): Promise<unknown> => {
+      const outcome = await read(query(`select ${list}`), {}, { outputSchema: schema === null ? null : rows(schema), connection })
+      return outcome.kind === 'done' ? { ...(outcome.output as JsonObject[])[0], ...(outcome.notes.length > 0 && { notes: outcome.notes }) } : `${codeOf(outcome)}: ${outcome.message}`
+    }
+
+    test('exact numbers are texts with every digit', async () => {
+      expect(await only("cast('123456789012345678901234567890.12' as decimal(38, 2)) as a, cast(922337203685477.5807 as money) as b, cast(9223372036854775807 as bigint) as c, cast(5 as bigint) as d, cast(0.1 as decimal(9, 2)) + 0.2 as e, cast(-0.000001 as decimal(9, 6)) as f")).toEqual({
+        a: '123456789012345678901234567890.12', b: '922337203685477.5807', c: '9223372036854775807', d: 5, e: '0.30', f: '-0.000001',
+      })
+      expect(await only('cast(0.1 as float) as a, cast(1e20 as float) as b, cast(1e-7 as float) as c, cast(3 as real) as d')).toEqual({ a: '0.1', b: '100000000000000000000', c: '0.0000001', d: '3' })
+      expect(await only('cast(5 as int) as a, cast(5 as decimal(9, 2)) as b, 4711 as c', { a: amount, b: { type: 'integer' }, c: text })).toEqual({ a: '5', b: 5, c: '4711' })
+    })
+
+    test('times have a zone, and days have none', async () => {
+      expect(await only("cast('2027-03-28T03:30:00.1234567+02:00' as datetimeoffset) as a, cast('0001-01-01' as date) as b, cast('1899-12-31' as date) as c, cast('14:30' as time) as d, cast('9999-12-31' as date) as e, cast(null as date) as f")).toEqual({ a: '2027-03-28T01:30:00.1234567Z', b: '0001-01-01', c: '1899-12-31', d: '14:30:00', e: '9999-12-31', f: null })
+      expect(await only("cast('1753-01-01T12:00:00' as datetime) as a")).toEqual({ a: '1753-01-01T12:00:00Z', notes: [expect.stringContaining('taken as UTC')] })
+      shop.connections.berlin = { settings: { ...shop.settings, time_zone: 'Europe/Berlin' }, password: shop.secret }
+      expect(await only("cast('2027-07-01T12:00:00' as datetime) as a, cast('2027-01-01T12:00:00.5' as datetime2) as b, cast('2027-01-01T12:00:00' as smalldatetime) as c", null, 'berlin')).toEqual({ a: '2027-07-01T10:00:00Z', b: '2027-01-01T11:00:00.5Z', c: '2027-01-01T11:00:00Z' })
+      expect(await only("cast('2027-10-31T02:30:00' as datetime) as a", null, 'berlin')).toEqual({ a: '2027-10-31T00:30:00Z', notes: [expect.stringContaining('the clock changes')] })
+      // a day that an old table keeps with midnight stays this day
+      expect(await only("cast('2027-07-01' as datetime) as a", { a: { type: 'string', format: 'date' } }, 'berlin')).toEqual({ a: '2027-07-01' })
+    })
+
+    test('a time in a question is the same moment as the time in the answer', async () => {
+      await shop.run("update shop.orders set shipped_at = '2027-07-01T12:00:00', old_at = '2027-07-01T12:00:00', placed_at = '2027-07-01T12:00:00+02:00', due = '2027-07-01', at_time = '14:30' where order_no = 'r-1'")
+      for (const column of ['shipped_at', 'old_at', 'placed_at']) {
+        const answer = await read(table({ columns: { at: column }, where: [{ column, is: 'is_not_empty' }] }), {}, { ...NATURAL, connection: 'berlin' })
+        const at = answer.kind === 'done' ? (answer.output as [{ at: string }])[0].at : codeOf(answer)
+        expect({ column, at }).toEqual({ column, at: '2027-07-01T10:00:00Z' })
+        expect({ column, found: await where(column, 'equals', at, {}, 'berlin') }).toEqual({ column, found: ['r-1'] })
+        expect({ column, found: await where(column, 'less', '2027-07-01T10:00:01Z', {}, 'berlin') }).toEqual({ column, found: ['r-1'] })
+        expect({ column, found: await where(column, 'less', '2027-07-01T10:00:00Z', {}, 'berlin') }).toEqual({ column, found: [] })
+        // a day begins at midnight in Berlin
+        expect({ column, found: await where(column, 'at_least', '2027-07-01', {}, 'berlin') }).toEqual({ column, found: ['r-1'] })
+      }
+      expect(await where('due', 'equals', '2027-07-01', {}, 'berlin')).toEqual(['r-1'])
+      expect(await where('at_time', 'equals', '14:30')).toEqual(['r-1'])
+    })
+
+    test('files, padded texts, XML, ids and signs of every language', async () => {
+      await shop.run("update shop.orders set photo = 0x0102, extra = '<a b=\"1\">x</a>', guid = '7c9e6679-7425-40de-944b-e07fc1f90ae7', note = N'退款 استرداد 🧾 é \"\\/' + char(10) where order_no = 'r-1'")
+      expect(await read(table({ columns: { photo: 'photo', extra: 'extra', guid: 'guid', note: 'note', country: 'country' }, where: [{ column: 'order_no', is: 'equals', value: 'r-1' }] }), {}, NATURAL)).toMatchObject({
+        output: [{ photo: null, extra: '<a b="1">x</a>', guid: '7C9E6679-7425-40DE-944B-E07FC1F90AE7', note: '退款 استرداد 🧾 é "\\/\n', country: 'DE' }],
+        notes: [expect.stringContaining('"photo" holds files')],
+      })
+      expect(await where('guid', 'equals', '7c9e6679-7425-40de-944b-e07fc1f90ae7')).toEqual(['r-1'])
+      expect(await where('extra', 'begins_with', '<a')).toEqual(['r-1'])
+    })
+
+    test('an answer that is too large is refused, and the next read works', async () => {
+      expect(codeOf(await read(query("select replicate(cast('x' as varchar(max)), 100000) as a from sys.all_objects", { limit: 1000 }), {}, NATURAL))).toBe('refused too_large')
+      expect(codeOf(await read(BY_ID, { id: 'r-1' }))).toBe('done')
+    })
+  })
+
+  describe('nothing can change the query or the data', () => {
+    test('more than 30 attacks through a value: the server gets the same text each time, and finds exactly this value', async () => {
+      const [begin, marks] = [Buffer.from('set rowcount', 'utf16le'), Buffer.from('for json path', 'utf16le')]
+      const proxy = await startProxy({ host: shop.settings.host, port: shop.settings.port! }, marks)
+      shop.connections.watched = { settings: { ...shop.settings, host: '127.0.0.1', port: proxy.port }, password: shop.secret }
+      try {
+        /** From "set rowcount" to the mark: each text that the server runs, without the values behind it. */
+        const statements = () => {
+          const sent = proxy.taken()
+          const texts: string[] = []
+          for (let at = sent.indexOf(begin); at >= 0; at = sent.indexOf(begin, at + 1)) texts.push(sent.toString('utf16le', at, sent.indexOf(marks, at)))
+          return texts
+        }
+        const inQuery = query('select order_no as id from shop.orders where order_no = :id')
+        expect(ATTACKS.length).toBeGreaterThan(30)
+        const count = async () => (await shop.run('select count(*) as n from shop.orders'))[0]
+        const before = await count()
+        for (const operation of [BY_ID, inQuery]) {
+          for (const id of ATTACKS) {
+            // in a query of a person the comparison is the server's own, and it does not see a sign that has no width
+            const found = operation === inQuery && id === '\u202er-1' ? ['r-1'] : []
+            expect({ id, found: idsOf(await read(operation, { id }, { connection: 'watched' })) }).toEqual({ id, found })
+          }
+          const sent = statements()
+          expect({ reads: sent.length, texts: new Set(sent).size }).toEqual({ reads: ATTACKS.length, texts: 1 })
+        }
+        expect(await count()).toEqual(before)
+        // a record that is really called like this is found, and nothing beside it. For the key of this table some of them are the same, so one after the other
+        for (const id of ATTACKS.filter((id) => id.length <= 100 && id !== '\u202er-1')) {
+          await shop.run('insert into shop.orders (order_no, buyer_mail) values (@p1, @p2)', [id, 'attack'])
+          expect(idsOf(await read(BY_ID, { id }))).toEqual([id])
+          await shop.run("delete from shop.orders where buyer_mail = 'attack'")
+        }
+      } finally {
+        await shop.run("delete from shop.orders where buyer_mail = 'attack'")
+        await proxy.close()
+      }
+    }, 30_000)
+
+    test('a query with a word that changes something is refused, also without a ";" before it', async () => {
+      for (const text of ["select 1 as id insert into shop.log (text) values ('x')", 'select 1 as id delete from shop.log', 'select id into shop.copy from shop.log', 'select 1 as id exec shop.write_log select 2 as id', 'select 1 as id commit select 2 as id', "select 1 as id waitfor delay '00:00:09'", "select * from openrowset(bulk 'C:\\a.txt', single_clob) a"]) {
+        expect({ text, code: codeOf(await read(query(text), {}, NATURAL)) }).toEqual({ text, code: 'refused read_only' })
+      }
+      // two lists of rows are no change, and still not one read
+      expect(codeOf(await read(query('select 1 as id select 2 as id'), {}, NATURAL))).toBe('refused bad_query')
+      expect(idsOf(await read(query("select [delete] as id from (select 'update' as [delete]) a -- insert"), {}))).toEqual(['update'])
+      expect(await shop.run('select count(*) as n from shop.log')).toEqual([{ n: 0 }])
+    })
+
+    test('an account that can change something is refused, and the server refuses a write of the right one', async () => {
+      const refusalOf = async (name: string, ...rights: string[]) => {
+        const { user } = await shop.login(name)
+        for (const right of rights) await shop.run(right.replace('$user', user))
+        shop.connections[name] = { settings: { ...shop.settings, user }, password: shop.secret }
+        const outcome = await read(query('select 1 as id'), {}, { ...NATURAL, connection: name })
+        return outcome.kind === 'done' ? 'done' : `${outcome.code}: ${outcome.message}`
+      }
+      expect(await refusalOf('plain', 'grant select on shop.log to $user')).toBe('done')
+      expect(await refusalOf('one_table', 'grant insert on shop.log to $user')).toContain('INSERT on shop.log')
+      expect(await refusalOf('one_schema', 'grant update on schema::shop to $user')).toContain('UPDATE on the schema shop')
+      expect(await refusalOf('whole', 'grant delete to $user')).toContain('DELETE in the whole database')
+      expect(await refusalOf('writer', 'alter role db_datawriter add member $user')).toStartWith('too_many_rights')
+      expect(await refusalOf('owner', 'alter role db_owner add member $user')).toContain('administrator')
+      expect(await refusalOf('by_role', 'create role changers_$user; grant alter on shop.log to changers_$user; alter role changers_$user add member $user'.replaceAll('changers_$user', 'changers'))).toContain('ALTER on shop.log')
+      const root = new URL(server.urlOf('master'))
+      shop.connections.root = { settings: { ...shop.settings, user: decodeURIComponent(root.username) }, password: decodeURIComponent(root.password) }
+      expect(codeOf(await read(BY_ID, { id: 'r-1' }, { connection: 'root' }))).toBe('refused too_many_rights')
+      expect(await shop.connector.inspect('sales', 'warehouse')).toMatchObject({ ok: true, report: { version: expect.stringMatching(/^SQL Server 1[3-9]\./), refusal: null, warnings: [expect.stringContaining('not encrypted')] } })
+    }, 20_000)
+
+    test('a write is refused without a word to the database', async () => {
+      expect(await shop.connector.write(callOf(BY_ID, { id: 'r-1' }))).toMatchObject({ kind: 'refused', code: 'read_only' })
+    })
+  })
+
+  describe('time', () => {
+    // a query that works for minutes; the account may not wait
+    const slow = (name: string) => query(`with t as (select x from (values (1), (2), (3), (4), (5), (6), (7), (8), (9), (10)) v(x)) select '${name}' as id, count_big(*) as n from ${Array.from({ length: 12 }, (_, index) => `t t${index}`).join(', ')}`)
+    const working = async () => Number((await shop.run('select count(*) as n from sys.dm_exec_requests r join sys.dm_exec_sessions s on s.session_id = r.session_id where s.login_name = @p1', [shop.reader]))[0]!.n)
+    const until = async (isDone: (count: number) => boolean) => {
+      // sooner than a server notices by itself that a connection is gone
+      for (const end = Date.now() + 1_500; !isDone(await working()); ) {
+        if (Date.now() > end) throw new Error(`the server works on ${await working()} reads`)
+        await Bun.sleep(20)
+      }
+    }
+
+    test('a slow query ends after 5 seconds, in the database too', async () => {
+      const begin = Date.now()
+      const outcome = read(slow('slow-1'), {}, { ...NATURAL, timeoutMs: 60_000 })
+      await until((count) => count === 1)
+      expect(codeOf(await outcome)).toBe('not_known timeout')
+      expect(Date.now() - begin).toBeWithin(4_900, 7_000)
+      await until((count) => count === 0)
+    }, 15_000)
+
+    test('a shorter time of the call, and a cancel, end it in the database too', async () => {
+      expect(codeOf(await read(slow('slow-2'), {}, { ...NATURAL, timeoutMs: 400 }))).toBe('not_known timeout')
+      await until((count) => count === 0)
+      const controller = new AbortController()
+      const outcome = shop.connector.read(callOf(slow('slow-3'), {}, NATURAL), controller.signal)
+      await until((count) => count === 1)
+      controller.abort()
+      expect(codeOf(await outcome)).toBe('not_known canceled')
+      await until((count) => count === 0)
+      expect(codeOf(await read(BY_ID, { id: 'r-1' }))).toBe('done')
+    })
+  })
+
+  describe('in the name of a person', () => {
+    const tickets: JsonObject = { table: 'shop.tickets', columns: { id: 'id', owner: 'owner' }, person: 'row_rules', order: [{ column: 'id', direction: 'up' }], limit: 100 }
+    const TICKETS = { outputSchema: rows({ id: { type: 'integer' }, owner: text }) }
+    const ownersOf = (outcome: ToolOutcome) => (outcome.kind === 'done' ? [...new Set((outcome.output as Array<{ owner: string }>).map(({ owner }) => owner))] : codeOf(outcome))
+    const mia = 'mia@acme.test'
+    const ben = 'ben@acme.test'
+
+    test('two persons get different rows for the same read, by the rules of the database', async () => {
+      const both = (operation: JsonObject) => Promise.all([mia, ben].map(async (forPerson) => ownersOf(await read({ limit: 100, person: 'row_rules', ...operation }, {}, { ...TICKETS, forPerson }))))
+      const each = [[mia], [ben]]
+      const none = ['refused no_row_rules', 'refused no_row_rules']
+      expect(await both(tickets)).toEqual(each)
+      expect(await both({ ...tickets, table: 'shop.ticket_view' })).toEqual(each)
+      expect(await both({ query: 'select id, owner from shop.tickets' })).toEqual(each)
+      expect(await both({ query: "with t as (select * from [shop].tickets) select t.id, t.owner from t join shop.countries c on c.code = 'DE'" })).toEqual(each)
+      expect(await both({ query: 'select v.id, v.owner from shop.countries c, shop.ticket_view v' })).toEqual(each)
+      expect(await both({ ...tickets, table: 'shop.open_notes' })).toEqual(none)
+      expect(await both({ ...tickets, table: 'shop.no_rule_view' })).toEqual(none)
+      expect(await both({ query: "select id, owner from shop.open_notes -- from shop.tickets\n where owner <> ' from shop.tickets '" })).toEqual(none)
+      await shop.run('alter security policy rules.tickets with (state = off)')
+      try {
+        expect(await both(tickets)).toEqual(none)
+      } finally {
+        await shop.run('alter security policy rules.tickets with (state = on)')
+      }
+    })
+
+    test('100 reads of two persons at the same time on five connections: nobody sees a row of the other', async () => {
+      const people = Array.from({ length: 100 }, (_, index) => (index % 2 === 0 ? mia : ben))
+      const outcomes = await Promise.all(people.map((person) => read(tickets, {}, { ...TICKETS, forPerson: person })))
+      expect(outcomes.map(ownersOf)).toEqual(people.map((person) => [person]))
+    }, 20_000)
+
+    test('the person is gone when the connection is used again', async () => {
+      const connector = createSqlConnector({ connectionOf: () => Promise.resolve({ settings: { ...shop.settings, at_once: 1 }, password: shop.secret }) })
+      try {
+        const now = async () => {
+          const outcome = await connector.read(callOf(query("select @@spid as pid, cast(session_context(N'app.person') as nvarchar(100)) as person, (select count(*) from shop.tickets) as tickets"), {}, NATURAL))
+          return outcome.kind === 'done' ? (outcome.output as [JsonObject])[0] : outcome
+        }
+        const before = (await now()) as { pid: number }
+        expect(before).toEqual({ pid: before.pid, person: null, tickets: 0 } as never)
+        expect(ownersOf(await connector.read(callOf(tickets, {}, { ...TICKETS, forPerson: mia })))).toEqual([mia])
+        expect(await now()).toEqual(before as never)
+        expect(codeOf(await connector.read(callOf({ ...tickets, columns: { id: 'nothing' } }, {}, { ...TICKETS, forPerson: mia })))).toBe('refused no_column')
+        expect(await now()).toEqual(before as never)
+      } finally {
+        connector.close()
+      }
+    })
+
+    test('a column of the person, and a query that names them', async () => {
+      const notes: JsonObject = { table: 'shop.open_notes', columns: { id: 'id', owner: 'owner' }, limit: 10 }
+      const of = async (more: JsonObject, forPerson: string | null) => ownersOf(await read({ ...notes, ...more }, {}, { ...TICKETS, forPerson }))
+      expect(await of({}, mia)).toBe('refused no_person_rule')
+      expect(await of({ person: { column: 'owner' } }, mia)).toEqual([mia])
+      expect(await of({ person: { column: 'owner' } }, '\uff4dia@acme.test')).toEqual([])
+      expect(await of({ person: { column: 'owner' } }, null)).toBe('refused no_person')
+      // where the server compares in its own way, a person who only looks like another one gets nothing
+      for (const person of ['\uff4dia@acme.test', 'mia@acme.test\u200b', 'm\u0131a@acme.test']) {
+        expect(await of({ person: 'row_rules', table: 'shop.tickets' }, person)).toBe('refused no_person')
+        expect(ownersOf(await read({ query: 'select id, owner from shop.open_notes where owner = :for_person', person: 'in_query', limit: 10 }, {}, { ...TICKETS, forPerson: person }))).toBe('refused no_person')
+        expect(await of({ person: { column: 'owner' } }, person)).toEqual([])
+      }
+      expect(ownersOf(await read({ query: 'select id, owner from shop.open_notes where owner = :for_person', person: 'in_query', limit: 10 }, {}, { ...TICKETS, forPerson: ben }))).toEqual([ben])
+      expect(await of({}, null)).toEqual([mia, ben])
+    })
+  })
+
+  describe('a database that is not as it was', () => {
+    test('a table that was renamed, and a column that the account may not read', async () => {
+      await shop.run(`create table shop.old_name (id int); grant select on shop.old_name to ${shop.reader}`)
+      const old: JsonObject = { table: 'shop.old_name', columns: { id: 'id' }, limit: 1 }
+      expect(codeOf(await read(old, {}, NATURAL))).toBe('done')
+      await shop.run("exec sp_rename 'shop.old_name', 'new_name'")
+      expect(await read(old)).toMatchObject({ kind: 'refused', code: 'no_table', message: expect.stringContaining('old_name') })
+      expect(codeOf(await read({ ...BY_ID, columns: { id: 'salary' } }, { id: 'r-1' }))).toBe('refused no_access')
+      expect(codeOf(await read({ ...BY_ID, where: [{ column: 'salary', is: 'more', value: 1 }] }))).toBe('refused no_access')
+    })
+
+    test('the account, the address and the settings', async () => {
+      const attempt = async (settings: JsonObject, password = shop.secret) => {
+        shop.connections.other = { settings: { ...shop.settings, ...settings }, password }
+        const outcome = await read(BY_ID, { id: 'r-1' }, { connection: 'other' })
+        expect(JSON.stringify(outcome)).not.toContain(password)
+        return codeOf(outcome)
+      }
+      expect(await attempt({ database: 'nothing_here' })).toBe('refused no_login')
+      expect(await attempt({ user: 'nobody_here' })).toBe('refused no_login')
+      expect(await attempt({}, 'another-secret')).toBe('refused no_login')
+      expect(await attempt({ port: 1 })).toBe('not_sent not_reachable')
+      expect(await attempt({ host: 'nothing.invalid' })).toBe('not_sent not_reachable')
+      // the certificate that a new server makes for itself is of no authority
+      expect(await attempt({ tls: 'verify' })).toBe('not_sent not_trusted')
+      expect(await attempt({})).toBe('done')
+    }, 20_000)
+
+    test('a connection that the server closed is not used again', async () => {
+      expect(codeOf(await read(BY_ID, { id: 'r-1' }))).toBe('done')
+      for (const { id } of await shop.run('select session_id as id from sys.dm_exec_sessions where login_name = @p1', [shop.reader])) await shop.run(`kill ${id}`)
+      expect(codeOf(await read(BY_ID, { id: 'r-1' }))).toBe('done')
+    })
+
+    test('a table that another program holds does not hold the agent for ever', async () => {
+      const holding = shop.run("begin transaction; update shop.countries set name = 'x'; waitfor delay '00:00:01.5'; rollback transaction")
+      await Bun.sleep(200)
+      expect(codeOf(await read({ table: 'shop.countries', columns: { id: 'code' }, limit: 5 }, {}, { timeoutMs: 500 }))).toBe('not_known timeout')
+      await holding
+      expect(idsOf(await read({ table: 'shop.countries', columns: { id: 'code' }, limit: 5 }))).toEqual(['DE'])
+    })
+  })
+})

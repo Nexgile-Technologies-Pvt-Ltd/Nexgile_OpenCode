@@ -69,7 +69,8 @@ function moment(text: string, zone: Zone): Read {
   const match = MOMENT.exec(text)
   if (!match || match[1]!.startsWith('0000')) return { lost: 'no_day' }
   const [, day, time, offset] = match as unknown as [string, string, string, string?]
-  const fraction = /\.\d+$/.exec(time)?.[0] ?? ''
+  // SQL Server writes all seven digits
+  const fraction = /\.\d*[1-9]/.exec(time)?.[0] ?? ''
   const local = Date.parse(`${day}T${time.slice(0, 8)}Z`)
   if (Number.isNaN(local)) return { lost: 'no_day' }
   const at = offset === undefined ? local - offsetOfLocal(local, zone) : local - offsetMs(offset)
@@ -110,6 +111,36 @@ function offsetOfLocal(local: number, { name, onUnclear }: Zone): number {
   const [first, second] = [before, after].map((offset) => offsetAt(local - offset, name) === offset)
   if (first === second) onUnclear?.()
   return first || !second ? before : after
+}
+
+/**
+ * A day or a time that is compared with a column, in the form that the column needs: a time with a zone becomes the time of the clock for a
+ * column that has none, and a day begins at midnight of this clock. Null when it does not fit: a column with days has no time to compare.
+ */
+export function timeForColumn(value: string, kind: 'date' | 'moment' | 'local_moment', zone: string): string | null {
+  const isDay = DAY.test(value)
+  // 30 February would become 2 March
+  const begin = new Date(`${value.slice(0, 10)}T00:00:00Z`)
+  if (Number.isNaN(begin.getTime()) || begin.toISOString().slice(0, 10) !== value.slice(0, 10) || (!isDay && Number.isNaN(Date.parse(value)))) return null
+  if (kind === 'date') return isDay ? value : null
+  const [, day, time, offset] = MOMENT.exec(isDay ? `${value}T00:00:00` : value) ?? []
+  if (day === undefined || time === undefined) return null
+  const fraction = /\.\d+$/.exec(time)?.[0] ?? ''
+  const shown = Date.parse(`${day}T${time.slice(0, 8)}Z`)
+  const text = (at: number) => `${new Date(at).toISOString().slice(0, 19)}${fraction}`
+  if (kind === 'local_moment') {
+    if (offset === undefined) return text(shown)
+    const at = shown - offsetMs(offset)
+    return text(at + offsetAt(at, zone))
+  }
+  return `${text(shown - (offset === undefined ? offsetOfLocal(shown, { name: zone }) : offsetMs(offset)))}Z`
+}
+
+/** A value as a number with all its digits and without an exponent, or null when it is none or has more digits than a database can hold. */
+export function numberText(value: unknown): string | null {
+  const text = typeof value === 'number' ? plain(String(value)) : typeof value === 'string' ? value : ''
+  const [, , whole = '', fraction = ''] = DECIMAL.exec(text) ?? []
+  return whole !== '' && whole.length + fraction.length <= 38 ? text : null
 }
 
 /** JSON with each number as it was written: a whole number that JSON holds exactly stays one, every other number is a text. */
