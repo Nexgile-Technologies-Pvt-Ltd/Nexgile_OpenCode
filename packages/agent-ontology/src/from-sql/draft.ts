@@ -93,7 +93,7 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
   for (let at = 0; at < missing.length; at += DESCRIBED_AT_ONCE) {
     report('describe', wanted.size - missing.length + at, wanted.size)
     const part = await reader.describe(missing.slice(at, at + DESCRIBED_AT_ONCE))
-    if (options.exampleValues) await addExamples(reader, part.tables, Math.min(options.maxExamples ?? 30, MOST_EXAMPLES), atOnce)
+    if (options.exampleValues) await addExamples(reader, part.tables, Math.min(options.maxExamples ?? 30, MOST_EXAMPLES), atOnce, report)
     progress.tables.push(...part.tables)
     progress.notRead.push(...part.notRead)
     await save()
@@ -203,12 +203,13 @@ async function eachOnce<T>(items: readonly T[], atOnce: number, work: (item: T) 
   }
 }
 
-async function addExamples(reader: DatabaseReader, tables: TableDescription[], limit: number, atOnce: number): Promise<void> {
+async function addExamples(reader: DatabaseReader, tables: TableDescription[], limit: number, atOnce: number, report: NonNullable<DraftOptions['report']>): Promise<void> {
   const columns: { table: TableDescription; column: ColumnDescription }[] = tables.filter((table) => table.readable).flatMap((table) => table.columns.filter((column) => column.choices === undefined && mayGiveExamples(table, column)).map((column) => ({ table, column })))
+  if (columns.length > 0) report('examples', 0, columns.length)
   await eachOnce(columns, atOnce, async ({ table, column }) => {
     const values = await reader.examples(table, column.name, limit)
     if (values && values.length > 0) column.examples = values.slice(0, limit)
-  }, async () => {})
+  }, async (done) => { report('examples', done, columns.length) })
 }
 
 /** Asks a question that has no answer yet, and once more when the answer cannot be read. */

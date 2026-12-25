@@ -58,7 +58,19 @@ Each point has a `code` that stays the same, the `field` that it is about, a `ri
 
 ## Drafts from a database
 
-`@nexgile/agent-ontology/from-sql` (ONT-2, #1388) drafts objects and links from the tables that a person chose. `@nexgile/agent-runtime/sql-reader` opens the connection; the package itself imports no driver.
+One command drafts objects and links from the tables that a person chose (ONT-2, #1388). Put the address of the database into an environment variable, with an account that may only read:
+
+```sh
+export ORDERS_DATABASE_URL='postgres://reader:…@db.example.com/orders'
+bun run apps/agent-runtime/src/main.ts draft-map --database ORDERS_DATABASE_URL
+bun run apps/agent-runtime/src/main.ts draft-map --database ORDERS_DATABASE_URL --tables 'sales.*' --out map.json
+```
+
+The first line lists the tables and reads nothing else. The second writes the map as JSON. When the file is there, the drafts join it, and what a person wrote stays. An address as an argument is refused, because it would stay in the history of the shell. When the connection breaks, the same command goes on from `map.json.reading`, for 24 hours.
+
+With `--models <file> --area <id>`, a model of the customer's own connection ([models.md](models.md)) gives titles and meanings. The command first says how many tokens and how much money that is about, and sends nothing without `--yes`. `--example-values` lets it read different values of columns that look like a list of choices.
+
+In code, `@nexgile/agent-ontology/from-sql` does the work and imports no driver. `@nexgile/agent-runtime/sql-reader` opens the connection.
 
 ```ts
 const { reader, close } = openPostgres({ url, name: 'orders database' })

@@ -6,13 +6,15 @@
  *     bun run src/main.ts check      reads the settings and says everything that is wrong with them
  *     bun run src/main.ts migrate    brings the tables of the database up to date, with the login of its owner
  *     bun run src/main.ts record     checks and exports the record, and deletes the personal data of a case (record-command.ts)
+ *     bun run src/main.ts draft-map  drafts the business map from a SQL database (draft-map.ts). It needs no settings and no Runtime
  *     bun run src/main.ts version    prints the version
  *
- * Each takes `--settings <file>`, or the file that NEXGILE_AGENTS_SETTINGS names, or /etc/nexgile-agents/runtime.yaml. It ends with 2 when a
+ * The others take `--settings <file>`, or the file that NEXGILE_AGENTS_SETTINGS names, or /etc/nexgile-agents/runtime.yaml. It ends with 2 when a
  * setting is wrong, and with 1 when something else is. docs/agents/runtime.md is the guide.
  */
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { migrateStore, StoreError } from '@nexgile/agent-runtime/store'
+import { draftMap } from './draft-map.ts'
 import { startProgram, type Program } from './program.ts'
 import { readRecordCommand, RECORD_USAGE, recordCommand } from './record-command.ts'
 import { DEFAULT_SETTINGS, readSettings, SettingsError } from './settings.ts'
@@ -23,7 +25,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, version'
+const COMMANDS = 'run, check, migrate, record, draft-map, version'
 
 /** Aborted when the program is told to stop. A second time ends it at once. */
 function untilStopped(): AbortSignal {
@@ -40,6 +42,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
     output.out(VERSION)
     return 0
   }
+  if (command === 'draft-map') return await draftMap(rest, output, env, untilStopped())
   const record = command === 'record' ? readRecordCommand(rest) : null
   if (command === 'record' && !record) {
     output.err(RECORD_USAGE)
