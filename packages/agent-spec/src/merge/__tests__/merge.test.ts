@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { parse } from 'yaml'
-import { joinPackages, joinTexts, type Conflict } from '../index.ts'
+import { joinOrAsk, joinPackages, joinTexts, type Conflict } from '../index.ts'
 
 const WORKFLOW = `# The refund of a customer
 format: nexgile.agents/v1
@@ -294,5 +294,87 @@ when { principal.role == "lead; or head" };
     const add = (words: string) => change(SKILL, 'Then book.\n', `Then book.\n\n${words}\n`)
     expect(text(SKILL, add('Theirs.'), add('Mine.'), 'skills/refunds/SKILL.md')).toContain('Then book.\n\nTheirs.\n\nMine.\n')
     expect(text(SKILL, change(add('Same.'), 'First', '1st'), add('Same.'), 'skills/refunds/SKILL.md').split('Same.').length).toBe(2)
+  })
+})
+
+describe('what a person decides', () => {
+  const ask = (base: string | undefined, theirs: string, mine: string, file = 'workflows/refund.yaml') => {
+    const { text, places } = joinOrAsk(file, base, theirs, mine)
+    let withTheirs = text
+    for (const { from, to, theirs } of [...places].reverse()) withTheirs = withTheirs.slice(0, from) + theirs + withTheirs.slice(to)
+    return { text, withTheirs, places: places.map(({ from, to, theirs }) => ({ mine: text.slice(from, to), theirs })) }
+  }
+
+  test('only the place that both changed, with everything else of both in the text', () => {
+    const theirs = change(change(WORKFLOW, 'title: Decide', 'title: Decide by the rule'), 'deadline: 48h', 'deadline: 24h')
+    const mine = change(change(WORKFLOW, 'title: Decide', 'title: Decide alone'), 'title: Book the refund', 'title: Pay it back')
+    const { text, withTheirs, places } = ask(WORKFLOW, theirs, mine)
+    expect(places).toEqual([{ mine: '    title: Decide alone\n', theirs: '    title: Decide by the rule\n' }])
+    expect(text).toBe(change(mine, 'deadline: 48h', 'deadline: 24h'))
+    expect(withTheirs).toBe(change(theirs, 'title: Book the refund', 'title: Pay it back'))
+  })
+  test('nothing, when both go together', () => {
+    const theirs = change(WORKFLOW, 'title: Decide', 'title: Decide by the rule')
+    const mine = change(WORKFLOW, 'deadline: 48h', 'deadline: 24h')
+    expect(joinOrAsk('workflows/refund.yaml', WORKFLOW, theirs, mine)).toEqual({ text: change(theirs, 'deadline: 48h', 'deadline: 24h'), places: [] })
+  })
+  test('a step that one deleted and the other changed: one side is empty, in both directions', () => {
+    const start = WORKFLOW.indexOf('  - id: decide')
+    const step = WORKFLOW.slice(start, WORKFLOW.indexOf('  - id: book'))
+    const without = change(WORKFLOW, step, '')
+    const changed = change(WORKFLOW, 'title: Decide', 'title: Decide alone')
+    const isWhole = (piece: string) => expect(piece).toContain('title: Decide alone')
+    const deletedByThem = ask(WORKFLOW, without, changed)
+    expect(deletedByThem.places.map(({ theirs }) => theirs)).toEqual([''])
+    isWhole(deletedByThem.places[0]!.mine)
+    expect([deletedByThem.text, deletedByThem.withTheirs]).toEqual([changed, without])
+    const deletedByMe = ask(WORKFLOW, changed, without)
+    expect(deletedByMe.places.map(({ mine }) => mine)).toEqual([''])
+    isWhole(deletedByMe.places[0]!.theirs)
+    expect([deletedByMe.text, deletedByMe.withTheirs]).toEqual([without, changed])
+  })
+  test('both put the steps into another order, and both changed the comment above a field', () => {
+    const items = WORKFLOW.split(/(?=  - id: )/)
+    const [first, second, third] = [items[1]!, items[2]!, items[3]!]
+    const [book, end] = [third.slice(0, third.indexOf('\ndeadline')), third.slice(third.indexOf('\ndeadline'))]
+    const theirs = items[0]! + second + first + book + end
+    const mine = items[0]! + first + book + '\n' + second.trimEnd() + '\n' + end
+    const { text, withTheirs, places } = ask(WORKFLOW, theirs, mine)
+    expect(places.length).toBeGreaterThan(0)
+    expect([parse(text), parse(withTheirs)]).toEqual([parse(mine), parse(theirs)])
+    const comments = ask(WORKFLOW, change(WORKFLOW, '# Reads the invoice first', '# First of all'), change(WORKFLOW, '# Reads the invoice first', '# At the beginning'))
+    expect(comments.places).toEqual([{ mine: '  # At the beginning\n', theirs: '  # First of all\n' }])
+  })
+  test('a limit whose number the one changed and whose currency the other: a mixture is never made', () => {
+    const limit = 'limit:\n  sum_of: "${input.amount}"\n  max: "5000.00"\n  per: day\n  currency: EUR\n'
+    const base = change(ACTION, ACTION.split('\n')[2]! + '\n', limit)
+    const { text, withTheirs, places } = ask(base, change(base, 'currency: EUR', 'currency: CHF'), change(base, '"5000.00"', '"6000.00"'), 'ontology/actions/book-refund.yaml')
+    expect(places).toEqual([{ mine: '  max: "6000.00"\n', theirs: '  max: "5000.00"\n' }, { mine: '  currency: EUR\n', theirs: '  currency: CHF\n' }])
+    expect([parse(text).limit, parse(withTheirs).limit]).toEqual([{ sum_of: '${input.amount}', max: '6000.00', per: 'day', currency: 'EUR' }, { sum_of: '${input.amount}', max: '5000.00', per: 'day', currency: 'CHF' }])
+  })
+  test('two new files with one name, and a file that nobody can read: every difference', () => {
+    expect(ask(undefined, 'id: a\ntitle: One\n', 'id: a\ntitle: Two').places).toEqual([{ mine: 'title: Two\n', theirs: 'title: One\n' }])
+    const broken = change(WORKFLOW, 'title: Decide', 'title: "Decide')
+    const { text, withTheirs, places } = ask(WORKFLOW, change(WORKFLOW, 'deadline: 48h', 'deadline: 24h'), broken)
+    expect(places).toHaveLength(2)
+    expect([text, withTheirs]).toEqual([broken, change(WORKFLOW, 'deadline: 48h', 'deadline: 24h')])
+  })
+  test('policies by statement and know-how by paragraph, with what the other person wrote elsewhere', () => {
+    const base = 'permit (principal, action, resource);\n\npermit (principal == Agent::"x", action, resource);\n\nforbid (principal, action == Action::"a", resource);\n'
+    const policy = ask(base, change(base, 'Action::"a"', 'Action::"b"'), change(change(base, 'Action::"a"', 'Action::"c"'), 'permit (principal, action', 'forbid (principal, action'), 'policies/a.cedar')
+    expect(policy.places).toEqual([{ mine: 'forbid (principal, action == Action::"c", resource);\n', theirs: 'forbid (principal, action == Action::"b", resource);\n' }])
+    expect(policy.withTheirs).toStartWith('forbid (principal, action, resource);\n')
+    const skill = '---\nname: letters\ndescription: Old\n---\n\nOne.\n\nBetween.\n\nTwo.\n'
+    const both = ask(skill, change(change(skill, 'Two.', 'Two of them.'), 'One.', 'One of them.'), change(change(skill, 'Two.', 'Two of mine.'), 'description: Old', 'description: مرحبا 你好 🙂'), 'skills/letters/SKILL.md')
+    expect(both.places).toEqual([{ mine: 'Two of mine.\n', theirs: 'Two of them.\n' }])
+    expect(both.text).toContain('description: مرحبا 你好 🙂')
+    expect(both.text).toContain('One of them.')
+  })
+  test('CRLF, and texts that have nothing in common', () => {
+    const crlf = (text: string) => text.replaceAll('\n', '\r\n')
+    const { places } = ask(crlf(WORKFLOW), crlf(change(WORKFLOW, 'title: Decide', 'title: A')), crlf(change(WORKFLOW, 'title: Decide', 'title: B')))
+    expect(places).toEqual([{ mine: '    title: B\r\n', theirs: '    title: A\r\n' }])
+    const many = (word: string) => Array.from({ length: 3_000 }, (_, i) => `field${i}: ${word}\n`).join('')
+    expect(ask(many('old'), many('theirs'), many('mine')).places).toEqual([{ mine: many('mine'), theirs: many('theirs') }])
   })
 })

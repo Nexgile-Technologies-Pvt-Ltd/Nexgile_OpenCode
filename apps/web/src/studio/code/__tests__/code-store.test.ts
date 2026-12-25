@@ -1,7 +1,7 @@
 /** The changes that somebody makes in the code editor (STU-6), and how they become a version while other people save too. */
 import { describe, expect, test } from 'bun:test'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
-import type { StudioSave } from '@nexgile/platform-client'
+import type { StudioSave, StudioSaveConflict } from '@nexgile/platform-client'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../../shell/__tests__/fake-fetch'
 import { reasonOf } from '../../../shell/errors'
 import { createWebPlatformClient } from '../../../shell/platform'
@@ -35,7 +35,7 @@ class Keeper implements DraftKeeper {
 const version = (number: number, more: object = {}) => ({ version: number, madeBy: 'person', author: null, at: AT, message: '', basedOn: number - 1 || null, joined: false, restoredFrom: null, files: 1, sizeBytes: 1, changedFiles: 1, ...more })
 const saved = (number: number, more: object = {}): Answer => ({ status: 201, body: { saved: true, version: version(number), joined: null, ...more } })
 
-function setUp({ save = () => saved(2), packages = {} as Record<number, Record<string, string>>, files = OLD as Record<string, string>, keeper = new Keeper() } = {} as { save?: (body: StudioSave) => Answer | Promise<Answer>; packages?: Record<number, Record<string, string>>; files?: Record<string, string>; keeper?: Keeper }) {
+function setUp({ save = () => saved(2), packages = {} as Record<number, Record<string, string>>, files = OLD as Record<string, string>, keeper = new Keeper(), flush = () => {} } = {} as { flush?: () => void; save?: (body: StudioSave) => Answer | Promise<Answer>; packages?: Record<number, Record<string, string>>; files?: Record<string, string>; keeper?: Keeper }) {
   const saves: { body: StudioSave; key: string | undefined }[] = []
   const { fetch } = fakeFetch(async ({ method, path, body, headers }) => {
     if (method === 'POST') {
@@ -46,7 +46,7 @@ function setUp({ save = () => saved(2), packages = {} as Record<number, Record<s
     return { status: 200, body: { version: number, files: Object.entries(packages[number]!).map(([file, content]) => ({ path: file, content, sizeBytes: 1, sha256: '0'.repeat(64), since: 1 })) } }
   })
   const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
-  const store = new CodeStore({ client, orgId: IDS.acme, projectId: IDS.created, keeper, now: () => 7 }, { version: 1, files: bytes(files) })
+  const store = new CodeStore({ client, orgId: IDS.acme, projectId: IDS.created, keeper, now: () => 7, flush }, { version: 1, files: bytes(files) })
   return { store, saves, keeper, now: () => store.getSnapshot() }
 }
 const changesOf = (store: CodeStore) => Object.fromEntries(store.getSnapshot().changes)
@@ -174,7 +174,7 @@ describe('saving', () => {
   })
 
   test('a refused save keeps everything as it was', async () => {
-    const { store, now } = setUp({ save: () => errorAnswer(409, 'conflict', { reason: 'same_place_changed', base: 1, version: 2, conflicts: [], total: 1 }) })
+    const { store, now } = setUp({ save: () => errorAnswer(409, 'conflict', { reason: 'same_place_changed', base: 1, currentVersion: 2, conflicts: [], total: 1 } satisfies StudioSaveConflict) })
     store.change(HEAD, 'title: mine\n')
     expect(await store.save('')).toBe(false)
     expect(reasonOf(now().refused)).toBe('same_place_changed')
@@ -197,6 +197,127 @@ describe('saving', () => {
     expect(await store.save('')).toBe(false)
     expect(saves).toHaveLength(1)
     expect([now().unreadable, now().refused]).toEqual([[expect.objectContaining({ file: ALL, line: 2 })], null])
+  })
+})
+
+describe('both changed the same', () => {
+  const FLOW = 'id: refund\ntitle: Refund\n\nsteps:\n  - id: a\n    title: First\n  - id: b\n    title: Second\ndeadline: 1h\n'
+  const files = { ...OLD, [REFUND]: FLOW }
+  const refusedBy = (number: number) => errorAnswer(409, 'conflict', { reason: 'same_place_changed', base: 1, currentVersion: number, conflicts: [], total: 1 } satisfies StudioSaveConflict)
+  const theirs = FLOW.replace('First', 'Theirs').replace('1h', '2h')
+  const mine = FLOW.replace('First', 'Mine').replace('Second', 'Also mine')
+  const both = FLOW.replace('First', 'Mine').replace('Second', 'Also mine').replace('1h', '2h')
+  /** What the person sees at each place to decide: their words, and those of the other one. */
+  const placesOf = ({ getSnapshot }: CodeStore, path = REFUND) => {
+    const about = getSnapshot().toDecide.get(path)
+    return about?.kind === 'places' ? about.places.map(({ from, to, theirs }) => [textOf(getSnapshot().files, path)!.slice(from, to), theirs]) : about
+  }
+
+  test('their other changes are in the text, the place is asked about, and only then something is saved', async () => {
+    const { store, saves, now } = setUp({ files, packages: { 3: { ...files, [REFUND]: theirs, 'agents/new.yaml': 'id: new\n' } }, save: ({ base }) => (base === 1 ? refusedBy(3) : saved(4)) })
+    store.change(REFUND, mine)
+    expect(await store.save('Mine')).toBe(false)
+    expect([now().base.version, now().newer, now().saving, now().refused, now().brought]).toEqual([3, null, false, null, { from: 1, to: 3 }])
+    expect(textOf(now().files, REFUND)).toBe(both)
+    expect(textOf(now().files, 'agents/new.yaml')).toBe('id: new\n')
+    expect(placesOf(store)).toEqual([['    title: Mine\n', '    title: Theirs\n']])
+    // Not before it is decided
+    expect(await store.save('Mine')).toBe(false)
+    expect(saves).toHaveLength(1)
+    store.change(REFUND, both, [])
+    expect(now().toDecide.size).toBe(0)
+    expect(now().brought).not.toBeNull()
+    expect(await store.save('Mine')).toBe(true)
+    expect(saves[1]!.body).toEqual({ base: 3, message: 'Mine', files: [{ path: REFUND, content: both }], deleted: [] })
+    expect([now().base.version, now().changes.size, now().brought]).toEqual([4, 0, null])
+  })
+
+  test('one deletes the file that the other changed, in both directions', async () => {
+    const { store, saves, now } = setUp({ files, packages: { 2: { [HEAD]: 'title: theirs\n', [ALL]: OLD[ALL] } }, save: ({ base }) => (base === 1 ? refusedBy(2) : saved(3)) })
+    store.change(REFUND, mine)
+    store.change(HEAD, null)
+    await store.save('')
+    expect([placesOf(store), placesOf(store, HEAD)]).toEqual([{ kind: 'file', theirs: null }, { kind: 'file', theirs: 'title: theirs\n' }])
+    // Writing on in a file that they deleted decides nothing
+    store.change(REFUND, `${mine}# more\n`, [])
+    expect(now().toDecide.size).toBe(2)
+    store.decide(REFUND, false)
+    store.decide(HEAD, true)
+    expect([now().toDecide.size, changesOf(store)]).toEqual([0, { [REFUND]: `${mine}# more\n` }])
+    await store.save('')
+    expect(saves[1]!.body).toMatchObject({ base: 2, files: [{ path: REFUND, content: `${mine}# more\n` }], deleted: [] })
+
+    const other = setUp({ files, packages: { 2: { [HEAD]: 'title: theirs\n', [ALL]: OLD[ALL] } }, save: () => refusedBy(2) })
+    other.store.change(REFUND, mine)
+    other.store.change(HEAD, null)
+    await other.store.save('')
+    other.store.decide(REFUND, true)
+    other.store.decide(HEAD, false)
+    expect(changesOf(other.store)).toEqual({ [HEAD]: null })
+  })
+
+  test('a third version while something is still to decide: nothing of the question is lost', async () => {
+    const second = { ...files, [REFUND]: theirs, [HEAD]: 'title: theirs\n' }
+    const { store, now } = setUp({ files, packages: { 2: second }, save: () => refusedBy(2) })
+    store.change(REFUND, mine)
+    store.change(HEAD, 'title: mine\n')
+    await store.save('')
+    const before = now().toDecide.get(REFUND)
+    // Version 3 changes one of the two files again, at another place
+    store.follow({ version: 3, files: bytes({ ...second, [HEAD]: 'title: theirs\nabout: x\n' }) })
+    expect(now().newer).toBe(3)
+    await store.bringIn()
+    expect([now().base.version, now().newer, now().brought]).toEqual([3, null, { from: 2, to: 3 }])
+    expect(now().toDecide.get(REFUND)).toBe(before!)
+    expect(placesOf(store, HEAD)).toEqual([['title: mine\n', 'title: theirs\nabout: x\n']])
+    // The version does not become newer by asking again
+    await store.bringIn()
+    expect(now().base.version).toBe(3)
+  })
+
+  test('what goes together after all is saved at once, and what is there already is no version', async () => {
+    const { store, saves, now } = setUp({ files, packages: { 2: { ...files, [REFUND]: FLOW.replace('1h', '2h') } }, save: ({ base }) => (base === 1 ? refusedBy(2) : saved(3)) })
+    store.change(REFUND, mine)
+    expect(await store.save('')).toBe(true)
+    expect(saves.map(({ body }) => [body.base, body.files?.[0]?.content])).toEqual([[1, mine], [2, both]])
+    const same = setUp({ files, packages: { 2: { ...files, [REFUND]: mine } }, save: () => refusedBy(2) })
+    same.store.change(REFUND, mine)
+    expect(await same.store.save('')).toBe(true)
+    expect([same.saves.length, same.now().base.version, same.now().saved]).toEqual([1, 2, { version: 2, joined: false, nothingNew: true }])
+    // A server that refuses the version that it calls the newest is not asked for ever
+    const odd = setUp({ files, save: () => refusedBy(1) })
+    odd.store.change(REFUND, mine)
+    expect(await odd.store.save('')).toBe(false)
+    expect([odd.saves.length, reasonOf(odd.now().refused), now().saving]).toEqual([1, 'same_place_changed', false])
+  })
+
+  test('the last letters are in it, although the editor had not told of them', async () => {
+    let hand = () => {}
+    const { store, now } = setUp({ files, packages: { 2: { ...files, [REFUND]: theirs } }, save: () => refusedBy(2), flush: () => hand() })
+    store.change(REFUND, mine)
+    const saving = store.save('')
+    hand = () => { hand = () => {}; store.change(REFUND, mine.replace('Mine', 'Mine!'), []) }
+    await saving
+    expect(textOf(now().files, REFUND)).toBe(both.replace('Mine', 'Mine!'))
+    expect(placesOf(store)).toEqual([['    title: Mine!\n', '    title: Theirs\n']])
+  })
+
+  test('the question is kept with the draft, and goes away when the change is taken back', async () => {
+    const packages = { 2: { ...files, [REFUND]: theirs } }
+    const first = setUp({ files, packages, save: () => refusedBy(2) })
+    first.store.change(REFUND, mine)
+    await first.store.save('')
+    const asked = first.now().toDecide.get(REFUND)!
+    first.store.close()
+    await Bun.sleep(0)
+    const { store, now, saves } = setUp({ files, packages, keeper: first.keeper })
+    await store.open()
+    await store.goOnWith(now().kept[0]!)
+    expect([now().base.version, now().toDecide.get(REFUND)]).toEqual([2, asked])
+    expect(await store.save('')).toBe(false)
+    expect(saves).toHaveLength(0)
+    store.change(REFUND, theirs, [])
+    expect([now().toDecide.size, now().changes.size, now().brought]).toEqual([0, 0, null])
   })
 })
 

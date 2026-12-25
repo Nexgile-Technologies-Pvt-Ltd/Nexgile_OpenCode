@@ -235,7 +235,7 @@ test('a file that nobody can read stays a draft; a save that fails keeps the tex
   await expect(text(page, REFUND)).toContainText('# ok, too')
 })
 
-test('two people: different files are put together, the same place is refused, and nobody loses a word', async ({ page, org, consoleGuard }) => {
+test('two people: different files are put together, the same place is asked about, and nobody loses a word', async ({ page, org, consoleGuard }) => {
   const files = example('refund')
   const project = await makeProject(page.request, org, 'Refunds', files)
   const manifest = files.find(({ path }) => path === 'agent-package.yaml')!.content
@@ -260,7 +260,9 @@ test('two people: different files are put together, the same place is refused, a
   await page.keyboard.type(' of mine')
   await colleagueSaves(page, org, project, 3, [{ path: 'agent-package.yaml', content: manifest.replace(`title: ${title}\n`, `title: ${title} of theirs\n`) }])
   await page.keyboard.press('Control+s')
-  await expect(page.locator('[data-code-conflict]')).toBeVisible()
+  // The same place: a question, and more of it in `code-together.e2e.ts`
+  await expect(page.locator('[data-to-decide="1"]')).toBeVisible()
+  await expect(page.locator('[data-their-text]')).toContainText(`${title} of theirs`)
   await expect(text(page, 'agent-package.yaml')).toContainText(`${title} of mine`)
   const now = await filesOf(page, org, project)
   expect(now.version).toBe(4)

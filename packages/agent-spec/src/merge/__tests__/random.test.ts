@@ -1,7 +1,7 @@
 /** Random changes of a workflow by two people: what both wrote is in the result, or there is a conflict about exactly what both changed. */
 import { describe, expect, test } from 'bun:test'
 import { isMap, isSeq, parse, parseDocument, type YAMLMap, type YAMLSeq } from 'yaml'
-import { joinTexts } from '../index.ts'
+import { joinOrAsk, joinTexts } from '../index.ts'
 
 /** A small generator with a fixed seed (mulberry32). */
 function random(seed: number) {
@@ -75,11 +75,31 @@ function clashes(base: Steps, theirs: Steps, mine: Steps): string[] {
   return [...out].sort()
 }
 
+/** What a person is asked: with their own words in every place, and with the other person's in every place, nothing else is lost. 1: everything was asked. */
+function askedRight(round: number, source: string, theirText: string, myText: string, expected: string[]): number {
+  const { text, places } = joinOrAsk('workflows/w.yaml', source, theirText, myText)
+  expect({ round, places: places.length }).not.toEqual({ round, places: 0 })
+  let withTheirs = text
+  for (const { from, to, theirs } of [...places].reverse()) withTheirs = withTheirs.slice(0, from) + theirs + withTheirs.slice(to)
+  if (withTheirs === theirText && text === myText) return 1
+  const [base, theirs, mine, before, after] = [source, theirText, myText, text, withTheirs].map(stepsOf) as [Steps, Steps, Steps, Steps, Steps]
+  for (const place of new Set([...touched(base, theirs), ...touched(base, mine)])) {
+    const [id, field] = place.split('.') as [string, string?]
+    const value = (steps: Steps) => JSON.stringify(field === undefined ? steps[id] !== undefined : steps[id]?.[field])
+    const inConflict = expected.includes(place) || expected.includes(id)
+    const [t, m] = [value(theirs), value(mine)]
+    const joined = t === value(base) ? m : t
+    expect({ round, place, before: value(before), after: value(after) }).toEqual({ round, place, before: inConflict ? m : joined, after: inConflict ? t : joined })
+  }
+  return 0
+}
+
 describe('600 random pairs of changes', () => {
   test('the result holds what both wrote, and every conflict is a place that both changed', () => {
     const rand = random(20261225)
     let joined = 0
     let refused = 0
+    let whole = 0
     for (let round = 0; round < 600; round++) {
       const count = 3 + rand.below(6)
       // Written once by the same writer, so that only the changes differ.
@@ -92,6 +112,7 @@ describe('600 random pairs of changes', () => {
       if ('places' in result) {
         refused++
         expect({ round, places: result.places.map(p => p.path.slice(1).join('.')).sort() }).toEqual({ round, places: expected })
+        whole += askedRight(round, source, theirText, myText, expected)
         continue
       }
       joined++
@@ -111,5 +132,7 @@ describe('600 random pairs of changes', () => {
     // Both kinds really occurred.
     expect(joined).toBeGreaterThan(200)
     expect(refused).toBeGreaterThan(50)
+    // Almost always only the places are asked about, and not every difference
+    expect(whole).toBeLessThan(refused / 10)
   }, 30_000)
 })

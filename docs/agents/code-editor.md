@@ -11,11 +11,25 @@ The code is in `apps/web/src/studio/code`. The editor is CodeMirror 6.
 - All changes of all files are saved together, as one new version of the project (**Save**, or Ctrl+S). The sentence beside the button
   stands in the list of versions.
 - Only what a person typed changes. Comments, the order of the fields, the line ends and the byte order mark of a file stay as they are.
-- While a person has changes, they stay on the version they began with. When somebody else saves in between, the page says so. The server
-  [joins both changes](projects.md) or refuses, and never overwrites one.
+- While a person has changes, they stay on the version they began with. When somebody else saves in between, the page says so, and saving
+  puts [both changes together](projects.md).
 - A file that nobody can read, such as YAML with a wrong indent, is not saved. The page names the line and the reason, and the text stays.
 - What somebody types while a save is on its way is a change of the new version.
 - A person whose role may not change the package can read and search the files.
+
+## Two people change the same
+
+When both changed the same place, the server refuses the save and changes nothing. The page then puts the person's changes onto the newest
+version itself (`joinOrAsk` of `@nexgile/agent-spec/merge`): everything that goes together is in the text, and at the other places the
+person's own words stay and are marked. Above the text stands what the other person wrote there, with **Keep my text** and **Take their
+text**. The person can also write the place anew and keep that. Nothing is saved before every place is decided, and undoing brings the last
+question back.
+
+- Whether two changes go together is decided by the fields of the file and not by its lines, as on the server: a limit whose number the one
+  changed and whose currency the other is asked about.
+- When one deleted a file that the other changed, the question is about the whole file.
+- **Put both together now** does the same before saving, as soon as the page says that there is a newer version.
+- The places that are still to decide are kept with the draft in this browser.
 
 ## What is wrong
 
@@ -68,6 +82,6 @@ closes what is open in the editor, such as the list or the search (Ctrl+F), and 
 ## Tests
 
 - `apps/web/src/studio/code/__tests__`: the changes and how they become a version, what stays in the browser, the languages, the findings, the
-  list of hints.
+  list of hints, the places that two people changed.
 - `packages/agent-spec/src/hints/__tests__`: what is offered at each kind of place, and everywhere in the examples.
-- `apps/web/e2e/studio/code.e2e.ts`, `code-findings.e2e.ts` and `code-hints.e2e.ts`: the page in a real browser.
+- `apps/web/e2e/studio/code.e2e.ts`, `code-findings.e2e.ts`, `code-hints.e2e.ts` and `code-together.e2e.ts`: the page in a real browser.

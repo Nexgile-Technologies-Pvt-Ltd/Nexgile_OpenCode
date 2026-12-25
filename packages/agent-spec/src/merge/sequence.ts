@@ -83,14 +83,17 @@ export interface SequenceConflict {
 }
 
 export type JoinedSequence = { pieces: string[] } | { conflicts: SequenceConflict[] }
+/** Whose words stand where two changes do not go together, for a person who will decide. Without a side nothing is joined then. */
+export type Side = 'theirs' | 'mine'
 
 /**
  * Both changes in one list. Two changes that touch the same piece are a conflict, unless both made the same of it. When both put
  * something new in the same place, theirs comes first.
  */
-export function joinSequences(base: readonly string[], theirs: readonly string[], mine: readonly string[]): JoinedSequence {
+export function joinSequences(base: readonly string[], theirs: readonly string[], mine: readonly string[], prefer?: Side): JoinedSequence {
   const theirParts = replacedParts(base, theirs)
   const myParts = replacedParts(base, mine)
+  if ((!theirParts || !myParts) && prefer) return { pieces: [...(prefer === 'mine' ? mine : theirs)] }
   if (!theirParts || !myParts) return { conflicts: [{ base: [...base], theirs: [...theirs], mine: [...mine] }] }
 
   const pieces: string[] = []
@@ -134,6 +137,7 @@ export function joinSequences(base: readonly string[], theirs: readonly string[]
       const myText = sideText(base, mine, myParts.slice(firstB, m), from, to)
       keep(from)
       if (theirText.length === myText.length && theirText.every((piece, i) => piece === myText[i])) pieces.push(...theirText)
+      else if (prefer) pieces.push(...(prefer === 'mine' ? myText : theirText))
       else conflicts.push({ base: base.slice(from, to), theirs: theirText, mine: myText })
       at = to
       continue

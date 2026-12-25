@@ -3,10 +3,14 @@
  * them all together as one new version (STU-2).
  *
  * The version they work on stays the same while they have changes, also when somebody else saves a newer one. The server joins both, or
- * refuses and changes nothing. What is not saved is kept in this browser (`kept-drafts.ts`).
+ * refuses and changes nothing, because both changed the same. Then the changes are put onto the newest version here (`bringIn`), and the
+ * person decides about each of these places before anything is saved.
+ *
+ * What is not saved is kept in this browser (`kept-drafts.ts`).
  */
-import { createIdempotencyKey, type StudioFileProblem, type StudioSave } from '@nexgile/platform-client'
+import { createIdempotencyKey, type StudioFileProblem, type StudioSave, type StudioSaveConflict } from '@nexgile/platform-client'
 import { decode, encode, unreadableBecause, type PackageFiles, type TextFile } from '@nexgile/agent-spec/files'
+import { joinOrAsk, type Undecided } from '@nexgile/agent-spec/merge'
 import { detailsOf, reasonOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
 import type { DraftKeeper, KeptDraft } from './kept-drafts'
@@ -21,12 +25,18 @@ export type Changes = ReadonlyMap<string, string | null>
 /** Why nobody can read a file. */
 export type Unreadable = Pick<StudioFileProblem, 'file' | 'message' | 'line' | 'column'>
 
+/** What the person has to decide about a file: places in its text, or the whole file, because one of both deleted it (`theirs` null: they did). */
+export type ToDecide = { kind: 'places'; places: readonly Undecided[] } | { kind: 'file'; theirs: string | null }
+
 export interface CodeSnapshot {
   /** The version that the changes are made on. */
   base: PackageVersion
   changes: Changes
   /** The files with the changes in them. */
   files: PackageFiles
+  toDecide: ReadonlyMap<string, ToDecide>
+  /** The changes of others that were put together with the person's, from the version of theirs to the one they work on now. */
+  brought: { from: number; to: number } | null
   /** The newest version, when it is not the one that the person works on. */
   newer: number | null
   saving: boolean
@@ -47,11 +57,14 @@ export interface CodeStoreDeps {
   projectId: string
   keeper: DraftKeeper
   now?: () => number
+  /** Hands over the letters that the editor has not told of yet. Called before a text is put together with another one. */
+  flush?(): void
 }
 
 /** A copy is written this long after a change, at the latest. */
 const KEEP_AFTER_MS = 300
 const NOTHING: Changes = new Map()
+const DECIDED: CodeSnapshot['toDecide'] = new Map()
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 
 const fileIn = (files: PackageFiles, path: string): TextFile | undefined => {
@@ -89,7 +102,7 @@ export class CodeStore {
 
   constructor(private readonly deps: CodeStoreDeps, base: PackageVersion) {
     this.newest = base
-    this.snapshot = { base, changes: NOTHING, files: base.files, newer: null, saving: false, refused: null, unreadable: [], saved: null, kept: [], keeps: true }
+    this.snapshot = { base, changes: NOTHING, files: base.files, toDecide: DECIDED, brought: null, newer: null, saving: false, refused: null, unreadable: [], saved: null, kept: [], keeps: true }
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -131,21 +144,70 @@ export class CodeStore {
     else this.set({ newer: newest.version })
   }
 
-  /** Another text for a file, a new file, or null to delete it. The text that the file has in the version takes the change away. */
-  change(path: string, text: string | null): void {
-    const { base, changes, unreadable } = this.snapshot
+  /**
+   * Another text for a file, a new file, or null to delete it. The text that the file has in the version takes the change away. `places`
+   * are the ones in this text that are still to be decided.
+   */
+  change(path: string, text: string | null, places: readonly Undecided[] = []): void {
+    const { base, changes, unreadable, toDecide } = this.snapshot
     const before = textOf(base.files, path)
     const next = new Map(changes)
     this.set({ saved: null, unreadable: unreadable.filter(({ file }) => file !== path) })
     if (text === before || (text === null && before === undefined)) next.delete(path)
     else next.set(path, text)
-    this.changed(base, next)
+    const left = new Map(toDecide)
+    if (places.length > 0) left.set(path, { kind: 'places', places })
+    else if (text === null || left.get(path)?.kind === 'places') left.delete(path)
+    this.changed(base, next, left)
+  }
+
+  /** The person takes the other one's answer about a whole file, or stays with theirs. */
+  decide(path: string, takeTheirs: boolean): void {
+    const { base, changes, toDecide } = this.snapshot
+    const about = toDecide.get(path)
+    if (about?.kind !== 'file') return
+    const [next, left] = [new Map(changes), new Map(toDecide)]
+    left.delete(path)
+    if (takeTheirs) next.delete(path)
+    this.changed(base, next, left)
+  }
+
+  /**
+   * Puts the changes onto a newer version, the newest one that is known by default. What goes together is joined. Where both changed the
+   * same, the person's own words stay and the place is one to decide.
+   */
+  async bringIn(version = this.newest.version): Promise<void> {
+    const to = version > this.newest.version ? { version, files: await this.read(version) } : this.newest
+    this.deps.flush?.()
+    const { base, changes, toDecide } = this.snapshot
+    if (to.version <= base.version || changes.size === 0) return
+    const next = new Map<string, string | null>()
+    const asked = new Map<string, ToDecide>()
+    for (const [path, mine] of changes) {
+      const [before, theirs] = [textOf(base.files, path), textOf(to.files, path)]
+      const open = toDecide.get(path)
+      if (theirs === before) {
+        next.set(path, mine)
+        if (open) asked.set(path, open)
+      } else if (theirs !== (mine ?? undefined)) {
+        next.set(path, mine)
+        if (mine === null || theirs === undefined) asked.set(path, { kind: 'file', theirs: theirs ?? null })
+        else {
+          // What was still to decide is no change that could be joined: everything that is different is asked about
+          const { text, places } = joinOrAsk(path, open ? undefined : before, theirs, mine)
+          next.set(path, text)
+          if (places.length > 0) asked.set(path, { kind: 'places', places })
+        }
+      }
+    }
+    this.set({ brought: { from: base.version, to: to.version } })
+    this.changed(to, new Map([...next].filter(([path, text]) => (text ?? undefined) !== textOf(to.files, path))), asked)
   }
 
   /** Makes a new version of all changes. False: nothing was saved, and the snapshot says why. */
   async save(message: string): Promise<boolean> {
-    const { base, changes, files, saving } = this.snapshot
-    if (saving || changes.size === 0) return false
+    const { base, changes, files, saving, toDecide } = this.snapshot
+    if (saving || changes.size === 0 || toDecide.size > 0) return false
     const unreadable = [...changes].flatMap(([path, text]) => (text === null ? [] : unreadableBecause(path, files.get(path)!).slice(0, 1)))
     this.set({ unreadable, refused: null, saved: null })
     if (unreadable.length > 0) return false
@@ -163,7 +225,8 @@ export class CodeStore {
       // Nobody else saved in between, so the new version holds what stands here
       const isOwn = joined === null && version === base.version + (saved ? 1 : 0)
       const made: PackageVersion = { version, files: isOwn ? files : await this.read(version) }
-      this.set({ saving: false, saved: { version, joined: joined !== null, nothingNew: !saved } })
+      this.deps.flush?.()
+      this.set({ saving: false, brought: null, saved: { version, joined: joined !== null, nothingNew: !saved } })
       const { changes: now } = this.snapshot
       if (now === changes) this.changed(made, NOTHING)
       else if (isOwn) this.changed(made, this.since(base, changes, now, made))
@@ -171,6 +234,13 @@ export class CodeStore {
       else this.follow(made)
       return true
     } catch (error) {
+      if (reasonOf(error) === 'same_place_changed') {
+        const isIn = await this.bringIn((detailsOf(error) as StudioSaveConflict).currentVersion).then(() => this.snapshot.base.version > base.version, () => false)
+        const { changes: left, toDecide: asked, base: now } = this.snapshot
+        // The newest version may say the same as the person by now, or go together with it
+        this.set({ saving: false, refused: isIn ? null : error, ...(isIn && left.size === 0 && { saved: { version: now.version, joined: false, nothingNew: true } }) })
+        return isIn && asked.size === 0 && (left.size === 0 || this.save(message))
+      }
       // The server sees more than the check above: a character that a database cannot keep
       const wrong = reasonOf(error) === 'files' ? (detailsOf(error).files as Unreadable[]) : []
       this.set({ saving: false, unreadable: wrong, refused: wrong.length > 0 ? null : error })
@@ -185,9 +255,9 @@ export class CodeStore {
     if (this.isClosed || this.snapshot.changes.size > 0) return
     this.release()
     this.draft = { id: draft.id, release: this.deps.keeper.hold(draft.id) }
-    this.set({ kept: this.snapshot.kept.filter(({ id }) => id !== draft.id) })
+    this.set({ kept: this.snapshot.kept.filter(({ id }) => id !== draft.id), ...(draft.toDecide && { brought: { from: base.version, to: base.version } }) })
     // A text that is no change any more, because the version has it, falls away here
-    this.changed(base, new Map(draft.changes.filter(([path, text]) => (text ?? undefined) !== textOf(base.files, path))))
+    this.changed(base, new Map(draft.changes.filter(([path, text]) => (text ?? undefined) !== textOf(base.files, path))), new Map(draft.toDecide))
   }
 
   async throwAway({ id }: KeptDraft): Promise<void> {
@@ -205,11 +275,11 @@ export class CodeStore {
     if (this.timer === null) return
     clearTimeout(this.timer)
     this.timer = null
-    const { base, changes } = this.snapshot
+    const { base, changes, toDecide } = this.snapshot
     const { keeper, now = Date.now } = this.deps
     const { draft } = this
     if (!draft) return
-    const written = changes.size === 0 ? keeper.forget(draft.id) : keeper.keep({ id: draft.id, base: base.version, changes: [...changes], at: now() })
+    const written = changes.size === 0 ? keeper.forget(draft.id) : keeper.keep({ id: draft.id, base: base.version, changes: [...changes], ...(toDecide.size > 0 && { toDecide: [...toDecide] }), at: now() })
     this.writing = written.then(
       () => { if (!this.snapshot.keeps) this.set({ keeps: true }) },
       () => { if (this.snapshot.keeps) this.set({ keeps: false }) },
@@ -223,8 +293,9 @@ export class CodeStore {
     return new Map([...now, ...tookBack].filter(([path, text]) => (text ?? undefined) !== textOf(made.files, path)))
   }
 
-  private changed(base: PackageVersion, changes: Changes): void {
-    this.set(this.on(base, changes))
+  private changed(base: PackageVersion, changes: Changes, toDecide = DECIDED): void {
+    const left = [...toDecide].filter(([path]) => changes.has(path))
+    this.set({ ...this.on(base, changes), toDecide: left.length > 0 ? new Map(left) : DECIDED, ...(changes.size === 0 && { brought: null }) })
     if (changes.size > 0 && !this.draft) {
       const id = crypto.randomUUID()
       this.draft = { id, release: this.deps.keeper.hold(id) }

@@ -8,6 +8,7 @@
  * last letters over. It lets go as soon as somebody signs out in any tab and the database is deleted.
  */
 import { STUDIO_DRAFTS_DATABASE } from '../../security/clear-browser-data'
+import type { ToDecide } from './code-store'
 
 export interface KeptDraft {
   id: string
@@ -18,6 +19,8 @@ export interface KeptDraft {
   base: number
   /** Each file with its text, with "\n" as the only line end; null for a file that was deleted. */
   changes: [path: string, text: string | null][]
+  /** What was still to decide between this and what somebody else wrote. */
+  toDecide?: [path: string, about: ToDecide][]
   /** When it was last written to, in milliseconds. */
   at: number
 }

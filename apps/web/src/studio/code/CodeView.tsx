@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { Undecided } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
@@ -24,7 +25,9 @@ import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { studioProblem } from '../studio-errors'
 import { CodeStore, textOf, type CodeSnapshot } from './code-store'
+import { DecideFile, DecidePlaces, ToDecideNote } from './Decide'
 import { Editor, type EditorHandle } from './Editor'
+import { NO_PLACES } from './editor-places'
 import { groupsOf } from './file-groups'
 import { FileChoice, FileList } from './FileList'
 import { FindingsPanel } from './FindingsPanel'
@@ -137,9 +140,9 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   const userId = useKnownSession().session?.user.id ?? ''
   const id = useId()
   const first = useRef({ version, files })
-  const store = useMemo(() => new CodeStore({ client, orgId: org.orgId, projectId: project.id, keeper: keeper ?? draftKeeper({ userId, orgId: org.orgId, projectId: project.id }) }, first.current), [client, org.orgId, project.id, userId, keeper])
-  const code = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const editor = useRef<EditorHandle>(null)
+  const store = useMemo(() => new CodeStore({ client, orgId: org.orgId, projectId: project.id, keeper: keeper ?? draftKeeper({ userId, orgId: org.orgId, projectId: project.id }), flush: () => editor.current?.flush() }, first.current), [client, org.orgId, project.id, userId, keeper])
+  const code = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const hasRoom = useEnoughRoom()
 
   useEffect(() => {
@@ -186,6 +189,37 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   const show = useCallback((file: string) => {
     navigateShell(hrefOf(file), { replace: true })
   }, [hrefOf])
+
+  // --- What two people changed ------------------------------------------------------------------------------------------------------------
+
+  const { toDecide } = code
+  const about = path === null ? undefined : toDecide.get(path)
+  const panel = useRef<HTMLElement>(null)
+  const brought = useRef<HTMLParagraphElement>(null)
+  /** Counts how often the page led to a place. */
+  const [asked, setAsked] = useState(0)
+  /** The file that the focus goes to with it. Null: nothing is left to decide, and the focus goes to what is said about that. */
+  const led = useRef<{ file: string | null } | null>(null)
+  const toPlace = useCallback((file: string | null) => {
+    led.current = { file }
+    setAsked((last) => last + 1)
+    if (file !== null) show(file)
+  }, [show])
+  const toFirst = useCallback(() => {
+    const files = [...store.getSnapshot().toDecide.keys()].sort()
+    toPlace(files[0] ?? null)
+  }, [store, toPlace])
+  useEffect(() => {
+    if (!led.current || (led.current.file !== null && led.current.file !== path)) return
+    led.current = null
+    const target = panel.current ?? brought.current ?? editor.current
+    target?.focus()
+  }, [asked, toDecide, path])
+  // By itself, because the person asked for something else than this question
+  const isAsked = toDecide.size > 0
+  useEffect(() => { if (isAsked) toFirst() }, [isAsked, toFirst])
+  /** After the last place of a file. */
+  const goOn = () => { if (path === null || !store.getSnapshot().toDecide.has(path)) toFirst() }
 
   // --- Findings --------------------------------------------------------------------------------------------------------------------------
 
@@ -242,6 +276,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   /** Asks first when a key or a password is about to be saved. */
   const save = useCallback(async (after?: () => void) => {
     if (looking.current) return
+    if (store.getSnapshot().toDecide.size > 0) return toFirst()
     looking.current = true
     setIsLooking(true)
     let places: SecretLine[]
@@ -257,7 +292,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
     setIsLooking(false)
     if (places.length > 0) setSecrets({ places, after })
     else await saveNow(after)
-  }, [store, findingsOf, saveNow])
+  }, [store, findingsOf, saveNow, toFirst])
   const isSaving = code.saving || isLooking
   const onKeyDown = (event: KeyboardEvent) => {
     // The second one is the same key on a keyboard with other letters
@@ -266,7 +301,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
     event.preventDefault()
     if (mayEdit) void save()
   }
-  const onText = useCallback((file: string, next: string) => store.change(file, next), [store])
+  const onText = useCallback((file: string, next: string, places: readonly Undecided[]) => store.change(file, next, places), [store])
   const takeBack = () => {
     const before = path === null ? undefined : textOf(base.files, path)
     if (before === undefined) return
@@ -311,8 +346,12 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
         {code.newer !== null && (
           <p className={LINE} data-newer-version={code.newer}>
             <span className="min-w-0 flex-1 basis-72">{t('studio.code.newer', { version: code.newer, base: base.version })}</span>
+            <button type="button" onClick={() => void store.bringIn()} disabled={isSaving} className={`${LINK} rounded-sm ${FOCUS}`} data-bring-in="">{t('studio.code.bringIn')}</button>
             <ShellLink href={versionsPath(base.version, code.newer)} className={LINK}>{t('studio.code.compare')}</ShellLink>
           </p>
+        )}
+        {code.brought && toDecide.size === 0 && (
+          <p ref={brought} tabIndex={-1} className={`${LINE} bg-fill-selected outline-none`} data-brought={code.brought.to}>{t('studio.code.brought', { version: code.brought.to })}</p>
         )}
         {mayEdit && !code.keeps && isChanged && <p className={LINE} data-not-kept="">{t('studio.code.notKept')}</p>}
         {!mayEdit && <p className={LINE} data-only-read="">{t('studio.code.onlyRead')}</p>}
@@ -321,25 +360,30 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
         <KeptDrafts kept={code.kept} onGoOn={(draft) => void store.goOnWith(draft).then(() => { open(draft.changes[0]![0]) })} onThrowAway={(draft) => { void store.throwAway(draft); editor.current?.focus() }} />
       )}
       <div role="alert" className="min-w-0 empty:hidden">
+        {toDecide.size > 0 && <ToDecideNote toDecide={toDecide} onOpen={toPlace} comparePath={code.brought && code.brought.from < code.brought.to ? versionsPath(code.brought.from, code.brought.to) : null} />}
         <Refused code={code} versionsPath={versionsPath(base.version, code.newer ?? base.version)} onOpen={open} />
       </div>
       {groups.length === 0 && <p className="px-4 py-12 text-center text-label text-secondary" data-no-files="">{t('studio.code.noFiles')}</p>}
       {groups.length > 0 && (
         <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row">
-          {hasRoom ? <FileList groups={groups} toRepair={toRepair} open={path} hrefOf={hrefOf} onOpen={show} /> : <FileChoice groups={groups} toRepair={toRepair} open={path} onOpen={show} />}
+          {hasRoom ? <FileList groups={groups} toRepair={toRepair} toDecide={toDecide} open={path} hrefOf={hrefOf} onOpen={show} /> : <FileChoice groups={groups} toRepair={toRepair} toDecide={toDecide} open={path} onOpen={show} />}
           <section aria-labelledby={`${id}-file`} className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0">
             <header className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-background px-3 py-1.5 sm:px-4">
-              <h2 id={`${id}-file`} dir="ltr" className="min-w-0 flex-1 font-mono text-label-sm font-medium wrap-anywhere">{path}</h2>
+              <h2 id={`${id}-file`} dir="ltr" className="min-w-0 flex-1 basis-48 font-mono text-label-sm font-medium wrap-anywhere">{path}</h2>
               {mark && <span className="text-label-sm text-secondary" data-file-mark={mark}>{t(`studio.code.mark.${mark}`)}</span>}
               {mark && mark !== 'new' && mayEdit && <button type="button" onClick={takeBack} disabled={isSaving} className={`${LINK} rounded-sm ${FOCUS}`} data-take-back="">{t('studio.code.takeBack')}</button>}
               {workflow !== null && <ShellLink href={pictureOf()} onClick={toPicture} className={LINK} data-show-in-picture="">{t('studio.code.showInPicture')}</ShellLink>}
             </header>
+            {mayEdit && about?.kind === 'file' && <DecideFile ref={panel} theyDeleted={about.theirs === null} onDecide={(takeTheirs) => { store.decide(path!, takeTheirs); goOn() }} />}
+            {mayEdit && about?.kind === 'places' && text !== undefined && (
+              <DecidePlaces ref={panel} key={path} places={about.places} text={text} onShow={(line) => editor.current?.goTo(line)} onDecide={(index, takeTheirs) => { editor.current?.decide(index, takeTheirs); goOn() }} />
+            )}
             {text === undefined
               ? <p className="p-4 text-label text-secondary" data-no-file="">{t(mark === 'deleted' ? 'studio.code.isDeleted' : 'studio.code.notHere', { file: path, version: base.version })}</p>
               : (
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col max-[49.99rem]:h-[70dvh] max-[49.99rem]:flex-none">
                     <Editor
-                      ref={editor} path={path!} text={text} readOnly={!mayEdit} label={t('studio.code.textOf', { file: path })} describedBy={`${id}-keys`} findings={ofFile} hints={hints} tabMovesOn={moves}
+                      ref={editor} path={path!} text={text} places={about?.kind === 'places' ? about.places : NO_PLACES} readOnly={!mayEdit} label={t('studio.code.textOf', { file: path })} describedBy={`${id}-keys`} findings={ofFile} hints={hints} tabMovesOn={moves}
                       onText={onText} onLeave={() => keys.current?.focus()} onPlace={setPlace}
                     />
                     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-navigator px-3 py-1 text-label-sm text-secondary sm:px-4">

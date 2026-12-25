@@ -28,8 +28,8 @@ export async function filesOf(page: Page, org: StudioOrg, project: { id: string 
   return { version, files: new Map(files.map(({ path, content }) => [path, content])) }
 }
 
-export const colleagueSaves = (page: Page, org: StudioOrg, project: { id: string }, base: number, files: TextFile[]) =>
-  platformClient(page.request).call('studio.versions.save', { params: { orgId: org.id, projectId: project.id }, body: { base, files, message: 'From another window' } })
+export const colleagueSaves = (page: Page, org: StudioOrg, project: { id: string }, base: number, files: TextFile[], deleted: string[] = []) =>
+  platformClient(page.request).call('studio.versions.save', { params: { orgId: org.id, projectId: project.id }, body: { base, files, deleted, message: 'From another window' } })
 
 /** `workflows/long.yaml`: more than 5,000 lines, and nothing to repair in them. */
 export function longWorkflow(): string {

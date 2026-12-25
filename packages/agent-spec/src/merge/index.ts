@@ -7,11 +7,12 @@
  * say something that makes no sense together, for example a step that uses a rule the other person deleted. That is what the check of a
  * package is for.
  */
-import { joinSequences, type SequenceConflict } from './sequence.ts'
+import { joinSequences, type SequenceConflict, type Side } from './sequence.ts'
 import { paragraphs, statementName, statements } from './text-files.ts'
 import { joinYaml, type JoinedText, type Json, type Place } from './yaml-file.ts'
 
 export type { Json, Place }
+export { joinOrAsk, type HalfJoined, type Undecided } from './decide.ts'
 
 /** The files of a package: path to text. */
 export type TextFiles = ReadonlyMap<string, string>
@@ -52,18 +53,18 @@ export function joinPackages(base: TextFiles, theirs: TextFiles, mine: TextFiles
   return conflicts.length > 0 ? { kind: 'conflict', conflicts } : { kind: 'joined', files, both }
 }
 
-/** Two changes of one file, by its kind. A file of a kind that this package does not know is one piece. */
-export function joinTexts(file: string, base: string, theirs: string, mine: string): JoinedText {
-  if (/\.ya?ml$/i.test(file)) return joinYaml(base, theirs, mine)
-  if (/\.cedar$/i.test(file)) return joinPieces(statements, statementName, base, theirs, mine)
-  if (/\.md$/i.test(file)) return joinMarkdown(base, theirs, mine)
+/** Two changes of one file, by its kind. A file of a kind that this package does not know is one piece. `prefer` is for `joinOrAsk`. */
+export function joinTexts(file: string, base: string, theirs: string, mine: string, prefer?: Side): JoinedText {
+  if (/\.ya?ml$/i.test(file)) return joinYaml(base, theirs, mine, prefer)
+  if (/\.cedar$/i.test(file)) return joinPieces(statements, statementName, base, theirs, mine, prefer)
+  if (/\.md$/i.test(file)) return joinMarkdown(base, theirs, mine, prefer)
   return { places: [{ path: [], what: 'file' }] }
 }
 
-function joinPieces(cut: (text: string) => string[], name: (piece: string) => string, base: string, theirs: string, mine: string): JoinedText {
+function joinPieces(cut: (text: string) => string[], name: (piece: string) => string, base: string, theirs: string, mine: string, prefer?: Side): JoinedText {
   // A new last piece must not be glued to a last line without its end.
   const closed = [base, theirs, mine].map(text => (text === '' || text.endsWith('\n') ? text : `${text}\n`)) as [string, string, string]
-  const joined = joinSequences(cut(closed[0]), cut(closed[1]), cut(closed[2]))
+  const joined = joinSequences(cut(closed[0]), cut(closed[1]), cut(closed[2]), prefer)
   if ('pieces' in joined) return { text: joined.pieces.join('') }
   return { places: joined.conflicts.map(conflict => pieceConflict(conflict, name)) }
 }
@@ -77,14 +78,14 @@ function pieceConflict({ base, theirs, mine }: SequenceConflict, name: (piece: s
 const FRONT_MATTER = /^(---\r?\n)([\s\S]*?\r?\n)(---[ \t]*(?:\r?\n|$))/
 
 /** Know-how (`SKILL.md`): the fields of its head as in a YAML file, the text by paragraph. */
-function joinMarkdown(base: string, theirs: string, mine: string): JoinedText {
+function joinMarkdown(base: string, theirs: string, mine: string, prefer?: Side): JoinedText {
   const parts = [base, theirs, mine].map(text => FRONT_MATTER.exec(text)) as [RegExpExecArray | null, RegExpExecArray | null, RegExpExecArray | null]
   const heading = (piece: string) => piece.trim().split('\n', 1)[0]!.slice(0, 120)
-  if (parts.every(part => part === null)) return joinPieces(paragraphs, heading, base, theirs, mine)
+  if (parts.every(part => part === null)) return joinPieces(paragraphs, heading, base, theirs, mine, prefer)
   const [b, t, m] = parts
   if (!b || !t || !m) return { places: [{ path: [], what: 'file' }] }
-  const head: JoinedText = m[2] === b[2] ? { text: t[2]! } : t[2] === b[2] || t[2] === m[2] ? { text: m[2]! } : joinYaml(b[2]!, t[2]!, m[2]!)
-  const body = joinPieces(paragraphs, heading, base.slice(b[0].length), theirs.slice(t[0].length), mine.slice(m[0].length))
+  const head: JoinedText = m[2] === b[2] ? { text: t[2]! } : t[2] === b[2] || t[2] === m[2] ? { text: m[2]! } : joinYaml(b[2]!, t[2]!, m[2]!, prefer)
+  const body = joinPieces(paragraphs, heading, base.slice(b[0].length), theirs.slice(t[0].length), mine.slice(m[0].length), prefer)
   if ('text' in head && 'text' in body) return { text: t[1]! + head.text + t[3]! + body.text }
   return { places: [...('places' in head ? head.places : []), ...('places' in body ? body.places : [])] }
 }

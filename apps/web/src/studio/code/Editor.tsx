@@ -17,8 +17,10 @@ import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/sea
 import { Annotation, Compartment, EditorState, Prec, Transaction, type Extension, type StateEffect } from '@codemirror/state'
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
 import type { Finding } from '@nexgile/agent-spec/check'
+import type { Undecided } from '@nexgile/agent-spec/merge'
 import { editorFindings, showFindings } from './editor-findings'
 import { editorHints, type HintsSource } from './editor-hints'
+import { decided, editorPlaces, placesIn, setPlaces } from './editor-places'
 import { wordsOfEditor } from './editor-words'
 import { highlighting, languageOf } from './languages'
 
@@ -61,6 +63,8 @@ const theme = EditorView.theme({
 export interface EditorProps {
   path: string
   text: string
+  /** Where somebody else changed the same, until the person has decided. */
+  places: readonly Undecided[]
   readOnly: boolean
   /** What a screen reader calls the text, and the element that explains its keys. */
   label: string
@@ -71,7 +75,7 @@ export interface EditorProps {
   hints: HintsSource
   /** Tab goes to the next part of the page instead of indenting. */
   tabMovesOn: boolean
-  onText(path: string, text: string): void
+  onText(path: string, text: string, places: readonly Undecided[]): void
   /** Escape was pressed, and nothing in the editor needed it. */
   onLeave(): void
   onPlace(place: { line: number; column: number }): void
@@ -83,6 +87,8 @@ export interface EditorHandle {
   focus(): void
   /** Another text for the whole file, as if the person had typed it, so that they can undo it. */
   replace(text: string): void
+  /** One of the places is decided: with the words of the other person, or with what stands there. */
+  decide(index: number, takeTheirs: boolean): void
   /** Puts the cursor at the beginning of a line, in the middle of the window. */
   goTo(line: number): void
 }
@@ -98,24 +104,26 @@ export function smallestChange(from: string, to: string): { from: number; to: nu
 }
 
 export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref) {
-  const { path, text, readOnly, label, describedBy, findings, tabMovesOn } = props
+  const { path, text, places, readOnly, label, describedBy, findings, tabMovesOn } = props
   const { t, i18n } = useTranslation()
   const place = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const now = useRef(props)
   now.current = props
   /** What the page knows of each file: the text it gave, or the last one it was told. */
-  const known = useRef(new Map<string, string>())
+  const known = useRef(new Map<string, { text: string; places: readonly Undecided[] }>())
   const left = useRef(new Map<string, { state: EditorState; scroll: StateEffect<unknown> }>())
   const shown = useRef(path)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const changing = useRef(new Compartment()).current
 
   const tell = useRef(() => {
-    const text = view.current!.state.doc.toString()
-    if (known.current.get(shown.current) === text) return false
-    known.current.set(shown.current, text)
-    now.current.onText(shown.current, text)
+    const { state } = view.current!
+    const [text, places] = [state.doc.toString(), placesIn(state)]
+    const before = known.current.get(shown.current)
+    if (before?.text === text && before.places === places) return false
+    known.current.set(shown.current, { text, places })
+    now.current.onText(shown.current, text, places)
     return true
   }).current
   const flush = useRef(() => {
@@ -139,7 +147,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
     EditorState.phrases.of(wordsOfEditor(t)),
     tabMovesOn ? [] : keymap.of([indentWithTab]),
   ]
-  const stateOf = (doc: string): EditorState => EditorState.create({
+  const stateOf = (doc: string, places: readonly Undecided[]): EditorState => EditorState.create({
     doc,
     extensions: [
       changing.of(settings()),
@@ -151,12 +159,12 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
       EditorView.lineWrapping,
       lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine(), highlightSpecialChars(), highlightSelectionMatches(),
       history(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(), search({ top: true }),
-      languageOf(path), highlighting, editorFindings, editorHints(() => now.current.hints), theme,
+      languageOf(path), highlighting, editorFindings, editorPlaces(places), editorHints(() => now.current.hints), theme,
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]),
       Prec.lowest(keymap.of([{ key: 'Escape', run: () => { flush(); now.current.onLeave(); return true } }])),
       EditorView.domEventHandlers({ blur: () => { flush() } }),
       EditorView.updateListener.of((update) => {
-        if (update.docChanged && !update.transactions.some((one) => one.annotation(fromOutside))) typed()
+        if ((update.docChanged || placesIn(update.state) !== placesIn(update.startState)) && !update.transactions.some((one) => one.annotation(fromOutside))) typed()
         if (update.docChanged || update.selectionSet) tellPlace(update.state)
       }),
     ],
@@ -168,9 +176,9 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
   }
 
   useLayoutEffect(() => {
-    const editor = new EditorView({ parent: place.current!, state: stateOf(text) })
+    const editor = new EditorView({ parent: place.current!, state: stateOf(text, places) })
     view.current = editor
-    known.current.set(path, text)
+    known.current.set(path, { text, places })
     tellPlace(editor.state)
     return () => {
       flush()
@@ -188,8 +196,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
     left.current.set(shown.current, { state: editor.state, scroll: editor.scrollSnapshot() })
     shown.current = path
     const before = left.current.get(path)
-    if (!before) known.current.set(path, text)
-    editor.setState(before?.state ?? stateOf(text))
+    if (!before) known.current.set(path, { text, places })
+    editor.setState(before?.state ?? stateOf(text, places))
     if (before) editor.dispatch({ effects: before.scroll })
     tellPlace(editor.state)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -197,11 +205,12 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
 
   useLayoutEffect(() => {
     const editor = view.current!
-    if (known.current.get(path) === text) return
-    known.current.set(path, text)
+    const before = known.current.get(path)
+    if (before?.text === text && before.places === places) return
+    known.current.set(path, { text, places })
     const typed = editor.state.doc.toString()
-    if (typed !== text) editor.dispatch({ changes: smallestChange(typed, text), annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)] })
-  }, [path, text])
+    editor.dispatch({ ...(typed !== text && { changes: smallestChange(typed, text) }), effects: setPlaces.of(places), annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)] })
+  }, [path, text, places])
 
   useEffect(() => {
     const editor = view.current!
@@ -220,6 +229,11 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
     replace(text) {
       const editor = view.current!
       editor.dispatch({ changes: smallestChange(editor.state.doc.toString(), text), userEvent: 'input' })
+      flush()
+    },
+    decide(index, takeTheirs) {
+      const editor = view.current!
+      if (placesIn(editor.state)[index]) editor.dispatch(decided(editor.state, index, takeTheirs))
       flush()
     },
     goTo(line) {
