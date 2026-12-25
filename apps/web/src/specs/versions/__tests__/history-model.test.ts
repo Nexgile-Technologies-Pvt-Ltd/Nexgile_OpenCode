@@ -67,6 +67,8 @@ describe('words', () => {
     expect(initialsOf('Ömer')).toBe('ÖM')
     expect(initialsOf('')).toBe('?')
     expect(initialsOf('Mira Okonkwo 🔭')).toBe('MO')
+    // two letters of which one is as wide as the circle broke into two lines
+    expect(['张敏 Zhang Min', '王芳', 'Lin 林伟', '山田 太郎', '김 민준'].map(initialsOf)).toEqual(['张', '王', '林', '山', '김'])
     const at = (iso: string) => iso.slice(11, 16)
     expect(versionTitle({ name: 'Shared with the client', kind: 'named', createdAt: '2026-12-02T14:05:00.000Z' }, en, at)).toBe('Shared with the client')
     expect(versionTitle({ name: null, kind: 'auto', createdAt: '2026-12-02T14:05:00.000Z' }, en, at)).toBe('Automatic version, 14:05')

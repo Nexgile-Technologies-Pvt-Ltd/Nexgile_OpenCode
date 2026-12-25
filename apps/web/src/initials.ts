@@ -1,9 +1,12 @@
 /** A letter or a digit of any script. */
 const LETTER = /[\p{L}\p{N}]/u
+/** A Chinese, Japanese or Korean character: as wide as an avatar's circle, so two of them, or one and a letter, do not fit. */
+const WIDE = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
 
 /**
  * The words of a name an avatar takes its letters from: those that have a letter or a digit, each from its first one, so
- * that "Mira Okonkwo 🔭" is "MO" and "(Ada)" is "A". A name of signs alone keeps its words.
+ * that "Mira Okonkwo 🔭" is "MO" and "(Ada)" is "A". A name of signs alone keeps its words. A name with a word in Chinese,
+ * Japanese or Korean gives that word's first character alone: "张敏 Zhang Min" is "张".
  */
 export function wordsForInitials(name: string): string[] {
   const words = name.trim().split(/\s+/).filter(Boolean)
@@ -11,5 +14,7 @@ export function wordsForInitials(name: string): string[] {
     const at = word.search(LETTER)
     return at === -1 ? [] : [word.slice(at)]
   })
+  const wide = lettered.find((word) => WIDE.test(word))
+  if (wide) return [Array.from(wide)[0]!]
   return lettered.length > 0 ? lettered : words
 }
