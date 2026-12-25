@@ -1,0 +1,424 @@
+/**
+ * Runs one agent of a package (RTM-4): gives it its task and its tools and lets it work until it has an answer in the
+ * right shape. The loop around the model is Pi's. Around the loop are the limits, the gateway and the saved steps.
+ *
+ * After a restart the engine calls this function again with the same request. Every model answer and every tool result
+ * that was saved comes back from the engine, so the loop runs to the point where it stopped and goes on from there.
+ * For that, everything in here has to be the same each time: no clock, no chance, no reading from outside, except in a
+ * durable step.
+ */
+
+import {
+  type AgentEvent,
+  type AgentTool,
+  type AgentToolResult,
+  runAgentLoop,
+  type StreamFn,
+} from '@earendil-works/pi-agent-core'
+import type { Validator } from '@earendil-works/pi-schema'
+import type {
+  Actor,
+  Json,
+  JsonObject,
+  ModelAnswer,
+  ModelMessage,
+  ModelRequest,
+  Refusal,
+  RunEvent,
+  ToolRef,
+} from '../contracts/index.ts'
+import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
+import { asMoney, emptyUse, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
+import { callModel } from './model-step.ts'
+import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
+import { buildFirstMessage, buildInstructions } from './prompt.ts'
+import { RECORD_OPTIONS } from './steps.ts'
+import { callTool, type ToolOutcome } from './tool-step.ts'
+import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, StepTool } from './types.ts'
+
+/** How often the model may repair an answer that does not fit the output schema. */
+const MOST_REPAIRS = 2
+/** How many reading tools of one answer run at the same time. */
+const READS_AT_ONCE = 8
+/** A model can write a name of any length. The record keeps this much of it. */
+const LONGEST_NAME = 100
+
+type Ending =
+  | { kind: 'done'; output: Json }
+  | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null }
+
+export async function runAgentStep(request: AgentStepRequest, services: AgentStepServices): Promise<AgentStepResult> {
+  return new AgentStep(request, services).run()
+}
+
+class AgentStep {
+  private readonly use: StepUse = emptyUse()
+  private readonly messages: ModelMessage[] = []
+  private readonly receipts: string[] = []
+  private readonly seen: Set<string>
+  private readonly actor: Actor
+  private readonly tools = new Map<string, { tool: StepTool; input: Validator }>()
+  private readonly output: Validator
+  private readonly system: string
+  /** Stops Pi's loop, not a call that is running: those are stopped by the engine or by their time limit. */
+  private readonly loop = new AbortController()
+
+  private ending: Ending | null = null
+  /** An error of the engine, such as a canceled run. Pi would turn it into a tool result, so it is kept here. */
+  private escaped: { error: unknown } | null = null
+
+  private counted = { messages: 0, tokens: 0 }
+  private modelCalls = 0
+  private toolCalls = 0
+  private refusals = 0
+  private repairs = 0
+  private repair: string | null = null
+  private readonly callIds = new Set<string>()
+  /** The calls of the last answer that passed the checks here and have not started yet. */
+  private ready: Array<{ callId: string; tool: ToolRef; input: JsonObject; key: string }> = []
+  private readonly running = new Map<string, Promise<ToolOutcome>>()
+  private readonly outcomes = new Map<string, ToolOutcome>()
+  /** What the model wrote as input, by the id of the call. */
+  private readonly asked = new Map<string, unknown>()
+
+  constructor(
+    private readonly request: AgentStepRequest,
+    private readonly services: AgentStepServices,
+  ) {
+    const { agent } = request
+    this.actor = { kind: 'agent', id: agent.id }
+    this.seen = new Set(request.observationIds)
+    this.output = compileSchema(agent.outputSchema)
+    for (const tool of agent.tools) {
+      const { id } = tool.ref
+      if (this.tools.has(id)) throw new Error(`The agent "${agent.id}" has two tools with the name "${id}"`)
+      this.tools.set(id, { tool, input: compileSchema(tool.input) })
+    }
+    const parts = { ...agent, ...request }
+    this.system = buildInstructions(parts)
+    this.messages.push({ role: 'user', text: buildFirstMessage(parts) })
+  }
+
+  async run(): Promise<AgentStepResult> {
+    const tools = this.request.agent.tools.map((tool) => this.piTool(tool))
+    await runAgentLoop(
+      [{ role: 'user', content: '', timestamp: 0 }],
+      { messages: [], tools },
+      {
+        model: LOOP_MODEL,
+        // The messages for the model are kept here and not in Pi, because Pi adds the time of the clock to them.
+        convertToLlm: () => [],
+        toolExecution: 'parallel',
+        beforeToolCall: async ({ toolCall }) => this.checkCall(toolCall),
+        missingToolError: (toolCall) => this.missingTool(toolCall.name),
+        finishTurn: async ({ message, toolResults }) => {
+          if (this.isOver()) return { action: 'end' }
+          if (toolResults.length > 0) return undefined
+          this.readFinalAnswer(message.content, message.stopReason === 'length')
+          return this.isOver() ? { action: 'end' } : undefined
+        },
+        getFollowUpMessages: async () => {
+          if (this.repair === null || this.isOver()) return []
+          this.messages.push({ role: 'user', text: this.repair })
+          this.repair = null
+          return [{ role: 'user', content: '', timestamp: 0 }]
+        },
+      },
+      (event) => this.onEvent(event),
+      this.loop.signal,
+      this.stream,
+    )
+    if (this.escaped) throw this.escaped.error
+    if (!this.ending) throw new Error('The loop of the agent step ended without an answer and without a reason')
+    return {
+      ...this.ending,
+      use: this.use,
+      costUsd: asMoney(this.use.cost),
+      messages: this.messages,
+      observationIds: [...this.seen],
+      receipts: this.receipts,
+    }
+  }
+
+  /** What Pi calls for the next answer of the model. It must not throw, so an error is kept and the loop is ended. */
+  private readonly stream: StreamFn = async () => {
+    try {
+      if (this.isOver()) return endedStream()
+      const next = await this.nextAnswer()
+      return next ? answerStream(next.answer, next.ended) : endedStream()
+    } catch (error) {
+      this.escape(error)
+      return endedStream()
+    }
+  }
+
+  private async nextAnswer(): Promise<{ answer: Answer; ended: AnswerEnd } | null> {
+    const { ctx, models, stops } = this.services
+    const { agent, key, scope, workflowId } = this.request
+    const result = await callModel({
+      ctx,
+      models,
+      stops,
+      key: `${key}/model-${++this.modelCalls}`,
+      who: { runId: scope.runId, agentId: agent.id, workflowId },
+      request: this.modelRequest(),
+      limits: agent.limits,
+      use: this.use,
+      counted: this.counted,
+      report: (callKey, answer) => this.recordCall(callKey, answer),
+    })
+    if (result.kind === 'limit') return this.end(result.hit)
+    if (result.kind === 'failed') return this.endWithFailure(result.answer.code, result.answer.message, result.triedOften)
+
+    const { ended, message, usage } = result.answer
+    const toolCalls = withUniqueCallIds(message.toolCalls, this.callIds)
+    for (const call of toolCalls) this.callIds.add(call.callId)
+    const answer: Answer = { ...message, toolCalls }
+    this.messages.push(answer)
+    this.counted = {
+      messages: this.messages.length,
+      tokens: usage.input + usage.cacheRead + usage.cacheWrite + usage.output,
+    }
+    const hit = limitForToolCalls(this.use, agent.limits, toolCalls.length)
+    if (hit) return this.end(hit)
+    this.use.toolCalls += toolCalls.length
+    return { answer, ended }
+  }
+
+  private modelRequest(): ModelRequest {
+    const { agent, scope } = this.request
+    return {
+      areaId: scope.areaId,
+      releaseDigest: scope.releaseDigest,
+      role: agent.model,
+      instructions: this.system,
+      messages: [...this.messages],
+      tools: agent.tools.map(({ ref, description, input }) => ({ name: ref.id, description, input })),
+      maxOutputTokens: agent.maxOutputTokens,
+    }
+  }
+
+  private piTool(tool: StepTool): AgentTool {
+    return {
+      name: tool.ref.id,
+      label: tool.ref.id,
+      description: tool.description,
+      parameters: tool.input,
+      executionMode: tool.ref.kind === 'read' ? 'parallel' : 'sequential',
+      execute: async (callId) => {
+        try {
+          return toPiResult(await this.start(callId))
+        } catch (error) {
+          this.escape(error)
+          throw error
+        }
+      },
+    }
+  }
+
+  /**
+   * Checks the input as the model wrote it. Pi has converted it before ("12" for 12, one value for a list), which is
+   * a guess about what was meant. For an action nothing is guessed.
+   */
+  private checkCall(call: { id: string; name: string; arguments: unknown }): { block: true; reason: string } | undefined {
+    // A write before this one, in the same answer, has ended the step: its result is not known.
+    if (this.isOver()) return { block: true, reason: 'The step is over.' }
+    const known = this.tools.get(call.name)
+    if (!known) return { block: true, reason: this.missingTool(call.name) }
+    const errors = schemaErrors(known.input, call.arguments)
+    if (errors.length > 0) {
+      return { block: true, reason: `The input does not fit:\n${errors.map((line) => `- ${line}`).join('\n')}` }
+    }
+    const key = `${this.request.key}/tool-${++this.toolCalls}`
+    this.ready.push({ callId: call.id, tool: known.tool.ref, input: call.arguments as JsonObject, key })
+    return undefined
+  }
+
+  /**
+   * Starts a call that passed the checks. Pi asks for the reading calls of one answer in the same moment, after it has
+   * checked all of them, so the first one starts them all as branches of the engine.
+   */
+  private async start(callId: string): Promise<ToolOutcome> {
+    if (!this.running.has(callId)) {
+      const batch = this.ready
+      this.ready = []
+      const all = this.runBatch(batch)
+      for (const [index, call] of batch.entries()) {
+        const one = all.then((outcomes) => outcomes[index]!)
+        one.catch(() => undefined) // Each call reports the error itself. None may be left without a listener.
+        this.running.set(call.callId, one)
+      }
+    }
+    const running = this.running.get(callId)
+    if (!running) throw new Error(`The tool call "${callId}" was not checked before it started`)
+    const outcome = await running
+    this.outcomes.set(callId, outcome)
+    return outcome
+  }
+
+  private async runBatch(batch: ReadonlyArray<{ tool: ToolRef; input: JsonObject; key: string }>): Promise<ToolOutcome[]> {
+    const { ctx, gateway } = this.services
+    const { agent, scope, forPerson } = this.request
+    // Everything that the model saw so far counts, because nobody can say what its question rests on.
+    const observationIds = [...this.seen]
+    const branches = batch.map(({ tool, input, key }) => () => {
+      const request = { scope, requestKey: key, tool, input, agentId: agent.id, forPerson, observationIds }
+      return callTool({ ctx, gateway, request })
+    })
+    const first = branches[0]
+    const outcomes = branches.length === 1 && first ? [await first()] : await ctx.all(branches, { atOnce: READS_AT_ONCE })
+    const times = outcomes.map((outcome) => outcome.ms)
+    const sum = times.reduce((total, ms) => total + ms, 0)
+    this.use.activeMs += Math.max(Math.ceil(sum / READS_AT_ONCE), ...times)
+    const unknown = outcomes.find((outcome) => outcome.kind === 'unknown')
+    if (unknown?.kind === 'unknown') {
+      this.ending = {
+        kind: 'failed',
+        code: 'action_unknown',
+        message: 'An action was started and its result is not known. A person has to look before the work goes on.',
+        attemptId: unknown.attemptId,
+      }
+    }
+    return outcomes
+  }
+
+  /** Pi's events come in a fixed order. The result of a tool is a message for the model in the order of the answer. */
+  private async onEvent(event: AgentEvent): Promise<void> {
+    if (event.type === 'tool_execution_start') this.asked.set(event.toolCallId, event.args)
+    if (event.type === 'tool_execution_end' && !this.outcomes.has(event.toolCallId) && !this.isOver()) {
+      await this.recordRefusal(event.toolName, this.asked.get(event.toolCallId) ?? {}, textOf(event.result))
+      return
+    }
+    if (event.type !== 'message_end' || event.message.role !== 'toolResult' || this.escaped) return
+    const { toolCallId, toolName } = event.message
+    const outcome = this.outcomes.get(toolCallId)
+    if (outcome?.kind === 'unknown') return
+    const text = outcome?.text ?? textOf(event.message)
+    this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
+    if (!outcome?.receipt) return
+    if (this.tools.get(toolName)?.tool.ref.kind === 'read') this.seen.add(outcome.receipt)
+    else this.receipts.push(outcome.receipt)
+  }
+
+  /**
+   * A call that never reached the gateway leaves no trace there, so the step writes both events itself: what was asked,
+   * and that it was refused.
+   */
+  private async recordRefusal(name: string, input: unknown, message: string): Promise<void> {
+    const known = this.tools.get(name)?.tool.ref
+    const code: Refusal = known ? 'bad_input' : 'not_named'
+    const requestKey = `${this.request.key}/refused-${++this.refusals}`
+    const { key, agent, forPerson } = this.request
+    const asked: RunEvent = {
+      type: 'action.asked',
+      v: 1,
+      requestKey,
+      step: key,
+      tool: known ?? { kind: 'action', id: name.slice(0, LONGEST_NAME) },
+      agentId: agent.id,
+      forPerson,
+      input: input as JsonObject,
+      undoes: null,
+    }
+    const refused: RunEvent = { type: 'action.refused', v: 1, requestKey, problem: { code, message } }
+    try {
+      await this.write(requestKey, [asked, refused])
+    } catch (error) {
+      this.escape(error)
+    }
+  }
+
+  private recordCall(callKey: string, answer: ModelAnswer): Promise<void> {
+    const failure = answer.kind === 'failed' ? answer.code : null
+    const { model, usage, costUsd } = answer
+    const { key, agent } = this.request
+    return this.write(`${callKey}/event`, [
+      { type: 'model.called', v: 1, step: key, role: agent.model, model, usage, costUsd, failure },
+    ])
+  }
+
+  private async write(key: string, events: RunEvent[]): Promise<void> {
+    const { ctx, record } = this.services
+    const { scope } = this.request
+    await ctx.step(
+      key,
+      async () => {
+        for (const event of events) await record.append({ scope, eventKey: `${key}/${event.type}`, actor: this.actor, event })
+        return null
+      },
+      RECORD_OPTIONS,
+    )
+  }
+
+  private missingTool(name: string): string {
+    const names = [...this.tools.keys()]
+    const close = names.find((candidate) => candidate.toLowerCase() === name.toLowerCase())
+    if (close) return `There is no tool "${name}". The name is "${close}", with the same letters in the same case.`
+    return names.length === 0
+      ? `There is no tool "${name}". You have no tools. Answer with what you know.`
+      : `There is no tool "${name}". Your tools are: ${names.join(', ')}.`
+  }
+
+  private readFinalAnswer(content: unknown, cut: boolean): void {
+    const texts = (content as Array<{ type: string; text?: string }>).filter((part) => part.type === 'text')
+    const reading = readAnswer(texts.map((part) => part.text ?? '').join('\n'), this.output)
+    if (reading.ok && !cut) {
+      this.ending = { kind: 'done', output: reading.value }
+      return
+    }
+    const message = cut
+      ? `The answer was cut off at ${this.request.agent.maxOutputTokens} tokens. Answer again, and shorter.`
+      : reading.ok ? '' : reading.message
+    if (this.repairs >= MOST_REPAIRS) {
+      this.ending = {
+        kind: 'failed',
+        code: cut ? 'answer_cut' : 'answer_invalid',
+        message: `The agent gave no usable answer in ${MOST_REPAIRS + 1} tries. The last problem: ${message}`,
+        attemptId: null,
+      }
+      return
+    }
+    this.repairs++
+    this.repair = message
+  }
+
+  private end(hit: LimitHit): null {
+    this.ending = { kind: 'failed', ...hit, attemptId: null }
+    return null
+  }
+
+  private endWithFailure(code: string, message: string, triedOften: boolean): null {
+    const failed: { code: AgentStepFailure; message: string } =
+      code === 'too_long'
+        ? {
+            code: 'step_too_large',
+            message:
+              'The messages of this step are longer than its model can read. Split the step, give it less input, ' +
+              `or let its tools return less. (${message})`,
+          }
+        : triedOften
+          ? { code: 'model_unavailable', message: `The model did not answer in several tries. The last answer: ${message}` }
+          : { code: code as AgentStepFailure, message }
+    this.ending = { kind: 'failed', ...failed, attemptId: null }
+    return null
+  }
+
+  private escape(error: unknown): void {
+    this.escaped ??= { error }
+    this.loop.abort()
+  }
+
+  private isOver(): boolean {
+    return this.ending !== null || this.escaped !== null
+  }
+}
+
+function toPiResult(outcome: ToolOutcome): AgentToolResult {
+  const text = outcome.kind === 'told' ? outcome.text : ''
+  const isError = outcome.kind === 'told' && outcome.isError
+  return { content: [{ type: 'text', text }], details: undefined, ...(isError ? { isError } : {}) }
+}
+
+function textOf(result: { content?: ReadonlyArray<{ type: string; text?: string }> }): string {
+  return (result.content ?? []).map((part) => part.text ?? '').join('\n')
+}

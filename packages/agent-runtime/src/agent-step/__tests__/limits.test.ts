@@ -1,33 +1,33 @@
 import { describe, expect, test } from 'bun:test'
-import { asMoney, emptyUse, limitForModelCall, limitForToolCalls, moneyToBillionths, type StepLimits } from '../limits'
+import { asMoney, emptyUse, limitForModelCall, limitForToolCalls, moneyToBillionths, type StepLimits } from '../limits.ts'
 
 const limits: StepLimits = {
-  cost: { currency: 'USD', billionths: moneyToBillionths('0.10') },
+  costUsd: '0.10',
   tokens: 10_000,
   modelCalls: 5,
   toolCalls: 4,
   activeMs: 60_000,
 }
-const small = { costBillionths: moneyToBillionths('0.01'), tokens: 1000 }
+const small = { cost: moneyToBillionths('0.01'), tokens: 1000 }
 
 describe('the next model call', () => {
   test('may start when its highest use fits exactly, and not when it is one unit too much', () => {
-    const use = { ...emptyUse(), costBillionths: moneyToBillionths('0.09') }
+    const use = { ...emptyUse(), cost: moneyToBillionths('0.09') }
     expect(limitForModelCall(use, limits, small)).toBeNull()
-    expect(limitForModelCall({ ...use, costBillionths: use.costBillionths + 1 }, limits, small)?.code).toBe('budget_reached')
+    expect(limitForModelCall({ ...use, cost: use.cost + 1 }, limits, small)?.code).toBe('budget_reached')
   })
 
   test('is refused before the first one when it could cost more than the whole budget', () => {
-    const hit = limitForModelCall(emptyUse(), limits, { ...small, costBillionths: moneyToBillionths('0.11') })
+    const hit = limitForModelCall(emptyUse(), limits, { ...small, cost: moneyToBillionths('0.11') })
     expect(hit?.code).toBe('budget_reached')
-    expect(hit?.message).toContain('0.10 USD')
-    expect(hit?.message).toContain('0.11 USD')
+    expect(hit?.message).toContain('0.10 US dollars')
+    expect(hit?.message).toContain('0.11')
   })
 
   test('is refused when nobody knows the price, but only if there is a money limit', () => {
-    const unknown = { ...small, costBillionths: null }
+    const unknown = { ...small, cost: null }
     expect(limitForModelCall(emptyUse(), limits, unknown)?.code).toBe('price_unknown')
-    expect(limitForModelCall(emptyUse(), { ...limits, cost: null }, unknown)).toBeNull()
+    expect(limitForModelCall(emptyUse(), { ...limits, costUsd: null }, unknown)).toBeNull()
   })
 
   test('counts tokens with the most that the call can use', () => {
@@ -64,8 +64,10 @@ describe('money', () => {
     expect(moneyToBillionths('999999.999999999')).toBe(999_999_999_999_999)
   })
 
-  test('is rounded down behind the ninth digit, so a limit never grows', () => {
+  test('behind the ninth digit a limit is rounded down and a cost is rounded up', () => {
     expect(moneyToBillionths('0.0000000019')).toBe(1)
+    expect(moneyToBillionths('0.0000000011', 'up')).toBe(2)
+    expect(moneyToBillionths('0.0000000010', 'up')).toBe(1)
   })
 
   test('is written with two digits, or with as many as it needs', () => {

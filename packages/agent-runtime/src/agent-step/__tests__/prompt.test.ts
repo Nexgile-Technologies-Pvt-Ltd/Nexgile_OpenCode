@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { MAX_TOOL_TEXT, markAsData, shorten } from '../data-text'
-import { buildFirstMessage, buildInstructions, type PromptParts } from '../prompt'
+import { MAX_TOOL_TEXT, markAsData, shorten } from '../data-text.ts'
+import { buildFirstMessage, buildInstructions, type PromptParts } from '../prompt.ts'
 
 const parts: PromptParts = {
   role: 'You check refund requests.',
@@ -65,23 +65,23 @@ describe('the mark of a text', () => {
 describe('a long text', () => {
   test('of 2 MB keeps its beginning and its end, and says what is missing and where it is', () => {
     const text = `FIRST${'x'.repeat(2 * 1024 * 1024)}LAST`
-    const short = shorten(text, 'observation-7')
+    const short = shorten(text, 'The full text is kept as observation 7.')
     expect(short.text.length).toBeLessThan(MAX_TOOL_TEXT + 300)
     expect(short.text.startsWith('FIRST')).toBe(true)
     expect(short.text.endsWith('LAST')).toBe(true)
     expect(short.leftOut).toBe(text.length - MAX_TOOL_TEXT)
     expect(short.text).toContain(`${short.leftOut} of ${text.length} characters`)
-    expect(short.text).toContain('observation-7')
+    expect(short.text).toContain('observation 7')
   })
 
   test('of exactly the limit stays complete, and one more character does not', () => {
-    expect(shorten('x'.repeat(100), 'o', 100)).toEqual({ text: 'x'.repeat(100), leftOut: 0 })
-    expect(shorten('x'.repeat(101), 'o', 100).leftOut).toBe(1)
+    expect(shorten('x'.repeat(100), '', 100)).toEqual({ text: 'x'.repeat(100), leftOut: 0 })
+    expect(shorten('x'.repeat(101), '', 100).leftOut).toBe(1)
   })
 
   test('is never cut in the middle of an emoji', () => {
     for (const max of [100, 101, 102, 103]) {
-      const { text } = shorten('🧾'.repeat(200), 'o', max)
+      const { text } = shorten('🧾'.repeat(200), '', max)
       expect(text.isWellFormed()).toBe(true)
     }
   })

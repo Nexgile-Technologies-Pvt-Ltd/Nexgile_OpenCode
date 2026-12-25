@@ -1,0 +1,165 @@
+/**
+ * One answer of the model as a durable step (RTM-4). The stops and the limits are checked in the same step as the
+ * call, right before it. What is saved is the answer with its cost, so a restart never pays for it again.
+ */
+
+import type { DurableContext, Json, ModelAnswer, ModelClient, ModelRequest, Stops } from '../contracts/index.ts'
+import { type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
+import { modelOptions } from './steps.ts'
+
+/**
+ * Waiting times before a call is tried again, when the provider names none. The client has tried for a short time
+ * already; these are the longer ones, in which the run waits in the engine.
+ */
+const RETRY_AFTER_MS = [10_000, 60_000, 300_000]
+/** A provider that asks for a longer wait gets this one: the deadline of the workflow decides about the rest. */
+const LONGEST_WAIT_MS = 3_600_000
+/** Failures that can be over in a minute. Every other one gives the same answer again. */
+const RETRIED = new Set(['no_connection', 'rate_limited', 'server_error', 'broken_answer'])
+/** After this time a stopped step looks again, also when nobody has told it that the stop is over. */
+const LOOK_AGAIN_MS = 600_000
+
+type Answered = Extract<ModelAnswer, { kind: 'answer' }>
+type Failed = Extract<ModelAnswer, { kind: 'failed' }>
+
+/** What is saved of one call. */
+type SavedCall = {
+  /** Time at work. */
+  ms: number
+  /** Calls whose cost nobody told us, with the most that they can have used. */
+  lost: { calls: number; cost: number; tokens: number }
+} & ({ kind: 'limit'; hit: LimitHit } | { kind: 'stopped'; stopId: string } | { kind: 'called'; answer: ModelAnswer })
+
+export interface ModelStepInput {
+  ctx: DurableContext
+  models: ModelClient
+  stops: Stops
+  key: string
+  who: { runId: string; agentId: string; workflowId: string }
+  request: ModelRequest
+  limits: StepLimits
+  /** Is changed by the call: what it used is added. */
+  use: StepUse
+  /** The messages whose tokens the provider has counted already. */
+  counted: { messages: number; tokens: number }
+  /** Writes down what a call used. A step of its own: when it fails, the paid answer is not lost with it. */
+  report: (key: string, answer: ModelAnswer) => Promise<void>
+}
+
+export type ModelStepResult =
+  | { kind: 'answered'; answer: Answered }
+  | { kind: 'limit'; hit: LimitHit }
+  | { kind: 'failed'; answer: Failed; triedOften: boolean }
+
+export async function callModel(input: ModelStepInput): Promise<ModelStepResult> {
+  const { ctx, use, report } = input
+  let retries = 0
+  for (let round = 1; ; round++) {
+    const key = round === 1 ? input.key : `${input.key}/again-${round}`
+    const saved = await oneCall(input, key)
+    addUse(use, saved)
+    if (saved.kind === 'limit') return saved
+    if (saved.kind === 'stopped') {
+      await ctx.waitFor(`continue:${saved.stopId}`, { until: later(ctx.now(), LOOK_AGAIN_MS) })
+      continue
+    }
+    const { answer } = saved
+    await report(key, answer)
+    if (answer.kind === 'answer') return { kind: 'answered', answer }
+    if (answer.code === 'stopped') {
+      await ctx.sleepUntil(later(ctx.now(), LOOK_AGAIN_MS))
+      continue
+    }
+    if (!RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
+    const wait = RETRY_AFTER_MS[retries++]
+    if (wait === undefined) return { kind: 'failed', answer, triedOften: true }
+    await ctx.sleepUntil(later(ctx.now(), retryWait(wait, answer.retryAfterMs)))
+  }
+}
+
+async function oneCall(input: ModelStepInput, key: string): Promise<SavedCall> {
+  const { ctx, models, stops, request, limits, use, who } = input
+  const leftMs = Math.max(0, limits.activeMs - use.activeMs)
+  const lost = { calls: 0, cost: 0, tokens: 0 }
+  const saved = await ctx.step(
+    key,
+    async (_attempt, stepSignal): Promise<Json> => {
+      const stop = await stops.covering({ areaId: request.areaId, ...who })
+      if (stop) return { kind: 'stopped', stopId: stop.stopId, ms: 0, lost }
+      const price = await models.highestCost(request)
+      const highest = {
+        cost: price.kind === 'cost' ? moneyToBillionths(price.usd, 'up') : null,
+        tokens: highestTokens(request, input.counted),
+      }
+      const hit = limitForModelCall(plus(use, { ...lost, ms: 0 }), limits, highest)
+      if (hit) return { kind: 'limit', hit: { ...hit }, ms: 0, lost }
+
+      const timer = new AbortController()
+      const timeout = setTimeout(() => timer.abort(), leftMs)
+      const started = performance.now()
+      const countAsLost = () => {
+        lost.calls++
+        lost.cost += highest.cost ?? 0
+        lost.tokens += highest.tokens
+      }
+      try {
+        const answer = await models.call(request, AbortSignal.any([stepSignal, timer.signal]))
+        return { kind: 'called', answer: answer as unknown as Json, ms: since(started), lost }
+      } catch (error) {
+        // The call was cut off, so nobody says what it cost. It counts with the most that it can have cost.
+        countAsLost()
+        if (stepSignal.aborted || !timer.signal.aborted) throw error
+        return { kind: 'limit', hit: { ...outOfTime(limits) }, ms: since(started), lost }
+      } finally {
+        clearTimeout(timeout)
+      }
+    },
+    modelOptions(leftMs),
+  )
+  return saved as unknown as SavedCall
+}
+
+function addUse(use: StepUse, saved: SavedCall): void {
+  Object.assign(use, plus(use, { ...saved.lost, ms: saved.ms }))
+  if (saved.kind !== 'called') return
+  const { usage, costUsd } = saved.answer
+  const tokens = usage ? usage.input + usage.output + usage.cacheRead + usage.cacheWrite : 0
+  const cost = costUsd === null ? 0 : moneyToBillionths(costUsd, 'up')
+  // A request that the provider turned away used nothing, so it is no call: an outage must not look like a limit.
+  const calls = saved.answer.kind === 'answer' || tokens > 0 || cost > 0 ? 1 : 0
+  Object.assign(use, plus(use, { calls, cost, tokens, ms: 0 }))
+}
+
+function plus(use: StepUse, more: { calls: number; cost: number; tokens: number; ms: number }): StepUse {
+  return {
+    ...use,
+    modelCalls: use.modelCalls + more.calls,
+    cost: use.cost + more.cost,
+    tokens: use.tokens + more.tokens,
+    activeMs: use.activeMs + more.ms,
+  }
+}
+
+/**
+ * The most tokens that a call can use. What the provider has counted is taken as it is. For the rest, one token for
+ * two bytes: real texts have three to four bytes for each token, also in Arabic and Chinese.
+ */
+export function highestTokens(request: ModelRequest, counted: { messages: number; tokens: number }): number {
+  const rest =
+    counted.messages === 0
+      ? [request.instructions, request.tools, request.messages]
+      : request.messages.slice(counted.messages)
+  return counted.tokens + Math.ceil(Buffer.byteLength(JSON.stringify(rest)) / 2) + request.maxOutputTokens
+}
+
+export function retryWait(waitMs: number, askedMs: number | null): number {
+  return Math.min(Math.max(waitMs, askedMs ?? 0), LONGEST_WAIT_MS)
+}
+
+function later(now: Date, ms: number): Date {
+  return new Date(now.getTime() + ms)
+}
+
+function since(started: number): number {
+  return Math.round(performance.now() - started)
+}

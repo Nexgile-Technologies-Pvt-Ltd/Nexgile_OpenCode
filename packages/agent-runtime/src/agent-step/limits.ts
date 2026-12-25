@@ -4,10 +4,12 @@
  * afterwards.
  */
 
-/** The limits of a step. Amounts are whole billionths of `currency`, so that sums stay exact. */
+import type { Decimal } from '../contracts/index.ts'
+
+/** The limits of a step. */
 export interface StepLimits {
-  /** `null`: the package sets no money limit. */
-  cost: { currency: string; billionths: number } | null
+  /** In US dollars, like the prices of the models. `null`: the package sets no money limit. */
+  costUsd: Decimal | null
   tokens: number | null
   modelCalls: number
   toolCalls: number
@@ -15,17 +17,20 @@ export interface StepLimits {
   activeMs: number
 }
 
+/** What a step used so far. */
 export interface StepUse {
-  costBillionths: number
+  /** In whole billionths of a US dollar, so that sums stay exact. */
+  cost: number
   tokens: number
   modelCalls: number
   toolCalls: number
   activeMs: number
 }
 
-/** The most that one model call can use. `costBillionths: null` means that nobody knows the price. */
+/** The most that one model call can use. */
 export interface HighestUse {
-  costBillionths: number | null
+  /** In billionths of a US dollar. `null`: nobody has set a price for the model. */
+  cost: number | null
   tokens: number
 }
 
@@ -37,12 +42,12 @@ export interface LimitHit {
 }
 
 export function emptyUse(): StepUse {
-  return { costBillionths: 0, tokens: 0, modelCalls: 0, toolCalls: 0, activeMs: 0 }
+  return { cost: 0, tokens: 0, modelCalls: 0, toolCalls: 0, activeMs: 0 }
 }
 
 /** The limit that forbids the next model call, or null when it may start. */
 export function limitForModelCall(use: StepUse, limits: StepLimits, highest: HighestUse): LimitHit | null {
-  if (use.activeMs >= limits.activeMs) return tooSlow(limits)
+  if (use.activeMs >= limits.activeMs) return outOfTime(limits)
   if (use.modelCalls >= limits.modelCalls) {
     return {
       code: 'too_many_calls',
@@ -57,8 +62,8 @@ export function limitForModelCall(use: StepUse, limits: StepLimits, highest: Hig
         `and the next model call can use up to ${highest.tokens}.`,
     }
   }
-  if (limits.cost !== null) {
-    if (highest.costBillionths === null) {
+  if (limits.costUsd !== null) {
+    if (highest.cost === null) {
       return {
         code: 'price_unknown',
         message:
@@ -66,14 +71,12 @@ export function limitForModelCall(use: StepUse, limits: StepLimits, highest: Hig
           'Set the price of the model in the settings, or take the money limit out of the agent.',
       }
     }
-    if (use.costBillionths + highest.costBillionths > limits.cost.billionths) {
-      const { currency } = limits.cost
+    if (use.cost + highest.cost > moneyToBillionths(limits.costUsd)) {
       return {
         code: 'budget_reached',
         message:
-          `The step may cost ${asMoney(limits.cost.billionths)} ${currency}. ` +
-          `It has cost ${asMoney(use.costBillionths)} ${currency}, ` +
-          `and the next model call can cost up to ${asMoney(highest.costBillionths)} ${currency}.`,
+          `The step may cost ${limits.costUsd} US dollars. It has cost ${asMoney(use.cost)}, ` +
+          `and the next model call can cost up to ${asMoney(highest.cost)}.`,
       }
     }
   }
@@ -86,7 +89,7 @@ export function limitForModelCall(use: StepUse, limits: StepLimits, highest: Hig
  */
 export function limitForToolCalls(use: StepUse, limits: StepLimits, calls: number): LimitHit | null {
   if (calls === 0) return null
-  if (use.activeMs >= limits.activeMs) return tooSlow(limits)
+  if (use.activeMs >= limits.activeMs) return outOfTime(limits)
   if (use.toolCalls + calls > limits.toolCalls) {
     return {
       code: 'too_many_calls',
@@ -98,22 +101,26 @@ export function limitForToolCalls(use: StepUse, limits: StepLimits, calls: numbe
   return null
 }
 
-/** Turns the decimal text of a package ("0.10") into whole billionths, rounded down: a limit never grows. */
-export function moneyToBillionths(amount: string): number {
+/**
+ * Turns decimal text ("0.10") into whole billionths. A limit is rounded down and a cost is rounded up, so rounding
+ * never lets a step spend more than its limit.
+ */
+export function moneyToBillionths(amount: Decimal, round: 'down' | 'up' = 'down'): number {
   const match = /^(\d{1,6})(?:\.(\d+))?$/.exec(amount)
   if (!match) throw new Error(`"${amount}" is not an amount of money, such as "0.10", below 1000000`)
-  const fraction = (match[2] ?? '').slice(0, 9).padEnd(9, '0')
-  return Number(match[1]) * 1_000_000_000 + Number(fraction)
+  const digits = match[2] ?? ''
+  const whole = Number(match[1]) * 1_000_000_000 + Number(digits.slice(0, 9).padEnd(9, '0'))
+  return round === 'up' && /[1-9]/.test(digits.slice(9)) ? whole + 1 : whole
 }
 
 /** Whole billionths as decimal text, with at least two digits behind the point. */
-export function asMoney(billionths: number): string {
+export function asMoney(billionths: number): Decimal {
   const whole = Math.floor(billionths / 1_000_000_000)
   const fraction = String(billionths - whole * 1_000_000_000).padStart(9, '0').replace(/0{1,7}$/, '')
   return `${whole}.${fraction}`
 }
 
-function tooSlow(limits: StepLimits): LimitHit {
+export function outOfTime(limits: StepLimits): LimitHit {
   return {
     code: 'too_slow',
     message: `The step may work for ${Math.round(limits.activeMs / 1000)} seconds, and this time is over.`,

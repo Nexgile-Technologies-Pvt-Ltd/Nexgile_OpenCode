@@ -6,7 +6,7 @@
 
 import { compile, type JsonSchema, type Validator } from '@earendil-works/pi-schema'
 import { formats } from '@earendil-works/pi-schema/formats'
-import type { Json } from './json'
+import type { Json } from '../contracts/index.ts'
 
 export type AnswerProblem = 'empty' | 'not_json' | 'several_answers' | 'wrong_shape'
 

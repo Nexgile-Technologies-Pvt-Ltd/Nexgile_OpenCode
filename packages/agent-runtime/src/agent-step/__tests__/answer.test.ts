@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { compileSchema, readAnswer, schemaErrors } from '../answer'
+import { compileSchema, readAnswer, schemaErrors } from '../answer.ts'
 
 const refund = compileSchema({
   type: 'object',

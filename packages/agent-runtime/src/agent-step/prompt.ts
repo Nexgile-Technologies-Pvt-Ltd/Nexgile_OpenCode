@@ -4,8 +4,8 @@
  * every document go into the first message, marked as data.
  */
 
-import type { Json } from './json'
-import { markAsData } from './data-text'
+import type { Json } from '../contracts/index.ts'
+import { markAsData } from './data-text.ts'
 
 /** An approved entry of the business map that the agent needs, as text for the model. */
 export interface KnowledgeEntry {

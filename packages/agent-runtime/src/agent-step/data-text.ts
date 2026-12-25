@@ -24,17 +24,17 @@ export interface ShortText {
 }
 
 /**
- * Keeps the beginning and the end of a long text and says in the middle what is missing. `keptAs` names the place of
- * the full text, for the person who reads the run later.
+ * Keeps the beginning and the end of a long text and says in the middle what is missing. `where` is a sentence about
+ * the place of the full text, for the person who reads the run later.
  */
-export function shorten(text: string, keptAs: string, max = MAX_TOOL_TEXT): ShortText {
+export function shorten(text: string, where = '', max = MAX_TOOL_TEXT): ShortText {
   if (text.length <= max) return { text, leftOut: 0 }
   const head = wholeCharacters(text.slice(0, Math.ceil(max * 0.75)), 'end')
   const tail = wholeCharacters(text.slice(text.length - Math.floor(max * 0.25)), 'start')
   const leftOut = text.length - head.length - tail.length
   const note =
     `[Shortened: ${leftOut} of ${text.length} characters are left out here. ` +
-    `The full text is kept as ${keptAs}. Ask for less at once if you need the missing part.]`
+    `${where === '' ? '' : `${where} `}Ask for less at once if you need the missing part.]`
   return { text: `${head}\n${note}\n${tail}`, leftOut }
 }
 
