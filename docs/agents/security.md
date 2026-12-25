@@ -88,9 +88,15 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | Many very large answers at the same moment fill the memory (D1) | Give the program a limit of memory, and let it start anew by itself. Its runs go on where they were |
 | You press stop, and one action is at the business system already. It comes to its end there (D4) | Look into the record of the run: it says what was done. [Take it back](gateway.md#taking-an-action-back) there if you must |
 
-### What is not finished
+### Your own functions, and agents of other kits
 
-Two ways into the Runtime are being built: functions of your own that it calls (P5), and agents of other kits (C3). What it can hold there comes to this page with them. One thing is known now: the Runtime holds what such an agent does through its gateway, and never what the agent does beside it.
+| What can still happen | What you can do |
+| --- | --- |
+| Whoever takes the key of an [action worker](workers.md) from its machine can answer in its place, gets the input and the secrets of the calls that they take, and can fill the memory of the Runtime (P5) | One key and one process for each group of functions, with an end date. Take the key back when a machine is lost |
+| An [agent of another kit](open-door.md) does something without the Runtime, because it has a password of the business system too (C3) | Give it no such password. The Runtime holds what the agent does through the door, and never what it does beside it |
+| Such an agent reads a hidden order, and nothing marks it as a text from outside (C3) | Small limits and approvals, as for every agent. Test it with its own kit |
+| Its program begins a new case with each call, and thousands of them (C3) | Let the program name the case. The limits of a day hold also without that |
+| An administrator who may also approve makes a second key for such an agent, and says yes to what they asked for with it (C3) | Do not give both roles to one person |
 
 ## Before the first real case
 

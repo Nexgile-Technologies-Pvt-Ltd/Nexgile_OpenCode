@@ -62,7 +62,7 @@ valid: { from: 2026-01-01, until: null }
 /** An area whose clerk uses the service desk with the account of the person for whom it works. */
 async function withDesk(...connected: string[]): Promise<Area> {
   const a = await w.area({
-    change: { 'connections.yaml': ['connections:\n', 'connections:\n  desk: { kind: http, title: The service desk, access: person }\n'], 'agents/clerk.yaml': ['tools: [', 'tools: [read:get-my-note, action:open-ticket, '] },
+    change: { 'connections.yaml': ['connections:\n', 'connections:\n  desk: { kind: http, title: The service desk, access: person }\n'], 'agents/clerk.yaml': ['tools: [', 'tools: [read:get-my-note, action:open-ticket, '], 'agents/lead.yaml': ['  tools: [', '  tools: [read:get-my-note, action:open-ticket, '] },
     add: { 'ontology/reads/get-my-note.yaml': NOTE, 'ontology/actions/open-ticket.yaml': TICKET },
     connect: async (tx, at) => {
       await putSecret(tx, { name: 'desk', source: 'environment', reference: 'DESK', by: 'settings', at })

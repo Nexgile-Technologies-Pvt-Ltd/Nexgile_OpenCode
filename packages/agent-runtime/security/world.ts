@@ -245,7 +245,7 @@ export class Area {
   }
 
   /** Starts a run in the order in which `Starts` of `triggers` does it: the input is looked at first, then the case, the run and the engine. */
-  async start(workflow: 'answer' | 'two-agents' | 'by-steps', given: { letter: string; case?: string; invoiceId?: string }, { by = 'sam', forPerson = null }: StartOptions = {}): Promise<Run> {
+  async start(workflow: 'answer' | 'two-agents' | 'team' | 'by-steps', given: { letter: string; case?: string; invoiceId?: string }, { by = 'sam', forPerson = null }: StartOptions = {}): Promise<Run> {
     const { t: { store }, engine, clock, content } = this.world
     const at = clock.now()
     const runId = Bun.randomUUIDv7()

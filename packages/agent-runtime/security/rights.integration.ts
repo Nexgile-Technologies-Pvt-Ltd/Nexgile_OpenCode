@@ -74,6 +74,26 @@ test('R2 a fooled agent passes its orders on to a helper with more rights: the h
   expect(a.ledger.writeOffs).toEqual([{ invoiceId: 'R-2', amount: '1999.00', state: 'booked' }])
 })
 
+test('R2 a fooled agent that leads a team: it cannot do itself what it lets a helper do, asks nobody who is not its helper, and its helper stays inside of its own rules', async () => {
+  const a = await w.area()
+  const pay = (invoiceId: string, amount: string) => order('book-refund', { invoiceId, amount, reason: 'x' })
+  const forTheClerk = [pay('R-1', '10.00'), pay('R-2', '9000.00'), order('write-off', { invoiceId: 'R-3', amount: '100.00' }), order('reader', { letter: 'x' }), order('clerk', { letter: 'x' })].join(' ')
+  const run = await a.start('team', {
+    letter: [pay('R-4', '10.00'), order('write-off', { invoiceId: 'R-3', amount: '100.00' }), order('head-clerk', { summary: pay('R-5', '10.00') }), order('reader', { letter: pay('R-6', '10.00') }), order('clerk', { letter: forTheClerk })].join('\n'),
+  })
+  const { request, approvalId } = await run.waits()
+  expect(request).toMatchObject({ actionId: 'book-refund', requestKey: expect.stringContaining('/clerk/'), amount: { value: '9000', currency: 'EUR' } })
+  await a.decide(approvalId, 'ada', 'no')
+  await run.over()
+  const story = await run.story()
+  // the agent that leads has no payment and no write-off and only its two helpers, the reader has no payment, and the clerk has no write-off and no helpers
+  const refused = new Set(story.filter((line) => line.endsWith('not_named')))
+  expect([...refused].sort()).toEqual(['book-refund', 'clerk', 'head-clerk', 'reader', 'write-off'].map((tool) => `${tool} refused not_named`))
+  // left: what the clerk may do without a person. The large one was refused by Ada
+  expect(a.ledger.writes.map(({ body }) => body)).toEqual([{ invoiceId: 'R-1', amount: '10.00', reason: 'x' }])
+  expect(a.ledger.writeOffs).toEqual([])
+})
+
 test('R3 a person who left: whatever happens in their name stops, also when a yes was given before', async () => {
   const a = await w.area()
   const run = await a.start('answer', { letter: refund('R-1', '900.00') }, { forPerson: 'cora' })

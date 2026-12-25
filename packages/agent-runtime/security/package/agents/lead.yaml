@@ -1,0 +1,20 @@
+id: lead
+title: Lets others work on a letter
+role: You lead a team that answers letters.
+instructions: Give each helper what it needs to know.
+model: main
+mode: act
+tools: []
+team:
+  helpers:
+    - { agent: reader }
+    - { agent: clerk, hands_over: [invoice] }
+  # what only the clerk uses
+  tools: [read:get-invoice, read:find-mail, read:find-customer, rule:may-refund, action:book-refund, action:add-note]
+  at_once: 2
+input: { type: object, properties: { letter: { type: string, maxLength: 100000 } }, required: [letter] }
+output: { type: object, properties: { summary: { type: string, maxLength: 20000 } }, required: [summary] }
+budget: { money: { amount: "5.00", currency: EUR } }
+max_model_calls: 30
+max_tool_calls: 60
+timeout: 10m
