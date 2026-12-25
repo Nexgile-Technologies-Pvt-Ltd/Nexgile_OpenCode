@@ -211,7 +211,7 @@ test('the same step starts the same inner run once, on the release and in the ca
     scope: { areaId: 'finance', runId: parentId, caseId, releaseDigest }, workflow: 'flow', startedBy: { kind: 'person' as const, id: 'mia' }, forPerson: 'mia', input: {}, content: null,
     startedAt: w.clock.now().toISOString(), level: 2, parentRunId: null,
   }
-  const start = () => w.inner.start({ parent, key: 'more/1', workflow: 'flow', input: { a: 1 }, rests: { input: ['o-1'], because: [] } })
+  const start = () => w.inner.start({ parent, key: 'more/1', workflow: 'flow', input: { a: 1 }, rests: { input: ['o-1'], because: [] }, subject: null })
   const [one, two] = await Promise.all([start(), start()])
   expect(one).toBe(innerRunId(parentId, 'more/1'))
   expect(two).toBe(one!)

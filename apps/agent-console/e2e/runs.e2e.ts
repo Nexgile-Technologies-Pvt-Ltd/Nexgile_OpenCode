@@ -388,6 +388,45 @@ test('each person reads the times of their own zone, also over the change to win
   }
 })
 
+test('runs that a run has started for each bill are told apart: in the list, by the search, and on the way there and back', async ({ page, context, bench }) => {
+  await reader(bench, context)
+  const word = `Bill${Date.now()}`
+  const { id: round } = await bench.tell('run', { caseKey: `Round of ${word}`, events: [started(), finished] })
+  const startedBy = { kind: 'workflow', id: 'refund' }
+  const inside = (subject: string) => bench.tell('run', { parentRunId: round, subject, startedBy, events: [{ ...started(), startedBy }, finished] })
+  await inside(`${word}-1`)
+  await inside(`${word}-2`)
+  await page.goto(`${bench.address}/areas/finance/runs`)
+  await page.getByRole('searchbox').fill(word.toUpperCase())
+  await page.keyboard.press('Enter')
+  const rows = page.locator('main ul > li').filter({ has: page.getByRole('link') })
+  await expect(rows).toHaveText([new RegExp(`^${word}-2refund · refunds · part of Round of ${word}Done`), new RegExp(`^${word}-1refund · refunds · part of Round of ${word}Done`)])
+  await expectAccessible(page)
+  await page.getByRole('searchbox').fill(`round of ${word}`)
+  await page.keyboard.press('Enter')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.last()).toHaveText(new RegExp(`^Round of ${word}refund · refundsDone`))
+  await page.getByRole('link', { name: `${word}-1`, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: `${word}-1`, exact: true })).toBeVisible()
+  const head = page.locator('main dl').first()
+  await expect(head).toContainText(`CaseRound of ${word}`)
+  await expectAccessible(page)
+  // the run that started it, and back
+  await head.getByRole('link', { name: 'Another run' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: `Round of ${word}`, exact: true })).toBeVisible()
+  await expect(head.getByRole('listitem')).toHaveText([`${word}-1refundDone`, `${word}-2refundDone`])
+  await expect(head.getByText('Case', { exact: true })).toHaveCount(0)
+  await expectAccessible(page)
+  await head.getByRole('link', { name: `${word}-1`, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: `${word}-1`, exact: true })).toBeVisible()
+  // in German, on a phone
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto(`${bench.address}/areas/finance/runs?search=${word}`)
+  await expect(rows.first()).toContainText(`gehört zu Round of ${word}`)
+  await noSideways(page)
+})
+
 test('no such run, a run of another area, and a strange address', async ({ page, context, bench }) => {
   await reader(bench, context)
   const { id } = await bench.tell('run', { area: 'sales', caseKey: 'SALE-1' })

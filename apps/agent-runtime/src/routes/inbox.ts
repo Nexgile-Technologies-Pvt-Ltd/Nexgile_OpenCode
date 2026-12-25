@@ -12,7 +12,7 @@ import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, type AnswerProble
 import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
-import { Cursor, Id, RoleName, Time } from '../http/fields.ts'
+import { Cursor, Id, RoleName, RunNames, runNames, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { alikeOf, AlikeLine } from '../inbox/alike.ts'
 import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
@@ -62,7 +62,7 @@ const Entry = z.object({
   /** The person said yes, and a second one is needed. */
   hasSaidYes: z.boolean(),
   run: Id,
-  caseKey: z.string(),
+  ...RunNames,
   isTest: z.boolean(),
 })
 
@@ -135,7 +135,7 @@ export const inboxRoutes = [
         const runs = new Map((await listRuns(tx, { ids: [...new Set(entries.map(({ runId }) => runId))], limit: 200 })).map((run) => [run.id, run]))
         const last = entries.length === query.limit ? entries.at(-1) : undefined
         return {
-          entries: entries.map((entry) => ({ ...entryView(entry), caseKey: runs.get(entry.runId)?.caseKey ?? '', isTest: runs.get(entry.runId)?.isTest ?? false })),
+          entries: entries.map((entry) => ({ ...entryView(entry), ...runNames(runs.get(entry.runId)), isTest: runs.get(entry.runId)?.isTest ?? false })),
           next: last ? `${last.until.toISOString()}~${last.id}` : null,
           roles: person.roles,
         }

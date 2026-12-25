@@ -8399,6 +8399,12 @@
                           "caseKey": {
                             "type": "string"
                           },
+                          "subject": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "package": {
                             "type": "string"
                           },
@@ -8459,6 +8465,7 @@
                         "required": [
                           "id",
                           "caseKey",
+                          "subject",
                           "package",
                           "workflow",
                           "startedAt",
@@ -14528,6 +14535,12 @@
                           "caseKey": {
                             "type": "string"
                           },
+                          "subject": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "package": {
                             "type": "string"
                           },
@@ -14718,6 +14731,7 @@
                         "required": [
                           "id",
                           "caseKey",
+                          "subject",
                           "package",
                           "workflow",
                           "state",
@@ -14869,6 +14883,12 @@
                     },
                     "caseKey": {
                       "type": "string"
+                    },
+                    "subject": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "package": {
                       "type": "string"
@@ -15111,6 +15131,12 @@
                           "workflow": {
                             "type": "string"
                           },
+                          "subject": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "state": {
                             "type": "string",
                             "enum": [
@@ -15129,6 +15155,7 @@
                           "id",
                           "package",
                           "workflow",
+                          "subject",
                           "state"
                         ],
                         "additionalProperties": false
@@ -15365,6 +15392,7 @@
                   "required": [
                     "id",
                     "caseKey",
+                    "subject",
                     "package",
                     "workflow",
                     "state",
@@ -16465,6 +16493,12 @@
                         "caseKey": {
                           "type": "string"
                         },
+                        "subject": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "package": {
                           "type": "string"
                         },
@@ -16516,6 +16550,7 @@
                       "required": [
                         "id",
                         "caseKey",
+                        "subject",
                         "package",
                         "workflow",
                         "isTest",
@@ -16998,6 +17033,12 @@
                             "caseKey": {
                               "type": "string"
                             },
+                            "subject": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "package": {
                               "type": "string"
                             },
@@ -17049,6 +17090,7 @@
                           "required": [
                             "id",
                             "caseKey",
+                            "subject",
                             "package",
                             "workflow",
                             "isTest",
@@ -17678,6 +17720,12 @@
                           "caseKey": {
                             "type": "string"
                           },
+                          "subject": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "isTest": {
                             "type": "boolean"
                           }
@@ -17696,6 +17744,7 @@
                           "hasSaidYes",
                           "run",
                           "caseKey",
+                          "subject",
                           "isTest"
                         ],
                         "additionalProperties": false
@@ -18621,6 +18670,12 @@
                         "caseKey": {
                           "type": "string"
                         },
+                        "subject": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "package": {
                           "type": "string"
                         },
@@ -18669,6 +18724,7 @@
                       "required": [
                         "id",
                         "caseKey",
+                        "subject",
                         "package",
                         "workflow",
                         "isTest",
@@ -19991,6 +20047,12 @@
                             "caseKey": {
                               "type": "string"
                             },
+                            "subject": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "package": {
                               "type": "string"
                             },
@@ -20039,6 +20101,7 @@
                           "required": [
                             "id",
                             "caseKey",
+                            "subject",
                             "package",
                             "workflow",
                             "isTest",
@@ -21170,6 +21233,12 @@
                             "caseKey": {
                               "type": "string"
                             },
+                            "subject": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "package": {
                               "type": "string"
                             },
@@ -21218,6 +21287,7 @@
                           "required": [
                             "id",
                             "caseKey",
+                            "subject",
                             "package",
                             "workflow",
                             "isTest",
@@ -22330,6 +22400,12 @@
                             "caseKey": {
                               "type": "string"
                             },
+                            "subject": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "package": {
                               "type": "string"
                             },
@@ -22378,6 +22454,7 @@
                           "required": [
                             "id",
                             "caseKey",
+                            "subject",
                             "package",
                             "workflow",
                             "isTest",
@@ -22977,6 +23054,12 @@
                           },
                           "caseKey": {
                             "type": "string"
+                          },
+                          "subject": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -22986,7 +23069,8 @@
                           "input",
                           "until",
                           "run",
-                          "caseKey"
+                          "caseKey",
+                          "subject"
                         ],
                         "additionalProperties": false
                       }
@@ -23599,6 +23683,12 @@
                         "caseKey": {
                           "type": "string"
                         },
+                        "subject": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "package": {
                           "type": "string"
                         },
@@ -23647,6 +23737,7 @@
                       "required": [
                         "id",
                         "caseKey",
+                        "subject",
                         "package",
                         "workflow",
                         "isTest",
@@ -24155,6 +24246,12 @@
                             "caseKey": {
                               "type": "string"
                             },
+                            "subject": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "package": {
                               "type": "string"
                             },
@@ -24203,6 +24300,7 @@
                           "required": [
                             "id",
                             "caseKey",
+                            "subject",
                             "package",
                             "workflow",
                             "isTest",
@@ -24747,6 +24845,12 @@
                           },
                           "caseKey": {
                             "type": "string"
+                          },
+                          "subject": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -24756,7 +24860,8 @@
                           "title",
                           "since",
                           "run",
-                          "caseKey"
+                          "caseKey",
+                          "subject"
                         ],
                         "additionalProperties": false
                       }
@@ -25091,6 +25196,12 @@
                         "caseKey": {
                           "type": "string"
                         },
+                        "subject": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "package": {
                           "type": "string"
                         },
@@ -25142,6 +25253,7 @@
                       "required": [
                         "id",
                         "caseKey",
+                        "subject",
                         "package",
                         "workflow",
                         "isTest",
@@ -25676,6 +25788,12 @@
                             "caseKey": {
                               "type": "string"
                             },
+                            "subject": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "package": {
                               "type": "string"
                             },
@@ -25727,6 +25845,7 @@
                           "required": [
                             "id",
                             "caseKey",
+                            "subject",
                             "package",
                             "workflow",
                             "isTest",
@@ -26251,6 +26370,12 @@
                             "caseKey": {
                               "type": "string"
                             },
+                            "subject": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "package": {
                               "type": "string"
                             },
@@ -26302,6 +26427,7 @@
                           "required": [
                             "id",
                             "caseKey",
+                            "subject",
                             "package",
                             "workflow",
                             "isTest",

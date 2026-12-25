@@ -1,6 +1,6 @@
 /** A run with a record, made in the store without an engine: what the pages about runs read. */
 import type { Actor, RunEvent, RunScope } from '@nexgile/agent-runtime/contracts'
-import { addRun, moveRun, takeCase, type StarterKind } from '@nexgile/agent-runtime/store'
+import { addRun, getRun, moveRun, takeCase, type StarterKind } from '@nexgile/agent-runtime/store'
 import { addTestRelease } from '@nexgile/agent-runtime/store/testing'
 import { getRelease } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
@@ -33,6 +33,8 @@ export interface RecordedOptions {
   events?: ReadonlyArray<RunEvent | [Actor, RunEvent]>
   startedBy?: { kind: StarterKind; id: string }
   parentRunId?: string
+  /** With `parentRunId`: what it is about, in the case of that run. */
+  subject?: string
   /** A release of `installed-release.ts`, with the workflow `refund`. Without it, one that only has a row. */
   release?: { id: string; package: string }
   /** It is over: its state is that of its last event. */
@@ -59,8 +61,9 @@ export async function recordedRun(program: Program, options: RecordedOptions = {
   const runId = Bun.randomUUIDv7()
   const at = options.at ?? clock.now()
   const { caseId, digest } = await store.inArea(area, async (tx) => {
-    const taken = await takeCase(tx, { package: name, workflow: 'refund', key: options.caseKey ?? `INV-${runId}`, caseId: Bun.randomUUIDv7(), runId, until: at, at })
-    await addRun(tx, { id: runId, caseId: taken.caseId, releaseId, package: name, workflow: 'refund', state: 'running', startedBy, input: { inline: { customer: 'Ada Example' } }, at, ...(options.parentRunId ? { parentRunId: options.parentRunId } : {}) })
+    const caseId = options.subject === undefined ? undefined : (await getRun(tx, options.parentRunId!))!.caseId
+    const taken = caseId === undefined ? await takeCase(tx, { package: name, workflow: 'refund', key: options.caseKey ?? `INV-${runId}`, caseId: Bun.randomUUIDv7(), runId, until: at, at }) : { caseId }
+    await addRun(tx, { id: runId, caseId: taken.caseId, releaseId, package: name, workflow: 'refund', state: 'running', startedBy, input: { inline: { customer: 'Ada Example' } }, at, ...(options.parentRunId && { parentRunId: options.parentRunId }), ...(options.subject && { subject: options.subject }) })
     return { caseId: taken.caseId, digest: (await getRelease(tx, releaseId))!.digest }
   })
   await addEvents(program, { areaId: area, runId, caseId, releaseDigest: digest }, events)

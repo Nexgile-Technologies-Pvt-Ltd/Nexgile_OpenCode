@@ -2,6 +2,8 @@
 import { useId, type ReactNode } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { nameOfRun } from '../../runs/name.ts'
+import { PartOf } from '../../runs/pages/PartOf.tsx'
 import type { Times } from '../../runs/times.ts'
 import { API_ROUTES } from '../../api/routes.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -40,7 +42,7 @@ const mayOpenRuns = (roles: readonly string[]): boolean => (API_ROUTES['runs.get
 /** The case, with the way to its run for whoever may open it. */
 export function CaseLine({ area, run }: Pick<InboxPlace, 'area'> & { run: Approval['run'] }) {
   const { t } = useTexts()
-  const key = <bdi className="font-medium break-words">{visible(run.caseKey)}</bdi>
+  const key = <bdi className="font-medium break-words">{visible(nameOfRun(run))}</bdi>
   return (
     <p className="break-words">
       {t('inbox.case')}{' '}
@@ -50,8 +52,8 @@ export function CaseLine({ area, run }: Pick<InboxPlace, 'area'> & { run: Approv
         </Link>
       ) : (
         key
-      )}{' '}
-      · {run.package}
+      )}
+      <PartOf run={run} /> · {run.package}
       {run.isTest && ` · ${t('runs.test')}`}
     </p>
   )

@@ -33,6 +33,7 @@ afterAll(() => w?.drop())
 beforeEach(() => {
   closed.clear()
   w.outside.gateway = newGateway()
+  w.outside.content = async ({ value }) => ({ verdict: 'pass', value: value as never, found: [], marks: [], raisesApproval: false, gaps: [] })
 })
 
 const EVERY_KIND = () =>
@@ -239,6 +240,80 @@ describe('a person lets a failed step go again', () => {
   }, 30_000)
 })
 
+describe('a run that another one has started', () => {
+  /** A workflow whose cases have this key, started once for each entry of `list` in the input. */
+  const forEach = (key: string, more: { input?: string; atOnce?: number } = {}) => {
+    const [path, text] = workflowFile('inner', `- ${read('look')}`)
+    return packageWith(
+      workflowFile('flow', `- { id: all, title: A, kind: each, items: "\${input.list}", at_once: ${more.atOnce ?? 2}, max: 9, steps: [{ id: more, title: M, kind: workflow, workflow: inner, with: { ${more.input ?? 'invoiceId: "${item}"'} } }] }`),
+      [path, text.replace('case: { key: "${run.id}" }', () => `case: { key: ${JSON.stringify(key)} }`)],
+    )
+  }
+  const subjects = async (runId: string) => ((await w.sql`select subject, search_subject, case_id from runs where parent_run_id = ${runId} order by input::text, subject`) as Array<{ subject: string | null; search_subject: string | null; case_id: string }>)
+  const run = async (pkg: ReturnType<typeof forEach>, list: string[], input: JsonObject = {}) => {
+    const runId = await w.start(pkg, { ...input, list })
+    expect(await w.over(runId)).toMatchObject({ result: 'done' })
+    const rows = await subjects(runId)
+    expect(rows).toHaveLength(list.length)
+    // the case stays the one of the first run: with it go limits, what was seen, and the deletion
+    const { caseId } = await w.row(runId)
+    expect(rows.every((row) => row.case_id === caseId)).toBe(true)
+    return { runId, names: rows.map((row) => row.subject), searched: rows.map((row) => row.search_subject) }
+  }
+
+  test('is about what the key of its own workflow says, as a trigger would write it', async () => {
+    const { runId, names, searched } = await run(forEach('${input.invoiceId}'), ['INV-1', ' INV-2  b ', 'Größe-3'])
+    expect(names.toSorted()).toEqual(['Größe-3', 'INV-1', 'INV-2 b'])
+    expect(searched.toSorted()).toEqual(['größe-3', 'inv-1', 'inv-2 b'])
+    expect((await w.row(runId)).subject).toBeNull()
+    expect((await run(forEach('lower(${input.invoiceId})'), ['INV-1'])).names).toEqual(['inv-1'])
+  }, 30_000)
+
+  test('has no name of its own, and does its work, when the key says nothing: the number of the run, an empty text, or a value that is not there', async () => {
+    expect((await run(forEach('${run.id}'), ['INV-1'])).names).toEqual([null])
+    expect((await run(forEach('lower(${run.id})'), ['INV-1'])).names).toEqual([null])
+    expect((await run(forEach('${input.invoiceId}'), [' '])).names).toEqual([null])
+    expect((await run(forEach('${input.day}'), ['INV-1'])).names).toEqual([null])
+  }, 30_000)
+
+  test('has none when it is the key of the case that it stands in', async () => {
+    const pkg = forEach('${input.invoiceId}')
+    const runId = Bun.randomUUIDv7()
+    await w.start(pkg, { list: [`case of ${runId}`, 'INV-1'] }, { runId })
+    expect(await w.over(runId)).toMatchObject({ result: 'done' })
+    expect((await w.row(runId)).caseKey).toBe(`case of ${runId}`)
+    expect(new Set((await subjects(runId)).map((row) => row.subject))).toEqual(new Set(['INV-1', null]))
+  }, 30_000)
+
+  test('a long name is cut and has a digest, so that two of them stay two', async () => {
+    const long = `INV-${'9'.repeat(600)}`
+    const { names } = await run(forEach('${input.invoiceId}'), [`${long}1`, `${long}2`])
+    expect(new Set(names).size).toBe(2)
+    for (const name of names) expect(name).toMatch(/^INV-9{396}… [0-9a-f]{64}$/)
+  }, 30_000)
+
+  test('shows nothing that the area hides, and needs no check that is away', async () => {
+    const asIs = { found: [], marks: [], raisesApproval: false, gaps: [] }
+    const only = (answer: (value: string) => { value: string; verdict: 'pass' | 'refuse' }): void => {
+      w.outside.content = async ({ value }) => (typeof value === 'string' && value.startsWith('key ') ? { ...asIs, ...answer(value) } : { ...asIs, verdict: 'pass', value }) as never
+    }
+    const pkg = forEach('${input.invoiceId}')
+    only((value) => ({ verdict: 'pass', value }))
+    expect((await run(pkg, ['key jo@acme.test'])).names).toEqual(['key jo@acme.test'])
+    only(() => ({ verdict: 'pass', value: 'key [email 1 kfzqt]' }))
+    expect((await run(pkg, ['key jo@acme.test'])).names).toEqual([null])
+    only((value) => ({ verdict: 'refuse', value }))
+    expect((await run(pkg, ['key jo@acme.test'])).names).toEqual([null])
+    only(() => {
+      throw new Error('The check of the area is away')
+    })
+    expect((await run(pkg, ['key jo@acme.test'])).names).toEqual([null])
+    // what is hidden already stands there as its sign: that is no name
+    only((value) => ({ verdict: 'pass', value }))
+    expect((await run(pkg, ['[email 1 kfzqt]'])).names).toEqual([null])
+  }, 30_000)
+})
+
 describe('a cancel', () => {
   test('while a person is asked, in a run inside the run: the question is gone from the inbox, both runs are over, and the record holds', async () => {
     const pkg = packageWith(workflowFile('flow', '- { id: more, title: More, kind: workflow, workflow: inner }'), workflowFile('inner', `- { id: both, title: B, kind: parallel, branches: [{ id: a, title: A, steps: [${ask('it')}] }, { id: b, title: B, steps: [{ id: paid, title: P, kind: wait, event: paid, key: "'R-5'", deadline: 2d }] }] }`))
@@ -293,11 +368,11 @@ describe('a cancel', () => {
     Object.defineProperty(slow, 'options', {
       value: { store: w.t.store, clock: w.clock, journal: w.journal, releases: start.releases, approvals: w.approvals, engine: { start: async (input: never) => (await w.cancel(runId), engine.start(input)), cancel: engine.cancel.bind(engine), signal: engine.signal.bind(engine), status: engine.status.bind(engine) } },
     })
-    const late = await slow.start({ parent, key: 'late', workflow: 'inner', input: {}, rests: { input: [], because: [] } })
+    const late = await slow.start({ parent, key: 'late', workflow: 'inner', input: {}, rests: { input: [], because: [] }, subject: null })
     expect((await w.row(late)).state).toBe('canceled')
     expect(await w.engine.status(late)).toBe('canceled')
     // And after it
-    expect(w.inner.start({ parent, key: 'later', workflow: 'inner', input: {}, rests: { input: [], because: [] } })).rejects.toBeInstanceOf(RunIsOver)
+    expect(w.inner.start({ parent, key: 'later', workflow: 'inner', input: {}, rests: { input: [], because: [] }, subject: null })).rejects.toBeInstanceOf(RunIsOver)
   }, 30_000)
 })
 

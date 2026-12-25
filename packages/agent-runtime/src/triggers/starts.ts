@@ -9,12 +9,12 @@ import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from
 import { type AgentPackage, checkData, type DataProblem, fitData } from '@nexgile/agent-spec/schema'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
-import { CannotRun, type RunStart } from '../interpreter/index.ts'
+import { CannotRun, nameOfCase, type RunStart, shortened } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import {
-  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, isSaveable, keepTriggerEvent, type Kept, letGoOfCase, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, keepTriggerEvent, type Kept, letGoOfCase, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
   type TriggerEventRow,
 } from '../store/index.ts'
 import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
@@ -24,9 +24,6 @@ import type { EventStart, ScheduleStart, StartForm, StartRefusal, StartRefused, 
 
 /** A release may become active in the middle of a start. Then it begins anew, with that one. */
 const MOST_TRIES = 5
-/** The longest key of a case in the database. A longer one is cut, and gets a digest. */
-const LONGEST_KEY = 500
-const SHOWN_OF_LONG_KEY = 400
 const NOBODY = { forPerson: null, accessKey: null }
 
 /** Something changed between a look and the transaction. */
@@ -178,8 +175,7 @@ export class Starts {
     const { id: runId } = run
     const given = evaluate(trigger.key, { input, run })
     if (!given.ok) return this.refuse(asked, row.id, 'no_case_key', `This start has no key for its case: ${given.problem.message}`, emptyFieldsOf(trigger.key, input))
-    // The same number with a space more is the same work, and not a second case whose actions are done once more
-    const text = spelled(typeof given.value === 'string' ? given.value : JSON.stringify(given.value))
+    const text = nameOfCase(given.value)
     if (text === '') return this.refuse(asked, row.id, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.', emptyFieldsOf(trigger.key, input))
     const place = { package: row.package, workflow: row.workflow, key: shortened(text) }
 
@@ -364,13 +360,6 @@ function opened(pkg: AgentPackage, workflow: string): CheckedStart | null {
     if (error instanceof CannotRun) return null
     throw error
   }
-}
-
-/** A name as the database can hold it: not too long, and without what is no text in PostgreSQL. */
-function shortened(key: string): string {
-  const characters = [...key]
-  if (characters.length <= LONGEST_KEY && isSaveable(key)) return key
-  return `${characters.slice(0, SHOWN_OF_LONG_KEY).join('').toWellFormed().replaceAll('\u0000', '\ufffd')}… ${sha256(JSON.stringify(key))}`
 }
 
 /** `undefined` cannot come over the network, but a caller in this process may forget the input. */

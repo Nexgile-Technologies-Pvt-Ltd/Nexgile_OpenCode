@@ -27,10 +27,16 @@ The code is in `packages/agent-runtime/src/interpreter`. It runs on the [durable
 | `parallel` | The steps of all branches are over, at most `at_once` branches at a time | A step inside failed: `inside_failed` |
 | `each` | The steps are over for each item, at most `at_once` at a time. The results have the order of the list | At least one item failed: `items_failed`. The others are done all the same, and the output says for each one what happened. More items than `max`: `too_many_items`, before the first one |
 | `repeat` | `until` was true after a round | It was still false after `max` rounds: `max_reached` |
-| `workflow` | The other run is done. It is a run of its own, on the same release and in the same case | The other run failed. Runs inside runs go 5 levels deep, then: `too_deep` |
+| `workflow` | The other run is done. It is a run of its own, on the same release and in the same case. Lists call it by the [key of its own workflow](#a-run-for-each-of-many) | The other run failed. Runs inside runs go 5 levels deep, then: `too_deep` |
 | `end` | Always: the run ends here with `result`, as `done` or `failed` | |
 
 An event that comes before the step waits for it is heard by nobody. Let the event start a workflow, or begin the wait beside the step that causes the event. For which event a run waits, with which key and until when, is in the [list of the runs](console.md#runs).
+
+### A run for each of many
+
+A step `workflow` inside of an `each` starts one run for each item, such as one for every open invoice. All of them stand in the case of the first run: they share its budgets, its deletion, and what was done once. So that people can tell them apart, lists, pages and the search call each of them by what `case.key` of its own workflow gives with its input, such as `INV-7`, with the case beside it. This is only a name. It decides nothing, and a second run may have the same one.
+
+A run has no such name, and is called as its case, when the key says nothing of its own (`${run.id}`), is empty or cannot be calculated, when it would show something that the [area hides](content-checks.md), or when a check of the area gives no answer. The run does its work all the same. Runs from before 26 December 2026 have none either.
 
 ## When a step fails
 

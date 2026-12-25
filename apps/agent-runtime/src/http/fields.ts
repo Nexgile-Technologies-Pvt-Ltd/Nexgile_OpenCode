@@ -25,6 +25,17 @@ export const Cursor = z.string().max(300).transform((text, ctx) => {
   return { at, id }
 })
 export const cursorOf = (at: Date, id: string): string => `${at.toISOString()}~${id}`
+/** What a run is called in lists. */
+export const RunNames = {
+  /** The key of the case, such as the number of an invoice. `deleted …` once the personal data of the case is deleted. */
+  caseKey: z.string(),
+  /**
+   * Of a run that another one has started, and which stands in the case of that one: the key that its own workflow gives a case, such as the
+   * number of one invoice of many. A list calls the run by it. Null: it says nothing more than `caseKey`.
+   */
+  subject: z.string().nullable(),
+}
+export const runNames = (run: { caseKey: string; subject: string | null } | undefined) => ({ caseKey: run?.caseKey ?? '', subject: run?.subject ?? null })
 /** A text of one line that a person gives something as its name. */
 export const Name = z.string().trim().min(1).max(200).regex(/^[^\p{Cc}\p{Cf}\p{Cs}]*$/u, 'has signs in it that nobody can see')
 /** One of the five roles of the Runtime, or one that packages name, such as finance-lead. */

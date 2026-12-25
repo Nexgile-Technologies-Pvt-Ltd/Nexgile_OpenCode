@@ -144,7 +144,7 @@ export interface InnerRuns {
    * Starts a run with the release and the case of its parent. The same parent and `key` give the same run, however it stands. When it ends,
    * the parent gets the signal `runSignal(runId)`.
    */
-  start(input: { parent: RunStart; key: string; workflow: string; input: JsonObject; rests: RestsAbove }): Promise<string>
+  start(input: { parent: RunStart; key: string; workflow: string; input: JsonObject; rests: RestsAbove; /** What it is about, for lists and searches. */ subject: string | null }): Promise<string>
   /** How it ended, and the observations that its output rests on: its own, and those of the runs that belong together with it. Null: it is open. */
   resultOf(areaId: string, runId: string): Promise<(RunResult & { observationIds: string[] }) | null>
   /** Cancels all open runs that this run started, and what they started. */

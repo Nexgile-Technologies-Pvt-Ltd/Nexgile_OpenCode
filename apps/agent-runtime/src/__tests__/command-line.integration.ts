@@ -63,6 +63,16 @@ test('runs: the list, with a search, a state and a limit', async () => {
   expect(await call(auditor, 'runs', '--state', 'over')).toMatchObject({ exit: 1, out: '', error: expect.stringContaining('The query of the request is wrong: state') })
 })
 
+test('runs: one that another run has started stands there with what it is about, and beside it in its own lines the case', async () => {
+  const round = await recordedRun(program, { caseKey: 'morning round', events: [] })
+  const bill = await recordedRun(program, { parentRunId: round, subject: 'Bill-7', startedBy: { kind: 'workflow', id: 'refund' }, events: [] })
+  const { out, error } = await call(auditor, 'runs', '--search', 'bill')
+  expect(error).toBe('1 in Finance.\n')
+  expect(out).toMatch(new RegExp(`^${bill}  done  Bill-7  refunds/refund  `))
+  expect((await call(auditor, 'runs', bill)).out).toMatch(/^about +Bill-7\ncase +morning round$/m)
+  expect((await call(auditor, 'runs', round)).out).not.toContain('about')
+})
+
 test('runs <id>: what happened, without the values; with --json as the role of the key may see it', async () => {
   const text = await call(auditor, 'runs', done)
   expect(text.exit).toBe(0)

@@ -102,6 +102,8 @@ async function fullRun(): Promise<RunScope> {
   const scope = await w.newRun()
   const { areaId, runId, caseId } = scope
   const at = w.clock.now()
+  // a run that another one has started has a name of its own
+  await w.sql`update runs set subject = ${`${ADA} ${runId}`}, search_subject = lower(${`${ADA} ${runId}`}) where id = ${runId}`
   await w.record.append(step(scope, 'read'))
   await w.record.append(finished(scope, 'read', { customer: ADA }))
   await w.record.append(finished(scope, 'write', { letter: LONG }))
@@ -301,6 +303,7 @@ describe('the personal data of a case', () => {
 
     const rows = await rowsOf(scope)
     for (const table of Object.keys(TABLES)) expect([table, rows[table]!.filter((row) => row.includes('Ada'))]).toEqual([table, []])
+    expect(JSON.parse(rows.runs![0]!)).toMatchObject({ subject: null, search_subject: null })
     expect(rows.hidden_values).toEqual([])
     expect(rows.question_files).toEqual([])
     expect(rows.worker_calls).toEqual([])

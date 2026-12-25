@@ -1,5 +1,7 @@
 /** Results that nobody knows: something was sent to a business system, and no answer came. A person looks there and says what they saw. */
 import { useState, type FormEvent } from 'react'
+import { nameOfRun } from '../../runs/name.ts'
+import { PartOf } from '../../runs/pages/PartOf.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -33,13 +35,14 @@ export function UnknownList({ place }: { place: InboxPlace }) {
         <Notice kind="good">{t('inbox.unknown.none')}</Notice>
       ) : (
         <ul className="max-w-3xl divide-y divide-subtle rounded-lg border bg-paper">
-          {results.map(({ id, kind, action, title, since, caseKey }) => (
+          {results.map(({ id, kind, action, title, since, ...run }) => (
             <li key={id} className="px-4 py-3">
               <Link to={areaPath(place.area.id, 'inbox', 'unknown', id)} className="font-medium break-words underline-offset-2 hover:underline">
-                {visible(title ?? action)} · <bdi>{visible(caseKey)}</bdi>
+                {visible(title ?? action)} · <bdi>{visible(nameOfRun(run))}</bdi>
               </Link>
               <p className="text-label text-secondary">
                 {t(`inbox.unknown.kind.${kind}`)} · <time dateTime={since}>{times.moment(since)}</time>
+                <PartOf run={run} />
               </p>
             </li>
           ))}

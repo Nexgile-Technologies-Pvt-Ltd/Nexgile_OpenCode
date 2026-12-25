@@ -19,6 +19,8 @@ export interface WaitsFor {
 interface Run {
   id: string
   caseKey: string
+  /** Of a run that another one has started: what it is about. An older Runtime does not say it. */
+  subject?: string | null
   package: string
   workflow: string
   state: string
@@ -94,7 +96,7 @@ export const runs: Command = {
     const runtime = await connect(call, around)
     if (id === undefined) {
       const { runs: found, next } = await runtime.call<{ runs: Run[]; next: string | null }>('/api/v1/areas/:area/runs', { query: { search, state, package: pack, limit } })
-      const rows = found.map((run) => [run.id, run.state, run.caseKey, `${run.package}/${run.workflow}`, time(run.createdAt), [...(run.isTest ? ['test'] : []), ...waits(run)].join('; ')])
+      const rows = found.map((run) => [run.id, run.state, run.subject ?? run.caseKey, `${run.package}/${run.workflow}`, time(run.createdAt), [...(run.isTest ? ['test'] : []), ...waits(run)].join('; ')])
       return {
         exit: EXIT.ok,
         json: { area: runtime.area.id, runs: found, more: next !== null },
@@ -111,6 +113,7 @@ export const runs: Command = {
       lines: [
         ...columns([
           ['run', run.id],
+          ...(run.subject ? [['about', run.subject]] : []),
           ['case', run.caseKey],
           ['release', `${run.package} ${release.version}, ${release.digest}`],
           ['workflow', run.workflow],

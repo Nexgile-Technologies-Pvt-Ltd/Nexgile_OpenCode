@@ -9,6 +9,8 @@ import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
+import { nameOfRun } from '../name.ts'
+import { PartOf } from './PartOf.tsx'
 import { StateMark } from './StateMark.tsx'
 import { useTimes } from './useTimes.ts'
 import { Waits } from './Waits.tsx'
@@ -71,10 +73,11 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
               <li key={run.id} className="grid gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_9rem_12rem]">
                 <div className="min-w-0">
                   <Link to={areaPath(area.id, 'runs', run.id)} className="font-medium break-words underline-offset-2 hover:underline">
-                    {run.caseKey}
+                    {nameOfRun(run)}
                   </Link>
                   <p className="text-label break-words text-secondary">
                     {run.workflow} · {run.package}
+                    <PartOf run={run} />
                     {run.isTest && ` · ${t('runs.test')}`}
                     {run.door && ` · ${t(run.door.namedCase ? 'runs.door' : 'runs.door.noCase')}`}
                   </p>

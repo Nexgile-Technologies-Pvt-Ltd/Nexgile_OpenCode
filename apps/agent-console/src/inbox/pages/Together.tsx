@@ -4,6 +4,7 @@
  */
 import { useId, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
+import { nameOfRun } from '../../runs/name.ts'
 import type { Times } from '../../runs/times.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -35,7 +36,7 @@ export function Together({ place, view, reason, times }: { place: InboxPlace; vi
   const total = sum !== null && chosen[0]?.amount ? moneyIn(language, { value: sum, currency: chosen[0].amount.currency }) : null
 
   const decide = async (): Promise<void> => {
-    const deeds = new Map(chosen.map((line) => [line.id, `${deedOf(texts, line)} · ${visible(line.caseKey)}`]))
+    const deeds = new Map(chosen.map((line) => [line.id, `${deedOf(texts, line)} · ${visible(nameOfRun(line))}`]))
     await send(
       () => client('approvals.decide_together', { params: { area: place.area.id }, body: { approvals: chosen.map(({ id }) => id), answer: 'yes' } }),
       async (answer) => {
@@ -69,7 +70,7 @@ export function Together({ place, view, reason, times }: { place: InboxPlace; vi
               />
               <span className="min-w-0">
                 <span className="block font-medium break-words">
-                  {deedOf(texts, line)} · <bdi>{visible(line.caseKey)}</bdi>
+                  {deedOf(texts, line)} · <bdi>{visible(nameOfRun(line))}</bdi>
                 </span>
                 <span className="block break-words text-secondary">{names.map((name) => `${visible(nameOf([name], view.inputTitles))}: ${shortValue(line.input[name])}`).join(' · ')}</span>
                 <span className="block text-secondary">{t('inbox.together.until', { at: times.moment(line.until) })}</span>

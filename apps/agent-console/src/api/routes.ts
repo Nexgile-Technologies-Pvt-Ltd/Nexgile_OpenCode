@@ -1101,6 +1101,7 @@ export interface ApiRoutes {
       runs: Array<{
         id: string
         caseKey: string
+        subject: string | null
         package: string
         workflow: string
         startedAt: string
@@ -1806,6 +1807,7 @@ export interface ApiRoutes {
       runs: Array<{
         id: string
         caseKey: string
+        subject: string | null
         package: string
         workflow: string
         state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
@@ -1848,6 +1850,7 @@ export interface ApiRoutes {
     answer: {
       id: string
       caseKey: string
+      subject: string | null
       package: string
       workflow: string
       state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
@@ -1885,6 +1888,7 @@ export interface ApiRoutes {
         id: string
         package: string
         workflow: string
+        subject: string | null
         state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
       }>
       error: {
@@ -2052,6 +2056,7 @@ export interface ApiRoutes {
       run: {
         id: string
         caseKey: string
+        subject: string | null
         package: string
         workflow: string
         isTest: boolean
@@ -2127,6 +2132,7 @@ export interface ApiRoutes {
         run: {
           id: string
           caseKey: string
+          subject: string | null
           package: string
           workflow: string
           isTest: boolean
@@ -2214,6 +2220,7 @@ export interface ApiRoutes {
         hasSaidYes: boolean
         run: string
         caseKey: string
+        subject: string | null
         isTest: boolean
       }>
       next: string | null
@@ -2350,6 +2357,7 @@ export interface ApiRoutes {
       run: {
         id: string
         caseKey: string
+        subject: string | null
         package: string
         workflow: string
         isTest: boolean
@@ -2542,6 +2550,7 @@ export interface ApiRoutes {
         run: {
           id: string
           caseKey: string
+          subject: string | null
           package: string
           workflow: string
           isTest: boolean
@@ -2709,6 +2718,7 @@ export interface ApiRoutes {
         run: {
           id: string
           caseKey: string
+          subject: string | null
           package: string
           workflow: string
           isTest: boolean
@@ -2874,6 +2884,7 @@ export interface ApiRoutes {
         run: {
           id: string
           caseKey: string
+          subject: string | null
           package: string
           workflow: string
           isTest: boolean
@@ -2961,6 +2972,7 @@ export interface ApiRoutes {
         until: string
         run: string
         caseKey: string
+        subject: string | null
       }>
     }
   }
@@ -3039,6 +3051,7 @@ export interface ApiRoutes {
       run: {
         id: string
         caseKey: string
+        subject: string | null
         package: string
         workflow: string
         isTest: boolean
@@ -3117,6 +3130,7 @@ export interface ApiRoutes {
         run: {
           id: string
           caseKey: string
+          subject: string | null
           package: string
           workflow: string
           isTest: boolean
@@ -3184,6 +3198,7 @@ export interface ApiRoutes {
         since: string
         run: string
         caseKey: string
+        subject: string | null
       }>
     }
   }
@@ -3234,6 +3249,7 @@ export interface ApiRoutes {
       run: {
         id: string
         caseKey: string
+        subject: string | null
         package: string
         workflow: string
         isTest: boolean
@@ -3320,6 +3336,7 @@ export interface ApiRoutes {
         run: {
           id: string
           caseKey: string
+          subject: string | null
           package: string
           workflow: string
           isTest: boolean
@@ -3403,6 +3420,7 @@ export interface ApiRoutes {
         run: {
           id: string
           caseKey: string
+          subject: string | null
           package: string
           workflow: string
           isTest: boolean

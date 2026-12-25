@@ -4,7 +4,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Actor, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData, keepRecords, signersOf, verifyRecord } from '@nexgile/agent-runtime/record'
-import { addApproval, addAttempt, FolderObjects, moveStep, putEventWait, startStep } from '@nexgile/agent-runtime/store'
+import { addApproval, addAttempt, FolderObjects, getRun, moveStep, putEventWait, startStep } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { addEvents, recordedRun, refundEvents, scopeOf } from './recorded-run.ts'
@@ -40,12 +40,12 @@ describe('the list', () => {
     expect(body.next).toBeNull()
     expect(body.runs).toEqual([
       {
-        id: waits, caseKey: 'INV-2', package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'api', id: who.key.id, name: 'auditor of finance' }, isTest: false, createdAt: expect.any(String), endedAt: null, deadlineAt: null, costUsd: '0',
+        id: waits, caseKey: 'INV-2', subject: null, package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'api', id: who.key.id, name: 'auditor of finance' }, isTest: false, createdAt: expect.any(String), endedAt: null, deadlineAt: null, costUsd: '0',
         waitsFor: [{ about: 'approval', id: 'approval of 2', role: 'finance-lead', people: [], name: null, key: null, since: at.toISOString(), until: until.toISOString() }],
         // no run of an agent of another kit (ADK-7); door.integration.ts has those
         door: null,
       },
-      { id: done, caseKey: 'INV-1', package: 'refunds', workflow: 'refund', state: 'done', startedBy: { kind: 'person', id: who.operator.id, name: 'operator' }, isTest: false, createdAt: expect.any(String), endedAt: expect.any(String), deadlineAt: null, costUsd: '0', waitsFor: [], door: null },
+      { id: done, caseKey: 'INV-1', subject: null, package: 'refunds', workflow: 'refund', state: 'done', startedBy: { kind: 'person', id: who.operator.id, name: 'operator' }, isTest: false, createdAt: expect.any(String), endedAt: expect.any(String), deadlineAt: null, costUsd: '0', waitsFor: [], door: null },
     ])
     // neither what came in nor the title of the approval is in the list
     expect(JSON.stringify(body)).not.toContain('Ada')
@@ -113,9 +113,27 @@ describe('one run', () => {
     const { body } = await get(`/${done}`)
     expect(body).toMatchObject({
       id: done, caseKey: 'INV-1', state: 'done', release: { version: '1.4.0', digest: expect.stringMatching(/^[0-9a-f]{64}$/), state: 'installed' }, parentRunId: null, error: null, events: 11, lastEventAt: expect.any(String), values: 'shown', recordDeleted: false,
-      children: [{ id: child, package: 'refunds', workflow: 'refund', state: 'done' }], names: { workflows: {}, steps: {} },
+      children: [{ id: child, package: 'refunds', workflow: 'refund', subject: null, state: 'done' }], names: { workflows: {}, steps: {} },
     })
     expect((await get(`/${child}`)).body).toMatchObject({ parentRunId: done, events: 0, lastEventAt: null })
+  })
+
+  test('that another one has started is called by what it is about, and found by it and by the case, until the personal data is deleted', async () => {
+    const round = await recordedRun(program, { caseKey: 'morning round', events: [] })
+    const one = await recordedRun(program, { parentRunId: round, subject: 'Bill-31', startedBy: { kind: 'workflow', id: 'refund' }, events: [] })
+    const two = await recordedRun(program, { parentRunId: round, subject: 'Bill-32', startedBy: { kind: 'workflow', id: 'refund' }, events: [] })
+    expect((await get(`/${round}`)).body).toMatchObject({ caseKey: 'morning round', subject: null, children: [{ id: one, subject: 'Bill-31' }, { id: two, subject: 'Bill-32' }] })
+    expect((await get(`/${two}`)).body).toMatchObject({ caseKey: 'morning round', subject: 'Bill-32', parentRunId: round, children: [] })
+    // as the key of a case, for each role that sees the list
+    for (const caller of [who.auditor, who.builder]) expect(ids(await get('?search=bill-3', caller))).toEqual([two, one])
+    expect((await get('?search=BILL-31')).body.runs).toMatchObject([{ id: one, caseKey: 'morning round', subject: 'Bill-31' }])
+    expect(ids(await get('?search=morning'))).toEqual([two, one, round])
+    const { store, clock, settings } = program.runtime
+    const { caseId } = (await store.inArea('finance', (tx) => getRun(tx, one)))!
+    await deletePersonalData({ store, clock, keys: settings.encryptionKeys }, 'finance', caseId, { actor: { kind: 'system' }, reason: 'asked for' })
+    expect((await get(`/${two}`)).body).toMatchObject({ subject: null, parentRunId: round })
+    expect(ids(await get('?search=bill-3'))).toEqual([])
+    expect(JSON.stringify((await get('')).body)).not.toContain('Bill-3')
   })
 
   test('says who asked whom in it and in the runs inside, and what each agent did cost', async () => {

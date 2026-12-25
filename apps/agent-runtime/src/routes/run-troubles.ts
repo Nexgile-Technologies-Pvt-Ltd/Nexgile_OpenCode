@@ -2,7 +2,7 @@
 import { getRun, type RunRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
-import { Id, reason, Time } from '../http/fields.ts'
+import { Id, reason, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { isOverdue, runInside, stepOf } from '../runs/go-on.ts'
 import type { Runtime } from '../runtime.ts'
@@ -12,7 +12,7 @@ const MOST = 100
 
 const RunInTrouble = z.object({
   id: Id,
-  caseKey: z.string(),
+  ...RunNames,
   package: z.string(),
   workflow: z.string(),
   startedAt: Time,
@@ -38,7 +38,7 @@ async function runsInTrouble(runtime: Runtime, area: string): Promise<{ runs: Ar
       const row = rows.get(runId)
       if (!row || trouble === null) continue
       if (runs.length === MOST) return { runs, more: true }
-      runs.push({ id: runId, caseKey: row.caseKey, package: row.package, workflow: row.workflow, startedAt, trouble, steps })
+      runs.push({ id: runId, ...runNames(row), package: row.package, workflow: row.workflow, startedAt, trouble, steps })
     }
     after = page.at(-1)
     if (page.length < 500) return { runs, more: false }

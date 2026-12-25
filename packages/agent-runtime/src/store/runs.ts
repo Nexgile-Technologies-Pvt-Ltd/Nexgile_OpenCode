@@ -102,6 +102,8 @@ export interface NewRun {
   parentRunId?: string
   state: 'queued' | 'running'
   startedBy: { kind: StarterKind; id: string }
+  /** Of a run that another one has started. */
+  subject?: string
   isTest?: boolean
   input: Kept
   at: Date
@@ -112,15 +114,18 @@ export async function addRun(tx: AreaTx, run: NewRun): Promise<void> {
   const input = toColumns(run.input, `runs/${run.id}`)
   await sqlOf(tx)`
     insert into runs (area_id, id, case_id, release_id, package, workflow, parent_run_id, state, started_by_kind, started_by, is_test,
-      input, input_digest, input_size, created_at, started_at, deadline_at)
+      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject)
     values (${tx.area}, ${run.id}, ${run.caseId}, ${run.releaseId}, ${run.package}, ${run.workflow}, ${run.parentRunId ?? null}, ${run.state}, ${run.startedBy.kind}, ${run.startedBy.id}, ${run.isTest ?? false},
-      ${input.json}::text::jsonb, ${input.digest}, ${input.size}, ${run.at}, ${run.state === 'running' ? run.at : null}, ${run.deadlineAt ?? null})`
+      ${input.json}::text::jsonb, ${input.digest}, ${input.size}, ${run.at}, ${run.state === 'running' ? run.at : null}, ${run.deadlineAt ?? null},
+      ${run.subject ?? null}, lower(${run.subject ?? null}::text))`
 }
 
 export interface RunSummary {
   id: string
   caseId: string
   caseKey: string
+  /** What it is about, when another run has started it: the key that its own workflow gives a case. Null when that says nothing more than `caseKey`. */
+  subject: string | null
   releaseId: string
   package: string
   workflow: string
@@ -148,6 +153,7 @@ interface RawRun {
   id: string
   case_id: string
   case_key: string
+  subject: string | null
   release_id: string
   package: string
   workflow: string
@@ -170,6 +176,7 @@ function toSummary(row: RawRun): RunSummary {
     id: row.id,
     caseId: row.case_id,
     caseKey: row.case_key,
+    subject: row.subject,
     releaseId: row.release_id,
     package: row.package,
     workflow: row.workflow,
@@ -198,7 +205,7 @@ export async function getRun(tx: AreaTx, runId: string): Promise<RunRow | null> 
   }
   const row = one(
     await sqlOf(tx)<Raw>`
-      select r.id, r.case_id, c.key as case_key, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
+      select r.id, r.case_id, c.key as case_key, r.subject, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
         trim_scale(r.cost_usd)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at,
         r.input::text as input, r.input_digest, r.input_size, r.output::text as output, r.output_digest, r.output_size
       from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
@@ -227,7 +234,7 @@ export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunS
   const at = filter.before?.createdAt ?? null
   const ids = filter.ids ? JSON.stringify(filter.ids) : null
   const rows = await sql<RawRun>`
-    select r.id, r.case_id, c.key as case_key, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
+    select r.id, r.case_id, c.key as case_key, r.subject, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
       trim_scale(r.cost_usd)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area}

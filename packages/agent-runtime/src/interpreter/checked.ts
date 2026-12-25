@@ -2,6 +2,7 @@
  * A workflow of a release, ready to run: every expression is checked once, and found by its step. Nothing here is kept over a restart,
  * because it follows from the release alone.
  */
+import type { CheckedExpression } from '@nexgile/agent-spec/expr'
 import type { CheckedPlace } from '@nexgile/agent-spec/places'
 import { checkPlace, placesOfWorkflow } from '@nexgile/agent-spec/places'
 import { type AgentPackage, durationMs, listsInside, type Step, type Workflow, walkSteps } from '@nexgile/agent-spec/schema'
@@ -27,6 +28,8 @@ export interface Part<Form extends CheckedPlace['form'] = CheckedPlace['form']> 
 
 export class CheckedWorkflow {
   readonly deadlineMs: number
+  /** What gives a case of this workflow its key. */
+  readonly caseKey: CheckedExpression | undefined
   private readonly parts = new Map<string, Part & { form: CheckedPlace['form'] }>()
   private readonly paths = new Map<Step, string>()
   private readonly orders = new Map<readonly Step[], Order>()
@@ -55,8 +58,12 @@ export class CheckedWorkflow {
     })
     for (const place of placesOfWorkflow(workflow, pkg)) {
       // What starts a run is none of its steps
-      if (place.path[0] === 'case' || place.path[0] === 'triggers') continue
+      if (place.path[0] === 'triggers') continue
       const { checked, errors, references } = checkPlace(place)
+      if (place.path[0] === 'case') {
+        if (checked?.form === 'expression') this.caseKey = checked.checked
+        continue
+      }
       if (!checked) throw new CannotRun(`${file}, ${keyOf(place.path)}: ${errors[0]?.message ?? 'this cannot be read'}`)
       const steps = references.flatMap(({ reference }) => (reference.root === 'steps' ? [reference.step] : []))
       this.parts.set(keyOf(place.path), { ...checked, steps: [...new Set(steps)], item: references.some(({ reference }) => reference.root === 'item'), input: references.some(({ reference }) => reference.root === 'input') })

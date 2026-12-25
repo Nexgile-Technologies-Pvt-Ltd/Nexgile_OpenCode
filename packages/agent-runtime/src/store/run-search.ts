@@ -4,7 +4,7 @@ import type { ReleaseState } from './releases.ts'
 import type { RunState } from './runs.ts'
 
 export interface RunSearch {
-  /** The beginning of the key of a case in any letters, a whole receipt, or the id of a run. */
+  /** The beginning of the key of a case or of what a run is about, in any letters; a whole receipt, or the id of a run. */
   text: string
   package?: string
   workflow?: string
@@ -22,6 +22,8 @@ export async function searchRuns(tx: AreaTx, search: RunSearch): Promise<string[
     with found as (
       select r.id, r.created_at, r.package, r.workflow, r.state from cases c join runs r on r.area_id = c.area_id and r.case_id = c.id
         where c.area_id = ${tx.area} and c.search_key ^@ lower(${search.text})
+      union
+      select id, created_at, package, workflow, state from runs where area_id = ${tx.area} and search_subject ^@ lower(${search.text})
       union
       select r.id, r.created_at, r.package, r.workflow, r.state from action_attempts a join runs r on r.area_id = a.area_id and r.id = a.run_id
         where a.area_id = ${tx.area} and a.receipt = ${search.text}
@@ -102,7 +104,7 @@ export interface RunFacts {
   /** The time for which the area keeps records was over, and the events are gone. */
   recordDeleted: boolean
   /** The runs that this one started, the oldest first. At most 200. */
-  children: Array<{ id: string; package: string; workflow: string; state: RunState }>
+  children: Array<{ id: string; package: string; workflow: string; subject: string | null; state: RunState }>
 }
 
 export async function getRunFacts(tx: AreaTx, runId: string): Promise<RunFacts | null> {
@@ -122,7 +124,7 @@ export async function getRunFacts(tx: AreaTx, runId: string): Promise<RunFacts |
     where r.area_id = ${tx.area} and r.id = ${runId}`)
   if (!row) return null
   const children = await sqlOf(tx)<RunFacts['children'][number]>`
-    select id, package, workflow, state from runs where area_id = ${tx.area} and parent_run_id = ${runId} order by created_at, id limit 200`
+    select id, package, workflow, subject, state from runs where area_id = ${tx.area} and parent_run_id = ${runId} order by created_at, id limit 200`
   return {
     release: { version: row.version, digest: row.digest, state: row.state },
     events: row.events,

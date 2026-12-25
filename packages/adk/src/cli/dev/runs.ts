@@ -57,7 +57,8 @@ interface Followed {
   last: number
   /** It was there before `dev`: what happened then is no news. */
   isOld: boolean
-  began: number
+  /** Null: it was there before this command, which does not know for how long. */
+  began: number | null
   /** It has steps that start runs. */
   startsOthers: boolean
   /** How many runs it has started. */
@@ -146,7 +147,7 @@ export class Runs {
       const parent = startedBy.kind === 'workflow' ? (await this.developer.call<{ parentRunId: string | null }>('/api/v1/areas/:area/runs/:run', { params: { run: id } })).parentRunId : null
       const outer = parent === null ? undefined : this.open.get(parent)
       const name = outer ? `${outer.name}/${++outer.inside}` : cut(caseKey, MOST_OF_A_CASE)
-      this.open.set(id, { id, name, workflow, parent, last: 0, isOld, startsOthers: false, inside: 0, asked: null, waits: new Set(), began: performance.now(), steps: new Map(), said: new Map() })
+      this.open.set(id, { id, name, workflow, parent, last: 0, isOld, startsOthers: false, inside: 0, asked: null, waits: new Set(), began: isOld ? null : performance.now(), steps: new Map(), said: new Map() })
     }
   }
 
@@ -291,7 +292,7 @@ export class Runs {
       case 'run.continued':
         return `the run goes on: ${event.reason}`
       case 'run.finished':
-        return `${event.result === 'overdue' ? 'the time is over' : event.result}, after ${((performance.now() - run.began) / 1000).toFixed(1)} s${costText(event.costUsd)}${isNothing(event.output) ? '' : `: ${valueText(event.output)}`}${event.result !== 'done' && problem?.message ? `: ${problem.message}` : ''}`
+        return `${event.result === 'overdue' ? 'the time is over' : event.result}${run.began === null ? '' : `, after ${((performance.now() - run.began) / 1000).toFixed(1)} s`}${costText(event.costUsd)}${isNothing(event.output) ? '' : `: ${valueText(event.output)}`}${event.result !== 'done' && problem?.message ? `: ${problem.message}` : ''}`
       default:
         return null
     }

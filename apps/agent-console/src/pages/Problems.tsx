@@ -10,6 +10,8 @@ import type { AgentRow } from '../agents/words.ts'
 import { ApiError, type Answer } from '../api/client.ts'
 import { API_ROUTES } from '../api/routes.ts'
 import { Section } from '../inbox/pages/parts.tsx'
+import { nameOfRun } from '../runs/name.ts'
+import { PartOf } from '../runs/pages/PartOf.tsx'
 import { StateMark } from '../runs/pages/StateMark.tsx'
 import { useTimes } from '../runs/pages/useTimes.ts'
 import { areaPath } from '../state/address.ts'
@@ -153,15 +155,19 @@ const Go = ({ to, children }: { to: string; children: ReactNode }) => (
   </Link>
 )
 
-function OneRun({ area, run: { id, caseKey, package: name, workflow, startedAt, trouble, steps } }: { area: string; run: Run }) {
+function OneRun({ area, run }: { area: string; run: Run }) {
+  const { id, package: name, workflow, startedAt, trouble, steps } = run
   const { t } = useTexts()
   const times = useTimes(startedAt, undefined)
   return (
     <li className="px-4 py-3">
       <Link to={areaPath(area, 'runs', id)} className="font-medium break-words underline-offset-2 hover:underline">
-        <bdi>{visible(caseKey)}</bdi>
+        <bdi>{visible(nameOfRun(run))}</bdi>
       </Link>
-      <p className="text-label break-words text-secondary">{t('problems.run.of', { workflow, package: name, at: times.moment(startedAt) })}</p>
+      <p className="text-label break-words text-secondary">
+        {t('problems.run.of', { workflow, package: name, at: times.moment(startedAt) })}
+        <PartOf run={run} />
+      </p>
       <p className="my-1 font-medium break-words text-destructive">{t(`problems.run.${trouble}`)}</p>
       <p className="text-label">{t(`problems.run.${trouble}.more`)}</p>
       {steps.length > 0 && (
@@ -177,16 +183,20 @@ function OneRun({ area, run: { id, caseKey, package: name, workflow, startedAt, 
   )
 }
 
-function OneFailed({ area, run: { id, caseKey, package: name, workflow, state, createdAt, endedAt } }: { area: string; run: FailedRun }) {
+function OneFailed({ area, run }: { area: string; run: FailedRun }) {
+  const { id, package: name, workflow, state, createdAt, endedAt } = run
   const { t } = useTexts()
   const times = useTimes(createdAt, endedAt ?? undefined)
   return (
     <li className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-3">
       <div className="min-w-0">
         <Link to={areaPath(area, 'runs', id)} className="font-medium break-words underline-offset-2 hover:underline">
-          <bdi>{visible(caseKey)}</bdi>
+          <bdi>{visible(nameOfRun(run))}</bdi>
         </Link>
-        <p className="text-label break-words text-secondary">{t('problems.run.of', { workflow, package: name, at: times.moment(createdAt) })}</p>
+        <p className="text-label break-words text-secondary">
+          {t('problems.run.of', { workflow, package: name, at: times.moment(createdAt) })}
+          <PartOf run={run} />
+        </p>
       </div>
       <StateMark state={state} />
     </li>

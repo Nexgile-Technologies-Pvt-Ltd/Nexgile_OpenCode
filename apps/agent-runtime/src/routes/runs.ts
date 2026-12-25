@@ -9,7 +9,7 @@ import { getRunFacts, listDoorOfRuns, listRuns, listWaitsFor, namesOfIds, ROLES,
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
-import { Cursor, cursorOf, Id, Search, Time } from '../http/fields.ts'
+import { Cursor, cursorOf, Id, RunNames, runNames, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { goingOn } from '../runs/go-on.ts'
@@ -25,8 +25,7 @@ const State = z.enum(STATES)
 
 const Run = z.object({
   id: Id,
-  /** The key of the case, such as the number of an invoice. `deleted …` once the personal data of the case is deleted. */
-  caseKey: z.string(),
+  ...RunNames,
   package: z.string(),
   workflow: z.string(),
   state: State,
@@ -65,9 +64,9 @@ async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: bo
   const byRun = Map.groupBy(waits, ({ runId }) => runId)
   const doors = new Map((await listDoorOfRuns(tx, runs.map(({ id }) => id))).map(({ runId, agent, namedCase }) => [runId, { agent, namedCase }]))
   return runs.map((run) => {
-    const { id, caseKey, package: pack, workflow, state, startedBy, isTest, createdAt, endedAt, deadlineAt, costUsd } = run
+    const { id, package: pack, workflow, state, startedBy, isTest, createdAt, endedAt, deadlineAt, costUsd } = run
     const name = startedBy.kind === 'person' ? names.people[startedBy.id] : startedBy.kind === 'api' ? names.keys[startedBy.id] : undefined
-    return { id, caseKey, package: pack, workflow, state, startedBy: { ...startedBy, name: name ?? null }, isTest, createdAt, endedAt, deadlineAt, costUsd, waitsFor: (byRun.get(id) ?? []).flatMap((wait) => whom(wait, names.people, seesValues)), door: doors.get(id) ?? null }
+    return { id, ...runNames(run), package: pack, workflow, state, startedBy: { ...startedBy, name: name ?? null }, isTest, createdAt, endedAt, deadlineAt, costUsd, waitsFor: (byRun.get(id) ?? []).flatMap((wait) => whom(wait, names.people, seesValues)), door: doors.get(id) ?? null }
   })
 }
 
@@ -162,7 +161,7 @@ export const runRoutes = [
     answer: Run.extend({
       release: z.object({ version: z.string(), digest: z.string(), state: z.enum(['installed', 'retired', 'revoked']) }),
       parentRunId: Id.nullable(),
-      children: z.array(z.object({ id: Id, package: z.string(), workflow: z.string(), state: State })),
+      children: z.array(z.object({ id: Id, package: z.string(), workflow: z.string(), subject: RunNames.subject, state: State })),
       /** The code and the step alone: the words can quote what came in, and stand in the events. */
       error: z.object({ code: z.string(), step: z.string().nullable() }).nullable(),
       /**

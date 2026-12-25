@@ -40,10 +40,28 @@ describe('the list', () => {
     expect(status).toBe(200)
     expect(body).toMatchObject({ next: null, roles: expect.arrayContaining(['approver', role]) })
     expect(body.entries).toEqual([
-      { kind: 'question', id: question, title: 'Which address is right?', effect: null, amount: null, role, standInAsked: false, askedAt: expect.any(String), until: expect.any(String), isOwn: false, hasSaidYes: false, run, caseKey: 'INV-list', isTest: false },
-      { kind: 'approval', id: later, title: 'Book the refund', effect: 'final', amount: { value: '800.00', currency: 'EUR' }, role, standInAsked: false, askedAt: expect.any(String), until: expect.any(String), isOwn: false, hasSaidYes: false, run, caseKey: 'INV-list', isTest: false },
+      { kind: 'question', id: question, title: 'Which address is right?', effect: null, amount: null, role, standInAsked: false, askedAt: expect.any(String), until: expect.any(String), isOwn: false, hasSaidYes: false, run, caseKey: 'INV-list', subject: null, isTest: false },
+      { kind: 'approval', id: later, title: 'Book the refund', effect: 'final', amount: { value: '800.00', currency: 'EUR' }, role, standInAsked: false, askedAt: expect.any(String), until: expect.any(String), isOwn: false, hasSaidYes: false, run, caseKey: 'INV-list', subject: null, isTest: false },
     ])
     expect((await get(mia, '/inbox/count')).body).toEqual({ waiting: 2, unknown: 0 })
+  })
+
+  test('calls a run that another one has started by what it is about, on every page of the inbox', async () => {
+    const { role, mia } = await approver()
+    const olga = await person('Olga', 'operator')
+    const round = await openRun(program, { caseKey: 'morning round' })
+    const [one, two] = [await openRun(program, { parentRunId: round, subject: 'Bill-1' }), await openRun(program, { parentRunId: round, subject: 'Bill-2' })]
+    const names = (subject: string) => ({ caseKey: 'morning round', subject })
+    const amount = { value: '20.00', currency: 'EUR' }
+    const [first, second] = [await askApproval(program, { run: one, role, hours: 10, amount, together: 'Alike.' }), await askApproval(program, { run: two, role, hours: 20, amount, together: 'Alike.' })]
+    const question = await askQuestion(program, { run: two, role, hours: 30 })
+    expect((await get(mia, '/inbox')).body.entries).toMatchObject([{ id: first, ...names('Bill-1') }, { id: second, ...names('Bill-2') }, { id: question, ...names('Bill-2') }])
+    expect((await get(mia, `/approvals/${first}`)).body.run).toMatchObject({ id: one, ...names('Bill-1') })
+    expect((await get(mia, `/questions/${question}`)).body.run).toMatchObject({ id: two, ...names('Bill-2') })
+    expect((await get(mia, `/approvals/${second}/alike`)).body.approvals).toMatchObject([{ id: second, ...names('Bill-2') }, { id: first, ...names('Bill-1') }])
+    const lost = await unknownResult(program, { run: one })
+    expect((await get(olga, '/unknown-results')).body.results).toContainEqual(expect.objectContaining({ id: lost, ...names('Bill-1') }))
+    expect((await get(olga, `/unknown-results/${lost}`)).body.run).toMatchObject(names('Bill-1'))
   })
 
   test('for me, for a role, by kind, by deadline', async () => {
@@ -498,7 +516,7 @@ describe('a result that nobody knows', () => {
     const [olga, otto, anna] = [await person('Olga', 'operator'), await person('Otto', 'operator'), await person('Anna', 'auditor')]
     const run = await openRun(program, { caseKey: 'INV-lost' })
     const id = await unknownResult(program, { run })
-    expect((await get(olga, '/unknown-results')).body.results).toContainEqual({ id, kind: 'unknown', action: 'book-refund', title: null, since: expect.any(String), run, caseKey: 'INV-lost' })
+    expect((await get(olga, '/unknown-results')).body.results).toContainEqual({ id, kind: 'unknown', action: 'book-refund', title: null, since: expect.any(String), run, caseKey: 'INV-lost', subject: null })
     expect((await get(olga, '/inbox/count')).body.unknown).toBeGreaterThanOrEqual(1)
     expect((await get(anna, `/unknown-results/${id}`)).body).toMatchObject({
       state: 'unknown', action: 'book-refund', input: { invoice_id: 'INV-1', amount: '800.00' }, sentKey: expect.any(String), sentAt: expect.any(String), sent: 1, system: { code: 'timeout', message: 'No answer for 60 seconds.', saidDone: false },

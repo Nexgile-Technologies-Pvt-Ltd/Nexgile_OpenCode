@@ -24,7 +24,7 @@ export function innerRunId(parentRunId: string, key: string): string {
 export class StoredInnerRuns implements InnerRuns {
   constructor(private readonly options: InnerRunsOptions) {}
 
-  async start({ parent, key, workflow, input, rests }: Parameters<InnerRuns['start']>[0]): Promise<string> {
+  async start({ parent, key, workflow, input, rests, subject }: Parameters<InnerRuns['start']>[0]): Promise<string> {
     const { store, clock, engine } = this.options
     const { scope } = parent
     const { areaId } = scope
@@ -42,9 +42,10 @@ export class StoredInnerRuns implements InnerRuns {
       if (!held || isOver(held.state)) throw new RunIsOver('The run that starts another one is over')
       const known = await getRun(tx, runId)
       if (known) return known.createdAt
-      const { releaseId, package: name, isTest } = (await getRun(tx, parentRunId))!
+      const { releaseId, package: name, isTest, caseKey } = (await getRun(tx, parentRunId))!
       await addRun(tx, {
         id: runId, caseId: scope.caseId, releaseId, package: name, workflow, parentRunId, state: 'queued', startedBy: { kind: 'workflow', id: parent.workflow }, isTest, input: kept, at,
+        ...(subject !== null && subject !== caseKey && { subject }),
         ...(deadlineMs !== null && { deadlineAt: new Date(at.getTime() + deadlineMs) }),
       })
       return at

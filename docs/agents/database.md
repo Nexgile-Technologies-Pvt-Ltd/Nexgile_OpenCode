@@ -71,7 +71,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `trigger_events` | The names that senders gave to their events and requests, with the run of each. Of a name in which the area hides something, a digest | Program | 30 days |
 | `starts` | What a run needs to begin: which start, in whose name, with which access key, since when it waits in line, and whether the engine has it | Program | Always, with the row of the run |
 | `cases` | One piece of business work: its key, its newest run, the key of its personal data | Program | Always. The key of its personal data goes with the record of its last run, and its name in the business when it holds back no second start any more |
-| `runs` | A run: release, start, state, input, output, cost of the models. For a run that an agent of another kit works on through the [open door](open-door.md): which agent, and whether it named its case | Program | Its values as long as the area says. When it was, on which release and how it ended stay |
+| `runs` | A run: release, start, state, input, output, cost of the models. For a run that an agent of another kit works on through the [open door](open-door.md): which agent, and whether it named its case. For one that another run has started: what it is about, such as the number of an invoice | Program | Its values as long as the area says. When it was, on which release and how it ended stay |
 | `run_steps` | Each step of a run with its attempts, input, output, state and times, and of a step that waits, when it goes on at the latest | Program | With their run |
 | `event_waits` | The steps that wait for an event from outside, with the key that it has to bring and the schema of what they take from it. Of a key that the area hides, or that is longer than 500 characters, it has the digest | Program | Until the step or its run is over |
 | `write_rights` | Which agent may change an object in a case, since which step of the workflow, and the helper to which it is given for one call ([teams](teams.md#one-writer)) | The gateway, agents that ask helpers | With the records of the run. A row counts until its step is over |
@@ -184,7 +184,7 @@ On 25 December 2026, on a virtual machine with 4 processors, PostgreSQL 16.16 on
 
 - 1,000 runs with 20 steps each, written by ten at once with two transactions for each step: 6 to 7 seconds.
 - The last 50 runs of an area with about 33,800 runs, 100,000 in the table: 2 to 5 milliseconds, from the index `runs_list_idx`.
-- A search in an area with 100,000 runs, by `run-search.integration.ts`: 1 to 2 milliseconds for the key of a case or a receipt, 178 milliseconds for a beginning that every key has. The index `cases_search_idx` works only with `^@` on the column `search_key`: under row-level security PostgreSQL does not use an index for `like` or for `lower(key)`.
+- A search in an area with 100,000 runs, by `run-search.integration.ts`: 1 to 3 milliseconds for the key of a case, what a run is about, or a receipt, about 300 milliseconds for a beginning that every key has. The indexes `cases_search_idx` and `runs_subject_idx` work only with `^@` on the columns `search_key` and `search_subject`: under row-level security PostgreSQL does not use an index for `like` or for `lower(key)`.
 
 ## For developers
 

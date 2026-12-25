@@ -13,8 +13,9 @@ import { startOfDay } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
 import { untilContinued } from '../stops/index.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
+import { subjectOf } from './case-name.ts'
 import { lengthOf } from './checked.ts'
-import { knownValues } from './hidden.ts'
+import { holdsSigns, knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
 import { placeOf, StepProblem } from './problems.ts'
 import { eventSignal, goOnSignal, runSignal } from './services.ts'
@@ -264,7 +265,7 @@ async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Don
     const parent = { ...start, budgets: budgetsOver(start, run.checked.pkg, ctx.retries) }
     // Its failure has an answer here, which must not come hours later
     if (run.checked.answersFailureOf(step)) delete parent.waitsForModels
-    const runId = await services.runs.start({ parent, key: name.key, workflow: step.workflow, input: value, rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)) } })
+    const runId = await services.runs.start({ parent, key: name.key, workflow: step.workflow, input: value, rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)) }, subject: await shownSubject(run, step.workflow, value) })
     await services.journal.stepWaits(scope, name)
     return runId
   })
@@ -281,6 +282,19 @@ async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Don
     return { output: end.output, rests: together(restsOf(input), end.observationIds) }
   })
   return done.kind === 'done' && run.checked.canStop(step) ? { ...done, passed: done.rests } : done
+}
+
+/** Lists and searches show it to people who may not see the values of a run, so there is none when it would show something that the area hides. */
+async function shownSubject({ checked, scope: { areaId, caseId }, services }: WorkflowRun, workflow: string, input: JsonObject): Promise<string | null> {
+  const subject = subjectOf(checked.pkg, workflow, input)
+  if (subject === null || holdsSigns(subject)) return null
+  try {
+    const { verdict, value } = await services.content.check({ areaId, caseId, place: 'input', value: subject })
+    return verdict === 'pass' && value === subject ? subject : null
+  } catch {
+    // a check of the area that is away stops what it has to look at, and not a run for the sake of its name
+    return null
+  }
 }
 
 // --- What people decide -------------------------------------------------------------------------------------------------------------------

@@ -1,5 +1,7 @@
 /** What waits for the person, the next deadline first. New entries wait behind a button, so that nothing moves while somebody reads. */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { nameOfRun } from '../../runs/name.ts'
+import { PartOf } from '../../runs/pages/PartOf.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { needsOwner } from '../../documents/form.ts'
 import { areaPath } from '../../state/address.ts'
@@ -130,7 +132,7 @@ function Entries({ place, filter, after, go }: { place: Pick<InboxPlace, 'area'>
 function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; to: string; children: React.ReactNode }) {
   const texts = useTexts()
   const { t } = texts
-  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, caseKey, isTest } = entry
+  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, isTest } = entry
   const marks = [
     isGone && t('inbox.list.gone'),
     isOwn && t('inbox.list.own'),
@@ -145,7 +147,8 @@ function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; 
           {deedOf(texts, entry)}
         </Link>
         <p className="text-label break-words text-secondary">
-          {kind === 'question' ? t('inbox.list.question') : effect && t(`inbox.effect.${effect}`)} · <bdi>{visible(caseKey)}</bdi>
+          {kind === 'question' ? t('inbox.list.question') : effect && t(`inbox.effect.${effect}`)} · <bdi>{visible(nameOfRun(entry))}</bdi>
+          <PartOf run={entry} />
         </p>
         {marks.length > 0 && <p className="text-label font-medium">{marks.join(' · ')}</p>}
       </div>

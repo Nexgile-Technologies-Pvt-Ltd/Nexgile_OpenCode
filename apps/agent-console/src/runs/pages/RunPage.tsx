@@ -15,6 +15,7 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { agoIn, momentIn } from '../../ui/time.ts'
 import { OVER, RunFollower, type Followed } from '../follow.ts'
+import { nameOfRun } from '../name.ts'
 import { indexRun } from '../run-index.ts'
 import { stepLines } from '../steps.ts'
 import { storyOf } from '../story.ts'
@@ -62,7 +63,7 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
   }, [run?.lastEventAt])
   const isPrint = depth === 'print'
   const isOpen = run !== undefined && run.endedAt === null
-  const names = new Map(run && [[`run:${run.id}`, run.caseKey], [`workflow:${run.workflow}`, run.names.workflows[run.workflow] ?? run.workflow], ['area:null', area.name]])
+  const names = new Map(run && [[`run:${run.id}`, nameOfRun(run)], [`workflow:${run.workflow}`, run.names.workflows[run.workflow] ?? run.workflow], ['area:null', area.name]])
   // those of its agents, tools and models hold it only when it comes to them
   const holding = isOpen ? (stops.data?.stops ?? []).filter(({ covers, id: of }) => covers === 'runtime' || names.has(`${covers}:${of}`)) : []
   const changed = (): void => {
@@ -72,7 +73,7 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
   const times = useTimes(run?.createdAt, run?.lastEventAt ?? run?.endedAt ?? run?.createdAt)
   return (
     <Page
-      title={run?.caseKey ?? t('runs.one')}
+      title={run ? nameOfRun(run) : t('runs.one')}
       known={known}
       actions={
         !isPrint && (
@@ -144,12 +145,14 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
   const { address } = useConsole()
   const now = useNow()
   const { startedBy, release, names } = run
-  const starter = startedBy.kind === 'workflow' ? <Link to={areaPath(area, 'runs', startedBy.id)} className="underline underline-offset-2">{t('runs.head.otherRun')}</Link> : (startedBy.name ?? startedBy.id)
+  const { parentRunId } = run
+  const starter = parentRunId === null ? (startedBy.name ?? startedBy.id) : <Link to={areaPath(area, 'runs', parentRunId)} className="underline underline-offset-2">{t('runs.head.otherRun')}</Link>
   // a run of the open door is quiet whenever its agent outside does not ask: that is no sign of trouble
   const isQuiet = run.state === 'running' && !run.door && run.lastEventAt !== null && now - Date.parse(run.lastEventAt) > QUIET_MS
   const agentName = run.door ? visible(names.agents[run.door.agent] ?? run.door.agent) : ''
   const facts: Array<[TextKey, React.ReactNode] | null> = [
     ['runs.head.state', <StateMark state={run.state} />],
+    run.subject === null ? null : ['runs.head.case', <bdi>{visible(run.caseKey)}</bdi>],
     ['runs.head.workflow', `${names.workflows[run.workflow] ?? run.workflow} (${run.package} ${release.version})`],
     ['runs.head.startedBy', starter],
     ['runs.head.began', times.moment(run.createdAt)],
@@ -175,8 +178,9 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
             {run.children.map((child) => (
               <li key={child.id} className="flex flex-wrap items-center gap-x-2">
                 <Link to={areaPath(area, 'runs', child.id)} className="underline underline-offset-2">
-                  {child.workflow}
+                  {child.subject === null ? child.workflow : <bdi>{visible(child.subject)}</bdi>}
                 </Link>
+                {child.subject !== null && <span className="text-secondary">{child.workflow}</span>}
                 <StateMark state={child.state} />
               </li>
             ))}

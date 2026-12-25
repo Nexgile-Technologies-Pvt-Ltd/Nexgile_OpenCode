@@ -3,6 +3,7 @@
  * laptop, in a test and in production. `docs/agents/interpreter.md` describes it for those who write workflows and those who run them.
  */
 export { cancelRun, type CancelRequest } from './cancel.ts'
+export { nameOfCase, shortened, subjectOf } from './case-name.ts'
 export { checkedWorkflow, type CheckedWorkflow, lengthOf } from './checked.ts'
 export { MOST_LEVELS } from './kinds.ts'
 export { CannotRun, StepProblem } from './problems.ts'

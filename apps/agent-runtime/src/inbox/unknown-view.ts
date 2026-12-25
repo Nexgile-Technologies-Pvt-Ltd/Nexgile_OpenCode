@@ -6,7 +6,7 @@ import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { LedgerAttempt } from '@nexgile/agent-runtime/ledger'
 import { getRelease, getRunFacts, listRuns, namesOfIds, placesOfLooks } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
-import { Id, Time } from '../http/fields.ts'
+import { Id, RunNames, runNames, Time } from '../http/fields.ts'
 import { PackageNames } from '../runs/package-names.ts'
 import { namesOfRun, packageOf } from '../runs/packages.ts'
 import type { Runtime } from '../runtime.ts'
@@ -24,7 +24,7 @@ export const UnknownLine = z.object({
   title: z.string().nullable(),
   since: Time,
   run: Id,
-  caseKey: z.string(),
+  ...RunNames,
 })
 export type UnknownLine = z.input<typeof UnknownLine>
 
@@ -76,7 +76,7 @@ export async function unknownLines(runtime: Runtime, area: string): Promise<Unkn
     const actions = (run && packages.get(run.releaseId)?.actions) ?? {}
     return {
       id: attemptId, kind: contradiction?.kind ?? 'unknown', action: actionId, title: Object.hasOwn(actions, actionId) ? actions[actionId]!.title : null,
-      since: new Date(contradiction?.at ?? changedAt), run: scope.runId, caseKey: run?.caseKey ?? '',
+      since: new Date(contradiction?.at ?? changedAt), run: scope.runId, ...runNames(run),
     }
   })
 }

@@ -34,6 +34,7 @@ test('a run that hangs is shown in its area and in no other one, with the step t
         {
           id: runId,
           caseKey: runId,
+          subject: null,
           package: 'refunds',
           workflow: 'refund',
           startedAt: expect.stringMatching(/^\d{4}-.*Z$/),

@@ -29,6 +29,8 @@ The address says which area and which page are open, `<address>/areas/<area>/<pa
 
 The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first: the case, its state, whom or what it waits for, when it began and what its models cost. Beside a person this can be an event of another system, a time, or an action worker that does not take its call, with the time at which the wait ends. The key of an event is there for the roles `operator` and `auditor`, and for nobody when the area hides it. The search finds the beginning of a case, a whole receipt, or the whole number of a run. It stands in the address, so a link comes to the same list.
 
+A run that another run has started for one item of a list is called by [what it is about](interpreter.md#a-run-for-each-of-many), such as the number of an invoice, and beside it stands of which case it is a part. The Inbox and **Problems** call it the same, and the search finds it by both. Its page has a link to the run that started it, and that one lists what it has started.
+
 A run of an agent of another kit is marked "open door" in the list, and "open door, one call without a case" when its program named no case. Such a case is called `call` and the number of its run. The page of the run says the same above its depths. It has no steps: it holds the reads and actions that the agent asked for.
 
 One run (`runs/<run>`) has four depths, each with an address of its own:

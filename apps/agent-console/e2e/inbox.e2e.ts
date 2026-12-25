@@ -549,6 +549,28 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   await Promise.all([starts.close(), second.close()])
 })
 
+test('what the runs for each bill of a list ask is told apart by the bill, in the list and where equal ones are ticked', async ({ context, bench }) => {
+  const role = newRole()
+  const startedBy = { kind: 'workflow', id: 'refund' }
+  const events = [{ type: 'run.started', v: 1, workflow: 'refund', startedBy, input: {} }]
+  const { id: round } = await bench.tell('run', { caseKey: 'Round of today', isOver: false })
+  const asked: Array<{ id: string }> = []
+  for (const n of [1, 2]) {
+    const { id: run } = await bench.tell('run', { parentRunId: round, subject: `BILL-${n}`, isOver: false, startedBy, events })
+    asked.push(await bench.tell('ask', { run, role, hours: 20 + n, title: 'Send a letter', amount: null, limits: [], together: 'Letters are alike.' }))
+  }
+  const { page } = await open(bench, context, role)
+  await expect(main(page).getByRole('listitem')).toHaveText([/Send a letter.* · BILL-1 · part of Round of today/, /Send a letter.* · BILL-2 · part of Round of today/])
+  await expectAccessible(page)
+  await main(page).getByRole('link', { name: /Send a letter/ }).first().click()
+  await expect(main(page).getByText(/^Case: BILL-1 · part of Round of today · refunds/)).toBeVisible()
+  const others = page.getByRole('region', { name: 'Others like this one' })
+  await others.getByRole('checkbox', { name: 'BILL-2' }).check()
+  await settled(page)
+  await others.getByRole('button', { name: /^Say yes to 1/ }).click()
+  await expect.poll(async () => await Promise.all(asked.map(async ({ id }) => (await stateOf(page, bench, id)).state))).toEqual(['open', 'given'])
+})
+
 test('equal small ones are ticked one by one, and one that somebody was faster with does not hold up the others', async ({ context, bench }) => {
   const role = newRole()
   const { id: ben } = await bench.tell('person', { name: 'Ben', roles: { finance: ['approver', role] } })

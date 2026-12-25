@@ -23,12 +23,12 @@ afterAll(async () => {
   await t?.drop()
 })
 
-async function run(id: string, key: string, more: { at?: Date; workflow?: string; parentRunId?: string; until?: Date } = {}): Promise<void> {
+async function run(id: string, key: string, more: { at?: Date; workflow?: string; parentRunId?: string; until?: Date; subject?: string } = {}): Promise<void> {
   const when = more.at ?? at
   const workflow = more.workflow ?? 'refund'
   await t.store.inArea('finance', async (tx) => {
     const { caseId } = await takeCase(tx, { package: 'refunds', workflow, key, caseId: `case of ${id}`, runId: id, until: more.until ?? when, at: when })
-    await addRun(tx, { id, caseId, releaseId, package: 'refunds', workflow, state: 'running', startedBy: { kind: 'person', id: 'p' }, input: { inline: {} }, at: when, ...(more.parentRunId ? { parentRunId: more.parentRunId } : {}) })
+    await addRun(tx, { id, caseId, releaseId, package: 'refunds', workflow, state: 'running', startedBy: { kind: 'person', id: 'p' }, input: { inline: {} }, at: when, ...(more.parentRunId && { parentRunId: more.parentRunId }), ...(more.subject && { subject: more.subject }) })
   })
 }
 const receipt = async (runId: string, text: string): Promise<void> => {
@@ -56,6 +56,22 @@ describe('a search', () => {
     expect(await find('größe ü')).toEqual(['run-5'])
     expect(await find('100')).toEqual(['run-4'])
     expect(await find('nothing')).toEqual([])
+  })
+
+  test('finds what a run is about that another one has started, beside the key of the case that it stands in', async () => {
+    await run('run-7', 'morning round', { at: minute(7), parentRunId: 'run-1', subject: 'Größe-31' })
+    await run('run-8', 'morning round', { at: minute(8), parentRunId: 'run-1', subject: 'größe-32' })
+    expect(await find('GRÖSSE')).toEqual([])
+    expect(await find('GRÖßE-3')).toEqual(['run-8', 'run-7'])
+    expect(await find('größe-31')).toEqual(['run-7'])
+    expect(await find('größe')).toEqual(['run-8', 'run-7', 'run-5'])
+    expect(await find('morning')).toEqual(['run-8', 'run-7'])
+    expect(await find('morning', { limit: 1 })).toEqual(['run-8'])
+    expect(await find('31')).toEqual([])
+    expect(await find('größe-3', { workflow: 'letters' })).toEqual([])
+    expect(await t.store.inArea('sales', (tx) => searchRuns(tx, { text: 'größe-31' }))).toEqual([])
+    const rows = await t.store.inArea('finance', (tx) => listRuns(tx, { ids: ['run-7', 'run-1'] }))
+    expect(rows.map(({ id, caseKey, subject }) => [id, caseKey, subject])).toEqual([['run-7', 'morning round', 'Größe-31'], ['run-1', 'INV-100', null]])
   })
 
   test('takes no letter for a pattern', async () => {
@@ -151,10 +167,10 @@ test('what a run waits for when it is no person: events with their key, the time
 test('what is known of a run before its events: its release, how many there are, what was deleted, and its own runs', async () => {
   await run('mother', 'mother')
   await run('child 1', 'child 1', { parentRunId: 'mother', at: minute(1) })
-  await run('child 2', 'child 2', { parentRunId: 'mother', at: minute(2), workflow: 'letters' })
+  await run('child 2', 'mother', { parentRunId: 'mother', at: minute(2), workflow: 'letters', subject: 'L-2' })
   const facts = (id: string) => t.store.inArea('finance', (tx) => getRunFacts(tx, id))
   const release = { version: '1.0.0', digest: expect.stringMatching(/^[0-9a-f]{64}$/), state: 'installed' }
-  const children = [{ id: 'child 1', package: 'refunds', workflow: 'refund', state: 'running' }, { id: 'child 2', package: 'refunds', workflow: 'letters', state: 'running' }]
+  const children = [{ id: 'child 1', package: 'refunds', workflow: 'refund', subject: null, state: 'running' }, { id: 'child 2', package: 'refunds', workflow: 'letters', subject: 'L-2', state: 'running' }]
   expect(await facts('mother')).toEqual({ release, events: 0, lastEventAt: null, valuesDeleted: false, recordDeleted: false, children } as never)
   await t.store.inArea('finance', async (tx) => {
     await appendRunEvent(tx, 'mother', 'start', () => ({ at: minute(5), type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) }))
@@ -176,6 +192,8 @@ test('among 100,000 runs, a page of the list and each search come from an index,
     select 'finance', 'many-' || i, 'refunds', 'refund', 'ORDER-' || i, 'many-' || i, now(), '2024-12-01'::timestamptz + i * interval '10 minutes' from generate_series(1, 100000) i`
   await owner`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at)
     select area_id, run_id, id, ${releaseId}, 'refunds', 'refund', 'done', 'event', 'trigger-1', '{}', created_at, created_at, created_at from cases where id like 'many-%'`
+  // one of four was started by another run, for an invoice of its own
+  await owner`update runs set subject = 'INV-' || i, search_subject = 'inv-' || i from generate_series(4, 100000, 4) i where id = 'many-' || i`
   await owner`alter table action_attempts disable trigger action_attempts_way`
   await owner`insert into action_attempts (area_id, id, run_id, request_key, action, key, input, input_digest, effect, state, sends, receipt, claimed_at, sent_at, ended_at)
     select area_id, id, run_id, 'refund/1', 'book-refund', id, '{}', 'x', 'final', 'done', 1, 'RF-' || id, created_at, created_at, created_at from cases where id like 'many-%'`
@@ -185,6 +203,7 @@ test('among 100,000 runs, a page of the list and each search come from an index,
     'the newest 50': (tx) => listRuns(tx, { limit: 50 }).then((runs) => runs.length),
     'one key': (tx) => searchRuns(tx, { text: 'order-54321' }).then((ids) => ids.length),
     'a beginning that 11 have': (tx) => searchRuns(tx, { text: 'order-1234' }).then((ids) => ids.length),
+    'what one is about': (tx) => searchRuns(tx, { text: 'inv-54320' }).then((ids) => ids.length),
     'a receipt': (tx) => searchRuns(tx, { text: 'RF-many-777' }).then((ids) => ids.length),
     'nothing': (tx) => searchRuns(tx, { text: 'order-x' }).then((ids) => ids.length),
   } satisfies Record<string, (tx: Parameters<typeof listRuns>[0]) => Promise<number>>
@@ -200,7 +219,7 @@ test('among 100,000 runs, a page of the list and each search come from an index,
     console.log(`[speed] ${name}: ${median.toFixed(1)} ms`)
     expect([name, median < 100]).toEqual([name, true])
   }
-  expect(found).toEqual({ 'the newest 50': 50, 'one key': 1, 'a beginning that 11 have': 11, 'a receipt': 1, nothing: 0 })
+  expect(found).toEqual({ 'the newest 50': 50, 'one key': 1, 'a beginning that 11 have': 11, 'what one is about': 1, 'a receipt': 1, nothing: 0 })
   // what all of them have in common: the worst case reads and sorts everything, and is still fast enough for a person
   const from = performance.now()
   expect(await t.store.inArea('finance', (tx) => searchRuns(tx, { text: 'ORDER' }))).toHaveLength(50)
