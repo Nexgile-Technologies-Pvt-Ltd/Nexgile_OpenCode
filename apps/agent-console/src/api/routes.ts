@@ -1452,6 +1452,7 @@ export interface ApiRoutes {
         until: string | null
       }>
       input: Record<string, unknown>
+      inputTitles: Record<string, string>
       seen: Array<{
         receipt: string
         source: {
@@ -1463,6 +1464,7 @@ export interface ApiRoutes {
         values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
         question: unknown
         data: unknown
+        titles: Record<string, string>
       }>
       askedBy: string
       because: string | null
@@ -1610,6 +1612,7 @@ export interface ApiRoutes {
           until: string | null
         }>
         input: Record<string, unknown>
+        inputTitles: Record<string, string>
         seen: Array<{
           receipt: string
           source: {
@@ -1621,6 +1624,7 @@ export interface ApiRoutes {
           values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
           question: unknown
           data: unknown
+          titles: Record<string, string>
         }>
         askedBy: string
         because: string | null
@@ -1767,6 +1771,7 @@ export interface ApiRoutes {
           until: string | null
         }>
         input: Record<string, unknown>
+        inputTitles: Record<string, string>
         seen: Array<{
           receipt: string
           source: {
@@ -1778,6 +1783,7 @@ export interface ApiRoutes {
           values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
           question: unknown
           data: unknown
+          titles: Record<string, string>
         }>
         askedBy: string
         because: string | null
@@ -1922,6 +1928,7 @@ export interface ApiRoutes {
           until: string | null
         }>
         input: Record<string, unknown>
+        inputTitles: Record<string, string>
         seen: Array<{
           receipt: string
           source: {
@@ -1933,6 +1940,7 @@ export interface ApiRoutes {
           values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
           question: unknown
           data: unknown
+          titles: Record<string, string>
         }>
         askedBy: string
         because: string | null
@@ -2034,6 +2042,34 @@ export interface ApiRoutes {
           agents: Record<string, string>
         }
       }
+    }
+  }
+  /** What the run did before it asked: the last 200 events before the request. For whoever may open the approval, also with a role that opens no run. */
+  'approvals.steps': {
+    params: {
+      area: string
+      approval: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      events: Array<{
+        number: number
+        at: string
+        actor: {
+          kind: "person" | "agent" | "workflow" | "schedule" | "system"
+          id?: string
+        }
+        event: {
+          type: string
+          v: number
+          [name: string]: unknown
+        }
+        values: "shown" | "hidden" | "deleted"
+      }>
+      people: Record<string, string>
+      keys: Record<string, string>
+      hasEarlier: boolean
     }
   }
   /** The approvals that the person can decide together with this one, itself included. Only when the package allows it, and says why. */
@@ -2226,8 +2262,9 @@ export interface ApiRoutes {
     query: {
       field: string
       name: string
+      type?: string
     }
-    body: undefined
+    body: Blob
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
@@ -2619,11 +2656,12 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'approvals.decide': { method: 'POST', path: '/api/v1/areas/{area}/approvals/{approval}/decide', roles: ['*'] },
   'approvals.ask_back': { method: 'POST', path: '/api/v1/areas/{area}/approvals/{approval}/ask-back', roles: ['*'] },
   'approvals.hand_over': { method: 'POST', path: '/api/v1/areas/{area}/approvals/{approval}/hand-over', roles: ['*'] },
+  'approvals.steps': { method: 'GET', path: '/api/v1/areas/{area}/approvals/{approval}/steps', roles: ['*'] },
   'approvals.alike': { method: 'GET', path: '/api/v1/areas/{area}/approvals/{approval}/alike', roles: ['*'] },
   'approvals.decide_together': { method: 'POST', path: '/api/v1/areas/{area}/approvals/decide-together', roles: ['*'] },
   'questions.get': { method: 'GET', path: '/api/v1/areas/{area}/questions/{question}', roles: ['*'] },
   'questions.answer': { method: 'POST', path: '/api/v1/areas/{area}/questions/{question}/answer', roles: ['*'] },
-  'questions.add_file': { method: 'POST', path: '/api/v1/areas/{area}/questions/{question}/files', roles: ['*'] },
+  'questions.add_file': { method: 'POST', path: '/api/v1/areas/{area}/questions/{question}/files', roles: ['*'], file: 'application/octet-stream' },
   'unknown_results.list': { method: 'GET', path: '/api/v1/areas/{area}/unknown-results', roles: ['operator', 'auditor'] },
   'unknown_results.get': { method: 'GET', path: '/api/v1/areas/{area}/unknown-results/{attempt}', roles: ['operator', 'auditor'] },
   'unknown_results.answer': { method: 'POST', path: '/api/v1/areas/{area}/unknown-results/{attempt}/answer', roles: ['operator'] },

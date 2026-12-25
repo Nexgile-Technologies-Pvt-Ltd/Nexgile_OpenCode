@@ -1,0 +1,57 @@
+/** What is different from the request before, which somebody refused or which the run took back: the old value beside the new one. */
+import { useTexts } from '../../state/console.tsx'
+import { visible } from '../../ui/outside.ts'
+import { moneyIn, type Money } from '../money.ts'
+import { nameOf } from '../rows.ts'
+import { toolName, type Approval } from '../words.ts'
+import { Section } from './parts.tsx'
+import { OutsideBox, Values } from './Values.tsx'
+
+type Change = Approval['changes'][number]
+
+export function Changes({ view }: { view: Approval }) {
+  const { t } = useTexts()
+  if (view.earlier.length === 0) return null
+  return (
+    <Section title={t('inbox.changes')}>
+      {view.changes.length === 0 ? (
+        <p className="text-label">{t('inbox.changes.none')}</p>
+      ) : (
+        <OutsideBox source={t('inbox.changes.source')} note={t('inbox.fromOutside')}>
+          <ul className="divide-y divide-subtle">
+            {view.changes.map((change, index) => (
+              <li key={index} className="py-2 first:pt-0 last:pb-0">
+                <p className="break-words text-secondary">
+                  <bdi>{nameOfChange(change)}</bdi>
+                </p>
+                <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                  <Side title={t('inbox.changes.before')} of={change} is="before" />
+                  <Side title={t('inbox.changes.now')} of={change} is="now" />
+                </dl>
+              </li>
+            ))}
+          </ul>
+        </OutsideBox>
+      )}
+    </Section>
+  )
+
+  function nameOfChange({ in: part, source, path }: Change): string {
+    if (part === 'amount') return t('inbox.changes.amount')
+    const place = visible(nameOf(path, part === 'input' ? view.inputTitles : view.seen.find((one) => one.source.id === source)?.titles))
+    return part === 'data' ? `${toolName(view.names, 'read', source ?? '')}: ${place}` : place
+  }
+}
+
+function Side({ title, of, is }: { title: string; of: Change; is: 'before' | 'now' }) {
+  const { t, language } = useTexts()
+  const value = of[is]
+  return (
+    <div className="min-w-0">
+      <dt className="text-secondary">{title}</dt>
+      <dd className={is === 'now' ? 'font-medium' : ''}>
+        {!Object.hasOwn(of, is) || value === undefined ? t('inbox.changes.notThere') : of.in === 'amount' && value !== null ? moneyIn(language, value as Money) : <Values value={value} />}
+      </dd>
+    </div>
+  )
+}

@@ -14,8 +14,8 @@ const fits = async (page: Page) => expect(await page.evaluate(() => document.doc
 
 test('the owner goes from the list to the two texts, sees what is another one, and confirms it', async ({ context, bench }) => {
   await bench.tell('changedTool', { id: 'pay-1', before: 'Pays an invoice.', after: 'Pays every invoice.' })
-  // a role that only a package names sees the page, and it is the first one for them
-  const page = await open(bench, context, '')
+  // a role that only a package names sees the page
+  const page = await open(bench, context, 'tools')
   await expect(page.getByRole('heading', { name: 'Changed tools' })).toBeVisible()
   // Other tests of this Runtime may have changed tools of their own
   const entry = page.getByRole('link', { name: 'Action pay-1 of refunds', exact: true })

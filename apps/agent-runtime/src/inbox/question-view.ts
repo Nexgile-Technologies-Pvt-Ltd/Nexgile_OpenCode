@@ -1,6 +1,6 @@
 /** One question as a person reads it: the text, the form, what it is about, and whether this person may answer. */
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { mayDecide, stepDue, whoOf } from '@nexgile/agent-runtime/people'
+import { askedIn, mayDecide, stepDue, whoOf } from '@nexgile/agent-runtime/people'
 import { getApproval, getPersonInArea, getQuestion, getRunFacts, listQuestionFiles, listRuns, namesOfIds, type PersonInArea, type QuestionRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
@@ -77,7 +77,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
   if (right === null) return null
   const values = found.valuesDeleted ? 'deleted' : right
   const shows = values === 'shown'
-  const request = shows ? ((await store.load(area, row.request)) as unknown as { text: string; form: Record<string, unknown> }) : null
+  const request = shows ? await askedIn({ store }, area, row) : null
   const isOpen = row.state === 'open'
   return {
     id, state: row.state, values, title: shows ? row.title : '', text: request?.text ?? '', form: request?.form ?? {},

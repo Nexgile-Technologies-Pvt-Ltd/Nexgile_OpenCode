@@ -39,11 +39,11 @@ export const UnknownView = z.object({
   sentAt: Time.nullable(),
   /** How often it was sent. */
   sent: z.int(),
-  /** What the system says now, as far as it was asked. `at`: when it was asked for the last time. */
+  /** What the system says now, as far as it was asked. `at`: when it was asked for the last time. Empty words once a person has said it. */
   system: z.object({ code: z.string(), message: z.string(), at: Time.nullable(), nextAt: Time.nullable(), saidDone: z.boolean() }),
   /** Who has looked and could not tell, the oldest first. */
   looks: z.array(z.object({ person: z.string(), at: Time, where: z.string(), words: z.string() })),
-  /** Who said how it ended. */
+  /** Who said how it ended. `saw`: where they looked, and their sentence. */
   answered: z.object({ person: z.string(), saw: z.string(), at: Time }).nullable(),
   contradiction: z.object({ kind: ContradictionKind, message: z.string(), at: Time, times: z.int(), isNoted: z.boolean() }).nullable(),
   /** The step of the run that waits for it. It failed when nobody could say how it ended, and an operator can let it go on. */
@@ -87,7 +87,8 @@ export async function unknownView(runtime: Runtime, area: string, id: string, is
   return {
     id, state: attempt.state, action: attempt.actionId, values: found.valuesDeleted ? 'deleted' : 'shown', input: attempt.input satisfies JsonObject, key: attempt.key,
     sentKey: attempt.keyIsSent ? attempt.sentKey : null, sentAt: attempt.sentAt, sent: attempt.sent,
-    system: { code: problem?.code ?? '', message: problem?.message ?? '', at: attempt.lookedAt, nextAt: attempt.lookAt, saidDone: attempt.isAnswered },
+    // the sentence of a person stands in `answered`
+    system: { code: sayer ? '' : (problem?.code ?? ''), message: sayer ? '' : (problem?.message ?? ''), at: attempt.lookedAt, nextAt: attempt.lookAt, saidDone: attempt.isAnswered },
     looks: looks.map((look) => ({ ...look, person: people[look.person] ?? look.person })),
     answered: sayer === null ? null : { person: people[sayer] ?? sayer, saw: said!.saw, at: new Date(attempt.changedAt) },
     contradiction: contradiction && { kind: contradiction.kind, message: contradiction.message, at: new Date(contradiction.at), times: contradiction.times, isNoted },

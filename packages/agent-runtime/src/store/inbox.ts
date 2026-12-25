@@ -181,7 +181,8 @@ export async function listApprovalsAlike(tx: AreaTx, approvalId: string, limit =
       join runs r on r.area_id = a.area_id and r.id = a.run_id and r.package = its_run.package and r.workflow = its_run.workflow
     where like_this.area_id = ${tx.area} and like_this.id = ${approvalId}
     order by a.due_at, a.id limit ${limit}`
-  return await listApprovalsById(tx, rows.map(row => row.id))
+  const place = new Map(rows.map((row, index) => [row.id, index]))
+  return (await listApprovalsById(tx, [...place.keys()])).sort((a, b) => place.get(a.id)! - place.get(b.id)!)
 }
 
 /** `hold`: `no` only reads; `wait` holds the row until the transaction ends; `skip` gives null when somebody else holds it. */

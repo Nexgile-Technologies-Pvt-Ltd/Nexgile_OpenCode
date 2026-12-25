@@ -37,7 +37,11 @@ export async function tellRun(deps: PeopleDeps, areaId: string, kind: InboxKind,
 
 /** What the person reads. The request never changes. */
 export async function askedIn(deps: Pick<PeopleDeps, 'store'>, areaId: string, row: Pick<QuestionRow, 'request'>): Promise<{ title: string; text: string; form: JsonObject }> {
-  return (await deps.store.load(areaId, row.request)) as unknown as { title: string; text: string; form: JsonObject }
+  const { fields = [], ...asked } = (await deps.store.load(areaId, row.request)) as unknown as { title: string; text: string; form: JsonObject; fields?: string[] }
+  const { properties } = asked.form as { properties?: JsonObject }
+  if (!properties || fields.length === 0) return asked
+  // jsonb forgets the order of the fields, and a person fills them in from the top to the bottom
+  return { ...asked, form: { ...asked.form, properties: Object.fromEntries(fields.flatMap((name) => (Object.hasOwn(properties, name) ? [[name, properties[name]!]] : []))) } }
 }
 
 /** A question as the contract has it. What an approver asked back has no request of a step: it is made from the row. */

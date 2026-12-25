@@ -45,6 +45,9 @@ Without a stand-in the deadline is the last end. When no program ran at the dead
 - **No**, with a reason. The person can add what they want instead, such as 300.00 in place of 500.00. The run may then ask with that, as a new request.
 - **A question back.** The person who started the run answers it; when a schedule or an event started the run, the operators do. The clock goes on. The answer stands beside the request, and is a part of what the approver saw. At most 20 for one approval.
 - **"Give it to the stand-in"**, before the deadline. The last end stays.
+- **Yes to several at once**, only when the package says why they are alike (`approval.together`), and only for open approvals of the same action, rule and currency that this person may decide. Each is a decision of its own: one that somebody was faster with does not hold up the others.
+
+How the page of the [Console](console.md#inbox) shows all this, and what it hides from whom, stands there.
 
 When two people answer at the same moment, the first answer counts, and the second person sees it.
 

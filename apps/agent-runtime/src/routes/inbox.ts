@@ -9,9 +9,8 @@
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, type AnswerProblem, type InboxRefusal, type Refused } from '@nexgile/agent-runtime/people'
-import { countInbox, getPersonInArea, listInbox, listRuns, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
+import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
-import { readBody } from '../http/body.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, RoleName, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
@@ -19,6 +18,8 @@ import { alikeOf, AlikeLine } from '../inbox/alike.ts'
 import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
 import { QuestionFileView, QuestionView, questionView } from '../inbox/question-view.ts'
 import { UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
+import { maySeeValues } from '../runs/may-see.ts'
+import { Told, toldOf } from '../runs/told.ts'
 import { personOf } from './people.ts'
 
 const PEOPLE = { kind: 'any_role', people: true } as const
@@ -26,6 +27,8 @@ const OPERATORS = { kind: 'roles', roles: ['operator'], people: true } as const
 const AREA = '/api/v1/areas/:area'
 /** At most so many at once: a person has to be able to read the list. */
 const MOST_TOGETHER = 50
+/** What was done before a request, at most so many events. The page of the run has them all. */
+const MOST_STEPS = 200
 
 const ApprovalPath = z.object({ area: z.string(), approval: Id })
 const QuestionPath = z.object({ area: z.string(), question: Id })
@@ -224,6 +227,28 @@ export const inboxRoutes = [
     },
   }),
   route({
+    id: 'approvals.steps',
+    method: 'GET',
+    path: `${AREA}/approvals/:approval/steps`,
+    who: PEOPLE,
+    summary: 'What the run did before it asked: the last 200 events before the request. For whoever may open the approval, also with a role that opens no run.',
+    params: ApprovalPath,
+    answer: z.object({
+      ...Told.shape,
+      /** The run did more before these. */
+      hasEarlier: z.boolean(),
+    }),
+    async handle(ctx) {
+      const { runtime, area, params, caller } = ctx
+      const { run } = await approvalOf(ctx, params.approval)
+      const asked = await runtime.store.inArea(area, (tx) => getRunEvent(tx, run.id, `approval.asked:${params.approval}`), 'inbox.steps')
+      const before = (asked?.number ?? 1) - 1
+      const after = Math.max(0, before - MOST_STEPS)
+      const kept = before === 0 ? [] : await runtime.record.read({ areaId: area, runId: run.id, after, limit: before - after })
+      return { ...(await toldOf(runtime, area, kept, maySeeValues(caller, area))), hasEarlier: after > 0 }
+    },
+  }),
+  route({
     id: 'approvals.alike',
     method: 'GET',
     path: `${AREA}/approvals/:approval/alike`,
@@ -299,15 +324,14 @@ export const inboxRoutes = [
     who: PEOPLE,
     summary: 'Keeps a file for a field of the form. The body is the file itself. The answer to the question names it by the id that comes back.',
     params: QuestionPath,
-    query: z.object({ field: z.string().min(1).max(200), name: z.string().min(1).max(1000) }),
+    /** `type`: what the file says it is, such as `application/pdf`. The body has no other type than bytes. */
+    query: z.object({ field: z.string().min(1).max(200), name: z.string().min(1).max(1000), type: z.string().max(200).default('') }),
+    file: { type: 'application/octet-stream', max: FORM_LIMITS.fileBytes },
     answer: z.object({ outcome: Outcome, problem: Problem.nullable(), file: QuestionFileView.nullable() }),
     async handle(ctx) {
-      const { runtime, area, params, query, caller, request } = ctx
-      // whoever has nothing to do with it does not send 50 MB first
+      const { runtime, area, params, query, caller, file } = ctx
       await questionOf(ctx, params.question)
-      const bytes = await readBody(request, FORM_LIMITS.fileBytes)
-      const type = request.headers.get('content-type') ?? ''
-      const result = await runtime.questions.addFile({ areaId: area, questionId: params.question, person: personOf(caller).id, ...query, type, bytes })
+      const result = await runtime.questions.addFile({ areaId: area, questionId: params.question, person: personOf(caller).id, ...query, bytes: file })
       return { outcome: result.kind, problem: result.kind === 'refused' ? problemOf(result) : null, file: result.kind === 'taken' ? result.file : null }
     },
   }),

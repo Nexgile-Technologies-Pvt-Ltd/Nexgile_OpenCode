@@ -17,6 +17,7 @@ import { partsOf, type Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
 import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
+import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './inbox-things.ts'
 import { installedRelease } from './installed-release.ts'
 import { activate } from './orders.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
@@ -105,6 +106,50 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await program!.runtime.store.inArea('finance', (tx) =>
       addApproval(tx, { id: `approval of ${run}`, runId: run, requestKey: 'book/1', digest: 'x', rule: 'r', title: 'Pay back 300 EUR', effect: 'final', amount: null, request: { inline: {} }, role, standIn, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], askedAt: at, remindAt: until, deadlineAt: until, remindStandInAt: null, endsAt: until, lastStep: null, standInAskedAt: null }),
     )
+  },
+  /**
+   * An approval as a run asks for it: `AskOptions` of inbox-things.ts. `reads`: what the run read before, `{ output, tool, input, forPerson }`.
+   * Without `run`, it opens one with `caseKey` and `startedBy`; `isOfRefund`: one of the example "refund", whose names a page shows.
+   */
+  async ask({ reads = [], run, caseKey, startedBy, isTest, isOfRefund, ...options }) {
+    const release = isOfRefund ? { id: await installedRelease(program!), package: 'refund' } : undefined
+    const id = run ?? (await openRun(program!, { ...(caseKey && { caseKey }), ...(startedBy && { startedBy }), ...(isTest && { isTest }), ...(release && { release }) }))
+    const observationIds: string[] = []
+    for (const { output, ...more } of reads) observationIds.push(await readBefore(program!, id, output, more))
+    return { run: id, id: await askApproval(program!, { observationIds, ...options, run: id }) }
+  },
+  async question({ caseKey, run, ...options }) {
+    const id = run ?? (await openRun(program!, caseKey ? { caseKey } : {}))
+    return { run: id, id: await askQuestion(program!, { ...options, run: id }) }
+  },
+  /** A result that nobody knows. */
+  async unknown({ caseKey, ...options }) {
+    return { id: await unknownResult(program!, { ...options, run: await openRun(program!, caseKey ? { caseKey } : {}) }) }
+  },
+  /** What another person does in another tab: `yes` or `no` with a `reason`. */
+  async decide({ approval, person, answer, reason = null }) {
+    return await program!.runtime.approvals.decide({ areaId: 'finance', approvalId: approval, person, answer, reason })
+  },
+  async answerQuestion({ question, person, answer }) {
+    return await program!.runtime.questions.answer({ areaId: 'finance', questionId: question, person, answer })
+  },
+  /** The gateway refuses the action although people said yes. */
+  async notDone({ approval, run, reason }) {
+    await program!.runtime.approvals.notDone({ areaId: 'finance', approvalId: approval, runId: run, requestKey: 'book', reason })
+  },
+  /** The run does not need it any more. */
+  async withdraw({ run }) {
+    await program!.runtime.approvals.withdraw('finance', run, 'The run ended.')
+  },
+  /** The time of an approval is over. */
+  async approvalEnds({ id }) {
+    await installation.owner`update approvals set remind_at = now() - interval '3 minutes', due_at = now() - interval '2 minutes', ends_at = now() - interval '1 minute' where id = ${id}`
+  },
+  /** So many approvals like this one, each a minute later. */
+  async manyApprovals({ like, count }) {
+    await installation.owner`insert into approvals select (jsonb_populate_record(a, jsonb_build_object('id', a.id || '-' || i, 'request_key', 'many/' || i, 'digest', md5(a.id || i), 'title', 'Refund number ' || i, 'ends_at', a.ends_at + i * interval '1 minute', 'due_at', a.due_at + i * interval '1 minute'))).*
+      from approvals a, generate_series(1, ${count}::int) i where a.id = ${like}`
+    await installation.owner`analyze approvals`
   },
   /** `ToolOptions` of changed-tool.ts: a tool that its server has changed. */
   async changedTool(options) {

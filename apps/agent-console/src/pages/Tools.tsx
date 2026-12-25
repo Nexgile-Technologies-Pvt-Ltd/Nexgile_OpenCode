@@ -17,7 +17,6 @@ type Change = Answer<'tools.get_change'>
 type ToolText = NonNullable<Change['after']>
 const FIELDS = ['title', 'description', 'input', 'output', 'hints'] as const satisfies ReadonlyArray<keyof ToolText>
 
-
 export function Tools({ area, rest }: ConsolePageProps) {
   const [name, kind, entry] = rest
   return name !== undefined && (kind === 'read' || kind === 'action') && entry !== undefined ? <OneTool key={rest.join('/')} area={area.id} name={name} kind={kind} entry={entry} /> : <ToolList area={area.id} />

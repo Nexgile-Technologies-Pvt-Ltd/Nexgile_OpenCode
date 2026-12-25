@@ -191,7 +191,7 @@ Every right is a role in one area. Somebody can have several, and somebody witho
 | `auditor` | Read everything, change nothing |
 | `administrator` | People, access keys, connections |
 
-A package can name roles of its own, such as `finance-lead`. They stand in the same list and are given in the same way. Alone, such a role opens no page: a person who approves has `approver` too. Nobody can approve what they started, whatever their roles are.
+A package can name roles of its own, such as `finance-lead`. They stand in the same list and are given in the same way. Alone, such a role opens the [inbox](console.md#inbox) and the [changed tools](console.md#changed-tools), and no run and no record. Nobody can approve what they started, whatever their roles are.
 
 There are two ways to a role:
 

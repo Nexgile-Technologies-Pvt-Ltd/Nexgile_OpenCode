@@ -1,0 +1,39 @@
+/** Amounts and other decimals. They are text from the Runtime to the page: a number would round them. */
+import type { Language } from '../i18n/index.ts'
+
+export interface Money {
+  value: string
+  currency: string
+}
+
+const tagOf = (language: Language): string => (language === 'en' ? 'en-GB' : 'de-DE')
+const placesIn = (value: string): number => /\.(\d+)$/.exec(value)?.[1]!.length ?? 0
+
+/** `EUR 1,800.00`, `1.800,00 EUR`. Every digit that is there is shown, and the currency by its code: "$" has many. */
+export function moneyIn(language: Language, { value, currency }: Money): string {
+  try {
+    const options = { style: 'currency', currency, currencyDisplay: 'code' } as const
+    const usual = new Intl.NumberFormat(tagOf(language), options).resolvedOptions().maximumFractionDigits ?? 0
+    const digits = Math.max(placesIn(value), usual)
+    return new Intl.NumberFormat(tagOf(language), { ...options, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value as `${number}`)
+  } catch {
+    // no code of three letters, or no number: as it came
+    return `${value} ${currency}`.trim()
+  }
+}
+
+/** A decimal as a whole number of its smallest part. */
+const scaled = (value: string, places: number): bigint => {
+  const [whole = '0', part = ''] = value.split('.')
+  return BigInt(`${whole}${part.padEnd(places, '0')}`)
+}
+
+/** `a + b` or `a - b`, exact. Null when one of them is no decimal. */
+export function calculate(a: string, sign: '+' | '-', b: string): string | null {
+  if (![a, b].every((one) => /^-?\d+(?:\.\d+)?$/.test(one))) return null
+  const places = Math.max(placesIn(a), placesIn(b))
+  const [left, right] = [scaled(a, places), scaled(b, places)]
+  const result = sign === '+' ? left + right : left - right
+  const digits = (result < 0n ? -result : result).toString().padStart(places + 1, '0')
+  return `${result < 0n ? '-' : ''}${digits.slice(0, digits.length - places)}${places > 0 ? `.${digits.slice(-places)}` : ''}`
+}

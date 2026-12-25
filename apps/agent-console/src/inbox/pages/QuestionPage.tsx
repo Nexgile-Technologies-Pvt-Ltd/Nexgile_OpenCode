@@ -1,0 +1,89 @@
+/** One question: its text, what it is about, and its form. The first answer that fits the form counts. */
+import type { Times } from '../../runs/times.ts'
+import { useTimes } from '../../runs/pages/useTimes.ts'
+import { areaPath } from '../../state/address.ts'
+import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
+import { Link } from '../../ui/Link.tsx'
+import { Notice } from '../../ui/Notice.tsx'
+import { Page } from '../../ui/Page.tsx'
+import { visible } from '../../ui/outside.ts'
+import { fieldsOf, readAnswer } from '../answer.ts'
+import { roleName, type Question } from '../words.ts'
+import { AnswerForm } from './AnswerForm.tsx'
+import { CaseLine, Section, Until, Ways, type InboxPlace } from './parts.tsx'
+import { LongText, OutsideBox, Values } from './Values.tsx'
+
+const EVERY_MS = 5000
+
+export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
+  const texts = useTexts()
+  const { t } = texts
+  const known = useAnswer('questions.get', { params: { area: place.area.id, question: id } }, { every: EVERY_MS })
+  const now = useNow()
+  const view = known.data
+  const times = useTimes(view?.run.createdAt, view?.endsAt)
+  return (
+    <Page title={view?.title ? visible(view.title) : t('inbox.question')} known={known}>
+      {view && (
+        <div className="max-w-3xl space-y-6">
+          <Standing view={view} times={times} />
+          {view.text && (
+            <OutsideBox source={t('inbox.question.text')} note={view.about ? t('inbox.question.from', { who: visible(view.about.askedBy) }) : t('inbox.fromOutside')}>
+              <LongText text={view.text} />
+            </OutsideBox>
+          )}
+          <div className="text-label">
+            {view.about && (
+              <p className="break-words">
+                {t('inbox.question.about')}{' '}
+                <Link to={areaPath(place.area.id, 'inbox', view.about.approval) + place.search} className="underline underline-offset-2">
+                  {visible(view.about.title) || t('inbox.approval')}
+                </Link>
+              </p>
+            )}
+            <CaseLine area={place.area} run={view.run} />
+            {view.state === 'open' && (
+              <p>
+                <Until until={view.until} times={times} now={now} />
+              </p>
+            )}
+          </div>
+          {view.run.isTest && <Notice>{t('runs.head.test')}</Notice>}
+          {view.state === 'answered' && view.values === 'shown' && <Answered view={view} times={times} />}
+          {view.state === 'open' && view.you.why !== null && view.you.why !== 'closed' && <Notice>{t(`inbox.problem.${view.you.why}`)}</Notice>}
+          {view.you.asStandIn && view.you.may && view.role && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
+          <AnswerForm place={place} view={view} at={known.at} refresh={known.refresh} />
+          <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
+          <Ways place={place} id={id} />
+        </div>
+      )}
+    </Page>
+  )
+}
+
+function Standing({ view, times }: { view: Question; times: Times }) {
+  const texts = useTexts()
+  const { t } = texts
+  return (
+    <div role="status">
+      {view.state !== 'open' && (
+        <Notice kind={view.state === 'answered' ? 'good' : 'info'} title={t(`inbox.question.${view.state}`, { who: visible(view.answeredBy ?? '') || t('inbox.somebody') })}>
+          {view.endedAt && <p className="text-secondary">{times.moment(view.endedAt)}</p>}
+        </Notice>
+      )}
+      {view.values !== 'shown' && <Notice>{t(`inbox.sight.${view.values}`, { at: times.moment(view.until), role: roleName(texts, view.role ?? '') })}</Notice>}
+    </div>
+  )
+}
+
+function Answered({ view, times }: { view: Question; times: Times }) {
+  const { t } = useTexts()
+  const fields = fieldsOf(view.form)
+  return (
+    <Section title={t('inbox.question.answer')}>
+      <OutsideBox source={t('inbox.question.from', { who: visible(view.answeredBy ?? '') || t('inbox.somebody') })}>
+        <Values value={readAnswer(fields, view.answer, view.files, (at) => times.moment(at))} titles={Object.fromEntries(fields.map(({ name, title }) => [name, title]))} />
+      </OutsideBox>
+    </Section>
+  )
+}

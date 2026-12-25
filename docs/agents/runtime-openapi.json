@@ -12202,6 +12202,15 @@
                       },
                       "additionalProperties": {}
                     },
+                    "inputTitles": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
                     "seen": {
                       "type": "array",
                       "items": {
@@ -12260,7 +12269,16 @@
                             ]
                           },
                           "question": {},
-                          "data": {}
+                          "data": {},
+                          "titles": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "string"
+                            }
+                          }
                         },
                         "required": [
                           "receipt",
@@ -12269,7 +12287,8 @@
                           "forPerson",
                           "values",
                           "question",
-                          "data"
+                          "data",
+                          "titles"
                         ],
                         "additionalProperties": false
                       }
@@ -12916,6 +12935,7 @@
                     "amount",
                     "limits",
                     "input",
+                    "inputTitles",
                     "seen",
                     "askedBy",
                     "because",
@@ -13304,6 +13324,15 @@
                           },
                           "additionalProperties": {}
                         },
+                        "inputTitles": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
                         "seen": {
                           "type": "array",
                           "items": {
@@ -13362,7 +13391,16 @@
                                 ]
                               },
                               "question": {},
-                              "data": {}
+                              "data": {},
+                              "titles": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              }
                             },
                             "required": [
                               "receipt",
@@ -13371,7 +13409,8 @@
                               "forPerson",
                               "values",
                               "question",
-                              "data"
+                              "data",
+                              "titles"
                             ],
                             "additionalProperties": false
                           }
@@ -14018,6 +14057,7 @@
                         "amount",
                         "limits",
                         "input",
+                        "inputTitles",
                         "seen",
                         "askedBy",
                         "because",
@@ -14408,6 +14448,15 @@
                           },
                           "additionalProperties": {}
                         },
+                        "inputTitles": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
                         "seen": {
                           "type": "array",
                           "items": {
@@ -14466,7 +14515,16 @@
                                 ]
                               },
                               "question": {},
-                              "data": {}
+                              "data": {},
+                              "titles": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              }
                             },
                             "required": [
                               "receipt",
@@ -14475,7 +14533,8 @@
                               "forPerson",
                               "values",
                               "question",
-                              "data"
+                              "data",
+                              "titles"
                             ],
                             "additionalProperties": false
                           }
@@ -15122,6 +15181,7 @@
                         "amount",
                         "limits",
                         "input",
+                        "inputTitles",
                         "seen",
                         "askedBy",
                         "because",
@@ -15493,6 +15553,15 @@
                           },
                           "additionalProperties": {}
                         },
+                        "inputTitles": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
                         "seen": {
                           "type": "array",
                           "items": {
@@ -15551,7 +15620,16 @@
                                 ]
                               },
                               "question": {},
-                              "data": {}
+                              "data": {},
+                              "titles": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              }
                             },
                             "required": [
                               "receipt",
@@ -15560,7 +15638,8 @@
                               "forPerson",
                               "values",
                               "question",
-                              "data"
+                              "data",
+                              "titles"
                             ],
                             "additionalProperties": false
                           }
@@ -16207,6 +16286,7 @@
                         "amount",
                         "limits",
                         "input",
+                        "inputTitles",
                         "seen",
                         "askedBy",
                         "because",
@@ -16238,6 +16318,218 @@
                     "outcome",
                     "problem",
                     "approval"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/approvals/{approval}/steps": {
+      "get": {
+        "operationId": "approvals.steps",
+        "summary": "What the run did before it asked: the last 200 events before the request. For whoever may open the approval, also with a role that opens no run.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "approval",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\P{Cc}*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "number": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "actor": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "person",
+                                  "agent",
+                                  "workflow",
+                                  "schedule",
+                                  "system"
+                                ]
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "event": {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string"
+                              },
+                              "v": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "v"
+                            ],
+                            "additionalProperties": {}
+                          },
+                          "values": {
+                            "type": "string",
+                            "enum": [
+                              "shown",
+                              "hidden",
+                              "deleted"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "number",
+                          "at",
+                          "actor",
+                          "event",
+                          "values"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "people": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "keys": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "hasEarlier": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "events",
+                    "people",
+                    "keys",
+                    "hasEarlier"
                   ],
                   "additionalProperties": false
                 }
@@ -17769,8 +18061,25 @@
               "minLength": 1,
               "maxLength": 1000
             }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "type": "string",
+              "maxLength": 200
+            }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "description": "At most 52428800 bytes.",
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
         "responses": {
           "200": {
             "description": "Done",
@@ -17950,6 +18259,26 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
             "content": {
               "application/json": {
                 "schema": {

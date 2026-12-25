@@ -1,0 +1,46 @@
+import { expect, test } from 'bun:test'
+import type { AnswerProblemCode, InboxRefusal } from '@nexgile/agent-runtime/people'
+import { LANGUAGES, LOCALES, textsOf } from '../../i18n/index.ts'
+import { NO_NAMES } from '../../runs/types.ts'
+import { askerOf, deedOf, limitWords, problemText, roleName } from '../words.ts'
+
+const en = textsOf('en')
+const de = textsOf('de')
+const plain = (text: string): string => text.replace(/\u00a0/g, ' ')
+const NAMES = { ...NO_NAMES, tools: { 'action:book-refund': 'Book a refund' }, rules: { 'who-approves': { title: 'Who approves', notes: {} } } }
+const LIMIT = { name: 'refunds/book-refund/0/agent:refunder', per: 'day', max: '5000.00', takes: '800.00', left: '5000', currency: 'EUR', until: null }
+
+test('every reason of the Runtime for a no has a sentence of its own in each language', () => {
+  const refusals: Record<InboxRefusal, true> = { not_found: true, not_here: true, not_asked: true, not_yet: true, own: true, wanted: true, reason_missing: true, question_missing: true, too_long: true, bad_character: true, wanted_with_yes: true, wanted_unusable: true, said_before: true, too_many_questions: true, no_stand_in: true, answer_refused: true, unknown_field: true, file_empty: true, file_too_large: true, file_name: true, changed: true, used_before: true, said_no: true, nobody_answered: true, withdrawn: true, stopped: true }
+  const fields: Record<AnswerProblemCode, true> = { unknown_field: true, missing: true, wrong_kind: true, not_an_option: true, not_possible: true, too_small: true, too_large: true, too_short: true, too_long: true, bad_character: true, file_unknown: true }
+  for (const language of LANGUAGES) {
+    for (const code of [...Object.keys(refusals), 'said_yes']) expect(problemText(textsOf(language), code)).toMatch(/[.]$/)
+    for (const code of Object.keys(fields)) expect([language, code, Object.hasOwn(LOCALES[language], `inbox.field.${code}`)]).toEqual([language, code, true])
+  }
+})
+
+test('the button says what happens, and hidden signs in it are seen', () => {
+  expect(plain(deedOf(en, { title: 'Book the refund', amount: { value: '800.00', currency: 'EUR' } }))).toBe('Book the refund: EUR 800.00')
+  expect(plain(deedOf(de, { title: 'Book the refund', amount: { value: '800.00', currency: 'EUR' } }))).toBe('Book the refund: 800,00 EUR')
+  expect(deedOf(en, { title: 'Send \u202eit', amount: null })).toBe('Send [U+202E]it')
+})
+
+test('a limit says what is left before and after, and that it is not enough', () => {
+  const words = (more: Partial<Record<keyof typeof LIMIT, string | null>>) => Object.fromEntries(Object.entries(limitWords(en, { ...LIMIT, ...more } as typeof LIMIT)).map(([name, value]) => [name, typeof value === 'string' ? plain(value) : value]))
+  expect(words({})).toEqual({ limit: 'At most EUR 5,000.00 a day, for this agent', left: 'EUR 5,000.00', after: 'EUR 4,200.00', isShort: false })
+  expect(words({ left: '799.99' })).toMatchObject({ left: 'EUR 799.99', isShort: true })
+  expect(words({ left: '800.00' })).toMatchObject({ after: 'EUR 0.00', isShort: false })
+  expect(words({ name: 'refunds/book-refund/1/area:finance', per: 'case', max: '10', takes: '1', left: '1', currency: null })).toEqual({ limit: 'At most 10 times for each case, for the whole area', left: '1 time', after: '0 times', isShort: false })
+  for (const per of ['hour', 'day', 'week', 'month', 'case']) for (const texts of [en, de]) expect(limitWords(texts, { ...LIMIT, per }).limit).not.toBe('')
+})
+
+test('who asks for a person: the action, a rule, or the check of the content', () => {
+  expect(askerOf(en, 'action:book-refund', NAMES)).toBe('The action “Book a refund” asks for a person.')
+  expect(askerOf(en, 'rule:who-approves', NAMES)).toBe('The rule “Who approves” asks for a person.')
+  expect(askerOf(en, 'action:gone', NAMES)).toBe('The action “gone” asks for a person.')
+  expect(askerOf(en, 'content-check', NAMES)).toStartWith('The check of the content')
+})
+
+test('a role of the Runtime has its name, and one of a package is read as words', () => {
+  expect([roleName(en, 'approver'), roleName(de, 'role:auditor'), roleName(en, 'finance-lead'), roleName(en, 'constructor')]).toEqual(['“Approver”', '„Prüfung“', '“finance lead”', '“constructor”'])
+})

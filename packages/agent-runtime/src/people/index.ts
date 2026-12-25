@@ -15,7 +15,7 @@ export { COLLECT_MS, inboxLink, MOST_TRIES, type OutboxOptions } from './mail/ou
 export { PostgresQuestions } from './questions.ts'
 export { INBOX_REFUSALS, LONGEST_REASON, type InboxRefusal, type Refused } from './refusals.ts'
 export { EFFECT_WORDS, shownText, type AskedBack } from './shown.ts'
-export { tellRun } from './signals.ts'
+export { askedIn, tellRun } from './signals.ts'
 export { deadlinesOf, dueNow, LONGEST_DEADLINE_MS, nextStep, planAskedLate, planHandedOver, planOf, SHORTEST_DEADLINE_MS, stepDue, stepsOf, type DueStep, type Plan } from './times.ts'
 export type { ApprovalSubject, SubjectPart } from './types.ts'
 export { mayDecide, namesOf, whoOf, type Asked, type MayDecide, type MayNot, type PersonNow } from './who.ts'

@@ -12,6 +12,8 @@ type CallArguments<Id extends RouteId> = Record<never, never> extends CallInput<
 
 export interface CallOptions {
   signal?: AbortSignal
+  /** For what takes longer than others, such as a large file. */
+  timeoutMs?: number
 }
 
 /** The Runtime said no, and why. `code` is for the program and `message` is English, so a page says it in its own words when it knows the code. */
@@ -80,7 +82,7 @@ function errorIn(status: number, body: unknown): ApiError | null {
 
 export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
-  return async (id, ...[input, { signal } = {}]) => {
+  return async (id, ...[input, { signal, timeoutMs: longest = timeoutMs } = {}]) => {
     const { method, file } = API_ROUTES[id]
     const { params, query, body } = (input ?? {}) as { params?: Record<string, unknown>; query?: Record<string, unknown>; body?: unknown }
     const url = new URL(addressOf(id, params, query), base).href
@@ -92,7 +94,7 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
     let response: Response
     let text: string
     try {
-      const time = AbortSignal.timeout(timeoutMs)
+      const time = AbortSignal.timeout(longest)
       response = await send(url, {
         method,
         headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': file ?? 'application/json' }) },

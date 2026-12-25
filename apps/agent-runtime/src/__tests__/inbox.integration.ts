@@ -6,7 +6,7 @@ import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { ADDRESS_FORM, askApproval, askQuestion, openRun, readBefore, unknownResult, type AskOptions } from './inbox-things.ts'
 import { installedRelease } from './installed-release.ts'
-import { scopeOf } from './recorded-run.ts'
+import { addEvents, scopeOf } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
 let t: TestInstallation
@@ -115,6 +115,35 @@ describe('one approval', () => {
     expect(new Date(body.endsAt).getTime()).toBeGreaterThan(new Date(body.until).getTime())
   })
 
+  test('says what the run did before it asked, without the values of the case, also to who may not open the run', async () => {
+    const role = newRole()
+    const mia = await person('Mia', role)
+    const run = await openRun(program)
+    await readBefore(program, run, { open: '800.00' }, { receipt: 'seen-steps' })
+    const id = await askApproval(program, { run, role })
+    await readBefore(program, run, { open: '0.00' }, { receipt: 'seen-later' })
+    expect((await get(mia, `/runs/${run}/events`)).status).toBe(403)
+    const { status, body } = await get(mia, `/approvals/${id}/steps`)
+    expect(status).toBe(200)
+    expect(body).toMatchObject({ hasEarlier: false, people: {}, keys: {} })
+    // nothing of the request itself, and nothing that came after it
+    expect(body.events.map(({ event }: { event: { type: string } }) => event.type)).toEqual(['run.started', 'action.asked', 'action.done'])
+    expect(body.events[2]).toMatchObject({ values: 'hidden', event: { receipt: 'seen-steps' } })
+    expect(JSON.stringify(body)).not.toContain('800.00')
+    expect(JSON.stringify((await get(await person('Otto', 'operator'), `/approvals/${id}/steps`)).body)).toContain('800.00')
+    expect((await get(await person('Ben', newRole()), `/approvals/${id}/steps`)).status).toBe(404)
+  })
+
+  test('says so when the run did more before than the last 200 events', async () => {
+    const { role, mia } = await approver()
+    const run = await openRun(program)
+    await addEvents(program, await scopeOf(program, run), Array.from({ length: 205 }, (_, i) => ({ type: 'step.started' as const, v: 1 as const, step: `s${i}`, kind: 'wait' as const })))
+    const { body } = await get(mia, `/approvals/${await askApproval(program, { run, role })}/steps`)
+    expect(body.hasEarlier).toBe(true)
+    expect(body.events).toHaveLength(200)
+    expect(body.events.at(-1).event.step).toBe('s204')
+  })
+
   test('calls the action, the steps and the rules as the package of the run calls them, and says when an action takes another one back', async () => {
     const { role, mia } = await approver()
     const run = await openRun(program, { release: { id: await installedRelease(program), package: 'refunds' } })
@@ -132,7 +161,7 @@ describe('one approval', () => {
     const receipt = await readBefore(program, run, { salary: '4711.00' }, { forPerson: ivan.id, tool: 'get-salary' })
     const id = await askApproval(program, { run, role, observationIds: [receipt] })
     const seenBy = async (caller: TestCaller) => (await get(caller, `/approvals/${id}`)).body.seen[0]
-    expect(await seenBy(mia)).toEqual({ receipt, source: { kind: 'read', id: 'get-salary' }, at: expect.any(String), forPerson: 'Ivan', values: 'other_person', question: null, data: null })
+    expect(await seenBy(mia)).toEqual({ receipt, source: { kind: 'read', id: 'get-salary' }, at: expect.any(String), forPerson: 'Ivan', values: 'other_person', question: null, titles: {}, data: null })
     for (const caller of [ivan, olga]) expect(await seenBy(caller)).toMatchObject({ forPerson: 'Ivan', values: 'shown', data: { salary: '4711.00' } })
   })
 
@@ -320,6 +349,9 @@ describe('equal small ones', () => {
     const { body } = await get(mia, `/approvals/${second}/alike`)
     expect(body).toMatchObject({ reason: 'Small ones are alike.', approvals: [{ id: second, amount: { value: '20.00', currency: 'EUR' }, input: { invoice_id: 'INV-1' }, caseKey: expect.any(String) }, { id: first }] })
     expect(body.approvals).toHaveLength(2)
+    // the one that a person opened, and then the next deadline first
+    const [late, soon, middle] = [await small(role, { hours: 40 }), await small(role, { hours: 5 }), await small(role, { hours: 20 })]
+    expect((await get(mia, `/approvals/${second}/alike`)).body.approvals.map(({ id }: { id: string }) => id)).toEqual([second, soon, middle, late, first])
     const alone = await askApproval(program, { role })
     expect((await get(mia, `/approvals/${alone}/alike`)).body).toEqual({ reason: null, approvals: [] })
   })
@@ -340,14 +372,15 @@ describe('equal small ones', () => {
 })
 
 describe('a question', () => {
-  const addFile = (caller: TestCaller, id: string, query: string, body: string, type = 'text/plain') =>
-    fetch(`${program.url}${AREA}/questions/${id}/files?${query}`, { method: 'POST', headers: { ...caller.headers, 'content-type': type }, body }).then(async (response) => ({ status: response.status, body: (await response.json()) as any }))
+  const addFile = (caller: TestCaller, id: string, query: string, body: string) => post(caller, `/questions/${id}/files?${query}`, new Blob([body], { type: 'application/octet-stream' }))
 
   test('shows its form, says for each field what does not fit, and takes the first answer that does', async () => {
     const { role, mia } = await approver()
     const bob = await person('Bob', 'approver', role)
     const id = await askQuestion(program, { role })
     expect((await get(mia, `/questions/${id}`)).body).toMatchObject({ state: 'open', values: 'shown', title: 'Which address is right?', form: ADDRESS_FORM, answer: null, role, about: null, you: { may: true, why: null, asStandIn: false } })
+    // in the order in which the package has the fields, which jsonb forgets
+    expect(Object.keys((await get(mia, `/questions/${id}`)).body.form.properties)).toEqual(['address', 'from', 'letter'])
     const wrong = (await post(mia, `/questions/${id}/answer`, { answer: { address: 'other', from: '31.12.2026' } })).body
     expect(wrong).toMatchObject({ outcome: 'refused', problem: { code: 'answer_refused' }, question: { state: 'open' } })
     expect(wrong.problem.fields.map(({ field }: { field: string }) => field).sort()).toEqual(['address', 'from'])
@@ -359,7 +392,7 @@ describe('a question', () => {
     const { role, mia } = await approver()
     const bob = await person('Bob', 'approver', role)
     const id = await askQuestion(program, { role })
-    const added = await addFile(mia, id, 'field=letter&name=..%2Fbrief%20%C3%A4.txt', 'Dear all')
+    const added = await addFile(mia, id, 'field=letter&name=..%2Fbrief%20%C3%A4.txt&type=text%2Fplain', 'Dear all')
     expect(added).toMatchObject({ status: 200, body: { outcome: 'taken', problem: null, file: { field: 'letter', name: 'brief ä.txt', type: 'text/plain', size: 8 } } })
     expect((await get(mia, `/questions/${id}`)).body.files).toMatchObject([{ name: 'brief ä.txt' }])
     expect((await get(bob, `/questions/${id}`)).body.files).toEqual([])

@@ -1,0 +1,186 @@
+/** What waits for the person, the next deadline first. New entries wait behind a button, so that nothing moves while somebody reads. */
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useTimes } from '../../runs/pages/useTimes.ts'
+import { areaPath } from '../../state/address.ts'
+import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
+import { FIELD } from '../../ui/field.ts'
+import { Link } from '../../ui/Link.tsx'
+import { Notice } from '../../ui/Notice.tsx'
+import { KnownPart, Page } from '../../ui/Page.tsx'
+import { visible } from '../../ui/outside.ts'
+import { filterOf, queryOf, searchOf, WITHIN, type Filter } from '../filter.ts'
+import { stillList } from '../still-list.ts'
+import { deedOf, roleName, type Entry } from '../words.ts'
+import { Until, type InboxPlace } from './parts.tsx'
+
+const EVERY_MS = 5000
+/** A deadline so near stands out. */
+const SOON_MS = 4 * 3_600_000
+
+export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
+  const texts = useTexts()
+  const { t } = texts
+  const { address } = useConsole()
+  usePlace()
+  const asked = address.query()
+  const filter = filterOf(asked)
+  const after = asked.get('after')
+  const go = (next: Filter, from: string | null = null): void => address.go(areaPath(place.area.id, 'inbox') + searchOf(next, from))
+  const counted = useAnswer('inbox.count', { params: { area: place.area.id } }, { every: EVERY_MS }).data
+  const find = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    go({ who: String(form.get('who')), kind: String(form.get('kind')), within: String(form.get('within')) })
+  }
+  const key = searchOf(filter, after)
+  const roles = [...new Set([...place.area.roles, ...(filter.who.startsWith('role:') ? [filter.who.slice(5)] : [])])]
+  return (
+    <Page title={t('inbox.title')}>
+      <div className="max-w-4xl">
+        <Others place={place} unknown={counted?.unknown ?? 0} />
+        <form key={`form${key}`} onSubmit={find} className="mb-4 flex flex-wrap items-end gap-3">
+          <label className="min-w-0 flex-1 basis-40 text-label">
+            <span className="mb-1 block text-secondary">{t('inbox.list.who')}</span>
+            <select name="who" defaultValue={filter.who} className={FIELD}>
+              <option value="">{t('inbox.list.who.all')}</option>
+              <option value="me">{t('inbox.list.who.me')}</option>
+              <option value="role">{t('inbox.list.who.role')}</option>
+              {roles.map((role) => (
+                <option key={role} value={`role:${role}`}>
+                  {roleName(texts, role)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="min-w-0 flex-1 basis-40 text-label">
+            <span className="mb-1 block text-secondary">{t('inbox.list.kind')}</span>
+            <select name="kind" defaultValue={filter.kind} className={FIELD}>
+              <option value="">{t('inbox.list.kind.all')}</option>
+              <option value="approval">{t('inbox.list.kind.approval')}</option>
+              <option value="question">{t('inbox.list.kind.question')}</option>
+            </select>
+          </label>
+          <label className="min-w-0 flex-1 basis-40 text-label">
+            <span className="mb-1 block text-secondary">{t('inbox.list.within')}</span>
+            <select name="within" defaultValue={filter.within} className={FIELD}>
+              <option value="">{t('inbox.list.within.all')}</option>
+              {WITHIN.map((days) => (
+                <option key={days} value={days}>
+                  {t('inbox.list.within.days', { count: Number(days) })}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button type="submit">{t('inbox.list.show')}</Button>
+        </form>
+        {counted && <p className="mb-2 text-label text-secondary">{counted.waiting >= 1000 ? t('inbox.list.many', { number: 1000 }) : t('inbox.list.waiting', { count: counted.waiting })}</p>}
+        <Entries key={`list${key}`} place={place} filter={filter} after={after} go={go} />
+      </div>
+    </Page>
+  )
+}
+
+function Entries({ place, filter, after, go }: { place: Pick<InboxPlace, 'area'>; filter: Filter; after: string | null; go(filter: Filter, after?: string | null): void }) {
+  const { t } = useTexts()
+  // "in the next 24 hours" from when the list was opened: a time that goes on would be another question each time
+  const query = useMemo(() => queryOf(filter, after, Date.now()), [])
+  const known = useAnswer('inbox.list', { params: { area: place.area.id }, query }, { every: EVERY_MS })
+  const latest = known.data
+  const [shown, setShown] = useState<readonly Entry[]>([])
+  useEffect(() => {
+    if (latest) setShown((now) => (now.length === 0 ? latest.entries : now))
+  }, [latest])
+  const { entries, waiting } = stillList(shown, latest?.entries ?? [], latest?.next === null)
+  const now = useNow()
+  const times = useTimes(entries[0]?.entry.until, entries.at(-1)?.entry.until)
+  const search = searchOf(filter, null)
+  const isFiltered = search !== '' || after !== null
+  return (
+    <KnownPart known={known}>
+      <div role="status">
+        {waiting > 0 && (
+          <Button className="mb-3" onClick={() => setShown(latest?.entries ?? [])}>
+            {t('inbox.list.new', { count: waiting })}
+          </Button>
+        )}
+      </div>
+      {entries.length === 0 ? (
+        <Notice>{t(isFiltered ? 'inbox.list.nothing' : 'inbox.list.empty')}</Notice>
+      ) : (
+        <ul className="divide-y divide-subtle rounded-lg border bg-paper">
+          {entries.map(({ entry, isGone }) => (
+            <Line key={entry.id} entry={entry} isGone={isGone} to={areaPath(place.area.id, 'inbox', entry.id) + search}>
+              <span className={Date.parse(entry.until) - now < SOON_MS ? 'font-semibold' : ''}>
+                <Until until={entry.until} times={times} now={now} />
+              </span>
+            </Line>
+          ))}
+        </ul>
+      )}
+      <nav aria-label={t('inbox.list.pages')} className="mt-3 flex flex-wrap gap-3 empty:hidden">
+        {after !== null && <Button onClick={() => go(filter)}>{t('inbox.list.first')}</Button>}
+        {latest?.next && <Button onClick={() => go(filter, latest.next)}>{t('inbox.list.later')}</Button>}
+      </nav>
+    </KnownPart>
+  )
+}
+
+function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; to: string; children: React.ReactNode }) {
+  const texts = useTexts()
+  const { t } = texts
+  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, caseKey, isTest } = entry
+  const marks = [
+    isGone && t('inbox.list.gone'),
+    isOwn && t('inbox.list.own'),
+    hasSaidYes && t('inbox.list.saidYes'),
+    standInAsked && t('inbox.list.standIn'),
+    isTest && t('runs.test'),
+  ].filter((mark) => mark !== false)
+  return (
+    <li className={`grid gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_16rem] ${isGone ? 'bg-fill-hover' : ''}`}>
+      <div className="min-w-0">
+        <Link to={to} className="font-medium break-words underline-offset-2 hover:underline">
+          {deedOf(texts, entry)}
+        </Link>
+        <p className="text-label break-words text-secondary">
+          {kind === 'question' ? t('inbox.list.question') : effect && t(`inbox.effect.${effect}`)} · <bdi>{visible(caseKey)}</bdi>
+        </p>
+        {marks.length > 0 && <p className="text-label font-medium">{marks.join(' · ')}</p>}
+      </div>
+      <div className="text-label text-secondary">
+        {!isGone && <p>{children}</p>}
+        <p className="break-words">{role === null ? t('inbox.list.byName') : roleName(texts, role)}</p>
+      </div>
+    </li>
+  )
+}
+
+/** What waits for a person beside approvals and questions: results that nobody knows, and tools that somebody has to look at again. */
+function Others({ place, unknown }: { place: Pick<InboxPlace, 'area'>; unknown: number }) {
+  const { t } = useTexts()
+  const changes = useAnswer('tools.list_changes', { params: { area: place.area.id } }).data?.changes.filter(({ mayConfirm }) => mayConfirm) ?? []
+  if (unknown + changes.length === 0) return null
+  return (
+    <ul className="mb-4 space-y-2">
+      {unknown > 0 && (
+        <li>
+          <Notice kind="bad">
+            <Link to={areaPath(place.area.id, 'inbox', 'unknown')} className="font-medium underline underline-offset-2">
+              {unknown >= 100 ? t('inbox.list.unknownMany', { number: 100 }) : t('inbox.list.unknown', { count: unknown })}
+            </Link>
+          </Notice>
+        </li>
+      )}
+      {changes.length > 0 && (
+        <li>
+          <Notice>
+            <Link to={areaPath(place.area.id, 'tools')} className="font-medium underline underline-offset-2">
+              {t('inbox.list.tools', { count: changes.length })}
+            </Link>
+          </Notice>
+        </li>
+      )}
+    </ul>
+  )
+}

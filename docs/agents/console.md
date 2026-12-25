@@ -43,6 +43,43 @@ One run (`runs/<run>`) has three depths, each with an address of its own:
 - **Times** are those of the person's own time zone. When the clocks change during a run, each time says how far it is from UTC.
 - A long run shows its first 200 entries and its last 20, and more on request.
 
+## Inbox
+
+The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the next deadline first, 50 at a time. The filters stand in the address: asked by name or by one of their roles, approvals or questions, and how near the deadline is. New entries wait behind a button (**Show 2 new entries**), and what somebody else has decided stays in its place and says so, so nothing moves under the eyes. For a person with only a role of a package, such as `finance-lead`, it is the first page. Above the list stand [results that nobody knows](#a-result-that-nobody-knows) and [changed tools](#changed-tools) that wait for this person.
+
+An email links to `inbox/<id>`, an approval or a question.
+
+### An approval
+
+| In this order | From |
+| --- | --- |
+| What happens after a yes, whether it can be undone, the amount, and what the limits have left now and after a yes | The action in the package, and the ledger |
+| The values of the action, and the data behind them with their source and time | What the run asked for, and its receipts |
+| What is different from the last request for the same step, with the old value beside the new one | The request before |
+| The rule that asked for a person, and its condition | The package |
+| What the agent did before, in sentences without the values | The record. At most the last 200 events |
+| Questions and answers, and earlier requests with their decisions | [approvals.md](approvals.md) |
+| The decision. What happens, the amount and whether it can be undone are said once more before the buttons, and they are the description of the button for a screen reader | |
+
+- **The button says what happens**, such as "Book the refund: EUR 800.00". It is red when the action cannot be undone. A decision cannot be taken back, and the page says so before.
+- **No** needs a reason, and can carry the values that the person wants instead. **Ask first** puts a question to who started the run. **Give it to the stand-in** is there before the deadline.
+- **Several at once** only when the package has `approval.together`: at most 50, each in a list with its amount and what is different. A person ticks each of them. There is no "select all".
+- **After a decision the next one opens**, with a sentence about the last one. A page takes no decision in its first 0.7 seconds, so the second click of a double click never decides the next request.
+- **The page asks every 5 seconds what holds.** When somebody else was faster, or the time is over, or the run does not need it any more, it says so and has no buttons. When people said yes and a rule or a limit refused the action all the same, it says that nothing was done, and why.
+- **No answer to the click**: the page says that nobody knows whether it arrived, asks the Runtime, and takes no second click until it knows.
+
+**Who sees what.** Before the stand-in is asked, they see that something is coming, and no values. Data that was read with a person's own access is shown to that person, to operators and to auditors; for everybody else the page says whose access it was (`apps/agent-runtime/src/inbox/data-behind.ts`). The Runtime leaves out what is hidden, and does not send it.
+
+**Text from outside.** Values and texts stand in a box that says "From outside, shown as text". Nothing in it becomes a link, a button or a format, signs that nobody sees are written out (`[U+202E]`), and nothing reaches out of the box over the page. A new part of the inbox puts such values into `OutsideBox` or `Quote` (`src/inbox/pages/Values.tsx`).
+
+### A question
+
+The page makes the form from the `form` of the step, in the order of the package. What does not fit is said beside the field. A number that can be read in two ways, such as "1.250", is not sent. A file goes to the Runtime when it is chosen, and becomes a part of the answer when the answer is sent.
+
+### A result that nobody knows
+
+When a system did not say whether an action happened, and the Runtime cannot ask it, a person has to look there (`inbox/unknown`). The page shows what was sent, with which number the system got it, and what the system said last. The person says "It happened", "It did not happen" or "I cannot tell", and writes where they looked and what they saw. After "I cannot tell" it stays open, and the next person reads the sentence. Operators answer, auditors read. What turned out otherwise later (it happened after all, or twice) stands in the same list until an operator has taken note of it.
+
 ## Starts
 
 The page **Starts** (`areas/<area>/starts`) lists what starts runs in the area, for each workflow of the active releases: people, programs, the events of other systems with their address, and schedules with their next and their last time, in the zone of the schedule. It says how many runs wait in the line of a start and since when, when a stop holds a schedule, and when the settings name no secret for a start, so that all of its events are refused. [starts.md](starts.md) explains each of them.

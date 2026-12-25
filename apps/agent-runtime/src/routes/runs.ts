@@ -4,8 +4,7 @@
  * Everybody with a role in the area reads what happened. The values of a case (what came in, what went out, what a person wrote) go only
  * to those of `VALUES_FOR` (`src/runs/may-see.ts`): for all others the server empties them before they leave, so no page has to hide anything.
  */
-import type { RunEvent } from '@nexgile/agent-runtime/contracts'
-import { exportRecords, personalFieldsOf, verifyRecord, withoutPersonal } from '@nexgile/agent-runtime/record'
+import { exportRecords, verifyRecord } from '@nexgile/agent-runtime/record'
 import { getRunFacts, listRuns, listWaitsFor, namesOfIds, ROLES, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
@@ -15,6 +14,7 @@ import type { Runtime } from '../runtime.ts'
 import { maySeeValues } from '../runs/may-see.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { packageOf } from '../runs/packages.ts'
+import { Told, toldOf } from '../runs/told.ts'
 import { hasDecisionRecord } from './decision.ts'
 
 const STATES = ['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue'] as const
@@ -55,33 +55,8 @@ async function described(tx: AreaTx, runs: readonly RunSummary[]): Promise<Array
 const whom = ({ about, id, role, standIn, people, since, until }: RunWaitsFor, names: Record<string, string>) =>
   [role, standIn].filter((one, index) => one !== null || (index === 0 && people.length > 0)).map((one) => ({ about, id, role: one, people: people.map((person) => names[person] ?? person), since, until }))
 
-/** The people and the access keys that an event names. */
-function idsIn(event: RunEvent): { people: string[]; keys: string[] } {
-  const people: Array<string | null> = []
-  const keys: string[] = []
-  if (event.type === 'run.started') {
-    if (event.startedBy.kind === 'person') people.push(event.startedBy.id)
-    if (event.startedBy.kind === 'api') keys.push(event.startedBy.id)
-  }
-  if ('person' in event) people.push(event.person)
-  if ('forPerson' in event) people.push(event.forPerson)
-  if ('people' in event) people.push(...event.people)
-  if ('decisions' in event) people.push(...event.decisions.map(({ person }) => person))
-  return { people: people.filter((id) => id !== null), keys }
-}
-
 const RunPath = z.object({ area: z.string(), run: Id })
 const noSuchRun = () => new HttpError('not_found', 'There is no such run in this area.')
-
-const EventView = z.object({
-  number: z.int(),
-  at: z.iso.datetime(),
-  actor: z.object({ kind: z.enum(['person', 'agent', 'workflow', 'schedule', 'system']), id: z.string().optional() }),
-  /** Its form is that of its `type` and `v`. */
-  event: z.looseObject({ type: z.string(), v: z.int() }),
-  /** `hidden`: the caller has no right to the values of the case. `deleted`: the personal data of the case was deleted. The fields are empty then. */
-  values: z.enum(['shown', 'hidden', 'deleted']),
-})
 
 const Check = z.object({
   events: z.int(),
@@ -181,10 +156,7 @@ export const runRoutes = [
     params: RunPath,
     query: z.object({ after: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(500).default(500) }),
     answer: z.object({
-      events: z.array(EventView),
-      /** The names of the people and of the access keys in these events, by id. */
-      people: z.record(z.string(), z.string()),
-      keys: z.record(z.string(), z.string()),
+      ...Told.shape,
       /** The state of the run when it was asked: when it is over and there are no more events, nothing comes any more. */
       state: State,
       more: z.boolean(),
@@ -194,16 +166,8 @@ export const runRoutes = [
       const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [params.run], limit: 1 }), 'runs.events')
       if (!run) throw noSuchRun()
       const kept = await runtime.record.read({ areaId: area, runId: run.id, after: query.after, limit: query.limit })
-      const ids = kept.map(({ event }) => idsIn(event))
-      const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set(ids.flatMap(({ people }) => people))], keys: [...new Set(ids.flatMap(({ keys }) => keys))] }), 'runs.events')
-      const seesValues = maySeeValues(caller, area)
       return {
-        events: kept.map(({ number, at, actor, event, personalDataDeleted }) => {
-          const isPersonal = personalFieldsOf(event.type, event.v).length > 0
-          const values = personalDataDeleted ? 'deleted' : isPersonal && !seesValues ? 'hidden' : 'shown'
-          return { number, at, actor, event: { ...(values === 'hidden' ? withoutPersonal(event) : event) }, values } as const
-        }),
-        ...names,
+        ...(await toldOf(runtime, area, kept, maySeeValues(caller, area))),
         state: run.state,
         more: kept.length === query.limit,
       }

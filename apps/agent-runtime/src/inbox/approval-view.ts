@@ -9,18 +9,21 @@ import {
   getApproval, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listQuestionsAbout, listRuns, namesOfIds,
   type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
 } from '@nexgile/agent-runtime/store'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
-import { PackageNames } from '../runs/package-names.ts'
-import { namesOfRun } from '../runs/packages.ts'
+import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
+import { packageOf } from '../runs/packages.ts'
 import type { Runtime } from '../runtime.ts'
 import { differences, type Difference } from './changes.ts'
 import { dataBehind, Seen } from './data-behind.ts'
+import { inOrder, titlesOf } from './fields.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { mayDecideNow, seesAll, Sight, sightOf } from './sight.ts'
 
 /** Values of a case, in the form in which the action or the system has them. */
 const Values = z.record(z.string(), z.unknown())
+const Titles = z.record(z.string(), z.string())
 const Money = z.object({ value: z.string(), currency: z.string() })
 const Effect = z.enum(['reversible', 'compensated', 'final'])
 const State = z.enum(['open', 'given', 'refused', 'over', 'withdrawn', 'used'])
@@ -52,10 +55,12 @@ export const ApprovalView = z.object({
   amount: Money.nullable(),
   /** What the action takes from each limit, and what is left of it now, before it. Empty once it is decided. */
   limits: z.array(z.object({ name: z.string(), per: z.string(), max: z.string(), takes: z.string(), left: z.string(), currency: z.string().nullable(), until: Time.nullable() })),
-  /** What the action is done with. */
+  /** What the action is done with, in the order of the package. */
   input: Values,
+  /** What the package calls the fields of `input`, by their place: `lines.price`. */
+  inputTitles: Titles,
   /** The data on which it rests. */
-  seen: z.array(Seen),
+  seen: z.array(Seen.extend({ titles: Titles })),
   /** The rule or the action of the package that asks for people, and its condition. */
   askedBy: z.string(),
   because: z.string().nullable(),
@@ -159,6 +164,8 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const earlier = place < 0 ? [] : found.all.slice(place + 1)
   const newest = place > 0 ? found.all[0]! : null
   const before = shows && earlier[0] ? await load(earlier[0].request) : null
+  const pack = await packageOf(runtime, area, found.release)
+  const action = pack && Object.hasOwn(pack.actions, request?.actionId ?? '') ? pack.actions[request!.actionId] : undefined
   const changes = request && before ? changesOf(before, await dataBehind(runtime, area, row.runId, before.observationIds, person), request, seen) : []
 
   const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
@@ -169,7 +176,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
 
   return {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
-    limits: limits.map(limitView), input: request?.input ?? {}, seen,
+    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputTitles: titlesOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })),
     askedBy: row.rule, because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
@@ -183,8 +190,15 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     decisions: decisionsOf(found.decisions),
     run,
     you: rightsOf(row, may, found.decisions.some((d) => d.person === personId && d.answer === 'yes')),
-    names: await namesOfRun(runtime, area, { release: found.release, workflow: run.workflow }),
+    names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
   }
+}
+
+/** What a system was asked and what it answered, as the package of the run describes both. */
+function readable(pack: AgentPackage | null, { source: { kind, id }, question, data }: z.input<typeof Seen>): { question: Json; data: Json; titles: Record<string, string> } {
+  const parts = kind === 'read' ? pack?.reads : kind === 'action' ? pack?.actions : undefined
+  const tool = parts && Object.hasOwn(parts, id) ? parts[id] : undefined
+  return { question: inOrder(tool?.input, question as Json), data: inOrder(tool?.output, data as Json), titles: { ...titlesOf(tool?.input), ...titlesOf(tool?.output) } }
 }
 
 function rightsOf(row: ApprovalRow, may: MayDecide, hasSaidYes: boolean): ApprovalView['you'] {

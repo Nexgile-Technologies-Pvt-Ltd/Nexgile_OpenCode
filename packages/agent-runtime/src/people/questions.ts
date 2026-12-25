@@ -3,7 +3,7 @@
  * output of the step.
  */
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import type { Json, Question, QuestionRequest, Questions } from '../contracts/index.ts'
+import type { Json, JsonObject, Question, QuestionRequest, Questions } from '../contracts/index.ts'
 import {
   addDecision, addNotices, addQuestion, addQuestionFile, getPersonInArea, getQuestion, listQuestionFiles, lockInboxOfRun, sha256,
   type AreaTx, type PersonInArea, type QuestionFile, type QuestionRow,
@@ -26,7 +26,7 @@ export class PostgresQuestions implements Questions {
     const problem = formProblem(request.form)
     if (problem !== null) throw new TypeError(`${request.requestKey}: ${problem}`)
     const { areaId, runId } = request.scope
-    const kept = await this.deps.store.keep(areaId, `runs/${runId}`, request as unknown as Json)
+    const kept = await this.deps.store.keep(areaId, `runs/${runId}`, { ...request, fields: Object.keys(request.form.properties as JsonObject) } as unknown as Json)
     const id = await this.deps.store.inArea(areaId, async tx => {
       const now = this.deps.clock.now()
       const { isOver } = await lockInboxOfRun(tx, runId)

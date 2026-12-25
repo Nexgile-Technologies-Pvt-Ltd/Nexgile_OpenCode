@@ -65,7 +65,7 @@ The states of an attempt, and no other way between them (a trigger in the databa
 | `claimed` | `failed` | A stop came between, or the process stopped: the call never left |
 | `sent` | `done`, `failed` | It is proven |
 | `sent` | `unknown` | Nobody can prove it |
-| `unknown` | `done`, `failed` | A later look proves it, or a person says what they saw, and where |
+| `unknown` | `done`, `failed` | A later look proves it, or a person says in the [inbox](console.md#a-result-that-nobody-knows) what they saw, and where |
 
 An `unknown` attempt is looked at again after 15 minutes, 1, 4, 16 and 64 hours. When a later look says something else than a person did, or shows what counted as failed, the state stays and the operators get an entry.
 

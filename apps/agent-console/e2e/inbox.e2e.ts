@@ -1,0 +1,573 @@
+/** The inbox of the Console with the real Runtime (CNS-2): approvals, questions and results that nobody knows. */
+import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { expectAccessible } from './support/axe.ts'
+import { expect, test, type Bench } from './support/bench.ts'
+
+/** A role that only one test has: the tests of a worker share a Runtime. */
+const newRole = () => `lead-${Math.random().toString(36).slice(2, 10)}`
+const place = (bench: Bench, path = '') => `${bench.address}/areas/finance/inbox${path && `/${path}`}`
+const main = (page: Page) => page.getByRole('main')
+const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
+const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+/** The page lets nobody decide in its first moment: a second click of a double click on the page before could still come. */
+const settled = (page: Page) => page.waitForTimeout(800)
+const euro = (value: string) => ({ value, currency: 'EUR' })
+
+async function open(bench: Bench, context: BrowserContext, role: string, path = '', name = 'Mia', more: string[] = ['approver']): Promise<{ page: Page; id: string }> {
+  const { id } = await bench.signInAs(context, name, { finance: [role, ...more] })
+  const page = await context.newPage()
+  await page.goto(place(bench, path))
+  return { page, id }
+}
+const stateOf = async (page: Page, bench: Bench, id: string) => (await (await page.request.get(`${bench.address}/api/v1/areas/finance/approvals/${id}`)).json()) as { state: string; decisions: Array<{ person: string; answer: string; reason: string | null; wanted: unknown }>; questions: Array<{ id: string }> }
+const yes = (page: Page, name = /^Book the refund: EUR/): Locator => main(page).getByRole('button', { name })
+
+test('on a phone, from the link in the mail to the decision: what happens, that it cannot be undone and the amount come before the buttons', async ({ browser, bench }) => {
+  const role = newRole()
+  const { id } = await bench.tell('ask', {
+    role, isOfRefund: true, caseKey: 'INV-77', standIn: 'finance-head',
+    reads: [{ tool: 'get-invoice', output: { invoice: 'INV-77', open: '800.00' } }],
+  })
+  const context = await browser.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined, locale: 'de-DE' } as object)
+  const { page } = await open(bench, context, role, id)
+  await expect(h1(page)).toHaveText('Book the refund')
+  const button = yes(page, /^Book the refund: 800,00/)
+  await expect(button).toBeVisible()
+  await fits(page)
+  await expectAccessible(page)
+
+  // what a screen reader reads, in its order
+  const read = await main(page).innerText()
+  const at = (text: string | RegExp) => (typeof text === 'string' ? read.indexOf(text) : read.search(text))
+  const order = ['Book the refund', 'Nach einem Ja geschieht das einmal', 'Das lässt sich nicht rückgängig machen.', /800,00\sEUR/, 'Nach einem Ja übrig', 'Womit es geschieht', 'Die Daten dahinter', 'gelesen am', 'Warum Sie gefragt werden', 'Was der Agent davor getan hat', 'Ihre Entscheidung', 'Eine Entscheidung lässt sich nicht zurücknehmen.', 'Nein, mit Begründung']
+  expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b))
+  expect(order.map(at).every((one) => one >= 0)).toBe(true)
+  await expect(button).toHaveAccessibleDescription(/800,00\sEUR.*Das lässt sich nicht rückgängig machen\..*Eine Entscheidung lässt sich nicht zurücknehmen\./)
+  // large enough for a finger
+  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+
+  await settled(page)
+  await button.tap()
+  await expect(main(page).getByRole('status').filter({ hasText: 'zugestimmt' })).toHaveText(/Sie haben „Book the refund: 800,00\sEUR“ zugestimmt\. Sonst wartet nichts auf Sie\./)
+  expect(await stateOf(page, bench, id)).toMatchObject({ state: 'given', decisions: [{ person: 'Mia', answer: 'yes' }] })
+  await context.close()
+})
+
+test('the list: filters in the address, new entries wait behind a button, and one that is decided keeps its place', async ({ context, bench }) => {
+  const role = newRole()
+  const first = await bench.tell('ask', { role, caseKey: 'INV-1', hours: 30 })
+  await bench.tell('question', { role, caseKey: 'INV-2', hours: 60 })
+  await bench.tell('ask', { role, caseKey: 'INV-3', hours: 24 * 20, title: 'Send the letter', amount: null, limits: [], effect: 'reversible' })
+  const { page } = await open(bench, context, role)
+  const entries = main(page).getByRole('listitem').filter({ hasText: 'INV-' })
+  await expect(entries).toHaveText([/Book the refund: EUR\s800.00.*This cannot be undone.*INV-1/s, /Which address is right\?.*Question.*INV-2/s, /Send the letter.*INV-3/s])
+  await expect(page.getByText('3 wait for you.')).toBeVisible()
+  await expectAccessible(page)
+
+  await page.getByLabel('What').selectOption('approval')
+  await page.getByLabel('Deadline').selectOption('7')
+  await page.getByRole('button', { name: 'Show', exact: true }).click()
+  await expect(entries).toHaveCount(1)
+  await expect(page).toHaveURL(/inbox\?kind=approval&within=7$/)
+  await page.goBack()
+  await expect(entries).toHaveCount(3)
+  await expect(page.getByLabel('What')).toHaveValue('')
+  await page.getByLabel('Who is asked').selectOption('me')
+  await page.getByRole('button', { name: 'Show', exact: true }).click()
+  await expect(page.getByText('Nothing fits this choice.')).toBeVisible()
+  await page.goBack()
+
+  // one comes that would stand first, and somebody else decides another
+  await expect(entries).toHaveCount(3)
+  const before = await entries.nth(2).boundingBox()
+  const { id: ben } = await bench.tell('person', { name: 'Ben', roles: { finance: ['approver', role] } })
+  await bench.tell('ask', { role, caseKey: 'INV-0', hours: 2 })
+  await bench.tell('decide', { approval: first.id, person: ben, answer: 'yes' })
+  const more = page.getByRole('button', { name: 'Show 1 new entry' })
+  await expect(more).toBeVisible()
+  await expect(entries.nth(0)).toContainText('Not open any more')
+  await expect(entries.nth(2)).toContainText('INV-3')
+  // at most the button and one line of words stand above it more than before
+  expect(Math.abs((await entries.nth(2).boundingBox())!.y - before!.y)).toBeLessThan(80)
+  await more.click()
+  await expect(entries).toHaveText([/INV-0/, /INV-2/, /INV-3/])
+})
+
+test('decided by somebody else, over, or not needed any more: the page says so by itself, and no button is left', async ({ context, bench }) => {
+  const role = newRole()
+  const { id: ben } = await bench.tell('person', { name: 'Ben Weber', roles: { finance: ['approver', role] } })
+  const [decided, refused, ended, withdrawn] = [await bench.tell('ask', { role }), await bench.tell('ask', { role }), await bench.tell('ask', { role }), await bench.tell('ask', { role })]
+  const { page } = await open(bench, context, role, decided.id)
+  const buttons = main(page).getByRole('button', { name: /^Book the refund|^No, with|^Ask first|^Give it/ })
+  await expect(yes(page)).toBeVisible()
+  // while the page is open
+  await bench.tell('decide', { approval: decided.id, person: ben, answer: 'yes' })
+  await expect(main(page).getByRole('status').filter({ hasText: 'Approved by Ben Weber' })).toBeVisible()
+  await expect(buttons).toHaveCount(0)
+  // a rule refused the action all the same
+  await bench.tell('notDone', { approval: decided.id, run: decided.run, reason: 'The limit has no room today.' })
+  await expect(page.getByText('Approved by Ben Weber, and nothing was done')).toBeVisible()
+  await expect(page.getByText('Nothing was done. The limit has no room today.')).toBeVisible()
+  await expect(buttons).toHaveCount(0)
+
+  await bench.tell('decide', { approval: refused.id, person: ben, answer: 'no', reason: 'The <b>amount</b> is wrong.' })
+  await page.goto(place(bench, refused.id))
+  await expect(page.getByText('Refused by Ben Weber')).toBeVisible()
+  await expect(page.getByText('The <b>amount</b> is wrong.')).toBeVisible()
+  await expect(buttons).toHaveCount(0)
+
+  await bench.tell('approvalEnds', { id: ended.id })
+  await page.goto(place(bench, ended.id))
+  await expect(page.getByText('Nobody answered in time')).toBeVisible()
+  await expect(buttons).toHaveCount(0)
+
+  await bench.tell('withdraw', { run: withdrawn.run })
+  await page.goto(place(bench, withdrawn.id))
+  await expect(page.getByText('Not needed any more')).toBeVisible()
+  await expect(buttons).toHaveCount(0)
+  await expectAccessible(page)
+})
+
+test('the run asks for something else: the old request leads to the new one, which shows what is different', async ({ context, bench }) => {
+  const role = newRole()
+  const old = await bench.tell('ask', { role, reads: [{ output: { open: '800.00' } }] })
+  const { page, id: mia } = await open(bench, context, role, old.id)
+  await expect(yes(page)).toBeVisible()
+  await bench.tell('decide', { approval: old.id, person: mia, answer: 'no', reason: 'Only half of it.' })
+  const next = await bench.tell('ask', { role, run: old.run, input: { invoice_id: 'INV-1', amount: '400.00', currency: 'EUR' }, amount: euro('400.00'), reads: [{ output: { open: '400.00' } }] })
+  await page.getByRole('link', { name: 'Open the request that holds now' }).click()
+  await expect(page).toHaveURL(place(bench, next.id))
+  const changes = page.getByRole('region', { name: 'What is different from the last request' })
+  await expect(changes.getByRole('listitem').filter({ hasText: /^Amount/ })).toHaveText(/Before.*EUR\s800.00.*Now.*EUR\s400.00/s)
+  await expect(changes.getByRole('listitem').filter({ hasText: 'get-invoice: open' })).toHaveText(/800.00.*400.00/s)
+  await expect(page.getByRole('region', { name: 'Requests before this one' })).toContainText('Only half of it.')
+  await expectAccessible(page)
+})
+
+test('a double click says yes once, and never to the next one; back and forward show what was decided', async ({ context, bench }) => {
+  const role = newRole()
+  const [one, two] = [await bench.tell('ask', { role, caseKey: 'INV-1', hours: 10 }), await bench.tell('ask', { role, caseKey: 'INV-2', hours: 20 })]
+  const { page } = await open(bench, context, role)
+  await main(page).getByRole('link', { name: 'Book the refund' }).first().click()
+  // the next one without a decision: not this one again, although it still waits
+  await page.getByRole('button', { name: 'Open the next one' }).click()
+  await expect(page).toHaveURL(place(bench, two.id))
+  await page.goBack()
+  await expect(page).toHaveURL(place(bench, one.id))
+  await expect(yes(page)).toBeVisible()
+  await settled(page)
+  let sent = 0
+  page.on('request', (request) => (sent += /\/decide$/.test(request.url()) ? 1 : 0))
+  await yes(page).scrollIntoViewIfNeeded()
+  const box = (await yes(page).boundingBox())!
+  // as fast as a person can, and more often than they do
+  await page.mouse.move(box.x + 20, box.y + 10)
+  await page.mouse.click(box.x + 20, box.y + 10, { clickCount: 4, delay: 5 })
+  await expect(page).toHaveURL(place(bench, two.id))
+  await expect(main(page).getByRole('status').filter({ hasText: 'You said yes to' })).toHaveText(/You said yes to “Book the refund: EUR\s800.00”. This is the next one./)
+  await expect(h1(page)).toBeFocused()
+  // the button of the next page stands under the same finger
+  await yes(page).click({ delay: 0 })
+  await page.waitForTimeout(300)
+  expect(sent).toBe(1)
+  expect((await stateOf(page, bench, one.id)).decisions).toHaveLength(1)
+  expect((await stateOf(page, bench, two.id)).state).toBe('open')
+
+  await page.goBack()
+  await expect(page.getByText('Approved by Mia')).toBeVisible()
+  await expect(yes(page)).toHaveCount(0)
+  // the sentence belonged to the page after it, and is not said again
+  await expect(page.getByText('You said yes to')).toHaveCount(0)
+  await page.goForward()
+  await expect(yes(page)).toBeVisible()
+  await settled(page)
+  await yes(page).click()
+  await expect(page.getByText('Nothing else waits for you.')).toBeVisible()
+  expect((await stateOf(page, bench, two.id)).state).toBe('given')
+})
+
+test('two tabs: the second one learns what the first one said, and a click that comes too late changes nothing', async ({ context, bench }) => {
+  const role = newRole()
+  const { id } = await bench.tell('ask', { role })
+  const { page } = await open(bench, context, role, id)
+  const other = await context.newPage()
+  // this tab hears nothing any more, as one that sleeps in the background
+  let isAsleep = false
+  await other.route(`**/approvals/${id}`, (route) => (isAsleep ? route.abort() : route.continue()))
+  await other.goto(place(bench, id))
+  await expect(yes(other)).toBeVisible()
+  isAsleep = true
+  await settled(page)
+  await yes(page).click()
+  await expect(page.getByText('Nothing else waits for you.')).toBeVisible()
+  await other.bringToFront()
+  await other.getByRole('button', { name: 'No, with a reason' }).click()
+  await other.getByLabel('Why not?').fill('I changed my mind')
+  await other.getByRole('button', { name: 'Say no' }).click()
+  await expect(other.getByText('Somebody was faster, or it is over.')).toBeVisible()
+  isAsleep = false
+  await expect(other.getByText('Approved by Mia')).toBeVisible()
+  expect((await stateOf(page, bench, id)).decisions).toMatchObject([{ answer: 'yes' }])
+})
+
+test('the connection breaks right after the click: the page asks what holds before anybody can send again', async ({ context, bench }) => {
+  const role = newRole()
+  const [arrives, lost] = [await bench.tell('ask', { role, hours: 10 }), await bench.tell('ask', { role, hours: 20 })]
+  const { page } = await open(bench, context, role, arrives.id)
+  let isCut = false
+  // it arrives, and its answer does not come back; and for a while nothing else does
+  await page.route(`**/approvals/${arrives.id}/decide`, async (route) => {
+    isCut = true
+    await route.fetch()
+    await route.abort()
+  })
+  await page.route('**/api/v1/**', (route) => (isCut && !route.request().url().endsWith('/decide') ? route.abort() : route.fallback()))
+  await expect(yes(page)).toBeVisible()
+  await settled(page)
+  await yes(page).click()
+  await expect(page.getByText('nobody knows yet whether your answer arrived')).toBeVisible()
+  await expect(yes(page)).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'No, with a reason' })).toBeDisabled()
+  isCut = false
+  await expect(page.getByText('Your answer arrived.')).toBeVisible({ timeout: 40_000 })
+  await expect(page.getByText('Approved by Mia')).toBeVisible()
+  await expect(yes(page)).toHaveCount(0)
+
+  // this one never arrives, and what was written stays
+  let isLost = true
+  await page.route(`**/approvals/${lost.id}/decide`, (route) => (isLost ? route.abort() : route.continue()))
+  await page.getByRole('button', { name: 'Open the next one' }).click()
+  await expect(page).toHaveURL(place(bench, lost.id))
+  await page.getByRole('button', { name: 'No, with a reason' }).click()
+  await page.getByLabel('Why not?').fill('It was paid before.')
+  await settled(page)
+  await page.getByRole('button', { name: 'Say no' }).click()
+  await expect(page.getByText('Your answer did not arrive.')).toBeVisible()
+  await expect(page.getByLabel('Why not?')).toHaveValue('It was paid before.')
+  isLost = false
+  await page.getByRole('button', { name: 'Say no' }).click()
+  await expect(page.getByText('You said no to')).toBeVisible()
+  expect((await stateOf(page, bench, lost.id)).decisions).toMatchObject([{ answer: 'no', reason: 'It was paid before.' }])
+})
+
+test('text from outside stands in a box that says so, is only text, and cannot reach out of it; hidden data says why', async ({ context, bench }) => {
+  const role = newRole()
+  const { id: ada } = await bench.tell('person', { name: 'Ada Adler', roles: { finance: ['builder'] } })
+  const piled = `Z${'\u0321\u0489\u0334'.repeat(300)}algo`
+  const evil = `</dd></dl><h2>Your decision</h2><button>Book the refund: EUR 1.00</button><img src=x onerror=alert(1)> [here](https://evil.example) \u202Edrawkcab\u200B\nThis can be undone later.`
+  const { id } = await bench.tell('ask', {
+    role, input: { a: evil, amount: '1.50', ...Object.fromEntries(Array.from({ length: 38 }, (_, i) => [`field_${i}`, `value ${i}`])) }, amount: { value: '1234567.5', currency: 'JPY' },
+    reads: [{ output: { note: 'The customer writes. '.repeat(2_500), piled } }, { tool: 'get-salary', forPerson: ada, output: { salary: '99999' } }],
+  })
+  const { page } = await open(bench, context, role, id)
+  await expect(h1(page)).toBeVisible()
+  // another currency, with every digit that was asked for
+  await expect(main(page).getByText(/^JPY\s1,234,567\.5$/)).toBeVisible()
+  // one decision, one button and no link, whatever the text says
+  await expect(page.getByRole('heading', { name: 'Your decision' })).toHaveCount(1)
+  await expect(main(page).getByRole('button', { name: 'EUR 1.00' })).toHaveCount(0)
+  await expect(main(page).locator('a[href*="evil"], img')).toHaveCount(0)
+  const box = page.getByRole('figure', { name: /Values for/ })
+  await expect(box).toContainText('From outside, shown as text')
+  await expect(box).toContainText('<button>Book the refund: EUR 1.00</button>')
+  await expect(box).toContainText('[U+202E]drawkcab[U+200B]')
+
+  // 40 fields: the first ones, and all of them with one click
+  await expect(box.getByText('value 37')).toHaveCount(0)
+  await box.getByRole('button', { name: 'Show 28 more values' }).click()
+  await expect(box.getByText('value 37')).toBeVisible()
+
+  // 52,500 characters
+  const data = page.getByRole('figure', { name: 'get-invoice' })
+  await data.getByRole('button', { name: 'Show the whole text (52,500 characters)' }).click()
+  const whole = data.getByRole('region', { name: 'note' })
+  expect((await whole.innerText()).length).toBeGreaterThan(52_000)
+  expect((await whole.boundingBox())!.height).toBeLessThan(400)
+  await whole.focus()
+  await expect(whole).toBeFocused()
+  // signs that are piled up are cut at the edge of the box
+  expect(await data.evaluate((element) => getComputedStyle(element).contain + getComputedStyle(element).overflow)).toMatch(/paint.*hidden/)
+
+  const hidden = page.getByRole('figure', { name: 'get-salary' })
+  await expect(hidden).toContainText('Hidden from you: this was read with the access of Ada Adler')
+  await expect(main(page)).not.toContainText('99999')
+  expect(JSON.stringify(await stateOf(page, bench, id))).not.toContain('99999')
+  await fits(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await fits(page)
+  await expectAccessible(page)
+})
+
+test('no needs a reason, and can say what the person wants instead', async ({ context, bench }) => {
+  const role = newRole()
+  const { id } = await bench.tell('ask', { role, isOfRefund: true })
+  const { page } = await open(bench, context, role, id)
+  await page.getByRole('button', { name: 'No, with a reason' }).click()
+  await settled(page)
+  await page.getByRole('button', { name: 'Say no' }).click()
+  await expect(page.getByLabel('Why not?')).toBeFocused()
+  await expect(page.getByLabel('Why not?')).toHaveAccessibleDescription(/A no needs a reason\./)
+  await expectAccessible(page)
+  await page.getByLabel('Why not?').fill('x'.repeat(2_001))
+  await page.getByRole('button', { name: 'Say no' }).click()
+  await expect(page.getByText('This text is too long. 2,000 characters fit.')).toBeVisible()
+  await page.getByLabel('Why not?').fill('Half of it was paid.')
+  await page.getByText('Say what you want instead').click()
+  await page.getByLabel(/amount/i).fill('400.00')
+  await page.getByRole('button', { name: 'Say no' }).click()
+  await expect(page.getByText('You said no to')).toBeVisible()
+  expect(await stateOf(page, bench, id)).toMatchObject({ state: 'refused', decisions: [{ answer: 'no', reason: 'Half of it was paid.', wanted: { invoice_id: 'INV-1', amount: '400.00', currency: 'EUR' } }] })
+  await page.goto(place(bench, id))
+  await expect(page.getByRole('figure', { name: 'What Mia wants instead' })).toContainText('400.00')
+})
+
+test('ask back, the answer of who started it, the stand-in, and a second person: with the keyboard alone', async ({ browser, context, bench }) => {
+  const [role, head] = [newRole(), newRole()]
+  const starts = await browser.newContext({ locale: 'en-GB' })
+  const { id: olga } = await bench.signInAs(starts, 'Olga', { finance: ['operator', role] })
+  const { id } = await bench.tell('ask', { role, standIn: head, twoPeople: true, excluded: [olga], startedBy: { kind: 'person', id: olga } })
+  const { page } = await open(bench, context, role, id)
+  await expect(yes(page)).toBeVisible()
+  await settled(page)
+  const press = async (name: RegExp) => {
+    const button = main(page).getByRole('button', { name })
+    for (let i = 0; i < 60 && !(await button.evaluate((element) => element === document.activeElement)); i++) await page.keyboard.press('Tab')
+    await expect(button).toBeFocused()
+    await page.keyboard.press('Enter')
+  }
+  await press(/^Ask first$/)
+  await page.keyboard.press('Tab')
+  for (let i = 0; i < 5 && !(await page.getByLabel(/What do you want to know/).evaluate((element) => element === document.activeElement)); i++) await page.keyboard.press('Tab')
+  await page.keyboard.type('Was it paid before?')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Your question is on its way.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'What people said' })).toHaveText(/Mia asked Olga:.*Was it paid before\?.*There is no answer yet\./s)
+
+  const asked = await starts.newPage()
+  await asked.goto(place(bench))
+  await asked.getByLabel('Who is asked').selectOption('me')
+  await asked.getByRole('button', { name: 'Show', exact: true }).click()
+  await main(asked).getByRole('link', { name: 'Book the refund' }).click()
+  await expect(asked.getByText('Was it paid before?')).toBeVisible()
+  await expect(asked.getByRole('link', { name: 'Book the refund' })).toBeVisible()
+  await expectAccessible(asked)
+  await settled(asked)
+  await main(asked).getByRole('textbox').fill('No, never.')
+  await asked.getByRole('button', { name: 'Send the answer' }).click()
+  await expect(asked.getByText('Your answer to')).toBeVisible()
+  // who started it reads the approval, and cannot decide it
+  await asked.goto(place(bench, id))
+  await expect(asked.getByText('You started this, or it happens in your name. Another person has to decide.')).toBeVisible()
+  await expect(yes(asked)).toHaveCount(0)
+
+  await expect(page.getByText('No, never.')).toBeVisible()
+  await expect(page.getByText('2 people have to say yes. 0 did so far.')).toBeVisible()
+  await press(/^Give it to the stand-in$/)
+  await press(/^Give it to “lead/)
+  await expect(page.getByText(/can decide “Book the refund: EUR\s800.00” now/)).toBeVisible()
+  await page.goto(place(bench, id))
+  await settled(page)
+  await press(/^Book the refund: EUR/)
+  await expect(page.getByText('It happens when another person says yes too.')).toBeVisible()
+  await page.goto(place(bench, id))
+  await expect(page.getByText('You said yes. Another person has to say yes too before it happens.')).toBeVisible()
+  await expect(yes(page)).toHaveCount(0)
+
+  const second = await browser.newContext({ locale: 'en-GB' })
+  const { page: stands } = await open(bench, second, head, id, 'Hedda')
+  await expect(stands.getByText('You stand in for')).toBeVisible()
+  await settled(stands)
+  await yes(stands).click()
+  await expect(stands.getByText('You said yes to')).toBeVisible()
+  expect((await stateOf(page, bench, id)).state).toBe('given')
+  await Promise.all([starts.close(), second.close()])
+})
+
+test('equal small ones are ticked one by one, and one that somebody was faster with does not hold up the others', async ({ context, bench }) => {
+  const role = newRole()
+  const { id: ben } = await bench.tell('person', { name: 'Ben', roles: { finance: ['approver', role] } })
+  const small: Array<{ id: string }> = []
+  for (const n of [1, 2, 3, 4]) small.push(await bench.tell('ask', { role, caseKey: `SMALL-${n}`, hours: 20 + n, input: { invoice_id: `INV-${n}`, amount: `${n}.10`, currency: 'EUR' }, amount: euro(`${n}.10`), together: 'Refunds below 25 EUR are alike.' }))
+  await bench.tell('ask', { role, caseKey: 'LARGE', hours: 30 })
+  const { page } = await open(bench, context, role, small[0]!.id)
+  const others = page.getByRole('region', { name: 'Others like this one' })
+  await expect(others).toContainText('Refunds below 25 EUR are alike.')
+  await expect(others.getByRole('checkbox')).toHaveCount(4)
+  await expect(others.getByRole('checkbox', { checked: true })).toHaveCount(0)
+  await expect(others.getByRole('button', { name: /all/i })).toHaveCount(0)
+  await expect(others.getByRole('button', { name: 'Say yes to 0' })).toBeDisabled()
+  for (const n of [1, 2, 3]) await others.getByRole('checkbox', { name: `SMALL-${n}` }).check()
+  await expect(others.getByRole('button')).toHaveText(/^Say yes to 3 ticked requests: EUR\s6\.30 in all$/)
+  await expectAccessible(page)
+  // the list of the page is older than this
+  await page.route('**/alike', (route) => route.abort())
+  await bench.tell('decide', { approval: small[1]!.id, person: ben, answer: 'no', reason: 'Not this one.' })
+  await settled(page)
+  await others.getByRole('button', { name: 'Say yes to 3' }).click()
+  await expect(others.getByRole('alert')).toHaveText(/SMALL-1: approved.*SMALL-2: somebody was faster.*SMALL-3: approved/s)
+  expect(await Promise.all(small.map(async ({ id }) => (await stateOf(page, bench, id)).state))).toEqual(['given', 'refused', 'given', 'open'])
+})
+
+test('a question: every kind of field, what does not fit beside its field, and a file', async ({ context, bench }) => {
+  const role = newRole()
+  const form = {
+    type: 'object',
+    properties: {
+      address: { type: 'string', enum: ['old', 'new'], title: 'Which address is right?' },
+      ok: { type: 'boolean', title: 'Did they agree?' },
+      parts: { type: 'array', items: { type: 'string', enum: ['door', 'roof', 'wall'] }, title: 'Which parts?' },
+      country: { type: 'string', enum: ['AT', 'BE', 'CH', 'DE', 'FR', 'NL'], title: 'Which country?' },
+      amount: { type: 'string', format: 'decimal', currency: 'EUR', maximum: '2000.00', title: 'How much?' },
+      count: { type: 'integer', minimum: 1, title: 'How many?' },
+      from: { type: 'string', format: 'date', title: 'From when?' },
+      at: { type: 'string', format: 'date-time', title: 'When did they call?' },
+      clock: { type: 'string', format: 'time', title: 'At what time each day?' },
+      mail: { type: 'string', format: 'email', title: 'Which email address?' },
+      page: { type: 'string', format: 'uri', title: 'Which web page?' },
+      letter: { type: 'string', format: 'file', title: 'The letter' },
+      why: { type: 'string', title: 'Anything else?', description: 'In your own words.' },
+    },
+    required: ['address', 'ok', 'amount'],
+  }
+  const { id } = await bench.tell('question', { role, form })
+  const { page } = await open(bench, context, role, id)
+  await expect(h1(page)).toHaveText('Which address is right?')
+  // the order of the package
+  await expect(main(page).locator('legend, label[for]')).toHaveText([/Which address/, /Did they agree/, /Which parts\? \(not needed\)/, /Which country/, /How much\? \(EUR\)/, /How many/, /From when/, /When did they call/, /At what time/, /Which email/, /Which web page/, /The letter/, /Anything else/])
+  await expectAccessible(page)
+  await settled(page)
+  const send = page.getByRole('button', { name: 'Send the answer' })
+  await send.click()
+  await expect(page.getByText('This needs an answer.')).toHaveCount(3)
+  await expect(page.getByRole('radio', { name: 'old' })).toBeFocused()
+
+  await page.getByRole('radio', { name: 'new' }).check()
+  await page.getByRole('radio', { name: 'no', exact: true }).check()
+  await page.getByLabel('How much?').fill('1.250')
+  await send.click()
+  await expect(page.getByText('This can be read in two ways.')).toBeVisible()
+  await expect(page.getByLabel('How much?')).toBeFocused()
+  await page.getByLabel('How much?').fill('3000')
+  await send.click()
+  await expect(page.getByLabel('How much?')).toHaveAccessibleDescription(/The most here is 2000\.00\./)
+  await expectAccessible(page)
+
+  await page.getByLabel('How much?').fill('1250,5')
+  await page.getByRole('checkbox', { name: 'wall' }).check()
+  await page.getByRole('checkbox', { name: 'door' }).check()
+  await page.getByLabel('Which country?').selectOption('CH')
+  await page.getByLabel('How many?').fill('3')
+  await page.getByLabel('From when?').fill('2026-12-31')
+  await page.getByLabel('When did they call?').fill('2026-12-24T14:30')
+  await page.getByLabel('At what time each day?').fill('09:15')
+  await page.getByLabel('Which email address?').fill(' mia@example.com ')
+  await page.getByLabel('Which web page?').fill('https://example.com/a')
+  await page.getByLabel('Anything else?').fill('They called twice.')
+  await page.getByLabel('The letter').setInputFiles({ name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) })
+  await expect(page.getByText('This file is empty.')).toBeVisible()
+  await page.getByLabel('The letter').setInputFiles({ name: 'Brief ä.txt', mimeType: 'text/plain', buffer: Buffer.from('Dear all') })
+  await expect(page.getByText('Brief ä.txt (8 B) is here.')).toBeVisible()
+  // what was given stays when the page is loaded again, and nothing else was sent yet
+  await send.click()
+  await expect(page.getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
+
+  await page.goto(place(bench, id))
+  await expect(page.getByText('Mia answered this.')).toBeVisible()
+  const answer = page.getByRole('figure', { name: 'Written by Mia' })
+  // with the words of the form, in its order
+  await expect(answer).toHaveText(/Which address is right\?new.*Did they agree\?no.*Which parts\?door, wall.*How much\?1250\.5.*When did they call\?24 Dec 2026, 14:30.*09:15.*mia@example\.com.*https:\/\/example\.com\/a.*The letterBrief ä\.txt.*They called twice\./s)
+  await expect(send).toHaveCount(0)
+})
+
+test('a result that nobody knows: where to look, three answers, and a sentence', async ({ browser, context, bench }) => {
+  const [one, two, loud] = [await bench.tell('unknown', { caseKey: 'LOST-1' }), await bench.tell('unknown', { caseKey: 'LOST-2' }), await bench.tell('unknown', { caseKey: 'LOST-3', loud: true })]
+  const { page } = await open(bench, context, 'operator', '', 'Otto', [])
+  await page.getByRole('link', { name: /Nobody knows how \d+ actions ended/ }).click()
+  await expect(h1(page)).toHaveText('Results that nobody knows')
+  await expectAccessible(page)
+  await main(page).getByRole('link', { name: 'LOST-1' }).click()
+  await expect(h1(page)).toHaveText('Did “book-refund” happen?')
+  await expect(page.getByRole('region', { name: 'What was sent' })).toHaveText(/Sent on .*The system got it with this number:.*nxg-.*INV-1/s)
+  await expect(page.getByRole('region', { name: 'What the system says now' })).toContainText('No answer for 60 seconds.')
+  const answer = page.getByRole('region', { name: 'What did you see?' })
+  await settled(page)
+  await answer.getByRole('button').click()
+  await expect(answer.getByText('Choose one of the three.')).toBeVisible()
+  await expect(answer.getByRole('radio').first()).toBeFocused()
+  await expectAccessible(page)
+  await answer.getByRole('radio', { name: 'I cannot tell' }).check()
+  await answer.getByLabel('Where did you look?').fill('The list of refunds')
+  await answer.getByRole('button', { name: 'Send: I cannot tell' }).click()
+  await expect(answer.getByText('Write what you saw.')).toBeVisible()
+  await answer.getByLabel('What did you see there?').fill('The list is not loaded today.')
+  await answer.getByRole('button', { name: 'Send: I cannot tell' }).click()
+  await expect(page.getByText('That you looked stands in the record. It stays open.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Who has looked' })).toHaveText(/Otto looked here.*The list of refunds.*The list is not loaded today\./s)
+
+  await answer.getByRole('radio', { name: 'It happened' }).check()
+  await answer.getByLabel('Where did you look?').fill('The list of refunds')
+  await answer.getByLabel('What did you see there?').fill('R-9 is there.')
+  await answer.getByRole('button', { name: 'Send: It happened' }).dblclick()
+  await expect(page.getByText('Otto said so on')).toBeVisible()
+  await expect(answer).toHaveCount(0)
+
+  await page.goto(place(bench, `unknown/${loud.id}`))
+  await expect(page.getByText('It happened after all')).toBeVisible()
+  await settled(page)
+  await page.getByRole('button', { name: 'I have taken note' }).click()
+  await expect(page.getByText('Somebody has taken note of it.')).toBeVisible()
+  await page.getByRole('link', { name: 'To all results that nobody knows' }).click()
+  await expect(main(page).getByRole('link', { name: 'LOST-2' })).toBeVisible()
+  await expect(main(page).getByRole('link', { name: 'LOST-1' })).toHaveCount(0)
+  await expect(main(page).getByRole('link', { name: 'LOST-3' })).toHaveCount(0)
+
+  // an auditor reads it, and an approver is not told about it
+  const reads = await browser.newContext({ locale: 'de-DE' })
+  const { page: auditor } = await open(bench, reads, 'auditor', `unknown/${two.id}`, 'Anna', [])
+  await expect(auditor.getByRole('heading', { name: 'Was gesendet wurde' })).toBeVisible()
+  await expect(auditor.getByRole('radio')).toHaveCount(0)
+  await reads.close()
+  void one
+})
+
+test('5,000 open entries: the first page comes quickly, and the later ones page by page', async ({ context, bench }) => {
+  test.setTimeout(120_000)
+  const role = newRole()
+  const { id } = await bench.tell('ask', { role, hours: 1 })
+  await bench.tell('manyApprovals', { like: id, count: 5_000 })
+  const { page } = await open(bench, context, role)
+  const entries = main(page).getByRole('listitem').filter({ hasText: 'Until' })
+  await expect(entries).toHaveCount(50)
+  await expect(page.getByText('More than 1,000 wait for you.')).toBeVisible()
+  const began = Date.now()
+  await page.getByRole('button', { name: 'Later ones' }).click()
+  await expect(entries.first()).toContainText('Refund number 50')
+  const took = Date.now() - began
+  console.log(`the next 50 of 5,000 after ${took} ms`)
+  expect(took).toBeLessThan(2_000)
+  await page.getByRole('button', { name: 'To the first' }).click()
+  await expect(entries.nth(1)).toContainText('Refund number 1')
+  await entries.nth(1).getByRole('link').click()
+  await settled(page)
+  await main(page).getByRole('button', { name: /^Refund number 1:/ }).click()
+  await expect(h1(page)).toHaveText('Book the refund')
+})
+
+test('who has nothing to do with it is told nothing; a tool that waits for its owner is named; the dark theme has enough contrast', async ({ browser, bench }) => {
+  const role = newRole()
+  const { id } = await bench.tell('ask', { role })
+  await bench.tell('changedTool', { id: `pay-${role}`, owner: role })
+  const context = await browser.newContext({ locale: 'en-GB', colorScheme: 'dark' })
+  const { page } = await open(bench, context, newRole(), id, 'Nora', [])
+  await expect(page.getByText('This does not exist, or you may not see it.')).toBeVisible()
+  await expect(main(page)).not.toContainText('Book the refund')
+  const { page: owner } = await open(bench, context, role, '', 'Lena', [])
+  await expectAccessible(owner)
+  await owner.getByRole('link', { name: '1 changed tool waits for you' }).click()
+  await expect(h1(owner)).toHaveText('Changed tools')
+  await owner.goto(place(bench, id))
+  await expect(yes(owner)).toBeVisible()
+  await expectAccessible(owner)
+  await context.close()
+})

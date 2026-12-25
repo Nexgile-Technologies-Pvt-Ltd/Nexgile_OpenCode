@@ -1,0 +1,58 @@
+/** What the pages of the inbox say about an approval, in the words of the person. */
+import type { Answer } from '../api/client.ts'
+import type { TextKey, Texts } from '../i18n/index.ts'
+import { nameIn } from '../runs/types.ts'
+import { visible } from '../ui/outside.ts'
+import { calculate, moneyIn, type Money } from './money.ts'
+
+export type Approval = Answer<'approvals.get'>
+export type Question = Answer<'questions.get'>
+export type PackageNames = Approval['names']
+export type Unknown = Answer<'unknown_results.get'>
+export type Entry = Answer<'inbox.list'>['entries'][number]
+type Limit = Approval['limits'][number]
+
+const ROLES: Record<string, TextKey> = { builder: 'role.builder', approver: 'role.approver', operator: 'role.operator', auditor: 'role.auditor', administrator: 'role.administrator' }
+
+/** A role of the Runtime by its name, and one of a package, such as `finance-lead`, read as words. */
+export function roleName({ t }: Texts, role: string): string {
+  const id = role.replace(/^role:/, '')
+  return t('runs.quoted', { text: Object.hasOwn(ROLES, id) ? t(ROLES[id]!) : id.replaceAll('-', ' ') })
+}
+
+/** `Book the refund: EUR 800.00`: what stands on the button, and in every list. */
+export const deedOf = ({ t, language }: Texts, { title, amount }: { title: string; amount: Money | null }): string =>
+  amount ? t('inbox.deed', { title: visible(title), amount: moneyIn(language, amount) }) : visible(title)
+
+export const toolName = ({ tools }: PackageNames, kind: string, id: string): string => visible(nameIn(tools, `${kind}:${id}`) ?? id)
+
+/** `action:book-refund`, `rule:who-approves`, `content-check`: who wanted that a person looks. */
+export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): string {
+  if (askedBy === 'content-check') return t('inbox.why.content')
+  const [kind = '', id = ''] = askedBy.split(/:(.*)/s)
+  if (kind === 'action') return t('inbox.why.action', { action: toolName(names, 'action', id) })
+  return t('inbox.why.rule', { rule: visible(nameIn(names.rules, id || kind)?.title ?? (id || kind)) })
+}
+
+export interface LimitWords {
+  /** `At most EUR 5,000.00 a day, for this agent` */
+  limit: string
+  /** Before the action, and after it. */
+  left: string
+  after: string
+  /** The limit does not leave what the action takes. */
+  isShort: boolean
+}
+
+
+export function limitWords({ t, language }: Texts, { name, per, max, takes, left, currency }: Limit): LimitWords {
+  const amount = (value: string): string => (currency === null ? t('inbox.limit.times', { count: Number(value) }) : moneyIn(language, { value, currency }))
+  // `refunds/book-refund/0/agent:refunder`
+  const scope = (/\/(agent|workflow|person|area):/.exec(name)?.[1] ?? 'other') as 'agent' | 'workflow' | 'person' | 'area' | 'other'
+  const after = calculate(left, '-', takes)
+  const isShort = after?.startsWith('-') ?? false
+  return { limit: t('inbox.limit', { max: amount(max), window: t(`inbox.limit.per.${per}` as TextKey), scope: t(`inbox.limit.for.${scope}`) }), left: amount(left), after: after === null || isShort ? '' : amount(after), isShort }
+}
+
+/** Every reason of the Runtime for a no, and why somebody may not decide (`INBOX_REFUSALS` in `@nexgile/agent-runtime/people`). */
+export const problemText = ({ t }: Texts, code: string): string => t(`inbox.problem.${code}` as TextKey)
