@@ -85,6 +85,10 @@ const signed = async () => {
   await lists.copy('finance')
 }
 const setDays = (recordDays: number | null, area = 'finance') => setRecordDays(options, area, recordDays)
+/** Until when the key of the case holds back a second start, in days from today. The case itself was made on a day that is always the same. */
+const setKeyUntil = async (days: number, ...scopes: RunScope[]) => {
+  for (const { caseId } of scopes) await w.sql`update cases set key_until = now() + ${days} * interval '1 day' where id = ${caseId}`
+}
 /** The run is over: its row and its last event say so. */
 async function end(scope: RunScope): Promise<void> {
   await w.t.store.inArea(scope.areaId, (tx) => moveRun(tx, scope.runId, { from: ['running'], to: 'done', output: { inline: ADA }, at: w.clock.now() }))
@@ -470,6 +474,7 @@ describe('the time that records stay', () => {
     await w.record.append(finished(open, 'read', ADA))
     w.clock.at = Date.now() - 29 * DAY_MS
     const young = await fullRun()
+    await setKeyUntil(1, old, young)
     w.clock.at = Date.now()
     // the first list signs what is there; then the old run may go, and the second list says so
     expect(await keep()).toEqual({ lists: [1, 2], copied: 2, deletedRuns: 1, problems: [] })
@@ -491,7 +496,7 @@ describe('the time that records stay', () => {
     expect(await w.record.read({ ...old, after: 0, limit: 10 })).toEqual([])
     // nothing more to do, until the key of the case holds back no second start any more
     expect(await keep()).toEqual({ lists: [], copied: 0, deletedRuns: 0, problems: [] })
-    await w.sql`update cases set key_until = now() - interval '1 day' where id = ${old.caseId}`
+    await setKeyUntil(-1, old)
     await keep()
     expect(JSON.parse((await rowsOf(old)).cases![0]!)).toMatchObject({ key: `deleted ${old.caseId}` })
     expect(JSON.parse((await rowsOf(young)).cases![0]!)).toMatchObject({ key: `case of ${young.runId}` })
@@ -817,12 +822,13 @@ describe('the time that records stay', () => {
   test('a key that starts the same work again after its data went gets a new case', async () => {
     await setDays(30)
     const scope = await fullRun()
+    await setKeyUntil(1, scope)
     w.clock.at = Date.now()
     await keep()
     const take = (runId: string, at: Date) => w.t.store.inArea('finance', (tx) => takeCase(tx, { package: 'refunds', workflow: 'refund', key: `case of ${scope.runId}`, caseId: `case ${runId}`, runId, until: new Date(at.getTime() + DAY_MS), at }))
     // the time of the key is not over: the same event still starts nothing
     expect(await take('again', new Date())).toMatchObject({ runId: scope.runId, isTaken: false })
-    await w.sql`update cases set key_until = now() - interval '1 day' where id = ${scope.caseId}`
+    await setKeyUntil(-1, scope)
     expect(await take('later', new Date())).toEqual({ caseId: 'case later', runId: 'later', isTaken: true })
   })
   test('a run that begins while the last record of its case is deleted gets a case with a key, and its events keep their content', async () => {

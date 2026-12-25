@@ -291,7 +291,7 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
           const asked = performance.now()
           another()
           // a worker that is silent counts as lost after 30 seconds more
-          expect(await played.when(read.id, (call) => call.begun === 2)).toMatchObject({ state: 'begun' })
+          expect(await played.when(read.id, (call) => call.begun === 2 && call.state !== 'given')).toMatchObject({ state: 'begun' })
           expect((performance.now() - asked) / SECOND).toBeWithin(24, 35)
           expect(await played.when(action.id)).toMatchObject({ state: 'unknown', begun: 1, error: { code: 'stopped' } })
           await worker.exited
