@@ -1,14 +1,13 @@
 /**
  * SettingsModal — Settings over the current view (desktop).
  *
- * Header: "Settings" · close. Left: a search box (filters pages by name and description), pinned
+ * Header: "Settings" · close. Left: a search box (filters pages by name, description and the settings on them), pinned
  * while the settings pages scroll under it; right: the selected page, scrolling on its own. The box
  * is filled like the rows' hover, not outlined, and its icon and text line up with theirs; typing
  * gives it the dialog's surface and a thin border in the focus colour, and ✕ clears it. Switching pages stays inside the
  * modal; the view underneath is untouched. Compact layouts keep the full-page settings route.
  */
 
-import { searchItems } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, X } from 'lucide-react'
@@ -20,7 +19,8 @@ import { useHostCapabilities } from '@/host'
 import { SettingsPageScope } from './OwnerOnlySettings'
 import { shownSettingsPage, UnavailableSettingsPageNotice } from './UnavailableSettingsPage'
 import { SETTINGS_ICONS } from '@/components/icons/SettingsIcons'
-import { getSettingsChildPages, getSettingsNavigatorPage, type SettingsSubpage } from '../../../shared/settings-registry'
+import { searchSettingsPages } from './settings-search'
+import { getSettingsNavigatorPage, type SettingsSubpage } from '../../../shared/settings-registry'
 
 interface SettingsModalProps {
   /** The page showing; null = closed */
@@ -57,26 +57,21 @@ export function SettingsModal({ page, onPageChange, onClose }: SettingsModalProp
 }
 
 function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPageChange: (page: SettingsSubpage) => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [query, setQuery] = React.useState('')
   const searchRef = React.useRef<HTMLInputElement>(null)
   // Choosing the page that is open starts it again, as from a view inside it (Skills from its Marketplace)
   const [visit, setVisit] = React.useState(0)
   // A page this host hides opens Settings > App instead (WEB-02)
-  const shown = shownSettingsPage(page, useHostCapabilities().isSettingsPageAvailable)
+  const { isMethodAvailable, isSettingsPageAvailable } = useHostCapabilities()
+  const shown = shownSettingsPage(page, isSettingsPageAvailable)
   const PageComponent = getSettingsPageComponent(shown)
   const settingsItems = useSettingsMenuItems()
 
-  const items = React.useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return settingsItems
-    // A page shown inside another's section (MCP Marketplace) is found through its parent's row
-    return searchItems(settingsItems, q, item => [
-      t(item.labelKey),
-      t(item.descriptionKey),
-      ...getSettingsChildPages(item.id).flatMap(child => [t(child.labelKey), t(child.descriptionKey)]),
-    ])
-  }, [query, t, settingsItems])
+  const items = React.useMemo(
+    () => searchSettingsPages(settingsItems, query, t, i18n.getResourceBundle(i18n.resolvedLanguage ?? 'en', 'translation') ?? {}, isMethodAvailable),
+    [query, t, i18n, settingsItems, isMethodAvailable],
+  )
   const selected = getSettingsNavigatorPage(page)
 
   return (
@@ -118,7 +113,7 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
         <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3">
           {items.length === 0 ? (
             <p className="px-2.5 py-2 text-label text-tertiary">{t('settingsModal.noMatches')}</p>
-          ) : items.map(item => {
+          ) : items.map(({ page: item, setting }) => {
             const Icon = SETTINGS_ICONS[item.id]
             const active = item.id === selected
             return (
@@ -131,13 +126,17 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
                 aria-current={active ? 'page' : undefined}
                 title={t(item.descriptionKey)}
                 className={cn(
-                  'flex h-[38px] w-full shrink-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] text-foreground',
+                  'flex min-h-[38px] w-full shrink-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] text-foreground',
                   'transition-[background-color] duration-micro hover:bg-fill-hover',
                   active && 'bg-fill-selected hover:bg-fill-selected',
                 )}
               >
                 <Icon className="size-[18px] shrink-0 text-secondary" />
-                <span className="min-w-0 truncate">{t(item.labelKey)}</span>
+                <span className="min-w-0">
+                  <span className="block truncate">{t(item.labelKey)}</span>
+                  {/* The setting on that page that has what was typed */}
+                  {setting && <span className="block truncate pb-1 text-label text-tertiary">{setting}</span>}
+                </span>
               </button>
             )
           })}

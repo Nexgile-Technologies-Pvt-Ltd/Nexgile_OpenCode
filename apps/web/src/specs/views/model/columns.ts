@@ -42,7 +42,7 @@ export const COLUMNS: Readonly<Record<TableColumnId, ColumnDef>> = {
   due: { id: 'due', labelKey: 'specs.views.columns.due', fields: ['dueDate'], sort: 'due_date', edit: 'dueDate', width: 140 },
   spec: { id: 'spec', labelKey: 'specs.views.columns.spec', fields: ['specId'], width: 170 },
   pullRequests: { id: 'pullRequests', labelKey: 'specs.views.columns.pullRequests', fields: ['pullRequests'], width: 170 },
-  updated: { id: 'updated', labelKey: 'specs.views.columns.updated', fields: [], sort: 'updated_at', width: 160 },
+  updated: { id: 'updated', labelKey: 'specs.views.columns.updated', fields: [], sort: 'updated_at', width: 185 },
 }
 
 /** A project's table when its view keeps no columns. */
