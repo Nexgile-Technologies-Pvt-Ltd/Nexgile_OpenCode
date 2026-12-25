@@ -2,7 +2,7 @@
  * RPO-6: what **Folders to index first** (`CodeAreas.tsx`) works out: the changed list, the sentence of the index, whether
  * a repository needs a list at all, and why a save was refused.
  */
-import { CODE_AREA_LIMITS, type CodeArea, type CodeAreas, type ProposedCodeArea } from '@nexgile/platform-client'
+import { CODE_AREA_LIMITS, CODE_RULE_LIMITS, type CodeArea, type CodeAreas, type ProposedCodeArea } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { HOST_ACCESS_REASONS } from '../../shell/git-host-name'
@@ -29,6 +29,10 @@ export function moved(folders: readonly string[], folder: string, by: -1 | 1): s
 
 /** A typed folder as the server keeps it; '' when there is none. */
 export const typedFolder = (text: string): string => text.trim().replace(/\\/g, '/').replace(/^(?:\.\/)+|\/+$/g, '')
+
+/** Whether a repository could have such a folder: the server refuses the whole list for one that none can. */
+export const couldBeFolder = (folder: string): boolean =>
+  folder.length <= CODE_RULE_LIMITS.folderChars && folder.split('/').every((part) => part !== '' && part !== '.' && part !== '..' && part.toLowerCase() !== '.git')
 
 /** The list with more folders at its end, each once, and no more than one repository can have. */
 export function withFolders(folders: readonly string[], more: readonly string[]): string[] {

@@ -293,6 +293,8 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           truncated={choices.truncated}
           onConnected={(connection) => {
             connectedList.update(items => [...items.filter(r => r.id !== connection.id), connection])
+            // it may have taken the place of another one that was kept open
+            void connectedList.refresh()
             setNotice(null)
             setConnectedName(connection.fullName)
           }}
@@ -305,7 +307,10 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           org={org}
           project={project}
           client={client}
-          onConnected={({ repository }) => connectedList.update(items => [...items.filter(r => r.id !== repository.id), repository])}
+          onConnected={({ repository }) => {
+            connectedList.update(items => [...items.filter(r => r.id !== repository.id), repository])
+            void connectedList.refresh()
+          }}
         />
       )}
       <UploadedCode orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} onChanged={() => void connectedList.refresh()} />
@@ -325,11 +330,12 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
             try {
               await client.call('specs.repositories.disconnect', { params: { orgId: org.orgId, projectId: project.id, repositoryId: connection.id } })
             } catch (error) {
-              // somebody else took it out in the meantime, which is what was asked for; the list says what else changed
+              // somebody else took it out in the meantime, which is what was asked for
               if (!specsProblem(error).gone) throw error
-              void connectedList.refresh()
             }
             connectedList.update(items => items.filter(r => r.id !== connection.id))
+            // another one has its place now
+            void connectedList.refresh()
             setConnectedName(null)
             setNotice(t('specs.project.repositories.disconnected', { name: connection.fullName }))
             setDisconnecting(null)

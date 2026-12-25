@@ -20,7 +20,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { CODE_AREAS_ANCHOR } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { FOLDERS_ERROR_KEYS, RETRYABLE } from './CodeFolders'
-import { areaProblem, folderText, holderOf, indexText, isStale, moved, needsAreas, overRoom, reasonText, sameFolders, typedFolder, withFolders, type AreaText } from './code-areas-model'
+import { areaProblem, couldBeFolder, folderText, holderOf, indexText, isStale, moved, needsAreas, overRoom, reasonText, sameFolders, typedFolder, withFolders, type AreaText } from './code-areas-model'
 import { SkeletonRows, SpecsProblemNotice } from './parts'
 import { PROJECT_SETTINGS_SECTION } from './ProjectSettingsParts'
 
@@ -195,7 +195,7 @@ function RepositoryAreas({ orgId, projectId, repository, client, openFirst }: { 
     event.preventDefault()
     if (busy) return
     const folder = typedFolder(typed)
-    if (folder === '') return setTypedError('specs.codeAreas.error.invalid')
+    if (!couldBeFolder(folder)) return setTypedError('specs.codeAreas.error.invalid')
     if (folders.includes(folder)) return setTypedError('specs.codeAreas.error.already')
     add([folder])
     setTyped('')

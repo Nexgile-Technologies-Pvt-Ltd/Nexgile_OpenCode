@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { CODE_AREA_LIMITS, PlatformApiError, type CodeAreas, type ProposedCodeArea } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { AreaRows } from '../components/CodeAreas'
-import { areaProblem, folderText, holderOf, indexText, isStale, moved, needsAreas, overRoom, reasonText, sameFolders, typedFolder, withFolders, type AreaText } from '../components/code-areas-model'
+import { areaProblem, couldBeFolder, folderText, holderOf, indexText, isStale, moved, needsAreas, overRoom, reasonText, sameFolders, typedFolder, withFolders, type AreaText } from '../components/code-areas-model'
 import { render } from './fixtures'
 
 const words = en as Record<string, string>
@@ -58,6 +58,11 @@ describe('the arranged list', () => {
 
   test('a typed folder is kept as the server keeps it', () => {
     expect(['  ./src/billing/ ', 'src\\billing', 'src', './', ' ', '/'].map(typedFolder)).toEqual(['src/billing', 'src/billing', 'src', '', '', ''])
+  })
+
+  test('a folder that no repository can have is said where it is typed, not only when the list is saved', () => {
+    expect(['src/billing', 'packs/nightly 夜', 'a.b/<c>', '.github', 'x'.repeat(1000)].filter((f) => !couldBeFolder(typedFolder(f)))).toEqual([])
+    expect(['', '/', '/tools', '../etc', 'src/../lib', 'src//lib', '.', '.git/hooks', 'x'.repeat(1001)].filter((f) => couldBeFolder(typedFolder(f)))).toEqual([])
   })
 })
 

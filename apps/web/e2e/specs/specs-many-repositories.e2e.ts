@@ -15,6 +15,8 @@
  *   the place of the fifth, and lets the first be opened when needed; the chat's list follows.
  * - With the kill switch `specs.open_repository` off the seven are named as not read, on both pages.
  * - axe (WCAG 2.2 AA) on both pages; nothing scrolls sideways at 320 px.
+ *
+ * Without runners: one of seven is disconnected on the page, and the page says at once that the sixth has its place.
  */
 import type { Page } from '@playwright/test'
 import type { AgentChatMessage } from '@nexgile/platform-client'
@@ -256,4 +258,21 @@ test.describe('A project with twelve repositories, with runner containers', () =
     await expect(chat(viewer).locator('[data-chat-code-section="on_demand"] [data-chat-code-repository]')).toHaveCount(7)
     console.log(`[rpo-5] open_repository was called ${opened} times for two questions, search_code_all ${searches} times for one`)
   })
+})
+
+test('a repository that is disconnected gives its place to the next one, which the page says at once', async ({ browser, specsTeam, fakeGithub }) => {
+  const team = await specsTeam(browser, [])
+  const accounts = [await fakeGithub.installApp(team.org, { repositories: COPIES }), await fakeGithub.installApp(team.org, { repositories: COPIES })]
+  const seven = accounts.flatMap((a) => a.repositories).slice(0, 7)
+  const project = await createProject(team, { name: 'Seven services', key: 'SEVEN' })
+  for (const r of seven) await clientOf(team).call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: r.id } })
+  const page = team.owner.page
+  const [first, sixth, seventh] = [seven[0]!.fullName, seven[5]!.fullName, seven[6]!.fullName]
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, project.key)}/settings/repositories`, reads(page, sixth).first())
+  await expect(reads(page, sixth).first()).toHaveAttribute('data-agent-reads', 'when_needed')
+  await page.getByRole('button', { name: `Disconnect ${first}` }).click()
+  await page.getByRole('dialog').getByRole('button', { name: en('specs.project.repositories.disconnect') }).click()
+  await expect(reads(page, first)).toHaveCount(0)
+  await expect(reads(page, sixth).first()).toHaveAttribute('data-agent-reads', 'kept_open')
+  await expect(reads(page, seventh).first()).toHaveAttribute('data-agent-reads', 'when_needed')
 })
