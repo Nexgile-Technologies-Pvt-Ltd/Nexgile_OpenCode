@@ -250,6 +250,7 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
   const pingSql = new SQL(options.url, { max: 1, idleTimeout: 60, connectionTimeout: 2 })
   const gate = new PoolGate(connections, options.acquireTimeoutMs ?? ACQUIRE_TIMEOUT_MS, (inUse, waiting) => options.observer?.onPool?.(inUse, waiting))
   const { objects } = options
+  const storeId = crypto.randomUUID()
   /** The transaction in which work asks for something here. */
   const holding = new AsyncLocalStorage<{ name: string; isOpen: boolean }>()
   let closed = false
@@ -268,12 +269,17 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
       release = await gate.acquire(name)
       // boxed: Bun's begin() takes an array that its function returns for queries to wait for
       const box = (await pool.begin('isolation level read committed', async (raw) => {
-        // and what the server, the database or the login may have set in another way, such as the old form for bytes, which Bun does not read.
-        // Where a server confirms before it writes to its disk, a crash would take the claim of an action that has left
-        await raw`
-          select set_config('role', ${PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', ${tx.area}, true), set_config('statement_timeout', ${statementTimeout}, true), set_config('jit', 'off', true),
-            set_config('bytea_output', 'hex', true), set_config('TimeZone', 'UTC', true), set_config('DateStyle', 'ISO, YMD', true), set_config('IntervalStyle', 'postgres', true), set_config('extra_float_digits', '1', true),
-            set_config('standard_conforming_strings', 'on', true), set_config('synchronous_commit', case current_setting('synchronous_commit') when 'off' then 'on' else current_setting('synchronous_commit') end, true)`
+        const [here] = (await raw`select set_config('agent_runtime.area_id', ${tx.area}, true), current_setting('agent_runtime.made_ready', true) as "madeReady"`) as [{ madeReady: string | null }]
+        // Once for each connection: the rights of the program, and what the server, the database or the login may have set in another way, such as
+        // the old form for bytes, which Bun does not read. Where a server confirms before it writes to its disk, a crash would take the claim of
+        // an action that has left. When this transaction fails, all of it is undone together with the word that it was done
+        if (here.madeReady !== storeId) {
+          await raw`
+            select set_config('role', ${PROGRAM_ROLE}, false), set_config('statement_timeout', ${statementTimeout}, false), set_config('jit', 'off', false),
+              set_config('bytea_output', 'hex', false), set_config('TimeZone', 'UTC', false), set_config('DateStyle', 'ISO, YMD', false), set_config('IntervalStyle', 'postgres', false), set_config('extra_float_digits', '1', false),
+              set_config('standard_conforming_strings', 'on', false), set_config('synchronous_commit', case current_setting('synchronous_commit') when 'off' then 'on' else current_setting('synchronous_commit') end, false),
+              set_config('agent_runtime.made_ready', ${storeId}, false)`
+        }
         bindSql(tx, { sql: createSqlTag(raw, name, options.observer), part: createFragmentTag(raw), setBy: options.setConnections ?? null })
         try {
           return { value: await holding.run(mine, () => work(tx)) }

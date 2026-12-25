@@ -62,6 +62,25 @@ test('bytes and times come back as they were written', async () => {
   expect(await t.store.inArea('finance', (tx) => store.getPersonAccess(tx, 'mail', 'ada'))).toEqual(read as store.PersonAccessRow)
 })
 
+test('so do they when the first work on a new connection failed', async () => {
+  const fresh = await store.openStore({ url: t.ownerUrl, objects: t.store.objects, allowOwner: true, connections: 1 })
+  try {
+    const failed = fresh.inArea('finance', async (tx) => {
+      await store.putPersonAccess(tx, access('key-of-the-failed-one'))
+      throw new Error('stopped')
+    })
+    expect(await failed.then(() => null, (err: Error) => err.message)).toBe('stopped')
+    // the rights of the program too: its owner may do everything
+    for (const keyId of ['key-1', 'key-2']) {
+      await fresh.inArea('finance', (tx) => store.putPersonAccess(tx, access(keyId)))
+      expect(await fresh.inArea('finance', (tx) => store.getPersonAccess(tx, 'mail', 'ada'))).toMatchObject({ sealed: { ciphertext: BYTES, keyId }, connectedAt: AT })
+      expect(await fresh.inArea('sales', (tx) => store.getPersonAccess(tx, 'mail', 'ada'))).toBeNull()
+    }
+  } finally {
+    await fresh.close()
+  }
+})
+
 test('a query with a backslash means the same: the look at a restored database counts what is encrypted with each key', async () => {
   await customers.inArea('finance', (tx) => store.putPersonAccess(tx, access('key-1')))
   expect(await customers.inArea('finance', (tx) => store.countByKey(tx))).toEqual([{ keyId: 'key-1', count: 1 }])
