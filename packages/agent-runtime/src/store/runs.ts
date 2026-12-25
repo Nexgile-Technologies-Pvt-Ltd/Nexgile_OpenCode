@@ -1,6 +1,6 @@
 /** Cases, runs and their steps (RTM-3, RTM-7). A change names the states it may come from: when it returns false, somebody else was first. */
 import type { Decimal } from '../contracts/json.ts'
-import { one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
 export type RunState = 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'canceled' | 'overdue'
@@ -218,6 +218,41 @@ export async function countOpenRuns(tx: AreaTx, releaseId: string): Promise<numb
   return row!.n
 }
 
+/** A run as whoever writes about it needs it. */
+export interface HeldRun {
+  state: RunState
+  caseId: string
+  workflow: string
+  releaseDigest: string
+}
+
+/** Holds the row of a run until the transaction ends: what is written about one run is written one after the other. Null: there is no such run. */
+export async function holdRun(tx: AreaTx, runId: string): Promise<HeldRun | null> {
+  return one(
+    await sqlOf(tx)<HeldRun>`
+      select r.state, r.case_id as "caseId", r.workflow, l.digest as "releaseDigest" from runs r join releases l on l.area_id = r.area_id and l.id = r.release_id
+      where r.area_id = ${tx.area} and r.id = ${runId} for no key update of r`,
+  )
+}
+
+/** The open runs that steps of this run have started, the oldest first. */
+export async function listOpenInnerRuns(tx: AreaTx, parentRunId: string): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`select id from runs where area_id = ${tx.area} and parent_run_id = ${parentRunId} and ended_at is null order by created_at, id`
+  return all(rows).map((row) => row.id)
+}
+
+/** Steps whose rows say that they are at work, while only the steps inside them are. */
+const AROUND = 'choose,parallel,each,repeat'
+
+/** An open run is `waiting` while each of its open steps waits for somebody or something, and `running` otherwise. Hold the run before. */
+export async function settleRunState(tx: AreaTx, runId: string): Promise<void> {
+  await sqlOf(tx)`
+    update runs r set state = s.state
+    from (select case when count(*) filter (where state = 'waiting') > 0 and count(*) filter (where state = 'running' and kind <> all(string_to_array(${AROUND}, ','))) = 0 then 'waiting' else 'running' end as state
+      from run_steps where area_id = ${tx.area} and run_id = ${runId} and ended_at is null) s
+    where r.area_id = ${tx.area} and r.id = ${runId} and r.state in ('running', 'waiting') and r.state <> s.state`
+}
+
 export type StepState = 'running' | 'waiting' | 'done' | 'failed' | 'skipped' | 'canceled'
 
 export interface NewStep {
@@ -265,6 +300,17 @@ export async function endStep(
   // a run with many branches is one row: it is not touched for nothing
   if (Number(cost) !== 0) await sql`update runs set cost_usd = cost_usd + ${cost}::numeric where area_id = ${tx.area} and id = ${step.runId}`
   return true
+}
+
+export interface OpenStep {
+  key: string
+  attempt: number
+  step: string
+  kind: string
+}
+
+export async function listOpenSteps(tx: AreaTx, runId: string): Promise<OpenStep[]> {
+  return all(await sqlOf(tx)<OpenStep>`select key, attempt, step, kind from run_steps where area_id = ${tx.area} and run_id = ${runId} and ended_at is null order by started_at, key`)
 }
 
 export interface StepRow {

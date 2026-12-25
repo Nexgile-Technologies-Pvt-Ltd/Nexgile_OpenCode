@@ -134,6 +134,11 @@ describe('when a step fails', () => {
     expect((await other.run('flow')).engine.output).toMatchObject({ end: { message: 'See left.' } })
     const inside = make('- { id: fork, title: F, kind: choose, branches: [{ id: a, title: A, when: "false", steps: [{ id: over, title: Over, kind: end, result: over }] }], otherwise: { steps: [' + read('left', ', when: "false"') + '] } }\n- ' + use('left'))
     expect((await inside.run('flow')).problem!.message).toContain('Step "left" was skipped')
+    // The steps for a failure know all steps of the workflow, those of the branch that was not taken too
+    const branch = (id: string, when: string, step: string) => `{ id: ${id}, title: B, when: "${when}", steps: [${step}] }`
+    const after = make(`- { id: fork, title: F, kind: choose, branches: [${branch('a', 'false', read('left'))}, ${branch('b', 'true', read('bad'))}] }`, `on_failure: { steps: [${use('left')}] }`, failing)
+    await after.run('flow')
+    expect(problemOf(after, 'use')!.message).toContain('Step "left" was skipped')
   })
 
   test('an error of our own code is told to nobody but the operator', async () => {

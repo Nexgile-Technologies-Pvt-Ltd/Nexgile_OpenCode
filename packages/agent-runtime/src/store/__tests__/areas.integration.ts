@@ -97,9 +97,18 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getCaseKey: { call: (tx, ids) => store.getCaseKey(tx, ids.caseId), answer: null },
   setCaseKey: { call: (tx, ids) => store.setCaseKey(tx, ids.caseId, new Uint8Array(32)), answer: false },
   destroyCaseKey: { call: (tx, ids) => store.destroyCaseKey(tx, ids.caseId, at), answer: false },
+  holdRun: { call: (tx, ids) => store.holdRun(tx, ids.runId), answer: null },
+  settleRunState: { call: (tx, ids) => store.settleRunState(tx, ids.runId), answer: undefined },
+  listOpenSteps: { call: (tx, ids) => store.listOpenSteps(tx, ids.runId), answer: [] },
+  listOpenInnerRuns: { call: (tx, ids) => store.listOpenInnerRuns(tx, ids.runId), answer: [] },
+  // event-waits.ts
+  putEventWait: { call: (tx, ids) => store.putEventWait(tx, { runId: ids.runId, step: 'wait', event: 'paid', key: 'R-1', until: at, at }), answer: 'refused' },
+  listEventWaits: { call: (tx) => store.listEventWaits(tx, 'paid', 'R-1'), answer: [] },
+  deleteEventWaits: { call: (tx, ids) => store.deleteEventWaits(tx, ids.runId), answer: undefined },
   // events.ts
   holdRunRecord: { call: (tx, ids) => store.holdRunRecord(tx, ids.runId), answer: false },
   appendRunEvent: { call: (tx, ids) => store.appendRunEvent(tx, ids.runId, 'another', () => NEW_EVENT), answer: null },
+  getRunEvent: { call: (tx, ids) => store.getRunEvent(tx, ids.runId, 'read'), answer: null },
   listRunEvents: { call: (tx, ids) => store.listRunEvents(tx, ids.runId), answer: [] },
   isRunMarked: { call: (tx, ids) => store.isRunMarked(tx, ids.runId), answer: false },
   // the record of an area begins with its own number 1
@@ -303,6 +312,7 @@ beforeAll(async () => {
     await store.putConnection(tx, { name: 'service-desk', kind: 'openapi', settings: { address: 'http://desk.example.com' }, secret: 'desk-key', by: 'p', at })
     await store.addObservation(tx, { id: 'seen', runId, tool: { kind: 'read', id: 'get-invoice' }, input: { id: 7 }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k1', until: at } })
     await store.hideValues(tx, { caseId: 'case-of-sales', tag: 'ccccc', values: [{ kind: 'card', digests: ['digest'], ciphertext: new Uint8Array([1]), keyId: 'k1' }], at })
+    await store.putEventWait(tx, { runId, step: 'wait', event: 'paid', key: 'R-1', until: at, at })
     await store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd1', state: 'approved', at })
     await store.addStop(tx, { id: 'stop-of-sales', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'r', by: 'p', at })
     await store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { cron: '0 6 * * *' }, secret: null, nextAt: at, at })
@@ -364,7 +374,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 

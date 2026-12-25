@@ -284,7 +284,9 @@ async function wait(run: WorkflowRun, work: Work<WaitStep>): Promise<Done> {
 async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: string): Promise<Done> {
   const { step, frame, name } = work
   const { ctx, services, scope } = run
-  const key = run.expression(step, frame, 'key')
+  const read = run.expression(step, frame, 'key')
+  // Every case without a number would hear the event of every other one
+  const key: Read<Json> = 'value' in read && (read.value === null || read.value === '') ? { problem: new StepProblem('empty_key', 'The key of the event is empty, so nobody could say which event belongs to this case.') } : read
   const longestMs = lengthOf(step.deadline!)
   const expect = async () => {
     const { value } = key as { value: Json }

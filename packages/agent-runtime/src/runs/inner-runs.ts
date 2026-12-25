@@ -1,0 +1,77 @@
+/** Runs that a step of another run starts: each has a row, a record and an id of its own, in the case and on the release of its parent. */
+import type { Clock, DurableEngine, Json, JsonObject } from '../contracts/index.ts'
+import { CannotRun, cancelRun, checkedWorkflow, type InnerRuns, type InterpreterServices, PROGRAM, type Releases, type RunResult, type RunStart } from '../interpreter/index.ts'
+import { addRun, FINAL_RUN_STATES, getRun, holdRun, listOpenInnerRuns, type RunState, sha256, type Store } from '../store/index.ts'
+import { RunIsOver, type StoredJournal } from './journal.ts'
+
+export interface InnerRunsOptions {
+  store: Store
+  clock: Pick<Clock, 'now'>
+  journal: StoredJournal
+  releases: Releases
+  engine: Pick<DurableEngine, 'start' | 'signal' | 'cancel' | 'status'>
+  approvals: InterpreterServices['approvals']
+}
+
+const isOver = (state: RunState): boolean => (FINAL_RUN_STATES as readonly RunState[]).includes(state)
+
+/** The same step of the same run always starts the same run. In the form of a UUID, as every id of a run. */
+export function innerRunId(parentRunId: string, key: string): string {
+  const digest = sha256(`${parentRunId.length} ${parentRunId} ${key}`)
+  return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`
+}
+
+export class StoredInnerRuns implements InnerRuns {
+  constructor(private readonly options: InnerRunsOptions) {}
+
+  async start({ parent, key, workflow, input }: { parent: RunStart; key: string; workflow: string; input: JsonObject }): Promise<string> {
+    const { store, clock, engine } = this.options
+    const { scope } = parent
+    const { areaId } = scope
+    const parentRunId = scope.runId
+    const runId = innerRunId(parentRunId, key)
+    const at = clock.now()
+    const start: RunStart = {
+      ...parent, scope: { ...scope, runId }, workflow, input, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: at.toISOString(), level: parent.level + 1, parentRunId,
+    }
+    const kept = await store.keep(areaId, `runs/${runId}`, input)
+    const deadlineMs = await this.deadlineOf(start)
+    const startedAt = await store.inArea(areaId, async tx => {
+      const held = await holdRun(tx, parentRunId)
+      if (!held || isOver(held.state)) throw new RunIsOver('The run that starts another one is over')
+      const known = await getRun(tx, runId)
+      if (known) return known.createdAt
+      const { releaseId, package: name, isTest } = (await getRun(tx, parentRunId))!
+      await addRun(tx, {
+        id: runId, caseId: scope.caseId, releaseId, package: name, workflow, parentRunId, state: 'queued', startedBy: { kind: 'workflow', id: parent.workflow }, isTest, input: kept, at,
+        ...(deadlineMs !== null && { deadlineAt: new Date(at.getTime() + deadlineMs) }),
+      })
+      return at
+    }, 'runs.start-inner')
+    await engine.start({ runId, program: PROGRAM, input: { ...start, startedAt: startedAt.toISOString() } as unknown as Json })
+    // The parent may have been canceled in between, and with it this run, before the engine knew it
+    const row = await store.inArea(areaId, tx => getRun(tx, runId), 'runs.start-inner')
+    if (row?.state === 'canceled') await engine.cancel(runId, 'The run that started it was canceled.')
+    return runId
+  }
+
+  resultOf(areaId: string, runId: string): Promise<RunResult | null> {
+    return this.options.journal.resultOf(areaId, runId)
+  }
+
+  async cancelAll(areaId: string, parentRunId: string, reason: string): Promise<void> {
+    const { store, engine, journal, approvals } = this.options
+    const open = await store.inArea(areaId, tx => listOpenInnerRuns(tx, parentRunId), 'runs.open-inner')
+    for (const runId of open) await cancelRun({ engine, journal, approvals, runs: this }, { areaId, runId, parentRunId, reason })
+  }
+
+  /** For the pages. The run itself reads it from its release; one that cannot be read fails there and says why. */
+  private async deadlineOf({ scope, workflow }: RunStart): Promise<number | null> {
+    try {
+      return checkedWorkflow(await this.options.releases.open(scope.areaId, scope.releaseDigest), workflow).deadlineMs
+    } catch (error) {
+      if (error instanceof CannotRun) return null
+      throw error
+    }
+  }
+}

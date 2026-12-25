@@ -55,6 +55,7 @@ export class MemoryJournal implements Journal {
   }
 
   async stepBegins(scope: RunScope, step: StepName & { input: Json }): Promise<void> {
+    this.mustBeOpen(scope)
     const name = rowOf(scope, step)
     if (!this.steps.has(name)) this.steps.set(name, { runId: scope.runId, key: step.key, id: step.id, kind: step.kind, retries: step.retries, input: structuredClone(step.input), state: 'running', output: null, costUsd: '0' })
     await this.record.append({ scope, eventKey: `step.started:${step.key}:${step.retries}`, actor: this.workflow(this.runs.get(scope.runId)!), event: { type: 'step.started', v: 1, step: step.key, kind: step.kind } })
@@ -67,13 +68,15 @@ export class MemoryJournal implements Journal {
 
   async stepEnds(scope: RunScope, { result, output, problem, observationIds, costUsd, ...step }: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>> {
     const name = rowOf(scope, step)
+    const before = this.steps.get(name)
+    if (!before || before.state === 'running' || before.state === 'waiting') this.mustBeOpen(scope)
     const { event } = await this.record.append({
       scope, eventKey: `step.finished:${step.key}:${step.retries}`, actor: this.workflow(this.runs.get(scope.runId)!),
       event: { type: 'step.finished', v: 1, step: step.key, result, output, problem, observationIds },
     })
     const kept = event as Extract<typeof event, { type: 'step.finished' }>
     const { key, id, kind, retries } = step
-    const row = this.steps.get(name) ?? { runId: scope.runId, key, id, kind, retries, input: null, state: 'running' as const, output: null, costUsd: '0' }
+    const row = before ?? { runId: scope.runId, key, id, kind, retries, input: null, state: 'running' as const, output: null, costUsd: '0' }
     if (row.state === 'running' || row.state === 'waiting') this.steps.set(name, { ...row, state: kept.result, output: kept.output, costUsd })
     return { output: kept.output, observationIds: kept.observationIds }
   }
@@ -81,6 +84,11 @@ export class MemoryJournal implements Journal {
   /** The steps of a run by their key, as the last of them stands. */
   stepsOf(runId: string): Record<string, MemoryStep['state']> {
     return Object.fromEntries([...this.steps.values()].filter(step => step.runId === runId).map(({ key, state }) => [key, state]))
+  }
+
+  /** Nothing begins or ends in a run that is over, for example because a person canceled it in the middle of a step. */
+  private mustBeOpen({ runId }: RunScope): void {
+    if (this.runs.get(runId)?.result) throw new Error(`The run ${runId} is over`)
   }
 
   private costOf(runId: string): string {

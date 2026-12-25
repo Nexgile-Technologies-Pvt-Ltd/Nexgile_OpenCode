@@ -1,0 +1,218 @@
+/**
+ * The interpreter with the real parts around it: the engine, the store, the record, the inbox and its clockwork, on a PostgreSQL of this
+ * machine. Only the models, the business systems and the clock are made up.
+ */
+import { SQL } from 'bun'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { type ActionGateway, type Clock, type ContentChecks, type Json, type JsonObject, type KeptEvent, type ModelClient, type Question, type RunEvent, type RunEventType } from '../../contracts/index.ts'
+import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
+import {
+  cancelRun, CannotRun, checkedWorkflow, type Functions, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
+} from '../../interpreter/index.ts'
+import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../../people/index.ts'
+import { recordRetry, StoredRunRecord } from '../../record/index.ts'
+import { addRun, getRun, listSteps, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
+import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { MemoryGateway, ScriptedModel } from '../../testing/index.ts'
+import { madeUpAgents } from '../../interpreter/__tests__/made-up.ts'
+import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
+
+/** The time of this machine, and more when a test does not want to wait. */
+export class JumpingClock implements Clock {
+  private ahead = 0
+  now(): Date {
+    return new Date(Date.now() + this.ahead)
+  }
+  forward(ms: number): void {
+    this.ahead += ms
+  }
+  async waitUntil(time: Date, signal?: AbortSignal): Promise<void> {
+    for (;;) {
+      signal?.throwIfAborted()
+      if (this.now() >= time) return
+      await Bun.sleep(10)
+    }
+  }
+}
+
+export interface Outside {
+  gateway: ActionGateway
+  models: ModelClient
+  functions: Functions['call']
+  content: ContentChecks['check']
+}
+
+const nothingFound: ContentChecks['check'] = async ({ value }) => ({ verdict: 'pass', value: value as never, found: [], marks: [], raisesApproval: false, gaps: [] })
+
+export class RunsWorld {
+  readonly clock = new JumpingClock()
+  readonly record: StoredRunRecord
+  readonly journal: StoredJournal
+  readonly packages = new Map<string, { pkg: AgentPackage; releaseId: string }>()
+  outside: Outside = { gateway: new MemoryGateway({}), models: new ScriptedModel([]), functions: async () => ({ kind: 'done', output: 1 }), content: nothingFound }
+  engine!: PostgresEngine
+  services!: InterpreterServices
+  waits!: StoredEventWaits
+  inner!: StoredInnerRuns
+  approvals!: PostgresApprovals
+  questions!: PostgresQuestions
+  private clockwork!: InboxClockwork
+
+  private constructor(
+    readonly t: TestStore,
+    readonly sql: SQL,
+  ) {
+    this.record = new StoredRunRecord({ store: t.store, clock: this.clock, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) } })
+    this.journal = new StoredJournal({ store: t.store, record: this.record, clock: this.clock })
+  }
+
+  static async open(): Promise<RunsWorld> {
+    const t = await createTestStore({ connections: 10, acquireTimeoutMs: 60_000 })
+    await migrateEngine({ databaseUrl: t.ownerUrl })
+    const sql = new SQL(t.ownerUrl, { max: 2 })
+    for (const [id, role] of [['lea', 'finance-lead'], ['hugo', 'finance-head']]) {
+      await sql`insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${id!}, 'https://id.example.com', ${id!}, ${`${id}@acme.test`}, ${id!}, now(), now())`
+      await sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values ('finance', ${id!}, ${role!}, 'hand', 'test', now())`
+    }
+    const world = new RunsWorld(t, sql)
+    await world.startProgram()
+    return world
+  }
+
+  async startProgram(): Promise<void> {
+    const { store } = this.t
+    const { clock, record, journal } = this
+    const engine = new PostgresEngine({
+      databaseUrl: this.t.ownerUrl, objects: store.objects, clock, beatEveryMs: 50, deadAfterMs: 1_000, lookEveryMs: 20, maxInterruptions: 1_000, onRetry: retry => recordRetry({ store, record, clock }, retry),
+    })
+    const people = { store, record, engine, clock, log: { warn: () => {} } }
+    this.engine = engine
+    this.approvals = new PostgresApprovals(people)
+    this.questions = new PostgresQuestions(people)
+    this.clockwork = new InboxClockwork(people, { mail: null })
+    this.waits = new StoredEventWaits({ store, engine, clock })
+    const releases: InterpreterServices['releases'] = {
+      open: async (_areaId, digest) => {
+        const found = this.packages.get(digest)
+        if (!found) throw new CannotRun('There is no such release.')
+        return found.pkg
+      },
+    }
+    this.inner = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals: this.approvals })
+    this.services = {
+      releases, record, journal, engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: madeUpAgents, stops: { covering: async () => null },
+      models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
+      gateway: { act: (...args) => this.outside.gateway.act(...args) },
+      functions: { call: (...args) => this.outside.functions(...args) },
+      content: { check: (...args) => this.outside.content(...args), reveal: async ({ value }) => ({ value: value as never, revealed: [], unknown: [] }) },
+    }
+    registerInterpreter(engine, this.services)
+    await engine.open()
+  }
+
+  /** The process ends in the middle of whatever it does, and another one goes on. */
+  async restart(): Promise<void> {
+    await this.engine.close({ graceMs: 0 })
+    await this.startProgram()
+  }
+
+  async start(pkg: AgentPackage, input: JsonObject = {}, { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7() }: { workflow?: string; startedAt?: Date; runId?: string } = {}): Promise<string> {
+    const { store } = this.t
+    let digest = [...this.packages].find(([, known]) => known.pkg === pkg)?.[0]
+    if (!digest) {
+      const version = `1.0.${this.packages.size}`
+      digest = sha256(`refunds ${version}`)
+      this.packages.set(digest, { pkg, releaseId: await addTestRelease(store, 'finance', version) })
+    }
+    const { releaseId } = this.packages.get(digest)!
+    const caseId = await store.inArea('finance', async tx => {
+      const taken = await takeCase(tx, { package: 'refunds', workflow, key: `case of ${runId}`, caseId: Bun.randomUUIDv7(), runId, until: new Date(startedAt.getTime() + 86_400_000), at: startedAt })
+      await addRun(tx, {
+        id: runId, caseId: taken.caseId, releaseId, package: 'refunds', workflow, state: 'queued', startedBy: { kind: 'person', id: 'mia' }, input: { inline: input }, at: startedAt,
+        ...(pkg.workflows[workflow] && { deadlineAt: new Date(startedAt.getTime() + checkedWorkflow(pkg, workflow).deadlineMs) }),
+      })
+      return taken.caseId
+    })
+    const start: RunStart = {
+      scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: 'mia' }, forPerson: null, input, content: null, startedAt: startedAt.toISOString(), level: 1, parentRunId: null,
+    }
+    await this.engine.start({ runId, program: PROGRAM, input: start as unknown as Json })
+    return runId
+  }
+
+  /** Until the engine says that the run is over. Then its end stands in the database. */
+  async over(runId: string): Promise<RunResult> {
+    await this.until(async () => (await this.engine.result(runId)) !== null, `the end of ${runId}`)
+    return (await this.journal.resultOf('finance', runId))!
+  }
+
+  async until(is: () => Promise<boolean> | boolean, what = 'something'): Promise<void> {
+    const end = performance.now() + 20_000
+    while (!(await is())) {
+      if (performance.now() > end) throw new Error(`Waited in vain for ${what}`)
+      await Bun.sleep(5)
+    }
+  }
+
+  cancel(runId: string, reason = 'A person canceled it.'): Promise<boolean> {
+    return cancelRun({ ...this.services, engine: this.engine }, { areaId: 'finance', runId, parentRunId: null, reason })
+  }
+
+  row(runId: string): Promise<RunRow> {
+    return this.t.store.inArea('finance', async tx => (await getRun(tx, runId))!)
+  }
+
+  steps(runId: string): Promise<StepRow[]> {
+    return this.t.store.inArea('finance', tx => listSteps(tx, runId))
+  }
+
+  /** The states of the steps by their key, as the last attempt of each stands. */
+  async states(runId: string): Promise<Record<string, string>> {
+    return Object.fromEntries((await this.steps(runId)).map(({ key, state }) => [key, state]))
+  }
+
+  /** How many steps of a run the engine has kept. */
+  async engineSteps(runId: string): Promise<number> {
+    return ((await this.sql`select count(*)::int as n from agent_engine.steps where run_id = ${runId}`) as Array<{ n: number }>)[0]!.n
+  }
+
+  async kept(runId: string): Promise<KeptEvent[]> {
+    const events: KeptEvent[] = []
+    for (;;) {
+      const page = await this.record.read({ areaId: 'finance', runId, after: events.length, limit: 500 })
+      events.push(...page)
+      if (page.length < 500) return events
+    }
+  }
+
+  async events(runId: string): Promise<RunEvent[]>
+  async events<T extends RunEventType>(runId: string, type: T): Promise<Array<Extract<RunEvent, { type: T }>>>
+  async events(runId: string, type?: RunEventType): Promise<RunEvent[]> {
+    return (await this.kept(runId)).map(({ event }) => event).filter(event => type === undefined || event.type === type)
+  }
+
+  /** The question that waits in this run now. */
+  async openQuestion(runId: string): Promise<Question | null> {
+    const [open] = (await this.sql`select id from questions where run_id = ${runId} and state = 'open'`) as Array<{ id: string }>
+    return open ? this.questions.get('finance', open.id) : null
+  }
+
+  /** The question of this run, once there is one. */
+  async question(runId: string): Promise<Question> {
+    let question: Question | null = null
+    await this.until(async () => (question = await this.openQuestion(runId)) !== null, 'a question')
+    return question!
+  }
+
+  /** Lets time pass, and does what the program does by itself then: reminders, stand-ins, last ends. */
+  async forward(ms: number): Promise<void> {
+    this.clock.forward(ms)
+    await this.clockwork.round()
+  }
+
+  async drop(): Promise<void> {
+    await this.engine.close()
+    await this.sql.close()
+    await this.t.drop()
+  }
+}

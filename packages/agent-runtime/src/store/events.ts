@@ -107,6 +107,16 @@ export async function appendRunEvent(tx: AreaTx, runId: string, key: string, mak
   return { event: { ...event, ...place, key }, isNew: true }
 }
 
+/** The event of this name in the run, or null. */
+export async function getRunEvent(tx: AreaTx, runId: string, key: string): Promise<RunEventRow | null> {
+  const row = one(
+    await sqlOf(tx)<RawRunEvent>`
+      select number, key, at, type, v, actor_kind, actor_id, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
+      from run_events where area_id = ${tx.area} and run_id = ${runId} and key = ${key}`,
+  )
+  return row && toEvent(runId, row)
+}
+
 /** The events of a run in their order, those after the number `after`: a long record is read page by page. */
 export async function listRunEvents(tx: AreaTx, runId: string, page: { after?: number; limit?: number } = {}): Promise<RunEventRow[]> {
   const rows = await sqlOf(tx)<RawRunEvent>`

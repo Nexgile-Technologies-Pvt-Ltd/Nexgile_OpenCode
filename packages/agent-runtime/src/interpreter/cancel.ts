@@ -31,6 +31,8 @@ export async function cancelRun(services: CancelServices, { areaId, runId, paren
   await approvals.withdraw(areaId, runId, reason)
   await runs.cancelAll(areaId, runId, reason)
   const isNew = await journal.runIsCanceled(areaId, runId, reason)
+  // One that was being started a moment ago. From here on, the row of this run lets none begin
+  await runs.cancelAll(areaId, runId, reason)
   if (parentRunId !== null) await tellParent(services, parentRunId, runId, 0)
   return isNew
 }

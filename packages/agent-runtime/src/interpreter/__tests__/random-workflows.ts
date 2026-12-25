@@ -6,10 +6,11 @@ import { checkExpressions } from '@nexgile/agent-spec/places'
 import { type AgentPackage, type Step, type Workflow, WorkflowSchema } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, SystemSays } from '../../testing/index.ts'
+import type { Functions } from '../services.ts'
 import { packageWith, workflowFile } from './made-up.ts'
 import { type Random, randomFrom } from './random.ts'
 
-const INPUT = { yes: true, no: false, none: [], some: ['A', 'B', 'A'], many: ['1', '2', '3', '4', '5', '6', '7'] }
+export const INPUT = { yes: true, no: false, none: [], some: ['A', 'B', 'A'], many: ['1', '2', '3', '4', '5', '6', '7'] }
 const INPUT_SCHEMA = {
   type: 'object',
   properties: { yes: { type: 'boolean' }, no: { type: 'boolean' }, ...Object.fromEntries(['none', 'some', 'many'].map(name => [name, { type: 'array', maxItems: 9, items: { type: 'string' } }])) },
@@ -126,20 +127,23 @@ function tried(seed: number, { most = 25, deadline = '30d' }: MakeOptions): Made
   return { seed, workflow: read.data, pkg: { ...base, workflows: { ...base.workflows, flow: read.data } } }
 }
 
-/** The world outside for this workflow, with everything in memory. */
-export function worldOf({ seed, pkg }: MadeUp): MemoryWorkflows {
-  const act = (key: string) => {
-    const fate = fateOf(seed, key)
+/** The systems outside for this workflow. `nameOf` gives a run the name by which its fate is known: `run-flow`, and `run-flow>s5` for one that its step s5 started. */
+export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = runId => runId): { gateway: MemoryGateway; functions: Functions['call'] } {
+  const act = (runId: string, key: string) => {
+    const fate = fateOf(seed, nameOf(runId) + key)
     if (fate !== 'done') throw new SystemSays(fate, fate)
   }
-  return new MemoryWorkflows(pkg, {
+  return {
     gateway: new MemoryGateway({
-      reads: { 'get-invoice': { run: (_input, { scope, requestKey }) => (act(scope.runId + requestKey), { invoiceId: 'R-1', amount: '40.00', status: isPaid(seed, requestKey) ? 'paid' : 'open' }) } },
-      actions: { 'book-refund': { key: ['invoiceId'], run: ({ invoiceId }, { scope }) => (act(scope.runId + String(invoiceId)), { refundId: 'G-1' }) } },
+      reads: { 'get-invoice': { run: (_input, { scope, requestKey }) => (act(scope.runId, requestKey), { invoiceId: 'R-1', amount: '40.00', status: isPaid(seed, requestKey) ? 'paid' : 'open' }) } },
+      actions: { 'book-refund': { key: ['invoiceId'], run: ({ invoiceId }, { scope }) => (act(scope.runId, String(invoiceId)), { refundId: 'G-1' }) } },
     }),
-    functions: async ({ scope, requestKey }) => (fateOf(seed, scope.runId + requestKey) === 'done' ? { kind: 'done', output: 1 } : { kind: 'failed', code: 'refused', message: 'No.', again: false }),
-  })
+    functions: async ({ scope, requestKey }) => (fateOf(seed, nameOf(scope.runId) + requestKey) === 'done' ? { kind: 'done', output: 1 } : { kind: 'failed', code: 'refused', message: 'No.', again: false }),
+  }
 }
+
+/** The world outside for this workflow, with everything in memory. */
+export const worldOf = (made: MadeUp): MemoryWorkflows => new MemoryWorkflows(made.pkg, outsideOf(made))
 
 /** What people and other systems do, whenever nothing is at work. */
 export const reactOf = ({ seed }: MadeUp) => async (workflows: MemoryWorkflows): Promise<boolean> => {
@@ -157,7 +161,7 @@ export const reactOf = ({ seed }: MadeUp) => async (workflows: MemoryWorkflows):
   return true
 }
 
-const RUN = 'run-flow'
+export const RUN = 'run-flow'
 export const start = (workflows: MemoryWorkflows): Promise<string> => workflows.start('flow', INPUT as unknown as JsonObject)
 
 // --- What has to come out -----------------------------------------------------------------------------------------------------------------

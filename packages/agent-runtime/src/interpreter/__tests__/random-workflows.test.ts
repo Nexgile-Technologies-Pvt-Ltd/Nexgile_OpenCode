@@ -4,9 +4,8 @@ import { listsInside, type Step } from '@nexgile/agent-spec/schema'
 import type { JsonObject, RunEvent } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows } from '../../testing/index.ts'
 import { flow } from './made-up.ts'
-import { expected, type MadeUp, madeUpWorkflow, reactOf, start, worldOf } from './random-workflows.ts'
+import { expected, type MadeUp, madeUpWorkflow, reactOf, RUN, start, worldOf } from './random-workflows.ts'
 
-const RUN = 'run-flow'
 const SEEDS = Array.from({ length: 1_000 }, (_, seed) => seed)
 
 async function play(made: MadeUp, workflows = worldOf(made)) {
