@@ -162,7 +162,6 @@ export function checkedWorkflow(pkg: AgentPackage, id: string): CheckedWorkflow 
   if (!found) {
     const workflow = Object.hasOwn(pkg.workflows, id) ? pkg.workflows[id] : undefined
     if (!workflow) throw new CannotRun(`The release has no workflow "${id}".`)
-    if (workflow.budget) throw new CannotRun(`workflows/${id}.yaml: this Runtime cannot keep one budget for a case ("budget") yet.`)
     all.set(id, (found = new CheckedWorkflow(pkg, workflow)))
   }
   return found

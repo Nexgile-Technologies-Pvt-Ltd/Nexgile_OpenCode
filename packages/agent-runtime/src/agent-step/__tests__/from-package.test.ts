@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { Agent, AgentPackage } from '@nexgile/agent-spec/schema'
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
 import { agentProblem, type AgentRequestInput, agentRequests } from '../index.ts'
 import { DEFAULTS, inDollars, toolNames } from '../from-package.ts'
@@ -154,6 +154,40 @@ describe('an agent that cannot run', () => {
   ])('%s', (_what, pkg, message) => {
     expect(agentProblem(pkg, 'letter-reader')).toContain(message)
     expect(() => requestFor(input(pkg))).toThrow(message)
+  })
+
+  /** The letter reader asks another agent. */
+  const asks = (helper: Partial<Agent>, id = 'helper') =>
+    changed({ team: { helpers: [{ agent: id }] } }, ({ agents }) => {
+      agents.helper = { ...agents['letter-reader']!, id: 'helper', ...helper }
+      delete agents.helper.team
+      if (helper.team) agents.helper.team = helper.team
+    })
+  test.each<[string, AgentPackage, string]>([
+    ['its helper is not there', asks({}, 'nobody'), 'The release has no agent "nobody".'],
+    ['its helper cannot run', asks({ tools: ['read:nowhere'] }), 'agents/helper.yaml: the release has no read "nowhere".'],
+    ['it asks itself', asks({}, 'letter-reader'), 'agents/letter-reader.yaml: an agent cannot be its own helper.'],
+    ['its helper has helpers', asks({ team: { helpers: [{ agent: 'letter-reader' }] } }), 'the helper "helper" has helpers itself. A team has one level.'],
+    ['its helper takes nothing', asks({ input: undefined }), 'agents/helper.yaml: a helper needs an "input"'],
+  ])('with a team: %s', (_what, pkg, message) => {
+    expect(agentProblem(pkg, 'letter-reader')).toContain(message)
+    expect(() => requestFor(input(pkg))).toThrow(message)
+  })
+
+  test('a helper is offered with what its own file says, under a name that no tool has', () => {
+    const { team } = requestFor(input(changed({ team: { helpers: [{ agent: 'get-invoice', hands_over: ['invoice'] }, { agent: 'other' }], at_once: 2 } }, ({ agents }) => {
+      const { team: _, ...base } = agents['letter-reader']!
+      agents['get-invoice'] = { ...base, id: 'get-invoice', title: 'Reads one invoice', description: 'Says what stands in it', tools: ['read:get-invoice'] }
+      agents.other = { ...base, id: 'other', title: 'Other', mode: 'act', tools: ['action:book-refund'] }
+    }))).agent
+    expect(team!.atOnce).toBe(2)
+    const [invoice, other] = team!.helpers
+    expect(invoice).toMatchObject({ agentId: 'get-invoice', name: 'agent-get-invoice', writes: false, handsOver: ['invoice'] })
+    expect(invoice!.description).toBe('Reads one invoice. Says what stands in it. This is a helper: another agent, which knows only what you give it. It changes nothing.')
+    expect(invoice!.input).toMatchObject({ type: 'object', required: ['invoiceId', 'letter'] })
+    expect(other).toMatchObject({ name: 'other', writes: true, handsOver: [] })
+    expect(other!.requestFor({ key: 'read/other/1', input: { a: 1 }, observationIds: ['x'] })).toMatchObject({ key: 'read/other/1', input: { a: 1 }, observationIds: ['x'], agent: { id: 'other' } })
+    expect(requestFor(input(packageWith())).agent.team).toBeUndefined()
   })
 
   test('the example has no problem', () => {

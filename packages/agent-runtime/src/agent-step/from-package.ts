@@ -20,13 +20,14 @@ import { checkRule } from '@nexgile/agent-spec/tables'
 import type { Decimal, Json, JsonObject, RunScope, Time } from '../contracts/index.ts'
 import { windowOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
+import type { StepHelper } from './helper-step.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
 import type { RunTime, StepRule } from './own-tools.ts'
 import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
 import type { AgentStepRequest, StepTool } from './types.ts'
 
 /** What counts when the agent's file says nothing. The descriptions in `agents.ts` of the package format name the same numbers. */
-export const DEFAULTS = { answerTokens: 4_096, toolCalls: 50, activeMs: 600_000 } as const
+export const DEFAULTS = { answerTokens: 4_096, toolCalls: 50, activeMs: 600_000, helpersAtOnce: 4 } as const
 
 /** The longest name that every provider of models takes. */
 const LONGEST_TOOL_NAME = 64
@@ -52,8 +53,13 @@ export interface AgentRequestOptions {
   dollarsFor: (currency: string) => Decimal | null
 }
 
-export function agentRequests({ dollarsFor }: AgentRequestOptions): { requestFor(input: AgentRequestInput): AgentStepRequest } {
-  return { requestFor: (input) => requestFor(input, dollarsFor) }
+type Budget = Agent['budget']
+
+/** What a budget of a package holds, in the money of the models. */
+export type BudgetLimits = Pick<StepLimits, 'costUsd' | 'tokens' | 'blocked'>
+
+export function agentRequests({ dollarsFor }: AgentRequestOptions): { requestFor(input: AgentRequestInput): AgentStepRequest; budgetOf(budget: Budget): BudgetLimits } {
+  return { requestFor: (input) => requestFor(input, dollarsFor), budgetOf: (budget) => budgetOf(budget, dollarsFor) }
 }
 
 function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['dollarsFor']): AgentStepRequest {
@@ -63,7 +69,8 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   const agent = pkg.agents[agentId]!
   const time: RunTime = { startedAt, timeZone: pkg.workflows[workflowId]!.time_zone }
   const day = windowOf('day', new Date(startedAt), time.timeZone, null).key.slice('day:'.length)
-  const names = toolNames(agent.tools)
+  const helpers = (agent.team?.helpers ?? []).map((helper) => ({ ...helper, ref: `agent:${helper.agent}` }))
+  const names = toolNames([...agent.tools, ...helpers.map(({ ref }) => ref)])
   const skills = (agent.skills ?? []).map((id) => pkg.skills[id]!)
   const { knowledge, withheld } = knowledgeOf(pkg, agent.knows ?? [], day)
   const words = [agent.role, agent.instructions, ...skills.map(({ body }) => body)].join('\n')
@@ -85,6 +92,12 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       model: agent.model,
       ...toolsOf(pkg, agent, names, day),
       skills,
+      ...(agent.team && {
+        team: {
+          helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, ...call, agentId: id }, dollarsFor))),
+          atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
+        },
+      }),
       writtenNames: agent.tools.filter((written) => mentions(words, written)).map((written) => ({ written, name: names.get(written)! })),
       output: agent.output,
       outputSchema: jsonSchemaOf(agent.output),
@@ -94,13 +107,24 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   }
 }
 
+/** How the agent that asks sees a helper: what stands in the helper's own file, and that it is one. */
+function helperOf(agent: Agent, name: string, handsOver: readonly string[], request: (call: Parameters<StepHelper['requestFor']>[0]) => AgentStepRequest): StepHelper {
+  const writes = agent.mode === 'act' && agent.tools.some((ref) => toolOf(ref).kind === 'action')
+  const does = writes ? 'It can change something in a business system.' : 'It changes nothing.'
+  return {
+    agentId: agent.id, name, writes, handsOver,
+    description: sentences(agent.title, agent.description, 'This is a helper: another agent, which knows only what you give it.', does),
+    input: jsonSchemaOf(agent.input!), takes: agent.input!,
+    requestFor: request,
+  }
+}
+
 /** Why this agent cannot run, or null. The check of the package finds the same before a release; the Runtime does not rely on it. */
 export function agentProblem(pkg: AgentPackage, agentId: string): string | null {
   const file = filePath('agents', agentId)
   const has = (all: Record<string, unknown>, id: string) => Object.hasOwn(all, id)
   if (!has(pkg.agents, agentId)) return `The release has no agent "${agentId}".`
   const agent = pkg.agents[agentId]!
-  if (agent.team) return `${file}: this Runtime cannot run an agent that asks helpers ("team") yet.`
   const parts = { read: pkg.reads, action: pkg.actions, rule: pkg.rules, object: pkg.objects }
   for (const ref of [...agent.tools, ...(agent.knows ?? [])]) {
     const { kind, id } = partOf(ref)
@@ -113,6 +137,18 @@ export function agentProblem(pkg: AgentPackage, agentId: string): string | null 
     if (kind === 'rule' && !checkRule(pkg.rules[id]!).checked) return `${filePath('rules', id)}: this rule has mistakes.`
   }
   if (agent.timeout !== undefined && durationMs(agent.timeout) === null) return `${file}: "${agent.timeout}" is no duration.`
+  return agent.team ? teamProblem(pkg, agent, file) : null
+}
+
+function teamProblem(pkg: AgentPackage, { id, team }: Agent, file: string): string | null {
+  for (const { agent } of team!.helpers) {
+    if (agent === id) return `${file}: an agent cannot be its own helper.`
+    const helper = Object.hasOwn(pkg.agents, agent) ? pkg.agents[agent] : undefined
+    if (helper?.team) return `${file}: the helper "${agent}" has helpers itself. A team has one level.`
+    const problem = agentProblem(pkg, agent)
+    if (problem) return problem
+    if (!helper!.input) return `${filePath('agents', agent)}: a helper needs an "input", so that whoever asks it knows what to give it.`
+  }
   return null
 }
 
@@ -214,22 +250,28 @@ const withoutGaps = (fields: Record<string, unknown>): JsonObject =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as JsonObject
 
 function limitsOf(agent: Agent, dollarsFor: AgentRequestOptions['dollarsFor']): StepLimits {
-  const { amount, currency } = agent.budget.money
+  return {
+    ...budgetOf(agent.budget, dollarsFor),
+    modelCalls: agent.max_model_calls,
+    toolCalls: agent.max_tool_calls ?? DEFAULTS.toolCalls,
+    activeMs: agent.timeout === undefined ? DEFAULTS.activeMs : durationMs(agent.timeout)!,
+  }
+}
+
+function budgetOf({ money, tokens }: Budget, dollarsFor: AgentRequestOptions['dollarsFor']): BudgetLimits {
+  const { amount, currency } = money
   const rate = currency === 'USD' ? '1' : dollarsFor(currency)
   const blocked: LimitHit | null = rate === null
     ? {
         code: 'price_unknown',
         message:
-          `The budget of this agent is in ${currency}, and models have their prices in US dollars. ` +
+          `The budget is in ${currency}, and models have their prices in US dollars. ` +
           `Write into the settings what one ${currency} is worth in US dollars: models.exchangeRates.${currency}.`,
       }
     : null
   return {
     costUsd: inDollars(amount, rate ?? '0'),
-    tokens: agent.budget.tokens ?? null,
-    modelCalls: agent.max_model_calls,
-    toolCalls: agent.max_tool_calls ?? DEFAULTS.toolCalls,
-    activeMs: agent.timeout === undefined ? DEFAULTS.activeMs : durationMs(agent.timeout)!,
+    tokens: tokens ?? null,
     ...(blocked && { blocked }),
   }
 }

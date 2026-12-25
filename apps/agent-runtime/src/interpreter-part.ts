@@ -12,6 +12,7 @@ import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
 import type { Store } from '@nexgile/agent-runtime/store'
+import { StoredBudgets, StoredRights } from '@nexgile/agent-runtime/teams'
 
 export interface InterpreterBase {
   settings: { models: ModelSettings }
@@ -48,7 +49,14 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const journal = new StoredJournal({ store, record, clock })
   const events = new StoredEventWaits({ store, engine, clock })
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
-  const services: InterpreterServices = { functions: base.around?.(NOT_YET.functions) ?? NOT_YET.functions, ...base, agents: agentRequests({ dollarsFor: dollarsFor(base.settings.models) }), journal, events, runs }
+  const services: InterpreterServices = {
+    functions: base.around?.(NOT_YET.functions) ?? NOT_YET.functions,
+    ...base,
+    agents: agentRequests({ dollarsFor: dollarsFor(base.settings.models) }),
+    rights: new StoredRights({ store, clock }),
+    budgets: new StoredBudgets({ store, clock }),
+    journal, events, runs,
+  }
   registerInterpreter(engine, services)
   return { events, cancel: (request) => cancelRun({ engine, journal, approvals, runs }, request) }
 }

@@ -19,7 +19,7 @@ import { StoredObservations } from '../../observations/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../../people/index.ts'
 import { StoredRunRecord } from '../../record/index.ts'
 import { FolderObjects, openStore } from '../../store/index.ts'
-import { StoredRights } from '../../teams/index.ts'
+import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { agentRequests, runAgentStep } from '../index.ts'
 
 export interface RealWorkerSettings {
@@ -103,6 +103,7 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => DEFAULT_CONTENT_POLICY })
   const stops = { covering: async () => null }
   const finance = madeUpFinance(sql, now)
+  const rights = new StoredRights({ store, clock })
   const gateway = new Gateway({
     packages: { load: async () => pkg },
     facts: new StoredFacts(store),
@@ -110,10 +111,10 @@ async function work(settings: RealWorkerSettings): Promise<void> {
     ledger: new PostgresLedger({ store, now, onChange: attemptEvents(record, store) }),
     observations: new StoredObservations({ store, keys: KEYS }),
     connectors: { of: async () => finance },
-    rights: new StoredRights({ store, clock }),
+    rights,
     content, stops, approvals, record, clock, log: { warn: () => {} },
   })
-  const services = { models, record, questions, content, stops, gateway }
+  const services = { models, record, questions, content, stops, gateway, rights, budgets: new StoredBudgets({ store, clock }) }
   const { requestFor } = agentRequests({ dollarsFor: dollarsFor(reading.settings) })
 
   engine.register(PROGRAM, async (ctx, input) => {

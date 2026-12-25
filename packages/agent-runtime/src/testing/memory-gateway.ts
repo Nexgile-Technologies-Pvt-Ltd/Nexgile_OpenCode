@@ -99,8 +99,11 @@ export class MemoryGateway implements ActionGateway {
     this.requests.push(structuredClone(request))
     try {
       const { tool, scope } = request
-      const stop = await this.options.stops?.covering({ areaId: scope.areaId, runId: scope.runId, toolId: tool.id, ...(request.agentId === null ? {} : { agentId: request.agentId }) })
-      if (stop) return refused('stopped')
+      // A stop of the agent that asked holds its helper too
+      for (const agentId of new Set([request.agentId, request.calledBy ?? request.agentId])) {
+        const stop = await this.options.stops?.covering({ areaId: scope.areaId, runId: scope.runId, toolId: tool.id, ...(agentId === null ? {} : { agentId }) })
+        if (stop) return refused('stopped')
+      }
       const action = tool.kind === 'action' && has(this.options.actions, tool.id) ? this.options.actions[tool.id]! : null
       const made = action ?? (tool.kind === 'read' && has(this.options.reads, tool.id) ? this.options.reads[tool.id]! : null)
       if (!made) return refused('not_named')

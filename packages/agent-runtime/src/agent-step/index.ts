@@ -1,6 +1,8 @@
 /** One agent step of a workflow (RTM-4): a model with exactly its tools, its limits and an answer in the right shape. */
 
-export { agentProblem, agentRequests, type AgentRequestInput, type AgentRequestOptions } from './from-package.ts'
+export { agentProblem, agentRequests, type AgentRequestInput, type AgentRequestOptions, type BudgetLimits } from './from-package.ts'
+export { type Budgets, type BudgetState, type CallUse, fits, type SharedBudget, type Taken, together } from './budget.ts'
+export type { StepHelper } from './helper-step.ts'
 export { asMoney, moneyToBillionths, type LimitCode, type StepLimits, type StepUse } from './limits.ts'
 export type { RunTime, StepRule, StepSkill } from './own-tools.ts'
 export type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './prompt.ts'

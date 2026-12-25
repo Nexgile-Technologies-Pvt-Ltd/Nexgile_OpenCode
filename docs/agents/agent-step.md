@@ -31,7 +31,7 @@ The model gets exactly the tools of the list `tools`, under the id of their file
 
 ## Limits
 
-Each limit is checked before a call, with the most that this call can cost.
+Each limit is checked before a call, with the most that this call can cost. A case, and an agent with helpers, can have a budget that [several agents share](teams.md#one-budget).
 
 | Field | Without it | The step ends with |
 | --- | --- | --- |
@@ -59,9 +59,10 @@ The answer has to be one JSON value that fits `output`, with nothing around it. 
 | `content_refused` | The area does not let a value go to a model, or a person said no | [Content checks](content-checks.md) |
 | `action_unknown` | An action was started, and nobody knows whether it happened. The agent is not asked again | A person looks into the business system |
 | `overdue` | The time of the run is over | A longer `deadline` of the workflow |
+| `in_circles` | An agent with helpers asked one of them the same again and again, and nothing new came | [Teams](teams.md#when-a-helper-fails) |
 
 ## After a stop of the program
 
 Each answer of the model and each result of a tool is saved before the next one begins. After a stop another process goes on from the last one, with the same messages, and pays for no saved answer again. A test kills the process at each of the 19 saved steps of an example, with the real gateway and its ledger, and compares the output, the messages, the cost and the record. An action is not done twice. A read whose answer was not saved yet is done again, and the record has both.
 
-What cannot be known: when the process stops in the middle of a call of the model, nobody tells the next process what this call cost. It is then missing in the sum, at most one call for each stop.
+What cannot be known: when the process stops in the middle of a call of the model, nobody tells the next process what this call cost. It is then missing in the sum, at most one call for each stop. A [budget that several agents share](teams.md#one-budget) counts it all the same, with the most that it could cost.

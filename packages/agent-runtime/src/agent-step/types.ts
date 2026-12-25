@@ -17,9 +17,13 @@ import type {
   Stops,
   ToolRef,
 } from '../contracts/index.ts'
+import type { Budgets, SharedBudget } from './budget.ts'
+import type { StepHelper } from './helper-step.ts'
+import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
 import type { RunTime, StepRule, StepSkill } from './own-tools.ts'
 import type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './prompt.ts'
+import type { SameQuestions } from './same-questions.ts'
 
 /** A read or an action that the agent's file names. */
 export interface StepTool {
@@ -47,6 +51,8 @@ export interface AgentStepRequest {
     /** Exactly the rules that it names as tools. */
     rules: readonly StepRule[]
     skills: readonly StepSkill[]
+    /** The agents that it may ask, and how many of them work side by side. */
+    team?: { helpers: readonly StepHelper[]; atOnce: number }
     /** The names of tools as the instructions write them, where the model knows them by another one. */
     writtenNames: readonly WrittenName[]
     outputSchema: JsonObject
@@ -68,6 +74,12 @@ export interface AgentStepRequest {
   observationIds: readonly string[]
   /** When the time of the run is over. From then on the step waits for nobody and starts nothing, and ends with `overdue`. */
   until?: Date | null
+  /** The budgets that this agent shares with others, beside its own limits. */
+  budgets?: readonly SharedBudget[]
+  /** The agent that asked, when this one works as its helper. */
+  calledBy?: string
+  /** For a helper: what others of its team ask a person too. */
+  sameQuestions?: SameQuestions
 }
 
 export interface AgentStepServices {
@@ -80,6 +92,9 @@ export interface AgentStepServices {
   gateway: ActionGateway
   record: RunRecord
   stops: Stops
+  /** Who may change what in a case. An agent hands its right over to a helper for one call. */
+  rights: Pick<WriteRights, 'give' | 'takeBack'>
+  budgets: Budgets
 }
 
 export type AgentStepFailure =
@@ -97,6 +112,8 @@ export type AgentStepFailure =
   | 'content_refused'
   /** An action was started and nobody knows its result. A person has to look before the work goes on. */
   | 'action_unknown'
+  /** It asked a helper the same three times and got the same answer, and nothing new came in between. */
+  | 'in_circles'
   /** The time of the run was over. What was under way came to its end. */
   | 'overdue'
 

@@ -32,7 +32,7 @@ import { AreaSecrets } from '../src/secrets/index.ts'
 import { StopSwitches, StoredStops } from '../src/stops/index.ts'
 import { addRun, getRun, putArea, putConnection, putSecret, takeCase, type AreaTx } from '../src/store/index.ts'
 import { createTestStore, openConnections, type TestStore } from '../src/store/testing/index.ts'
-import { StoredRights } from '../src/teams/index.ts'
+import { StoredBudgets, StoredRights } from '../src/teams/index.ts'
 import { DESK_SECRET, Ledger, LEDGER_SECRET, Notes, NOTES_SECRET, TOOLS } from './company.ts'
 import { type Heard, serveObeyingModel } from './obeying-model.ts'
 
@@ -116,8 +116,9 @@ export class World {
     const personAccess = (this.personAccess = new PersonAccess({ store, questions, keys: KEYS, secretOf, fetch, clock, redirectUri: 'http://127.0.0.1/connect/callback', linkTo: (area, connection) => `http://127.0.0.1/connect?area=${area}&connection=${connection}` }))
     this.connectors = connectorsOf({ store, secretOf, people: personAccess })
     this.ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
+    const rights = new StoredRights({ store, clock })
     const gateway = (this.gateway = new Gateway({
-      packages: releases, facts: new StoredFacts(store), stops, content, approvals, ledger: this.ledger, record, clock, log, observations: new StoredObservations({ store, keys: KEYS }), connectors: this.connectors, personAccess, rights: new StoredRights({ store, clock }),
+      packages: releases, facts: new StoredFacts(store), stops, content, approvals, ledger: this.ledger, record, clock, log, observations: new StoredObservations({ store, keys: KEYS }), connectors: this.connectors, personAccess, rights,
       policy: createPolicyDecider({ packages: releases }),
     }))
     const models = createModelClient({
@@ -127,7 +128,11 @@ export class World {
     const journal = new StoredJournal({ store, record, clock })
     this.services = {
       releases, record, journal, engine, clock, questions, approvals, stops, content, models, gateway,
-      agents: { requestFor: (input) => agentRequests({ dollarsFor: dollarsFor(this.models) }).requestFor(input) },
+      rights, budgets: new StoredBudgets({ store, clock }),
+      agents: {
+        requestFor: (input) => agentRequests({ dollarsFor: dollarsFor(this.models) }).requestFor(input),
+        budgetOf: (budget) => agentRequests({ dollarsFor: dollarsFor(this.models) }).budgetOf(budget),
+      },
       runs: new StoredInnerRuns({ store, clock, journal, releases, engine, approvals }),
       events: new StoredEventWaits({ store, engine, clock }),
       functions: { call: () => Promise.reject(new Error('This package has no functions.')) },

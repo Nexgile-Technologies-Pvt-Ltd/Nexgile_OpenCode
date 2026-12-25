@@ -6,9 +6,10 @@
 import type { DurableContext, Json, ModelAnswer, ModelClient, ModelRequest, RunScope, StopQuestion, Stops } from '../contracts/index.ts'
 import { LONGEST_TIMER_MS } from '../engine/settings.ts'
 import { untilContinued } from '../stops/index.ts'
+import { type Budgets, type CallUse, type SharedBudget, unweighable } from './budget.ts'
 import type { CheckedRequest, ContentNote } from './content-step.ts'
 import { type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
-import { modelOptions } from './steps.ts'
+import { modelOptions, RECORD_OPTIONS } from './steps.ts'
 
 /**
  * Waiting times before a call is tried again, when the provider names none. The client has tried for a short time
@@ -17,6 +18,10 @@ import { modelOptions } from './steps.ts'
 const RETRY_AFTER_MS = [10_000, 60_000, 300_000]
 /** A provider that asks for a longer wait gets this one: the deadline of the workflow decides about the rest. */
 const LONGEST_WAIT_MS = 3_600_000
+/** Waiting times before a budget is asked again in which the calls of other agents hold what is left. The last one counts for all after it. */
+const CROWDED_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
+/** After its time limit, a call has this long to end before nobody waits for its rest any more. */
+const GRACE_MS = 60_000
 /** Failures that can be over in a minute. Every other one gives the same answer again. */
 const RETRIED = new Set(['no_connection', 'rate_limited', 'server_error', 'broken_answer'])
 
@@ -29,9 +34,13 @@ type SavedCall = {
   ms: number
   /** Calls whose cost nobody told us, with the most that they can have used. */
   lost: { calls: number; cost: number; tokens: number }
+  /** What was taken from the shared budgets, and what the call did use. */
+  taken: Array<{ id: string; cost: number; tokens: number }>
 } & (
   | { kind: 'limit'; hit: LimitHit }
   | { kind: 'stopped'; stopId: string }
+  /** Other agents have taken what is left of a shared budget, and may give some of it back. */
+  | { kind: 'crowded' }
   /** The rules of the area hold the request back. */
   | { kind: 'held'; note: ContentNote }
   | { kind: 'called'; answer: ModelAnswer; note: ContentNote }
@@ -43,13 +52,17 @@ export interface ModelStepInput {
   stops: Stops
   key: string
   scope: RunScope
-  who: { agentId: string; workflowId: string }
+  /** `agentIds`: the agent, and the one that asked it as its helper. A stop of either holds the call. */
+  who: { agentIds: readonly string[]; workflowId: string }
   request: ModelRequest
   /** The request as the model may get it, by the rules of the area. Only this one leaves the step. */
   check: (request: ModelRequest, signal: AbortSignal) => Promise<CheckedRequest>
   /** Asks a person who may let it go on. */
   ask: (key: string, note: ContentNote) => Promise<boolean>
   limits: StepLimits
+  budgets: Budgets
+  /** The budgets that this agent shares with others. */
+  shared: readonly SharedBudget[]
   /** When the time of the run is over: no call begins after it. */
   until: Date | null
   /** Is changed by the call: what it used is added. */
@@ -74,6 +87,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
   const { ctx, use, report, until } = input
   const latest = (time: Date) => (until !== null && until < time ? until : time)
   let retries = 0
+  let crowded = 0
   let hasWaited = false
   // Which model a role means, only the client knows. When it says that this one is stopped, the next question names it
   let stopped: Pick<StopQuestion, 'model' | 'connection'> = {}
@@ -82,7 +96,12 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     const key = round === 1 ? input.key : `${input.key}/again-${round}`
     const saved = await oneCall(input, key, stopped, hasWaited)
     addUse(use, saved)
+    if (saved.taken.length > 0) await settle(input, key, saved.taken)
     if (saved.kind === 'limit') return saved
+    if (saved.kind === 'crowded') {
+      await ctx.sleepUntil(latest(later(ctx.now(), CROWDED_MS[Math.min(crowded++, CROWDED_MS.length - 1)]!)))
+      continue
+    }
     if (saved.kind === 'stopped') {
       await untilContinued(ctx, saved.stopId, input.key, until)
       hasWaited = true
@@ -111,41 +130,54 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
 }
 
 async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQuestion, 'model' | 'connection'>, again: boolean): Promise<SavedCall> {
-  const { ctx, models, stops, limits, use, scope, who } = input
+  const { ctx, models, stops, limits, budgets, shared, use, scope, who } = input
   const leftMs = Math.max(0, limits.activeMs - use.activeMs)
   const lost = { calls: 0, cost: 0, tokens: 0 }
+  const taken: SavedCall['taken'] = []
   const saved = await ctx.step(
     key,
     async (_attempt, stepSignal): Promise<Json> => {
-      const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, ...who, ...stopped }, { scope, step: input.key, again })
-      if (stop) return { kind: 'stopped', stopId: stop.stopId, ms: 0, lost }
+      for (const agentId of who.agentIds) {
+        const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, agentId, workflowId: who.workflowId, ...stopped }, { scope, step: input.key, again })
+        if (stop) return { kind: 'stopped', stopId: stop.stopId, ms: 0, lost, taken }
+      }
       const { request, note } = await input.check(input.request, stepSignal)
-      if (note.verdict !== 'pass') return { kind: 'held', note: note as unknown as Json, ms: 0, lost }
+      if (note.verdict !== 'pass') return { kind: 'held', note: note as unknown as Json, ms: 0, lost, taken }
       const price = await models.highestCost(request)
       const highest = {
         cost: price.kind === 'cost' ? moneyToBillionths(price.usd, 'up') : null,
         tokens: highestTokens(request, input.counted),
       }
       const hit = limitForModelCall(plus(use, { ...lost, ms: 0 }), limits, highest)
-      if (hit) return { kind: 'limit', hit: { ...hit }, ms: 0, lost }
+      if (hit) return { kind: 'limit', hit: { ...hit }, ms: 0, lost, taken }
+      const most = { cost: highest.cost ?? 0, tokens: highest.tokens }
+      if (shared.length > 0) {
+        const blocked = unweighable(shared, highest)
+        const answer = blocked ? ({ kind: 'reached', hit: blocked } as const) : await budgets.take({ areaId: scope.areaId, budgets: shared, most, lastsMs: leftMs + GRACE_MS })
+        if (answer.kind === 'reached') return { kind: 'limit', hit: { ...answer.hit }, ms: 0, lost, taken }
+        if (answer.kind === 'wait') return { kind: 'crowded', ms: 0, lost, taken }
+        // until the call says what it used, it counts with the most
+        taken.push({ id: answer.id, ...most })
+      }
 
       const timer = new AbortController()
       const timeout = setTimeout(() => timer.abort(), Math.min(leftMs, LONGEST_TIMER_MS))
       const started = performance.now()
       const countAsLost = () => {
         lost.calls++
-        lost.cost += highest.cost ?? 0
-        lost.tokens += highest.tokens
+        lost.cost += most.cost
+        lost.tokens += most.tokens
       }
       try {
         const answer = await models.call(request, AbortSignal.any([stepSignal, timer.signal]))
+        if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
         const kept = { answer, note } as unknown as { [key: string]: Json }
-        return { kind: 'called', ...kept, ms: since(started), lost }
+        return { kind: 'called', ...kept, ms: since(started), lost, taken }
       } catch (error) {
         // The call was cut off, so nobody says what it cost. It counts with the most that it can have cost.
         countAsLost()
         if (stepSignal.aborted || !timer.signal.aborted) throw error
-        return { kind: 'limit', hit: { ...outOfTime(limits) }, ms: since(started), lost }
+        return { kind: 'limit', hit: { ...outOfTime(limits) }, ms: since(started), lost, taken }
       } finally {
         clearTimeout(timeout)
       }
@@ -158,12 +190,29 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
 function addUse(use: StepUse, saved: SavedCall): void {
   Object.assign(use, plus(use, { ...saved.lost, ms: saved.ms }))
   if (saved.kind !== 'called') return
-  const { usage, costUsd } = saved.answer
-  const tokens = usage ? usage.input + usage.output + usage.cacheRead + usage.cacheWrite : 0
-  const cost = costUsd === null ? 0 : moneyToBillionths(costUsd, 'up')
+  const { cost, tokens } = useOf(saved.answer)
   // A request that the provider turned away used nothing, so it is no call: an outage must not look like a limit.
   const calls = saved.answer.kind === 'answer' || tokens > 0 || cost > 0 ? 1 : 0
   Object.assign(use, plus(use, { calls, cost, tokens, ms: 0 }))
+}
+
+function useOf({ usage, costUsd }: ModelAnswer): CallUse {
+  return {
+    cost: costUsd === null ? 0 : moneyToBillionths(costUsd, 'up'),
+    tokens: usage ? usage.input + usage.output + usage.cacheRead + usage.cacheWrite : 0,
+  }
+}
+
+/** The shared budgets get back what the call did not need. A step of its own: when it fails, the paid answer is not lost with it. */
+async function settle({ ctx, budgets, scope }: ModelStepInput, key: string, taken: SavedCall['taken']): Promise<void> {
+  await ctx.step(
+    `${key}/settled`,
+    async () => {
+      for (const { id, cost, tokens } of taken) await budgets.settle(scope.areaId, id, { cost, tokens })
+      return null
+    },
+    RECORD_OPTIONS,
+  )
 }
 
 function plus(use: StepUse, more: { calls: number; cost: number; tokens: number; ms: number }): StepUse {

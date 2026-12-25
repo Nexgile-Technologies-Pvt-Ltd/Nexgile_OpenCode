@@ -7,6 +7,7 @@ import { type AgentStepRequest, runAgentStep, type StepTool } from '../../agent-
 import { calls, nothingKept, PlayedModel, PlayedStops, says, stepRequest, TestContext } from '../../agent-step/__tests__/support.ts'
 import type { RunScope } from '../../contracts/index.ts'
 import { type GatewayWorld, gatewayWorld } from '../../gateway/__tests__/world.ts'
+import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { DEFAULT_CONTENT_POLICY } from '../index.ts'
 
 const IBAN = 'DE89 3704 0044 0532 0130 00'
@@ -46,7 +47,7 @@ const clerk = (invoiceId: string, amount: string) =>
     says('{"decision":"refund"}'),
   ])
 const step = (model: PlayedModel, letter: string, kept = nothingKept()) =>
-  runAgentStep(requestOf(letter), { ctx: new TestContext(kept), models: model, gateway: w.gateway, record: w.record, stops: new PlayedStops(), content: w.parts.content, questions: w.people.questions })
+  runAgentStep(requestOf(letter), { ctx: new TestContext(kept), models: model, gateway: w.gateway, record: w.record, stops: new PlayedStops(), content: w.parts.content, questions: w.people.questions, rights: new StoredRights({ store: w.people.t.store, clock: w.people.clock }), budgets: new StoredBudgets({ store: w.people.t.store, clock: w.people.clock }) })
 /** Everything that the database holds about this run and its case, in the words of PostgreSQL. */
 const rows = async (): Promise<string> => {
   const { sql } = w.people

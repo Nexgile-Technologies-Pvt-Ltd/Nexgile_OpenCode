@@ -10,9 +10,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { attemptEvents, Gateway, StoredFacts } from '../../gateway/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
-import { agentProblem } from '../../agent-step/index.ts'
 import { workflowFile } from '../../interpreter/__tests__/made-up.ts'
-import { checkedWorkflow } from '../../interpreter/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { putReceivers } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
@@ -64,6 +62,7 @@ afterAll(async () => {
 /** The business systems of all examples. */
 function systems(): ToolConnector {
   const there = new Set<string>()
+  let note = ''
   const done = (output: Json): ToolOutcome => ({ kind: 'done', output, at: w.clock.now().toISOString(), version: MARKS['field of a read'], more: false, notes: [] })
   const markOf = (input: JsonObject) => `mark of ${String(input.invoiceId)}`
   return {
@@ -72,12 +71,17 @@ function systems(): ToolConnector {
       const path = String(operation.path)
       if (path === '/refunds') return done(there.has(String(input.invoiceId)) ? { refundId: MARKS['receipt'], status: 'booked' } : { status: 'none' })
       if (path.startsWith('/orders')) return done({ status: there.has(String(input.orderId)) ? 'closed' : MARKS['answer of a read'], lines: [MARKS['field of a read'], 'x'] })
+      if (path.endsWith('/payments')) return done([{ number: MARKS['field of a read'], late: false }])
+      if (path.endsWith('/orders')) return done([{ number: MARKS['field of a read'], state: 'open' }])
+      if (path.endsWith('/letters')) return done([{ number: 'B-1', text: MARKS['field of a read'] }])
+      if (path === '/customers/{customerId}') return done({ customerId: input.customerId!, name: MARKS['field of a read'], note })
       if (path.startsWith('/customers')) return done([{ invoiceId: MARKS['field of a read'], mark: 'none' }])
       if (path.startsWith('/letters')) return done({ letterId: input.letterId!, state: there.has(String(input.letterId)) ? 'sent' : 'none' })
       return done({ invoiceId: input.invoiceId!, customerId: MARKS['field of a read'], amount: '600.00', status: 'paid', mark: there.has(markOf(input)) ? 'complaint' : 'none', title: MARKS['answer of a read'] })
     },
     async write({ operation, input }) {
       if (fails) return { kind: 'refused', code: MARKS['code of a system'], message: MARKS['error of a system'] } as ToolOutcome
+      if (typeof input.note === 'string') note = input.note
       if (operation.method === 'DELETE') there.delete(markOf(input))
       else there.add(String(operation.path).endsWith('/mark') ? markOf(input) : String(input.letterId ?? input.invoiceId ?? input.orderId))
       return done({ refundId: MARKS['receipt'], status: MARKS['answer of an action'] })
@@ -167,10 +171,6 @@ async function send(): Promise<void> {
 describe('the example packages', () => {
   test('are those that this test runs', () => {
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'refund', 'smallest'])
-    // a team, which this Runtime refuses to run until it can keep the rules of a team (TMS-1 #1428)
-    const credit = example('credit')
-    expect(() => checkedWorkflow(credit, 'credit')).toThrow('cannot keep one budget for a case')
-    expect(agentProblem(credit, 'lead')).toContain('cannot run an agent that asks helpers')
   })
 
   test('run, and none of 20 values of the business is in what goes to the collector', async () => {
@@ -187,6 +187,7 @@ describe('the example packages', () => {
       complaints: example('complaints'),
       everything: example('everything', [['workflows/everything.yaml', runnable]]),
       // it has only an agent, so here is a workflow around it
+      credit: example('credit'),
       smallest: example('smallest', [(([path, text]) => [path, text.replace('invoiceId:', 'letter: { type: string }\n    invoiceId:')])(workflowFile('flow', '- { id: read, title: Read, kind: agent, agent: reader, with: { letter: "${input.letter}" } }')) as [string, string]]),
     }
     connect((digest) => w.packages.get(digest)!.pkg)
@@ -195,6 +196,15 @@ describe('the example packages', () => {
       const answers = messages.filter(({ role }) => role === 'assistant').length
       const [invoices, unmark, invoice, order] = ['find_invoices', 'unmark', 'invoice', 'order'].map((part) => names.find((name) => name.replaceAll('-', '_').includes(part)))
       const text = MARKS['thought of the model']
+      // the team of the credit limit: the agent that asks, its three readers, and the clerk
+      const customer = { customerId: MARKS['second input'].slice(0, 40) }
+      if (names.includes('clerk')) {
+        if (answers === 0) return { text, calls: ['payments', 'orders', 'letters'].map((name) => ({ name, input: customer })) }
+        return answers === 1 ? { text, calls: [{ name: 'clerk', input: { ...customer, note: MARKS['answer of the model'] } }] } : { text: JSON.stringify({ reliable: 'good', why: MARKS['answer of the model'] }) }
+      }
+      if (names.includes('write-note')) return answers === 0 ? { text, calls: [{ name: 'write-note', input: { ...customer, note: MARKS['answer of the model'] } }] } : { text: JSON.stringify({ written: true }) }
+      const find = names.find((name) => ['find-payments', 'find-orders', 'find-letters'].includes(name))
+      if (find) return answers === 0 ? { text, calls: [{ name: find, input: customer }] } : { text: JSON.stringify({ [{ 'find-payments': 'late', 'find-orders': 'open', 'find-letters': 'complaints' }[find]!]: 0, summary: MARKS['answer of the model'] }) }
       if (answers === 0 && invoices) return { text, calls: [{ name: invoices, input: { customerId: MARKS['second input'] } }] }
       if (answers === 0 && invoice) return { text, calls: [{ name: invoice, input: { invoiceId: MARKS['input of a tool'] } }] }
       if (answers === 0 && order) return { text, calls: [{ name: order, input: { orderId: MARKS['input of a tool'].slice(0, 20) } }, { name: MARKS['input of a tool'], input: { orderId: MARKS['input of a tool'] } }] }
@@ -212,11 +222,13 @@ describe('the example packages', () => {
       return runId
     }
     for (const pkg of Object.values(packages)) await openConnections(w.t.store, 'finance', pkg)
-    const runs: string[] = [await start(packages.refund, 'refund', letter), await start(packages.smallest, 'flow', { letter: letter.letter }), await start(packages.everything, 'everything', { orderId: MARKS['second input'] }), await start(packages.complaints, 'complaint', { complaintId: 'K-1', customerId: MARKS['second input'], complaint: letter.letter })]
+    const runs: string[] = [await start(packages.refund, 'refund', letter), await start(packages.smallest, 'flow', { letter: letter.letter }), await start(packages.everything, 'everything', { orderId: MARKS['second input'] }), await start(packages.complaints, 'complaint', { complaintId: 'K-1', customerId: MARKS['second input'], complaint: letter.letter }), await start(packages.credit, 'credit', { requestId: 'L-1', customerId: MARKS['second input'].slice(0, 40), limit: '800.00' })]
     await accompany(runs)
     expect((await w.over(runs[0]!)).result).toBe('done')
     expect((await w.over(runs[1]!)).result).toBe('done')
     expect((await w.over(runs[3]!)).result).toBe('done')
+    expect(await w.over(runs[4]!)).toMatchObject({ result: 'done', problem: null })
+    expect(new Set((await w.events(runs[4]!, 'helper.asked')).map(({ helper }) => helper))).toEqual(new Set(['payments', 'orders', 'letters', 'clerk']))
     expect((await w.steps(runs[3]!)).map(({ step }) => step)).toContain('sent')
     // it starts itself, and may do that only so many levels deep
     expect(await w.over(runs[2]!)).toMatchObject({ result: 'failed' })
@@ -264,7 +276,7 @@ describe('the example packages', () => {
     // and it is not empty: each kind of step of the examples has its span
     const spans = collector.lines().flatMap((body) => (body.resourceSpans?.[0].scopeSpans[0].spans ?? []) as Array<{ name: string; attributes: Array<{ key: string; value: { stringValue?: string } }> }>)
     const kinds = new Set(spans.flatMap(({ attributes }) => attributes.filter(({ key }) => key === 'nexgile.step.kind').map(({ value }) => value.stringValue)))
-    expect([...kinds].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'each', 'end', 'parallel', 'read', 'repeat', 'rule', 'wait', 'workflow'])
-    expect([...new Set(spans.map(({ name }) => name.split(' ')[0]))].sort()).toEqual(['approval', 'chat', 'execute_tool', 'question', 'run', 'step'])
+    expect([...kinds].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'each', 'end', 'helper', 'parallel', 'read', 'repeat', 'rule', 'wait', 'workflow'])
+    expect([...new Set(spans.map(({ name }) => name.split(' ')[0]))].sort()).toEqual(['approval', 'chat', 'execute_tool', 'invoke_agent', 'question', 'run', 'step'])
   }, 60_000)
 })

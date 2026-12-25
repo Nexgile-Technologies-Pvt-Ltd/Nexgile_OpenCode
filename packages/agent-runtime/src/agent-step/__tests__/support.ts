@@ -23,6 +23,7 @@ import {
   type Stops,
 } from '../../contracts/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues } from '../../content-checks/index.ts'
+import { MemoryBudgets, MemoryRights } from '../../testing/memory-teams.ts'
 import { type AgentStepRequest, type AgentStepResult, type AgentStepServices, runAgentStep, type StepTool } from '../index.ts'
 
 /** The process stopped. Nothing in memory is left. */
@@ -343,6 +344,8 @@ export function services(
     // the real ones, with the values in memory
     content: createContentChecks({ values: new MemoryHiddenValues(), policyOf: () => DEFAULT_CONTENT_POLICY }),
     questions: new PlayedQuestions(),
+    rights: new MemoryRights(),
+    budgets: new MemoryBudgets({ now: () => new Date(0) }),
     ...more,
   } as AgentStepServices & { ctx: TestContext; record: KeptRecord }
 }

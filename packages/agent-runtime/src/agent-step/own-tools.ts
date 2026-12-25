@@ -3,6 +3,7 @@
  * know-how of a skill. They change nothing outside, so they do not go through the gateway.
  */
 
+import { createHash } from 'node:crypto'
 import { evaluateRule, type CheckedRule } from '@nexgile/agent-spec/tables'
 import { signsIn } from '../content-checks/signs.ts'
 import {
@@ -19,6 +20,7 @@ import {
   type Time,
 } from '../contracts/index.ts'
 import { markAsData } from './data-text.ts'
+import type { SameQuestions } from './same-questions.ts'
 import { RECORD_OPTIONS } from './steps.ts'
 import type { ToolOutcome } from './tool-step.ts'
 
@@ -70,6 +72,8 @@ export interface RuleCall {
   key: string
   rule: StepRule
   input: JsonObject
+  /** The questions of a team: the same one is asked once. Null for an agent that works alone. */
+  sameQuestions: SameQuestions | null
 }
 
 export async function askRule(call: RuleCall): Promise<ToolOutcome> {
@@ -102,6 +106,28 @@ async function decide(call: RuleCall, by: 'expressions' | 'table'): Promise<Tool
 
 /** Nobody could write the rule down exactly, so a person decides. The run waits for the answer in the engine. */
 async function askPerson(call: RuleCall, role: string): Promise<ToolOutcome> {
+  const { ctx, rule, key, input, sameQuestions } = call
+  const ask = () => answerOf(call, role)
+  const answered = await (sameQuestions ? sameQuestions.ask(digestOf(rule.id, input), key, ask) : ask())
+  if ('problem' in answered) return refused(answered.problem)
+  const { output, person } = answered
+  await ctx.step(
+    `${key}/decided`,
+    async () => {
+      await write(call, { type: 'rule.decided', v: 1, step: call.step, rule: rule.id, by: 'person', row: null, person, input, output })
+      return null
+    },
+    RECORD_OPTIONS,
+  )
+  return told(rule, output)
+}
+
+/** The same rule about the same facts, in whatever order a model wrote them. */
+const digestOf = (rule: string, input: JsonObject): string => createHash('sha256').update(JSON.stringify([rule, sorted(input)])).digest('hex').slice(0, 32)
+const sorted = (value: Json): Json =>
+  Array.isArray(value) ? value.map(sorted) : value !== null && typeof value === 'object' ? Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, one]) => [key, sorted(one)]) : value
+
+async function answerOf(call: RuleCall, role: string): Promise<{ output: JsonObject; person: string | null } | { problem: string }> {
   const { ctx, questions, scope, rule, key, input, until } = call
   const asks = ctx.now().getTime()
   const facts = Object.entries(input).map(([field, is]) => `${field}: ${typeof is === 'string' ? is : JSON.stringify(is)}`)
@@ -126,19 +152,9 @@ async function askPerson(call: RuleCall, role: string): Promise<ToolOutcome> {
     RECORD_OPTIONS,
   )
   const signal = await ctx.waitFor(questionSignal(questionId as string), until ? { until } : {})
-  if (signal.kind === 'deadline') return refused('The time of the run was over before a person decided.')
+  if (signal.kind === 'deadline') return { problem: 'The time of the run was over before a person decided.' }
   const { state, answer, answeredBy } = signal.value as unknown as Pick<Question, 'state' | 'answer' | 'answeredBy'>
-  if (state !== 'answered') return refused('Nobody decided in time.')
-  const output = answer as JsonObject
-  await ctx.step(
-    `${key}/decided`,
-    async () => {
-      await write(call, { type: 'rule.decided', v: 1, step: call.step, rule: rule.id, by: 'person', row: null, person: answeredBy, input, output })
-      return null
-    },
-    RECORD_OPTIONS,
-  )
-  return told(rule, output)
+  return state === 'answered' ? { output: answer as JsonObject, person: answeredBy } : { problem: 'Nobody decided in time.' }
 }
 
 const write = ({ record, scope, actor, key }: RuleCall, event: RunEvent) =>

@@ -15,7 +15,9 @@ import {
   runAgentLoop,
   type StreamFn,
 } from '@earendil-works/pi-agent-core'
+import { createHash } from 'node:crypto'
 import type { Validator } from '@earendil-works/pi-schema'
+import { fitData } from '@nexgile/agent-spec/schema'
 import type {
   Actor,
   ContentKind,
@@ -29,12 +31,15 @@ import type {
   ToolRef,
 } from '../contracts/index.ts'
 import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
+import type { SharedBudget } from './budget.ts'
 import { askPerson, checkForModel, type ContentNote, kindsWith, saysSomething, whyHeld } from './content-step.ts'
-import { asMoney, emptyUse, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
+import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
+import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { callModel } from './model-step.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
 import { askRule, readSkill, type StepRule } from './own-tools.ts'
 import { buildFirstMessage, buildInstructions } from './prompt.ts'
+import { SameQuestions } from './same-questions.ts'
 import { RECORD_OPTIONS } from './steps.ts'
 import { callTool, type ToolOutcome } from './tool-step.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, StepTool } from './types.ts'
@@ -43,6 +48,8 @@ import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServ
 const MOST_REPAIRS = 2
 /** How many reading tools of one answer run at the same time. */
 const READS_AT_ONCE = 8
+/** So often a helper may be asked the same and give the same answer, while nothing new comes in between. */
+const MOST_CIRCLES = 3
 /** A model can write anything as the name of a tool. The record, which is not encrypted there, keeps only what can be a name. */
 const NAME = /^[A-Za-z0-9_:.-]{1,100}$/
 /** The tool that reads the text of a skill. */
@@ -54,8 +61,9 @@ interface Offered {
   description: string
   input: JsonObject
   check: Validator
-  /** Null for a tool that the package answers itself. */
+  /** Null for a tool that the package answers itself, and for a helper. */
   ref: ToolRef | null
+  helper?: StepHelper
   call: (key: string, input: JsonObject, observationIds: string[]) => Promise<ToolOutcome>
 }
 
@@ -74,6 +82,9 @@ class AgentStep {
   private readonly seen: Set<string>
   private readonly actor: Actor
   private readonly tools = new Map<string, Offered>()
+  /** The budgets that this agent shares with others: that of the case, and its own one when it has helpers. */
+  private readonly budgets: readonly SharedBudget[]
+  private readonly sameQuestions: SameQuestions | null
   private readonly output: Validator
   private readonly system: string
   /** Stops Pi's loop, not a call that is running: those are stopped by the engine or by their time limit. */
@@ -100,21 +111,31 @@ class AgentStep {
   private noted = ''
   /** What the model wrote as input, by the id of the call. */
   private readonly asked = new Map<string, unknown>()
+  /** How often each helper was called, for the keys of its steps. */
+  private readonly helped = new Map<string, number>()
+  /** Every call of a tool with what it gave, as digests, and how often each came again since the last one that was new. */
+  private readonly known = new Set<string>()
+  private readonly again = new Map<string, number>()
 
   constructor(
-    private readonly request: AgentStepRequest,
-    private readonly services: AgentStepServices,
+    readonly request: AgentStepRequest,
+    readonly services: AgentStepServices,
   ) {
     const { agent } = request
-    this.actor = { kind: 'agent', id: agent.id }
+    const { calledBy, budgets = [], key, scope } = request
+    const { team, limits } = agent
+    this.actor = { kind: 'agent', id: agent.id, ...(calledBy !== undefined && { calledBy }) }
     this.seen = new Set(request.observationIds)
+    this.budgets = team ? [...budgets, { runId: scope.runId, key, owner: `The agent "${agent.id}" with its helpers`, costUsd: limits.costUsd, tokens: limits.tokens }] : budgets
+    this.sameQuestions = team ? new SameQuestions(services.ctx, key) : (request.sameQuestions ?? null)
     this.output = compileSchema(agent.outputSchema)
     for (const tool of agent.tools) this.offer(this.gatewayTool(tool))
     for (const rule of agent.rules) this.offer(this.ruleTool(rule))
+    for (const helper of team?.helpers ?? []) this.offer(this.helperTool(helper))
     let skillTool = SKILL_TOOL
     while (this.tools.has(skillTool)) skillTool += '-text'
     if (agent.skills.length > 0) this.offer(this.skillTool(skillTool))
-    const parts = { ...agent, ...request, skillTool }
+    const parts = { ...agent, ...request, skillTool, hasHelpers: team !== undefined }
     this.system = buildInstructions(parts)
     this.messages.push({ role: 'user', text: buildFirstMessage(parts) })
   }
@@ -173,15 +194,15 @@ class AgentStep {
   }
 
   private async nextAnswer(): Promise<{ answer: Answer; ended: AnswerEnd } | null> {
-    const { ctx, models, stops, content, questions } = this.services
-    const { agent, key, scope, workflowId, until = null } = this.request
+    const { ctx, models, stops, content, questions, budgets } = this.services
+    const { agent, key, scope, workflowId, until = null, calledBy } = this.request
     const result = await callModel({
       ctx,
       models,
       stops,
       key: `${key}/model-${++this.modelCalls}`,
       scope,
-      who: { agentId: agent.id, workflowId },
+      who: { agentIds: [agent.id, ...(calledBy === undefined ? [] : [calledBy])], workflowId },
       request: this.modelRequest(),
       check: (request, signal) => checkForModel(content, scope, request, this.allowed, signal),
       ask: async (callKey, note) => {
@@ -190,6 +211,8 @@ class AgentStep {
         return isAllowed
       },
       limits: agent.limits,
+      budgets,
+      shared: this.budgets,
       until,
       use: this.use,
       counted: this.counted,
@@ -241,14 +264,14 @@ class AgentStep {
 
   private gatewayTool({ ref, name, description, input }: StepTool): Omit<Offered, 'check'> {
     const { ctx, gateway, stops } = this.services
-    const { agent, scope, workflowId, forPerson, until } = this.request
+    const { agent, scope, workflowId, forPerson, until, calledBy } = this.request
     return {
       ref,
       name,
       description,
       input,
       call: (requestKey, given, observationIds) =>
-        callTool({ ctx, gateway, stops, workflowId, until, request: { scope, requestKey, tool: ref, input: given, agentId: agent.id, forPerson, observationIds } }),
+        callTool({ ctx, gateway, stops, workflowId, until, request: { scope, requestKey, tool: ref, input: given, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds } }),
     }
   }
 
@@ -261,8 +284,14 @@ class AgentStep {
       name,
       description,
       input,
-      call: (key, given) => askRule({ ctx, questions, record, scope, actor: this.actor, time, until, step, key, rule, input: given }),
+      call: (key, given) => askRule({ ctx, questions, record, scope, actor: this.actor, time, until, step, key, rule, input: given, sameQuestions: this.sameQuestions }),
     }
+  }
+
+  /** What a call of it does is in `runBatch`, because helpers have their turns. */
+  private helperTool(helper: StepHelper): Omit<Offered, 'check'> {
+    const { name, description, input } = helper
+    return { ref: null, helper, name, description, input, call: () => Promise.reject(new Error(`The helper "${name}" has no turn of its own`)) }
   }
 
   private skillTool(name: string): Omit<Offered, 'check'> {
@@ -310,10 +339,14 @@ class AgentStep {
     const known = this.tools.get(call.name)
     if (!known) return { block: true, reason: this.missingTool(call.name) }
     const errors = schemaErrors(known.check, call.arguments)
+    if (known.helper && errors.length === 0) {
+      const fit = fitData(known.helper.takes, call.arguments as JsonObject)
+      if (!fit.ok) errors.push(...fit.problems.map(({ path, message }) => `${path.join('.')}: ${message}`))
+    }
     if (errors.length > 0) {
       return { block: true, reason: `The input does not fit:\n${errors.map((line) => `- ${line}`).join('\n')}` }
     }
-    const key = `${this.request.key}/tool-${++this.toolCalls}`
+    const key = known.helper ? this.helperKey(known.helper) : `${this.request.key}/tool-${++this.toolCalls}`
     this.ready.push({ callId: call.id, tool: known, input: call.arguments as JsonObject, key })
     return undefined
   }
@@ -340,16 +373,26 @@ class AgentStep {
     return outcome
   }
 
+  private helperKey({ agentId }: StepHelper): string {
+    const count = (this.helped.get(agentId) ?? 0) + 1
+    this.helped.set(agentId, count)
+    return `${this.request.key}/${agentId}/${count}`
+  }
+
   private async runBatch(batch: ReadonlyArray<{ tool: Offered; input: JsonObject; key: string }>): Promise<ToolOutcome[]> {
+    if (batch.some(({ tool }) => tool.helper)) return this.runTeam(batch)
     const { ctx } = this.services
     // Everything that the model saw so far counts, because nobody can say what its question rests on.
     const observationIds = [...this.seen]
     const branches = batch.map(({ tool, input, key }) => () => tool.call(key, input, observationIds))
     const first = branches[0]
     const outcomes = branches.length === 1 && first ? [await first()] : await ctx.all(branches, { atOnce: READS_AT_ONCE })
-    const times = outcomes.map((outcome) => outcome.ms)
-    const sum = times.reduce((total, ms) => total + ms, 0)
-    this.use.activeMs += Math.max(Math.ceil(sum / READS_AT_ONCE), ...times)
+    this.use.activeMs += atWork(outcomes.map((outcome) => outcome.ms), READS_AT_ONCE)
+    this.lookForUnknown(outcomes)
+    return outcomes
+  }
+
+  private lookForUnknown(outcomes: readonly ToolOutcome[]): void {
     const unknown = outcomes.find((outcome) => outcome.kind === 'unknown')
     if (unknown?.kind === 'unknown') {
       this.ending = {
@@ -359,6 +402,60 @@ class AgentStep {
         attemptId: unknown.attemptId,
       }
     }
+  }
+
+  /**
+   * An answer that asks helpers. Those that only read work side by side, as many as the package says, and those that can change something one
+   * after the other among them. The agent's own reads do not wait for a turn. The results stand in the order of the answer, whoever was first.
+   */
+  private async runTeam(batch: ReadonlyArray<{ tool: Offered; input: JsonObject; key: string }>): Promise<ToolOutcome[]> {
+    const { ctx } = this.services
+    const observationIds = [...this.seen]
+    const leftMs = Math.max(0, this.request.agent.limits.activeMs - this.use.activeMs)
+    const atOnce = this.request.agent.team!.atOnce
+    const asking = { request: this.request, services: this.services, budgets: this.budgets, sameQuestions: this.sameQuestions!, leftMs, run: runAgentStep }
+    const outcomes: ToolOutcome[] = []
+    const answers: Array<HelperAnswer | undefined> = []
+    const ask = async (index: number): Promise<HelperAnswer> => {
+      const { tool, input, key } = batch[index]!
+      const answer = await askHelper(asking, { helper: tool.helper!, key, input, observationIds })
+      answers[index] = answer
+      outcomes[index] = answer.outcome
+      return answer
+    }
+    const all = [...batch.keys()]
+    const writers = all.filter((index) => batch[index]!.tool.helper?.writes)
+    const readers = all.filter((index) => batch[index]!.tool.helper?.writes === false)
+    const own = all.filter((index) => !batch[index]!.tool.helper)
+    const oneAfterTheOther = async () => {
+      let isOver = false
+      for (const index of writers) {
+        // the step ends with this one, so nothing more is changed
+        if (isOver) outcomes[index] = { kind: 'told', text: 'The helper was not asked, because the step is over.', isError: true, receipt: null, ms: 0 }
+        else {
+          const { outcome, result } = await ask(index)
+          isOver = outcome.kind === 'unknown' || (result?.kind === 'failed' && result.code === 'overdue')
+        }
+      }
+    }
+    await ctx.all(
+      [
+        () => ctx.all([...(writers.length > 0 ? [oneAfterTheOther] : []), ...readers.map((index) => async () => void (await ask(index)))], { atOnce }),
+        () => ctx.all(own.map((index) => async () => void (outcomes[index] = await batch[index]!.tool.call(batch[index]!.key, batch[index]!.input, observationIds))), { atOnce: READS_AT_ONCE }),
+      ],
+      { atOnce: 2 },
+    )
+    const timesOf = (indexes: number[]) => indexes.map((index) => outcomes[index]!.ms)
+    this.use.activeMs += Math.max(atWork(timesOf(writers), 1), atWork(timesOf([...writers, ...readers]), atOnce), atWork(timesOf(own), READS_AT_ONCE))
+    for (const { result } of answers.filter((answer) => answer !== undefined)) {
+      if (!result) continue
+      this.use.cost += moneyToBillionths(result.costUsd)
+      this.use.tokens += result.use.tokens
+      for (const id of result.observationIds) this.seen.add(id)
+      this.receipts.push(...result.receipts)
+      if (result.kind === 'failed' && result.code === 'overdue') this.ending = { kind: 'failed', code: 'overdue', message: result.message, attemptId: null }
+    }
+    this.lookForUnknown(outcomes)
     return outcomes
   }
 
@@ -375,9 +472,24 @@ class AgentStep {
     if (outcome?.kind === 'unknown') return
     const text = outcome?.text ?? textOf(event.message)
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
+    this.lookForCircles(toolName, this.asked.get(toolCallId) ?? null, text)
     if (!outcome?.receipt) return
     if (this.tools.get(toolName)?.ref?.kind === 'read') this.seen.add(outcome.receipt)
     else this.receipts.push(outcome.receipt)
+  }
+
+  /** The agent and a helper that go around in circles: only what is new brings the work on. */
+  private lookForCircles(name: string, input: unknown, text: string): void {
+    const digest = createHash('sha256').update(JSON.stringify([name, input, text])).digest('hex')
+    if (!this.known.has(digest)) {
+      this.known.add(digest)
+      this.again.clear()
+      return
+    }
+    const times = (this.again.get(digest) ?? 1) + 1
+    this.again.set(digest, times)
+    if (!this.tools.get(name)?.helper || times < MOST_CIRCLES || this.ending) return
+    this.ending = { kind: 'failed', code: 'in_circles', message: `The agent asked its helper "${name}" the same ${MOST_CIRCLES} times and got the same answer, and nothing new came in between.`, attemptId: null }
   }
 
   /**
@@ -387,6 +499,10 @@ class AgentStep {
    */
   private async recordRefusal(name: string, input: unknown): Promise<void> {
     const tool = this.tools.get(name)
+    if (tool?.helper) {
+      const { helper } = tool
+      return refuseHelper(this, { helper, key: this.helperKey(helper), input }).catch((error) => this.escape(error))
+    }
     // A rule and a skill change nothing and give nothing away, so a wrong input for them is no refusal.
     if (tool && tool.ref === null) return
     const known = tool?.ref
@@ -507,6 +623,9 @@ class AgentStep {
     return this.ending !== null || this.escaped !== null
   }
 }
+
+/** The time of work that was done side by side: at least that of the longest part. */
+const atWork = (times: readonly number[], atOnce: number): number => Math.max(0, Math.ceil(times.reduce((total, ms) => total + ms, 0) / atOnce), ...times)
 
 function toPiResult(outcome: ToolOutcome): AgentToolResult {
   const text = outcome.kind === 'told' ? outcome.text : ''

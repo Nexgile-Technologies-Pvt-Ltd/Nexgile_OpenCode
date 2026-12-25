@@ -1,12 +1,20 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest } from '../agent-step/index.ts'
+import type { Agent, AgentPackage } from '@nexgile/agent-spec/schema'
+import type { AgentRequestInput, AgentStepRequest, BudgetLimits, Budgets } from '../agent-step/index.ts'
 import type { ContentNote } from '../agent-step/content-step.ts'
 import type {
   ActionGateway, Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, Stops, Time,
 } from '../contracts/index.ts'
+import type { WriteRights } from '../teams/rights.ts'
 
 export type StartedBy = Extract<RunEvent, { type: 'run.started' }>['startedBy']
+
+/** A budget of a workflow under which a run works: the run that holds it, the workflow that names it, and its key there. */
+export interface HeldBudget {
+  runId: string
+  workflow: string
+  key: string
+}
 
 /** The input of the program: everything about a run that its release does not say. */
 export interface RunStart {
@@ -26,6 +34,8 @@ export interface RunStart {
   level: number
   /** The run whose step started this one, or null. It hears how this one ended, by the signal `runSignal(runId)`. */
   parentRunId: string | null
+  /** The budgets of the runs above this one. Its agents take from them too. */
+  budgets?: readonly HeldBudget[]
 }
 
 /** The name of the signal that tells a run how the run that one of its steps started has ended. */
@@ -45,6 +55,8 @@ export interface Releases {
 /** Makes the request of an agent step from the agent's file (RTM-4). The same input always gives the same request. */
 export interface AgentRequests {
   requestFor(input: AgentRequestInput): AgentStepRequest
+  /** What a budget holds in the money of the models. The same budget always gives the same. */
+  budgetOf(budget: Agent['budget']): BudgetLimits
 }
 
 export interface FunctionCall {
@@ -144,6 +156,9 @@ export interface InterpreterServices {
   approvals: Pick<Approvals, 'withdraw'>
   content: ContentChecks
   stops: Stops
+  /** The right to change an object, which one agent hands over to its helper. */
+  rights: Pick<WriteRights, 'give' | 'takeBack'>
+  budgets: Budgets
   record: RunRecord
   journal: Journal
   runs: InnerRuns

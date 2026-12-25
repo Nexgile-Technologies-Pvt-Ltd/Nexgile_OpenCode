@@ -73,9 +73,16 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
 
 /** `again`: the call was held back here, and the stop may be over. */
 async function act({ ctx, gateway, stops, workflowId }: ToolStepInput, request: ActionRequest, key: string, again: boolean): Promise<SavedAct> {
-  const { scope, requestKey, agentId } = request
-  // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call
-  const holding = () => stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...(agentId !== null && { agentId }) }, { scope, step: requestKey, again })
+  const { scope, requestKey, agentId, calledBy } = request
+  // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of the agent that asked holds its helper too
+  const agents = [agentId, calledBy].flatMap((id) => (typeof id === 'string' ? [{ agentId: id }] : []))
+  const holding = async () => {
+    for (const about of agents.length === 0 ? [{}] : agents) {
+      const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...about }, { scope, step: requestKey, again })
+      if (stop) return stop
+    }
+    return null
+  }
   const saved = await ctx.step(
     key,
     async (attempt, signal): Promise<Json> => {

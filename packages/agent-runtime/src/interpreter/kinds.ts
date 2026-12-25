@@ -8,6 +8,7 @@ import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
 import { type ActionRequest, approvalSignal, type Json, type JsonObject, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent } from '../contracts/index.ts'
 import { startOfDay } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
+import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
 import { stopThatCounts } from './next.ts'
 import { StepProblem } from './problems.ts'
@@ -139,7 +140,7 @@ async function code(run: WorkflowRun, work: Work<CodeStep>): Promise<Done> {
 
 /** Failures of an agent that a second attempt would only meet again, or must not. */
 const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
-  'content_refused', 'action_unknown', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'step_too_large', 'filtered',
+  'content_refused', 'action_unknown', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'step_too_large', 'filtered', 'in_circles',
 ])
 
 /** An agent works on its task until it has an answer. Its models and its tools are durable steps of their own. */
@@ -150,13 +151,14 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
   const begun = await run.first(work, input, async () => ({ retries: ctx.retries }))
   if (begun === null) return OVERDUE
   const { value, rests } = input as Extract<typeof input, { value: unknown }>
+  const budgets = sharedBudgets(budgetsOver(start, run.checked.pkg, ctx.retries), run.checked.pkg, services.agents)
   let { retries } = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
     const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, startedAt: start.startedAt })
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-    const result = await runAgentStep({ ...request, until: frame.deadline, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
+    const result = await runAgentStep({ ...request, budgets, until: frame.deadline, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
     addCost(work, result.costUsd)
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
@@ -190,7 +192,7 @@ async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Don
   const input: Read<JsonObject> = start.level >= MOST_LEVELS ? { problem: new StepProblem('too_deep', `A run may stand at most ${MOST_LEVELS} levels deep. This one stands at level ${start.level}, so it starts no other.`) } : given
   const begun = await run.first(work, input, async () => {
     const { value } = input as Extract<typeof input, { value: unknown }>
-    const runId = await services.runs.start({ parent: start, key: name.key, workflow: step.workflow, input: value })
+    const runId = await services.runs.start({ parent: { ...start, budgets: budgetsOver(start, run.checked.pkg, ctx.retries) }, key: name.key, workflow: step.workflow, input: value })
     await services.journal.stepWaits(scope, name)
     return runId
   })

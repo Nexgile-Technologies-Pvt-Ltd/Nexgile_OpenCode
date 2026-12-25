@@ -10,6 +10,7 @@ import { MemoryGateway } from './memory-gateway.ts'
 import { MemoryJournal } from './memory-journal.ts'
 import { MemoryQuestions } from './memory-people.ts'
 import { MemoryRecord } from './memory-record.ts'
+import { MemoryBudgets, MemoryRights } from './memory-teams.ts'
 import { ScriptedModel } from './scripted-model.ts'
 
 export interface MemoryWorkflowsOptions {
@@ -37,6 +38,8 @@ export class MemoryWorkflows {
   readonly clock = new ManualClock()
   readonly record = new MemoryRecord(this.clock)
   readonly journal = new MemoryJournal(this.record)
+  readonly rights = new MemoryRights()
+  readonly budgets = new MemoryBudgets(this.clock)
   readonly questions = new MemoryQuestions(() => this.engine)
   readonly gateway: ActionGateway
   readonly waits: Array<Parameters<EventWaits['expect']>[0]> = []
@@ -65,6 +68,8 @@ export class MemoryWorkflows {
       approvals: { withdraw: (areaId, runId) => this.questions.withdraw(areaId, runId) },
       content: { ...letsAllThrough, ...options.content },
       stops: options.stops ?? { covering: async () => null },
+      rights: this.rights,
+      budgets: this.budgets,
       record: this.record,
       journal: this.journal,
       runs: this.innerRuns(),
