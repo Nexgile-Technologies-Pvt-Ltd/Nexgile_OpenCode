@@ -15,3 +15,7 @@ export type { AnyExpr, BooleanExpr, Condition, DateExpr, DecimalExpr, ExprOf, In
 export { action, link, object, read, rule } from './map.ts'
 export type { ActionCall, ActionEntry, ActionSpec, Cell, CountLimit, LinkSpec, NeededApproval, NoApproval, NoLimit, ObjectEntry, ObjectSpec, Range, ReadCall, ReadEntry, ReadSpec, RuleEntry, RuleSpec, Sent, SumLimit } from './map.ts'
 export type { CodePlace } from './place.ts'
+export { testCase } from './tests.ts'
+export type { FixedInput, TestSpec } from './tests.ts'
+export { workflow } from './workflow.ts'
+export type { Branch, FormFieldSpec, Step, StepBuilder, StepOptions, With, WorkflowEntry, WorkflowSpec, WorkOptions } from './workflow.ts'

@@ -1,0 +1,176 @@
+/** The tests of a package in code: one case, what people answer, what goes wrong on purpose, and what has to be true at the end. */
+import type { AgentEntry } from './agent.ts'
+import { dataOf, type Duration, type HoldsOf, type OptionalNames, type Shape } from './data.ts'
+import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type EntryPart, type Ref, type Role, type Sha256 } from './entry.ts'
+import { conditionText, describing, passedOn, root, touch, type Condition, type FixedOf, type ObjectExpr, type UnknownExpr } from './expr.ts'
+import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
+import type { Step, WorkflowEntry } from './workflow.ts'
+
+export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'start', 'input', 'answers', 'faults', 'expect'] as const
+export const TEST_PARTS = {
+  answer: ['step', 'by', 'answer', 'value', 'reason', 'after'],
+  fault: ['connection', 'fault', 'tool', 'times', 'delay'],
+  expect: ['result', 'state', 'systems', 'actions', 'output', 'judge', 'otherChanges'],
+  system: ['read', 'with', 'expect', 'within'],
+  action: ['action', 'times', 'with'],
+  otherChange: ['connection', 'place', 'reason'],
+  madeFrom: ['digest', 'test'],
+} as const
+
+/** What a test can be about, and the folder of each. */
+const TESTED = { workflow: 'workflows', agent: 'agents', rule: 'rules', action: 'actions' } as const satisfies Record<string, EntryPart>
+
+type Fixed = string | number | boolean | null | readonly Fixed[] | { readonly [name: string]: Fixed }
+
+/** The input of a test: a fixed value for each needed field. */
+export type FixedInput<I extends Shape> = { readonly [Name in Exclude<keyof I, OptionalNames<I>>]: FixedOf<HoldsOf<I[Name]>> } & { readonly [Name in OptionalNames<I>]?: FixedOf<HoldsOf<I[Name]>> }
+
+interface TestBase<I extends Shape> {
+  /** A short name for people. Without it, the id with spaces. */
+  title?: string
+  description?: string
+  /**
+   * Only in a test that the program made (`nexgile-agents tests make`) from the rule or the action it tests: the digest of what that entry
+   * said then, and the digest of the test as the program made it. A test by hand has no such field.
+   */
+  madeFrom?: { digest: Sha256; test: Sha256 }
+  /** This test has to pass in every run before a release. True when nothing is written. */
+  must?: boolean
+  /** What time it is when the test begins, as a moment with its zone. */
+  at?: string
+  /** What each business system holds at the start, by the name of its connection. */
+  start?: { readonly [connection: string]: Fixed }
+  /** The input of the workflow or the agent. */
+  input: FixedInput<I>
+  /** What people answer. */
+  answers?: readonly {
+    /** The step that asks, or the action step that needs an approval. */
+    step: string | Step<unknown>
+    /** In which role the person answers. */
+    by?: Role
+    /** For an approval. "none": nobody answers. */
+    answer?: 'yes' | 'no' | 'none'
+    /** For a question: the filled form. */
+    value?: { readonly [field: string]: Fixed }
+    reason?: string
+    /** How long the person takes. */
+    after?: Duration
+  }[]
+  /** What goes wrong on purpose. */
+  faults?: readonly {
+    /** The business system that has the fault. */
+    connection: string
+    fault: 'slow' | 'lost_answer' | 'late' | 'twice' | 'error_500' | 'limit_429' | 'wrong_shape'
+    /** Only calls of this read or action. */
+    tool?: Ref<ReadEntry | ActionEntry>
+    /** For how many calls. 1 when nothing is written. */
+    times?: number
+    /** For "slow". */
+    delay?: Duration
+  }[]
+  /** What is true at the end. It is read from the business systems and the ledger, never from what the agent says. */
+  expect: {
+    /** The result of the "end" step that was reached. */
+    result?: string
+    /** How the run stands at the end. */
+    state?: 'done' | 'failed' | 'overdue' | 'waiting'
+    /** What the business systems show. */
+    systems?: readonly {
+      read: Ref<ReadEntry>
+      with?: { readonly [field: string]: Fixed }
+      /** What is true. "output" is what the read gave, "input" the input of the test. */
+      expect: string | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Condition)
+      /** How long the system may need to show it. */
+      within?: Duration
+    }[]
+    /** What the ledger holds: how often an action happened. 0: it must not happen. */
+    actions?: readonly { action: Ref<ActionEntry>; times: number; with?: { readonly [field: string]: Fixed } }[]
+    /** What is true for the output of the workflow or the agent. */
+    output?: readonly (string | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Condition))[]
+    /** Questions for a model, each to be answered with yes. A test with nothing else gets a warning. */
+    judge?: readonly string[]
+    /** Changes that are allowed although no expectation names them. */
+    otherChanges?: readonly { connection: string; place: string; reason: string }[]
+  }
+}
+
+/** A test is about one workflow, or about one agent, one rule or one action alone. */
+export type TestSpec<I extends Shape> = TestBase<I> &
+  (
+    | { workflow: Ref<WorkflowEntry<I>>; agent?: undefined; rule?: undefined; action?: undefined }
+    | { agent: Ref<AgentEntry<I, Shape>>; workflow?: undefined; rule?: undefined; action?: undefined }
+    | { rule: Ref<RuleEntry<I, Shape>>; workflow?: undefined; agent?: undefined; action?: undefined }
+    | { action: Ref<ActionEntry<I, Shape>>; workflow?: undefined; agent?: undefined; rule?: undefined }
+  )
+
+/**
+ * One test of the package: `tests/<id>.yaml`. It is called `testCase`, so that it can stand beside the `test` of a test runner.
+ *
+ * @example
+ * export const largeRefund = testCase('large-refund', {
+ *   title: 'Above 500 euros it is booked after a person has agreed', workflow: refund,
+ *   start: { ledgerly: { invoices: [{ id: 'inv-1', customerId: 'cus-1', total: '900.00' }] } },
+ *   input: { letterId: 'letter-1', customerId: 'cus-1', letter: 'The sofa (inv-1) arrived broken.' },
+ *   answers: [{ step: 'book', by: role('finance-lead'), answer: 'yes', after: '3h' }],
+ *   expect: { result: 'booked', actions: [{ action: bookRefund, times: 1, with: { amount: '900.00' } }] },
+ * })
+ */
+export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): Entry<'tests'> {
+  return makeEntry('tests', id, {}, (compiler: Compiler) => {
+    needs(spec, 'input', 'expect')
+    only(spec, 'A test', TEST_FIELDS)
+    const given = spec as unknown as Record<keyof typeof TESTED, Ref<Entry> | undefined>
+    const kinds = (Object.keys(TESTED) as (keyof typeof TESTED)[]).filter((kind) => given[kind] !== undefined)
+    if (kinds.length !== 1) throw new DescriptionError(`A test says what is tested: exactly one of "workflow", "agent", "rule" and "action". ${kinds.length === 0 ? 'None is there.' : `Here are ${kinds.map((kind) => `"${kind}"`).join(' and ')}.`}`)
+    const kind = kinds[0]!
+    const tested = compiler.use(given[kind]!, kind, TESTED[kind]) as Entry & { input?: Shape }
+    if (spec.madeFrom !== undefined) {
+      if (kind !== 'rule' && kind !== 'action') throw new DescriptionError('"madeFrom" stands only in a test that the program made from a rule or an action. Take it out of a test by hand.')
+      only(spec.madeFrom, '"madeFrom"', TEST_PARTS.madeFrom)
+    }
+    const input = () => root('input', tested.input ?? {}, `the input of the test "${id}"`)
+    if (!isGroup(spec.expect)) throw new DescriptionError('"expect" says what is true at the end: { result: \'booked\', actions: [{ action: bookRefund, times: 1 }] }.')
+    only(spec.expect, '"expect"', TEST_PARTS.expect)
+    const condition = (value: unknown, where: string, output: unknown, of: string) =>
+      typeof value === 'function' ? conditionText(describing(() => (value as (values: object) => unknown)({ input: input(), output: root('output', output as never, of) }), touch), where) : conditionText(value, where)
+    const { expect } = spec
+    return said({
+      id,
+      title: spec.title ?? titleOf(id),
+      description: spec.description,
+      [kind]: tested.id,
+      made_from: spec.madeFrom && { entry: `${kind}:${tested.id}`, digest: spec.madeFrom.digest, test: spec.madeFrom.test },
+      must: spec.must,
+      at: spec.at,
+      start: spec.start === undefined ? undefined : passedOn(spec.start, 'start'),
+      input: passedOn(spec.input, 'input'),
+      answers: spec.answers?.map((answer, index) => {
+        only(answer, `answers[${index}]`, TEST_PARTS.answer)
+        return said({ step: typeof answer.step === 'string' ? answer.step : answer.step?.id, by: answer.by, answer: answer.answer, value: answer.value === undefined ? undefined : passedOn(answer.value, `answers[${index}].value`), reason: answer.reason, after: answer.after })
+      }),
+      faults: spec.faults?.map((fault, index) => {
+        only(fault, `faults[${index}]`, TEST_PARTS.fault)
+        return said({ connection: fault.connection, fault: fault.fault, tool: fault.tool === undefined ? undefined : compiler.use(fault.tool, `faults[${index}].tool`, 'reads', 'actions').id, times: fault.times, delay: fault.delay })
+      }),
+      expect: said({
+        result: expect.result,
+        state: expect.state,
+        systems: expect.systems?.map((system, index) => {
+          only(system, `expect.systems[${index}]`, TEST_PARTS.system)
+          const read = compiler.use(system.read, `expect.systems[${index}].read`, 'reads')
+          return said({ read: read.id, with: system.with === undefined ? undefined : passedOn(system.with, `expect.systems[${index}].with`), expect: condition(system.expect, `expect.systems[${index}].expect`, dataOf(read.output), `the output of the read "${read.id}"`), within: system.within })
+        }),
+        actions: expect.actions?.map((one, index) => {
+          only(one, `expect.actions[${index}]`, TEST_PARTS.action)
+          return said({ action: compiler.use(one.action, `expect.actions[${index}].action`, 'actions').id, times: one.times, with: one.with === undefined ? undefined : passedOn(one.with, `expect.actions[${index}].with`) })
+        }),
+        output: expect.output?.map((one, index) => condition(one, `expect.output[${index}]`, undefined, `the output of the ${kind} "${tested.id}"`)),
+        judge: expect.judge && [...expect.judge],
+        other_changes: expect.otherChanges?.map((change, index) => {
+          only(change, `expect.otherChanges[${index}]`, TEST_PARTS.otherChange)
+          return { ...change }
+        }),
+      }),
+    })
+  })
+}

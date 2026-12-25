@@ -54,7 +54,7 @@ describe('build', () => {
         'input:', '  type: object', '  properties:', '    invoiceId: { type: string }', '    amount: { type: string, format: decimal, minimum: "0.01", currency: EUR }', '  required: [invoiceId, amount]',
         'output:', '  type: object', '  properties:', '    id: { type: string }', '  required: [id]',
         'effect: final', 'undo: null', 'key: ["${run.caseId}", "${input.invoiceId}"]', 'key_sent_as: { header: Idempotency-Key }',
-        'check:', '  read: get-invoice', "  expect: ${output.currency} == 'EUR' and decimal(${output.refunded}) == decimal(${input.amount})",
+        'check:', '  read: get-invoice', '  expect: ${output.currency} == "EUR" and decimal(${output.refunded}) == decimal(${input.amount})',
         'limit:', '  sum_of: ${input.amount}', '  currency: EUR', '  max: "5000.00"', '  per: day', '  for: area',
         'approval:', '  when: ${input.amount} > 500', '  by: role:finance-lead', '  deadline: 48h', '  stand_in: role:finance-head',
         'state: approved', 'source: { kind: service, ref: ledgerly }', 'owner: role:finance-head', 'valid: { from: 2026-01-01, until: null }', '',
@@ -81,6 +81,12 @@ describe('build', () => {
     for (const [path, bytes] of one.files) expect(Buffer.from(two.files.get(path)!).equals(Buffer.from(bytes))).toBe(true)
     const again = built([bookRefund, getInvoice, invoice])
     for (const [path, bytes] of one.files) expect(Buffer.from(again.files.get(path)!).equals(Buffer.from(bytes))).toBe(true)
+  })
+
+  test('connections and models stand in the order of their names, whatever the order of the code', () => {
+    const result = built([invoice], { connections: { zeta: { kind: 'http', access: 'itself' }, 'alpha-2': { kind: 'sql', access: 'person' }, alpha: { kind: 'mcp', access: 'person' } }, models: { small: {}, main: { reserve: 'small' } } })
+    expect(text_(result, 'connections.yaml')).toBe('connections:\n  alpha: { kind: mcp, access: person }\n  alpha-2: { kind: sql, access: person }\n  zeta: { kind: http, access: itself }\n')
+    expect(text_(result, 'models.yaml')).toBe('models:\n  main: { reserve: small }\n  small: {}\n')
   })
 
   test('no file holds a path of the machine, a time or a line of the code', () => {
@@ -261,7 +267,7 @@ describe('a read', () => {
   test('every way to read is written in the words of the format', () => {
     expect(callOf(({ input }) => ({ method: 'POST', path: '/search', query: { q: input.question, page: 1, exact: true }, headers: { Accept: 'application/json' }, body: { ids: [input.invoiceId] } }))).toEqual({ method: 'POST', path: '/search', query: { q: '${input.question}', page: '1', exact: 'true' }, headers: { Accept: 'application/json' }, body: { ids: ['${input.invoiceId}'] } })
     expect(messages([read('r', { ...base, call: (() => ({ method: 'GET', path: '/x', isError: () => 'x' })) as never })])).toEqual(["The read \"r\": call.isError needs a condition of the case, such as input.amount.above('500')."])
-    expect(callOf(({ input, output }) => ({ method: 'GET', path: '/invoices/{invoiceId}', query: { q: `about ${input.question}` }, isError: output.error.isNot('') }))).toEqual({ method: 'GET', path: '/invoices/{invoiceId}', query: { q: 'about ${input.question}' }, is_error: "${output.error} != ''" })
+    expect(callOf(({ input, output }) => ({ method: 'GET', path: '/invoices/{invoiceId}', query: { q: `about ${input.question}` }, isError: output.error.isNot('') }))).toEqual({ method: 'GET', path: '/invoices/{invoiceId}', query: { q: 'about ${input.question}' }, is_error: '${output.error} != ""' })
     expect(callOf({ tool: 'find_invoice', digest: `sha256:${'c'.repeat(64)}` })).toEqual({ tool: 'find_invoice', digest: `sha256:${'c'.repeat(64)}` })
     expect(callOf({ function: 'findInvoice', version: '3' })).toEqual({ function: 'findInvoice', version: '3' })
     expect(callOf(({ input }) => ({ table: 'finance.invoices', columns: { id: 'ID' }, where: [{ column: 'ID', is: 'equals', value: input.invoiceId }, { column: 'STATUS', is: 'one_of', value: ['open', 'paid'] }, { column: 'GONE', is: 'is_empty' }], person: { column: 'OWNER' }, order: [{ column: 'ID', direction: 'down' }], limit: 50, behind: '10m' }))).toEqual({
@@ -294,7 +300,7 @@ describe('a rule', () => {
   test('expressions are functions of the input, or texts of the format', () => {
     expect(ruleOf({ expressions: { allowed: ({ input }: { input: never }) => (input as { amount: { atMost(v: string): unknown } }).amount.atMost('500'), reason: "'fine'" } }).expressions).toEqual({ allowed: '${input.amount} <= 500', reason: "'fine'" })
     const typed = rule('typed', { ...shape, expressions: { allowed: ({ input }) => input.status.is('paid').and(input.amount.atMost('5000'), input.count.below(3)), reason: ({ input }) => input.country.lower() } })
-    expect((built([typed]).package.rules.typed as { expressions: unknown }).expressions).toEqual({ allowed: "${input.status} == 'paid' and ${input.amount} <= 5000 and ${input.count} < 3", reason: 'lower(${input.country})' })
+    expect((built([typed]).package.rules.typed as { expressions: unknown }).expressions).toEqual({ allowed: '${input.status} == "paid" and ${input.amount} <= 5000 and ${input.count} < 3', reason: 'lower(${input.country})' })
   })
   test('a table with values, lists, ranges and expressions of its own', () => {
     const table = rule('t', {
@@ -318,7 +324,7 @@ describe('a rule', () => {
         { id: 'abroad', when: { country: ['US', 'GB'], count: 3 }, then: { allowed: false } },
         { id: 'large', when: { amount: { more: '500.00', at_most: '5000.00' } }, then: { allowed: true, reason: 'With a second person.' } },
         { id: 'ends', when: { amount: { at_least: '0.01', less: '1' } }, then: { allowed: true } },
-        { id: 'odd', when: { amount: { expr: "${input.amount} > ${input.count} and ${input.country} == 'DE'" }, country: { expr: 'len(${input.country}) == 2' } }, then: { allowed: true } },
+        { id: 'odd', when: { amount: { expr: '${input.amount} > ${input.count} and ${input.country} == "DE"' }, country: { expr: 'len(${input.country}) == 2' } }, then: { allowed: true } },
       ],
       otherwise: { allowed: false, reason: 'Nothing fits.' },
     })
@@ -342,7 +348,7 @@ describe('a rule', () => {
 describe('an action', () => {
   const base = {
     object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/refunds' }, input: { invoiceId: 'text', amount: decimal({ currency: 'EUR' }), count: 'integer' },
-    effect: 'final', key: ['${input.invoiceId}'], keySentAs: 'none', check: { read: getInvoice, expect: "${output.status} == 'paid'" },
+    effect: 'final', key: ['${input.invoiceId}'], keySentAs: 'none', check: { read: getInvoice, expect: '${output.status} == "paid"' },
     limit: { max: 'none', reason: 'A test.' }, approval: { when: 'never', reason: 'A test.' }, ...ENTRY,
   } as const
   const actionOf = (more: object) => built([action('a', { ...base, ...more } as never)]).package.actions.a as Record<string, unknown>
@@ -408,7 +414,7 @@ describe('an action', () => {
     })
     expect(built([typed]).package.actions.a).toMatchObject({
       key: ['${run.caseId}', '${input.invoiceId}', '${input.count}', 'x-${input.amount}'], key_sent_as: { field: 'correlation_id' }, depends_on: ['status', 'customer.country'],
-      check: { read: 'get-invoice', with: { invoiceId: '${input.invoiceId}' }, expect: "${output.status} == 'paid' and ${output.id} == ${input.invoiceId}", late: '10m' }, output: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      check: { read: 'get-invoice', with: { invoiceId: '${input.invoiceId}' }, expect: '${output.status} == "paid" and ${output.id} == ${input.invoiceId}', late: '10m' }, output: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
     })
     expect(actionOf({ check: { read: getInvoice, with: { invoiceId: 'inv-1' }, expect: 'true' } }).check).toEqual({ read: 'get-invoice', with: { invoiceId: 'inv-1' }, expect: 'true' })
     expect(messages([action('a', { ...base, key: 'x' as never })])).toEqual(['The action "a": "key" is a list of what makes this order the same as another one: ({ run, input }) => [run.caseId, input.invoiceId].'])
@@ -434,7 +440,7 @@ describe('an action', () => {
     expect(messages([action('a', { ...base, key_sent_as: 'none' } as never)])).toEqual(['The action "a": An action has no field "key_sent_as". Write "keySentAs".'])
   })
   test('every way to call', () => {
-    expect(actionOf({ call: ({ input }: { input: { invoiceId: unknown; amount: unknown } }) => ({ method: 'PUT', path: '/invoices/{invoiceId}', query: { dry: 'false' }, headers: { 'X-Source': 'agent' }, body: { amount: input.amount }, isError: "${output.error} != ''" }) }).call).toEqual({ method: 'PUT', path: '/invoices/{invoiceId}', query: { dry: 'false' }, headers: { 'X-Source': 'agent' }, body: { amount: '${input.amount}' }, is_error: "${output.error} != ''" })
+    expect(actionOf({ call: ({ input }: { input: { invoiceId: unknown; amount: unknown } }) => ({ method: 'PUT', path: '/invoices/{invoiceId}', query: { dry: 'false' }, headers: { 'X-Source': 'agent' }, body: { amount: input.amount }, isError: '${output.error} != ""' }) }).call).toEqual({ method: 'PUT', path: '/invoices/{invoiceId}', query: { dry: 'false' }, headers: { 'X-Source': 'agent' }, body: { amount: '${input.amount}' }, is_error: '${output.error} != ""' })
     expect(actionOf({ call: { tool: 'close_ticket', digest: `sha256:${'d'.repeat(64)}` } }).call).toEqual({ tool: 'close_ticket', digest: `sha256:${'d'.repeat(64)}` })
     expect(actionOf({ call: { function: 'closeTicket', version: '2' } }).call).toEqual({ function: 'closeTicket', version: '2' })
     expect(actionOf({ call: ({ input }: { input: { invoiceId: unknown; count: unknown } }) => ({ table: 'incident', change: 'update', record: input.invoiceId, values: { state: 6, note: `Closed ${input.invoiceId}`, count: input.count } }) }).call).toEqual({ table: 'incident', change: 'update', record: '${input.invoiceId}', values: { state: 6, note: 'Closed ${input.invoiceId}', count: '${input.count}' } })

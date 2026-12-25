@@ -52,24 +52,24 @@ describe('each method writes the sign or the function of the format', () => {
     ['below', (i) => i.amount.below('612.40'), '${input.amount} < 612.40', false],
     ['at least', (i) => i.amount.atLeast('612.40'), '${input.amount} >= 612.40', true],
     ['at most', (i) => i.count.atMost(2), '${input.count} <= 2', false],
-    ['a text that is one value', (i) => i.country.is('DE'), "${input.country} == 'DE'", true],
-    ['a text that is not one value', (i) => i.country.isNot('AT'), "${input.country} != 'AT'", true],
+    ['a text that is one value', (i) => i.country.is('DE'), '${input.country} == "DE"', true],
+    ['a text that is not one value', (i) => i.country.isNot('AT'), '${input.country} != "AT"', true],
     ['two values of the case', (i) => i.invoiceId.is(i.customer.group), '${input.invoiceId} == ${input.customer.group}', false],
-    ['a field inside a field inside a field', (i) => i.customer.address.city.is('Köln'), "${input.customer.address.city} == 'Köln'", true],
-    ['one of several', (i) => i.country.oneOf('DE', 'AT'), "one_of(${input.country}, 'DE', 'AT')", true],
+    ['a field inside a field inside a field', (i) => i.customer.address.city.is('Köln'), '${input.customer.address.city} == "Köln"', true],
+    ['one of several', (i) => i.country.oneOf('DE', 'AT'), 'one_of(${input.country}, "DE", "AT")', true],
     ['a whole number that is one of several', (i) => i.count.oneOf(1, 2), 'one_of(${input.count}, 1, 2)', false],
     ['true or false as it is', (i) => i.urgent, '${input.urgent}', true],
     ['compared with true', (i) => i.vip.is(false), '${input.vip} == false', true],
-    ['and', (i) => i.amount.above('500').and(i.country.is('DE')), "${input.amount} > 500 and ${input.country} == 'DE'", true],
+    ['and', (i) => i.amount.above('500').and(i.country.is('DE')), '${input.amount} > 500 and ${input.country} == "DE"', true],
     ['and with several', (i) => i.urgent.and(i.vip, i.count.above(1)), '${input.urgent} and ${input.vip} and ${input.count} > 1', false],
     ['or', (i) => i.vip.or(i.urgent), '${input.vip} or ${input.urgent}', true],
     ['and inside or gets brackets', (i) => i.vip.or(i.urgent.and(i.count.above(5))), '${input.vip} or (${input.urgent} and ${input.count} > 5)', false],
     ['or inside and gets brackets', (i) => i.vip.or(i.urgent).and(i.count.above(5)), '(${input.vip} or ${input.urgent}) and ${input.count} > 5', false],
     ['not of a field', (i) => i.vip.not(), 'not ${input.vip}', true],
-    ['not of a comparison', (i) => i.amount.above('500').not(), 'not (${input.amount} > 500)', false],
+    ['not of a comparison', (i) => i.amount.above('500').not(), 'not ${input.amount} > 500', false],
     ['not as a function', (i) => not(i.vip.or(i.urgent)), 'not (${input.vip} or ${input.urgent})', false],
     ['not inside and', (i) => i.urgent.and(i.vip.not()), '${input.urgent} and not ${input.vip}', true],
-    ['all', (i) => all(i.urgent, i.count.is(3), i.country.is('DE')), "${input.urgent} and ${input.count} == 3 and ${input.country} == 'DE'", true],
+    ['all', (i) => all(i.urgent, i.count.is(3), i.country.is('DE')), '${input.urgent} and ${input.count} == 3 and ${input.country} == "DE"', true],
     ['any', (i) => any(i.vip, i.count.is(4)), '${input.vip} or ${input.count} == 4', false],
     ['any of all', (i) => any(all(i.vip, i.urgent), all(i.urgent, i.count.is(3))), '(${input.vip} and ${input.urgent}) or (${input.urgent} and ${input.count} == 3)', true],
     ['plus and times in the order of school', (i) => i.amount.asDecimal().plus(i.rate.times('100')).above('600'), 'decimal(${input.amount}) + ${input.rate} * 100 > 600', true],
@@ -79,15 +79,16 @@ describe('each method writes the sign or the function of the format', () => {
     ['rounded to a whole number', (i) => i.rate.times('10').rounded().is('2'), 'round(${input.rate} * 10) == 2', true],
     ['a negative amount', (i) => i.rate.above('-0.5'), '${input.rate} > -0.5', true],
     ['the number without its currency', (i) => i.amount.asDecimal().is(i.rate.asDecimal()), 'decimal(${input.amount}) == decimal(${input.rate})', false],
-    ['a text that holds a part', (i) => i.invoiceId.contains('nv-'), "contains(${input.invoiceId}, 'nv-')", true],
-    ['begins with', (i) => i.invoiceId.startsWith('inv'), "starts_with(${input.invoiceId}, 'inv')", true],
+    ['a text that holds a part', (i) => i.invoiceId.contains('nv-'), 'contains(${input.invoiceId}, "nv-")', true],
+    ['begins with', (i) => i.invoiceId.startsWith('inv'), 'starts_with(${input.invoiceId}, "inv")', true],
     ['ends with', (i) => i.invoiceId.endsWith(i.customer.group), 'ends_with(${input.invoiceId}, ${input.customer.group})', false],
-    ['a pattern with a backslash', (i) => i.invoiceId.matches('^inv-\\d+$'), "matches(${input.invoiceId}, '^inv-\\\\d+$')", true],
-    ['small letters without spaces around', (i) => i.customer.group.trimmed().lower().is('gold'), "lower(trim(${input.customer.group})) == 'gold'", true],
+    ['a pattern with a backslash', (i) => i.invoiceId.matches('^inv-\\d+$'), 'matches(${input.invoiceId}, "^inv-\\d+$")', true],
+    ['a pattern with a point, a quote and a backslash as itself', (i) => i.invoiceId.matches('^a\\.b"c\\\\d$'), 'matches(${input.invoiceId}, "^a\\.b\\"c\\\\\\\\d$")', false],
+    ['small letters without spaces around', (i) => i.customer.group.trimmed().lower().is('gold'), 'lower(trim(${input.customer.group})) == "gold"', true],
     ['the length of a text', (i) => i.invoiceId.length().is(5), 'len(${input.invoiceId}) == 5', true],
     ['the whole number in a text', (i) => i.countText.asInteger().is(42), 'number(${input.countText}) == 42', true],
     ['the exact number in a text', (i) => i.countText.asDecimal().plus('0.5').is('42.5'), 'decimal(${input.countText}) + 0.5 == 42.5', true],
-    ['a list that holds a value', (i) => i.tags.contains('vip'), "contains(${input.tags}, 'vip')", true],
+    ['a list that holds a value', (i) => i.tags.contains('vip'), 'contains(${input.tags}, "vip")', true],
     ['the length of a list', (i) => i.lines.length().is(0), 'len(${input.lines}) == 0', true],
     ['the smallest and the largest of a list', (i) => i.amounts.smallest().plus(i.amounts.largest()).is('4'), 'min(${input.amounts}) + max(${input.amounts}) == 4', true],
     ['the smallest of several', (i) => smallest(i.amount, i.rate, '0.05').is('0.05'), 'min(${input.amount}, ${input.rate}, 0.05) == 0.05', true],
@@ -98,11 +99,11 @@ describe('each method writes the sign or the function of the format', () => {
     ['days between a fixed day and a moment', (i) => daysBetween('2027-02-27', i.paidAt).is(2), 'days_between(2027-02-27, ${input.paidAt}) == 2', true],
     ['a value that may be missing', (i) => i.note.isMissing(), 'is_missing(${input.note})', true],
     ['an object that may be missing', (i) => not(isMissing(i.customer)), 'not is_missing(${input.customer})', true],
-    ['asked first, then used', (i) => not(isMissing(i.note)).and(i.note.is('x')), "not is_missing(${input.note}) and ${input.note} == 'x'", false],
-    ['the answer of the system', (_, o) => o.status.is('booked').and(o.total.is('10.00')), "${output.status} == 'booked' and ${output.total} == 10.00", true],
-    ['a quote and a backslash in a text', (i) => i.invoiceId.is("it's a \\ \"test\""), "${input.invoiceId} == 'it\\'s a \\\\ \"test\"'", false],
-    ['a line end and a tab in a text', (i) => i.invoiceId.is('a\nb\tc\r'), "${input.invoiceId} == 'a\\nb\\tc\\r'", false],
-    ['Arabic, Chinese and an emoji in a text', (i) => i.invoiceId.is('فاتورة 发票 🧾'), "${input.invoiceId} == 'فاتورة 发票 🧾'", false],
+    ['asked first, then used', (i) => not(isMissing(i.note)).and(i.note.is('x')), 'not is_missing(${input.note}) and ${input.note} == "x"', false],
+    ['the answer of the system', (_, o) => o.status.is('booked').and(o.total.is('10.00')), '${output.status} == "booked" and ${output.total} == 10.00', true],
+    ['a quote and a backslash in a text', (i) => i.invoiceId.is("it's a \\ \"test\""), '${input.invoiceId} == "it\'s a \\\\ \\"test\\""', false],
+    ['a line end and a tab in a text', (i) => i.invoiceId.is('a\nb\tc\r'), '${input.invoiceId} == "a\\nb\\tc\\r"', false],
+    ['Arabic, Chinese and an emoji in a text', (i) => i.invoiceId.is('فاتورة 发票 🧾'), '${input.invoiceId} == "فاتورة 发票 🧾"', false],
   ]
   for (const [name, make, text, value] of cases) {
     test(name, () => {
@@ -123,7 +124,7 @@ describe('each method writes the sign or the function of the format', () => {
   })
 
   test('a text of the format is taken as it is, for who knows the format', () => {
-    expect(conditionText("decimal(${input.amount}) > 500 and ${input.country} == 'DE'", 'here')).toBe("decimal(${input.amount}) > 500 and ${input.country} == 'DE'")
+    expect(conditionText('decimal(${input.amount}) > 500 and ${input.country} == "DE"', 'here')).toBe('decimal(${input.amount}) > 500 and ${input.country} == "DE"')
     expect(expressionText('${input.amount}', 'here')).toBe('${input.amount}')
   })
 })
@@ -263,7 +264,7 @@ describe('a value without a schema', () => {
 
   test('every field can be named, and every method is there', () => {
     expect(conditionText(free().total!.above!(5), 'x')).toBe('${steps.look.output.total} > 5')
-    expect(conditionText(free().status!.is!('open'), 'x')).toBe("${steps.look.output.status} == 'open'")
+    expect(conditionText(free().status!.is!('open'), 'x')).toBe('${steps.look.output.status} == "open"')
     expect(conditionText(free().done!.is!(true), 'x')).toBe('${steps.look.output.done} == true')
     expect(conditionText((free().a as never as Record<string, Record<string, () => unknown>>).b!.isMissing!(), 'x')).toBe('is_missing(${steps.look.output.a.b})')
     expect(templateText(free().name, 'x')).toBe('${steps.look.output.name}')

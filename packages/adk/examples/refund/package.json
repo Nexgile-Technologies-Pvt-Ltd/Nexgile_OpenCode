@@ -1,0 +1,11 @@
+{
+  "name": "refund-example",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The refund example of the Nexgile ADK, written in TypeScript.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "nexgile": {
+    "entry": "src/index.ts"
+  }
+}

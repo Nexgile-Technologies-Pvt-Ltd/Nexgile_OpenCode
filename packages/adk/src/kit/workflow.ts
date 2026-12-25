@@ -1,0 +1,524 @@
+/**
+ * A workflow in code. The function that describes it is called once, when the package is built: each call of `w.agent`, `w.rule`,
+ * `w.action` and the others writes one step down, in the order of the calls. Nothing waits and nothing runs here, so a workflow stays data:
+ * the canvas can show it, and the Runtime can continue it after a week.
+ *
+ * So `if` and a loop of JavaScript decide when the package is built, not in a run. A loop that makes ten steps is fine. A decision about
+ * a value of the case is the step `choose`.
+ */
+import { formShape, type FormField } from '@nexgile/agent-spec/schema'
+import type { AgentEntry } from './agent.ts'
+import { dataOf, objectOf, type DecimalText, type Day, type Duration, type FieldSpec, type OptionalNames, type Shape } from './data.ts'
+import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Ref, type Role } from './entry.ts'
+import { conditionText, describing, expressionText, itemsOf, passedOn, root, runRoot, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type ListExpr, type ObjectExpr, type RunExpr, type UnknownExpr, type ValueFor } from './expr.ts'
+import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
+import { callerPlace, sayPlace, type CodePlace } from './place.ts'
+
+export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'deadline', 'onFailure', 'decidesAbout'] as const
+export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'input'] as const
+/** What every step can say beside what it does. */
+export const STEP_OPTIONS = ['title', 'description', 'after', 'when', 'onFailure', 'retry', 'timeout'] as const
+export const STEP_FIELDS = {
+  ask: ['to', 'question', 'form', 'deadline', 'standIn', 'giveUp'],
+  choose: ['branches', 'otherwise'],
+  branch: ['title', 'when', 'steps'],
+  parallel: ['branches', 'atOnce'],
+  each: ['atOnce', 'max'],
+  repeat: ['max'],
+  wait: ['for', 'until', 'event', 'key', 'deadline', 'output'],
+  code: ['connection', 'function', 'version', 'with', 'output'],
+  end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
+  retry: ['attempts', 'wait', 'errors'],
+  formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
+} as const
+
+type Trigger =
+  | { id: string; title?: string; kind: 'manual' | 'api'; caseKey?: string; limit?: { atOnce?: number; perHour?: number } }
+  | { id: string; title?: string; kind: 'event'; /** How the sender shows who it is. */ proof: 'signature' | 'access_key'; caseKey?: string; limit?: { atOnce?: number; perHour?: number } }
+  | {
+      id: string
+      title?: string
+      kind: 'schedule'
+      /** Minute, hour, day of the month, month, day of the week: "0 6 * * 1-5". */
+      cron: string
+      timeZone?: string
+      /** When the program was off at that time: do it once, or never late. */
+      whenMissed?: 'once' | 'never'
+      /** The input of the run, because nobody gives one. */
+      input?: { readonly [name: string]: Sent }
+      caseKey?: string
+      limit?: { atOnce?: number; perHour?: number }
+    }
+
+/** One field of the form of a question. The answers are the output of the step, each under the id of its field. */
+export type FormFieldSpec =
+  | { id: string; label: string; kind: 'choice'; help?: string; required?: boolean; options: readonly { value: string; label: string }[] }
+  | { id: string; label: string; kind: 'number'; help?: string; required?: boolean; min?: DecimalText; max?: DecimalText }
+  | { id: string; label: string; kind: 'date'; help?: string; required?: boolean; min?: Day; max?: Day }
+  | { id: string; label: string; kind: 'text'; help?: string; required?: boolean; maxLength?: number }
+  | { id: string; label: string; kind: 'file'; help?: string; required?: boolean; maxBytes?: number; types?: readonly string[] }
+
+/** A step that was written down. Others use its result, and name it in `after`. */
+export interface Step<Output = UnknownExpr> {
+  readonly id: string
+  /** What the step gives, for the steps after it. */
+  readonly output: Output
+}
+
+/** A function that writes steps down. What it gives back is passed on to the code that called the step around it. */
+type Steps<I extends Shape = Shape, Given = unknown> = (steps: StepBuilder<I>) => Given
+
+export interface StepOptions<I extends Shape = Shape> {
+  /** A short name for people. Without it, the id with spaces. */
+  title?: string
+  description?: string
+  /** The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. */
+  after?: readonly (Step<unknown> | string)[]
+  /** False: the step is skipped. */
+  when?: Condition
+  /** What happens when this step fails: stop, continue, or steps of its own and then one of the two. */
+  onFailure?: 'stop' | 'continue' | { steps: Steps<I>; then: 'stop' | 'continue' }
+}
+export interface WorkOptions<I extends Shape = Shape> extends StepOptions<I> {
+  /** Trying again after a failure. Without it, there is one attempt. An action is only repeated when it is proven that nothing has happened. */
+  retry?: { attempts: number; wait: Duration; errors?: 'before_effect' | 'any_error' }
+  /** The longest time of one attempt. */
+  timeout?: Duration
+}
+
+/** The input that a step gives: each needed field, as a value of the case or a fixed value. */
+export type With<I extends Shape> = { readonly [Name in Exclude<keyof I, OptionalNames<I>>]: ValueFor<I[Name]> } & { readonly [Name in OptionalNames<I>]?: ValueFor<I[Name]> }
+
+export interface Branch<I extends Shape = Shape, Given = unknown> {
+  title?: string
+  /** True: this branch is taken. */
+  when: Condition
+  steps: Steps<I, Given>
+}
+
+/** A branch without a condition: its steps, or its steps with a title. */
+type Way<I extends Shape, Given = unknown> = Steps<I, Given> | { title?: string; steps: Steps<I, Given> }
+/** What the function of a branch gave back: mostly a step of the branch that the code after it needs. */
+type GivenBy<W> = W extends (...args: never[]) => infer Given ? Given : W extends { steps: (...args: never[]) => infer Given } ? Given : undefined
+
+/** The functions that write steps down. `w` in `workflow(id, spec, (w) => …)`, and `b` inside a branch, a loop or `onFailure`. */
+export interface StepBuilder<I extends Shape = Shape> {
+  /** The input of the workflow. */
+  readonly input: ObjectExpr<I>
+  /** The run: its id, its case, and when it started. */
+  readonly run: RunExpr
+
+  /**
+   * An agent works on the case.
+   * @example
+   * const facts = w.agent('read-letter', reader, { letter: w.input.letter }, { retry: { attempts: 2, wait: '10s', errors: 'any_error' } })
+   */
+  agent<AI extends Shape, AO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, ...rest: {} extends With<AI> ? [input?: With<AI>, options?: WorkOptions<I>] : [input: With<AI>, options?: WorkOptions<I>]): Step<ObjectExpr<AO>>
+  /**
+   * Reads from a business system.
+   * @example
+   * const invoice = w.read('invoice', getInvoice, { invoiceId: facts.output.invoiceId })
+   */
+  read<RI extends Shape, RO extends FieldSpec>(id: string, read: Ref<ReadEntry<RI, RO>>, ...rest: {} extends With<RI> ? [input?: With<RI>, options?: WorkOptions<I>] : [input: With<RI>, options?: WorkOptions<I>]): Step<ExprOf<RO>>
+  /**
+   * A rule decides.
+   * @example
+   * const verdict = w.rule('decide', refundAllowed, { amount: facts.output.amount, status: invoice.output.status })
+   */
+  rule<RI extends Shape, RO extends Shape>(id: string, rule: Ref<RuleEntry<RI, RO>>, input: With<RI>, options?: StepOptions<I>): Step<ObjectExpr<RO>>
+  /**
+   * Changes something in a business system, through the gateway: with its key, its limit, its approval and its check.
+   * @example
+   * w.action('book', bookRefund, { invoiceId: facts.output.invoiceId, amount: facts.output.amount }, { onFailure: 'stop' })
+   */
+  action<AI extends Shape, AO extends Shape>(id: string, action: Ref<ActionEntry<AI, AO>>, input: With<AI>, options?: WorkOptions<I>): Step<ObjectExpr<AO>>
+  /**
+   * Asks a person. The answers are the output of the step, each under the id of its field.
+   * @example
+   * const answer = w.ask('ask-finance', { to: role('finance-lead'), question: `What happens with ${facts.output.invoiceId}?`, form: [{ id: 'note', label: 'What now?', kind: 'text', required: true }], deadline: '48h' })
+   */
+  ask(id: string, question: { to: Role; question: string | AnyExpr; form: readonly FormFieldSpec[]; deadline: Duration; standIn?: Role; giveUp?: Duration } & StepOptions<I>): Step
+  /**
+   * Decides which way the case goes. The short form has one condition; the long form has branches by name, and the first one that is true is taken.
+   * What the function of a branch gives back is there afterwards under the name of the branch: so the code after it can use a step of a branch.
+   * @example
+   * const allowed = w.choose('allowed', verdict.output.allowed, { yes: (b) => b.action('book', bookRefund, { … }), no: (b) => b.end('refused') })
+   * return { refundId: allowed.yes.output.refundId }
+   * @example
+   * w.choose('size', { branches: { large: { when: facts.output.amount.above('500'), steps: (b) => b.ask(…) } }, otherwise: (b) => b.end('small') })
+   */
+  choose<Yes, No = undefined>(id: string, when: Condition, ways: { yes: Steps<I, Yes>; no?: Steps<I, No> }, options?: StepOptions<I>): Step<never> & { readonly yes: Yes; readonly no: No }
+  choose<const Branches extends { readonly [id: string]: Branch<I> }, Otherwise = undefined>(
+    id: string,
+    ways: { branches: Branches; otherwise?: Way<I, Otherwise> } & StepOptions<I>,
+  ): Step<never> & { readonly branches: { readonly [Name in keyof Branches]: GivenBy<Branches[Name]> }; readonly otherwise: Otherwise }
+  /**
+   * Does all branches, side by side. What the function of a branch gives back is there afterwards under the name of the branch.
+   * @example
+   * const look = w.parallel('look', { branches: { invoice: (b) => b.read('invoice', getInvoice, { … }), customer: (b) => b.read('customer', getCustomer, { … }) } })
+   * w.rule('decide', refundAllowed, { status: look.branches.invoice.output.status, group: look.branches.customer.output.group })
+   */
+  parallel<const Branches extends { readonly [id: string]: Way<I> }>(id: string, ways: { branches: Branches; atOnce?: number } & StepOptions<I>): Step<never> & { readonly branches: { readonly [Name in keyof Branches]: GivenBy<Branches[Name]> } }
+  /**
+   * Does the steps for each item of a list. What the function gives back is what each item gives.
+   * @example
+   * w.each('refunds', found.output.invoices, { atOnce: 1, max: 50 }, (b, item) => { const done = b.action('book', bookRefund, { invoiceId: item.id }); return { refundId: done.output.id } })
+   */
+  each<Item extends FieldSpec>(id: string, items: ListExpr<Item> | UnknownExpr | string, limits: { atOnce: number; max: number } & StepOptions<I>, steps: (steps: StepBuilder<I>, item: ExprOf<Item>, index: IntegerExpr) => void | { readonly [name: string]: Sent }): Step
+  /**
+   * Does the steps again until the condition is true. The function gives back that condition, and what the last round gives.
+   * @example
+   * w.repeat('wait-for-payment', { max: 10 }, (b) => { const look = b.read('look', getInvoice, { … }); return { until: look.output.status.is('paid') } })
+   */
+  repeat(id: string, limits: { max: number } & StepOptions<I>, steps: (steps: StepBuilder<I>) => { until: Condition; output?: { readonly [name: string]: Sent } }): Step
+  /**
+   * Waits: for a time, until a moment, or for an event.
+   * @example
+   * w.wait('cool-off', { for: '2d' })
+   */
+  wait<const O extends Shape = {}>(id: string, what: ({ for: Duration } | { until: AnyExpr | string } | { event: string; key: AnyExpr | string; deadline: Duration; output?: O }) & StepOptions<I>): Step<ObjectExpr<O>>
+  /**
+   * Calls a function of the company that only reads or calculates.
+   * @example
+   * const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })
+   */
+  code<const O extends FieldSpec>(id: string, call: { connection: string; function: string; version: string; with?: { readonly [name: string]: Sent }; output: O } & WorkOptions<I>): Step<ExprOf<O>>
+  /**
+   * Does another workflow of the package as one step.
+   * @example
+   * w.workflow('refund-it', refund, { letterId: item.id, customerId: item.customerId, letter: item.text })
+   */
+  workflow<WI extends Shape>(id: string, workflow: Ref<WorkflowEntry<WI>>, input: With<WI>, options?: StepOptions<I>): Step
+  /**
+   * The case ends here. `result` says how, in one word.
+   * @example
+   * b.end('refused', { message: `You do not get the money back. ${verdict.output.reason}` })
+   */
+  end(result: string, options?: { id?: string; title?: string; description?: string; after?: readonly (Step<unknown> | string)[]; when?: Condition; state?: 'done' | 'failed'; message?: string | AnyExpr }): void
+}
+
+export interface WorkflowSpec<I extends Shape> {
+  /** A short name for people. Without it, the id with spaces. */
+  title?: string
+  description?: string
+  /** The time zone, by its place: Europe/Berlin. */
+  timeZone: string
+  /** One piece of business work. The same case is not started twice. */
+  case: { /** What makes two starts the same case. */ key: string | ((values: { input: ObjectExpr<I> }) => AnyExpr | string); /** For this time, the same key gives the run that is there. 30 days when nothing is written. */ keep?: Duration }
+  /** What starts it. Without it, only other workflows use it. */
+  triggers?: readonly Trigger[]
+  /** What is known at the start. */
+  input: I
+  /** After this time the case is overdue: the run ends, and "onFailure" is done. */
+  deadline: Duration
+  /** What is done when the run fails or is overdue. */
+  onFailure?: Steps<I>
+  /** Only for a workflow that decides about a person. Then each run has a decision record, and each "end" says in "message" what was decided. */
+  decidesAbout?: { /** Who it is, for the people who work here: "the customer who wrote the letter". */ person: string; review: { /** Who can look at the decision again, and change it. */ by: Role; /** How the person asks for that, and until when. */ how: string } }
+}
+
+export interface WorkflowEntry<I extends Shape = Shape> extends Entry<'workflows'> {
+  readonly input: I
+}
+
+/**
+ * How a case is worked on, step by step. The function writes the steps down in the order of its calls, and what it gives back is the
+ * output of the workflow.
+ *
+ * @example
+ * export default workflow('refund', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', letter: 'text' }, deadline: '10d' }, (w) => {
+ *   const facts = w.agent('read-letter', reader, { letter: w.input.letter })
+ *   const verdict = w.rule('decide', refundAllowed, { amount: facts.output.amount })
+ *   w.choose('allowed', verdict.output.allowed, {
+ *     yes: (b) => { b.action('book', bookRefund, { invoiceId: facts.output.invoiceId, amount: facts.output.amount }); b.end('booked') },
+ *     no: (b) => b.end('refused'),
+ *   })
+ *   return { invoiceId: facts.output.invoiceId }
+ * })
+ */
+export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I>, steps: (steps: StepBuilder<I>) => void | { readonly [name: string]: Sent }): WorkflowEntry<I> {
+  return makeEntry('workflows', id, { input: spec?.input }, (compiler) => {
+    needs(spec, 'timeZone', 'case', 'input', 'deadline')
+    only(spec, 'A workflow', WORKFLOW_FIELDS)
+    if (typeof steps !== 'function') throw new DescriptionError('The third argument of workflow() is the function that writes the steps down: (w) => { w.agent(…); w.end(…) }.')
+    const whole = new Whole(id, spec.input, compiler)
+    const input = () => root('input', spec.input, `the input of the workflow "${id}"`)
+    if (!isGroup(spec.case)) throw new DescriptionError('"case" says what makes two starts the same case: { key: ({ input }) => input.letterId }.')
+    only(spec.case, '"case"', ['key', 'keep'])
+    const key = typeof spec.case.key === 'function' ? expressionText(describing(() => (spec.case.key as (values: object) => unknown)({ input: input() }), touch), 'case.key') : spec.case.key
+    const main = whole.list(['steps'], steps)
+    const failure = spec.onFailure === undefined ? undefined : { steps: whole.list(['on_failure', 'steps'], spec.onFailure, 'onFailure').steps }
+    const about = spec.decidesAbout
+    if (about) only(about, '"decidesAbout"', ['person', 'review'])
+    return said({
+      id,
+      title: spec.title ?? titleOf(id),
+      description: spec.description,
+      time_zone: spec.timeZone,
+      case: said({ key, keep: spec.case.keep }),
+      triggers: (spec.triggers ?? []).map(triggerOf),
+      input: objectOf(spec.input),
+      steps: main.steps,
+      output: main.result === undefined ? undefined : passedOn(main.result, 'the output of the workflow'),
+      deadline: spec.deadline,
+      on_failure: failure,
+      decides_about: about && { person: about.person, review: about.review && { ...about.review } },
+    })
+  })
+}
+
+function triggerOf(trigger: Trigger, index: number): unknown {
+  if (!isGroup(trigger)) throw new DescriptionError(`triggers[${index}] says what starts the workflow: { id: 'by-hand', kind: 'manual' }.`)
+  only(trigger, 'A trigger', TRIGGER_FIELDS)
+  const { id, title, kind, caseKey, limit, proof, cron, timeZone, whenMissed, input } = trigger as Record<string, unknown>
+  if (limit !== undefined) only(limit as object, 'The limit of a trigger', ['atOnce', 'perHour'])
+  const { atOnce, perHour } = (limit ?? {}) as { atOnce?: number; perHour?: number }
+  return said({ id, title, kind, case_key: caseKey, limit: limit === undefined ? undefined : said({ at_once: atOnce, per_hour: perHour }), proof, cron, time_zone: timeZone, when_missed: whenMissed, input: input === undefined ? undefined : passedOn(input, `triggers[${index}].input`) })
+}
+
+type Path = (string | number)[]
+
+/** What a step can say that does no work itself: no "retry" and no "timeout". */
+const FAILING = STEP_OPTIONS.filter((name) => name !== 'retry' && name !== 'timeout')
+
+/** One workflow while it is written down: every id is there once, and each step remembers its line. */
+class Whole {
+  private readonly places = new Map<string, CodePlace | null>()
+  /** The lists that are being written, from the outside to the inside. Only the innermost one takes steps. */
+  private readonly open: Builder[] = []
+  constructor(
+    readonly id: string,
+    readonly input: Shape,
+    readonly compiler: Compiler,
+  ) {}
+
+  /** Calls a function of the project that writes steps down, and gives the steps and what the function gave back. */
+  list(path: Path, write: unknown, what = 'steps', ...more: unknown[]): { steps: unknown[]; result: unknown; given: unknown } {
+    if (typeof write !== 'function') throw new DescriptionError(`"${what}" is a function that writes steps down: (b) => { b.end('refused') }.`)
+    const builder = new Builder(this, path)
+    this.open.push(builder)
+    let result: unknown
+    try {
+      result = describing(() => (write as (...args: unknown[]) => unknown)(builder, ...more), touch)
+    } finally {
+      this.open.pop()
+    }
+    if (result instanceof Promise) throw new DescriptionError(`The function of "${what}" is "async" or gives a promise. A workflow is written down at once and waits for nothing: take "async" and "await" out. What takes time in a run is a step.`)
+    return { steps: builder.steps, given: result, result: isGroup(result) && !('id' in result && 'output' in result) ? result : undefined }
+  }
+
+  /** A step for a list of steps, in the function that writes this list. */
+  claim(id: string, place: CodePlace | null, builder: Builder): void {
+    // a step written with the builder of the list around it would stand after the branch, and not in it
+    if (this.open.at(-1) !== builder) {
+      throw new DescriptionError(
+        this.open.includes(builder)
+          ? `The step "${id}" is written inside the function of a branch, a loop or "onFailure", with the steps of the list around it. So it would stand after that step and not in it. Use the argument of the inner function: (b) => { b.read(…) }.`
+          : `The step "${id}" is written after the function that describes its list has ended. Every step is written while that function runs: keep nothing of "w" or "b" for later.`,
+      )
+    }
+    if (typeof id !== 'string') throw new DescriptionError(`The first argument of a step is its id, a text such as "read-letter". This is ${id === null ? 'null' : typeof id}.`)
+    if (this.places.has(id)) throw new DescriptionError(`The id "${id}" is there twice in this workflow: at ${sayPlace(this.places.get(id)!)} and at ${sayPlace(place)}. Every step has its own, also inside other steps. In a loop, put the number of the round into the id: \`look-\${index}\`.`)
+    this.places.set(id, place)
+  }
+}
+
+const ids = (after: readonly (Step<unknown> | string)[] | undefined): string[] | undefined => after?.map((step) => (typeof step === 'string' ? step : step.id))
+
+class Builder {
+  readonly steps: unknown[] = []
+  constructor(
+    private readonly whole: Whole,
+    private readonly path: Path,
+  ) {}
+
+  get input() {
+    return root('input', this.whole.input, `the input of the workflow "${this.whole.id}"`)
+  }
+  get run() {
+    return runRoot()
+  }
+
+  private add<More extends object = {}>(id: string, kind: string, options: StepOptions | WorkOptions | undefined, fields: (path: Path) => object, output: () => unknown, known: readonly string[] = STEP_OPTIONS, more?: () => More): Step<never> & More {
+    const place = callerPlace()
+    this.whole.claim(id, place, this)
+    const path = [...this.path, this.steps.length]
+    this.whole.compiler.note(path, place)
+    const given = (options ?? {}) as WorkOptions
+    if (!isGroup(given as unknown)) throw new DescriptionError(`The options of the step "${id}" are an object: { title: 'Read the letter', retry: { attempts: 2, wait: '10s' } }.`)
+    only(given, `The step "${id}" (${kind})`, known)
+    if (given.retry) only(given.retry, `"retry" of the step "${id}"`, STEP_FIELDS.retry)
+    const failure = given.onFailure as 'stop' | 'continue' | { steps: unknown; then: 'stop' | 'continue' } | undefined
+    const inside = fields(path)
+    this.steps.push(said({
+      id,
+      title: given.title ?? titleOf(id),
+      description: given.description,
+      kind,
+      after: ids(given.after),
+      when: given.when === undefined ? undefined : conditionText(given.when, `"when" of the step "${id}"`),
+      ...inside,
+      retry: given.retry && said({ ...given.retry }),
+      timeout: given.timeout,
+      on_failure: isGroup(failure) ? { steps: this.whole.list([...path, 'on_failure', 'steps'], failure.steps, `onFailure.steps of the step "${id}"`).steps, then: failure.then } : failure,
+    }))
+    let made: unknown
+    // "output" is not counted among the fields of the step: a step can be given back by a function, and a "choose" has no output to read
+    const step = Object.defineProperty({ id, ...more?.() }, 'output', { get: () => (made ??= output()), enumerable: false })
+    return Object.freeze(step) as Step<never> & More
+  }
+
+  private target(kind: 'agent' | 'read' | 'rule' | 'action' | 'workflow', id: string, ref: Ref<Entry>, input: unknown, options: WorkOptions | undefined, output: (entry: never) => unknown): Step<never> {
+    const part = `${kind}s` as 'agents'
+    const entry = this.whole.compiler.use(ref, `the ${kind} of the step "${id}"`, part)
+    // a rule decides at once and another workflow has its own steps: neither is tried again, and neither has a time of its own
+    const known = kind === 'rule' || kind === 'workflow' ? FAILING : STEP_OPTIONS
+    return this.add(id, kind, options, () => said({ [kind]: entry.id, with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => output(entry as never), known)
+  }
+
+  private out(id: string, schema: unknown, of: string): unknown {
+    return root(`steps.${id}.output`, schema as never, `the output of the step "${id}" (${of})`)
+  }
+
+  agent(id: string, ref: Ref<AgentEntry>, input?: unknown, options?: WorkOptions) {
+    return this.target('agent', id, ref, input, options, (entry: AgentEntry) => this.out(id, objectOf(entry.output), `the agent "${entry.id}"`))
+  }
+  read(id: string, ref: Ref<ReadEntry>, input?: unknown, options?: WorkOptions) {
+    return this.target('read', id, ref, input, options, (entry: ReadEntry) => this.out(id, dataOf(entry.output), `the read "${entry.id}"`))
+  }
+  rule(id: string, ref: Ref<RuleEntry>, input: unknown, options?: StepOptions) {
+    return this.target('rule', id, ref, input, options, (entry: RuleEntry) => this.out(id, objectOf(entry.output), `the rule "${entry.id}"`))
+  }
+  action(id: string, ref: Ref<ActionEntry>, input: unknown, options?: WorkOptions) {
+    return this.target('action', id, ref, input, options, (entry: ActionEntry) => this.out(id, entry.output ? objectOf(entry.output) : { type: 'object', properties: {} }, `the action "${entry.id}"`))
+  }
+  workflow(id: string, ref: Ref<WorkflowEntry>, input: unknown, options?: StepOptions) {
+    return this.target('workflow', id, ref, input, options, (entry: WorkflowEntry) => this.out(id, undefined, `the workflow "${entry.id}"`))
+  }
+
+  ask(id: string, question: Record<string, unknown> & StepOptions) {
+    if (!isGroup(question)) throw new DescriptionError(`The step "${id}" asks a person: { to: role('finance-lead'), question: '…', form: [{ id: 'note', label: 'What now?', kind: 'text' }], deadline: '48h' }.`)
+    needs(question, 'to', 'question', 'form', 'deadline')
+    const { to, question: words, form, deadline, standIn, giveUp, ...options } = question
+    if (!Array.isArray(form)) throw new DescriptionError(`"form" of the step "${id}" is a list of fields: [{ id: 'note', label: 'What now?', kind: 'text' }].`)
+    const fields = form.map((field: Record<string, unknown>, index) => {
+      if (!isGroup(field)) throw new DescriptionError(`form[${index}] of the step "${id}" is a field: { id: 'note', label: 'What now?', kind: 'text' }.`)
+      only(field, `A field of the form of the step "${id}"`, STEP_FIELDS.formField)
+      const { maxLength, maxBytes, options: choices, ...rest } = field
+      return said({ ...rest, options: Array.isArray(choices) ? choices.map((choice) => ({ ...choice })) : choices, max_length: maxLength, max_bytes: maxBytes })
+    })
+    return this.add(id, 'ask', options, () => said({ to, question: templateText(words, `"question" of the step "${id}"`), form: fields, deadline, stand_in: standIn, give_up: giveUp }), () => {
+      let shape: unknown
+      try {
+        shape = formShape(fields as unknown as FormField[])
+      } catch {
+        shape = undefined
+      }
+      return this.out(id, shape, 'the answers of the person')
+    }, FAILING)
+  }
+
+  choose(id: string, first: unknown, second?: unknown, third?: StepOptions) {
+    const long = isGroup(first) && 'branches' in first
+    const { branches, otherwise, ...options } = (long ? first : (third ?? {})) as { branches?: Record<string, Branch>; otherwise?: unknown } & StepOptions
+    if (!long) {
+      if (!isGroup(second) || typeof second.yes !== 'function') throw new DescriptionError(`The step "${id}" decides: w.choose('${id}', condition, { yes: (b) => …, no: (b) => … }), or w.choose('${id}', { branches: { name: { when: condition, steps: (b) => … } }, otherwise: (b) => … }).`)
+      only(second, `The ways of the step "${id}"`, ['yes', 'no'])
+    } else if (!isGroup(branches)) throw new DescriptionError(`"branches" of the step "${id}" are branches by name: { large: { when: condition, steps: (b) => … } }.`)
+    const list: [string, Branch][] = long ? Object.entries(branches!) : [['yes', { when: first as Condition, steps: (second as { yes: Steps }).yes }]]
+    const other = long ? otherwise : (second as { no?: Steps }).no
+    const given: { branches: Record<string, unknown>; otherwise: unknown } = { branches: {}, otherwise: undefined }
+    const inside = (path: Path, name: string | null, steps: unknown, what: string): unknown[] => {
+      const made = this.whole.list(path, steps, what)
+      if (name === null) given.otherwise = made.given
+      else given.branches[name] = made.given
+      return made.steps
+    }
+    return this.add(id, 'choose', options, (path) => {
+      const written = list.map(([name, branch], index) => {
+        if (!isGroup(branch)) throw new DescriptionError(`The branch "${name}" of the step "${id}" says when it is taken and what is done: { when: condition, steps: (b) => … }.`)
+        needs(branch, 'when', 'steps')
+        only(branch, `The branch "${name}" of the step "${id}"`, STEP_FIELDS.branch)
+        // the condition is written before the steps of the branch: it cannot know them
+        const when = conditionText(branch.when, `"when" of the branch "${name}" of the step "${id}"`)
+        return { id: name, title: branch.title ?? titleOf(name), when, steps: inside([...path, 'branches', index, 'steps'], name, branch.steps, `the steps of the branch "${name}"`) }
+      })
+      const rest = other === undefined ? undefined : isGroup(other) ? said({ title: other.title, steps: inside([...path, 'otherwise', 'steps'], null, other.steps, `"otherwise" of the step "${id}"`) }) : { steps: inside([...path, 'otherwise', 'steps'], null, other, `"${long ? 'otherwise' : 'no'}" of the step "${id}"`) }
+      return said({ branches: written, otherwise: rest })
+    }, () => noOutput(id, 'choose'), FAILING, () => (long ? given : { yes: given.branches.yes, no: given.otherwise }))
+  }
+
+  parallel(id: string, ways: { branches: Record<string, unknown>; atOnce?: number } & StepOptions) {
+    if (!isGroup(ways) || !isGroup(ways.branches)) throw new DescriptionError(`The step "${id}" does several things side by side: w.parallel('${id}', { branches: { invoice: (b) => …, customer: (b) => … } }).`)
+    const { branches, atOnce, ...options } = ways
+    const given: Record<string, unknown> = {}
+    return this.add(id, 'parallel', options, (path) => said({
+      branches: Object.entries(branches).map(([name, branch], index) => {
+        if (isGroup(branch)) only(branch, `The branch "${name}" of the step "${id}"`, ['title', 'steps'])
+        const made = this.whole.list([...path, 'branches', index, 'steps'], isGroup(branch) ? branch.steps : branch, `the branch "${name}" of the step "${id}"`)
+        given[name] = made.given
+        return { id: name, title: (isGroup(branch) ? (branch.title as string | undefined) : undefined) ?? titleOf(name), steps: made.steps }
+      }),
+      at_once: atOnce,
+    }), () => noOutput(id, 'parallel'), FAILING, () => ({ branches: given }))
+  }
+
+  each(id: string, items: unknown, limits: { atOnce: number; max: number } & StepOptions, steps: unknown) {
+    if (!isGroup(limits)) throw new DescriptionError(`The step "${id}" says how many items it takes: w.each('${id}', list, { atOnce: 1, max: 50 }, (b, item) => …).`)
+    needs(limits, 'atOnce', 'max')
+    const { atOnce, max, ...options } = limits
+    // what one item is: the shape of the items of the list, when a schema says it
+    const list = itemsOf(items)
+    return this.add(id, 'each', options, (path) => {
+      const text = expressionText(items, `the list of the step "${id}"`)
+      const inside = this.whole.list([...path, 'steps'], steps as Steps, `the steps of "${id}"`, root('item', list as never, `one item of the step "${id}"`), root('index', { type: 'integer' } as never, 'the place of the item'))
+      return said({ items: text, at_once: atOnce, max, steps: inside.steps, output: inside.result === undefined ? undefined : passedOn(inside.result, `what each item of "${id}" gives`) })
+    }, () => this.out(id, undefined, 'what its items gave'), FAILING)
+  }
+
+  repeat(id: string, limits: { max: number } & StepOptions, steps: unknown) {
+    if (!isGroup(limits)) throw new DescriptionError(`The step "${id}" says how many rounds it makes at most: w.repeat('${id}', { max: 10 }, (b) => ({ until: condition })).`)
+    needs(limits, 'max')
+    const { max, ...options } = limits
+    return this.add(id, 'repeat', options, (path) => {
+      const inside = this.whole.list([...path, 'steps'], steps as Steps, `the steps of "${id}"`)
+      const result = inside.result as { until?: unknown; output?: unknown } | undefined
+      if (!result || result.until === undefined) throw new DescriptionError(`The function of the step "${id}" gives back when the last round was: return { until: look.output.status.is('paid') }.`)
+      only(result, `What the function of the step "${id}" gives back`, ['until', 'output'])
+      return said({ until: conditionText(result.until, `"until" of the step "${id}"`), max, steps: inside.steps, output: result.output === undefined ? undefined : passedOn(result.output, `what the last round of "${id}" gives`) })
+    }, () => this.out(id, undefined, 'what its last round gave'), FAILING)
+  }
+
+  wait(id: string, what: Record<string, unknown> & StepOptions) {
+    if (!isGroup(what)) throw new DescriptionError(`The step "${id}" waits: { for: '2d' }, { until: a moment of the case }, or { event: 'payment', key: …, deadline: '7d' }.`)
+    const { for: time, until, event, key, deadline, output, ...options } = what
+    const shape = output === undefined ? undefined : objectOf(output as Shape)
+    return this.add(id, 'wait', options, () => said({
+      for: time,
+      until: until === undefined ? undefined : expressionText(until, `"until" of the step "${id}"`),
+      event,
+      key: key === undefined ? undefined : expressionText(key, `"key" of the step "${id}"`),
+      deadline,
+      output: shape,
+    }), () => this.out(id, shape, 'what the event brought'), FAILING)
+  }
+
+  code(id: string, call: Record<string, unknown> & WorkOptions) {
+    if (!isGroup(call)) throw new DescriptionError(`The step "${id}" calls a function: { connection: 'worker', function: 'riskScore', version: '3', output: { score: 'integer' } }.`)
+    needs(call, 'connection', 'function', 'version', 'output')
+    const { connection, function: name, version, with: input, output, ...options } = call
+    const schema = dataOf(output as FieldSpec)
+    return this.add(id, 'code', options, () => said({ connection, function: name, version, output: schema, with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => this.out(id, schema, `the function "${String(name)}"`))
+  }
+
+  end(result: string, options: Record<string, unknown> = {}) {
+    if (!isGroup(options)) throw new DescriptionError(`The options of an end are an object: b.end('refused', { message: 'You do not get the money back.' }).`)
+    only(options, `The end "${result}"`, STEP_FIELDS.end)
+    const { id = result, state, message, ...rest } = options
+    this.add(id as string, 'end', rest, () => said({ result, state, message: message === undefined ? undefined : templateText(message, `"message" of the end "${result}"`) }), () => undefined, STEP_FIELDS.end)
+  }
+}
+
+function noOutput(id: string, kind: string): never {
+  throw new DescriptionError(`The step "${id}" (${kind}) gives nothing itself. Use the output of a step inside it, and ask with isMissing() whether that step was done.`)
+}

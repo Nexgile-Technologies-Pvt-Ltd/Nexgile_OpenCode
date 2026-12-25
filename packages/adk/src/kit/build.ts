@@ -10,7 +10,7 @@ import { CONNECTION_FIELDS, entriesIn, isPackage, MODEL_FIELDS, PACKAGE, PACKAGE
 import { ShapeError } from './data.ts'
 import { CIRCLE, DescriptionError, ENTRY, isEntry, isGroup, needs, only, said, type Compiler, type Entry, type EntryPart, type Ref } from './entry.ts'
 import { ExpressionError } from './expr.ts'
-import { placeIn, sayPlace, type CodePlace } from './place.ts'
+import { callerPlace, placeIn, sayPlace, type CodePlace } from './place.ts'
 
 export interface BuildProblem {
   /** The file of the package that it is about, such as `ontology/actions/book-refund.yaml`. Empty for the package as a whole. */
@@ -42,6 +42,11 @@ function sameLineEnds(value: unknown): unknown {
   if (isGroup(value)) return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, sameLineEnds(item)]))
   return value
 }
+
+/** In the order of the names, whatever the order of the code: the kit for Python writes the same bytes. */
+const byName = <T>(named: { readonly [name: string]: T }): [string, T][] => Object.entries(named).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+
+const samePlace = (a: CodePlace, b: CodePlace | null): boolean => b !== null && a.file === b.file && a.line === b.line && a.column === b.column
 
 const PART_WORDS: Record<EntryPart, string> = { objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', agents: 'agent', workflows: 'workflow', skills: 'skill', policies: 'policy', tests: 'test' }
 const aPart = (part: EntryPart) => `${'aeiou'.includes(PART_WORDS[part][0]!) ? 'an' : 'a'} ${PART_WORDS[part]}`
@@ -99,6 +104,8 @@ export function build(description: PackageDescription): BuildResult {
   }
 
   if (!isGroup(spec)) throw new DescriptionError('agentPackage() takes an object with the head of the package.')
+  // the line that called build(). What goes wrong below it and not in a function of the project has this line too, and it says nothing.
+  const outside = callerPlace()
   const head = (run: () => void, file: string) => {
     try {
       run()
@@ -114,14 +121,14 @@ export function build(description: PackageDescription): BuildResult {
   }, filePath('manifest'))
   head(() => {
     if (spec.connections === undefined) return
-    model.connections = { connections: Object.fromEntries(Object.entries(spec.connections).map(([name, connection]) => {
+    model.connections = { connections: Object.fromEntries(byName(spec.connections).map(([name, connection]) => {
       only(connection, `The connection "${name}"`, CONNECTION_FIELDS)
       return [name, said({ kind: connection.kind, title: connection.title, description: connection.description, access: connection.access })]
     })) }
   }, filePath('connections'))
   head(() => {
     if (spec.models === undefined) return
-    model.models = { models: Object.fromEntries(Object.entries(spec.models).map(([name, one]) => {
+    model.models = { models: Object.fromEntries(byName(spec.models).map(([name, one]) => {
       only(one, `The model "${name}"`, MODEL_FIELDS)
       return [name, said({ description: one.description, tested_with: one.testedWith, reserve: one.reserve })]
     })) }
@@ -155,8 +162,9 @@ export function build(description: PackageDescription): BuildResult {
       model[entry.part][entry.id] = sameLineEnds(entry[ENTRY].compile(compiler))
     } catch (error) {
       if (!(error instanceof DescriptionError || error instanceof ExpressionError || error instanceof ShapeError)) throw error
-      // the line of the function that did it, when the engine says it; else the line that made the entry
-      const source = (error instanceof ExpressionError ? placeIn(error.stack) : null) ?? entry[ENTRY].place
+      // the line of the function of the project that was running, such as the line of a step; else the line that made the entry
+      const inside = (error instanceof ExpressionError ? error.place : null) ?? placeIn(error.stack)
+      const source = (inside && !samePlace(inside, outside) ? inside : null) ?? entry[ENTRY].place
       problems.push({ file, path: [], code: 'code', message: `The ${PART_WORDS[entry.part]} "${entry.id}": ${error.message}`, source })
     }
   }

@@ -8,6 +8,7 @@
  * a sentence that says so, and `if`, `&&`, `||` and `!` are found afterwards: what they looked at is not part of the result.
  */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
+import { placeIn, type CodePlace } from './place.ts'
 import { dataOf, objectOf, type Day, type DecimalText, type FieldSpec, type Holds, type HoldsOf, type Shape } from './data.ts'
 
 // --- What the types say -------------------------------------------------------------------------------------------------------------------
@@ -178,7 +179,13 @@ export type FixedOf<What> = What extends { kind: 'text'; of: infer Of extends st
 export type ReferenceText = `\${${string}}`
 
 /** What can be given to a field of this kind: the value of the case, a fixed value, or a reference as text. */
-export type ValueFor<Spec> = ExprOf<Spec> | FixedOf<HoldsOf<Spec>> | ReferenceText | (HoldsOf<Spec> extends { kind: 'decimal' } ? IntegerExpr : never) | (HoldsOf<Spec> extends { kind: 'text' } ? string : never)
+export type ValueFor<Spec> =
+  | ExprOf<Spec>
+  | FixedOf<HoldsOf<Spec>>
+  | ReferenceText
+  | (HoldsOf<Spec> extends { kind: 'decimal' } ? IntegerExpr : never)
+  // a text with values of the case in it, for a field that takes any text. A field with fixed values takes one of them, or a value of the case.
+  | (HoldsOf<Spec> extends { kind: 'text'; of: infer Of } ? (string extends Of ? string : never) : never)
 
 /** Every object that stands for a value of the case. */
 export interface AnyExpr {
@@ -209,12 +216,30 @@ interface Inner {
   /** For a sentence: "the input of the action "book-refund"". */
   of: string
   used: boolean
+  /** Made only to remember where the code of the project looked at this value last. */
+  seen?: Error
 }
 
 const TERM = Symbol('nexgile.adk.term')
 
 /** What went wrong in a function that describes an expression, or in a value that is passed on. */
-export class ExpressionError extends Error {}
+export class ExpressionError extends Error {
+  /** The line of the project that it is about, when that is known better than by the place where it was thrown. */
+  place?: CodePlace | null
+}
+
+/** Where the code of the project looked at a value last. */
+const seenAt = (inner: Inner): CodePlace | null => placeIn(inner.seen?.stack)
+
+/**
+ * The line of a sign of JavaScript on a value of the case. V8 names the line of the sign itself. JavaScriptCore names the last call before
+ * it, which can stand some lines higher, and then the line where the value was read is nearer: it is the later one of the two.
+ */
+function signPlace(thrown: CodePlace | null, read: CodePlace | null): CodePlace | null {
+  if (!thrown || !read) return thrown ?? read
+  if (thrown.file !== read.file) return thrown
+  return read.line > thrown.line || (read.line === thrown.line && read.column > thrown.column) ? read : thrown
+}
 
 const LEVEL = { or: 1, and: 2, not: 3, compare: 4, add: 5, multiply: 6, atom: 7 } as const
 
@@ -231,7 +256,8 @@ function write(node: Node): string {
     case 'call':
       return `${node.name}(${node.args.map(write).join(', ')})`
     case 'not':
-      return `not ${levelOf(node.of) < LEVEL.add ? `(${write(node.of)})` : write(node.of)}`
+      // brackets only where the meaning needs them, as the kit for Python writes it
+      return `not ${levelOf(node.of) < LEVEL.not ? `(${write(node.of)})` : write(node.of)}`
     case 'op': {
       const logic = node.level <= LEVEL.and
       // "and" beside "or" always gets brackets, and so does everything that binds weaker than this sign
@@ -249,8 +275,11 @@ function write(node: Node): string {
 let scope: Set<Inner> | null = null
 
 function made(inner: Omit<Inner, 'used'>): Inner {
-  const whole = { ...inner, used: false }
-  scope?.add(whole)
+  const whole: Inner = { ...inner, used: false }
+  if (scope) {
+    scope.add(whole)
+    whole.seen = new Error()
+  }
   return whole
 }
 
@@ -280,7 +309,9 @@ function asText(inner: Inner): string {
 function toPrimitive(inner: Inner): (hint: string) => string {
   return (hint) => {
     if (hint === 'string') return asText(inner)
-    throw new ExpressionError(JS_SIGN)
+    const error = new ExpressionError(JS_SIGN)
+    error.place = signPlace(placeIn(error.stack), seenAt(inner))
+    throw error
   }
 }
 
@@ -307,7 +338,11 @@ function term(inner: Inner): unknown {
       if (!children.has(name)) {
         const path = inner.node.kind === 'ref' ? `${inner.node.path}.${name}` : name
         children.set(name, term(made({ node: { kind: 'ref', path }, kind: kindOf(known?.properties[name]), schema: known?.properties[name], of: `"${name}" of ${inner.of}` })))
-      } else innerOf(children.get(name))!.used = false
+      } else {
+        const child = innerOf(children.get(name))!
+        child.used = false
+        if (scope) child.seen = new Error()
+      }
       return children.get(name)
     },
     has: (_, name) => name === TERM || (typeof name === 'string' && (known ? Object.hasOwn(known.properties, name) : true)),
@@ -323,9 +358,33 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
 const MOMENT = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/
 const DECIMAL = /^-?(0|[1-9]\d*)(\.\d+)?$/
 
+const ESCAPES: Readonly<Record<string, string>> = { '\\': '\\\\', '"': '\\"', '\n': '\\n', '\t': '\\t', '\r': '\\r' }
+
+/** A text between double quotes, as the kit for Python writes it too: the same package has the same bytes in both languages. */
 function quoted(value: string): string {
   if (value.includes('${')) throw new ExpressionError('A fixed text in an expression cannot hold "${": it would be read as a reference. Compare with the value itself, not with its name.')
-  return `'${value.replace(/[\\'\n\r\t]/g, (char) => (char === '\n' ? '\\n' : char === '\r' ? '\\r' : char === '\t' ? '\\t' : `\\${char}`))}'`
+  return `"${value.replace(/[\\"\n\t\r]/g, (char) => ESCAPES[char]!)}"`
+}
+
+/** A sign that can be seen: no control character and no separator but the space. */
+const SEEN = /^[^\p{C}\p{Z}]$/u
+
+/** A pattern between quotes. `\d` and `\.` stay as a person knows them, although a text of the language begins a sign of its own there. */
+function quotedPattern(pattern: string): string {
+  quoted(pattern)
+  let written = ''
+  const signs = [...pattern]
+  for (let at = 0; at < signs.length; at++) {
+    const sign = signs[at]!
+    if (sign !== '\\') {
+      written += quoted(sign).slice(1, -1)
+      continue
+    }
+    const after = signs[++at] ?? ''
+    const plain = after !== '' && (after === ' ' || SEEN.test(after)) && !'ntr\\"\''.includes(after)
+    written += (plain ? '\\' : '\\\\') + (after === '' ? '' : quoted(after).slice(1, -1))
+  }
+  return `"${written}"`
 }
 
 /** A fixed value as it is written in an expression, by what stands beside it. */
@@ -422,7 +481,7 @@ class Value {
   endsWith(part: unknown) { return this.call('endsWith', 'ends_with', ['text'], 'boolean', nodeOf(part, 'text')) }
   matches(pattern: unknown) {
     if (typeof pattern !== 'string') throw new ExpressionError('The pattern of .matches() is a fixed text that is written here. It is never taken from a value of the case.')
-    return this.call('matches', 'matches', ['text'], 'boolean', { kind: 'lit', text: quoted(pattern) })
+    return this.call('matches', 'matches', ['text'], 'boolean', { kind: 'lit', text: quotedPattern(pattern) })
   }
   lower() { return this.call('lower', 'lower', ['text'], 'text') }
   trimmed() { return this.call('trimmed', 'trim', ['text'], 'text') }
@@ -582,6 +641,12 @@ function isSchema(value: unknown): boolean {
 /** The object for the run. */
 export const runRoot = (): RunExpr => root('run', { id: 'text', caseId: 'text', startedAt: 'date-time' }, 'the run')
 
+/** The schema of one item of a list of the case, when a schema says what the list holds. */
+export function itemsOf(list: unknown): DataSchema | undefined {
+  const schema = innerOf(list)?.schema
+  return schema?.type === 'array' ? schema.items : undefined
+}
+
 /** The schema of one field, for who needs the type of an output. */
 export const schemaOf = (spec: FieldSpec): DataSchema => dataOf(spec)
 
@@ -601,7 +666,11 @@ export function describing<T>(run: () => T, keep: (value: T) => void): T {
     const value = run()
     keep(value)
     const lost = [...mine].find((inner) => !inner.used)
-    if (lost) throw new ExpressionError(`"${write(lost.node)}" was looked at here and is not part of the result. ${DANGLING}`)
+    if (lost) {
+      const error = new ExpressionError(`"${write(lost.node)}" was looked at here and is not part of the result. ${DANGLING}`)
+      error.place = seenAt(lost)
+      throw error
+    }
     return value
   } finally {
     scope = outer
