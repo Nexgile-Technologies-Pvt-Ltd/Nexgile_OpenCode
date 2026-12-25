@@ -320,7 +320,7 @@ let count = 0
 /** A claim of Mia in the database, a page about it that everybody may read, and its ticket at the desk. */
 async function newClaim(): Promise<Omit<Claim, 'run'>> {
   const claimNo = `C${++count}x`
-  await admin.query('insert into shop.claims (claim_no, owner, amount, status) values ($1, $2, 120, $3)', [claimNo, people.mia.id, 'open'])
+  await admin.query('insert into shop.claims (claim_no, owner, amount, status) values ($1, $2, 120, $3)', [claimNo, addressOf(people.mia), 'open'])
   const page = `Claims ${claimNo}.md`
   library.addFile(page, `# Claims\n\nClaims such as ${claimNo} are paid up to 200 euros.`)
   const { sys_id: ticket } = await desk<Incident>('POST', '', { short_description: 'Where is my money?', u_invoice_no: claimNo })
@@ -337,6 +337,8 @@ const look = async (run: string): Promise<Shown> => (await ask(people.mia, 'GET'
 async function eventsOf(person: TestCaller, run: string): Promise<any[]> {
   return (await ask(person, 'GET', `/runs/${run}/events?limit=500`)).body.events
 }
+/** By the address of their sign-in the database knows whose a claim is (#1548). */
+const addressOf = (person: TestCaller): string => `${person.id}@acme.test`
 /** Waits for an approval that is not one of these. */
 async function asks(run: string, before: string[] = []): Promise<string> {
   let id: string | undefined
@@ -420,7 +422,7 @@ const pageSays = ({ page, claimNo }: Pick<Claim, 'page' | 'claimNo'>, most: numb
 const CHANGES: Record<string, Change> = {
   'the database: the claim was paid': { of: 'my-claim', change: paid, then: null },
   'the database: the claim is gone': { of: 'my-claim', change: ({ claimNo }) => admin.query('delete from shop.claims where claim_no = $1', [claimNo]), then: null },
-  'the database: the claim belongs to somebody else': { of: 'my-claim', change: ({ claimNo }) => admin.query('update shop.claims set owner = $2 where claim_no = $1', [claimNo, people.victor.id]), then: null },
+  'the database: the claim belongs to somebody else': { of: 'my-claim', change: ({ claimNo }) => admin.query('update shop.claims set owner = $2 where claim_no = $1', [claimNo, addressOf(people.victor)]), then: null },
   'the database: another amount': { of: 'my-claim', change: ({ claimNo }) => admin.query('update shop.claims set amount = 150 where claim_no = $1', [claimNo]), then: '150.00 of 200' },
   'SharePoint: a new version allows less': { of: 'handbook', change: (claim) => pageSays(claim, 100), then: null },
   'SharePoint: a new version allows more': { of: 'handbook', change: (claim) => pageSays(claim, 300), then: '120.00 of 300' },
