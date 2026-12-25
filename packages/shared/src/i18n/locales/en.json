@@ -29102,6 +29102,8 @@
   "specs.workItems.history.created": "created the item",
   "specs.workItems.history.detached": "removed its task line from tasks.md",
   "specs.workItems.history.edited": "edited {{field}}",
+  "specs.workItems.history.goneItem": "an item that was deleted",
+  "specs.workItems.history.gonePhase": "a phase that was deleted",
   "specs.workItems.history.putRight": "changed {{field}} of the ticket to “{{from}}”, and Nexgile put it back to “{{to}}”",
   "specs.workItems.history.putRightText": "changed {{field}} of the ticket, and Nexgile put the text of this item back",
   "specs.workItems.history.removed": "removed {{value}} from {{field}}",

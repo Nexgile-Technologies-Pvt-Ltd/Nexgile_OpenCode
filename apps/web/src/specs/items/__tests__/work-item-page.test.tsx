@@ -475,6 +475,10 @@ describe('the model', () => {
 
   test('a dependency and a pull request in history are named', () => {
     const t = (k: string) => en(k)
+    // a phase and a parent by their names, never by an id
+    expect(historyWords({ field: 'phase', old: null, new: { id: '01a2', name: 'Build' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.set', values: { field: 'Phase', to: 'Build' } })
+    expect(historyWords({ field: 'phase', old: { id: '01a2' }, new: { id: '01a3', name: 'Launch' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.changed', values: { field: 'Phase', from: 'a phase that was deleted', to: 'Launch' } })
+    expect(historyWords({ field: 'parent', old: { id: '01a2', key: 'NEX-4' }, new: { id: '01a3' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.changed', values: { field: 'Parent', from: 'NEX-4', to: 'an item that was deleted' } })
     expect(historyWords({ field: 'dependencies', old: null, new: { waitsFor: 'NEX-1', origin: 'tasks' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.added', values: { field: 'Dependencies', value: 'NEX-1' } })
     // JSY-2.2: what was changed in Jira and put right
     expect(historyWords({ field: 'putRight', old: { field: 'status', value: 'Done' }, new: { field: 'status', value: 'In Progress' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.putRight', values: { field: 'Status', from: 'Done', to: 'In Progress' } })

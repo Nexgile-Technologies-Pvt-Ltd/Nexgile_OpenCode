@@ -59,7 +59,7 @@ import { findCycle, graphOf } from './dependencies.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { notifyItemChange } from './notify.ts'
 import { enqueueReconcile } from './queue.ts'
-import { findItem, hasTaskLine, itemJson, keyOf, keysOf, readItem, ticketJson, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
+import { findItem, hasTaskLine, itemJson, keyOf, keysOf, namesOfPlaces, readItem, ticketJson, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
 import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, labelColour, OPEN_STATUSES, sameValue, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
 import { defaultStatus, statusOfProject, type StatusRow } from './statuses.ts'
 import type { StoredTaskRef } from './tasks-doc.ts'
@@ -114,11 +114,12 @@ const RAW_EVENTS: ReadonlySet<string> = new Set(['created', 'copiedFrom', 'custo
 // JSON values are bound as text and cast (`${JSON.stringify(v)}::text::jsonb`): a string bound to `::jsonb` would be
 // stored as a JSON string, and numbers or booleans cannot be bound to it at all.
 async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>, source: WorkItemEventSource, actorUserId: string | null, changes: readonly Change[], at: Date, sourceRef: string | null = null): Promise<void> {
+  const named = await namesOfPlaces(tx, changes.flatMap((ch) => (ch.field === 'phase' || ch.field === 'parent' ? [ch.old, ch.new].flatMap((id) => (typeof id === 'string' ? [{ field: ch.field as 'phase' | 'parent', id }] : [])) : [])))
   for (const ch of changes) {
     const field = ch.field as WorkItemField
     const raw = RAW_EVENTS.has(ch.field)
-    const old = raw ? ch.old : historyValue(field, ch.old)
-    const value = raw ? ch.new : historyValue(field, ch.new)
+    const old = raw ? ch.old : named(field, historyValue(field, ch.old))
+    const value = raw ? ch.new : named(field, historyValue(field, ch.new))
     await tx.named('specs.work_items.event_insert')`
       insert into work_item_events (id, org_id, project_id, item_id, actor_user_id, source, source_ref, field, old, new, at)
       values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${actorUserId}::uuid, ${source}, ${sourceRef ? sourceRef.slice(0, 300) : null}, ${ch.field},

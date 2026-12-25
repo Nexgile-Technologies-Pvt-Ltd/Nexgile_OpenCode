@@ -420,7 +420,36 @@ export async function listEvents(tx: OrgTx, itemId: string, page: { limit: numbe
   const more = rows.length > page.limit
   const items = rows.slice(0, page.limit)
   const last = items[items.length - 1]
-  return { items: items.map(({ us: _us, ...e }) => e), nextCursor: more && last ? encodeCursor(last.us, last.id) : null }
+  // rows written before the history kept names hold an id alone
+  const names = await namesOfPlaces(tx, items.flatMap((e) => [placeOf(e.field, e.old), placeOf(e.field, e.new)]))
+  return {
+    items: items.map(({ us: _us, ...e }) => ({ ...e, old: placeOf(e.field, e.old) ? names(e.field, e.old) : e.old, new: placeOf(e.field, e.new) ? names(e.field, e.new) : e.new })),
+    nextCursor: more && last ? encodeCursor(last.us, last.id) : null,
+  }
+}
+
+/** The id of a phase or parent that a history value holds alone, without its name. */
+function placeOf(field: string, value: unknown): { field: 'phase' | 'parent'; id: string } | null {
+  return (field === 'phase' || field === 'parent') && typeof value === 'string' ? { field, id: value } : null
+}
+
+/**
+ * What the history says of a phase or a parent: `{ id, name }` or `{ id, key }`, so that it can be read after the phase
+ * was renamed or deleted. An id that names nothing any more stays `{ id }`.
+ */
+export async function namesOfPlaces(tx: OrgTx, places: ReadonlyArray<{ field: 'phase' | 'parent'; id: string } | null>): Promise<(field: string, value: unknown) => unknown> {
+  const ids = (field: 'phase' | 'parent') => [...new Set(places.flatMap((p) => (p?.field === field ? [p.id] : [])))]
+  const phaseIds = ids('phase')
+  const phases = phaseIds.length === 0 ? [] : await tx.named('specs.work_items.event_phases')<{ id: string; name: string }>`
+    select id, name from spec_project_phases where org_id = ${tx.orgId} and id = any(${uuidArray(phaseIds)}::uuid[])`
+  const phaseNames = new Map(phases.map((p) => [p.id, p.name]))
+  const keys = await keysOf(tx, ids('parent'))
+  return (field, value) => {
+    const place = placeOf(field, value)
+    if (!place) return value
+    const said = place.field === 'phase' ? { name: phaseNames.get(place.id) } : { key: keys.get(place.id) }
+    return { id: place.id, ...(Object.values(said)[0] === undefined ? {} : said) }
+  }
 }
 
 export interface CommentRow {

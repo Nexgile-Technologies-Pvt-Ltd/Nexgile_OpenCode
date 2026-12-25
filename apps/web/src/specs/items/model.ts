@@ -220,8 +220,10 @@ export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>
       return { key: added ? 'specs.workItems.history.added' : 'specs.workItems.history.removed', values: { field, value: text(added ? event.new : event.old) } }
     }
     default: {
-      const from = text(event.old)
-      const to = text(event.new)
+      // a phase or parent whose name is not known any more is an id alone
+      const said = (value: unknown): string => text(value) || (value && (event.field === 'phase' || event.field === 'parent') ? t(event.field === 'phase' ? 'specs.workItems.history.gonePhase' : 'specs.workItems.history.goneItem') : '')
+      const from = said(event.old)
+      const to = said(event.new)
       if (from === '') return { key: 'specs.workItems.history.set', values: { field, to } }
       if (to === '') return { key: 'specs.workItems.history.cleared', values: { field } }
       return { key: 'specs.workItems.history.changed', values: { field, from, to } }

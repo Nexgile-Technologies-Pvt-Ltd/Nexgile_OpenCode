@@ -330,7 +330,7 @@ export async function deletePhase(tx: OrgTx, c: WorkItemsContext, actor: WorkIte
     const eventIds = ids.map(() => Bun.randomUUIDv7())
     await tx.named('specs.phases.clear_events')`
       insert into work_item_events (id, org_id, project_id, item_id, actor_user_id, source, field, old, new, at)
-      select v.eid, ${tx.orgId}, ${projectId}, v.iid, ${actor.userId}::uuid, ${actor.source}, 'phase', ${JSON.stringify(phaseId)}::text::jsonb, null, ${at}
+      select v.eid, ${tx.orgId}, ${projectId}, v.iid, ${actor.userId}::uuid, ${actor.source}, 'phase', ${JSON.stringify({ id: phaseId, name: phase.name })}::text::jsonb, null, ${at}
       from unnest(${uuidArray(eventIds)}::uuid[], ${uuidArray(ids)}::uuid[]) as v(eid, iid)`
   }
   await tx.named('specs.phases.delete')`delete from spec_project_phases where id = ${phaseId} and org_id = ${tx.orgId}`

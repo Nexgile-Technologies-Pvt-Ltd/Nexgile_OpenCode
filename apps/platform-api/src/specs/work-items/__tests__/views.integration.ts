@@ -613,6 +613,17 @@ describe('phases', () => {
       [made[2]!.number, ids[0], 1],
     ])
     expect(await count(w.t.admin`select count(*)::int as n from work_item_events where project_id = ${p.id} and field = 'phase' and new is null`)).toBe(2)
+    // the history names the phase, also the one that is gone now, and a value from before it kept names
+    const moved = `${org()}/work-items/${made[2]!.id}`
+    expect((await api(P.editor, 'PATCH', moved, { version: 1, phaseId: ids[2] })).status).toBe(200)
+    await w.t.admin`insert into work_item_events (id, org_id, project_id, item_id, source, field, old, new, at)
+      select ${Bun.randomUUIDv7()}, org_id, project_id, id, 'system', 'phase', to_jsonb(${ids[1]!}::text), to_jsonb(${ids[2]!}::text), '2020-01-01' from work_items where id = ${made[2]!.id}`
+    const phaseHistory = async (id: string) => (await api(P.viewer, 'GET', `${org()}/work-items/${id}/events`)).body.items.filter((e: { field: string }) => e.field === 'phase').map((e: { old: unknown; new: unknown }) => [e.old, e.new])
+    expect(await phaseHistory(made[0]!.id)).toEqual([[{ id: ids[1], name: 'Build' }, null]])
+    expect(await phaseHistory(made[2]!.id)).toEqual([
+      [{ id: ids[1] }, { id: ids[2], name: 'Go live' }],
+      [{ id: ids[0], name: 'Discovery' }, { id: ids[2], name: 'Go live' }],
+    ])
     const audit = await w.t.admin`select action, details from audit_events where org_id = ${A} and action = 'specs.phase.deleted' and target_id = ${ids[1]}`
     expect(audit[0]?.details).toMatchObject({ phaseId: ids[1], items: 2 })
   })
