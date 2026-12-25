@@ -89,6 +89,8 @@ export class Recorder {
     const start = lines.find((line) => line.kind === 'start' && line.run === trace.id)
     const { tell, name } = this.options
     if (start?.kind !== 'start') return tell(`${trace.name} began before the recording, so it is not in ${name}.`)
+    // a replay would wait for the person who ended it
+    if (trace.result === 'canceled') return tell(`${trace.name} was ended by a person, so it is not in ${name}.`)
     const { workflow, input, at } = start
     const events = lines.flatMap((line) => (line.kind === 'event' && line.at >= at ? [line.event] : []))
     const own = { id: trace.id, caseId: start.case, at }

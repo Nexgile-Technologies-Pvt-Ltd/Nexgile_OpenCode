@@ -290,6 +290,28 @@ test('one run starts the same workflow several times, also inside another one: e
   await stop(again)
 }, 60_000)
 
+test('a run that somebody has ended is not recorded, because nobody ends it in the replay', async () => {
+  const folder = finance.fill(join(folders.root, 'ended'))
+  const recording = join(folders.root, 'ended.json')
+  finance.vendors.reset()
+  const dev = folders.start(folder, ['--record', recording])
+  const developer = await comeIn((await dev.line(LINK))[1]!, 'developer@localhost')
+  await dev.line(READY)
+  const begin = async (invoiceId: string, amount: string): Promise<string> => {
+    finance.reads(amount)
+    return (await developer.call('POST', '/workflows/refund/runs', { input: { invoiceId, letter: 'Late.' } })).body.runId
+  }
+  await begin('INV-1', '120.00')
+  await dev.line(/^INV-1 is in .*ended\.json now, which has 1 run\.$/)
+  const id = await begin('INV-2', '900.00')
+  await dev.line(/^INV-2 book: waits for a yes /)
+  expect((await developer.call('POST', '/stops', { covers: 'run', id, form: 'end', reason: 'A mistake' })).status).toBe(201)
+  await dev.line(/^INV-2 was ended by a person, so it is not in .*ended\.json\.$/)
+  await stop(dev)
+  expect(dev.read()).not.toContain('INV-2 has not ended')
+  expect(read(recording).runs.map(({ input }: { input: { invoiceId: string } }) => input.invoiceId)).toEqual(['INV-1'])
+}, 60_000)
+
 test('what cannot be a recording is said before anything starts', async () => {
   const folder = finance.fill(join(folders.root, 'wrong'))
   const other = join(folders.root, 'other.json')
