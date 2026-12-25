@@ -291,6 +291,8 @@ describeChromium('the live view on Chromium (RUN-14)', () => {
       await manager.navigate(id, `${origin}/still/${step}`)
       await manager.browserStepAsync('chat-steps', undefined, { op: 'finish', id: started!.id, command: ['navigate', `${origin}/still/${step}`], startedAt: Date.now(), ok: true })
       await sleep(step % 2 ? 700 : 60)
+      // The picture is taken beside the agent's work: a step that the next page follows at once can go without one, and has its words
+      if (step % 2) await waitFor(() => !!manager.inspect(id)!.steps.find(started!.id)?.thumbnail)
       for (const { frame } of framesOf('a', id).slice(from)) {
         // Text, not a function: what it uses are the page's own globals, which this package's types do not have
         seen.push(await judge.evaluate<string>(`(async () => {
@@ -306,10 +308,8 @@ describeChromium('the live view on Chromium (RUN-14)', () => {
     await watching
     // The frames of a shrunk page came as 240 x 150, some of them with the page in a corner of the picture
     expect([...new Set(seen)]).toEqual(['1280x800 whole'])
-    // And the steps have their pictures
-    const steps = () => manager.inspect(id)!.steps.list()
-    await waitFor(() => steps().every(step => step.thumbnail))
-    expect(steps().at(-1)!.thumbnail).toMatchObject({ width: 240, height: 150 })
+    // And the steps had their pictures, small ones
+    expect(manager.inspect(id)!.steps.list().at(-1)!.thumbnail).toMatchObject({ width: 240, height: 150 })
     manager.unwatch(id, caller('a'))
   }, 60_000)
 

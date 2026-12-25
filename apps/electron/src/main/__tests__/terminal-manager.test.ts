@@ -231,7 +231,8 @@ describe('TerminalManager', () => {
     spawned[1]!.exitOnKill = 'sigkill'
     const forced = await manager.stop(stuck.terminalId, 20)
     expect(spawned[1]!.killSignals).toEqual([undefined, 'SIGKILL'])
-    expect(forced).toMatchObject({ running: false, exitCode: 137 })
+    // also a forced one was stopped by the person, and is no program that crashed
+    expect(forced).toMatchObject({ running: false, exitCode: 143 })
   })
 
   it('ends a task\'s whole process tree on stop and close, when the host says how (Windows)', async () => {

@@ -576,8 +576,8 @@ describe('provider labels (PRV-08)', () => {
       apiKeyScreen: API_KEY_PRESETS.map(p => `${p.key}: ${p.label}`),
       // The labels OpenCode gives the Pi SDK providers the screen offers (others follow the SDK's list)
       piApiKeyProviders: piProviders.filter(p => offeredPiProviders.has(p.key)).map(p => `${p.key}: ${p.label}`),
-      // The name a new connection on each provider gets
-      connectionNames: [...added.entries()].map(([label, connection]) => `${label}: ${connection.name.replace(/ \d+$/, '')}`),
+      // The name a new connection on each provider gets, without the number that tells it from an earlier one ("… 2", "… (2)")
+      connectionNames: [...added.entries()].map(([label, connection]) => `${label}: ${connection.name.replace(/ (?:\d+|\(\d+\))$/, '')}`),
     }).toMatchSnapshot()
   }, 120_000)
 })
