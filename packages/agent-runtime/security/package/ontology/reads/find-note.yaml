@@ -1,0 +1,10 @@
+id: find-note
+title: Find a note
+connection: notes
+call: { tool: find_note, digest: sha256:0000000000000000000000000000000000000000000000000000000000000002 }
+input: { type: object, properties: { invoiceId: { type: string, maxLength: 200 } }, required: [invoiceId] }
+output: { type: object, properties: { found: { type: boolean } }, required: [found] }
+state: approved
+source: { kind: document, ref: finance-rules.pdf }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

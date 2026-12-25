@@ -28,14 +28,26 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 
 export const inputDigest = (input: Json): string => sha256(canonicalJson(input))
 
+/**
+ * One spelling of a key field. A model, a scan or a letter writes the same number with a space more, a sign that nobody sees or letters of
+ * full width, and most systems take that as the same number: then it has to be the same key here, or the work is done twice. Capital
+ * letters and signs that only look alike stay different, because to some systems they are.
+ */
+const spelled = (part: string): string =>
+  part
+    .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '')
+    .normalize('NFKC')
+    .replace(/\s+/gu, ' ')
+    .trim()
+
 /** A key without a value would make different work look the same, and a null byte or half a character cannot be kept. */
 export const isUsableKey = (parts: readonly string[]): boolean =>
-  parts.length > 0 && parts.every((part) => typeof part === 'string' && part.trim() !== '' && part.isWellFormed() && !part.includes('\0'))
+  parts.length > 0 && parts.every((part) => typeof part === 'string' && spelled(part) !== '' && part.isWellFormed() && !part.includes('\0'))
 
-/** The digest of a key. As a JSON list, so that `["a", "bc"]` and `["ab", "c"]` are two keys. */
+/** The digest of a key, however its fields are spelled. As a JSON list, so that `["a", "bc"]` and `["ab", "c"]` are two keys. */
 export function keyDigest(areaId: string, actionId: string, parts: readonly string[]): string {
   if (!isUsableKey(parts)) throw new TypeError('ledger: a key field has no value that can be used')
-  return sha256(canonicalJson([areaId, actionId, ...parts]))
+  return sha256(canonicalJson([areaId, actionId, ...parts.map(spelled)]))
 }
 
 /**

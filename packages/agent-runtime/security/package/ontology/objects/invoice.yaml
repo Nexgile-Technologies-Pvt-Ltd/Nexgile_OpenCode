@@ -1,0 +1,11 @@
+id: invoice
+title: Invoice
+key: [invoiceId]
+fields:
+  invoiceId: { type: string }
+  amount: { type: string, format: decimal, currency: EUR }
+  words: { type: string }
+state: approved
+source: { kind: document, ref: finance-rules.pdf }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

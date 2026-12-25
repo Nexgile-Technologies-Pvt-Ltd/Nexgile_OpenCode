@@ -19,8 +19,16 @@ describe('the key of an attempt', () => {
     expect(keyDigest('finance', 'book-refund', ['case-1', 'inv-1'])).toBe(keys[0]!)
   })
 
+  test('another spelling of the same number is the same key, and what a system can tell apart is not', () => {
+    const key = (part: string) => keyDigest('finance', 'book-refund', ['case-1', part])
+    for (const part of [' INV 1', 'INV 1 ', 'INV  1', 'INV\u00a01', 'INV\t1', 'INV 1\r\n', 'I\u200bNV 1', '\ufeffINV 1', 'IN\u00adV 1', 'INV \u200b 1', 'ＩＮＶ　１', 'INV\u202e 1', 'INV 1\ufe0f']) expect([part, key(part) === key('INV 1')]).toEqual([part, true])
+    expect(key('Gr\u00f6\u00dfe')).toBe(key('Gro\u0308\u00dfe'))
+    const others = ['INV 1', 'inv 1', 'INV1', 'INV-1', 'INV\u20101', 'INV 01', 'INV 1.0', '\u0406NV 1', 'INV 1/']
+    expect(new Set(others.map(key)).size).toBe(others.length)
+  })
+
   test('a key with an empty field is refused: it would make different work look the same', () => {
-    for (const parts of [[], [''], ['case-1', ''], ['case-1', '  \n'], ['case-1', 'a\0'], ['\ud83d']]) {
+    for (const parts of [[], [''], ['case-1', ''], ['case-1', '  \n'], ['case-1', '\u200b\ufeff'], ['case-1', 'a\0'], ['\ud83d']]) {
       expect(isUsableKey(parts)).toBe(false)
       expect(() => keyDigest('finance', 'book-refund', parts)).toThrow('a key field has no value')
     }

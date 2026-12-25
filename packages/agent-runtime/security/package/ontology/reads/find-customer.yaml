@@ -1,0 +1,12 @@
+id: find-customer
+title: Find a customer by their number
+connection: customers
+call:
+  query: select buyer_mail as name from shop.orders where order_no = :number
+  limit: 5
+input: { type: object, properties: { number: { type: string, maxLength: 1000 } }, required: [number] }
+output: { type: array, items: { type: object, properties: { name: { type: string } }, required: [name] } }
+state: approved
+source: { kind: document, ref: finance-rules.pdf }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

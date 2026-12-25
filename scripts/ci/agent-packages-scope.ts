@@ -95,8 +95,8 @@ const SKIPPED = new Set(['node_modules', 'dist', '.vite'])
 /** Configuration of a tool of this repository. It is never part of a program. */
 const TOOL_CONFIG = /(?:^|\/)eslint\.config\.[cm]?js$/
 
-/** A file that only tests load. */
-export const isTest = (path: string): boolean => /(?:^|\/)(?:__tests__|test|tests)\//.test(posixPath(path)) || /\.(?:test|integration)\.[jt]sx?$/.test(path)
+/** A file that only tests load. The folders `security` hold the attack tests with the world that they attack (SHP-4). */
+export const isTest = (path: string): boolean => /(?:^|\/)(?:(?:__tests__|test|tests)|(?:packages|apps)\/agent-runtime\/security)\//.test(posixPath(path)) || /\.(?:test|integration)\.[jt]sx?$/.test(path)
 /** A file that becomes part of a program. Beside `src` are examples, measurements and the settings of tools. */
 const isShipped = (path: string, folder: string): boolean => within(path, `${folder}/src`) && !isTest(path)
 

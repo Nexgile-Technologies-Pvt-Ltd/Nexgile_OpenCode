@@ -41,7 +41,7 @@ A request that is sent again after a restart, with the same `requestKey`, gets w
 
 ## The same work is done once
 
-The package names the fields that say which work it is (`key`). Two requests with the same key are the same work, whichever run, agent or process asks. Ten at the same moment make one call; the others wait for its result. `5` and `5.00` are the same amount. When the work failed, the key is free again.
+The package names the fields that say which work it is (`key`). Two requests with the same key are the same work, whichever run, agent or process asks. Ten at the same moment make one call; the others wait for its result. `5` and `5.00` are the same amount. A field of the key counts as it is read, not as it is typed: more spaces, signs that nobody sees and letters of full width make no other key. Capital letters and signs that only look alike do, because some systems tell them apart: when yours does not, let a read give the number that the key uses. When the work failed, the key is free again.
 
 What happens with a call that got no answer depends on the business system:
 

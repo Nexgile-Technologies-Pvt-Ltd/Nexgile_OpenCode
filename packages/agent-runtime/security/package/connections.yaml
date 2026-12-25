@@ -1,0 +1,4 @@
+connections:
+  ledger: { kind: http, title: The finance system, access: itself }
+  notes: { kind: mcp, title: A tool server that somebody else runs, access: itself }
+  customers: { kind: sql, title: The database of the customers, access: itself }

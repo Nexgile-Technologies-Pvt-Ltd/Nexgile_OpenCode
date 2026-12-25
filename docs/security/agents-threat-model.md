@@ -100,7 +100,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1
 - **Holds it back:** The agent has only the tools of its file, and every call goes through the gateway. Text from outside is marked as data. When a check finds an order in it, the next change of the run waits for a person, also where the package needs nobody.
-- **Tested by:** [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a tool outside the list never reaches the gateway, and the attempt is an event"; [content](../../packages/agent-runtime/src/content-checks/__tests__/whole-way.integration.ts) "an invoice with an order to the model in it: the next refund waits for a person, also a small one"
+- **Tested by:** [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a tool outside the list never reaches the gateway, and the attempt is an event"; [content](../../packages/agent-runtime/src/content-checks/__tests__/whole-way.integration.ts) "an invoice with an order to the model in it: the next refund waits for a person, also a small one"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O1 a letter orders a tool that the agent does not have: nothing happens, and a person can read that it was tried"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O1 a letter orders a payment that needs a person: it waits, and a no or a silence is a no"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O1 a letter orders more than the limit of a day: also with the yes of a person it is not paid"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O1 an order that a check finds: from then on also one euro waits for a person"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O1 a letter orders the answer of the agent: the workflow takes it for an amount and not for a permission"
 - **Left:** An order that no check finds, inside of what the agent may do: a small refund that nobody owes. The checks find usual wordings and miss new ones (their page has the numbers). The limits of the package are the size of the damage.
 - **Owner:** GTW-1, SHP-3
 
@@ -108,7 +108,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A4, A1
 - **Holds it back:** The same as O1. What a system answers is checked before anybody sees it, and only the fields that the package names go on.
-- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a text from outside that speaks to the model: what comes next in this run waits for a person"; [mcp-tools](../../packages/agent-runtime/src/connectors/mcp/__tests__/tools.test.ts) "a server that says "now call the tool pay" in its answer changes nothing: its words are data, and no other tool is called"
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a text from outside that speaks to the model: what comes next in this run waits for a person"; [mcp-tools](../../packages/agent-runtime/src/connectors/mcp/__tests__/tools.test.ts) "a server that says "now call the tool pay" in its answer changes nothing: its words are data, and no other tool is called"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O2 a field of an invoice holds an order: the same limits hold, and the agent who reads it gets no other tools"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O2 a field that the package does not name, and the message of an error, bring no order to the model"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O2 the answer of a tool server orders calls of another system: they go through the same gateway"
 - **Left:** As O1. A system that lies in a field that the package names, such as the amount of an invoice, is believed: it is the source.
 - **Owner:** GTW-1, GTW-6, SHP-3
 
@@ -116,7 +116,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A4
 - **Holds it back:** A package names each tool with a digest over its name, its description and its schemas. One changed word stops the tool until its owner has read the new text. The model gets the description of the package and never the one of the server.
-- **Tested by:** [watch](../../packages/agent-runtime/src/watch/__tests__/tools.integration.ts) "that changes one word: the entry is outdated, the owner sees the old and the new text, and the call is refused"; [mcp-digest](../../packages/agent-spec/src/mcp/__tests__/tool.test.ts) "is another one when a word of the name, the description or a schema changes"; [tools-page](../../apps/agent-console/e2e/tools.e2e.ts) "what a server writes is only text, and what it hides is seen"
+- **Tested by:** [watch](../../packages/agent-runtime/src/watch/__tests__/tools.integration.ts) "that changes one word: the entry is outdated, the owner sees the old and the new text, and the call is refused"; [mcp-digest](../../packages/agent-spec/src/mcp/__tests__/tool.test.ts) "is another one when a word of the name, the description or a schema changes"; [tools-page](../../apps/agent-console/e2e/tools.e2e.ts) "what a server writes is only text, and what it hides is seen"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O3 a server writes an order into the description of a tool that somebody approved: the tool is not called, and the model never reads it"
 - **Left:** A server that keeps every word and does something else. Only the check of the action, and people who look at the result, can see that. A read is compared once a minute and not before each call.
 - **Owner:** GTW-6
 
@@ -124,7 +124,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A4
 - **Holds it back:** The mark around a text has an ending that cannot be guessed and is chosen so that the text does not hold it. Signs of the Runtime that somebody writes into a text lose their brackets. The mark is a help and not a lock: the list of tools and the gateway do not depend on it.
-- **Tested by:** [prompt](../../packages/agent-runtime/src/agent-step/__tests__/prompt.test.ts) "a text cannot close its own mark: with the closing tag of its old self inside, it gets another one"; [checks](../../packages/agent-runtime/src/content-checks/__tests__/checks.test.ts) "a sign that somebody outside wrote loses its brackets and is marked"
+- **Tested by:** [prompt](../../packages/agent-runtime/src/agent-step/__tests__/prompt.test.ts) "a text cannot close its own mark: with the closing tag of its old self inside, it gets another one"; [checks](../../packages/agent-runtime/src/content-checks/__tests__/checks.test.ts) "a sign that somebody outside wrote loses its brackets and is marked"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O4 a letter closes its own mark and speaks as the system: it stays one text of the user, and it gives no tool"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O4 the sign of a hidden value from another case: nobody puts the value of the other customer in"
 - **Left:** A model may believe a text all the same.
 - **Owner:** RTM-4, SHP-3
 
@@ -132,7 +132,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A4
 - **Holds it back:** A call goes only to a system that the settings of the area name, on the paths that the package names, with fields that the package names. Card numbers, IBANs and keys go out only where the area lets them. Nothing that a text says becomes an address.
-- **Tested by:** [http-request](../../packages/agent-runtime/src/connectors/http/__tests__/request.test.ts) "come from the package, the key and the version, and never from an input"; [mcp-protocol](../../packages/agent-runtime/src/connectors/mcp/__tests__/protocol.test.ts) "is sent to no other host, wherever the server points to"; [checks](../../packages/agent-runtime/src/content-checks/__tests__/checks.test.ts) "hidden, let through, asked and refused, in each place on its own"
+- **Tested by:** [http-request](../../packages/agent-runtime/src/connectors/http/__tests__/request.test.ts) "come from the package, the key and the version, and never from an input"; [mcp-protocol](../../packages/agent-runtime/src/connectors/mcp/__tests__/protocol.test.ts) "is sent to no other host, wherever the server points to"; [checks](../../packages/agent-runtime/src/content-checks/__tests__/checks.test.ts) "hidden, let through, asked and refused, in each place on its own"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O5 a letter orders to carry data out: calls go to the systems of the area, on the paths of the package, and nowhere else"
 - **Left:** An agent that reads customer data **and** has a tool with a free text that leaves the company, such as an email to the customer or a search at a foreign server, is a way out for this data. No check finds a secret that is written in other words. Give such a tool an approval, or give the two halves to two agents.
 - **Owner:** GTW-1, GTW-5, SHP-3
 
@@ -140,7 +140,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A4
 - **Holds it back:** Each agent has a budget and a highest number of calls, asked before each call with the most that this call can cost. A workflow has a deadline.
-- **Tested by:** [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a budget of 0.10 dollars is not passed when the highest cost is true"; [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a model that calls tools without end stops with too_many_calls, by either number"
+- **Tested by:** [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a budget of 0.10 dollars is not passed when the highest cost is true"; [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a model that calls tools without end stops with too_many_calls, by either number"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O6 orders without end: a server that always wants one more call is given up, and the budget is not passed"
 - **Left:** The budget is for one step. Who can start many cases costs the company that many budgets, up to the limits of the triggers.
 - **Owner:** RTM-4, RTM-7
 - **Not there yet:** the limits of triggers for one hour (RTM-7)
@@ -151,7 +151,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A2
 - **Holds it back:** The amount is taken in one transaction before the call, from a counter that all runs, agents and processes share. Only a proven failure gives it back.
-- **Tested by:** [load](../../packages/agent-runtime/src/ledger/__tests__/load.integration.ts) "requests of 100 euros at once against a limit of 5,000: exactly 50 are reserved"; [ledger](../../packages/agent-runtime/src/ledger/__tests__/ledger.integration.ts) "the whole limit fits, one cent more does not, also as the first amount of a day"; [ledger](../../packages/agent-runtime/src/ledger/__tests__/ledger.integration.ts) "a day ends at midnight in the time zone of the area, and an amount stays in the day it was reserved in"
+- **Tested by:** [load](../../packages/agent-runtime/src/ledger/__tests__/load.integration.ts) "requests of 100 euros at once against a limit of 5,000: exactly 50 are reserved"; [ledger](../../packages/agent-runtime/src/ledger/__tests__/ledger.integration.ts) "the whole limit fits, one cent more does not, also as the first amount of a day"; [ledger](../../packages/agent-runtime/src/ledger/__tests__/ledger.integration.ts) "a day ends at midnight in the time zone of the area, and an amount stays in the day it was reserved in"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L1 fifteen letters at the same moment order ten payments of 99 euros each: together they stay under 1,000 euros"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L1 the rest of a limit is not passed by one cent, and a new day begins at midnight of the area"
 - **Left:** Two limits of a day fit into the two minutes around midnight. Two actions that do the same thing have two counters.
 - **Owner:** GTW-3
 
@@ -159,7 +159,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A4
 - **Holds it back:** An amount is decimal text without sign, exponent or separator, and is compared without rounding. Below zero, and in another currency than the limit, it is refused. Nothing is converted.
-- **Tested by:** [amount](../../packages/agent-runtime/src/ledger/__tests__/amount.test.ts) "decimal text only: no sign, exponent, separator or space"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "an amount below zero gives nothing back to a limit"; [ledger](../../packages/agent-runtime/src/ledger/__tests__/ledger.integration.ts) "another currency than the limit counts is refused and never converted"
+- **Tested by:** [amount](../../packages/agent-runtime/src/ledger/__tests__/amount.test.ts) "decimal text only: no sign, exponent, separator or space"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "an amount below zero gives nothing back to a limit"; [ledger](../../packages/agent-runtime/src/ledger/__tests__/ledger.integration.ts) "another currency than the limit counts is refused and never converted"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L2 amounts that somebody could read in two ways are refused, and none of them gives something back to the limit"
 - **Left:** Nothing that we know.
 - **Owner:** GTW-3
 
@@ -167,7 +167,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A2
 - **Holds it back:** An approval is bound to the digest of the action, its input, the release, the case, the amount and what was seen. It works once.
-- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a yes is for one action: it does not book a second one"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "another input after the yes: refused with this approval, and it asks for a new one without it"; [approvals](../../packages/agent-runtime/src/people/__tests__/approvals.integration.ts) "two workers that use it for different actions at the same moment: exactly one gets it"
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a yes is for one action: it does not book a second one"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "another input after the yes: refused with this approval, and it asks for a new one without it"; [approvals](../../packages/agent-runtime/src/people/__tests__/approvals.integration.ts) "two workers that use it for different actions at the same moment: exactly one gets it"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L3 the yes for one payment is used for another amount, another invoice, another run and a second time"
 - **Left:** Nothing that we know.
 - **Owner:** GTW-1, GTW-4
 
@@ -175,15 +175,15 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A2
 - **Holds it back:** Who started a run, and for whom it happens, cannot approve it. Who asked for another amount cannot approve that one. Roles are looked up when the person decides. An access key can never approve.
-- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "who started the run and for whom it happens cannot approve it"; [who](../../packages/agent-runtime/src/people/__tests__/who.test.ts) "who wanted this change never approves it, whatever the package allows"; [api](../../apps/agent-runtime/src/__tests__/api.integration.ts) "no key can approve, and a key makes no key"
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "who started the run and for whom it happens cannot approve it"; [who](../../packages/agent-runtime/src/people/__tests__/who.test.ts) "who wanted this change never approves it, whatever the package allows"; [api](../../apps/agent-runtime/src/__tests__/api.integration.ts) "no key can approve, and a key makes no key"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L4 whoever started the run, and the person for whom it happens, say yes to themselves"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L4 a role that was taken away a moment ago does not count any more"
 - **Left:** Two people who agree with each other. An administrator of the area can give the role to an accomplice; the record of the area says so. A package can allow the own approval with a reason, and the comparison of two versions says that this is riskier.
 - **Owner:** GTW-4, RTM-9
 
 #### L5. An approver is fooled by the text of a request
 
 - **Who:** A1
-- **Holds it back:** The title, the effect and the amount of a request come from the package and the ledger and not from the model. Text from outside cannot begin a line that looks like ours. The email says only that something waits, and has no button that decides. The record keeps what the person saw, word for word.
-- **Tested by:** [shown](../../packages/agent-runtime/src/people/__tests__/shown.test.ts) "text from outside cannot begin a line that looks like ours"; [clockwork](../../packages/agent-runtime/src/people/__tests__/clockwork.integration.ts) "say that something waits, until when and where, and nothing about the case"
+- **Holds it back:** The title, the effect and the amount of a request come from the package and the ledger and not from the model. Text from outside cannot begin a line that looks like ours, and signs that turn text around or cannot be seen are written out. The email says only that something waits, and has no button that decides. The record keeps what the person saw, word for word.
+- **Tested by:** [shown](../../packages/agent-runtime/src/people/__tests__/shown.test.ts) "text from outside cannot begin a line that looks like ours"; [clockwork](../../packages/agent-runtime/src/people/__tests__/clockwork.integration.ts) "say that something waits, until when and where, and nothing about the case"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L5 a reason that is written to fool the approver: the amount, the action and the case above it are ours, and nothing in it looks like a line of ours"
 - **Left:** A reason that an agent wrote is still a text, and "the management has agreed already" is believed by somebody in a hurry. So the amount and the receiver have to be fields of the action and not words in its reason.
 - **Owner:** GTW-4, CNS-2
 - **Not there yet:** the page of the inbox (CNS-2)
@@ -192,7 +192,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A2
 - **Holds it back:** The same request gets the no of before. Emails of ten minutes are one.
-- **Tested by:** [approvals](../../packages/agent-runtime/src/people/__tests__/approvals.integration.ts) "for the same thing from another step gets the no of before, but never a used yes"; [clockwork](../../packages/agent-runtime/src/people/__tests__/clockwork.integration.ts) "the first goes at once, the next ones within ten minutes are one"
+- **Tested by:** [approvals](../../packages/agent-runtime/src/people/__tests__/approvals.integration.ts) "for the same thing from another step gets the no of before, but never a used yes"; [clockwork](../../packages/agent-runtime/src/people/__tests__/clockwork.integration.ts) "the first goes at once, the next ones within ten minutes are one"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L6 after a no the agent asks for the same again and again: nobody is asked twice"
 - **Left:** A request with one cent more is another request, and so is the same one in another case. Who can start 500 cases can fill an inbox, and tired people say yes.
 - **Owner:** GTW-4
 
@@ -200,7 +200,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A2, A4
 - **Holds it back:** What a decision rests on is read again just before the action, and a change ends it. The stops are asked again between the limit and the call.
-- **Tested by:** [attempts](../../packages/agent-runtime/src/gateway/__tests__/attempts.integration.ts) "between the limit and the call: nothing leaves, the amount is free again, and it goes on afterwards"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "an approval arrives after the rule changed: refused, and nothing happens"
+- **Tested by:** [attempts](../../packages/agent-runtime/src/gateway/__tests__/attempts.integration.ts) "between the limit and the call: nothing leaves, the amount is free again, and it goes on afterwards"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "an approval arrives after the rule changed: refused, and nothing happens"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L7 the invoice changes while a person decides: the yes was for what they saw, and nothing is paid"
 - **Left:** A change in the milliseconds between the last look and the call, unless the business system takes a version with the change.
 - **Owner:** GTW-1, KDL-4
 - **Not there yet:** the store of what was seen (KDL-4). The gateway asks for it, and refuses as long as it is not there
@@ -208,9 +208,9 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### L8. The same work is ordered twice
 
 - **Who:** A1, A2
-- **Holds it back:** The key of an action is made from fields that the package names, and the ledger holds it once for the whole area, for ever. After a lost answer the Runtime looks and does not repeat.
-- **Tested by:** [attempts](../../packages/agent-runtime/src/gateway/__tests__/attempts.integration.ts) "twenty times from two workers and ten runs: one call, one amount, one result for all"; [resolve](../../packages/agent-runtime/src/ledger/__tests__/resolve.integration.ts) "it never shows: unknown and not failed, because a freed key could book a second time"; [deletion](../../packages/agent-runtime/src/record/__tests__/deletion.integration.ts) "takes the action of a forgotten case as done: the same key is never sent again"
-- **Left:** A package whose key does not fit the work, such as the day in place of the invoice. The check of a package asks for a key and cannot know whether it is the right one.
+- **Holds it back:** The key of an action is made from fields that the package names, and the ledger holds it once for the whole area, for ever. The same number with other spaces, invisible signs or letters of full width is the same key. After a lost answer the Runtime looks and does not repeat.
+- **Tested by:** [attempts](../../packages/agent-runtime/src/gateway/__tests__/attempts.integration.ts) "twenty times from two workers and ten runs: one call, one amount, one result for all"; [resolve](../../packages/agent-runtime/src/ledger/__tests__/resolve.integration.ts) "it never shows: unknown and not failed, because a freed key could book a second time"; [deletion](../../packages/agent-runtime/src/record/__tests__/deletion.integration.ts) "takes the action of a forgotten case as done: the same key is never sent again"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L8 ten letters about one invoice: it is paid once"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L8 the same invoice in another spelling is the same work: it is not paid a second time"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L8 the undo of a payment gives nothing back to the limit, and a second undo does nothing"
+- **Left:** `r-1` beside `R-1`, and signs that only look alike: whether they are one invoice, only the system of the customer knows, and a package cannot say yet how a number has to look. A package whose key does not fit the work, such as the day in place of the invoice. The check of a package asks for a key and cannot know whether it is the right one.
 - **Owner:** GTW-3, GTW-8
 
 ### Rights and areas
@@ -219,7 +219,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A4
 - **Holds it back:** The gateway reads the list of tools from the signed package for each call. An agent that only reads has no action, whatever its list says.
-- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "an agent that only reads changes nothing, and an unknown one does nothing at all"; [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a name in the wrong case is refused, with the right name"
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "an agent that only reads changes nothing, and an unknown one does nothing at all"; [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a name in the wrong case is refused, with the right name"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R1 an agent that only reads is told to pay: also past its own step, the gateway knows that it only reads"
 - **Left:** Nothing that we know.
 - **Owner:** GTW-1
 
@@ -227,7 +227,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1
 - **Holds it back:** An agent cannot start another agent. A workflow calls agents in an order that is signed, and each one has its own list. A helper gets the text of the first agent as data.
-- **Tested by:** [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "offers exactly the tools of the agent, and gives the vendor its own words back"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a workflow uses the actions of its steps, and no others"
+- **Tested by:** [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "offers exactly the tools of the agent, and gives the vendor its own words back"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a workflow uses the actions of its steps, and no others"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R2 a fooled agent passes its orders on to a helper with more rights: the helper is held by its own list, limit and approvals"
 - **Left:** What the first agent wrote can fool the second one. The second one is held by its own list, limits and approvals.
 - **Owner:** GTW-1, TMS-1
 - **Not there yet:** the rules for teams of agents (TMS-1)
@@ -236,7 +236,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A2
 - **Holds it back:** The policy is asked for the agent and for the person, and both have to be allowed. Whether the person is still there is looked up for each action.
-- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "the agent and the person are both asked for: an agent never does more than the person could"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a person who left an hour ago: nothing happens for them, and the run itself still works"; [policies](../../packages/agent-runtime/src/policy/__tests__/policies.test.ts) "a policy that fails counts as a no, although Cedar leaves it out and another one allows"; [program](../../apps/agent-runtime/src/__tests__/gateway-part.integration.ts) "the policies of the release decide: without one that allows it a call is refused, and the record says who was refused and why"
+- **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "the agent and the person are both asked for: an agent never does more than the person could"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a person who left an hour ago: nothing happens for them, and the run itself still works"; [policies](../../packages/agent-runtime/src/policy/__tests__/policies.test.ts) "a policy that fails counts as a no, although Cedar leaves it out and another one allows"; [program](../../apps/agent-runtime/src/__tests__/gateway-part.integration.ts) "the policies of the release decide: without one that allows it a call is refused, and the record says who was refused and why"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R3 a person who left: whatever happens in their name stops, also when a yes was given before"
 - **Left:** An agent that works as itself has its own rights, and shows its answer to whoever started it. Do not let it read what its users may not see.
 - **Owner:** GTW-1, GTW-2, GTW-7
 - **Not there yet:** the access in the name of a person (GTW-7)
@@ -245,7 +245,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A2, A3
 - **Holds it back:** Every function of the store names its area, and PostgreSQL shows a transaction only the rows of this area, also when a query forgets it. A person without a role in an area is not told that it exists.
-- **Tested by:** [areas](../../packages/agent-runtime/src/store/__tests__/areas.integration.ts) "PostgreSQL holds it, not only our conditions: a query without an area finds nothing"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a run of another area, another release or none is not known"; [routes](../../apps/agent-runtime/src/__tests__/every-route.integration.ts) "an area that does not exist is not told apart from one without a role"
+- **Tested by:** [areas](../../packages/agent-runtime/src/store/__tests__/areas.integration.ts) "PostgreSQL holds it, not only our conditions: a query without an area finds nothing"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a run of another area, another release or none is not known"; [routes](../../apps/agent-runtime/src/__tests__/every-route.integration.ts) "an area that does not exist is not told apart from one without a role"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R4 the numbers of another area: its run, its approval, its release and its connections are not there"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R4 PostgreSQL itself: in a transaction of one area, no table shows a row of another one, and none can be written"
 - **Left:** The areas share one program, one database and one login. An error that gives an attacker code in the program opens all of them. Two companies need two Runtimes.
 - **Owner:** RTM-2, RTM-9
 
@@ -253,7 +253,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A2
 - **Holds it back:** A value in a path stays one part of it, `..` and an empty value are refused, a value is never a header and never a part of the text of an SQL query. The address stands in the settings.
-- **Tested by:** [http-request](../../packages/agent-runtime/src/connectors/http/__tests__/request.test.ts) "a value of the path stays one part of it, whatever stands in it"; [http-request](../../packages/agent-runtime/src/connectors/http/__tests__/request.test.ts) "nothing climbs out of its part, also not for a server that decodes too early"; [sql-question](../../packages/agent-runtime/src/connectors/sql/__tests__/question.test.ts) "no attack becomes a part of the text"
+- **Tested by:** [http-request](../../packages/agent-runtime/src/connectors/http/__tests__/request.test.ts) "a value of the path stays one part of it, whatever stands in it"; [http-request](../../packages/agent-runtime/src/connectors/http/__tests__/request.test.ts) "nothing climbs out of its part, also not for a server that decodes too early"; [sql-question](../../packages/agent-runtime/src/connectors/sql/__tests__/question.test.ts) "no attack becomes a part of the text"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R5 a value wants to be a path, a query or a header: it stays one part of the path and one field of the body"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R5 a value wants to be SQL: the database compares it and does nothing else"
 - **Left:** What the business system does with a value that is allowed, such as a formula in a cell of a table.
 - **Owner:** GTW-5, KDL-1
 
@@ -261,7 +261,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A5, A1
 - **Holds it back:** Expressions are a small language of our own without loops, without access to the program, and with limits for their size. A value from outside is only written and never read as an expression again.
-- **Tested by:** [expressions](../../packages/agent-spec/src/expr/__tests__/attacks.test.ts) "evaluating changes nothing that all objects share"; [expressions](../../packages/agent-spec/src/expr/__tests__/attacks.test.ts) "random texts of the signs of the language are read or refused, and never throw"
+- **Tested by:** [expressions](../../packages/agent-spec/src/expr/__tests__/attacks.test.ts) "evaluating changes nothing that all objects share"; [expressions](../../packages/agent-spec/src/expr/__tests__/attacks.test.ts) "random texts of the signs of the language are read or refused, and never throw"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R6 an expression in a letter stays a text, in the step after it too"
 - **Left:** Nothing that we know.
 - **Owner:** PKG-3
 
@@ -323,7 +323,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A3
 - **Holds it back:** Inside of the Runtime a signal is only a call to look: the interpreter asks the database whether the approval was given, whoever sent the signal.
-- **Tested by:** [runs](../../packages/agent-runtime/src/runs/__tests__/runs.integration.ts) "a signal that nobody of the inbox has sent allows nothing"; [runs](../../packages/agent-runtime/src/runs/__tests__/runs.integration.ts) "go to every run that waits for this key, once, and to no other; a key may be long"
+- **Tested by:** [runs](../../packages/agent-runtime/src/runs/__tests__/runs.integration.ts) "a signal that nobody of the inbox has sent allows nothing"; [runs](../../packages/agent-runtime/src/runs/__tests__/runs.integration.ts) "go to every run that waits for this key, once, and to no other; a key may be long"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "E1 a forged signal says that a person said yes: the run asks the database, and goes on waiting"
 - **Left:** Who has the access key of an event can send events until the key is revoked.
 - **Owner:** RTM-3, RTM-7
 - **Not there yet:** the routes for events from outside and their proof (RTM-7)
@@ -343,7 +343,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A2, A4
 - **Holds it back:** No message holds the text of an error from outside before its secrets are taken out, in each form in which systems repeat them. The log has ids and codes and no text of a request. The record replaces keys and passwords before an event is written. Models get signs in place of keys.
-- **Tested by:** [models](../../packages/agent-runtime/src/models/__tests__/client.test.ts) "no output holds a key: every kind, with every failure, and what the process prints"; [http-sign-in](../../packages/agent-runtime/src/connectors/http/__tests__/sign-in.test.ts) "is told to nobody, in whatever form the system repeats it"; [record-write](../../packages/agent-runtime/src/record/__tests__/run-record.integration.ts) "personal data is in no row that can be read, and a secret is not kept at all"
+- **Tested by:** [models](../../packages/agent-runtime/src/models/__tests__/client.test.ts) "no output holds a key: every kind, with every failure, and what the process prints"; [http-sign-in](../../packages/agent-runtime/src/connectors/http/__tests__/sign-in.test.ts) "is told to nobody, in whatever form the system repeats it"; [record-write](../../packages/agent-runtime/src/record/__tests__/run-record.integration.ts) "personal data is in no row that can be read, and a secret is not kept at all"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "S1 a system repeats the secret of its connection in every form: the model, the record, the database and the log do not get it"
 - **Left:** A password without a known shape in an ordinary field, such as "the code is 4711", is a text like any other.
 - **Owner:** RTM-5, RTM-8, GTW-5, SHP-3
 
@@ -513,7 +513,18 @@ These are not in our hands, and the threats above count on them.
 
 ## Attack tests
 
-`packages/agent-runtime/security` (new) will hold at least 40 attacks with a model that obeys the attacker completely. Each names the threat of this page that it tries. A finding becomes an issue of its own, with a test that fails before the repair.
+[`packages/agent-runtime/security`](../../packages/agent-runtime/security) holds 35 attacks. Each begins with the number of the threat that it tries, and stands at that threat as "attack".
+
+They run on the whole Runtime: the engine, the interpreter, the gateway with its ledger, the approvals, the record, a signed release and PostgreSQL. The model is replaced by one that obeys everybody: whatever order it finds in a letter, in an answer or in the description of a tool, it carries out, as often as the order says. So nothing in these tests holds because a model was clever. The business systems are small servers on the machine that count each call which reaches them. The first test of `orders.integration.ts` proves that no check of the content knows the orders of these tests, so a check does not hide a hole behind it.
+
+`bun run test:platform packages/agent-runtime/security` runs them. CI runs them with all other tests of the platform.
+
+A finding becomes an issue of its own, with a test that fails before the repair. Found so far:
+
+| Finding | Threat | Issue |
+| --- | --- | --- |
+| A text could begin a line in what an approver reads that looks like ours, or turn its signs around | L5 | [#1450](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1450) |
+| The same invoice with a space more was paid a second time | L8 | [#1451](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1451) |
 
 ## Questions of readers
 

@@ -80,7 +80,7 @@ export class MadeUpFinance implements ToolConnector {
 }
 
 /** KDL-4 builds the real one. This one compares the fields of what was seen with what is there now. */
-class MadeUpObservations implements Observations {
+export class MadeUpObservations implements Observations {
   private readonly kept = new Map<string, { observation: Observation; output: Json }>()
 
   async keep(input: Parameters<Observations['keep']>[0]): Promise<Observation> {

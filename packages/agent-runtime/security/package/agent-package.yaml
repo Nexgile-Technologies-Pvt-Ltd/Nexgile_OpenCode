@@ -1,0 +1,7 @@
+# What the attack tests try to break: a small company that answers letters and pays money back.
+format: nexgile.agents/v1
+name: letters
+version: "1.0.0"
+title: Letters of customers
+description: Agents read letters. One of them may pay small amounts back.
+owner: role:finance-head

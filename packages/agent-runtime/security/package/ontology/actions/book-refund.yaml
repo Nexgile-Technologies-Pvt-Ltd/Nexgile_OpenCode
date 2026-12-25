@@ -1,0 +1,24 @@
+id: book-refund
+title: Pay money back
+object: invoice
+connection: ledger
+call: { method: POST, path: /refunds }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 200 }
+    amount: { type: string, format: decimal, currency: EUR }
+    reason: { type: string, maxLength: 5000 }
+  required: [invoiceId, amount]
+output: { type: object, properties: { refundId: { type: string } }, required: [refundId] }
+effect: reversible
+undo: cancel-refund
+key: ["${input.invoiceId}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-refund, expect: "${output.status} == 'booked'" }
+limit: { sum_of: "${input.amount}", currency: EUR, max: "1000.00", per: day, for: agent }
+approval: { when: "${input.amount} > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
+state: approved
+source: { kind: document, ref: finance-rules.pdf }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

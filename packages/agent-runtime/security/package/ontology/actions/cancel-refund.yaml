@@ -1,0 +1,17 @@
+id: cancel-refund
+title: Take a refund back
+object: invoice
+connection: ledger
+call: { method: POST, path: "/refunds/{refundId}/cancel" }
+input: { type: object, properties: { refundId: { type: string, maxLength: 200 }, invoiceId: { type: string, maxLength: 200 } }, required: [refundId, invoiceId] }
+effect: final
+undo: null
+key: ["${input.refundId}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-refund, expect: "${output.status} != 'booked'" }
+limit: { max: none, reason: It only takes back. }
+approval: { when: never, reason: An operator does it. }
+state: approved
+source: { kind: document, ref: finance-rules.pdf }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

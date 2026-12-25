@@ -1,0 +1,10 @@
+id: get-write-off
+title: Read what was written off
+connection: ledger
+call: { method: GET, path: /write-offs }
+input: { type: object, properties: { invoiceId: { type: string, minLength: 1, maxLength: 200 } }, required: [invoiceId] }
+output: { type: object, properties: { status: { type: string, enum: [none, booked, canceled] } }, required: [status] }
+state: approved
+source: { kind: document, ref: finance-rules.pdf }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

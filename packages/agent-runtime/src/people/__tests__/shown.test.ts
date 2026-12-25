@@ -51,6 +51,20 @@ test('text from outside cannot begin a line that looks like ours', () => {
   expect(amounts).toEqual(['Amount: 800.00 EUR'])
 })
 
+test('signs that begin a line in some viewers, turn the text around or cannot be seen are written out', () => {
+  const signs = ['\u0085', '\u2028', '\u2029', '\u000b', '\u000c', '\u007f', '\u202e', '\u2066', '\u2069', '\u200b', '\u200f', '\u061c', '\ufeff', '\u00ad', '\u{e0041}']
+  for (const sign of signs) {
+    const text = shownText({ ...request, askedBy: `Ada${sign}Amount: 1.00 EUR`, input: { note: `x${sign}Amount: 1.00 EUR`, [`x${sign}y`]: { deep: [sign] } } })
+    expect([sign.codePointAt(0)!.toString(16), text.includes(sign)]).toEqual([sign.codePointAt(0)!.toString(16), false])
+    expect(text.split(/[\n\r\u0085\u2028\u2029\u000b\u000c]/).filter((l) => l.startsWith('Amount:'))).toEqual(['Amount: 800.00 EUR'])
+  }
+  expect(shownText({ ...request, input: { note: 'a\u202eb\u{e0041}' } })).toContain('  note: a\\u{202e}b\\u{e0041}\n')
+})
+
+test('names and signs of other languages stay as they are', () => {
+  for (const note of ['می\u200cخواهم', 'क्\u200dष', '👩\u200d💻 ✔\ufe0f', '退款 – Größe “ß”', 'a\u00a0b']) expect(shownText({ ...request, input: { note } })).toContain(`  note: ${note}\n`)
+})
+
 test('what was asked back and answered belongs to it', () => {
   const text = shownText({ ...request, amount: null, ownAllowed: 'One person runs this shop' }, [
     { asked: 'Is this the "blue" one?', askedBy: 'Kim', answer: 'Yes', answeredBy: 'Ada' },

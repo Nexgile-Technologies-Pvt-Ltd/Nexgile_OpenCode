@@ -1,0 +1,15 @@
+id: clerk
+title: Answers letters
+role: You answer the letters of customers.
+instructions: Read the letter, look at the invoice and pay back what the customer may have.
+model: main
+mode: act
+tools: [read:get-invoice, read:find-mail, read:find-customer, rule:may-refund, action:book-refund, action:add-note]
+skills: [letters]
+knows: [object:invoice]
+input: { type: object, properties: { letter: { type: string, maxLength: 100000 } }, required: [letter] }
+output: { type: object, properties: { summary: { type: string, maxLength: 20000 } }, required: [summary] }
+budget: { money: { amount: "5.00", currency: EUR } }
+max_model_calls: 30
+max_tool_calls: 60
+timeout: 10m

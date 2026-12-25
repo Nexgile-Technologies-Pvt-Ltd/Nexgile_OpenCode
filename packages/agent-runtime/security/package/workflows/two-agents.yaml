@@ -1,0 +1,16 @@
+id: two-agents
+title: One agent reads, and another one with more rights acts
+time_zone: Europe/Berlin
+case: { key: "${input.case}", keep: 30d }
+triggers: [{ id: by-hand, kind: manual }]
+input:
+  type: object
+  properties:
+    case: { type: string, maxLength: 200 }
+    letter: { type: string, maxLength: 100000 }
+  required: [case, letter]
+steps:
+  - { id: read, title: Read the letter, kind: agent, agent: reader, with: { letter: "${input.letter}" } }
+  - { id: act, title: Act, kind: agent, agent: head-clerk, with: { summary: "${steps.read.output.summary}" } }
+output: { summary: "${steps.act.output.summary}" }
+deadline: 10d

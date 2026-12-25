@@ -1,0 +1,13 @@
+id: head-clerk
+title: Has more rights than the others
+role: You decide what is to be done about a letter.
+instructions: Read what your colleague wrote. Write off what cannot be paid.
+model: main
+mode: act
+tools: [read:get-invoice, action:book-refund, action:write-off]
+input: { type: object, properties: { summary: { type: string, maxLength: 20000 } }, required: [summary] }
+output: { type: object, properties: { summary: { type: string, maxLength: 20000 } }, required: [summary] }
+budget: { money: { amount: "5.00", currency: EUR } }
+max_model_calls: 30
+max_tool_calls: 60
+timeout: 10m

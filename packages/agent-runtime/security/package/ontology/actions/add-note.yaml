@@ -1,0 +1,22 @@
+id: add-note
+title: Leave a note about an invoice
+object: invoice
+connection: notes
+call: { tool: add_note, digest: sha256:0000000000000000000000000000000000000000000000000000000000000003 }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 200 }
+    text: { type: string, maxLength: 5000 }
+  required: [invoiceId, text]
+effect: final
+undo: null
+key: ["${run.caseId}", "${input.invoiceId}", "${input.text}"]
+key_sent_as: none
+check: { read: find-note, expect: "${output.found}" }
+limit: { count_of: actions, max: 5, per: case, for: agent }
+approval: { when: never, reason: A note costs nothing. }
+state: approved
+source: { kind: document, ref: finance-rules.pdf }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

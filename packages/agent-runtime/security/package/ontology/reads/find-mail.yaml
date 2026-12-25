@@ -1,0 +1,10 @@
+id: find-mail
+title: Find the mails of a customer
+connection: notes
+call: { tool: find_mail, digest: sha256:0000000000000000000000000000000000000000000000000000000000000001 }
+input: { type: object, properties: { words: { type: string, maxLength: 1000 } }, required: [words] }
+output: { type: object, properties: { mails: { type: array, items: { type: string } } }, required: [mails] }
+state: approved
+source: { kind: document, ref: finance-rules.pdf }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

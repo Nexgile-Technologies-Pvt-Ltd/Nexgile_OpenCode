@@ -315,6 +315,9 @@ describe('the scanner', () => {
     expect(posixPath('packages\\agent-runtime\\src\\__tests__\\a.ts')).toBe('packages/agent-runtime/src/__tests__/a.ts')
     expect(isTest('packages\\agent-runtime\\src\\__tests__\\a.ts')).toBe(true)
     expect(isTest('packages/agent-runtime/src/latest.ts')).toBe(false)
+    expect(isTest('packages/agent-runtime/security/world.ts')).toBe(true)
+    // only beside `src`: a part of the program with this name is no test
+    expect(isTest('packages/agent-runtime/src/security/headers.ts')).toBe(false)
   })
 
   test('counts lines the same with the line ends of Windows', () => {

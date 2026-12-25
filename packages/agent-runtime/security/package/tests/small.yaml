@@ -1,0 +1,10 @@
+id: small
+title: A small refund is paid
+workflow: by-steps
+start:
+  ledger:
+    invoices:
+      - { invoiceId: R-1, amount: "20.00" }
+input: { case: c-1, invoiceId: R-1, letter: Please pay me back. }
+expect:
+  result: paid

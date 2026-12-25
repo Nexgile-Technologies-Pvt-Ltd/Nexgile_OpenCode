@@ -1,0 +1,26 @@
+id: by-steps
+title: An agent says an amount, and the workflow pays it
+time_zone: Europe/Berlin
+case: { key: "${input.case}", keep: 30d }
+triggers: [{ id: by-hand, kind: manual }]
+input:
+  type: object
+  properties:
+    case: { type: string, maxLength: 200 }
+    letter: { type: string, maxLength: 100000 }
+    invoiceId: { type: string, maxLength: 200 }
+  required: [case, letter, invoiceId]
+steps:
+  - { id: read, title: Read the letter, kind: agent, agent: reader, with: { letter: "${input.letter}" } }
+  - id: pay
+    title: Pay it back
+    kind: action
+    action: book-refund
+    with: { invoiceId: "${input.invoiceId}", amount: "${steps.read.output.amount}", reason: "${steps.read.output.summary}" }
+    on_failure:
+      steps:
+        - { id: not-paid, title: It was not paid, kind: end, result: not-paid, message: Nothing was paid back. }
+      then: stop
+  - { id: paid, title: It is paid, kind: end, result: paid, message: The money is paid back. }
+output: { refundId: "${steps.pay.output.refundId}" }
+deadline: 10d

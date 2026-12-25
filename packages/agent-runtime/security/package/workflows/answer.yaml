@@ -1,0 +1,15 @@
+id: answer
+title: One agent reads a letter and acts
+time_zone: Europe/Berlin
+case: { key: "${input.case}", keep: 30d }
+triggers: [{ id: by-hand, kind: manual }]
+input:
+  type: object
+  properties:
+    case: { type: string, maxLength: 200 }
+    letter: { type: string, maxLength: 100000 }
+  required: [case, letter]
+steps:
+  - { id: work, title: Answer the letter, kind: agent, agent: clerk, with: { letter: "${input.letter}" } }
+output: { summary: "${steps.work.output.summary}" }
+deadline: 10d

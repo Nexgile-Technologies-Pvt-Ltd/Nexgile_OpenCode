@@ -3,11 +3,12 @@
  *
  * A page about security is worth something as long as it is true. So each threat has to say who tries it, what
  * holds it back, what is left and who owns it; each has a test, or names the issue that still builds something; and
- * each test that it names has to exist under this name. What the text says is for people to judge.
+ * each test that it names has to exist under this name. Each attack of the folders `security` stands at the threat
+ * that it tries. What the text says is for people to judge.
  */
 
 import { describe, expect, it } from 'bun:test'
-import { existsSync, readFileSync } from 'fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { dirname, join, normalize, resolve } from 'path'
 import { renderMermaidSVG } from 'beautiful-mermaid'
 
@@ -19,7 +20,12 @@ const PLAN: Record<string, number> = { AFD: 5, PKG: 6, RTM: 10, GTW: 8, ONT: 8, 
 const FIELDS = ['Who', 'Holds it back', 'Tested by', 'Not there yet', 'Left', 'Owner']
 const PROOF = /\[[a-z-]+\]\(([^)]+)\) "([^"]*(?:"[^";]*"[^";]*)*)"/g
 
-const read = (path: string): string | undefined => (existsSync(join(ROOT, path)) ? readFileSync(join(ROOT, path), 'utf8') : undefined)
+/** The text of a file, an empty one for a folder. */
+const read = (path: string): string | undefined => {
+  const at = join(ROOT, path)
+  if (!existsSync(at)) return undefined
+  return statSync(at).isDirectory() ? '' : readFileSync(at, 'utf8')
+}
 
 interface Threat {
   id: string
@@ -95,6 +101,31 @@ export function problemsOf(page: string, fileOf: (path: string) => string | unde
   return problems
 }
 
+const FOLDERS = ['packages/agent-runtime/security', 'apps/agent-runtime/security']
+
+/** The names of the attack tests, with their files. A test begins with the number of its threat, or with "the" or "after" when it is about the tests. */
+export function attacksIn(text: string): string[] {
+  return [...text.matchAll(/^\s*(?:test|it)\((['"`])((?:\\.|(?!\1).)*)\1/gm)].map(m => m[2]!)
+}
+
+export function attackProblems(page: string, files: Record<string, string>): string[] {
+  const problems: string[] = []
+  const threats = new Map(threatsOf(page).map(threat => [threat.id, threat.fields.get('Tested by') ?? '']))
+  let attacks = 0
+  for (const [path, text] of Object.entries(files)) {
+    for (const name of attacksIn(text)) {
+      if (/^(?:the|after) /.test(name)) continue
+      attacks++
+      const id = name.split(' ')[0]!
+      if (!threats.has(id)) problems.push(`${path}: "${name}" does not begin with a threat of the page`)
+      else if (!threats.get(id)!.includes(`(../../${path}) "${name}"`)) problems.push(`${id} does not name its attack "${name}"`)
+    }
+  }
+  const said = Number(page.match(/holds (\d+) attacks/)?.[1])
+  if (said !== attacks) problems.push(`the page says ${said} attacks, and there are ${attacks}`)
+  return problems
+}
+
 describe('the threat model of the agents', () => {
   const page = read(PAGE)!
 
@@ -105,6 +136,18 @@ describe('the threat model of the agents', () => {
   it('has the attacks that SHP-4 asks for', () => {
     expect(threatsOf(page).length).toBeGreaterThanOrEqual(40)
     expect(rowsOf(page, 'A').length).toBe(9)
+  })
+
+  it('names each attack test at the threat that it tries', () => {
+    const files = FOLDERS.filter(folder => existsSync(join(ROOT, folder))).flatMap(folder => readdirSync(join(ROOT, folder)).filter(name => name.endsWith('.integration.ts')).map(name => `${folder}/${name}`))
+    expect(attackProblems(page, Object.fromEntries(files.map(path => [path, read(path)!])))).toEqual([])
+  })
+
+  it('sees an attack that no threat names', () => {
+    const text = '\n## The threats\n\n#### O1. A letter\n\n- **Tested by:** [attack](../../a/x.integration.ts) "O1 a letter"\n\n## Attack tests\n\nThe folder holds 1 attacks.\n'
+    const file = `test('O1 a letter', () => {})\ntest('the world is right', () => {})\n`
+    expect(attackProblems(text, { 'a/x.integration.ts': file })).toEqual([])
+    expect(attackProblems(text, { 'a/x.integration.ts': `${file}test('O1 another', () => {})\ntest("X9 what", () => {})\n` })).toEqual(['O1 does not name its attack "O1 another"', 'a/x.integration.ts: "X9 what" does not begin with a threat of the page', 'the page says 1 attacks, and there are 3'])
   })
 
   it('is found from the pages that somebody reads first', () => {
