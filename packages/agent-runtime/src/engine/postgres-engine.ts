@@ -113,7 +113,9 @@ export class PostgresEngine implements DurableEngine {
       // Whoever holds a connection that breaks hears of it from their query. Without a listener the event itself would end the process
       client.on('error', () => {})
       // Before the first statement of each connection: also a login that owns the tables works with the rights of the program
-      void client.query(`set role ${role}`).catch(() => {})
+      // And with its own settings, whatever those of the customer's server are: who waited for a row goes on with what is in it now instead
+      // of failing, and times come in the one form that the driver reads. Of every other form it makes null
+      void client.query(`set role ${role}; set default_transaction_isolation to 'read committed'; set datestyle to 'ISO, YMD'`).catch(() => {})
     })
     let awaySince = -Infinity
     const onAway = (code: string) => {

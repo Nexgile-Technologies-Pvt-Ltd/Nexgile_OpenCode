@@ -1,0 +1,91 @@
+/** The database belongs to the customer, whose administrator has set its server in their own way: the store reads and writes the same on it. */
+import { SQL } from 'bun'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import * as store from '../index.ts'
+import { createTestStore, type TestStore } from '../testing/index.ts'
+
+const SETTINGS = {
+  // the form of bytes before PostgreSQL 9.0, which old programs still ask for. Bun does not read it
+  bytea_output: 'escape',
+  datestyle: 'German, DMY',
+  intervalstyle: 'sql_standard',
+  timezone: 'Asia/Kathmandu',
+  extra_float_digits: '0',
+  default_transaction_isolation: 'repeatable read',
+}
+
+let t: TestStore
+let customers: store.Store
+beforeAll(async () => {
+  t = await createTestStore()
+  const owner = new SQL(t.ownerUrl, { max: 1 })
+  try {
+    for (const [name, value] of Object.entries(SETTINGS)) await owner.unsafe(`do $$ begin execute format('alter database %I set ${name} = %L', current_database(), '${value}'); end $$`)
+  } finally {
+    await owner.close()
+  }
+  // they hold for connections that are made from here on
+  customers = await store.openStore({ url: t.ownerUrl, objects: t.store.objects, allowOwner: true })
+  await customers.asAdministrator((tx) => store.putPerson(tx, { id: 'ada', issuer: 'https://id.example.com', subject: 'ada', email: 'ada@example.com', name: 'Ada', at: AT }))
+  await customers.inArea('finance', (tx) => store.putConnection(tx, { name: 'mail', kind: 'http', settings: {}, by: 'ada', at: AT }))
+})
+afterAll(async () => {
+  await customers?.close()
+  await t?.drop()
+})
+
+const AT = new Date('2027-03-28T01:30:00.123Z')
+/** Every byte there is: the old form writes some as they are and others with a backslash. */
+const BYTES = Uint8Array.from({ length: 256 }, (_, i) => i)
+const access = (keyId: string, at = AT) => ({ connection: 'mail', personId: 'ada', sealed: { ciphertext: BYTES, keyId }, at })
+
+test('the settings are there, and a program without the store sees them', async () => {
+  const other = new SQL(t.ownerUrl, { max: 1 })
+  try {
+    const [row] = (await other`select (select json_object_agg(lower(name), setting) from pg_settings where lower(name) = any(string_to_array(${Object.keys(SETTINGS).join(',')}, ',')))::text as settings`) as Array<{ settings: string }>
+    // Bun asks for its own form of dates by itself
+    expect(JSON.parse(row!.settings)).toEqual({ ...SETTINGS, datestyle: expect.stringMatching(/^ISO/) })
+  } finally {
+    await other.close()
+  }
+})
+
+test('bytes and times come back as they were written', async () => {
+  await customers.inArea('finance', (tx) => store.putPersonAccess(tx, access('key-1')))
+  const read = { connection: 'mail', personId: 'ada', state: 'ready', sealed: { ciphertext: BYTES, keyId: 'key-1' }, connectedAt: AT, changedAt: AT }
+  expect(await customers.inArea('finance', (tx) => store.getPersonAccess(tx, 'mail', 'ada'))).toEqual(read as store.PersonAccessRow)
+  // and as a store on a server without such settings reads them
+  expect(await t.store.inArea('finance', (tx) => store.getPersonAccess(tx, 'mail', 'ada'))).toEqual(read as store.PersonAccessRow)
+})
+
+test('a program starts: bytes of a query without a value of its own, which the server sends as a text', async () => {
+  const salts = await customers.asAdministrator((tx) => store.putReceivers(tx, ['record', 'traces'], AT))
+  expect([...salts.keys()].sort()).toEqual(['record', 'traces'])
+  for (const { salt } of salts.values()) expect(salt).toHaveLength(32)
+  // the next start reads the same
+  expect(await customers.asAdministrator((tx) => store.putReceivers(tx, ['record', 'traces'], AT))).toEqual(salts)
+})
+
+test('whoever waited for a row reads what the one before wrote, and does not fail', async () => {
+  await customers.inArea('finance', (tx) => store.putPersonAccess(tx, access('key-1')))
+  const isHeld = Promise.withResolvers<void>()
+  const mayEnd = Promise.withResolvers<void>()
+  const first = customers.inArea('finance', async (tx) => {
+    await store.getPersonAccess(tx, 'mail', 'ada', { hold: true })
+    isHeld.resolve()
+    await mayEnd.promise
+    await store.changePersonAccess(tx, 'mail', 'ada', { sealed: { ciphertext: BYTES, keyId: 'key-2' } }, AT)
+  })
+  await isHeld.promise
+  const second = customers.inArea('finance', (tx) => store.getPersonAccess(tx, 'mail', 'ada', { hold: true }))
+  const looks = new SQL(t.ownerUrl, { max: 1 })
+  try {
+    // until it waits for the first one
+    while (((await looks`select 1 from pg_locks where not granted and pid in (select pid from pg_stat_activity where datname = current_database())`) as unknown[]).length === 0) await Bun.sleep(5)
+  } finally {
+    mayEnd.resolve()
+    await looks.close()
+  }
+  await first
+  expect((await second)?.sealed?.keyId).toBe('key-2')
+})

@@ -260,8 +260,11 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     try {
       release = await gate.acquire(name)
       // boxed: Bun's begin() takes an array that its function returns for queries to wait for
-      const box = (await pool.begin(async (raw) => {
-        await raw`select set_config('role', ${PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', ${tx.area}, true), set_config('statement_timeout', ${statementTimeout}, true), set_config('jit', 'off', true)`
+      const box = (await pool.begin('isolation level read committed', async (raw) => {
+        // and what the server, the database or the login may have set in another way, such as the old form for bytes, which Bun does not read
+        await raw`
+          select set_config('role', ${PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', ${tx.area}, true), set_config('statement_timeout', ${statementTimeout}, true), set_config('jit', 'off', true),
+            set_config('bytea_output', 'hex', true), set_config('TimeZone', 'UTC', true), set_config('DateStyle', 'ISO, YMD', true), set_config('IntervalStyle', 'postgres', true), set_config('extra_float_digits', '1', true)`
         bindSql(tx, createSqlTag(raw, name, options.observer), createFragmentTag(raw))
         try {
           return { value: await holding.run(mine, () => work(tx)) }

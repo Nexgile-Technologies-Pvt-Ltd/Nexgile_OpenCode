@@ -175,6 +175,8 @@ Errors of the store have a code. Their text holds no address, no password and no
 
 Work that holds a connection never asks for a second one: enough of it at the same moment would take all connections, and each would wait for the others until the 5 seconds are over. What it needs from elsewhere, such as a secret, it reads before. In tests the store refuses the second one with the names of both. The program does it, and writes `store_call_inside_another` with the names into its log: that is a fault of the program, so please report it.
 
+The settings of your server, of the database and of the login may be your own. The program sets for its own connections what it depends on: the form of bytes, dates and times, the time zone, and that a transaction sees what others have finished (`read committed`). Your limits, such as `idle_in_transaction_session_timeout` or the number of connections of a login, hold for it too.
+
 ## Measured
 
 On 25 December 2026, on a virtual machine with 4 processors, PostgreSQL 16.16 on the same machine with `fsync` off, by `src/store/__tests__/speed.integration.ts`:
