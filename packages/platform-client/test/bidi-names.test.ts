@@ -6,6 +6,11 @@
 import { describe, expect, test } from 'bun:test'
 import {
   BIDI_CONTROLS_MESSAGE,
+  checkFeedbackFields,
+  checkTestBugFields,
+  checkTestCaseFields,
+  checkTestRunFields,
+  checkThemeFields,
   CreateOrgBody,
   CreateSpecBody,
   CreateSpecProjectBody,
@@ -45,18 +50,45 @@ describe('bidirectional controls in names (SEC-013)', () => {
     }
   })
 
-  test('no route takes such a character in a name, a title or a file name on one line', () => {
+  test('no route takes such a character in a name, a title or a file name', () => {
     const NAMED = /(^|[.\]])(name|title|fileName|named|saveAs)$/
-    // read back as they are kept: a policy, a set of statuses and a set of labels are sent whole, old names included
-    const KEPT = /(^|\.)steps\[\]\.name$|^statuses\[\]\.name$/
-    // words of a sentence that is looked up in the code, not a name anybody reads or confirms
-    const LOOKED_UP = /^names\[\]\.name$/
+    /** Fields that take one, and why each may. A new field belongs here only when nobody can give something a name with it. */
+    const MAY: ReadonlyArray<[RegExp, string]> = [
+      [/^specs\.approvals\.updatePolicy |^specs\.approvalTemplates\.(create|update) policy\./, 'a policy is sent whole, with the steps that are kept as they were named'],
+      [/^specs\.workItemStatuses\.replace /, 'the statuses are sent whole, with those that are kept as they were named'],
+      [/^specs\.trackers\.saveMapping |^specs\.trackerSync\.update /, 'the words of the other system, as it writes them'],
+      [/^sso\.providers\.(create|update) attributeMap\.name$/, 'the name of a claim'],
+      [/^specs\.impact\.look |^specs\.unusedCode\.keep /, 'a name that is looked up in the code'],
+      [/^specs\.(scope\.set|goals\.decide) /, 'the title of a requirement that is there already, to find it again'],
+      [/^specs\.demandLists\.fillWorkbook |^specs\.rehearsals\.create checks/, 'a sheet of the file, or a check of the document, that is looked up'],
+      [/^studio\.map\.(drafts|checks) /, 'what a program found: a draft that no entry can hold is not taken'],
+      [/^(runner\.)?fileTransfers\.create /, "a file's own name: the runner writes it without them (files-upload.test.ts)"],
+      [/^specs\.agentChats\.update /, 'the server takes them out (agent-chat/history.integration.ts)'],
+      [/^specs\.feedback\.(submit|publicSubmit) /, "a customer's words: the server takes them out (the test below, feedback.integration.ts)"],
+      [/^specs\.themes\.(create|update) |^specs\.test(Cases|Runs|Bugs|Executions)\.(create|update) /, 'a check after the schema says which rule is broken (the test below)'],
+    ]
     const takes = (schema: Schema, value: string): boolean => schema.safeParse(value).success
-    const isLoose = (schema: Schema): boolean => takes(schema, 'Night load') && !takes(schema, 'Night\nload') && takes(schema, 'Night \u202Eload')
-    const loose = Object.values(ROUTES).flatMap((route) => ('body' in route && route.body ? fieldsOf(route.body as unknown as Schema) : [])
-      .filter(([path, schema]) => NAMED.test(path) && !KEPT.test(path) && !LOOKED_UP.test(path) && isLoose(schema))
-      .map(([path]) => `${route.id} ${path}`))
-    expect([...new Set(loose)]).toEqual([])
+    const loose = [...new Set(Object.values(ROUTES).flatMap((route) => ('body' in route && route.body ? fieldsOf(route.body as unknown as Schema) : [])
+      .filter(([path, schema]) => NAMED.test(path) && takes(schema, 'Night load') && takes(schema, 'Night \u202Eload'))
+      .map(([path]) => `${route.id} ${path}`)))]
+    expect(loose.filter((field) => !MAY.some(([which]) => which.test(field)))).toEqual([])
+    expect(MAY.filter(([which]) => !loose.some((field) => which.test(field))).map(([which]) => String(which))).toEqual([])
+  })
+
+  test('the checks that come after the schema: test cases, runs, bugs and themes refuse it, words of a customer do not', () => {
+    const refused = [{ field: 'body.title', rule: 'control_characters' }]
+    for (const c of CONTROLS) {
+      const name = `Invoice ${c}gnp.exe`
+      expect(checkTestCaseFields({ title: name })).toEqual(refused as never)
+      expect(checkTestBugFields({ title: name })).toEqual(refused as never)
+      expect(checkTestRunFields({ name })).toEqual([{ field: 'body.name', rule: 'control_characters' }])
+      expect(checkThemeFields({ title: name })).toEqual(refused as never)
+      expect(checkFeedbackFields({ title: `Call me on ${c}+49 30 1`, body: 'It stopped', name: `Ada${c}` })).toEqual([])
+      expect(checkFeedbackFields({ title: c, body: 'It stopped' })).toEqual([{ field: 'body.title', rule: 'required' }])
+    }
+    // text on several lines keeps them: a paragraph that mixes two directions may need one
+    expect(checkTestCaseFields({ description: 'a\u202Eb', steps: [{ action: 'a\u2067b', expected: 'c' }] })).toEqual([])
+    expect(checkTestCaseFields({ title: '\u05D3\u05D5\u05D7 \u200F2026' })).toEqual([])
   })
 })
 

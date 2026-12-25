@@ -31,6 +31,7 @@ import {
   type UpdateFeedbackFormBody,
   type CreateThemeQuoteBody,
   type UpdateThemeBody,
+  withoutBidiControls,
 } from '@nexgile/platform-client'
 import type { AuditActorType, AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
@@ -129,7 +130,7 @@ const blankToUndefined = (s: string | undefined): string | undefined => {
  */
 export function formIntake(memberUserId: string | null, typed: { name?: string; email?: string }): Intake {
   if (memberUserId) return { ...memberIntake(memberUserId), source: 'web_form' }
-  const name = blankToUndefined(typed.name)
+  const name = blankToUndefined(typed.name && withoutBidiControls(typed.name))
   const email = blankToUndefined(typed.email)
   return {
     source: 'web_form',
@@ -155,7 +156,7 @@ export function checkItemFields(input: { title: string; body: string; metadata?:
 /**
  * Store a new item of the project with the next `FB` number, record `specs.feedback.created` (`{ itemId, projectId,
  * source, number }`, through SPC-01's `recordSpecsEvent`) and the audit row `feedback.item_created`. The fields must have
- * passed `checkItemFields`. The title and body are stored trimmed.
+ * passed `checkItemFields`. The title and body are stored trimmed, the title without bidirectional controls.
  */
 export async function createFeedbackItem(
   tx: OrgTx,
@@ -166,7 +167,7 @@ export async function createFeedbackItem(
 ): Promise<ItemRow> {
   const row = await insertItem(tx, {
     projectId,
-    title: fields.title.trim(),
+    title: withoutBidiControls(fields.title).trim(),
     body: fields.body.trim(),
     source: intake.source,
     submitter: intake.submitter,

@@ -16,7 +16,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 
 /** What kind of weakness it is. Two reports of one kind at one place are one finding. */
 export const SECURITY_FINDING_KINDS = [
@@ -154,7 +154,7 @@ export type UpdateSecurityFindingBody = z.infer<typeof UpdateSecurityFindingBody
 
 /** Everyone in the project reads the work item, so its words must not say what the weakness is. */
 export const MakeSecurityWorkItemBody = z.strictObject({
-  title: z.string().trim().min(1).max(300),
+  title: z.string().trim().min(1).max(300).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
   purpose: z.string().max(4_000).optional(),
 })
 export type MakeSecurityWorkItemBody = z.infer<typeof MakeSecurityWorkItemBody>

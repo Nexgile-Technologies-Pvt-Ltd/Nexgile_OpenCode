@@ -42,7 +42,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { ReleaseCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeOriginalPlace } from './knowledge-originals.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
@@ -294,7 +294,7 @@ export const WordsTarget = z.discriminatedUnion('kind', [
     quote: Quote,
   }),
   z.strictObject({ kind: z.literal('attachment'), attachmentId: Id, section: z.string().trim().max(600).optional(), quote: Quote }),
-  z.strictObject({ kind: z.literal('web'), url: SourceUrl, title: z.string().trim().max(L.labelChars).optional(), quote: Quote.optional() }),
+  z.strictObject({ kind: z.literal('web'), url: SourceUrl, title: z.string().trim().max(L.labelChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).optional(), quote: Quote.optional() }),
   z.strictObject({ kind: z.literal('work_item'), workItemId: Id }),
   z.strictObject({ kind: z.literal('comment'), commentId: Id }),
   /**

@@ -14,7 +14,7 @@
  * have both answers 409 `conflict` with `reason: 'takes_contents'` and `files`, until it comes with that number in `takesContentsOf`.
  */
 import { z } from 'zod'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 
 /**
  * From the strictest:
@@ -54,7 +54,7 @@ export const KNOWLEDGE_LABEL_NEXGILE_MODEL = 'nexgile'
 /** Labels of one file that an answer names. */
 export const KNOWLEDGE_FILE_LABELS_SHOWN = 20
 
-const LabelName = z.string().trim().min(1).max(KNOWLEDGE_LABEL_NAME_MAX_CHARS)
+const LabelName = z.string().trim().min(1).max(KNOWLEDGE_LABEL_NAME_MAX_CHARS).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 const ConnectionId = z.union([Id, z.literal(KNOWLEDGE_LABEL_NEXGILE_MODEL)])
 const Connections = z.array(ConnectionId).max(KNOWLEDGE_LABEL_CONNECTIONS_MAX)
 

@@ -15,7 +15,7 @@ export const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/
 export const BIDI_CONTROLS_MESSAGE = 'must not contain bidirectional control characters'
 /** True when `value` holds none of `BIDI_CONTROLS`. */
 export const noBidiControls = (value: string): boolean => !BIDI_CONTROLS.test(value)
-/** A file's own name without them, for a form that sends the name nobody typed. */
+/** A name without them, for one that nobody typed: a file's own, a cell of an import, a customer's words. */
 export const withoutBidiControls = (value: string): string => value.replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
 
 export const Id = z.uuid()

@@ -20,7 +20,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { CODE_COVERAGE_ERRORS } from './specs-design-docs.ts'
 import { SPEC_FEATURE_LIMITS } from './specs-features.ts'
 import { SUGGESTION_STATUSES } from './specs-suggestions.ts'
@@ -88,7 +88,7 @@ const Path = z.string().max(4_096)
 const Commit = z.string().max(64)
 const Url = z.string().max(4_096).nullable()
 const Person = z.strictObject({ id: Id, name: z.string().max(200).nullable() })
-const ForkName = z.string().trim().min(1).max(L.nameChars)
+const ForkName = z.string().trim().min(1).max(L.nameChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
 const ForkRepository = z.strictObject({ id: Id, fullName: z.string().max(400), provider: z.string().max(40) })
 export type ForkRepository = z.infer<typeof ForkRepository>

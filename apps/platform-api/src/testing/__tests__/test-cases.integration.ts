@@ -245,6 +245,8 @@ describe('field limits (422 invalid_test_case naming the field)', () => {
     expect(await refused(p, { title: 'T', steps: Array.from({ length: 51 }, (_, i) => step(i)) })).toMatchObject({ field: 'body.steps', rule: 'max_items', max: 50 })
     expect(await refused(p, { title: 'T', steps: steps2, description: 'd'.repeat(20_001) })).toMatchObject({ field: 'body.description', rule: 'max_chars', max: 20_000 })
     expect(await refused(p, { title: 'two\nlines', steps: steps2 })).toMatchObject({ field: 'body.title', rule: 'single_line' })
+    // SEC-013: it would show as "Invoice exe.png"
+    expect(await refused(p, { title: 'Invoice \u202Egnp.exe', steps: steps2 })).toMatchObject({ field: 'body.title', rule: 'control_characters' })
     // at the limits it is fine
     const ok = await create(P.editor, p, { title: 'x'.repeat(300), steps: Array.from({ length: 50 }, () => ({ action: 'a'.repeat(4000), expected: 'b'.repeat(4000) })), description: 'd'.repeat(20_000) })
     expect(ok.status).toBe(201)

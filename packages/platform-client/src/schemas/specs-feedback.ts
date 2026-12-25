@@ -61,7 +61,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { ExternalLinkTitle, ExternalUrl, Id, Page, Timestamp } from './common.ts'
+import { ExternalLinkTitle, ExternalUrl, Id, noBidiControls, Page, Timestamp, withoutBidiControls } from './common.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { SpecTypeSchema } from './specs.ts'
 import { LabelName, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WorkItemLabel } from './specs-work-items.ts'
@@ -200,6 +200,8 @@ export interface FeedbackFields {
  * The step 2 limits on what a person or a program sends: title 1 to 200 characters on one line, body 1 to 10,000,
  * metadata at most 4 KB of JSON with string, number and boolean values, name at most 100 characters and email at most
  * 254 in the shape of an address. The first problem of each field, in the order of the fields (empty when it is fine).
+ * Bidirectional controls (SEC-013) in a title or a name are no problem: a phone puts them around a number it copies, and
+ * the server stores the words without them.
  */
 export function checkFeedbackFields(input: FeedbackFields, prefix = 'body'): FeedbackFieldProblem[] {
   const problems: FeedbackFieldProblem[] = []
@@ -207,7 +209,7 @@ export function checkFeedbackFields(input: FeedbackFields, prefix = 'body'): Fee
     const problem = checkFeedbackText(`${prefix}.${name}`, value, { max, singleLine, required: true })
     if (problem) problems.push(problem)
   }
-  text('title', input.title, FEEDBACK_LIMITS.titleChars, true)
+  text('title', withoutBidiControls(input.title), FEEDBACK_LIMITS.titleChars, true)
   text('body', input.body, FEEDBACK_LIMITS.bodyChars, false)
   if (input.metadata !== undefined) {
     const field = `${prefix}.metadata`
@@ -245,13 +247,15 @@ export function checkFeedbackText(field: string, value: string, opts: { max: num
 
 /**
  * A theme's title (one line, 1 to 200 characters), description (at most 1,000) and brief (FB-2: Markdown, at most 8 KB
- * of UTF-8, no control characters but line breaks and tabs), as far as they are given.
+ * of UTF-8, no control characters but line breaks and tabs), as far as they are given. A title takes no bidirectional
+ * controls either (SEC-013).
  */
 export function checkThemeFields(input: { title?: string; description?: string | null; brief?: string | null }, prefix = 'body'): FeedbackFieldProblem[] {
   const out: FeedbackFieldProblem[] = []
   if (input.title !== undefined) {
     const p = checkFeedbackText(`${prefix}.title`, input.title, { max: FEEDBACK_LIMITS.themeTitleChars, singleLine: true, required: true })
     if (p) out.push(p)
+    else if (!noBidiControls(input.title)) out.push({ field: `${prefix}.title`, rule: 'control_characters' })
   }
   if (input.description !== undefined && input.description !== null) {
     const p = checkFeedbackText(`${prefix}.description`, input.description, { max: FEEDBACK_LIMITS.themeDescriptionChars, singleLine: false, required: false })

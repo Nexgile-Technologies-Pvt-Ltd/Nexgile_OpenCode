@@ -9,7 +9,7 @@
  *
  * Pure; it lets other work have a turn between the rows.
  */
-import { checkTestCaseFields, TEST_IMPORT_LIMITS, TEST_LIMITS, type TestImportColumn, type TestImportMapping, type TestImportProblem, type TestImportProblemKind, type TestStepView } from '@nexgile/platform-client'
+import { checkTestCaseFields, TEST_IMPORT_LIMITS, TEST_LIMITS, type TestImportColumn, type TestImportMapping, type TestImportProblem, type TestImportProblemKind, type TestStepView, withoutBidiControls } from '@nexgile/platform-client'
 import { cellText, stepsOfCell } from './cell-text.ts'
 import type { ImportRow, ImportTable } from './table.ts'
 
@@ -51,7 +51,7 @@ interface Block {
 }
 
 const cut = (text: string, max: number) => (Array.from(text).length > max ? `${Array.from(text).slice(0, max - 1).join('')}…` : text)
-const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
+const oneLine = (text: string) => withoutBidiControls(text).replace(/\s+/g, ' ').trim()
 /** A step has no place of its own for its test data: they stand below what is done. */
 const withData = (action: string, data: string) => [action, data === '' ? '' : `Test data: ${data}`].filter((part) => part !== '').join('\n\n')
 /** What the column of `test_cases` takes, with room for how PostgreSQL writes it. */

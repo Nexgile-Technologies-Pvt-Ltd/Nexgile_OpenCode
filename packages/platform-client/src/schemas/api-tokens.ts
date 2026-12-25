@@ -13,7 +13,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import type { OrgRole } from './roles.ts'
 
 export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write'] as const
@@ -57,7 +57,7 @@ export const API_TOKEN_EXPIRY_DAYS = { min: 1, max: 366, default: 90 } as const
 /** Active personal tokens of one person in one organisation; service tokens follow the plan's `api_tokens.service.max` (PLT-11). */
 export const PERSONAL_TOKENS_MAX = 20
 
-const ApiTokenName = z.string().trim().min(1).max(80)
+const ApiTokenName = z.string().trim().min(1).max(80).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 const ApiTokenScopes = z
   .array(ApiTokenScopeSchema)
   .min(1)

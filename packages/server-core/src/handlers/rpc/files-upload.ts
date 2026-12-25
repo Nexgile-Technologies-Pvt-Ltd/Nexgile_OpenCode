@@ -65,8 +65,12 @@ export interface WriteUploadOptions {
   folderName?: () => string
 }
 
-/** The name an upload is written under (the rules of `sanitizeAssetFilename`, its last 120 characters). */
-export function uploadFileName(name: string): string {
+/** Characters that make a name read differently than it is: `invoice_\u202Egnp.exe` shows as "invoice_exe.png". */
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g
+
+/** The name an upload is written under (the rules of `sanitizeAssetFilename`, its last 120 characters), without bidirectional controls. */
+export function uploadFileName(raw: string): string {
+  const name = raw.replace(BIDI_CONTROLS, '')
   // sanitizeAssetFilename keeps a name's first 255 characters: hand it the end of a longer one
   return sanitizeAssetFilename(name.length > 255 ? name.slice(-255) : name).slice(-UPLOAD_NAME_MAX_CHARS)
 }

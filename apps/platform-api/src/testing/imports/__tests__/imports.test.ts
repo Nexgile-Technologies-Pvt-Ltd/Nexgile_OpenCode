@@ -104,6 +104,11 @@ describe('what the columns are', () => {
     const other = await importOf(file, { tool: 'Our tool' }, { ...last, columns: { ...last.columns, folder: 'Folder' } })
     expect(other).toMatchObject({ isKnown: true, mapping: { columns: {} }, missing: ['key', 'title'], cases: { found: 0 } })
   })
+  test('a title that would read differently than it is loses the characters that do it (SEC-013), and the case comes in', async () => {
+    const turned = bytesOf(csv([['Nr', 'What', 'Do', 'See'], ['1', 'Invoice \u202Egnp.exe', 'press \u202EPay', 'paid']], ','))
+    const read = await importOf(turned, { tool: 'Our tool', key: 'Nr', title: 'What', action: 'Do', expected: 'See' })
+    expect(read.cases.cases.map(said)).toEqual([[2, '1', 'Invoice gnp.exe', null, ['press \u202EPay => paid']]])
+  })
   test('an import needs a tool, a key and a title; a look says what is missing', async () => {
     expect(await refusal(() => importOf(file, { check: 'false' }))).toEqual(['tool_missing', {}])
     expect(await refusal(() => importOf(file, { check: 'false', tool: 'Our tool', key: 'Nr' }))).toEqual(['column_missing', { columns: ['title'] }])

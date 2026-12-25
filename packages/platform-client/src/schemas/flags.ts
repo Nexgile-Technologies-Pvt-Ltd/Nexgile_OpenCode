@@ -13,7 +13,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Email, Id } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Email, Id, noBidiControls } from './common.ts'
 
 /** Every flag key the platform knows (decision D6: the `cloud.` and `specs.` prefixes; ADR 0033: `studio.`). */
 export const FLAG_KEYS = [
@@ -254,7 +254,7 @@ export const OrgFlagsParams = z.strictObject({ orgId: Id })
  */
 export const WaitlistBody = z.strictObject({
   email: Email,
-  name: z.string().trim().min(1).max(200).optional(),
+  name: z.string().trim().min(1).max(200).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).optional(),
   company: z.string().trim().min(1).max(200).optional(),
   useCase: z.string().trim().min(1).max(2000).optional(),
 })

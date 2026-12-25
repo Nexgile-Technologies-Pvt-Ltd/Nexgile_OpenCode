@@ -95,7 +95,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, noBidiControls, Timestamp } from './common.ts'
 import { ATTACHMENT_LIMITS, AttachmentList } from './specs-attachments.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
 import { SPECS_TEST_IMPORT_ROUTES, TestCaseOrigin } from './specs-test-imports.ts'
@@ -208,11 +208,14 @@ function text(field: string, value: string, opts: { max: number; singleLine?: bo
   if (codePoints(value) > opts.max) return { field, rule: 'max_chars', max: opts.max }
   if (CONTROL.test(value)) return { field, rule: 'control_characters' }
   if (opts.singleLine && LINE_BREAK.test(value)) return { field, rule: 'single_line' }
+  // SEC-013: a name that reads differently than it is, in the list and in the question before Delete
+  if (opts.singleLine && !noBidiControls(value)) return { field, rule: 'control_characters' }
   return null
 }
 
 /**
- * TST-1's limits on the fields given (a create gives title and steps at least): title 1 to 300 characters on one line,
+ * TST-1's limits on the fields given (a create gives title and steps at least): title 1 to 300 characters on one line
+ * without bidirectional controls (SEC-013),
  * description and preconditions at most 20,000, 1 to 50 steps each with an action and an expected result of 1 to
  * 4,000 characters. Every problem, in the order of the fields (empty when they are fine).
  */

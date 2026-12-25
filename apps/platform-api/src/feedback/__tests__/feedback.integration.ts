@@ -275,6 +275,21 @@ describe('intake (A1)', () => {
     expect((await itemsOf(pb.id)).length).toBe(0)
   })
 
+  test('a title and a name are stored without the characters that turn text around, and a customer is not refused for them (SEC-013)', async () => {
+    const p = await project()
+    const { token } = await mint(P.owner, ['feedback:write'])
+    // a phone puts them around a number it copies
+    expect((await call(null, 'POST', `${org()}/spec-projects/${p.id}/feedback`, { title: 'Call \u202A+49 30 1\u202C back', body: 'a\u202Eb' }, bearer(token))).status).toBe(201)
+    expect((await formPost(p, { title: 'Invoice \u202Egnp.exe', body: 'b', name: 'Ada\u202E' })).status).toBeLessThan(300)
+    expect((await formPost(p, { title: 'No name', body: 'b', name: '\u202E' })).status).toBeLessThan(300)
+    const stored = await itemsOf(p.id)
+    expect(stored.map((row) => [row.title, row.body, (row.submitter as { name?: string }).name ?? null]).sort()).toEqual([
+      ['Call +49 30 1 back', 'a\u202Eb', null],
+      ['Invoice gnp.exe', 'b', 'Ada'],
+      ['No name', 'b', null],
+    ])
+  })
+
   test('field limits: 422 invalid_feedback naming the field, nothing stored (A6, A14)', async () => {
     const p = await project()
     const { token } = await mint(P.owner, ['feedback:write'])

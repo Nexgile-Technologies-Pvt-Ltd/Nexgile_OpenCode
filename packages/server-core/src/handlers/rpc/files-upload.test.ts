@@ -65,6 +65,9 @@ describe('writeWorkspaceUpload', () => {
   it('names: NUL and newlines removed, leading dots dropped, backslashes stripped, long names keep their end', () => {
     expect(uploadFileName('.env')).toBe('env')
     expect(uploadFileName('a\u0000b\nc\r.txt')).toBe('abc.txt')
+    // SEC-013: with it, the name shows as "invoice_exe.png"
+    expect(uploadFileName('invoice_\u202Egnp.exe')).toBe('invoice_gnp.exe')
+    expect(uploadFileName('\u05D3\u05D5\u05D7.pdf')).toBe('\u05D3\u05D5\u05D7.pdf')
     // On Windows a backslash separates folders, so only the last part is kept
     expect(uploadFileName('..\\..\\windows\\win.ini')).toBe(process.platform === 'win32' ? 'win.ini' : 'windowswin.ini')
     expect(uploadFileName('/')).toMatch(/^asset_[0-9a-f]{8}$/)

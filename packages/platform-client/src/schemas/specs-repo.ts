@@ -25,7 +25,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { GIT_PROVIDERS } from './git.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
 import { SpecVariantParam } from './specs-variant-codes.ts'
@@ -105,7 +105,7 @@ export const CreateSpecExportBody = z.strictObject({
   /** The branch the pull request is opened against; the repository's default branch when left out. */
   baseBranch: BranchName.optional(),
   /** The pull request's title; `Specs: <names>` when left out. */
-  title: z.string().trim().min(1).max(200).optional(),
+  title: z.string().trim().min(1).max(200).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).optional(),
   /** Write over files someone changed in the repository since the last sync (otherwise 409 `repository_changed`). */
   overwriteRepositoryChanges: z.boolean().optional(),
 })
