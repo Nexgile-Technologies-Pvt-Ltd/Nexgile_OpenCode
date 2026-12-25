@@ -252,6 +252,17 @@ describe('a tool that waits for a person', () => {
     expect(model.requests).toHaveLength(2)
   })
 
+  test('is not held for ever by an account whose access ends again each time: the agent hears it', async () => {
+    let asked = 0
+    const gateway = new PlayedGateway({ 'book-refund': () => ({ kind: 'needs_access', questionId: `q-${++asked}` }) })
+    const kept = nothingKept()
+    for (let n = 1; n <= 20; n++) kept.signals.set(`question:q-${n}`, [{ state: 'answered', answer: { connected: true } }])
+    const model = new PlayedModel([book, says(GOOD)])
+    await runAgentStep(stepRequest(), services(model, gateway, { ctx: new TestContext(kept) }))
+    expect(asked).toBe(6)
+    expect(JSON.stringify(model.requests[1])).toContain('people were asked 5 times')
+  })
+
   test('takes nothing from the signal: when the person said no, the gateway says it, and the agent hears it', async () => {
     const gateway = new PlayedGateway({
       'book-refund': ({ approvalId }) =>

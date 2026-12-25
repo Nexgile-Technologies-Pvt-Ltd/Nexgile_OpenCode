@@ -46,7 +46,8 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
   const key = request.requestKey
   let asked = request
   let ms = 0
-  for (let round = 0, approvals = 0; approvals <= MOST_APPROVALS; round++) {
+  let last: string | null = null
+  for (let round = 0, times = 0; times <= MOST_APPROVALS; round++) {
     const roundKey = round === 0 ? key : `${key}/approval-${round}`
     let saved = await act(input, asked, roundKey, false)
     ms += saved.ms
@@ -58,9 +59,11 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
     }
     if (saved.kind !== 'waiting' && saved.kind !== 'needs_access') return { ...saved, ms }
     // It is still the one that we waited for: the signal was wrong, and nobody was asked again
-    if (saved.kind === 'waiting' && saved.approvalId !== asked.approvalId) approvals++
+    const waitsFor = saved.kind === 'waiting' ? approvalSignal(saved.approvalId) : questionSignal(saved.questionId)
+    if (waitsFor !== last) times++
+    last = waitsFor
     // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow.
-    const decided = await ctx.waitFor(saved.kind === 'waiting' ? approvalSignal(saved.approvalId) : questionSignal(saved.questionId), until ? { until } : {})
+    const decided = await ctx.waitFor(waitsFor, until ? { until } : {})
     if (decided.kind === 'deadline') return { kind: 'told', text: 'The time of the run was over before a person decided. Nothing happened.', isError: true, receipt: null, ms }
     if (saved.kind === 'waiting') asked = { ...request, approvalId: saved.approvalId }
   }

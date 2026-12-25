@@ -21,7 +21,7 @@ import type { WorkflowRun } from './workflow-run.ts'
 const ATTEMPT_MS = 600_000
 /** Our own time limit comes first; the one of the engine is for a call that does not listen. */
 const GRACE_MS = 30_000
-/** How often one action may go to people, for example when the data changed after each approval. */
+/** How often people may be asked for one action, for example when the data changed after each approval, or when the access of a person ends again each time. */
 const MOST_APPROVALS = 5
 /** How deep a run may stand, the first one counted: a workflow that starts itself comes to an end. */
 export const MOST_LEVELS = 5
@@ -52,7 +52,8 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     ? { message: 'The action took too long. The ledger holds whether it happened.', again: false }
     : { message: 'The read took too long.', again: true }
   let approval: { waiting: string; retries: number } | null = null
-  for (let round = 0, approvals = 0; approvals <= MOST_APPROVALS; round++) {
+  let question: string | null = null
+  for (let round = 0, times = 0; times <= MOST_APPROVALS; round++) {
     const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { anew: true }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
@@ -86,6 +87,8 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     if ('output' in begun.value) return { kind: 'done', ...begun.value }
     if ('connects' in begun.value) {
       // The person connects their account. The request stays what it was, with an approval that was given already
+      if (begun.value.connects !== question) times++
+      question = begun.value.connects
       const connected = await run.ctx.waitFor(questionSignal(begun.value.connects), untilOf(frame.deadline))
       if (connected.kind === 'deadline') return OVERDUE
       continue
@@ -93,7 +96,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     const before = approval?.waiting
     approval = 'waiting' in begun.value ? begun.value : null
     // Still the one that we waited for: the signal was wrong, and nobody was asked again
-    if (approval === null || approval.waiting !== before) approvals++
+    if (approval === null || approval.waiting !== before) times++
     if (approval === null) continue
     // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow
     const answer = await run.ctx.waitFor(approvalSignal(approval.waiting), untilOf(frame.deadline))

@@ -196,8 +196,8 @@ export const connectorCases: ReadonlyArray<Case<MakeConnector>> = [
           expect({ fault, calls: await rig.calls() }).toEqual({ fault, calls: at + 1 })
         }
         await rig.fault('none')
-        // It happened each time, and only the ledger can find that out
-        expect(await rig.records()).toEqual(['r-1', 'r-2', 'r-3', 'r-4'])
+        // It happened each time, and only the ledger can find that out. A late one can come after the next
+        expect([...(await rig.records())].sort()).toEqual(['r-1', 'r-2', 'r-3', 'r-4'])
       }),
   },
   {
