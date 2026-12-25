@@ -344,8 +344,9 @@ function flagsOf(entry, view, args) {
     // `Flipper.enabled? :new_pricing`
     return /([\p{L}_$][\w$]*(?:\.[\p{L}_$][\w$]*)*\?)\s+$/u.exec(before)?.[1] ?? null
   }
-  const askedFor = (callee, flag) => {
-    if (!callee || NEVER.has(lastOf(callee).toLowerCase())) return
+  /** A test says little of what asks for flags: `when(config.isEnabled(eq("new-pricing"), anyBoolean()))` hands the name to `eq`. */
+  const askedFor = (callee, flag, inTest) => {
+    if (inTest || !callee || NEVER.has(lastOf(callee).toLowerCase())) return
     asked.set(callee, (asked.get(callee) ?? new Set()).add(flag))
   }
 
@@ -421,7 +422,7 @@ function flagsOf(entry, view, args) {
           continue
         }
         addPlace(flag, file, at, null)
-        askedFor(callee, flag)
+        askedFor(callee, flag, inTest)
       }
       if (ruby) {
         for (const found of line.matchAll(SYMBOL)) {
@@ -430,7 +431,7 @@ function flagsOf(entry, view, args) {
           const callee = calleeOf(before() + line.slice(0, found.index))
           if (!callee || isNoRead(callee) || !(isAbout(callee) || asksByName(callee, extension))) continue
           addPlace(flag, file, at, null)
-          askedFor(callee, flag)
+          askedFor(callee, flag, inTest)
         }
       }
       for (const found of line.matchAll(MEMBER)) {
@@ -519,7 +520,7 @@ function flagsOf(entry, view, args) {
           const callee = calleeOf(`${lines[index - 2] ?? ''}\n${lines[index - 1] ?? ''}\n${line.slice(0, found.index).replace(/[\w$.]+$/, '')}`)
           if (isNoRead(callee)) continue
           addPlace(value, file, at, found[0])
-          askedFor(callee, value)
+          askedFor(callee, value, test)
         }
       }
       if (test) return

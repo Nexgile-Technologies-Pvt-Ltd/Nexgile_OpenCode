@@ -330,7 +330,7 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
 
   beforeAll(() => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-flags-')))
-    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER], ['things', THINGS], ['setup', SETUP], ['arguments', ARGUMENTS], ['tooled', TOOLED], ['expected', EXPECTED]] as const) {
+    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER], ['things', THINGS], ['setup', SETUP], ['arguments', ARGUMENTS], ['tooled', TOOLED], ['expected', EXPECTED], ['matched', MATCHED]] as const) {
       for (const [path, text] of Object.entries(system)) {
         mkdirSync(dirname(join(dir, name, path)), { recursive: true })
         writeFileSync(join(dir, name, path), text)
@@ -445,6 +445,14 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
     expect(answer.flags.map(f => [f.name, f.reads, f.tests])).toEqual([['archive-view', 1, 0], ['night-mode', 0, 1]])
   }, 60_000)
 
+  it('what a test hands the names to asks for no flags in the code', async () => {
+    const answer = await reads('matched', ['new-pricing', 'late-orders'])
+    expect(answer.flags.map(f => [f.name, f.reads, f.tests])).toEqual([['new-pricing', 1, 1], ['late-orders', 1, 1]])
+    expect(answer.readers).toEqual(['config.isEnabled'])
+    expect(answer.unknown.map(u => u.name)).toEqual(['split-orders'])
+    expect(answer.unresolved).toEqual([])
+  }, 60_000)
+
   it('hidden files are not there, and what was not looked through is said', async () => {
     const hidden = [(await files('shop')).indexOf('src/loyalty.ts')]
     expect(placed(await reads('shop', ['loyalty-points'], { hidden }))).toEqual({ 'loyalty-points': [] })
@@ -456,6 +464,34 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
 })
 
 /** A test that expects a row whose column holds the name of a flag, and code that compares that column of its records. */
+/** The tests of Java hand the names to a matcher, `eq(…)`, and a query of the code compares its columns with a method of that name. */
+const MATCHED: Record<string, string> = {
+  'src/main/java/shop/Orders.java': `package shop;
+
+public class Orders {
+  private final DynamicConfigService config;
+
+  public List<Order> open(String region) {
+    boolean isNew = config.isEnabled("new-pricing", false);
+    boolean isLate = config.isEnabled("late-orders", false);
+    boolean isSplit = config.isEnabled("split-orders", false);
+    return isNew || isLate || isSplit
+        ? db.select().where(STATE.eq("open")).and(REGION.eq(region)).fetch()
+        : db.select().where(STATE.eq("ready")).fetch();
+  }
+}
+`,
+  'src/test/java/shop/OrdersTest.java': `package shop;
+
+public class OrdersTest {
+  void asksForBoth() {
+    when(config.isEnabled(eq("new-pricing"), anyBoolean())).thenReturn(true);
+    when(config.isEnabled(eq("late-orders"), anyBoolean())).thenReturn(false);
+  }
+}
+`,
+}
+
 const EXPECTED: Record<string, string> = {
   'src/names.ts': `export const NAMES = { archive: 'archive-view' }
 `,
