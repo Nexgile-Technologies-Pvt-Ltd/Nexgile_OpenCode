@@ -6,7 +6,7 @@
  *   the record is one replacement by the Editor with source Person; the stored Markdown keeps the before-text.
  * - AC2: a Commenter does the same; their edit is a draft until the server applied it (their socket stays read-only
  *   and sends nothing), then the owner sees it and the record names the Commenter.
- * - A refused draft (the request fails) keeps "This change could not be applied. Try again." with Retry, and Retry
+ * - A draft whose request found no connection says that it is sent when the connection is back, with Retry, and Retry
  *   sends it.
  * - What cannot be suggested is said (formatting); Enter in a paragraph is a suggested line break, and typing after it
  *   goes on suggesting. A line break is "\n" text, which typing beside it in Editing keeps too (the page reads typing
@@ -149,7 +149,7 @@ test('AC2: a Commenter suggests the same; it reaches others only once the server
   await expectNoSeriousViolations(commenter)
 })
 
-test('a refused draft keeps its reason with Retry; Retry sends it once the request goes through', async ({ browser, specsTeam }) => {
+test('a draft that found no connection says that it is sent later, with Retry; Retry sends it once the request goes through', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
   const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
   const commenter = team.people[COMMENTER]!.page
@@ -161,7 +161,7 @@ test('a refused draft keeps its reason with Retry; Retry sends it once the reque
   await caretAtEndOf(commenter, 'SHALL refuse it')
   await commenter.keyboard.type(' and log it')
   const draft = commenter.locator('[data-suggest-draft="refused"]')
-  await expect(draft).toContainText(en('specs.suggestions.errors.notApplied'), { timeout: 30_000 })
+  await expect(draft).toContainText(en('specs.suggestions.errors.notSentYet'), { timeout: 30_000 })
   await expect(draft.locator('[data-suggest-draft-action="retry"]')).toHaveText(en('specs.suggestions.draft.retry'))
   expect(await pending(team, documentId)).toEqual([])
 

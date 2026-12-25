@@ -63,8 +63,9 @@ The **Front matter** tab beside the document sets the four fields the desktop re
   is an ordinary edit: the others see it at once and Ctrl+Z undoes it. A field missing for the chosen inclusion is
   shown in red under it, and the change is still written, so the Checks tab can warn about it too.
 - Keys the panel does not know (such as `owner: platform-team`), their order and comments stay as they were.
-- The front matter is shown at the top of the document but cannot be typed into: an edit that would change it (select
-  all and type, say) is refused with "Change the front matter in the Front matter tab."
+- The front matter is shown at the top of the document but cannot be typed into: an edit that would change it is
+  refused with "Change the front matter in the Front matter tab." Select all and type replaces the text below it, and
+  the front matter stays as it is.
 - In Suggesting the fields are read only: front matter cannot be suggested. Switch to Editing, or ask someone who can
   edit.
 - Front matter over 16 KB, or with an alias chain (anchors that expand into many copies), is "too large or complex to

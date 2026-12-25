@@ -173,7 +173,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     forgetProjectTerms()
     setChanges((n) => n + 1)
   }
-  useProjectEventsOf(orgId, projectId, (event) => scope === 'project' && event.objectType === 'spec_term', () => void follow())
+  useProjectEventsOf(orgId, projectId, (event) => scope === 'project' && event.type === 'term.changed', () => void follow())
   useEffect(() => {
     if (!editing && missed.current) void follow()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the form's closing reads the list here
