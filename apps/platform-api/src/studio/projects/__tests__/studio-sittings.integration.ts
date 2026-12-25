@@ -179,6 +179,8 @@ describe('a version that something names', () => {
     expect((await get(id, '/compare?to=1')).status).toBe(200)
     // the same one twice is no comparison either
     expect((await get(id, '/compare?from=5&to=5')).status).toBe(200)
+    // nor is going back by one
+    expect((await get(id, '/compare?from=6&to=5')).status).toBe(200)
     expect(await lines(id)).toEqual(['2-9', '1'])
     expect((await get(id, '/compare?from=8&to=3')).status).toBe(200)
     expect(await lines(id)).toEqual(['9', '4-8 comparison', '2-3 comparison', '1'])
@@ -354,6 +356,16 @@ describe('room for new versions', () => {
     expect((await auditRows(w.t.admin, A, 'studio.versions.put_together')).filter((row) => row.target_id === id)).toHaveLength(1)
   })
 
+  test('a change on an old version from the middle of a sitting, while the project is full, is joined, and what it was made on stays', async () => {
+    const id = await large(L.versions)
+    expect(await save(id, { base: 30, files: [file('agents/b.yaml', 'id: b\n')] })).toBe(L.versions + 1)
+    const left = await numbers(id)
+    expect([left.length, left.includes(29), left.includes(30), left.includes(31)]).toEqual([L.versions - 500 + 1, false, true, false])
+    expect((await inA((tx) => listVersions(tx, id, null, 1)))[0]).toMatchObject({ joined: true, basedOn: 30 })
+    expect(await contents(id, 30)).toEqual({ [NOTE]: '0' })
+    expect(await contents(id, L.versions + 1)).toEqual({ [NOTE]: '0', 'agents/b.yaml': 'id: b\n' })
+  })
+
   test('restoring an old version from the middle of a sitting, while the project is full, brings its files and keeps it', async () => {
     const id = await large(L.versions)
     const was = await contents(id, 77)
@@ -390,8 +402,11 @@ describe('a version that was put together with others', () => {
     // the page still says what version 3 said about the title, and changes the model
     const error = await refused(save(id, { base: 3, files: [file('agents/a.yaml', 'id: a\ntitle: C\nmodel: n\n'), file('agents/b.yaml', 'id: b\n')], deleted: ['agents/none.yaml'] }))
     expect([error.code, StudioSaveConflict.parse(error.details)]).toEqual(['conflict', { reason: 'same_place_changed', base: 3, currentVersion: 5, conflicts: [{ file: 'agents/a.yaml', path: [], what: 'file' }], total: 1 }])
-    // what the newest version says already is no change
-    expect(await inA((tx) => saveVersion(env, tx, as(c.members.A.editor), id, { base: 3, files: [file('agents/a.yaml', 'id: a\ntitle: E\nmodel: m\n')], deleted: [], message: '' }))).toMatchObject({ saved: false, version: { version: 5 } })
+    // a file that would go, although the page may not know what it says now
+    const deleting = await refused(save(id, { base: 3, files: [], deleted: ['agents/a.yaml'] }))
+    expect(StudioSaveConflict.parse(deleting.details)).toMatchObject({ conflicts: [{ file: 'agents/a.yaml', path: [], what: 'file' }], total: 1 })
+    // what the newest version says already is no change, and neither is a file less that it does not have
+    expect(await inA((tx) => saveVersion(env, tx, as(c.members.A.editor), id, { base: 3, files: [file('agents/a.yaml', 'id: a\ntitle: E\nmodel: m\n')], deleted: ['agents/none.yaml'], message: '' }))).toMatchObject({ saved: false, version: { version: 5 } })
     expect(await numbers(id)).toEqual([1, 2, 5])
   })
 
