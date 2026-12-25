@@ -21,9 +21,9 @@ export async function listRunRecordEnds(tx: AreaTx, page: { after?: string; limi
   const which = page.runId !== undefined
     ? part`and r.id = ${page.runId}`
     : page.onlyUnlisted
-      // Only their ids first, out of the small index that has no others. PostgreSQL takes every third run for one of them, and asked for the
+      // Only their ids first, out of the small index that has no others. PostgreSQL does not always know how few they are, and asked for the
       // rows at once it goes through all runs that ever were. A record that was deleted was on a list to its end
-      ? part`and r.id = any(array(select id from runs where area_id = ${tx.area} and id > ${page.after ?? ''} and event_count > listed_count order by id limit ${pageSize(page.limit, 5000, 500)}))`
+      ? part`and r.id = any(array(select id from runs where area_id = ${tx.area} and id > ${page.after ?? ''} and to_list order by id limit ${pageSize(page.limit, 5000, 500)}))`
       : part``
   // one statement: the run and its events are seen at the same moment
   return all(
