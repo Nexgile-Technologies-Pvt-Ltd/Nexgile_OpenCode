@@ -9,14 +9,14 @@ nexgile-agents test refund --list               # their names. Nothing runs
 ```
 
 ```
-Running 14 tests of refund 1.0.0. The log of the Runtime is refund/.nexgile/test/runtime.log
+Running 15 tests of refund 1.0.0. The log of the Runtime is refund/.nexgile/test/runtime.log
 passed small-refund, 3.8 s
 FAILED large-refund, 3.8 s
 ...
 FAILED large-refund: Above 500 euros it is booked after a person has agreed
     answer: The test has an answer of "role:finance-lead" for the step "book", and nobody was asked there.
     Run 01a2ad1d-d1af-7627-8780-32c83f7f9d23
-14 tests: 13 passed, 1 failed, 0 could not run.
+15 tests: 14 passed, 1 failed, 0 could not run.
 5.3 seconds, 0.0426 US dollars.
 ```
 
@@ -24,7 +24,7 @@ The command starts the same [Runtime](runtime.md) as in production, on your mach
 
 ## What a test says
 
-A test is a file `tests/<id>.yaml` of the package. All its fields are in [the format](package-format.md#tests), and `packages/agent-runtime/examples/refund/tests` has 14 tests of one small process.
+A test is a file `tests/<id>.yaml` of the package. All its fields are in [the format](package-format.md#tests), and `packages/agent-runtime/examples/refund/tests` has 15 tests of one small process.
 
 ```yaml
 id: large-refund
@@ -55,9 +55,22 @@ answers:
 ```
 
 **When a step asks for several items at the same time**, such as `each` with `at_once: 5`, the answers for this step go to them in the order of the list:
-the first answer belongs to the first item that waits. This holds also when each item is a run of a workflow of its own. When an approval needs two people, their two answers stand together.
+the first answer belongs to the first item that waits. When an approval needs two people, their two answers stand together.
 
-**A question** gets `value`, with the fields of its form: `{ step: ask-finance, value: { note: We told them. } }`. `answer: none` says of a question too that nobody answers it in time. The [check of the package](checks.md) says when the answer does not fit the form.
+**When the workflow starts another one**, write the answers of the people there too, with the ids of the steps in that workflow. This test of a day with three letters
+starts the workflow `refund` for each of them. The first refund gets a yes and the second one a no, and after the no a question is asked. The third one is small, so nobody is asked:
+
+```yaml
+workflow: letters-of-a-day
+answers:
+  - { step: book, by: role:finance-lead, answer: "yes" }                               # of the first letter
+  - { step: book, by: role:finance-lead, answer: "no", reason: The delay was agreed. }  # of the second one
+  - { step: ask-finance, by: role:finance-lead, value: { note: We told the customer why. } }
+```
+
+**In a test of one agent, action or rule alone** the only step has the name of its kind: `{ step: action, by: role:finance-lead, answer: "yes" }`, or `step: agent`, or `step: rule` for a rule that a person decides.
+
+**A question** gets `value`, with the fields of its form: `{ step: ask-finance, value: { note: We told them. } }`. For a rule with `decided_by` it is the output of the rule. `answer: none` says of a question too that nobody answers it in time. The [check of the package](checks.md) says when the answer does not fit the form.
 
 What can fail, the weightiest first:
 

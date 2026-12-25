@@ -44,7 +44,7 @@ export function describeChanges(before: Version | null, after: Version | null): 
   const [old, now] = [filesOf(was, hidden), filesOf(is, hidden)]
 
   const out: Sink = []
-  const { renamed, stepIds } = findRenames(old, now)
+  const { renamed, stepIds } = findRenames(old, now, is.model.workflows)
   const oldPath = new Map([...renamed].map(([from, to]) => [to, from]))
   const newId = (part: PartName, id: string) => {
     const to = renamed.get(filePath(part, id))
@@ -72,7 +72,7 @@ export function describeChanges(before: Version | null, after: Version | null): 
     const { shape } = FILES[part]
     if (from !== path) note(out, at, shape.name, 'renamed', COUNTED_BY_ID.has(part) ? 'unclear' : 'neutral', earlier.id, id)
     let then = renamed.size === 0 ? earlier.value : withNewNames(part, earlier.value, newId, value)
-    if (part === 'tests') then = withStepIds(then as never, stepIds, value as never) as unknown as Json
+    if (part === 'tests') then = withStepIds(then as never, stepIds, is.model.workflows, value as never) as unknown as Json
     if (part === 'workflows') {
       const names = renamedSteps(then as never, value as never)
       const agents = [was.model.agents, is.model.agents]
@@ -117,7 +117,7 @@ function whole(out: Sink, kind: 'added' | 'removed', path: string, { part, id, v
 }
 
 /** The files and the steps that only have another id. A file that names another renamed one is found in the next round. */
-function findRenames(old: Files, now: Files): { renamed: Map<string, string>; stepIds: StepIds } {
+function findRenames(old: Files, now: Files, workflows: Version['model']['workflows']): { renamed: Map<string, string>; stepIds: StepIds } {
   const renamed = new Map<string, string>()
   const stepIds: StepIds = new Map()
   const newId = (part: PartName, id: string) => {
@@ -128,7 +128,7 @@ function findRenames(old: Files, now: Files): { renamed: Map<string, string>; st
   const says = ({ part, value }: File, isOld: boolean): string => {
     if (typeof value === 'string') return `${part} ${value}`
     let then = isOld ? withNewNames(part, value, newId) : value
-    if (isOld && part === 'tests') then = withStepIds(then as never, stepIds) as unknown as Json
+    if (isOld && part === 'tests') then = withStepIds(then as never, stepIds, workflows) as unknown as Json
     // who approved it says nothing about what it is: a digest covers the id too
     const { id: _id, name: _name, approved: _approved, ...rest } = then as JsonObject
     return `${part} ${canonical(rest)}`

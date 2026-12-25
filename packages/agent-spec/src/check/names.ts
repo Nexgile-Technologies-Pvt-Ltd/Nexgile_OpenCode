@@ -1,6 +1,6 @@
 /** Names that one file uses and another one has to have, and calls that fit the kind of their connection. */
 import { closest } from '../expr/problem.ts'
-import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PartName, type ProblemPath, type ReadCall, type Step } from '../schema/index.ts'
+import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PackageTest, type PartName, type ProblemPath, type ReadCall, type Step, testedBy, workflowsOf } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -173,18 +173,10 @@ export function checkNames(known: Known, add: Add): void {
       const tools = [...known.ids('reads'), ...known.ids('actions')]
       add({ code: 'UNKNOWN_NAME', file: from, path: ['faults', index, 'tool'], message: `There is no read and no action "${tool}" in this package.${hint(tool, tools)}`, fix: `Write the name of a read or an action that is there ${HERE}, or take "tool" out.` })
     })
+    checkAnswers(known, from, test, add)
     const workflow = test.workflow === undefined ? undefined : known.workflow(test.workflow)
     if (workflow) {
       const steps = known.stepsOf(workflow).map(({ step }) => step)
-      const asking = steps.filter(({ kind }) => kind === 'ask' || kind === 'action' || kind === 'agent' || kind === 'workflow').map((step) => step.id)
-      test.answers?.forEach(({ step }, index) => {
-        if (asking.includes(step)) return
-        add({
-          code: 'UNKNOWN_NAME', file: from, path: ['answers', index, 'step'],
-          message: `${steps.some(({ id: other }) => other === step) ? `The step "${step}" asks nobody.` : `The workflow "${workflow.id}" has no step "${step}".`}${hint(step, asking)}`,
-          fix: 'Write the id of a step of the kind "ask", or of an action that needs an approval.',
-        })
-      })
       const results = [...new Set(steps.flatMap((step) => (step.kind === 'end' ? [step.result] : [])))]
       if (result !== undefined && !results.includes(result)) {
         add({ code: 'UNKNOWN_NAME', file: from, path: ['expect', 'result'], message: `No "end" step of the workflow "${workflow.id}" has the result "${result}".${hint(result, results)}`, fix: 'Write the "result" of an "end" step, or take this line out.' })
@@ -195,6 +187,43 @@ export function checkNames(known: Known, add: Add): void {
     }
   }
 }
+
+/** Each answer names the step that asks. In a workflow that this one starts, a person is asked too. */
+function checkAnswers(known: Known, from: string, test: PackageTest, add: Add): void {
+  if (!test.answers) return
+  const say = (index: number, message: string, fix: string) => add({ code: 'UNKNOWN_NAME', file: from, path: ['answers', index, 'step'], message, fix })
+  if (test.workflow === undefined) {
+    const { kind, id: part } = testedBy(test)
+    if (known.is(PARTS_ALONE[kind], part) === 'absent') return
+    const asks = kind !== 'rule' || canDecide(known, part)
+    test.answers.forEach(({ step }, index) => {
+      if (!asks) say(index, `The rule "${part}" decides by itself and asks nobody.`, 'Take "answers" out.')
+      else if (step !== kind) say(index, `The test is about the ${kind} "${part}" alone. It has one step, with the name "${kind}", and no step "${step}".`, `Write "${kind}" ${HERE}.`)
+    })
+    return
+  }
+  const [own, ...inner] = [...workflowsOf(known.pkg.workflows, test.workflow).values()].map((one) => known.stepsOf(one).map(({ step }) => step))
+  if (!own) return
+  const steps = [own, ...inner].flat()
+  const asking = [...new Set(steps.filter((step) => canAsk(known, step)).map(({ id }) => id))]
+  // the steps of a workflow that is not there or cannot be read are not known
+  const isWhole = steps.every((step) => step.kind !== 'workflow' || known.is('workflows', step.workflow) === 'there')
+  test.answers.forEach(({ step }, index) => {
+    const named = steps.find(({ id }) => id === step)
+    if (asking.includes(step) || (!named && !isWhole)) return
+    const what = named ? `The step "${step}" asks nobody${named.kind === 'workflow' ? `, it starts the workflow "${named.workflow}"` : ''}.`
+      : inner.length > 0 ? `Neither the workflow "${test.workflow}" nor one that it starts has a step "${step}".` : `The workflow "${test.workflow}" has no step "${step}".`
+    say(index, `${what}${hint(step, asking)}`, 'Write the id of a step of the kind "ask", of an action that needs an approval, or of a rule that a person decides. It can also stand in a workflow that this one starts.')
+  })
+}
+const PARTS_ALONE = { workflow: 'workflows', agent: 'agents', rule: 'rules', action: 'actions' } as const
+
+/** Whether a person decides this rule. One that cannot be read may be such a rule. */
+const canDecide = (known: Known, id: string): boolean => known.rule(id)?.decided_by !== undefined || known.is('rules', id) === 'broken'
+
+/** Whether a run can wait for a person at this step. An agent waits when one of its tools has to be approved, or for a rule that a person decides. */
+const canAsk = (known: Known, step: Step): boolean =>
+  step.kind === 'ask' || step.kind === 'action' || step.kind === 'agent' || (step.kind === 'rule' && (canDecide(known, step.rule) || known.is('rules', step.rule) === 'absent'))
 
 /** What a step uses by its name. Its field is called like its kind. */
 export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'actions' | 'workflows'; id: string } | null {

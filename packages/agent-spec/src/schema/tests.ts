@@ -20,7 +20,7 @@ const list = <T extends z.ZodType>(item: T) => z.array(item).min(1).max(PACKAGE_
 
 export const AnswerSchema = z
   .strictObject({
-    step: IdSchema.describe('The step that asks, or the action step that needs an approval.'),
+    step: IdSchema.describe('The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts.'),
     by: RoleSchema.describe('In which role the person answers.').optional(),
     answer: z.enum(['yes', 'no', 'none']).describe('For an approval. "none", for a question too: nobody answers.').optional(),
     value: z.record(FieldNameSchema, JsonSchema).describe('For a question: the filled form.').optional(),

@@ -438,6 +438,21 @@ export function walkSteps(workflow: Pick<Workflow, 'steps' | 'on_failure'>, visi
   if (workflow.on_failure) walk(workflow.on_failure.steps, ['on_failure', 'steps'])
 }
 
+/** The workflow itself, and those that its steps start, by their ids. One that is not there is left out. */
+export function workflowsOf(workflows: Readonly<Record<string, Workflow>>, id: string): ReadonlyMap<string, Workflow> {
+  const found = new Map<string, Workflow>()
+  const add = (one: string): void => {
+    if (found.has(one) || !Object.hasOwn(workflows, one)) return
+    const workflow = workflows[one]!
+    found.set(one, workflow)
+    walkSteps(workflow, (step) => {
+      if (step.kind === 'workflow') add(step.workflow)
+    })
+  }
+  add(id)
+  return found
+}
+
 /**
  * Compares two places in a run of `workflow`: steps in the order of the file, and those of an `each` in the order of its list, so `book/2` comes
  * before `book/10`. `pay/1>book` is the step `book` of the run that the step `pay/1` has started.

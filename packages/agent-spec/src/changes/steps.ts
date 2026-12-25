@@ -5,7 +5,7 @@
 import type { AgentPackage } from '../schema/package.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Json } from '../schema/values.ts'
-import { listsInside, stepsBefore, walkSteps, type Step, type Workflow } from '../schema/workflows.ts'
+import { listsInside, stepsBefore, walkSteps, workflowsOf, type Step, type Workflow } from '../schema/workflows.ts'
 import { byId, compareFields, note, pairNamed, thing, type At, type Sink } from './compare.ts'
 import { holdingSteps, reachOf, type Reach } from './reach.ts'
 import type { Weight } from './risk.ts'
@@ -235,10 +235,14 @@ export interface RenamedSteps {
 /** For each workflow with its new id, the steps that have another one. */
 export type StepIds = Map<string, ReadonlyMap<string, string>>
 
-/** A test whose answers name the steps by their new ids, unless `later` still names an old one, or the new one was named before. */
-export function withStepIds(test: PackageTest, all: StepIds, later?: PackageTest): PackageTest {
-  const ids = test.workflow === undefined ? undefined : all.get(test.workflow)
-  if (!ids || !test.answers) return test
+/**
+ * A test whose answers name the steps by their new ids, unless `later` still names an old one, or the new one was named before. An answer can
+ * be for a step of a workflow that the one of the test starts.
+ */
+export function withStepIds(test: PackageTest, all: StepIds, workflows: Readonly<Record<string, Workflow>>, later?: PackageTest): PackageTest {
+  if (test.workflow === undefined || !test.answers || all.size === 0) return test
+  const ids = new Map([...workflowsOf(workflows, test.workflow).keys()].reverse().flatMap((id) => [...(all.get(id) ?? [])]))
+  if (ids.size === 0) return test
   const names = (answers: PackageTest['answers']) => new Set(answers?.map(({ step }) => step))
   const [had, has] = [names(test.answers), names(later?.answers)]
   const newId = (step: string) => (ids.has(step) && !has.has(step) && !had.has(ids.get(step)!) ? ids.get(step)! : step)

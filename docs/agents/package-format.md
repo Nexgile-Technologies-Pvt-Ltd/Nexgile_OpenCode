@@ -1380,7 +1380,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. |
 | `input` | yes | by name: any value | The input of what is tested. |
 | `answers` |  | list: fields | What people answer. |
-| `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. |
+| `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |
 | `answers[].by` |  | text | In which role the person answers. |
 | `answers[].answer` |  | `yes`, `no`, `none` | For an approval. "none", for a question too: nobody answers. |
 | `answers[].value` |  | by name: any value | For a question: the filled form. |

@@ -1,6 +1,7 @@
 /** The names that fit at a place: the things of the package that a field can name, and the fields that another thing has. */
-import { STEP_KINDS, type PartName, type ProblemPath } from '../schema/index.ts'
+import { STEP_KINDS, workflowsOf, type PartName, type ProblemPath } from '../schema/index.ts'
 import { at, fieldsAt, Here, listAt, textAt, type Fields } from './here.ts'
+import { isNamed } from './half-written.ts'
 import { isFields } from './json-schema.ts'
 
 export interface Name {
@@ -43,6 +44,16 @@ const steps = (value: unknown): Fields[] => [
   ...listAt(value, []).filter(isFields).flatMap((step) => [step, ...listAt(step, ['branches']).flatMap((branch) => steps(at(branch, ['steps']))), ...steps(at(step, ['otherwise', 'steps'])), ...steps(step.steps), ...steps(at(step, ['on_failure', 'steps']))]),
 ]
 const stepsOf = (workflow: Fields): Fields[] => [...steps(workflow.steps), ...steps(at(workflow, ['on_failure', 'steps']))]
+/** The steps at which a person can answer in a run of this workflow, its own first: those of the workflows that it starts are asked there too. */
+function askingSteps(here: Here, workflow: string): Fields[] {
+  const asks = ({ kind, rule }: Fields) => ['ask', 'action', 'agent'].includes(String(kind)) || (kind === 'rule' && textAt(here.value('rules', String(rule)), ['decided_by']) !== '')
+  const ids = new Set<string>()
+  return [...workflowsOf(here.known.workflows!, workflow).values()].flatMap((one) => stepsOf(one as unknown as Fields)).filter((step) => {
+    if (!asks(step) || typeof step.id !== 'string' || !isNamed(step.id) || ids.has(step.id)) return false
+    ids.add(step.id)
+    return true
+  })
+}
 const named = (step: Fields): Name[] => (typeof step.id === 'string' ? [{ name: step.id, ...about(step) }] : [])
 
 /** What a test tests. */
@@ -113,10 +124,11 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'faults.*.connection' || where === 'expect.other_changes.*.connection') return connections(here)
       if (where === 'faults.*.tool') return [...things(here, 'reads'), ...things(here, 'actions')]
       const workflow = textAt(file, ['workflow'])
+      // an agent, an action or a rule alone is a run with one step, which has the name of its kind
+      if (where === 'answers.*.step' && workflow === '') return ['agent', 'action', 'rule'].filter((kind) => textAt(file, [kind]) !== '').map((name) => ({ name }))
       if (workflow === '') return null
-      const all = stepsOf(here.value('workflows', workflow))
-      if (where === 'answers.*.step') return all.filter(({ kind }) => ['ask', 'action', 'agent', 'workflow'].includes(String(kind))).flatMap(named)
-      return where === 'expect.result' ? [...new Set(all.flatMap(({ kind, result }) => (kind === 'end' && typeof result === 'string' ? [result] : [])))].map((name) => ({ name })) : null
+      if (where === 'answers.*.step') return askingSteps(here, workflow).flatMap(named)
+      return where === 'expect.result' ? [...new Set(stepsOf(here.value('workflows', workflow)).flatMap(({ kind, result }) => (kind === 'end' && typeof result === 'string' ? [result] : [])))].map((name) => ({ name })) : null
     }
     default: return null
   }
@@ -143,7 +155,10 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'start') return connections(here)
       if (where === 'expect.systems.*.with') return inputOf(here, 'reads', textAt(file, [...path.slice(0, -1), 'read']))
       if (where === 'answers.*.value') {
-        const step = stepsOf(here.value('workflows', textAt(file, ['workflow']))).find(({ id }) => id === textAt(file, [...path.slice(0, -1), 'step']))
+        const rule = textAt(file, ['rule'])
+        if (rule !== '') return fieldsOf(here.value('rules', rule).output)
+        const step = askingSteps(here, textAt(file, ['workflow'])).find(({ id }) => id === textAt(file, [...path.slice(0, -1), 'step']))
+        if (step?.kind === 'rule') return fieldsOf(here.value('rules', String(step.rule)).output)
         return listAt(step, ['form']).filter(isFields).flatMap(({ id, label, help, required }) => (typeof id === 'string' ? [{ name: id, ...about({ title: label, description: help }), isRequired: required === true }] : []))
       }
       const what = tested(here)

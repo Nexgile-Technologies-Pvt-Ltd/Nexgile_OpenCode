@@ -7,8 +7,8 @@
  *
  * In a package with a team, only the workflows with a team change: the question is whether the team is worth it, and not the code of others.
  */
-import { type AgentPackage, type PackageTest, walkSteps, type Workflow } from '../schema/index.ts'
-import { agentsOfSteps, teamsOf, workflowsOf } from './at-work.ts'
+import { type AgentPackage, type PackageTest, walkSteps, type Workflow, workflowsOf } from '../schema/index.ts'
+import { agentsOfSteps, teamsOf } from './at-work.ts'
 import { aloneInCase } from './alone-in-case.ts'
 import { Impossible, type NotPossible } from './impossible.ts'
 import { withoutHelpers } from './without-helpers.ts'
@@ -52,12 +52,12 @@ export function oneAgentOf(pkg: AgentPackage): OneAgent {
   const teams = teamsOf(pkg)
   const isAbout = (workflow: string) => teams.length === 0 || teams.includes(workflow)
   const started = new Set(Object.values(pkg.tests).flatMap(({ workflow }) => (workflow !== undefined && isAbout(workflow) ? [workflow] : [])))
-  for (const workflow of new Set([...started].flatMap((id) => workflowsOf(pkg, id)))) change(workflow)
+  for (const workflow of new Set([...started].flatMap((id) => [...workflowsOf(pkg.workflows, id).values()]))) change(workflow)
 
   const impossible = new Set(leftOut.map(({ workflow }) => workflow))
   const tests = Object.values(pkg.tests).filter(({ workflow }) => {
     if (workflow === undefined || !isAbout(workflow)) return false
-    const all = workflowsOf(pkg, workflow).map(({ id }) => id)
+    const all = [...workflowsOf(pkg.workflows, workflow).keys()]
     return all.some((id) => changed.has(id)) && !all.some((id) => impossible.has(id))
   })
   if (tests.length === 0) {
@@ -79,6 +79,6 @@ function hasCode(workflow: Workflow): boolean {
 /** People answer the one agent now, where they answered a step that it does itself. */
 function answered(pkg: AgentPackage, test: PackageTest, replaced: ReadonlyMap<string, { steps: Set<string>; by: string }>): PackageTest {
   if (!test.answers) return test
-  const here = workflowsOf(pkg, test.workflow!).flatMap(({ id }) => replaced.get(id) ?? [])
+  const here = [...workflowsOf(pkg.workflows, test.workflow!).keys()].flatMap((id) => replaced.get(id) ?? [])
   return { ...test, answers: test.answers.map((answer) => ({ ...answer, step: here.find(({ steps }) => steps.has(answer.step))?.by ?? answer.step })) }
 }

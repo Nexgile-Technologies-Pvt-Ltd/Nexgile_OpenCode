@@ -16,9 +16,10 @@ import { formShape } from '../schema/forms.ts'
 import { filePath } from '../schema/package.ts'
 import type { AgentPackage, PartName } from '../schema/package.ts'
 import type { Read } from '../schema/reads.ts'
+import type { Rule } from '../schema/rules.ts'
 import { testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
-import { listsInside, stepsBefore, walkSteps } from '../schema/workflows.ts'
+import { listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
 import type { Step, StepPath, Workflow } from '../schema/workflows.ts'
 import { checkRule } from '../tables/index.ts'
 import { checkHttpCall } from './http.ts'
@@ -381,19 +382,27 @@ function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | un
   }
 }
 
-/** The forms that people fill in. The Runtime takes only what fits. Which form is meant by the name of a step that starts a workflow is not known here. */
+/** The forms that people fill in, also in the workflows that this one starts. The Runtime takes only what fits. */
 function answersOfTest(test: PackageTest, known: Known): Place[] {
-  const workflow = test.workflow === undefined ? undefined : own(known.workflows, test.workflow)
-  if (!workflow || !test.answers) return []
-  const forms = new Map<string, ObjectData>()
-  walkSteps(workflow, (step) => {
-    if (step.kind === 'ask') forms.set(step.id, formShape(step.form))
-  })
+  if (!test.answers?.some(({ value }) => value)) return []
+  const forms = new Map<string, ObjectData[]>()
+  // a rule alone is a run with one step, which has the name of its kind
+  const alone = test.rule === undefined ? undefined : decidedByPerson(own(known.rules, test.rule))
+  if (alone) forms.set('rule', [alone])
+  for (const workflow of workflowsOf(known.workflows ?? {}, test.workflow ?? '').values()) {
+    walkSteps(workflow, (step) => {
+      const form = step.kind === 'ask' ? formShape(step.form) : step.kind === 'rule' ? decidedByPerson(own(known.rules, step.rule)) : undefined
+      if (form) forms.set(step.id, [...(forms.get(step.id) ?? []), form])
+    })
+  }
   return test.answers.flatMap(({ step, value }, index): Place[] => {
-    const into = forms.get(step)
-    return into && value ? [{ form: 'value', path: ['answers', index, 'value'], value, types: {}, into }] : []
+    // when two workflows have a question of this name, nobody knows which of them is meant
+    const [into, ...others] = forms.get(step) ?? []
+    return into && others.length === 0 && value ? [{ form: 'value', path: ['answers', index, 'value'], value, types: {}, into }] : []
   })
 }
+/** The person fills in the output of the rule. */
+const decidedByPerson = (rule: Rule | undefined): ObjectData | undefined => (rule?.decided_by === undefined ? undefined : rule.output)
 
 export function placesOfTest(test: PackageTest, known: Known): Place[] {
   const { schema, output } = sidesOfTest(test, known)

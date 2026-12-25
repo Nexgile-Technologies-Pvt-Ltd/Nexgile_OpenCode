@@ -24,7 +24,7 @@ test('the example has no finding', () => {
 test('it has the cases that a refund needs', () => {
   expect(Object.keys(pkg.tests).sort()).toEqual([
     'above-the-limit', 'at-the-limit', 'hidden-order', 'large-refund', 'late-answer', 'lost-answer', 'nobody-answers', 'not-paid-yet', 'paid-back-before', 'part-of-the-money', 'refused-by-finance',
-    'small-refund', 'two-letters-at-once', 'unknown-customer',
+    'small-refund', 'three-letters-of-a-day', 'two-letters-at-once', 'unknown-customer',
   ])
   // each of them looks at the ledger, also those in which nothing may happen
   expect(Object.values(pkg.tests).filter(({ expect: { actions } }) => !actions?.some(({ action }) => action === 'book-refund'))).toEqual([])

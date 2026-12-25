@@ -943,8 +943,8 @@ describe('the guide docs/agents/local-stack.md', () => {
     expect(guide).toContain('above 500 euros a person with the role `finance-lead` approves')
     expect(readFileSync(join(example, 'ontology', 'actions', 'book-refund.yaml'), 'utf8')).toContain('connection: ledgerly')
     expect(readFileSync(join(example, 'ontology', 'actions', 'book-refund.yaml'), 'utf8')).toContain('key_sent_as: { header: Idempotency-Key }')
-    expect([...new Bun.Glob('*.yaml').scanSync(join(example, 'tests'))].length).toBe(14)
-    expect(guide).toContain('Its 14 test cases stand in its folder `tests`')
+    expect([...new Bun.Glob('*.yaml').scanSync(join(example, 'tests'))].length).toBe(15)
+    expect(guide).toContain('Its 15 test cases stand in its folder `tests`')
   })
 
   test('the people of its table of areas are the ones of the settings', () => {

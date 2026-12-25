@@ -326,7 +326,7 @@ NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_A
 | The models `main` and `reserve` | The scripted model, which the settings give to both areas |
 | The role `finance-lead` | `owner@acme.test` in the area `finance` |
 
-Its 14 test cases stand in its folder `tests`. Each names the state of Ledgerly at its start, the letter, the answers of people and what has to be true at the end:
+Its 15 test cases stand in its folder `tests`. Each names the state of Ledgerly at its start, the letter, the answers of people and what has to be true at the end:
 
 ```sh
 bun test ./packages/agent-runtime/src/evals   # the package has no finding, and Ledgerly can begin each case

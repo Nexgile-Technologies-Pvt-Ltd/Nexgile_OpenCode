@@ -52,7 +52,7 @@ interface TestBase<I extends Shape> {
   input: FixedInput<I>
   /** What people answer. */
   answers?: readonly {
-    /** The step that asks, or the action step that needs an approval. */
+    /** The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. */
     step: string | Step<unknown>
     /** In which role the person answers. */
     by?: Role

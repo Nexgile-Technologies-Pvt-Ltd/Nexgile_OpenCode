@@ -4,7 +4,7 @@ import { lookAt } from '../files/look.ts'
 import { Here } from '../hints/here.ts'
 import { placesIn } from '../hints/references.ts'
 import { partOfPath } from '../schema/package.ts'
-import type { StepPath } from '../schema/workflows.ts'
+import { walkSteps, workflowsOf, type StepPath } from '../schema/workflows.ts'
 import type { PlaceOfUse } from './problem.ts'
 import { at, changeTexts, isFields, nameOf, stepAround, stepsIn, textOf, type Fields } from './raw.ts'
 
@@ -63,13 +63,27 @@ export function usesOfSteps(files: PackageFiles, file: string, workflow: Fields,
   return writtenIn(files, file, workflow).flatMap(({ path, text }) => (isInside(path) ? [] : [...usedIn(text)].filter((id) => ids.has(id)).map((id) => placeOf(file, workflow, path, id))))
 }
 
-/** The tests of a workflow that say what a person answers at one of these steps. */
+/** The tests that say what a person answers at one of these steps: those of the workflow, and those of the workflows that start it. */
 export function testsThatAnswer(files: PackageFiles, workflow: string, ids: ReadonlySet<string>): { file: string; value: Fields; places: PlaceOfUse[] }[] {
+  const workflows = new Here(files, 'workflows', undefined, undefined).known.workflows!
+  const meant = new Map<string, ReadonlySet<string>>([[workflow, ids]])
+  /** Of these steps those that a test of this workflow means. When another workflow in the same run has a step of that name too, it can mean either. */
+  const meantIn = (tested: string): ReadonlySet<string> => {
+    const kept = meant.get(tested)
+    if (kept) return kept
+    const all = workflowsOf(workflows, tested)
+    const others = new Set<string>()
+    for (const [name, one] of all) if (name !== workflow) walkSteps(one, ({ id }) => void others.add(id))
+    const found = new Set(all.has(workflow) ? [...ids].filter((id) => !others.has(id)) : [])
+    meant.set(tested, found)
+    return found
+  }
   return [...files.keys()].flatMap((file) => {
     if (partOfPath(file)?.part !== 'tests') return []
     const value = lookAt(files, file)?.value
-    if (!isFields(value) || value.workflow !== workflow || !Array.isArray(value.answers)) return []
-    const places = value.answers.flatMap((answer, index): PlaceOfUse[] => (isFields(answer) && ids.has(textOf(answer.step)) ? [{ file, path: ['answers', index, 'step'], uses: textOf(answer.step) }] : []))
+    if (!isFields(value) || !Array.isArray(value.answers) || textOf(value.workflow) === '') return []
+    const asked = meantIn(textOf(value.workflow))
+    const places = value.answers.flatMap((answer, index): PlaceOfUse[] => (isFields(answer) && asked.has(textOf(answer.step)) ? [{ file, path: ['answers', index, 'step'], uses: textOf(answer.step) }] : []))
     return places.length > 0 ? [{ file, value, places }] : []
   })
 }

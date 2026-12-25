@@ -142,7 +142,7 @@
                 "type": "string",
                 "pattern": "^[a-z0-9][a-z0-9-]*$",
                 "maxLength": 64,
-                "description": "The step that asks, or the action step that needs an approval."
+                "description": "The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts."
               },
               "by": {
                 "type": "string",

@@ -138,6 +138,18 @@ describe('one part alone', () => {
     expect([result.result, result.problem, messages(result)]).toEqual(['passed', null, []])
   }, 30_000)
 
+  test('an agent whose helper needs an approval: the answer names the step of the agent', async () => {
+    const helper = CLERK.agents['refund-clerk']!
+    const lead = { ...helper, id: 'lead', title: 'Leads', tools: [], team: { helpers: [{ agent: 'refund-clerk', hands_over: ['invoice'] }], tools: helper.tools }, budget: { money: { amount: '1.00', currency: 'EUR' as const } } }
+    const allowed = CLERK.policies.clerk!
+    const team: AgentPackage = { ...CLERK, agents: { ...CLERK.agents, lead }, policies: { clerk: `${allowed}\n${allowed.replaceAll('Agent::"refund-clerk"', 'Agent::"lead"')}` } }
+    const large = { ...input, amount: '900.00' }
+    world.model.script = ({ tools, answers }) => (answers.length > 0 ? { says: { result: 'booked' } } : tools.includes('refund-clerk') ? { tool: 'refund-clerk', input: large } : { tool: 'book-refund', input: large })
+    const sofa = { ledgerly: { customers: [{ id: 'cus-1' }], invoices: [{ id: 'inv-1', customerId: 'cus-1', total: '900.00', description: 'Sofa' }] } }
+    const result = await run(withTest({ ...agent, agent: 'lead', start: sofa, input: large, answers: [{ step: 'agent', by: 'role:finance-lead', answer: 'yes' }] }, team), 'clerk')
+    expect([result.result, result.problem, messages(result)]).toEqual(['passed', null, []])
+  }, 30_000)
+
   test('a rule', async () => {
     const test: PackageTest = {
       id: 'rule', title: 'The rule alone', rule: 'refund-allowed',
@@ -147,6 +159,21 @@ describe('one part alone', () => {
     expect([result.result, result.problem, messages(result)]).toEqual(['passed', null, []])
   }, 30_000)
 })
+
+test('a rule that a person decides: in the workflow, in one that starts it, and alone', async () => {
+  const { table: _, ...rule } = REFUND.rules['refund-allowed']!
+  const asks: AgentPackage = { ...REFUND, rules: { ...REFUND.rules, 'refund-allowed': { ...rule, decided_by: 'role:finance-lead' } } }
+  const decided = (step: string, allowed: boolean) => ({ step, by: 'role:finance-lead', value: { allowed, reason: 'Finance knows this customer.' } })
+  const small = REFUND.tests['small-refund']!
+  const letters = REFUND.tests['two-letters-at-once']!
+  const tests: PackageTest[] = [
+    { ...small, answers: [decided('decide', true)] },
+    { ...letters, answers: [decided('decide', true), decided('decide', false), decided('decide', true)] },
+    { id: 'alone', title: 'The rule alone', rule: 'refund-allowed', input: { customerId: 'cus-1', paidBy: 'cus-1', amount: '120.00', total: '120.00', refunded: '0.00', currency: 'EUR', status: 'paid' }, answers: [decided('rule', false)], expect: { output: ['not ${output.allowed}'] } },
+  ]
+  const { results } = await runTests(bench, { ...asks, tests: Object.fromEntries(tests.map((one) => [one.id, one])) })
+  expect(results.map((result) => [result.test, result.result, result.problem, messages(result)])).toEqual(tests.map(({ id }) => [id, 'passed', null, []]))
+}, 30_000)
 
 test('five letters at once, each in a run of its own: every answer goes to its own letter', async () => {
   const numbers = [1, 2, 3, 4, 5]
