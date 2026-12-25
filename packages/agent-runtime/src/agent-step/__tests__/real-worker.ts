@@ -3,19 +3,22 @@
  * as JSON>`. It stops itself hard (SIGKILL) once for each run, at the step that the run's name says: `kept-3` right after the
  * result of the third durable step was kept, `lost-3` right before.
  *
- * Made up are the model behind the connection and the business system behind the gateway.
+ * Made up are the model behind the connection, the business system behind the gateway, and what is not built yet: the policies
+ * (GTW-2), the stops and the comparison of what was seen (KDL-4).
  */
 import { SQL } from 'bun'
 import { resolve } from 'node:path'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
-import type { ActionGateway, ActionResult, DurableContext, Json, RunScope } from '../../contracts/index.ts'
+import type { DurableContext, Json, Observations, RunScope, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { PostgresEngine } from '../../engine/index.ts'
+import { attemptEvents, Gateway, StoredFacts } from '../../gateway/index.ts'
+import { inputDigest, PostgresLedger } from '../../ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings } from '../../models/index.ts'
-import { InboxClockwork, PostgresQuestions } from '../../people/index.ts'
+import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../../people/index.ts'
 import { StoredRunRecord } from '../../record/index.ts'
-import { FolderObjects, openStore } from '../../store/index.ts'
+import { addObservation, FolderObjects, getObservations, openStore, sha256, type Store } from '../../store/index.ts'
 import { agentRequests, runAgentStep } from '../index.ts'
 
 export interface RealWorkerSettings {
@@ -24,10 +27,16 @@ export interface RealWorkerSettings {
   /** The address of the made-up model. */
   model: string
   workerId: string
+  /** When the test began. The clock of all processes starts there, on the day of `STARTED_AT`. */
+  began: number
 }
 
 export const ALL_RUNS_ENDED = 'ended'
 const PROGRAM = 'agent-step@1'
+/** The example is valid from 2027 on. */
+export const STARTED_AT = new Date('2027-01-04T09:00:00Z')
+/** The ledger waits 70 seconds until a call that nobody finished cannot be at work any more. Here they pass in less than 3. */
+const TIMES_FASTER = 25
 /** Made up, and the same for every process of the test. */
 export const KEYS = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
 
@@ -54,16 +63,23 @@ export function examplePackage() {
   }
   delete pkg.rules.goodwill.table
   Object.assign(pkg.agents['letter-reader']!, { mode: 'act', tools: ['read:get-invoice', 'rule:refund-allowed', 'rule:goodwill', 'action:book-refund'], max_tool_calls: 10 })
+  // 600 euros need a yes, and 37 runs of one agent fit into a day
+  pkg.actions['book-refund']!.limit = [{ sum_of: '${input.amount}', currency: 'EUR', max: '100000.00', per: 'day', for: 'agent' }]
   return pkg
 }
 
 async function work(settings: RealWorkerSettings): Promise<void> {
-  const clock = { now: () => new Date(), waitUntil: async (time: Date) => Bun.sleep(Math.max(0, time.getTime() - Date.now())) }
+  const now = () => new Date(STARTED_AT.getTime() + (Date.now() - settings.began) * TIMES_FASTER)
+  const waitUntil = async (time: Date, signal?: AbortSignal) => {
+    while (now() < time && !signal?.aborted) await Bun.sleep(5)
+    signal?.throwIfAborted()
+  }
+  const clock = { now, waitUntil }
   const sql = new SQL(settings.url, { max: 4 })
   const objects = new FolderObjects(settings.folder)
   const store = await openStore({ url: settings.url, objects, allowOwner: true })
   const engine = new PostgresEngine({
-    databaseUrl: settings.url, objects, workerId: settings.workerId, beatEveryMs: 50, deadAfterMs: 300, lookEveryMs: 50,
+    databaseUrl: settings.url, objects, clock, workerId: settings.workerId, beatEveryMs: 50, deadAfterMs: 300, lookEveryMs: 50,
     // each stop hits the steps of all runs that are at work here
     maxInterruptions: 1_000,
   })
@@ -79,23 +95,30 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   })
   const record = new StoredRunRecord({ store, clock, keys: KEYS })
   const people = { store, record, engine, clock, log: { warn: () => {} } }
-  const questions = new PostgresQuestions(people)
+  const [questions, approvals] = [new PostgresQuestions(people), new PostgresApprovals(people)]
   // when the process dies between an answer and its signal, this one sends the signal again
   const clockwork = new InboxClockwork(people, { mail: null })
-  const services = {
-    models, record, questions,
-    content: createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => DEFAULT_CONTENT_POLICY }),
-    gateway: bank(sql),
-    stops: { covering: async () => null },
-  }
-  const { requestFor } = agentRequests({ dollarsFor: dollarsFor(reading.settings) })
   const pkg = examplePackage()
+  const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => DEFAULT_CONTENT_POLICY })
+  const stops = { covering: async () => null }
+  const finance = madeUpFinance(sql, now)
+  const gateway = new Gateway({
+    packages: { load: async () => pkg },
+    facts: new StoredFacts(store),
+    policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }) },
+    ledger: new PostgresLedger({ store, now, onChange: attemptEvents(record, store) }),
+    observations: simpleObservations(store),
+    connectors: { of: async () => finance },
+    content, stops, approvals, record, clock, log: { warn: () => {} },
+  })
+  const services = { models, record, questions, content, stops, gateway }
+  const { requestFor } = agentRequests({ dollarsFor: dollarsFor(reading.settings) })
 
   engine.register(PROGRAM, async (ctx, input) => {
     const { scope, name } = input as unknown as { scope: RunScope; name: string }
     const request = requestFor({
-      pkg, agentId: 'letter-reader', key: 'read-letter', scope, workflowId: 'refund', forPerson: null, observationIds: [], startedAt: '2027-01-04T09:00:00Z',
-      input: { invoiceId: 'R-1', letter: 'My IBAN is DE89 3704 0044 0532 0130 00. I want my money back.' },
+      pkg, agentId: 'letter-reader', key: 'read-letter', scope, workflowId: 'refund', forPerson: null, observationIds: [], startedAt: STARTED_AT.toISOString(),
+      input: { invoiceId: `R-${name}`, letter: 'My IBAN is DE89 3704 0044 0532 0130 00. I want my money back.' },
     })
     return (await runAgentStep(request, { ...services, ctx: mortal(ctx, name, sql) })) as unknown as Json
   })
@@ -104,9 +127,11 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   await Promise.all(runs.map(({ run_id: runId, name, scope }) => engine.start({ runId, program: PROGRAM, input: { scope, name } })))
 
   for (;;) {
-    const open = (await sql`select id from questions where state = 'open'`) as Array<{ id: string }>
+    const ids = async (rows: Promise<unknown>) => ((await rows) as Array<{ id: string }>).map(({ id }) => id)
+    const [asked, wanted] = [await ids(sql`select id from questions where state = 'open'`), await ids(sql`select id from approvals where state = 'open'`)]
     await clockwork.round()
-    for (const { id } of open) await questions.answer({ areaId: 'finance', questionId: id, person: 'ada', answer: { allowed: true } })
+    for (const questionId of asked) await questions.answer({ areaId: 'finance', questionId, person: 'ada', answer: { allowed: true } })
+    for (const approvalId of wanted) await approvals.decide({ areaId: 'finance', approvalId, person: 'ada', answer: 'yes', reason: null })
     const [left] = await sql`select count(*)::int as runs from trial_runs t left join agent_engine_dbos.workflow_status s on s.workflow_uuid = t.run_id and s.status in ('SUCCESS', 'ERROR') where s.workflow_uuid is null`
     if (left.runs === 0) break
     await Bun.sleep(20)
@@ -117,13 +142,34 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   await sql.close()
 }
 
-/** A system that says what it is told, and writes down how often an action really happened. The key makes a second one the same. */
-const bank = (sql: SQL): ActionGateway => ({
-  async act({ scope, requestKey, tool }): Promise<ActionResult> {
-    const receipt = `receipt of ${requestKey}`
-    if (tool.kind === 'read') return { kind: 'done', output: { invoiceId: 'R-1', amount: '40.00', status: 'paid' }, receipt }
-    await sql`insert into trial_bookings (run_id, request_key) values (${scope.runId}, ${requestKey}) on conflict (run_id, request_key) do update set asked = trial_bookings.asked + 1`
-    return { kind: 'done', output: { refundId: 'F-1' }, receipt }
+/** Keeps each refund under the key of the call, and how often it was asked for it. It holds its data beside the process, as a real one does. */
+function madeUpFinance(sql: SQL, now: () => Date): ToolConnector {
+  const done = (output: Json): ToolOutcome => ({ kind: 'done', output, at: now().toISOString(), version: null, more: false, notes: [] })
+  return {
+    kind: 'http',
+    async read({ operation, input }) {
+      if (operation.path !== '/refunds') return done({ invoiceId: input.invoiceId!, amount: '600.00', status: 'paid' })
+      const [refund] = await sql`select count(*)::int as booked from trial_bookings where invoice = ${input.invoiceId}`
+      return done(refund.booked > 0 ? { refundId: `F-${String(input.invoiceId)}`, status: 'booked' } : { status: 'none' })
+    },
+    async write({ input, key }) {
+      await sql`insert into trial_bookings (invoice, key) values (${input.invoiceId}, ${key}) on conflict (key) do update set asked = trial_bookings.asked + 1`
+      return done({ refundId: `F-${String(input.invoiceId)}` })
+    },
+  }
+}
+
+/** Keeps the digest of what was seen, as KDL-4 will, and not the answer. */
+const simpleObservations = (store: Store): Observations => ({
+  async keep({ output, ...seen }) {
+    const [observationId, digest] = [`obs-${Bun.randomUUIDv7()}`, inputDigest(output)]
+    const at = new Date(seen.at)
+    await store.inArea(seen.scope.areaId, (tx) => addObservation(tx, { id: observationId, runId: seen.scope.runId, ...seen, at, digest, kept: { digest: sha256(''), size: 0, keyId: null, until: new Date(at.getTime() + 86_400_000) } }))
+    return { ...seen, observationId, digest }
+  },
+  async compare({ areaId, observationIds }) {
+    const there = await store.inArea(areaId, (tx) => getObservations(tx, observationIds))
+    return there.length === new Set(observationIds).size ? { kind: 'same', version: null } : { kind: 'gone', reason: 'It is not kept.' }
   },
 })
 

@@ -62,6 +62,6 @@ The answer has to be one JSON value that fits `output`, with nothing around it. 
 
 ## After a stop of the program
 
-Each answer of the model and each result of a tool is saved before the next one begins. After a stop another process goes on from the last one, with the same messages, and pays for no saved answer again. A test kills the process at each of the 18 saved steps of an example and compares the output, the messages, the cost and the record.
+Each answer of the model and each result of a tool is saved before the next one begins. After a stop another process goes on from the last one, with the same messages, and pays for no saved answer again. A test kills the process at each of the 19 saved steps of an example, with the real gateway and its ledger, and compares the output, the messages, the cost and the record. An action is not done twice. A read whose answer was not saved yet is done again, and the record has both.
 
 What cannot be known: when the process stops in the middle of a call of the model, nobody tells the next process what this call cost. It is then missing in the sum, at most one call for each stop.
