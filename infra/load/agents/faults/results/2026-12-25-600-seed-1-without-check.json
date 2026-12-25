@@ -1,0 +1,113 @@
+{
+  "at": "2026-12-25T10:20:00.820Z",
+  "commit": "725b3d606ab14c6a149707bdcda46ea72eb2885b",
+  "changedSinceCommit": false,
+  "machine": {
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "memoryGiB": 16,
+    "os": "linux 6.18.44-fc-v5705",
+    "bun": "1.4.5"
+  },
+  "wrong": [
+    "silentDuplicates: 13",
+    "wrongStates: 58",
+    "limitsPassed: 5"
+  ],
+  "options": {
+    "seed": 1,
+    "actions": 600,
+    "share": 0.3,
+    "stops": 3,
+    "databaseStops": 1,
+    "systemStops": 1,
+    "runtimes": 2,
+    "casesAtOnce": 5,
+    "agentsAtOnce": 4,
+    "speed": 30,
+    "off": "check"
+  },
+  "seconds": 67,
+  "tried": 585,
+  "calls": {
+    "write": 573,
+    "look": 44
+  },
+  "faults": {
+    "write": {
+      "wrong_shape": 17,
+      "error_500": 27,
+      "slow": 15,
+      "twice": 23,
+      "lost_answer": 20,
+      "limit_429": 20,
+      "late": 24
+    },
+    "look": {
+      "limit_429": 1,
+      "lost_answer": 2,
+      "wrong_shape": 2,
+      "error_500": 2,
+      "slow": 2
+    }
+  },
+  "hardStops": 4,
+  "databaseStops": 1,
+  "systemStops": 1,
+  "hoursAfter": 24,
+  "comparison": {
+    "orders": 600,
+    "right": 447,
+    "notDone": 82,
+    "unknown": 0,
+    "loud": 0,
+    "notAsked": 0,
+    "silentDuplicates": 13,
+    "silentLosses": 0,
+    "wrongStates": 58,
+    "wrongReports": 0,
+    "doneAgain": 0,
+    "strange": 0,
+    "limitsPassed": 5,
+    "limitsPassedLoudly": 1,
+    "unknownBecause": {},
+    "onceUnknownBecause": {},
+    "loudBecause": {},
+    "refusedRightly": {
+      "over_limit": 15
+    },
+    "notDoneBecause": {
+      "not_reachable": 15,
+      "nobody_looked": 26,
+      "too_many_calls": 21,
+      "no_settings": 3,
+      "unavailable": 2
+    },
+    "examples": [
+      "limitsPassed: c-00001 final-without: 12 of 9",
+      "limitsPassed: c-00012 compensated-without: 55016 of 55000",
+      "limitsPassed: c-00013 final-with-key: 56059 of 55000",
+      "limitsPassed: c-00014 compensated-without: 56392 of 55000",
+      "limitsPassed: c-00015 reversible-with-key: 61723 of 55000",
+      "wrongStates: o-000002 final-without: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000008 final-without: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000012 compensated-with-key: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000026 final-without: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000088 reversible-without: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000129 compensated-with-key: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000134 reversible-without: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000135 reversible-with-key: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000137 reversible-with-key: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000141 reversible-with-key: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000144 reversible-without: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000154 reversible-without: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000172 final-without: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000187 compensated-without: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)",
+      "wrongStates: o-000189 reversible-with-key: 1 times in the books, the ledger says failed, the agent heard failed (nobody_looked)"
+    ]
+  },
+  "shares": {
+    "onceUnknown": 0,
+    "notDoneForNothing": 0.115
+  }
+}

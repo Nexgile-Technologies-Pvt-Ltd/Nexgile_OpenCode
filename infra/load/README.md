@@ -66,6 +66,24 @@ process of its own: a finance system, an archive and a model, which answer after
 At the end, [agents/compare.ts](agents/compare.ts) puts what the Runtime says about each case beside those books.
 `bun run test:platform infra/load/agents` runs the same installation small, and kills one of its programs in the middle.
 
+### The Agent Runtime when things go wrong
+
+```bash
+bun run load:faults --actions 300                                    # small, about a minute
+bun run load:faults --actions 11600 --stops 50 --database-stops 12 --system-stops 6 --keep \
+  --restart 'pg_ctl -D <folder> -m immediate restart'                # large, about 15 minutes
+bun run load:faults --actions 600 --off check                        # without a protection: key, check or reservation
+```
+
+It uses the same installation and the same `AGENTS_LOAD_DATABASE_URL`, and asks another question than A1 to A6: not how
+fast, but whether an action was done twice, lost or done over a limit without a word. What goes wrong, and at which call,
+comes from `--seed`: the same number gives the same faults. Without `--restart`, the way to the database is cut and the
+database itself goes on. The run ends with 1 when it finds a mistake that nobody was told of, and with one protection
+taken away it has to. Give it a PostgreSQL of its own: `--restart` takes all other work on it down too.
+
+`--keep` writes `agents/faults/results/<yyyy-mm-dd>-<actions>-seed-<seed>.json` with the numbers, the options, the commit
+and the machine. What the numbers mean is in [docs/agents/gateway.md](../../docs/agents/gateway.md#when-things-go-wrong).
+
 ### What a local run uses
 
 - **People**: `load-0001@load.test` … (the reserved `.test` domain), added as editors of Acme Dev and Globex Dev the

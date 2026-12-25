@@ -137,6 +137,37 @@ On Linux (4 virtual processors of 2.1 GHz) with PostgreSQL 16 on the same machin
 
 Every part in this test is the one of the program; only the business system is made up, and answers at once. An action writes five transactions, so a disk that is slow to confirm a write adds five times its delay.
 
+### When things go wrong
+
+`bun run load:faults` measures the promise "no silent duplicate". The real program works on a real database with a made-up company that counts every booking, and things go wrong on purpose: an answer is lost, comes late, is doubled, is slow, has the wrong shape or is an error. Programs are killed, the database restarts, and the systems of the company go away. At the end, three lists are compared: what the ledger says, what the systems did, and what the agents were told.
+
+The large run of 25 December 2026 had 11,600 orders by 20 agents at once, with two programs on one database and a fault in 30 of 100 calls of a system. 57 times a program was killed, and 12 times PostgreSQL was restarted without a warning. It took 15 minutes on 4 processors ([the whole result](../../infra/load/agents/faults/results/2026-12-25-11600-seed-1.json)):
+
+| What | Number |
+| --- | --- |
+| Actions that the agents tried and a system was called for | 11,148 |
+| Duplicates, losses, wrong states and passed limits that nobody was told of | 0 |
+| Done once, and everybody says so | 10,022 |
+| Told loudly: a system without a key did it twice (245), or it happened after a look had found nothing (60) | 305 |
+| Limits that such an entry passed, and it was told with it | 14 |
+| Refused rightly, because of the limit | 321 |
+| Not done although it was right | 837 (7.5 of 100): too many calls for the system (439), it was away (202), a fault hid the object (144), an answer was missing and a later look found that nothing had happened (33), and 19 others |
+| `unknown` at first | 53 (0.5 of 100): bad answers (28), too many calls (12), the end could not be written (10), no answer in time (3) |
+| `unknown` after the later looks of 24 hours | 0 |
+| Not asked, because the work of the agent had been stopped before | 115 |
+
+A loud entry is an attempt marked for a person, with its own event in the record. For a system that takes no key and answers late, that is the best that can be had.
+
+The same with one protection taken away shows that the run would find a mistake (600 orders each):
+
+| Taken away | What the comparison finds |
+| --- | --- |
+| The key | 40 actions done again by the Runtime, 1 silent duplicate |
+| The check of the result | 13 silent duplicates, 58 wrong states, 5 passed limits |
+| The reservation of the limit | 12 passed limits |
+
+A small run of 300 orders is part of the tests: `bun run test:platform infra/load/agents/faults`. How to run it by hand is in [infra/load](../../infra/load/README.md#the-agent-runtime-when-things-go-wrong).
+
 ## For developers
 
 `GatewayParts` (`gateway/parts.ts`) names what the gateway needs. The ledger has to be made with `onChange: attemptEvents(record, store)`: then the end of an attempt and its event in the record are one transaction.

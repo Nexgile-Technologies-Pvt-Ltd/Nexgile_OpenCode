@@ -1,0 +1,121 @@
+{
+  "at": "2026-12-25T10:20:00.854Z",
+  "commit": "725b3d606ab14c6a149707bdcda46ea72eb2885b",
+  "changedSinceCommit": false,
+  "machine": {
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "memoryGiB": 16,
+    "os": "linux 6.18.44-fc-v5705",
+    "bun": "1.4.5"
+  },
+  "wrong": [
+    "silentDuplicates: 1",
+    "wrongReports: 2",
+    "doneAgain: 40"
+  ],
+  "options": {
+    "seed": 1,
+    "actions": 600,
+    "share": 0.3,
+    "stops": 3,
+    "databaseStops": 1,
+    "systemStops": 1,
+    "runtimes": 2,
+    "casesAtOnce": 5,
+    "agentsAtOnce": 4,
+    "speed": 30,
+    "off": "key"
+  },
+  "seconds": 85,
+  "tried": 532,
+  "calls": {
+    "write": 615,
+    "look": 1109
+  },
+  "faults": {
+    "write": {
+      "wrong_shape": 20,
+      "error_500": 27,
+      "slow": 19,
+      "lost_answer": 26,
+      "limit_429": 22,
+      "twice": 26,
+      "late": 29
+    },
+    "look": {
+      "limit_429": 69,
+      "error_500": 69,
+      "lost_answer": 60,
+      "wrong_shape": 72,
+      "slow": 68
+    }
+  },
+  "hardStops": 4,
+  "databaseStops": 1,
+  "systemStops": 1,
+  "hoursAfter": 25,
+  "comparison": {
+    "orders": 600,
+    "right": 430,
+    "notDone": 101,
+    "unknown": 0,
+    "loud": 56,
+    "notAsked": 10,
+    "silentDuplicates": 1,
+    "silentLosses": 0,
+    "wrongStates": 0,
+    "wrongReports": 2,
+    "doneAgain": 40,
+    "strange": 0,
+    "limitsPassed": 0,
+    "limitsPassedLoudly": 0,
+    "unknownBecause": {},
+    "onceUnknownBecause": {
+      "too_many_calls": 1,
+      "bad_answer": 4,
+      "timeout": 1
+    },
+    "loudBecause": {
+      "more_than_once": 51,
+      "happened_after_all": 6
+    },
+    "refusedRightly": {
+      "over_limit": 15
+    },
+    "notDoneBecause": {
+      "over_limit, and in the end there was room": 43,
+      "not_there": 13,
+      "not_reachable": 5,
+      "too_many_calls": 20,
+      "unavailable": 1,
+      "unknown, and a later look showed that it had not happened": 4
+    },
+    "examples": [
+      "doneAgain: o-000001 final-without: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done",
+      "doneAgain: o-000006 final-without: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done",
+      "doneAgain: o-000007 reversible-without: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done and done",
+      "doneAgain: o-000011 compensated-with-key: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done",
+      "doneAgain: o-000042 final-with-key: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done",
+      "doneAgain: o-000046 compensated-with-key: 2 times in the books, the ledger says done and failed and done (more_than_once), the agent heard done and done",
+      "doneAgain: o-000052 compensated-with-key: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done",
+      "doneAgain: o-000057 final-with-key: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done",
+      "doneAgain: o-000072 reversible-with-key: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done and done",
+      "doneAgain: o-000091 compensated-with-key: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done",
+      "doneAgain: o-000096 reversible-with-key: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done",
+      "doneAgain: o-000108 compensated-without: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done and done",
+      "doneAgain: o-000122 reversible-with-key: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done",
+      "doneAgain: o-000127 compensated-with-key: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done",
+      "wrongReports: o-000132 final-with-key: 1 times in the books, the ledger says done and failed, the agent heard refused (too_many_calls)",
+      "doneAgain: o-000137 reversible-with-key: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done",
+      "doneAgain: o-000147 final-with-key: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done and done",
+      "doneAgain: o-000153 final-without: 3 times in the books, the ledger says done and done (more_than_once), the agent heard done and done",
+      "doneAgain: o-000158 final-without: 3 times in the books, the ledger says done and done (more_than_once), the agent heard done and done",
+      "doneAgain: o-000166 compensated-with-key: 2 times in the books, the ledger says done and done (more_than_once), the agent heard done"
+    ]
+  },
+  "shares": {
+    "onceUnknown": 0.011,
+    "notDoneForNothing": 0.162
+  }
+}
