@@ -345,16 +345,22 @@ steps:
             title: The refund is booked
             kind: end
             result: booked
+            message: You get ${steps.read-letter.output.amount} euros back.
     otherwise:
       steps:
         - id: refused
           title: No refund
           kind: end
           result: refused
-          message: ${steps.decide.output.reason}
+          message: You do not get the money back. ${steps.decide.output.reason}
 output:
   refundId: ${steps.book.output.refundId}
 deadline: 10d
+decides_about:
+  person: the customer who wrote the letter
+  review:
+    by: role:finance-head
+    how: Write to the finance department of the shop within 30 days. Say why you think that the decision is wrong.
 ```
 
 <!-- end -->
@@ -377,6 +383,11 @@ deadline: 10d
 | `deadline` | yes | text | After this time the case is overdue: the run ends, and "on_failure" is done. |
 | `on_failure` |  | fields | What is done when the run fails or is overdue. |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
+| `decides_about` |  | fields | Only for a workflow that decides about a person. Then each run has a decision record: what was decided, why, with which data, and how to ask for a review. The "message" of each "end" says to the person what was decided. |
+| `decides_about.person` | yes | text | Who it is, for the people who work here: "the customer who wrote the letter". |
+| `decides_about.review` | yes | fields | A decision about a person can be looked at again by another person. |
+| `decides_about.review.by` | yes | text | Who can look at the decision again, and change it: "role:finance-head". |
+| `decides_about.review.how` | yes | text | How the person asks for that, and until when. The person reads these words. |
 
 <!-- end -->
 

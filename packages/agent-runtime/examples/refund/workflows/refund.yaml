@@ -40,7 +40,7 @@ steps:
             title: No invoice fits
             kind: end
             result: no-invoice
-            message: No paid invoice of this customer fits the letter.
+            message: You do not get money back now. We found no paid invoice of yours that fits your letter.
     otherwise: { steps: [] }
 
   - id: invoice
@@ -95,20 +95,27 @@ steps:
                   title: A person goes on
                   kind: end
                   result: not-booked
-                  message: ${steps.ask-finance.output.note}
+                  message: You did not get the money back yet. A person in finance goes on with your case.
               then: stop
           - id: booked
             title: The refund is booked
             kind: end
             result: booked
+            message: You get ${steps.read-letter.output.amount} euros back for the invoice ${steps.read-letter.output.invoiceId}.
     otherwise:
       steps:
         - id: refused
           title: No refund
           kind: end
           result: refused
-          message: ${steps.decide.output.reason}
+          message: You do not get the money back. ${steps.decide.output.reason}
 output:
   invoiceId: ${steps.read-letter.output.invoiceId}
   refundId: ${steps.book.output.id}
 deadline: 10d
+# Whoever wrote the letter can ask why: each run has a decision record (docs/agents/telemetry.md)
+decides_about:
+  person: the customer who wrote the letter
+  review:
+    by: role:finance-head
+    how: Write to the finance department of the shop within 30 days. Say why you think that the decision is wrong.

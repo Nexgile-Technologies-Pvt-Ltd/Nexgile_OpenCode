@@ -78,7 +78,7 @@ output:
           title: No refund
           kind: end
           result: refused
-          message: \${steps.decide.output.reason}
+          message: You do not get the money back. \${steps.decide.output.reason}
 `, '')],
   },
   {

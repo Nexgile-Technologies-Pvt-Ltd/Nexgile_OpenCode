@@ -496,6 +496,11 @@ const WORKFLOW: Shape = {
     output: { as: 'values', one: neutral, optional: true },
     deadline: time(more(duration)),
     on_failure: { as: 'steps', optional: true },
+    // Without it, nobody tells the person why, and how to ask for a review
+    decides_about: value(guards(), {
+      ...optional,
+      covers: ['person', 'review', 'review.by', 'review.how'],
+    }),
   },
 }
 

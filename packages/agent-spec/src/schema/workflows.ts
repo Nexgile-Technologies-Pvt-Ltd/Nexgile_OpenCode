@@ -327,6 +327,18 @@ export interface Workflow {
   output?: StepInput
   deadline: string
   on_failure?: { steps: Step[] }
+  decides_about?: DecidesAbout
+}
+
+/** This workflow decides about a person, such as a customer who wants money back. Each of its runs has a decision record (CNS-5). */
+export interface DecidesAbout {
+  /** Who it is, for the people who work with the record: "the customer who wrote the letter". */
+  person: string
+  review: {
+    by: string
+    /** For the person: how to ask, and until when. */
+    how: string
+  }
 }
 
 export const WorkflowSchema: z.ZodType<Workflow> = z
@@ -357,6 +369,18 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
     output: outputMap.describe('What the workflow gives: { refundId: "${steps.book.output.refundId}" }.').optional(),
     deadline: DurationSchema.describe('After this time the case is overdue: the run ends, and "on_failure" is done.'),
     on_failure: z.strictObject({ steps }).describe('What is done when the run fails or is overdue.').optional(),
+    decides_about: z
+      .strictObject({
+        person: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('Who it is, for the people who work here: "the customer who wrote the letter".'),
+        review: z
+          .strictObject({
+            by: RoleSchema.describe('Who can look at the decision again, and change it: "role:finance-head".'),
+            how: text({ max: PACKAGE_LIMITS.reason }).describe('How the person asks for that, and until when. The person reads these words.'),
+          })
+          .describe('A decision about a person can be looked at again by another person.'),
+      })
+      .describe('Only for a workflow that decides about a person. Then each run has a decision record: what was decided, why, with which data, and how to ask for a review. The "message" of each "end" says to the person what was decided.')
+      .optional(),
   })
   .superRefine((workflow, ctx) => {
     const seen = new Set<string>()
@@ -366,6 +390,15 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
       if (seen.has(step.id)) ctx.addIssue({ code: 'custom', message: `The id "${step.id}" is there twice in this workflow. Every step has its own, also inside other steps.`, path: [...path, 'id'] })
       seen.add(step.id)
     })
+    if ((workflow as Workflow).decides_about) {
+      let ends = 0
+      walkSteps(workflow as Workflow, (step, path) => {
+        if (step.kind !== 'end') return
+        ends++
+        if (step.message === undefined) ctx.addIssue({ code: 'custom', message: 'This workflow decides about a person ("decides_about"). Say to this person in "message" what was decided.', path: [...path, 'message'] })
+      })
+      if (ends === 0) ctx.addIssue({ code: 'custom', message: 'A workflow that decides about a person needs a step of the kind "end" with a "message" that says what was decided.', path: ['decides_about'] })
+    }
     if (count > PACKAGE_LIMITS.steps) ctx.addIssue({ code: 'custom', message: `This workflow has ${count} steps, with those inside other steps. At most ${PACKAGE_LIMITS.steps} are possible. Move some of them into a workflow of their own.`, path: ['steps'] })
   })
   .meta({ id: 'Workflow', title: 'Workflow' }) as unknown as z.ZodType<Workflow>

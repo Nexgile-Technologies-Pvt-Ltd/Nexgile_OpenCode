@@ -92,6 +92,12 @@ describe('more is riskier, less is safer', () => {
     says(ACTION, [['deadline: 48h', 'deadline: 48h, give_up: 5d']], ['riskier approval.give_up changed'])
   })
 
+  test('what a workflow says to the person about whom it decides', () => {
+    const mark = '\ndecides_about:\n  person: the customer who wrote the letter\n  review:\n    by: role:finance-head\n    how: Write to the finance department of the shop within 30 days. Say why you think that the decision is wrong.'
+    says('workflows/refund.yaml', [[mark, '']], ['riskier workflow.decides_about removed'])
+    says('workflows/refund.yaml', [['within 30 days', 'within 3 days']], ['unclear workflow.decides_about changed'])
+  })
+
   test('an approval by another role is not clear, and one by a person cannot be written', () => {
     says(ACTION, [['by: role:finance-lead', 'by: role:shop-lead']], ['unclear approval.by changed'])
     const person = edited(ACTION, [['by: role:finance-lead', 'by: person:mia@acme.test']])

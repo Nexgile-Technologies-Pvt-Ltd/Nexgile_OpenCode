@@ -137,7 +137,7 @@ describe('conditions', () => {
           title: No refund
           kind: end
           result: refused
-          message: \${steps.decide.output.reason}
+          message: You do not get the money back. \${steps.decide.output.reason}
 `
     expect(codes('refund', swap(file, otherwise, ''))).toEqual([`CHOOSE_WITHOUT_OTHERWISE ${file} steps[3]`])
     expect(codes('refund', swap(file, otherwise, ''), swap(RULE, 'allowed: false, reason: Finance', 'allowed: true, reason: Finance'), swap(RULE, 'allowed: false, reason: There', 'allowed: true, reason: There'))).toEqual([])

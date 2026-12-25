@@ -1,0 +1,10 @@
+id: about-a-person
+title: Decide about a person
+time_zone: Europe/Berlin
+case: { key: "${input.orderId}" }
+triggers: []
+input: { type: object, properties: { orderId: { type: string } } }
+steps:
+  - { id: over, title: Over, kind: end, result: closed, message: Your order is closed. }
+deadline: 1d
+decides_about: { person: the customer, review: { by: role:shop-head, how: Write to us within a month. } }

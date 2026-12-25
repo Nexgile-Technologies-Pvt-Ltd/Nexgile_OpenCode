@@ -103,6 +103,45 @@
           ],
           "additionalProperties": false,
           "description": "What is done when the run fails or is overdue."
+        },
+        "decides_about": {
+          "type": "object",
+          "properties": {
+            "person": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Who it is, for the people who work here: \"the customer who wrote the letter\"."
+            },
+            "review": {
+              "type": "object",
+              "properties": {
+                "by": {
+                  "type": "string",
+                  "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                  "description": "Who can look at the decision again, and change it: \"role:finance-head\"."
+                },
+                "how": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000,
+                  "description": "How the person asks for that, and until when. The person reads these words."
+                }
+              },
+              "required": [
+                "by",
+                "how"
+              ],
+              "additionalProperties": false,
+              "description": "A decision about a person can be looked at again by another person."
+            }
+          },
+          "required": [
+            "person",
+            "review"
+          ],
+          "additionalProperties": false,
+          "description": "Only for a workflow that decides about a person. Then each run has a decision record: what was decided, why, with which data, and how to ask for a review. The \"message\" of each \"end\" says to the person what was decided."
         }
       },
       "required": [

@@ -105,6 +105,23 @@ describe('a workflow', () => {
     expect(places(WorkflowSchema, workflow({ case: { key: ' ' } }))).toEqual(['case.key wrong_value'])
   })
 
+  test('one that decides about a person says to this person at every end what was decided, and how to ask for a review', () => {
+    const about = { person: 'the customer', review: { by: 'role:shop-head', how: 'Write to us.' } }
+    const told = { ...end('over'), message: 'You get it.' }
+    const deciding = (change: object, ...steps: unknown[]) => ({ ...withSteps(...steps), decides_about: { ...about, ...change } })
+    valid(WorkflowSchema, deciding({}, told))
+    // without the mark, an end needs no words
+    valid(WorkflowSchema, withSteps(end('over')))
+    expect(onlyProblem(WorkflowSchema, deciding({}, end('over')), 'steps[0].message')).toContain('Say to this person')
+    const inside = { kind: 'choose', id: 'c', title: 'C', branches: [{ id: 'a', title: 'A', when: 'true', steps: [end('inside')] }], otherwise: { steps: [told] } }
+    expect(places(WorkflowSchema, deciding({}, inside))).toEqual(['steps[0].branches[0].steps[0].message wrong_value'])
+    expect(places(WorkflowSchema, { ...deciding({}, told), on_failure: { steps: [end('late')] } })).toEqual(['on_failure.steps[0].message wrong_value'])
+    expect(onlyProblem(WorkflowSchema, deciding({}, read('a')), 'decides_about')).toContain('needs a step of the kind "end"')
+    expect(places(WorkflowSchema, deciding({ review: { by: 'shop-head', how: 'x' } }, told))).toEqual(['decides_about.review.by wrong_value'])
+    expect(places(WorkflowSchema, deciding({ review: { by: 'role:shop-head' } }, told))).toEqual(['decides_about.review.how missing'])
+    expect(places(WorkflowSchema, deciding({ person: 'x'.repeat(L.title + 1) }, told))).toEqual(['decides_about.person wrong_value'])
+  })
+
   test('triggers: four kinds, their ids once, and at most 20', () => {
     const triggers = (count: number) => workflow({ triggers: Array.from({ length: count }, (_, index) => ({ kind: 'api', id: `t-${index}` })) })
     valid(WorkflowSchema, triggers(L.triggers))

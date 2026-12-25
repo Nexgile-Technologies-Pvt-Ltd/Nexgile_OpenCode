@@ -73,13 +73,19 @@ steps:
             title: The refund is booked
             kind: end
             result: booked
+            message: You get ${steps.read-letter.output.amount} euros back.
     otherwise:
       steps:
         - id: refused
           title: No refund
           kind: end
           result: refused
-          message: ${steps.decide.output.reason}
+          message: You do not get the money back. ${steps.decide.output.reason}
 output:
   refundId: ${steps.book.output.refundId}
 deadline: 10d
+decides_about:
+  person: the customer who wrote the letter
+  review:
+    by: role:finance-head
+    how: Write to the finance department of the shop within 30 days. Say why you think that the decision is wrong.

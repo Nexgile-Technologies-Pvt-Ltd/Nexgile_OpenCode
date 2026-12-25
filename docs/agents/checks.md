@@ -302,7 +302,7 @@ A step can never be reached, because the run always ends before it. What somebod
 `workflows/refund.yaml`, where `-` is wrong and `+` is right:
 
 ```diff
-           message: ${steps.decide.output.reason}
+           message: You do not get the money back. ${steps.decide.output.reason}
 -  - id: thank
 -    title: Look at the invoice again
 -    kind: read
@@ -337,14 +337,14 @@ A choice does not say what happens when no branch fits. A case that nobody thoug
 `workflows/refund.yaml`, where `-` is wrong and `+` is right:
 
 ```diff
-             result: booked
+             message: You get ${steps.read-letter.output.amount} euros back.
 +    otherwise:
 +      steps:
 +        - id: refused
 +          title: No refund
 +          kind: end
 +          result: refused
-+          message: ${steps.decide.output.reason}
++          message: You do not get the money back. ${steps.decide.output.reason}
  output:
 ```
 
