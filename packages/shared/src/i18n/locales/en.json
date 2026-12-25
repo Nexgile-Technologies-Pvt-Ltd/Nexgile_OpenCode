@@ -20398,6 +20398,7 @@
   "specs.productDocs.document.kind": "Kind",
   "specs.productDocs.document.loading": "Loading the document…",
   "specs.productDocs.errors.nameLocked": "This document has been exported, so its name is its file name in the repository and cannot change.",
+  "specs.productDocs.errors.nameOfDesign": "A system design document of this project is exported to this file. Choose another name.",
   "specs.productDocs.errors.nameTaken": "Another product or steering document already has this name.",
   "specs.productDocs.frontMatter.description.hint": "What this document is about. Required for Auto.",
   "specs.productDocs.frontMatter.description.label": "Description",

@@ -195,6 +195,9 @@ const isProjectLevelKind = (kind: string): kind is ProjectLevelDocKind => kind =
 const nameTaken = (name: string, kind?: string) =>
   new ApiError('name_taken', kind === 'feature' ? 'Another feature of the project has this name.' : kind === 'skill' ? 'Another skill of the project has this name.' : undefined, { details: { name } })
 
+/** The file that this name stands for is the export of a system design document: `by` lets the web app say so. */
+const nameOfDesign = (name: string) => new ApiError('name_taken', 'A system design document of the project is exported to this file.', { details: { name, by: 'system_design' } })
+
 /**
  * Whether a system design document of the project writes the file `<name>.md` into the steering folder of its
  * repository (its `export_path`, SPC-09; `<steering_root>/design-<x>.md` for a row without one). Deleted ones count
@@ -417,7 +420,7 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   } else if (input.kind === 'feature') {
     checkRoom(ctx, await documentCounts(tx, projectId), 1, 'feature')
   } else {
-    if (await systemDesignExportTaken(tx, projectId, input.name)) throw nameTaken(input.name)
+    if (await systemDesignExportTaken(tx, projectId, input.name)) throw nameOfDesign(input.name)
     checkRoom(ctx, await documentCounts(tx, projectId), 1)
   }
   const at = new Date(ctx.now())
@@ -506,7 +509,7 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const fields: Array<'name' | 'title' | 'scope' | 'category' | 'export_path' | 'repository'> = []
   if (input.name !== undefined && input.name !== doc.name) {
     if (await exported()) throw new ApiError('name_locked')
-    if (!design && doc.kind !== 'skill' && doc.kind !== 'feature' && (await systemDesignExportTaken(tx, doc.projectId, input.name))) throw nameTaken(input.name)
+    if (!design && doc.kind !== 'skill' && doc.kind !== 'feature' && (await systemDesignExportTaken(tx, doc.projectId, input.name))) throw nameOfDesign(input.name)
     fields.push('name')
   }
   if (input.title !== undefined && input.title !== doc.title) {

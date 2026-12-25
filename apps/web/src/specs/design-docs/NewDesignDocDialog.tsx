@@ -15,6 +15,7 @@ import { codeOf } from '../../shell/errors'
 import { SpecsProblemNotice } from '../components/parts'
 import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { followTitle } from '../product-docs/NewProjectDocDialog'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { SCOPE_HINT_KEYS, SCOPE_KEYS } from './links-model'
@@ -167,7 +168,7 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
           aria-describedby={error ? `${id}-${name}-error` : hint ? `${id}-${name}-hint` : undefined}
           onChange={event => {
             setRefused(null)
-            setValues({ ...values, [name]: event.target.value })
+            setValues(followTitle(values, { ...values, [name]: event.target.value }))
           }}
           className={input}
           data-new-design-doc-field={name}
@@ -226,8 +227,8 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
         ))}
         {errorOf('scope') && <p id={`${id}-scope-error`} className="text-label-sm text-destructive" role="alert">{errorOf('scope')}</p>}
       </fieldset>
-      {field('name', t('specs.designDocs.new.name'), t('specs.designDocs.new.nameHint'), { maxLength: 64, autoComplete: 'off', spellCheck: false })}
       {field('title', t('specs.designDocs.new.title'), null, { maxLength: TITLE_MAX })}
+      {field('name', t('specs.designDocs.new.name'), t('specs.designDocs.new.nameHint'), { maxLength: 64, autoComplete: 'off', spellCheck: false })}
       {repositories.length > 0 && (
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">{t('specs.designDocs.new.repository')}</label>

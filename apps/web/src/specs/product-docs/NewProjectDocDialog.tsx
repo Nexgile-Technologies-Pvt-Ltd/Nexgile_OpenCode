@@ -1,6 +1,7 @@
 /**
- * New document on the Product page (SPC-08 step 9): its kind (product or steering), its name (the file name in the
- * repository without `.md`: 1 to 64 lower-case letters, digits and dashes) and its title. The document starts with
+ * New document on the Product page (SPC-08 step 9): its kind (product or steering), its title and its name (the file
+ * name in the repository without `.md`: 1 to 64 lower-case letters, digits and dashes), which follows the title until
+ * the person writes one. The document starts with
  * front matter (`manual` for a product document, `always` for a steering one) and its title as a heading. Create
  * sends one `Idempotency-Key` per submission (`Submitter`); a taken name (409 `name_taken`, a product, steering or
  * system design document's) is said under the name, and the dialog keeps its values after any failure.
@@ -8,6 +9,7 @@
 import { useId, useMemo, useRef, useState, useEffect, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type ProjectDocKindName, type ProjectDocumentSummary } from '@nexgile/platform-client'
+import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
@@ -38,6 +40,16 @@ export function checkNewProjectDoc(values: NewProjectDocValues): NewProjectDocFa
   else if (title.length > PROJECT_DOC_TITLE_MAX) faults.push({ field: 'title', key: 'specs.productDocs.new.titleTooLong', values: { max: PROJECT_DOC_TITLE_MAX } })
   else if (/[\u0000-\u001f\u007f]/.test(title)) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRule' })
   return faults
+}
+
+/**
+ * The name follows the title, as the name of a new spec does, until the person writes one of their own. A name that they
+ * empty follows again.
+ */
+export function followTitle<T extends { name: string; title: string }>(before: T, next: T): T {
+  if (next.title === before.title || next.name !== before.name) return next
+  const own = before.name !== '' && before.name !== slugifySpecName(before.title)
+  return own ? next : { ...next, name: slugifySpecName(next.title) }
 }
 
 export function newProjectDocBody(values: NewProjectDocValues): CreateProjectDocBody {
@@ -177,8 +189,9 @@ export function NewProjectDocDialog({ orgId, projectId, client, onClose, onCreat
       <NewProjectDocFields
         values={values}
         onChange={(next) => {
-          setValues(next)
-          if (problem?.field === 'name' && next.name !== values.name) setProblem(null)
+          const followed = followTitle(values, next)
+          setValues(followed)
+          if (problem?.field === 'name' && followed.name !== values.name) setProblem(null)
         }}
         nameError={nameError}
         titleError={titleError}

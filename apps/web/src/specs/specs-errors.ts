@@ -76,6 +76,8 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (code === 'limit_reached' && detailString(error, 'limit') === 'title_chars') {
     return { key: 'specs.project.newSpec.nameTooLong', values: { max: detailNumber(error, 'max') ?? 0 }, field: 'name' }
   }
+  // the file of a system design document is not in the list of product documents: say which kind has it
+  if (code === 'name_taken' && detailString(error, 'by') === 'system_design') return { key: 'specs.productDocs.errors.nameOfDesign', field: 'name' }
   if (code && Object.hasOwn(SPECS_CODE_KEYS, code)) {
     const field = code === 'key_taken' || code === 'invalid_key' || code === 'key_locked' ? 'key' : code === 'invalid_name' || code === 'name_taken' || code === 'name_locked' ? 'name' : undefined
     return { key: SPECS_CODE_KEYS[code]!, ...(field ? { field } : {}) }

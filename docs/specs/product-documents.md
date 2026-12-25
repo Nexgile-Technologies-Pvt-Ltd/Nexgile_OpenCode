@@ -42,11 +42,11 @@ project can replace each starter's text with its own under **Settings**, **Templ
 ## Names
 
 A document's name is its file name in the repository without `.md`: 1 to 64 lower-case letters, digits and dashes,
-starting with a letter or digit (the spec name rule). It is unique in the project across product and steering
-documents, and cannot be `design-<name>` while a system design document called `<name>` exists, since that is the
-file the design document exports to. A deleted document keeps its name for 30 days. Once the
-document has been exported, its name cannot change ("This document has been exported, so its name is its file name
-in the repository and cannot change."); its title can.
+starting with a letter or digit (the spec name rule). **New document** makes it from the title until you write one of
+your own. It is unique in the project across product and steering documents, and cannot be `design-<name>` while a system
+design document called `<name>` exists, since that is the file the design document exports to. A deleted document keeps
+its name for 30 days. Once the document has been exported, its name cannot change ("This document has been exported, so
+its name is its file name in the repository and cannot change."); its title can.
 
 ## Front matter: when agents read a document
 

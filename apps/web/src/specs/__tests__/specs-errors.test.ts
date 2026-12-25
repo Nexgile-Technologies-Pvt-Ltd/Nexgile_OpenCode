@@ -74,6 +74,12 @@ describe('specsProblem', () => {
     expect(en('specs.project.errors.unavailable')).toBe('Specs are not available right now. Try again in a moment.')
   })
 
+  test('a name whose file a system design document has: the sentence names that kind, under the name', () => {
+    expect(specsProblem(error(409, 'name_taken', { details: { name: 'tech' } }))).toEqual({ key: 'specs.productDocs.errors.nameTaken', field: 'name' })
+    expect(specsProblem(error(409, 'name_taken', { details: { name: 'design-overview', by: 'system_design' } }))).toEqual({ key: 'specs.productDocs.errors.nameOfDesign', field: 'name' })
+    expect(en('specs.productDocs.errors.nameOfDesign')).toBe('A system design document of this project is exported to this file. Choose another name.')
+  })
+
   test('a refusal with a reason that no page has words for is never "Something went wrong"', () => {
     expect(specsProblem(error(409, 'conflict', { details: { reason: 'phase_name_taken' } }))).toEqual({ key: 'specs.views.phases.nameTaken' })
     expect(specsProblem(error(409, 'conflict', { details: { reason: 'a_new_reason' } }))).toEqual({ key: 'specs.project.errors.conflict' })

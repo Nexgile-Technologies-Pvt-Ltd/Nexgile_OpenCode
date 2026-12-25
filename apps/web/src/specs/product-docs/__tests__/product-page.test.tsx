@@ -8,7 +8,7 @@ import type { ProjectDocumentSummary } from '@nexgile/platform-client'
 import { PlatformApiError } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { specsProblem } from '../../specs-errors'
-import { checkNewProjectDoc, NEW_PROJECT_DOC_DEFAULTS, newProjectDocBody, NewProjectDocFields } from '../NewProjectDocDialog'
+import { checkNewProjectDoc, followTitle, NEW_PROJECT_DOC_DEFAULTS, newProjectDocBody, NewProjectDocFields, type NewProjectDocValues } from '../NewProjectDocDialog'
 import { alwaysChars, ProductLists, type ProductListsProps } from '../ProductPage'
 
 let n = 0
@@ -117,6 +117,22 @@ describe('New document', () => {
     expect(check('tech', 'x'.repeat(201))).toEqual(['title:specs.productDocs.new.titleTooLong'])
     expect(check('tech', 'two\nlines')).toEqual(['title:specs.productDocs.new.titleRule'])
     expect(newProjectDocBody({ kind: 'product', name: 'users', title: '  Users  ' })).toEqual({ kind: 'product', name: 'users', title: 'Users' })
+  })
+
+  test('the name follows the title until the person writes one of their own; one they empty follows again', () => {
+    const type = (values: NewProjectDocValues, change: Partial<NewProjectDocValues>) => followTitle(values, { ...values, ...change })
+    let values = type(NEW_PROJECT_DOC_DEFAULTS, { title: 'Zeitzonen & Größen „Q3“ 🗓️' })
+    expect(values.name).toBe('zeitzonen-grossen-q3')
+    values = type(values, { title: 'Time zones' })
+    expect(values.name).toBe('time-zones')
+    values = type(type(values, { name: 'zones' }), { title: 'Time zones of regions' })
+    expect(values).toMatchObject({ name: 'zones', title: 'Time zones of regions' })
+    values = type(type(values, { name: '' }), { title: 'Regions' })
+    expect(values.name).toBe('regions')
+    // the kind alone changes nothing; a title without a letter gives no name, which the form then asks for
+    expect(type(values, { kind: 'steering' })).toEqual({ kind: 'steering', name: 'regions', title: 'Regions' })
+    expect(type(values, { title: '🗓️' }).name).toBe('')
+    expect(checkNewProjectDoc(type(NEW_PROJECT_DOC_DEFAULTS, { title: 'x'.repeat(100) }))).toEqual([])
   })
 
   test('the fields: kind with what each means, title, name with its file name; errors under their field', () => {

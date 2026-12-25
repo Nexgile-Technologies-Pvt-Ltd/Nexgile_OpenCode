@@ -194,14 +194,15 @@ describe('create', () => {
       insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes, created_at, updated_at)
       values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, null, 'system_design', 'checkout', 'Checkout design', ${md}, ${new Bun.CryptoHasher('sha256').update(md).digest('hex')}, ${Buffer.byteLength(md)}, ${at}, ${at})`
     const taken = await create(P.editor, projectId, { kind: 'steering', name: 'design-checkout', title: 'Design' })
-    expect({ status: taken.status, code: taken.body.error.code }).toEqual({ status: 409, code: 'name_taken' })
+    // `by`: the list of product documents shows no such name, so the web app says which kind of document has the file
+    expect({ status: taken.status, code: taken.body.error.code, details: taken.body.error.details }).toEqual({ status: 409, code: 'name_taken', details: { name: 'design-checkout', by: 'system_design' } })
     expect((await create(P.editor, projectId, { kind: 'steering', name: 'design-payments', title: 'Design' })).status).toBe(201)
     // the name alone is not taken: the system design document writes design-checkout.md
     expect((await create(P.editor, projectId, { kind: 'steering', name: 'checkout', title: 'Checkout' })).status).toBe(201)
     // nor by a rename
     const other = await create(P.editor, projectId, { kind: 'product', name: 'notes', title: 'Notes' })
     const renamed = await w.call(P.editor, 'PATCH', doc(other.body.id), { name: 'design-checkout' })
-    expect({ status: renamed.status, code: renamed.body.error.code }).toEqual({ status: 409, code: 'name_taken' })
+    expect({ status: renamed.status, code: renamed.body.error.code, by: renamed.body.error.details.by }).toEqual({ status: 409, code: 'name_taken', by: 'system_design' })
   })
 
   test('a bad name, an unknown field, a system design document without a scope or with a template, a spec kind, an unknown template and a long title are 400', async () => {
