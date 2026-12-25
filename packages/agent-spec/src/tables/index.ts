@@ -4,6 +4,11 @@
  */
 export { checkCell, sayCell, sayWhen } from './cells.ts'
 export type { CellCheck } from './cells.ts'
+export { numbersIn, readCondition, readResult, writeCondition, writeResult } from './cell-text.ts'
+export type { ReadCellOptions, ReadCondition, ReadResult, Writing, Wrong } from './cell-text.ts'
+export { columnsOf, draftOf, emptyRow, newRowIds, paste, readDraft, sheetOf, tidied } from './draft.ts'
+export type { CellMistake, DraftCheck, DraftRow, Pasted, PasteOptions, TableColumn, TableDraft } from './draft.ts'
+export { MOST_SHEET_CELLS, readSheet, writeSheet } from './sheet.ts'
 export { checkTable } from './table-check.ts'
 export type { NeverReached, Overlap, TableCheck, TableCheckOptions } from './table-check.ts'
 export type { Cases } from './cases.ts'

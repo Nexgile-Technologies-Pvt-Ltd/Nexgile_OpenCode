@@ -1,0 +1,235 @@
+/** Cells as people type and paste them. */
+import { describe, expect, test } from 'bun:test'
+import type { Json } from '../../expr/index.ts'
+import type { DataSchema } from '../../schema/data.ts'
+import { type Cell, CellSchema } from '../../schema/rules.ts'
+import { checkCell, readCondition, readResult, writeCondition, writeResult, type Writing } from '../index.ts'
+
+const euro: DataSchema = { type: 'string', format: 'decimal', currency: 'EUR' }
+const text: DataSchema = { type: 'string' }
+const whole: DataSchema = { type: 'integer' }
+const day: DataSchema = { type: 'string', format: 'date' }
+const moment: DataSchema = { type: 'string', format: 'date-time' }
+const status: DataSchema = { type: 'string', enum: ['open', 'paid', 'Refunded'] }
+const yesNo: DataSchema = { type: 'boolean' }
+const GERMAN: Writing = { decimal: ',', days: 'dmy' }
+const AMERICAN: Writing = { decimal: '.', days: 'mdy' }
+
+/** The cell, or the sentence about the mistake. */
+const cell = (typed: string, schema: DataSchema, writing: Partial<Writing> = {}): Cell | null | string => {
+  const read = readCondition('x', typed, schema, { writing })
+  if (!read.ok) return `${read.code}: ${read.message}`
+  if (read.cell !== null) {
+    expect(CellSchema.safeParse(read.cell).success).toBe(true)
+    // what the reader makes is right for the check of a rule too
+    expect(checkCell('x', read.cell, schema, { input: { kind: 'object', fields: { x: { type: checkedType(schema) } } } }).errors).toEqual([])
+  }
+  return read.cell
+}
+const checkedType = (schema: DataSchema) => (schema.type === 'integer' ? { kind: 'whole' as const } : schema.type === 'boolean' ? { kind: 'boolean' as const } : schema.type === 'string' && schema.format === 'decimal' ? { kind: 'money' as const, currency: 'EUR' } : schema.type === 'string' && schema.format === 'date' ? { kind: 'date' as const } : schema.type === 'string' && schema.format === 'date-time' ? { kind: 'time' as const } : { kind: 'text' as const })
+const value = (typed: string, schema: DataSchema, writing: Partial<Writing> = {}): Json | undefined | { wrong: string } => {
+  const read = readResult(typed, schema, { writing })
+  return read.ok ? read.value : { wrong: `${read.code}: ${read.message}` }
+}
+
+describe('a condition', () => {
+  test('an empty cell is a mistake until the person says "any"', () => {
+    for (const empty of ['', '  ', '\u00a0']) expect(cell(empty, text)).toBe('empty: Write a condition, or "any" when this input can be anything.')
+    for (const any of ['any', 'Any', '*', '-', ' ANY ']) expect([any, cell(any, euro)]).toEqual([any, null])
+    // exactly this text, when somebody means it
+    expect(cell('"any"', text)).toBe('any')
+    expect(cell('"-"', text)).toBe('-')
+  })
+
+  test('one value of each kind', () => {
+    expect(cell(' DE ', text)).toBe('DE')
+    expect(cell('PAID', status)).toBe('paid')
+    expect(cell('lost', status)).toStartWith('wrong: This is not one of the possible values: "open", "paid", "Refunded"')
+    expect(cell('500', euro)).toBe('500')
+    expect(cell('-12.50', euro)).toBe('-12.50')
+    expect(cell('EUR 500.00', euro)).toBe('500.00')
+    expect(cell('$ 5', euro)).toBe('5')
+    expect(cell('500 USD', euro)).toContain('is in USD, and this field is in EUR')
+    expect(cell('7', whole)).toBe(7)
+    expect(cell('7.5', whole)).toBe('wrong: "7.5" is no whole number.')
+    expect(cell('yes', yesNo)).toBe(true)
+    expect(cell('Nein', yesNo)).toBe(false)
+    expect(cell('maybe', yesNo)).toBe('wrong: "maybe" is neither yes nor no.')
+    expect(cell('2027-02-29', day)).toContain('is no day')
+    expect(cell('2027-01-31T14:30:00+01:00', moment)).toBe('2027-01-31T14:30:00+01:00')
+    expect(cell('2027-01-31 14:30', moment)).toStartWith('wrong: Say the time zone')
+    expect(cell('8:30', { type: 'string', format: 'time' })).toBe('08:30')
+    expect(cell('nobody', { type: 'string', format: 'email' })).toBe('wrong: This is not an email address.')
+  })
+
+  test('amounts as a German and days as an American spreadsheet writes them', () => {
+    expect(cell('1.234,56', euro)).toBe('1234.56')
+    expect(cell('1,234.56', euro)).toBe('1234.56')
+    expect(cell('1.234.567', euro)).toBe('1234567')
+    expect(cell('12,5', euro)).toBe('12.5')
+    expect(cell('1.234,56 €', euro)).toBe('1234.56')
+    expect(cell('12/31/2027', day)).toBe('2027-12-31')
+    expect(cell('31.12.2027', day)).toBe('2027-12-31')
+    expect(cell('> 1.000,00 and <= 5.000,00', euro)).toEqual({ more: '1000.00', at_most: '5000.00' })
+    expect(cell('12/01/2027 - 12/31/2027', day)).toStartWith('unclear')
+    expect(cell('12/01/2027 - 12/31/2027', day, AMERICAN)).toEqual({ at_least: '2027-12-01', at_most: '2027-12-31' })
+    expect(cell('1.000,00; 2.500,00', euro)).toEqual(['1000.00', '2500.00'])
+  })
+
+  test('what can mean two things is asked and not guessed, and is clear when somebody said how it is written', () => {
+    expect(cell('1.234', euro)).toBe('unclear: "1.234" can mean 1.2340 or 1234. Write one of the two.')
+    expect(cell('1.234', euro, GERMAN)).toBe('1234')
+    expect(cell('1.234', euro, AMERICAN)).toBe('1.234')
+    expect(cell('03/04/2027', day)).toBe('unclear: "03/04/2027" can mean 2027-04-03 or 2027-03-04. Write one of the two.')
+    expect(cell('03/04/2027', day, AMERICAN)).toBe('2027-03-04')
+    expect(cell('03.04.2027', day)).toBe('2027-04-03')
+    // to know how numbers are written says nothing about days
+    expect(cell('03/04/2027', day, { decimal: ',' })).toStartWith('unclear')
+    expect(cell('1.234', euro, { days: 'dmy' })).toStartWith('unclear')
+    // these mean one thing only
+    expect(cell('0.125', euro)).toBe('0.125')
+    expect(cell('1.234', whole)).toBe(1234)
+    expect(cell('1,234', whole, GERMAN)).toBe(1234)
+    // a cell that does not follow what was said about the others, and has one meaning
+    expect(cell('5000.00', euro, GERMAN)).toBe('5000.00')
+    expect(cell('2027-01-31', day, AMERICAN)).toBe('2027-01-31')
+  })
+
+  test('ranges in the ways that people write them', () => {
+    const from1000 = { at_least: '1000', less: '5000' }
+    for (const typed of ['>= 1000 and < 5000', '>=1000 <5000', '≥ 1000, < 5000', '[1000, 5000)', '[1000,5000[', '[1000; 5000)', '[1000..5000)', 'from 1000 to less than 5000', 'at least 1000 and less than 5000', '< 5000 and >= 1000']) expect([typed, cell(typed, euro)]).toEqual([typed, from1000])
+    const both = { at_least: '1000', at_most: '5000' }
+    for (const typed of ['1000 - 5000', '1000-5000', '1000 – 5000', '1000–5000', '1000..5000', '1000 to 5000', 'from 1000 to 5000', '[1000, 5000]', 'from 1000 up to 5000']) expect([typed, cell(typed, euro)]).toEqual([typed, both])
+    expect(cell('(1000, 5000)', euro)).toEqual({ more: '1000', less: '5000' })
+    expect(cell(']1000; 5000]', euro)).toEqual({ more: '1000', at_most: '5000' })
+    expect(cell('[5000, …)', euro)).toEqual({ at_least: '5000' })
+    expect(cell('[5000, ∞)', euro)).toEqual({ at_least: '5000' })
+    expect(cell('> 5000', euro)).toEqual({ more: '5000' })
+    expect(cell('up to 5000', euro)).toEqual({ at_most: '5000' })
+    expect(cell('-20 to -10', whole)).toEqual({ at_least: -20, at_most: -10 })
+    expect(cell('after 2027-01-31', day)).toEqual({ more: '2027-01-31' })
+    expect(cell('2027-01-01 - 2027-12-31', day)).toEqual({ at_least: '2027-01-01', at_most: '2027-12-31' })
+    expect(cell('since 2027-01-01T00:00:00Z', moment)).toEqual({ at_least: '2027-01-01T00:00:00Z' })
+    // the brackets of an accountant are no range
+    expect(cell('(120.00)', euro)).toBe('-120.00')
+    // an end may lie outside of what is allowed
+    expect(cell('>= 0', { ...euro, minimum: '0.01' })).toEqual({ at_least: '0' })
+  })
+
+  test('a range with a mistake says what is wrong', () => {
+    expect(cell('5000 - 1000', euro)).toBe('wrong: 5000 is more than 1000, so nothing lies between them.')
+    expect(cell('> 10 and >= 20', euro)).toBe('wrong: Both signs name the same end of the range.')
+    expect(cell('> 10 and > 20', euro)).toBe('wrong: Both signs name the same end of the range.')
+    expect(cell('>', euro)).toBe('wrong: Write a value after the sign.')
+    expect(cell('> <', euro)).toStartWith('wrong: ')
+    expect(cell('[1000]', euro)).toBe('wrong: Write the two ends of a range as "[1000; 5000]".')
+    expect(cell('> much', euro)).toBe('wrong: "much" is no number. Write it as 1234.56.')
+    expect(cell('[…, …]', euro)).toBe('wrong: Write at least one end of the range, or "any".')
+  })
+
+  test('lists, and everything but a list', () => {
+    expect(cell('DE, AT,CH', text)).toEqual(['DE', 'AT', 'CH'])
+    expect(cell('DE; AT; DE', text)).toEqual(['DE', 'AT'])
+    expect(cell('DE\nAT', text)).toEqual(['DE', 'AT'])
+    expect(cell('"Korea, Republic of", DE', text)).toEqual(['Korea, Republic of', 'DE'])
+    expect(cell('100.00, 200.00', euro)).toEqual(['100.00', '200.00'])
+    expect(cell('10, 20', whole)).toEqual([10, 20])
+    expect(cell('open, lost', status)).toStartWith('wrong: This is not one of the possible values')
+    expect(cell('not (DE, AT)', text)).toEqual({ expr: "not one_of(${input.x}, 'DE', 'AT')" })
+    expect(cell('!= DE', text)).toEqual({ expr: "${input.x} != 'DE'" })
+    expect(cell('≠ 5.00', euro)).toEqual({ expr: '${input.x} != 5.00' })
+    expect(cell('not (2027-01-01)', day)).toEqual({ expr: '${input.x} != 2027-01-01' })
+    expect(cell("not (it's)", text)).toEqual({ expr: "${input.x} != 'it\\'s'" })
+    // without brackets it is a text like any other
+    expect(cell('not paid', text)).toBe('not paid')
+    expect(cell('1000 - 5000', text)).toBe('1000 - 5000')
+    expect(cell('> 5', text)).toBe('> 5')
+  })
+
+  test('an expression is one with a reference in it, or behind "expr:"', () => {
+    expect(cell('${input.x} > 3 and ${input.x} != 7', whole)).toEqual({ expr: '${input.x} > 3 and ${input.x} != 7' })
+    expect(cell('expr: true', whole)).toEqual({ expr: 'true' })
+    expect(cell('expr:', whole)).toStartWith('wrong: ')
+    expect(cell('"${input.x}"', text)).toBe('${input.x}')
+    expect(cell('a', { type: 'array', items: text })).toBe('wrong: Only an expression can ask about a list, such as "contains(${input.x}, \'x\')".')
+  })
+
+  test('a formula stays text, and is a mistake where a number has to be', () => {
+    expect(cell('=1+1', text)).toBe('=1+1')
+    expect(cell("'=1+1", text)).toBe('=1+1')
+    expect(cell('="00123"', text)).toBe('00123')
+    expect(cell('=1+1', euro)).toBe('wrong: "=1+1" is no number. Write it as 1234.56.')
+    expect(value('=1+1', text)).toBe('=1+1')
+    expect(value('=1+1', whole)).toEqual({ wrong: 'wrong: "=1+1" is no number. Write it as 1234.56.' })
+  })
+})
+
+describe('a result', () => {
+  test('of each kind, also a list, a group of fields and nothing', () => {
+    expect(value('', text)).toBeUndefined()
+    expect(value('Finance decides, and nobody else.', text)).toBe('Finance decides, and nobody else.')
+    expect(value('> 5', text)).toBe('> 5')
+    expect(value('two\nlines', text)).toBe('two\nlines')
+    expect(value('ja', yesNo)).toBe(true)
+    expect(value('1.234,50', euro)).toBe('1234.50')
+    expect(value('PAID', status)).toBe('paid')
+    expect(value('${input.amount}', euro)).toBe('${input.amount}')
+    const list: DataSchema = { type: 'array', items: text }
+    expect(value('finance, legal', list)).toEqual(['finance', 'legal'])
+    expect(value('finance', list)).toEqual(['finance'])
+    expect(value('["a, b"]', list)).toEqual(['a, b'])
+    expect(value('[]', list)).toEqual([])
+    expect(value('${input.people}', list)).toBe('${input.people}')
+    expect(value('1, two', { type: 'array', items: whole })).toEqual({ wrong: 'wrong: "two" is no whole number.' })
+    expect(value('{ "a": 1 }', { type: 'object', properties: { a: whole } })).toEqual({ a: 1 })
+    expect(value('a', { type: 'object', properties: {} })).toEqual({ wrong: 'wrong: Write a group of fields as JSON, such as { "name": "x" }.' })
+    expect(value('null', { ...text, nullable: true })).toBeNull()
+    expect(value('null', text)).toBe('null')
+  })
+})
+
+describe('what is written is read again as the same', () => {
+  const cells: ReadonlyArray<readonly [DataSchema, readonly (Cell | null)[]]> = [
+    [text, ['DE', 'any', 'ANY', '-', 'not paid', 'not (x)', '!= x', '"', '""', '"a"', 'a "b" c', 'a, b', 'a; b', 'two\nlines', ' x ', '=1+1', "'=x", '${input.x}', 'expr: x', '„a“', ['a, b', 'c', 'any'], ['x'], { expr: '${input.x} != "DE"' }, { expr: 'not one_of(${input.x}, "DE", "a, b")' }, { expr: 'one_of(${input.x}, "DE")' }, { expr: 'true' }]],
+    [euro, ['5', '1.234', '0.125', '1000', '-1.500', '999999999999999999.999999', ['1.234', '2'], { more: '1.234' }, { at_least: '-5', less: '1000.500' }, { more: '1', at_most: '2' }, { expr: '${input.x} != 5' }]],
+    [whole, [0, -5, 1234567, [1, 2], { at_least: -20, at_most: -10 }, { less: 7 }, { expr: 'not one_of(${input.x}, 1, 2)' }]],
+    [day, ['2027-01-31', ['2027-01-31', '2027-02-01'], { more: '2027-01-31' }, { at_least: '2027-01-01', at_most: '2027-12-31' }, { expr: '${input.x} != 2027-01-31' }]],
+    [moment, ['2027-01-31T14:30:00Z', { at_least: '2027-01-31T14:30:00+01:00' }]],
+    [status, ['open', ['paid', 'Refunded'], { expr: '${input.x} != "open"' }]],
+    [yesNo, [true, false, { expr: '${input.x} != true' }]],
+  ]
+  test('conditions', () => {
+    for (const [schema, all] of cells) {
+      for (const one of all) {
+        const written = writeCondition('x', one, schema)
+        const read = readCondition('x', written, schema)
+        // 1.234 is written with a zero behind it, and is the same number; quotation marks in an expression may be others
+        const same = (it: unknown) => JSON.stringify(it)?.replaceAll('\\"', "'").replaceAll(/(\.\d{3})0(?=")/g, '$1')
+        expect([written, read.ok ? same(read.cell) : read.message]).toEqual([written, same(Array.isArray(one) && one.length === 1 ? one[0] : one)])
+      }
+    }
+    expect(writeCondition('x', { at_least: '1000', less: '5000' }, euro)).toBe('>= 1000 and < 5000')
+    expect(writeCondition('x', { expr: 'not one_of(${input.x}, "DE", "AT")' }, text)).toBe('not (DE, AT)')
+    expect(writeCondition('x', { expr: '${input.y} != "DE"' }, text)).toBe('${input.y} != "DE"')
+  })
+
+  test('results', () => {
+    const results: ReadonlyArray<readonly [DataSchema, readonly (Json | undefined)[]]> = [
+      [text, ['a, b', '"quoted"', '=1+1', 'two\nlines', undefined]],
+      [euro, ['1.234', '5000.00', '${input.x}']],
+      [{ type: 'array', items: text }, [['a', 'b'], ['a, b', 'any', '"'], ['x'], [], ['']]],
+      [{ type: 'array', items: euro }, [['1.234', '5']]],
+      [{ type: 'array', items: { type: 'object', properties: { a: whole } } }, [[{ a: 1 }]]],
+      [{ type: 'object', properties: { a: whole } }, [{ a: 1 }]],
+      [yesNo, [true, false]],
+      [{ ...text, nullable: true }, [null]],
+    ]
+    for (const [schema, all] of results) {
+      for (const one of all) {
+        const written = writeResult(one, schema)
+        const read = readResult(written, schema)
+        expect([written, read.ok ? JSON.stringify(read.value)?.replaceAll('1.2340', '1.234') : read.message]).toEqual([written, JSON.stringify(one)])
+      }
+    }
+  })
+})

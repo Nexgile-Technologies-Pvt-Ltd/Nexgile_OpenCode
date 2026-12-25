@@ -1,0 +1,294 @@
+/**
+ * A decision table while somebody edits it: every cell is the text that they typed, right or not. `readDraft` makes the table of the
+ * package from it, with the mistakes at their cells. Whoever shows a table keeps such a draft, and every change gives a new one.
+ *
+ * What nobody touched stays as it was in the file, also where the text of a cell says it in another way.
+ */
+import type { Json } from '../expr/index.ts'
+import type { DataSchema } from '../schema/data.ts'
+import { PACKAGE_LIMITS } from '../schema/limits.ts'
+import { type Cell, type Row, RowSchema, type Rule, type Table } from '../schema/rules.ts'
+import { guessWriting } from '../make-tests/past/read-cell.ts'
+import { numbersIn, readCondition, readResult, writeCondition, writeResult, type Writing } from './cell-text.ts'
+import { type CheckedRule, checkRule, type RuleProblem } from './rule.ts'
+import { checkTable, type TableCheck, type TableCheckOptions } from './table-check.ts'
+
+export interface TableColumn {
+  kind: 'input' | 'output'
+  name: string
+  /** What people call it: the title of the field, or its name. */
+  title: string
+  schema: DataSchema
+  /** A result that every row has to give. */
+  isRequired: boolean
+}
+
+export interface DraftRow {
+  id: string
+  /** One text for each column. */
+  cells: readonly string[]
+  note: string
+}
+
+export interface TableDraft {
+  fits: 'one' | 'first'
+  rows: readonly DraftRow[]
+  /** The results in all other cases, one text for each column. Null when the table has none. */
+  otherwise: readonly string[] | null
+}
+
+type RuleHead = Pick<Rule, 'id' | 'input' | 'output'>
+type RuleWithTable = RuleHead & Pick<Rule, 'table'>
+
+export function columnsOf({ input, output }: Pick<Rule, 'input' | 'output'>): TableColumn[] {
+  return ([['input', input], ['output', output]] as const).flatMap(([kind, { properties, required = [] }]) =>
+    Object.entries(properties).map(([name, schema]) => ({ kind, name, title: schema.title ?? name, schema, isRequired: kind === 'output' && required.includes(name) })))
+}
+
+const textOf = ({ kind, name, schema }: TableColumn, row: Pick<Row, 'when' | 'then'>): string => (kind === 'input' ? writeCondition(name, own(row.when, name), schema) : writeResult(own(row.then, name), schema))
+const own = <Value>(fields: Readonly<Record<string, Value>>, name: string): Value | undefined => (Object.hasOwn(fields, name) ? fields[name] : undefined)
+
+export function draftOf(rule: RuleWithTable): TableDraft {
+  const columns = columnsOf(rule)
+  const { fits = 'one', rows = [], otherwise } = rule.table ?? {}
+  return {
+    fits,
+    rows: rows.map((row) => ({ id: row.id, cells: columns.map((column) => textOf(column, row)), note: row.note ?? '' })),
+    otherwise: otherwise ? columns.map((column) => (column.kind === 'input' ? '' : textOf(column, { when: {}, then: otherwise }))) : null,
+  }
+}
+
+// --- From the texts to the table --------------------------------------------------------------------------------------------------------
+
+export interface CellMistake {
+  /** The place in `rows`, or "otherwise". */
+  row: number | 'otherwise'
+  /** The place in the columns, or what else of the row it is about. */
+  column: number | 'id' | 'note'
+  severity: 'error' | 'warning'
+  /** `empty`: a condition that nobody wrote yet. */
+  code: 'empty' | 'unclear' | 'wrong'
+  message: string
+}
+
+export interface DraftCheck {
+  /** Null while there is a mistake that keeps it from being saved. */
+  table: Table | null
+  mistakes: CellMistake[]
+  /** What is wrong with the table as a whole: it has no rows, or too many. */
+  problem: 'no_rows' | 'too_many_rows' | null
+  /** The overlaps, the gaps and the rows that are never reached. Of a row with a mistake, the cells that are right count. */
+  check: TableCheck
+  /** To try the table with a case. Null while there is a mistake. */
+  checked: CheckedRule | null
+}
+
+/** The fields in the order that they have in the file, and new ones behind them, so that a change of one cell is one changed line. */
+function inOrderOf<Value>(old: Readonly<Record<string, Value>> | undefined, fields: Record<string, Value>): Record<string, Value> {
+  const names = old ? Object.keys(old).filter((name) => Object.hasOwn(fields, name)) : []
+  return names.length === 0 ? fields : Object.fromEntries([...names, ...Object.keys(fields).filter((name) => !names.includes(name))].map((name) => [name, fields[name]!]))
+}
+
+/** Stands for a condition with a mistake: the check of the table then takes its row as one that may fit. */
+const UNKNOWN: Cell = { expr: '' }
+
+export function readDraft(rule: RuleWithTable, draft: TableDraft, options: TableCheckOptions = {}): DraftCheck {
+  const columns = columnsOf(rule)
+  const mistakes: CellMistake[] = []
+  const before = new Map((rule.table?.rows ?? []).map((row) => [row.id, row]))
+  const seen = new Map<string, number>()
+
+  const results = (cells: readonly string[], row: CellMistake['row'], old: Row['then'] | undefined): Row['then'] => {
+    const then: Record<string, Json> = {}
+    columns.forEach((column, index) => {
+      if (column.kind !== 'output') return
+      const { name, schema, isRequired } = column
+      const text = cells[index] ?? ''
+      const was = old && own(old, name)
+      if (was !== undefined && writeResult(was, schema) === text) return void (then[name] = was)
+      const read = readResult(text, schema)
+      if (!read.ok) mistakes.push({ row, column: index, severity: 'error', code: read.code, message: read.message })
+      else if (read.value !== undefined) then[name] = read.value
+      else if (isRequired) mistakes.push({ row, column: index, severity: 'error', code: 'empty', message: 'Every row has to give this result.' })
+    })
+    return inOrderOf(old, then)
+  }
+
+  const rows = draft.rows.map(({ id, cells, note }, row): Row => {
+    const old = before.get(id)
+    const when: Record<string, Cell> = {}
+    columns.forEach((column, index) => {
+      if (column.kind !== 'input') return
+      const { name, schema } = column
+      const text = cells[index] ?? ''
+      const was = old && own(old.when, name)
+      if (old && writeCondition(name, was, schema) === text) {
+        if (was !== undefined) when[name] = was
+        return
+      }
+      const read = readCondition(name, text, schema)
+      if (!read.ok) {
+        mistakes.push({ row, column: index, severity: 'error', code: read.code, message: read.message })
+        when[name] = UNKNOWN
+      } else if (read.cell !== null) when[name] = read.cell
+    })
+    const first = seen.get(id)
+    if (first === undefined) seen.set(id, row)
+    else mistakes.push({ row, column: 'id', severity: 'error', code: 'wrong', message: `Row ${first + 1} has the name "${id}" too.` })
+    const then = results(cells, row, old?.then)
+    const made: Row = { id, when: inOrderOf(old?.when, when), then, ...(note.trim() === '' ? {} : { note: note.trim() === old?.note?.trim() ? old.note : note.trim() }) }
+    // how long a text, a list or an expression may be, and what a name looks like
+    const { error } = RowSchema.safeParse({ ...made, when: Object.fromEntries(Object.entries(when).filter(([, cell]) => cell !== UNKNOWN)) })
+    for (const { path, message } of error?.issues ?? []) {
+      const [part, name] = path
+      const column = part === 'id' || part === 'note' ? part : columns.findIndex((one) => one.name === name && one.kind === (part === 'when' ? 'input' : 'output'))
+      if (column !== -1 && !mistakes.some((one) => one.row === row && one.column === column)) mistakes.push({ row, column, severity: 'error', code: 'wrong', message })
+    }
+    return made
+  })
+  const otherwise = draft.otherwise ? results(draft.otherwise, 'otherwise', rule.table?.otherwise) : null
+  const table: Table = {
+    ...(draft.fits === 'first' || rule.table?.fits !== undefined ? { fits: draft.fits } : {}),
+    rows,
+    ...(otherwise && { otherwise }),
+  }
+  const { id, input, output } = rule
+  const problem = rows.length === 0 ? 'no_rows' : rows.length > PACKAGE_LIMITS.rows ? 'too_many_rows' : null
+  // a table that is far too long would keep the page busy, and no rule can have it
+  const judged: Table = problem === 'too_many_rows' ? { ...table, rows: [] } : table
+  const { errors, warnings, checked } = checkRule({ id, input, output, table: judged })
+  const place = ({ path: [, part, ...rest], message }: RuleProblem, severity: CellMistake['severity']): void => {
+    const [row, side, name] = part === 'otherwise' ? (['otherwise', 'then', rest[0]] as const) : (rest as [number, string, string])
+    const column = columns.findIndex((one) => one.name === name && one.kind === (side === 'when' ? 'input' : 'output'))
+    // the first sentence about a cell is enough, and one about a cell that nobody could read says nothing new
+    if (column >= 0 && !mistakes.some((one) => one.row === row && one.column === column)) mistakes.push({ row, column, severity, code: 'wrong', message })
+  }
+  errors.forEach((problem) => place(problem, 'error'))
+  warnings.forEach((problem) => place(problem, 'warning'))
+  const isRight = problem === null && mistakes.every(({ severity }) => severity !== 'error')
+  return { table: isRight ? table : null, mistakes, problem, check: checkTable({ input, table: judged }, options), checked: isRight ? checked : null }
+}
+
+// --- Changes ----------------------------------------------------------------------------------------------------------------------------
+
+/** The text of a cell as it is kept: what can be read is written in the one way that all cells have. */
+export function tidied(column: TableColumn, text: string, writing: Partial<Writing> = {}): string {
+  const { kind, name, schema } = column
+  if (kind === 'input') {
+    const read = readCondition(name, text, schema, { writing })
+    return read.ok ? writeCondition(name, read.cell, schema) : text
+  }
+  const read = readResult(text, schema, { writing })
+  return read.ok ? writeResult(read.value, schema) : text
+}
+
+const NUMBERED = /^row-([1-9]\d{0,8})$/
+
+/** Names for new rows: the first number that no row has had, so that a row that was taken out does not come back as another one. */
+export function newRowIds(taken: Iterable<string>, count: number): string[] {
+  let last = 0
+  for (const id of taken) last = Math.max(last, Number(NUMBERED.exec(id)?.[1] ?? 0))
+  return Array.from({ length: count }, (_, index) => `row-${last + 1 + index}`)
+}
+
+export const emptyRow = (columns: readonly TableColumn[], id: string): DraftRow => ({ id, cells: columns.map(() => ''), note: '' })
+
+export interface Pasted {
+  draft: TableDraft
+  /** What was known about how the paste writes its numbers and days: said by the person, or by cells that can mean one thing only. */
+  writing: Partial<Writing>
+  /** How many cells can mean two things. They are mistakes until the person says how the paste is written, or corrects them. */
+  unclear: number
+  /** The first row was the names of the columns. */
+  hadHead: boolean
+  /** The rows that were changed or added, by their ids. */
+  rows: string[]
+  /** Columns of the paste that this table does not have, and cells to the right of its last one. */
+  leftOut: number
+}
+
+export interface PasteOptions {
+  /** Said by the person. What is missing here, the cells say. */
+  writing?: Partial<Writing>
+}
+
+const ID = 'id'
+const NOTE = 'note'
+const nameOf = (text: string): string => text.trim().toLowerCase().replaceAll(/[\s_-]+/g, ' ')
+
+/** The place in the table for each column of the paste, when its first row has the names of columns. */
+function headOf(columns: readonly TableColumn[], cells: readonly string[]): (number | 'id' | 'note' | null)[] | null {
+  if (cells.every((cell) => cell.trim() === '')) return null
+  const taken = new Set<number>()
+  const places = cells.map((cell) => {
+    const name = nameOf(cell)
+    if (name === ID || name === 'row' || name === 'row id') return ID
+    if (name === NOTE) return NOTE
+    const place = columns.findIndex((column, index) => !taken.has(index) && (nameOf(column.name) === name || nameOf(column.title) === name))
+    if (place >= 0) taken.add(place)
+    return place < 0 ? null : place
+  })
+  // one name may be a value by chance, and a column that is unknown is left out only when the others are known
+  const known = places.filter((place) => place !== null).length
+  return known >= 2 && known * 2 > cells.length ? places : known === 1 && cells.length === 1 ? places : null
+}
+
+/**
+ * Puts copied cells into the table: at a cell, to the right and down, with new rows below the last one. When the copy has the names of the
+ * columns in its first row, each column goes to its own place, and a row with a name that the table knows takes the place of that row.
+ */
+export function paste(columns: readonly TableColumn[], draft: TableDraft, at: { row: number; column: number }, sheet: ReadonlyArray<readonly string[]>, { writing = {} }: PasteOptions = {}): Pasted {
+  const head = headOf(columns, sheet[0] ?? [])
+  const lines = head ? sheet.slice(1) : sheet
+  const placeOf = (index: number): number | 'id' | 'note' | null => (head ? (head[index] ?? null) : at.column + index < columns.length ? at.column + index : null)
+  const guess = guessWriting(lines.flatMap((cells) => cells.flatMap((cell, index) => {
+    const place = placeOf(index)
+    return typeof place === 'number' && isMeasured(columns[place]!.schema) ? numbersIn(cell) : []
+  })))
+  const way: Partial<Writing> = { ...(guess.isSure.decimal && { decimal: guess.decimal }), ...(guess.isSure.days && { days: guess.days }), ...writing }
+
+  const rows = [...draft.rows]
+  const changed: string[] = []
+  const idAt = head?.indexOf(ID) ?? -1
+  const places = new Map(rows.map(({ id }, index) => [id, index]))
+  const fresh = newRowIds(rows.map(({ id }) => id).concat(idAt < 0 ? [] : lines.map((cells) => cells[idAt] ?? '')), lines.length)
+  let leftOut = 0
+  let unclear = 0
+  let next = head && idAt >= 0 ? rows.length : Math.min(at.row, rows.length)
+  lines.forEach((cells) => {
+    const given = idAt < 0 ? '' : (cells[idAt] ?? '').trim()
+    const known = places.get(given)
+    const place = known ?? next++
+    const id = known !== undefined ? given : (rows[place]?.id ?? (given === '' ? fresh.shift()! : given))
+    const old = rows[place] ?? emptyRow(columns, id)
+    const texts = [...old.cells]
+    let { note } = old
+    cells.forEach((cell, index) => {
+      const to = placeOf(index)
+      if (to === null) leftOut += cell.trim() === '' ? 0 : 1
+      else if (to === 'note') note = cell.trim()
+      else if (to !== 'id') {
+        texts[to] = tidied(columns[to]!, cell, way)
+        if (isUnclear(columns[to]!, cell, way)) unclear++
+      }
+    })
+    rows[place] = { id, cells: texts, note }
+    places.set(id, place)
+    changed.push(id)
+  })
+  return { draft: { ...draft, rows }, writing: way, unclear, hadHead: head !== null, rows: [...new Set(changed)], leftOut }
+}
+
+const isMeasured = (schema: DataSchema): boolean => schema.type === 'integer' || (schema.type === 'string' && (schema.format === 'decimal' || schema.format === 'date' || schema.format === 'date-time'))
+
+function isUnclear({ kind, name, schema }: TableColumn, cell: string, writing: Partial<Writing>): boolean {
+  if (!isMeasured(schema)) return false
+  const read = kind === 'input' ? readCondition(name, cell, schema, { writing }) : readResult(cell, schema, { writing })
+  return !read.ok && read.code === 'unclear'
+}
+
+/** The whole table for a spreadsheet, with the names of the columns above it. `paste` reads it again as the same. */
+export const sheetOf = (columns: readonly TableColumn[], { rows }: TableDraft): string[][] => [
+  [ID, ...columns.map(({ name }) => name), NOTE],
+  ...rows.map(({ id, cells, note }) => [id, ...cells, note]),
+]

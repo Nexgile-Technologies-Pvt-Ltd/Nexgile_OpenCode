@@ -1,0 +1,346 @@
+/**
+ * Cells as people type them, and as a spreadsheet holds them.
+ *
+ *   any                         every value, also `*` and `-`
+ *   DE                          one value
+ *   DE, AT, CH                  one of a list; numbers with a comma stand between semicolons
+ *   not (DE, AT)   != DE        every other value
+ *   >= 1000 and < 5000          from one end to another, also `[1000, 5000)`, `1000 - 5000`, `1000..5000`, `from 1000 to less than 5000`
+ *   ${input.a} > ${input.b}     an expression; one without `${` begins with `expr:`
+ *   "any"                       in quotation marks: exactly this text
+ *
+ * What can mean two things is never guessed: `1.234` is a thousand in one country and one and a bit in another, and `03/04/2027` is a day
+ * in April or in March. The answer is then a sentence that says how to write each of them.
+ */
+import { type Expr, type Json, parseExpression, writeReference } from '../expr/index.ts'
+import { quoted } from '../make-tests/expect.ts'
+import { plainDay, plainNumber, readCell, type Writing } from '../make-tests/past/read-cell.ts'
+import type { DataSchema, ListData } from '../schema/data.ts'
+import { checkData } from '../schema/data-check.ts'
+import type { Cell, Range } from '../schema/rules.ts'
+import { lineOf } from './axes.ts'
+
+export type { Writing } from '../make-tests/past/read-cell.ts'
+
+export type Wrong = { ok: false; code: 'empty' | 'unclear' | 'wrong'; message: string }
+/** `null`: the input can be anything. */
+export type ReadCondition = { ok: true; cell: Cell | null } | Wrong
+/** `undefined`: the row gives nothing for this field. */
+export type ReadResult = { ok: true; value: Json | undefined } | Wrong
+
+export interface ReadCellOptions {
+  /** What is known about how the numbers and days are written. Without it, what can mean two things is a mistake. */
+  writing?: Partial<Writing>
+}
+
+const wrong = (message: string, code: Wrong['code'] = 'wrong'): Wrong => ({ ok: false, code, message })
+const shown = (text: string): string => `"${text.length > 40 ? `${text.slice(0, 40)}…` : text}"`
+
+type Scalar = string | number | boolean
+type Read<Value> = { ok: true; value: Value } | Wrong
+
+/** A list of texts reads as a list of values, or as the first mistake in it. */
+function eachOf(texts: readonly string[], schema: DataSchema, writing: Partial<Writing>): Read<Scalar[]> {
+  const values: Scalar[] = []
+  for (const text of texts) {
+    const read = readValue(text, schema, writing)
+    if (!read.ok) return read
+    if (!values.includes(read.value)) values.push(read.value)
+  }
+  return { ok: true, value: values }
+}
+
+// --- One value --------------------------------------------------------------------------------------------------------------------------
+
+const WRITINGS: readonly Writing[] = (['.', ','] as const).flatMap((decimal) => (['ymd', 'dmy', 'mdy'] as const).map((days) => ({ decimal, days })))
+/** `1.234`: either a thousand or three digits after the point. */
+const THREE_BEHIND = /^([+-]?)(\d{1,3})[.,](\d{3})$/
+/** Text programs make other marks of the straight ones. */
+const QUOTED = /^(?:"((?:[^"]|"")*)"|[“„]([^“”"]*)[“”])$/
+const insideOf = (text: string): string | null => {
+  const found = QUOTED.exec(text)
+  return found && (found[1]?.replaceAll('""', '"') ?? found[2]!)
+}
+
+/** `value` of a field that is no list. The text is trimmed and not empty. */
+function readValue(text: string, schema: DataSchema, writing: Partial<Writing>): Read<Scalar> {
+  const inside = insideOf(text)
+  const isText = schema.type === 'string' && lineOf(schema) === null
+  if (isText) {
+    const value = inside ?? unprotected(text)
+    const same = inside !== null || !schema.enum ? value : (schema.enum.find((one) => one === value) ?? schema.enum.find((one) => one.toLowerCase() === value.toLowerCase()) ?? value)
+    return fitting(schema.format === 'time' && /^\d:/.test(same) ? `0${same}` : same, schema)
+  }
+  const plain = (inside ?? text).trim()
+  if (schema.type === 'string' && schema.format === 'date-time' && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(plain) && /\d:\d{2}/.test(plain)) return wrong(`Say the time zone of ${shown(plain)} too: "Z" at its end for UTC, or "+01:00".`)
+  const isNumber = schema.type === 'integer' || (schema.type === 'string' && schema.format === 'decimal')
+  // digits behind the point have no place in a whole number, so these three are a part of it
+  if (schema.type === 'integer' && THREE_BEHIND.test(plain)) return fitting(Number(plain.replace(/[.,]/, '')), schema)
+  if (isNumber && /^[+-]?0[.,]\d+$/.test(plain)) return finished(readCell(plain, schema, { decimal: plain.includes(',') ? ',' : '.', days: 'ymd' }), schema)
+  // days with points between them have the day first wherever people write them so
+  const asked = { decimal: writing.decimal, days: writing.days ?? (/^\d{1,2}\.\d{1,2}\.\d{2}/.test(plain) ? 'dmy' : undefined) }
+  let first: Wrong | null = null
+  const found = new Set<Scalar>()
+  // a cell that does not follow what is known about the others can still have one meaning
+  for (const ways of [WRITINGS.filter(({ decimal, days }) => decimal === (asked.decimal ?? decimal) && days === (asked.days ?? days)), WRITINGS]) {
+    if (found.size > 0) break
+    for (const way of ways) {
+      const read = finished(readCell(plain, schema, way), schema)
+      if (read.ok) found.add(read.value)
+      else first ??= read
+    }
+  }
+  const [one, other] = found
+  // the sentence names one form, and here every form was tried
+  if (one === undefined) return isNumber && !first?.message.includes('whole number') && !first?.message.includes(' is in ') ? wrong(`${shown(plain)} is no number. Write it as 1234.56.`) : first!
+  if (other === undefined) return { ok: true, value: one }
+  return wrong(`${shown(plain)} can mean ${writeScalar(one, schema)} or ${writeScalar(other, schema)}. Write one of the two.`, 'unclear')
+}
+
+const finished = (read: ReturnType<typeof readCell>, schema: DataSchema): Read<Scalar> =>
+  'message' in read ? wrong(read.message) : read.value === undefined ? wrong('Here has to be a value.') : fitting(read.value as Scalar, schema)
+
+/** A value that the shape of the field refuses is a mistake here already, and not only in a run. */
+function fitting(value: Scalar, schema: DataSchema): Read<Scalar> {
+  const [problem] = checkData(schema, value)
+  return problem ? wrong(problem.message) : { ok: true, value }
+}
+
+/** `'=1+1` and `="=1+1"` are how a spreadsheet keeps a text that looks like a formula. */
+const unprotected = (text: string): string => (/^'[=@+-]/.test(text) ? text.slice(1) : (/^="([^"]*)"$/.exec(text)?.[1] ?? text))
+
+/** A point and three digits read as a thousand in half of the world. One more digit makes it clear. */
+function writeScalar(value: Scalar, schema: DataSchema): string {
+  if (typeof value === 'boolean') return value ? 'yes' : 'no'
+  if (typeof value === 'number') return String(value)
+  return schema.type === 'string' && schema.format === 'decimal' && THREE_BEHIND.test(value) && !/^[+-]?0\./.test(value) ? `${value}0` : value
+}
+
+// --- Several values ---------------------------------------------------------------------------------------------------------------------
+
+/** Cuts a text at one of the signs, but not inside quotation marks. Empty pieces are left out. */
+function pieces(text: string, isCut: (sign: string, next: string) => boolean): string[] {
+  const all = ['']
+  let isOpen = false
+  for (let at = 0; at < text.length; at++) {
+    const sign = text[at]!
+    if (sign === '"') isOpen = !isOpen
+    if (!isOpen && isCut(sign, text[at + 1] ?? '')) all.push('')
+    else all[all.length - 1] += sign
+  }
+  return all.map((piece) => piece.trim()).filter((piece) => piece !== '')
+}
+
+function listOf(text: string, schema: DataSchema): string[] {
+  const strong = pieces(text, (sign) => sign === ';' || sign === '\n')
+  const hasStrong = strong.length > 1 || /[;\n]\s*$/.test(text)
+  if (hasStrong) return strong
+  // 1,234 is one number, and 1, 234 are two
+  return pieces(text, (sign, next) => sign === ',' && (lineOf(schema) === null || /\s|^$/.test(next)))
+}
+
+// --- Conditions -------------------------------------------------------------------------------------------------------------------------
+
+const ANY = new Set(['any', '*', '-', '–', '—'])
+const NOT = /^not\s*\(([\s\S]*)\)$/i
+const NOT_EQUAL = /^(?:!=|<>|≠)\s*([\s\S]+)$/
+
+/** A condition of a row. An empty cell is a mistake until the person says "any". */
+export function readCondition(name: string, text: string, schema: DataSchema, { writing = {} }: ReadCellOptions = {}): ReadCondition {
+  const plain = text.replaceAll('\u00a0', ' ').trim()
+  if (plain === '') return wrong('Write a condition, or "any" when this input can be anything.', 'empty')
+  if (ANY.has(plain.toLowerCase())) return { ok: true, cell: null }
+  const formula = /^expr:\s*([\s\S]*)$/i.exec(plain)
+  if (formula) return formula[1] === '' ? wrong('Write an expression after "expr:".') : { ok: true, cell: { expr: formula[1]! } }
+  if (plain.includes('${') && !QUOTED.test(plain)) return { ok: true, cell: { expr: plain } }
+  if (schema.type === 'array' || schema.type === 'object') return wrong(`Only an expression can ask about a ${schema.type === 'array' ? 'list' : 'group of fields'}, such as "${schema.type === 'array' ? `contains(\${input.${name}}, 'x')` : `\${input.${name}.field} == 'x'`}".`)
+
+  const except = NOT.exec(plain)?.[1] ?? NOT_EQUAL.exec(plain)?.[1]
+  if (except !== undefined) {
+    const read = eachOf(listOf(except, schema), schema, writing)
+    if (!read.ok) return read
+    const reference = `\${input.${name}}`
+    const all = read.value.map((value) => (typeof value === 'string' && lineOf(schema) === null ? quoted(value) : String(value)))
+    if (all.length === 0) return wrong('Write the values that do not fit between the brackets.')
+    if (all.includes(null)) return wrong('A text with "${" in it cannot stand after "not".')
+    return { ok: true, cell: { expr: all.length === 1 ? `${reference} != ${all[0]}` : `not one_of(${[reference, ...all].join(', ')})` } }
+  }
+
+  const line = lineOf(schema)
+  if (line) {
+    const range = readRange(plain, schema, writing)
+    if (range) {
+      if (!range.ok) return range
+      const { more, at_least, less, at_most } = range.value
+      const [low, high] = [more ?? at_least, less ?? at_most]
+      if (low !== undefined && high !== undefined && line.unitsOf(low)! > line.unitsOf(high)!) return wrong(`${low} is more than ${high}, so nothing lies between them.`)
+      return { ok: true, cell: range.value }
+    }
+  }
+  const values = listOf(plain, schema)
+  if (values.length === 0) return wrong(`${shown(plain)} is no value.`)
+  const read = eachOf(values, schema, writing)
+  if (!read.ok) return read
+  return { ok: true, cell: read.value.length === 1 ? read.value[0]! : read.value }
+}
+
+const SIGNS: ReadonlyArray<readonly [RegExp, keyof Range]> = [
+  [/^(?:>=|=>|≥|at least\b|from\b|since\b)/i, 'at_least'],
+  [/^(?:<=|=<|≤|at most\b|up to\b|until\b)/i, 'at_most'],
+  [/^(?:>|more than\b|over\b|above\b|after\b)/i, 'more'],
+  [/^(?:<|less than\b|under\b|below\b|before\b)/i, 'less'],
+]
+const signAt = (text: string) => {
+  for (const [pattern, end] of SIGNS) {
+    const found = pattern.exec(text)?.[0]
+    if (found !== undefined) return { end, length: found.length }
+  }
+  return null
+}
+/** Between the two ends of a range. A plain dash needs blanks around it, because days and numbers below zero have one too. */
+const BETWEEN = [/\s*(?:\.\.\.?|…)\s*/, /\s+(?:to|-|–|—)\s+/i, /\s*[–—]\s*/] as const
+const NOTHING_THERE = /^(?:|\.\.\.|…|[+-]?∞)$/
+
+/** Null: this is no range. */
+function readRange(text: string, schema: DataSchema, writing: Partial<Writing>): Read<Range> | null {
+  const brackets = /^([[\](])([\s\S]*)([\])[])$/.exec(text)
+  if (brackets) {
+    const [, open, inside, close] = brackets as unknown as [string, string, string, string]
+    const both = twoOf(inside, true)
+    // (120.00) is how an accountant writes an amount below zero
+    if (!both) return /^\([\d.,]+\)$/.test(text) ? null : wrong(`Write the two ends of a range as "${open}1000; 5000${close}".`)
+    return rangeOf([[open === '[' ? 'at_least' : 'more', both[0]], [close === ']' ? 'at_most' : 'less', both[1]]], schema, writing)
+  }
+  const first = signAt(text)
+  if (first) {
+    const behind = text.slice(first.length)
+    // the second sign stands behind a blank or another word: > 1000 and < 5000, >1000 <5000, from 1000 to less than 5000
+    for (const { index } of behind.matchAll(/\S+/g)) {
+      if (index === 0 && !/^\s/.test(behind) && signAt(behind)) return wrong(`Two signs follow each other in ${shown(text)}.`)
+      const second = /\S/.test(behind.slice(0, index)) ? signAt(behind.slice(index)) : null
+      if (!second) continue
+      const one = behind.slice(0, index).replace(/(?:[,;&]|\b(?:and|to|but))\s*$/i, '')
+      return rangeOf([[first.end, one], [second.end, behind.slice(index + second.length)]], schema, writing)
+    }
+    const both = /^from\b/i.test(text) ? twoOf(behind, false) : null
+    if (both) return rangeOf([['at_least', both[0]], ['at_most', both[1]]], schema, writing)
+    return rangeOf([[first.end, behind]], schema, writing)
+  }
+  const both = twoOf(text, false)
+  return both && both.every((end) => end !== '') ? rangeOf([['at_least', both[0]], ['at_most', both[1]]], schema, writing) : null
+}
+
+function twoOf(text: string, inBrackets: boolean): [string, string] | null {
+  for (const cut of inBrackets ? [/\s*;\s*/, /\s*,\s+/, ...BETWEEN, /,/] : BETWEEN) {
+    const both = text.split(cut)
+    if (both.length === 2) return [both[0]!.trim(), both[1]!.trim()]
+  }
+  const numbers = inBrackets ? null : /^([\d.,]+)-([\d.,]+)$/.exec(text)
+  return numbers && [numbers[1]!, numbers[2]!]
+}
+
+function rangeOf(ends: ReadonlyArray<readonly [keyof Range, string]>, schema: DataSchema, writing: Partial<Writing>): Read<Range> {
+  const range: Record<string, Scalar> = {}
+  for (const [end, text] of ends) {
+    const plain = text.trim()
+    if (NOTHING_THERE.test(plain)) {
+      if (ends.length > 1) continue
+      return wrong('Write a value after the sign.')
+    }
+    // an end may lie outside of what the field allows: "at least 0" of an amount that begins at 0.01
+    const read = readValue(plain, withoutEnds(schema), writing)
+    if (!read.ok) return read
+    range[end] = read.value
+  }
+  if (Object.keys(range).length === 0) return wrong('Write at least one end of the range, or "any".')
+  if ((range.more !== undefined && range.at_least !== undefined) || (range.less !== undefined && range.at_most !== undefined) || Object.keys(range).length < ends.filter(([, text]) => !NOTHING_THERE.test(text.trim())).length) return wrong('Both signs name the same end of the range.')
+  return { ok: true, value: range as Range }
+}
+
+function withoutEnds(schema: DataSchema): DataSchema {
+  if (schema.type !== 'string' && schema.type !== 'integer') return schema
+  const { minimum: _minimum, maximum: _maximum, enum: _enum, ...rest } = schema
+  return rest as DataSchema
+}
+
+const ENDS = [['at_least', '>='], ['more', '>'], ['at_most', '<='], ['less', '<']] as const
+
+/** The condition as text. `readCondition` makes the same condition of it again. */
+export function writeCondition(name: string, cell: Cell | null | undefined, schema: DataSchema): string {
+  if (cell === null || cell === undefined) return 'any'
+  if (typeof cell === 'object' && !Array.isArray(cell)) {
+    if ('expr' in cell) return exceptOf(name, cell.expr, schema) ?? (cell.expr.includes('${') ? cell.expr : `expr: ${cell.expr}`)
+    return ENDS.flatMap(([end, sign]) => (cell[end] === undefined ? [] : [`${sign} ${writeScalar(cell[end], schema)}`])).join(' and ')
+  }
+  const write = (value: Scalar): string => {
+    const plain = writeScalar(value, schema)
+    if (typeof value !== 'string' || lineOf(schema)) return plain
+    const read = readCondition(name, plain, schema)
+    return read.ok && read.cell === value && !value.startsWith('"') ? plain : `"${value.replaceAll('"', '""')}"`
+  }
+  return Array.isArray(cell) ? cell.map(write).join(', ') : write(cell)
+}
+
+/** `not one_of(${input.country}, 'DE', 'AT')` is `not (DE, AT)`. Null for every other expression. */
+function exceptOf(name: string, text: string, schema: DataSchema): string | null {
+  const parsed = parseExpression(text)
+  if (!parsed.ok) return null
+  const { expr } = parsed
+  const isInput = (one: Expr | undefined) => one?.kind === 'reference' && writeReference(one.reference) === `\${input.${name}}`
+  const values = expr.kind === 'compare' && expr.op === '!=' && isInput(expr.left) ? [expr.right] : expr.kind === 'not' && expr.of.kind === 'call' && expr.of.name === 'one_of' && isInput(expr.of.args[0]) ? expr.of.args.slice(1) : null
+  if (!values) return null
+  const cells = values.flatMap((one) => (one.kind === 'literal' ? [writeCondition(name, one.type === 'whole' && schema.type === 'integer' ? Number(one.value) : one.value, schema)] : []))
+  if (cells.length < values.length) return null
+  return cells.length === 1 ? `!= ${cells[0]}` : `not (${cells.join(', ')})`
+}
+
+// --- Results ----------------------------------------------------------------------------------------------------------------------------
+
+/** What a row gives for one field. An empty cell gives nothing. A text with `${…}` in it takes the values of the case. */
+export function readResult(text: string, schema: DataSchema, { writing = {} }: ReadCellOptions = {}): ReadResult {
+  const plain = text.replaceAll('\u00a0', ' ').trim()
+  if (plain === '') return { ok: true, value: undefined }
+  if (plain === 'null' && schema.nullable) return { ok: true, value: null }
+  if (schema.type === 'array') return readList(plain, schema, writing)
+  if (schema.type === 'object') return readJson(plain, 'a group of fields as JSON, such as { "name": "x" }')
+  if (plain.includes('${')) return { ok: true, value: plain }
+  // the whole cell is the text: a comma or a sign in it means nothing
+  if (schema.type === 'string' && lineOf(schema) === null && !schema.enum) return fitting(unprotected(text.trim()), schema)
+  return readValue(plain, schema, writing)
+}
+
+function readList(text: string, schema: ListData, writing: Partial<Writing>): ReadResult {
+  if (/^[[{]/.test(text)) {
+    const read = readJson(text, 'a list as JSON, such as ["a", "b"]')
+    if (read.ok) return read
+  }
+  if (schema.items.type === 'object' || schema.items.type === 'array') return wrong('Write this list as JSON, such as [{ "name": "x" }].')
+  if (/^\$\{[^}]*\}$/.test(text)) return { ok: true, value: text }
+  return eachOf(listOf(text, schema.items), schema.items, writing)
+}
+
+function readJson(text: string, what: string): ReadResult {
+  if (/^\$\{[^}]*\}$/.test(text)) return { ok: true, value: text }
+  try {
+    return { ok: true, value: JSON.parse(text) as Json }
+  } catch {
+    return wrong(`Write ${what}.`)
+  }
+}
+
+/** The result as text. `readResult` makes the same result of it again. */
+export function writeResult(value: Json | undefined, schema: DataSchema): string {
+  if (value === undefined) return ''
+  if (typeof value === 'string' && value.includes('${')) return value
+  if (Array.isArray(value) && value.length > 0 && schema.type === 'array' && value.every((one) => typeof one !== 'object')) {
+    const text = value.map((one) => writeCondition('x', one, schema.items)).join(', ')
+    const read = readResult(text, schema)
+    if (read.ok && JSON.stringify(read.value) === JSON.stringify(value)) return text
+  }
+  return typeof value === 'object' ? JSON.stringify(value) : writeScalar(value, schema)
+}
+
+// --- What a paste looks like ------------------------------------------------------------------------------------------------------------
+
+/** The parts of a cell that may be a number or a day, for `guessWriting`: `> 1.000,00 and < 5.000,00` has two. */
+export const numbersIn = (text: string): string[] => (text.match(/\d(?:[\d.,/'’\u00a0-]*\d)?/g) ?? []).filter((one) => plainNumber(one, { decimal: '.' }) !== null || plainNumber(one, { decimal: ',' }) !== null || (['ymd', 'dmy', 'mdy'] as const).some((days) => plainDay(one, { days }) !== null))
