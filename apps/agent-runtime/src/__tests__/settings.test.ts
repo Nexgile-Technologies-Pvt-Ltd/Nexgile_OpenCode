@@ -74,14 +74,23 @@ describe('settings without a mistake', () => {
 describe('what goes to other systems', () => {
   const stream = (text: string) => but('areas:\n', `telemetry:\n  record: ${text}\nareas:\n`)
   test('is nothing, or the record as a stream to an address or into a file', () => {
-    expect(read(SOUND).telemetry).toEqual({ record: null })
-    expect(read(but('areas:\n', 'telemetry:\nareas:\n')).telemetry).toEqual({ record: null })
+    const nothing = { record: null, openTelemetry: null }
+    expect(read(SOUND).telemetry).toEqual(nothing)
+    expect(read(but('areas:\n', 'telemetry:\nareas:\n')).telemetry).toEqual(nothing)
     expect(read(stream('{ url: https://logs.example.com/in, headers: { Authorization: { env: CLIENT_SECRET } } }')).telemetry.record).toEqual({
       to: { kind: 'https', target: { url: 'https://logs.example.com/in', headers: { Authorization: 'hidden-word' }, tls: {} } },
       personalData: false,
     })
     expect(read(stream('{ file: ./record.jsonl, personalData: true }')).telemetry.record).toEqual({ to: { kind: 'file', path: join(folder, 'record.jsonl') }, personalData: true })
     expect(read(stream('{ url: http://collector:4318/in, requireTls: false }')).telemetry.record).toMatchObject({ to: { target: { url: 'http://collector:4318/in' } } })
+  })
+
+  test('is OpenTelemetry for a collector, all of it or a part', () => {
+    const collector = (text: string) => but('areas:\n', `telemetry:\n  openTelemetry: ${text}\nareas:\n`)
+    expect(read(collector('{ url: https://otel.example.com }')).telemetry).toEqual({ record: null, openTelemetry: { target: { url: 'https://otel.example.com', headers: {}, tls: {} }, traces: true } })
+    expect(read(collector('{ url: http://collector:4318, requireTls: false, traces: false }')).telemetry.openTelemetry).toMatchObject({ target: { url: 'http://collector:4318' }, traces: false })
+    expect(problems(collector('{ traces: true }'))).toMatchObject([{ field: 'telemetry.openTelemetry.url', message: 'is missing' }])
+    expect(problems(collector('{ url: http://collector:4318 }'))).toMatchObject([{ field: 'telemetry.openTelemetry.url', message: expect.stringContaining('has to begin with https://') }])
   })
 
   test('takes certificates from files', () => {

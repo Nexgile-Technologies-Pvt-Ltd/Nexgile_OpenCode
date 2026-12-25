@@ -46,6 +46,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   takeReceiver: 'as putReceivers',
   leaveReceiver: 'as putReceivers',
   listAreasWithUnsent: 'as areasWithStarts',
+  deleteOldUnsent: 'as putReceivers',
   countUnsent: 'what waits is a matter of the installation',
   areasWithStarts: 'says in which areas a schedule or an event waits',
 }
@@ -73,6 +74,8 @@ const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, re
  */
 const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; answer: unknown }> = {
   getArea: { call: (tx) => store.getArea(tx).then((area) => area?.id), answer: 'finance' },
+  getTraceContent: { call: (tx) => store.getTraceContent(tx), answer: null },
+  setTraceContent: { call: (tx) => store.setTraceContent(tx, { from: at, until: new Date('2030-01-01') }), answer: undefined },
   // runs.ts
   takeCase: {
     // the same key is another case in another area
@@ -123,6 +126,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listUnsentEvents: { call: (tx) => store.listUnsentEvents(tx, 'record', 1000).then((all) => all.filter(({ about }) => about.kind === 'run')), answer: [] },
   // the notes of `sales` stay, which the test looks at afterwards
   deleteUnsentEvents: { call: (tx) => store.deleteUnsentEvents(tx, 'record', ['1', '2']), answer: undefined },
+  listRunEventsBefore: { call: (tx, ids) => store.listRunEventsBefore(tx, ids.runId, 1000), answer: [] },
+  readSpanCounts: { call: (tx, ids) => store.readSpanCounts(tx, [ids.caseId]).then((counts) => counts.size), answer: 0 },
+  addSpanCounts: { call: (tx, ids) => store.addSpanCounts(tx, new Map([[ids.caseId, 5]])), answer: undefined },
   // connections.ts
   putConnection: { call: (tx) => store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: {}, by: 'p', at }), answer: undefined },
   getConnection: { call: (tx) => store.getConnection(tx, 'service-desk'), answer: null },

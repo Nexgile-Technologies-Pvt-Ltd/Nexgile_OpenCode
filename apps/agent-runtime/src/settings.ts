@@ -67,6 +67,8 @@ export interface TargetSettings {
 export interface TelemetrySettings {
   /** Every new event of the record, as a line. */
   record: { to: { kind: 'https'; target: TargetSettings } | { kind: 'file'; path: string }; personalData: boolean } | null
+  /** A collector that speaks OpenTelemetry, and what it gets. */
+  openTelemetry: { target: TargetSettings; traces: boolean } | null
 }
 
 export interface Settings {
@@ -219,13 +221,20 @@ function schemas({ folder, env }: SettingsSource) {
   /** With `requireTls: false` also plain http to another machine, such as a collector in the same closed network. */
   const isAddress = ({ url, requireTls }: Target) => url === undefined || webAddress(requireTls ? url : url.replace(/^http:/i, 'https:')) !== null
   const isPair = (v: Target) => (v.certificate === undefined) === (v.key === undefined)
+  const NO_WEB_TARGET = `${NOT_WEB}. With "requireTls: false" it may be http:// to a machine in the same closed network`
   const NO_PAIR = 'needs "certificate" and "key" together'
   const recordStream = z
     .strictObject({ ...target, file: text(1000).transform(at).optional(), personalData: z.boolean().default(false) })
     .refine((v) => (v.url === undefined) !== (v.file === undefined), 'needs "url" or "file", and not both')
-    .refine(isAddress, { path: ['url'], message: `${NOT_WEB}. With "requireTls: false" it may be http:// to a machine in the same closed network` })
+    .refine(isAddress, { path: ['url'], message: NO_WEB_TARGET })
     .refine(isPair, NO_PAIR)
     .transform((v) => ({ to: v.file === undefined ? { kind: 'https' as const, target: targetOf(v) } : { kind: 'file' as const, path: v.file }, personalData: v.personalData }))
+
+  const openTelemetry = z
+    .strictObject({ ...target, url: target.url.unwrap(), traces: z.boolean().default(true) })
+    .refine(isAddress, { path: ['url'], message: NO_WEB_TARGET })
+    .refine(isPair, NO_PAIR)
+    .transform((v) => ({ target: targetOf(v), traces: v.traces }))
 
   const partly = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => z.strictObject(Object.fromEntries(names.map((name) => [name, value.optional()])))
   const content = z
@@ -288,7 +297,7 @@ function schemas({ folder, env }: SettingsSource) {
       .nullish()
       .transform((v): MailSettings | null => (!v ? null : v.smtp ? { kind: 'smtp', ...v.smtp } : { kind: 'folder', folder: v.folder! })),
     studio: z.strictObject({ address: Web.transform((v) => v.replace(/\/+$/, '')) }).nullish().transform((v) => v ?? null),
-    telemetry: z.strictObject({ record: recordStream.nullish() }).nullish().transform((v): TelemetrySettings => ({ record: v?.record ?? null })),
+    telemetry: z.strictObject({ record: recordStream.nullish(), openTelemetry: openTelemetry.nullish() }).nullish().transform((v): TelemetrySettings => ({ record: v?.record ?? null, openTelemetry: v?.openTelemetry ?? null })),
     network: networkSettings.nullish().transform((v) => v ?? networkSettings.parse({})),
     models: modelSettings.nullish().transform((v): ModelSettings => v ?? modelSettings.parse({ connections: {}, areas: {} })),
     areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): AreaSettings => ({ id, ...v }))),

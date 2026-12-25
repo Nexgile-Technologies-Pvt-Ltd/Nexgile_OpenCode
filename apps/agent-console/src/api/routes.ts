@@ -495,6 +495,40 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** Whether the traces of the area hold what goes in and out of its steps now, and until when. */
+  'telemetry.content': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      tracesGoOut: boolean
+      from: string | null
+      until: string | null
+    }
+  }
+  /** From now on, and for 31 days at most, the traces of the area hold what goes in and out of its steps, with personal data. The name and the reason stand in the record of the area. */
+  'telemetry.show_content': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      until: string
+      reason: string
+    }
+    answer: null
+  }
+  /** From now on the traces of the area hold no content any more. What the collector has stays there. */
+  'telemetry.hide_content': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
 }
 
 export type RouteId = keyof ApiRoutes
@@ -525,4 +559,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.check': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/check', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.export': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/export', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'telemetry.content': { method: 'GET', path: '/api/v1/areas/{area}/telemetry/content', roles: ['operator', 'auditor', 'administrator'] },
+  'telemetry.show_content': { method: 'PUT', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },
+  'telemetry.hide_content': { method: 'DELETE', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },
 }

@@ -258,6 +258,11 @@ export async function listAreasWithUnsent(tx: AdminTx, name: ReceiverName): Prom
   return (await sqlOf(tx)<{ id: string }>`select id from areas a where exists (select 1 from unsent_events u where u.area_id = a.id and u.receiver = ${name}) order by id`).map(({ id }) => id)
 }
 
+/** Gives up what a receiver has not had since `before`. How many events. */
+export async function deleteOldUnsent(tx: AdminTx, name: ReceiverName, before: Date): Promise<number> {
+  return (await sqlOf(tx)`delete from unsent_events where receiver = ${name} and at < ${before} returning id`).length
+}
+
 /** What each receiver has not had yet, and since when. */
 export async function countUnsent(tx: AdminTx): Promise<Array<{ receiver: ReceiverName; events: number; oldestAt: Date | null }>> {
   return all(

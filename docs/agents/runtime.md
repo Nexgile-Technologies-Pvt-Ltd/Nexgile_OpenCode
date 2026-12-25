@@ -111,6 +111,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
 | `studio.address` | no | Where releases come from. Without it, packages are installed as files |
 | `telemetry.record` | no | Every new event of the record as a line of JSON to your own system: to `url`, or into `file` ([telemetry.md](telemetry.md#the-record-as-a-stream)) |
+| `telemetry.openTelemetry` | no | Traces to a collector ([telemetry.md](telemetry.md#traces)) |
 | `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever |

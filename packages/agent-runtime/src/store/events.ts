@@ -202,8 +202,18 @@ export async function isRunMarked(tx: AreaTx, runId: string): Promise<boolean> {
   return rows.length > 0
 }
 
-/** A system of the customer that hears of every new event: the stream of the record (CNS-5). */
-export type ReceiverName = 'record'
+/** A system of the customer that hears of every new event (CNS-5): the stream of the record, and the traces. */
+export type ReceiverName = 'record' | 'traces'
+
+/** What an event belongs to, beside what it says itself. */
+export interface RunOfEvent {
+  runId: string
+  caseId: string
+  parentRunId: string | null
+  package: string
+  workflow: string
+  isTest: boolean
+}
 
 /** An event that a receiver has not had yet. */
 export interface UnsentEvent {
@@ -211,7 +221,7 @@ export interface UnsentEvent {
   id: string
   number: number
   about:
-    | { kind: 'run'; runId: string; caseId: string; package: string; workflow: string; isTest: boolean; event: RunEventRow }
+    | ({ kind: 'run'; event: RunEventRow } & RunOfEvent)
     | { kind: 'area'; event: AreaEventRow }
     /** Its record was deleted before it was sent. */
     | { kind: 'gone' }
@@ -219,8 +229,8 @@ export interface UnsentEvent {
 
 /** What a receiver has not had yet, in the order in which it was added. Within a run that is the order of its events. */
 export async function listUnsentEvents(tx: AreaTx, receiver: ReceiverName, limit?: number): Promise<UnsentEvent[]> {
-  const rows = await sqlOf(tx)<{ id: string; noted: number; run: string | null; case: string | null; package: string | null; workflow: string | null; is_test: boolean | null } & RawRunEvent & { area_type: string | null }>`
-    select u.id::text as id, u.number as noted, u.run_id as run, r.case_id as case, r.package, r.workflow, r.is_test, a.type as area_type,
+  const rows = await sqlOf(tx)<{ id: string; noted: number; run: string | null; case: string | null; parent: string | null; package: string | null; workflow: string | null; is_test: boolean | null } & RawRunEvent & { area_type: string | null }>`
+    select u.id::text as id, u.number as noted, u.run_id as run, r.case_id as case, r.parent_run_id as parent, r.package, r.workflow, r.is_test, a.type as area_type,
       coalesce(e.number, a.number) as number, e.key, coalesce(e.at, a.at) as at, coalesce(e.type, a.type) as type, coalesce(e.v, a.v) as v,
       coalesce(e.actor_kind, a.actor_kind) as actor_kind, coalesce(e.actor_id, a.actor_id) as actor_id, e.release_digest,
       coalesce(e.details, a.details)::text as details, e.details_digest, e.details_size, e.private,
@@ -234,11 +244,31 @@ export async function listUnsentEvents(tx: AreaTx, receiver: ReceiverName, limit
     const { id, noted: number } = row
     if (row.digest === null) return { id, number, about: { kind: 'gone' } }
     if (row.run === null) return { id, number, about: { kind: 'area', event: toAreaEvent(row as unknown as RawAreaEvent) } }
-    return { id, number, about: { kind: 'run', runId: row.run, caseId: row.case!, package: row.package!, workflow: row.workflow!, isTest: row.is_test!, event: toEvent(row.run, row) } }
+    return { id, number, about: { kind: 'run', runId: row.run, caseId: row.case!, parentRunId: row.parent, package: row.package!, workflow: row.workflow!, isTest: row.is_test!, event: toEvent(row.run, row) } }
   })
 }
 
 /** The receiver has them. */
 export async function deleteUnsentEvents(tx: AreaTx, receiver: ReceiverName, ids: readonly string[]): Promise<void> {
   await sqlOf(tx)`delete from unsent_events where area_id = ${tx.area} and receiver = ${receiver} and id = any (string_to_array(${ids.join(',')}, ',')::bigint[])`
+}
+
+/** The events of a run before one of them, the last ones first. */
+export async function listRunEventsBefore(tx: AreaTx, runId: string, before: number, limit?: number): Promise<RunEventRow[]> {
+  const rows = await sqlOf(tx)<RawRunEvent>`
+    select number, key, at, type, v, actor_kind, actor_id, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
+    from run_events where area_id = ${tx.area} and run_id = ${runId} and number < ${before} order by number desc limit ${pageSize(limit, 1000, 500)}`
+  return rows.map((row) => toEvent(runId, row))
+}
+
+/** How many spans of each case went out. */
+export async function readSpanCounts(tx: AreaTx, caseIds: readonly string[]): Promise<Map<string, number>> {
+  const rows = await sqlOf(tx)<{ id: string; spans: number }>`select id, spans from cases where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(caseIds)}::text::jsonb))`
+  return new Map(rows.map(({ id, spans }) => [id, spans]))
+}
+
+export async function addSpanCounts(tx: AreaTx, spans: ReadonlyMap<string, number>): Promise<void> {
+  const sql = sqlOf(tx)
+  // in one order, so that two programs cannot wait for each other
+  for (const [id, more] of [...spans].sort(([a], [b]) => (a < b ? -1 : 1))) await sql`update cases set spans = spans + ${more} where area_id = ${tx.area} and id = ${id}`
 }

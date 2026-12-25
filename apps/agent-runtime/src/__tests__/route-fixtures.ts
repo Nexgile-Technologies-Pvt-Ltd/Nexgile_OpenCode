@@ -84,5 +84,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
   'runs.events': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
   'runs.check': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/check` }) },
+  'telemetry.content': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/telemetry/content') },
+  // no collector is set up there
+  'telemetry.show_content': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/telemetry/content', body: { until: '2026-12-31T10:00:00Z', reason: 'A step is slow' } }) },
+  'telemetry.hide_content': { who: ['administrator'], keys: false, status: 204, request: at('/api/v1/areas/finance/telemetry/content') },
   'runs.export': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/export` }) },
 }

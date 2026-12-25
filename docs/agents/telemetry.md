@@ -1,6 +1,6 @@
 # What your own systems hear
 
-The Runtime can tell systems that you have already what it does: the place where your company keeps its logs gets the [record](record.md) as a stream. Without a setting nothing goes out.
+The Runtime can tell systems that you have already what it does. The place where your company keeps its logs gets the [record](record.md) as a stream. A collector that speaks OpenTelemetry gets a trace of each case. Without a setting nothing goes out.
 
 A system that is away holds nothing up. The runs never wait for it. What it did not get waits in the database of the Runtime, and goes out when it is back.
 
@@ -32,6 +32,42 @@ Each line is an object as in the [export](record.md#export-it), with `kind` `run
 - **From when on.** The stream begins when the setting is there for the first time. For what was before, take the [export](record.md#export-it). When the setting is taken out, what waited is deleted.
 - A receiver that answers 413 gets less at once. Of an event that is too large even alone, it gets a line with `"problem": "too_large"` that has its number and its digest and not its content. `"problem": "value_lost"` stands in the line of an event whose content is no longer in the object store.
 - With `personalData: true`, personal data leaves the Runtime. What was deleted later in the Runtime is then still in your system.
+
+## Traces
+
+```yaml
+telemetry:
+  openTelemetry:
+    url: https://otel.example.com
+    headers: { Authorization: { env: OTEL_TOKEN } }
+```
+
+The Runtime sends OTLP over HTTP, as JSON packed with gzip, to `<url>/v1/traces`. The settings `headers`, `ca`, `certificate`, `key` and `requireTls` are the same as for the stream of the record. `traces: false` sends none.
+
+A **case** is one trace. In it there is one span for each run, and below it:
+
+| Span | From when to when | Its own attributes |
+| --- | --- | --- |
+| `run <workflow>` | From the start of the run to its end. A run that a person let go on after an error has a second one | `nexgile.result`, `nexgile.release`, `nexgile.run.started_by`, `nexgile.run.parent_id`, `nexgile.cost.usd` |
+| `step <id>` | A step, with the time for which it waited | `nexgile.step` with its places in loops, `nexgile.step.kind`, `nexgile.result` |
+| `chat <model>` | A call of a model. It begins with the last thing before it in the same step | `gen_ai.*`, `nexgile.role`, `nexgile.cost.usd` |
+| `execute_tool <tool>` | A read or an action through the gateway, with the wait for an approval | `gen_ai.tool.name`, `gen_ai.agent.name`, `nexgile.tool.kind`, `nexgile.result` |
+| `settled` | From an unknown result to the time at which it was known what had happened | `nexgile.result` |
+| `approval`, `question` | From the question to the answer of a person | `nexgile.result`, `nexgile.role` |
+
+All of them have `nexgile.area`, `nexgile.package`, `nexgile.workflow`, `nexgile.case.id`, `nexgile.run.id` and `nexgile.event.number`, with which you find the place in the [record](record.md). A span with an error has `error.type` with the code.
+
+- **When a span comes.** At its end. The span of a run that is still open is missing, and its steps are there already.
+- **To find the slow step of a case**, open its trace and look at the steps by their length. A step whose time went into an `approval` or a `question` waited for a person.
+- **At most 10,000 spans for one case.** Then comes one with the name `more is left out`, and the span of each later run says in `nexgile.trace.left_out` how many are missing.
+- **What waits for more than a week** because the collector is away is given up (`events_given_up` in the log). A span that the collector refuses is not sent again (`spans_refused`).
+- **The names for AI** (`gen_ai.*`) are not final in the standard. They stand in one file, [`names.ts`](../../packages/agent-runtime/src/telemetry/names.ts), and each span carries the version of that file as the version of its scope.
+
+### What is in them
+
+Ids, counts, times, cost, codes, and names that stand in the package. **Never** what goes in or out of a step, the words of an error, the title or the reason of an approval, a person, or the key of the case, which can be an email address. The id of a trace is a hash with a secret of the installation. A name or a code that looks like a sentence or an address is sent as `_OTHER`.
+
+An administrator can let the traces of one area hold what goes in and out, for 31 days at most. Then the spans of that time have `nexgile.input` and `nexgile.output`, and `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result` for tools, with at most 8,000 characters each. Who did it, until when and why stands in the record of the area (`telemetry.content_on`, `telemetry.content_off`). What the collector has got stays there, also after a deletion in the Runtime.
 
 ## When a receiver is away
 

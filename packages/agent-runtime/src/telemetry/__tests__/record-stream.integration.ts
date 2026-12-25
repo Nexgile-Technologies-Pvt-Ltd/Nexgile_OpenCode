@@ -44,6 +44,7 @@ function follower(stream: Partial<RecordStreamOptions> = {}, more: Partial<Follo
     receiver: recordStream({ store: w.t.store, to: { kind: 'https', target: target() }, keys: null, ...stream }),
     onAway: ({ code, since }) => said.push({ away: code, since, at: w.clock.now() }),
     onBack: ({ awayMs }) => said.push({ back: awayMs }),
+    onGivenUp: ({ events }) => said.push({ givenUp: events }),
     onError: (err) => said.push({ error: String(err) }),
     ...more,
   })

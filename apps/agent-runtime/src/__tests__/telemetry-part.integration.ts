@@ -1,7 +1,8 @@
 /** The whole program with a customer's system beside it (CNS-5): it hears everything, and holds nothing up when it is away. */
-import { listTroubles } from '@nexgile/agent-runtime/store'
+import { listAreaEvents, listTroubles } from '@nexgile/agent-runtime/store'
 import { startReceiver, type TestReceiver } from '@nexgile/agent-runtime/telemetry/testing'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { addPerson, call } from './callers.ts'
 import { recordedRun } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -49,6 +50,45 @@ test('the record goes out while runs work, waits while the receiver is away, and
   })
   expect(t.lines.some((line) => line.event === 'telemetry_failed')).toBe(false)
   expect(JSON.stringify(t.lines)).not.toContain('hidden-word')
+}, 60_000)
+
+test('traces go to a collector, with what goes in and out only while an administrator lets them', async () => {
+  const collector = startReceiver()
+  try {
+    const program = await t.start({}, t.settings((text) => text.replace(/  record: \{.*\n/, `  openTelemetry: { url: '${collector.url}' }\n`)))
+    const administrator = await addPerson(program, 'administrator', { finance: ['administrator'] })
+    const path = '/api/v1/areas/finance/telemetry/content'
+    const content = (method: string, body?: unknown) => call(program, administrator, method, path, body)
+    const spansOf = (runId: string) => collector.lines().flatMap((body) => body.resourceSpans[0].scopeSpans[0].spans as Array<{ name: string }>).filter((span) => JSON.stringify(span).includes(runId))
+    const sent = async () => {
+      const runId = await recordedRun(program)
+      await until('the run is in a trace', () => spansOf(runId).some(({ name }) => name === 'run refund'))
+      return JSON.stringify(spansOf(runId))
+    }
+    expect((await content('GET')).body).toEqual({ tracesGoOut: true, from: null, until: null })
+    expect(await sent()).not.toContain('Ada')
+
+    const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString()
+    for (const until of [inDays(-1), inDays(32)]) expect(await content('PUT', { until, reason: 'x' })).toMatchObject({ status: 400, body: { error: { fields: [{ field: 'until' }] } } })
+    expect((await content('PUT', { until: inDays(1), reason: ' ' })).status).toBe(400)
+    const end = inDays(1)
+    expect((await content('PUT', { until: end, reason: 'The booking is slow' })).status).toBe(204)
+    expect((await content('GET')).body).toEqual({ tracesGoOut: true, from: expect.any(String), until: end })
+    expect(await sent()).toContain('Ada Example')
+
+    expect((await content('DELETE')).status).toBe(204)
+    expect((await content('DELETE')).status).toBe(204)
+    expect((await content('GET')).body).toEqual({ tracesGoOut: true, from: null, until: null })
+    expect(await sent()).not.toContain('Ada')
+    const events = await program.runtime.store.inArea('finance', (tx) => listAreaEvents(tx))
+    expect(events.map(({ type, actor, details }) => [type, actor, details])).toEqual([
+      ['telemetry.content_off', { kind: 'person', id: administrator.id }, {}],
+      ['telemetry.content_on', { kind: 'person', id: administrator.id }, { from: expect.any(String), until: end, reason: 'The booking is slow' }],
+    ])
+    await program.stop()
+  } finally {
+    await collector.stop()
+  }
 }, 60_000)
 
 test('without the setting nothing is noted for anybody', async () => {

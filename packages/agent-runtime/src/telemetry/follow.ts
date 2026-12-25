@@ -3,17 +3,21 @@
  * one that is away gets everything later, and a restart loses nothing. An event can come twice, after an answer that got lost.
  */
 import type { Clock } from '../contracts/index.ts'
-import { deleteUnsentEvents, leaveReceiver, listAreasWithUnsent, listUnsentEvents, takeReceiver, type ReceiverName, type Store, type UnsentEvent } from '../store/index.ts'
+import { deleteOldUnsent, deleteUnsentEvents, leaveReceiver, listAreasWithUnsent, listUnsentEvents, takeReceiver, type AreaTx, type ReceiverName, type Store, type UnsentEvent } from '../store/index.ts'
 import { NotSent } from './post.ts'
 
 export interface Receiver {
   readonly name: ReceiverName
+  /** An event that waits for longer is given up. Without it, all of them wait for as long as it takes. */
+  readonly keepMs?: number
   /**
-   * Sends events of one area, and calls `had` for those that the receiver has. It rejects when the rest has to be sent later. Those that
-   * are gone are among them, so that they can be skipped.
+   * Sends events of one area, and calls `had` for those that the receiver has, with what has to be written in the same transaction. It
+   * rejects when the rest has to be sent later. Those that are gone are among them, so that they can be skipped.
    */
-  send(areaId: string, events: readonly UnsentEvent[], had: (events: readonly UnsentEvent[]) => Promise<void>, signal: AbortSignal): Promise<void>
+  send(areaId: string, events: readonly UnsentEvent[], had: Had, signal: AbortSignal): Promise<void>
 }
+
+export type Had = (events: readonly UnsentEvent[], and?: (tx: AreaTx) => Promise<void>) => Promise<void>
 
 export interface FollowerOptions {
   store: Store
@@ -24,6 +28,8 @@ export interface FollowerOptions {
   /** The receiver did not take something: at the first time, and then at each hour of it. */
   onAway(away: { receiver: ReceiverName; code: string; since: Date; areas: string[] }): void
   onBack(back: { receiver: ReceiverName; awayMs: number }): void
+  /** They waited for too long. */
+  onGivenUp(given: { receiver: ReceiverName; events: number }): void
   /** Something is wrong here and not at the receiver, such as a database that is away. */
   onError(err: unknown): void
 }
@@ -68,11 +74,17 @@ export class Follower {
         this.over.signal.throwIfAborted()
         if (!(await this.take())) return false
         const events = await store.inArea(areaId, (tx) => listUnsentEvents(tx, receiver.name, AT_ONCE), 'telemetry.read')
-        const had = (some: readonly UnsentEvent[]) => (some.length === 0 ? Promise.resolve() : store.inArea(areaId, (tx) => deleteUnsentEvents(tx, receiver.name, some.map(({ id }) => id)), 'telemetry.sent'))
+        const had: Had = async (some, and) => {
+          if (some.length === 0) return
+          await store.inArea(areaId, async (tx) => {
+            await deleteUnsentEvents(tx, receiver.name, some.map(({ id }) => id))
+            await and?.(tx)
+          }, 'telemetry.sent')
+        }
         try {
           await receiver.send(areaId, events, had, this.over.signal)
         } catch (err) {
-          if (err instanceof NotSent) this.isAway(err.code, areas)
+          if (err instanceof NotSent && this.isAway(err.code, areas)) await this.giveUp()
           throw err
         }
         this.isBack()
@@ -111,12 +123,22 @@ export class Follower {
     return isTaken
   }
 
-  private isAway(code: string, areas: string[]): void {
+  /** True at the first time, and then once an hour. */
+  private isAway(code: string, areas: string[]): boolean {
     const now = this.options.clock.now()
     this.away ??= { since: now, said: Number.NEGATIVE_INFINITY, code }
-    if (now.getTime() - this.away.said < SAY_AGAIN_MS && this.away.code === code) return
+    if (now.getTime() - this.away.said < SAY_AGAIN_MS && this.away.code === code) return false
     Object.assign(this.away, { said: now.getTime(), code })
     this.options.onAway({ receiver: this.name, code, since: this.away.since, areas })
+    return true
+  }
+
+  private async giveUp(): Promise<void> {
+    const { store, clock, receiver } = this.options
+    if (receiver.keepMs === undefined) return
+    const before = new Date(clock.now().getTime() - receiver.keepMs)
+    const events = await store.asAdministrator((tx) => deleteOldUnsent(tx, this.name, before), 'telemetry.give-up')
+    if (events > 0) this.options.onGivenUp({ receiver: this.name, events })
   }
 
   private isBack(): void {

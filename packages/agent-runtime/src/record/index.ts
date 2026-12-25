@@ -8,7 +8,7 @@ export { areaEventLine, type ExportCount, type ExportOptions, exportRecords, run
 export { type KeptRecords, keepRecords } from './keeper.ts'
 export { RecordLists, type RecordListsOptions, type SignResult } from './lists.ts'
 export { recordRetry, type StepRetry } from './retried.ts'
-export { type EventInput, NotRecorded, type PreparedEvent, readCaseKey, type RunRecordOptions, StoredRunRecord } from './run-record.ts'
+export { type EventInput, NotRecorded, openRow, type PreparedEvent, readCaseKey, type RunRecordOptions, StoredRunRecord } from './run-record.ts'
 export { createRecordSigner, createRecordVerifier, type RecordSigner, type RecordVerifier, SIGNING_KEY_BYTES, signersOf } from './signing.ts'
 export { type AreaCheck, type CheckOptions, type RunCheck, verifyArea, verifyRecord } from './verify.ts'
 export { PrivatePartLost } from './private-part.ts'
