@@ -773,10 +773,12 @@ describe('the settings that the Runtime gets', () => {
     expect(finance!.connections).toEqual([
       { name: 'ledgerly', kind: 'http', forTests: false, settings: { url: 'http://127.0.0.1:4251/ledgerly', sign_in: { header: 'X-Api-Key' } }, secret: { env: 'AGENTS_LEDGERLY_KEY' } },
       { name: 'stockly', kind: 'sql', forTests: false, settings: { system: 'postgresql', host: '127.0.0.1', port: 5543, database: 'stockly', user: 'stockly_reader', tls: 'off', person_setting: 'stockly.person' }, secret: { env: 'AGENTS_STOCKLY_PASSWORD' } },
+      // the worker of the example "returned-goods", which the developer starts
+      { name: 'return-desk-code', kind: 'worker', forTests: false, settings: { functions: {} }, secret: null, functionSecrets: [] },
     ])
     expect(support!.connections).toEqual([])
     // Each secret that they name is one that the command gives to the Runtime
-    expect(finance!.connections.map(({ secret }) => (secret as { env: string }).env).sort()).toEqual(Object.keys(CONNECTION_SECRETS).sort())
+    expect(finance!.connections.flatMap(({ secret }) => (secret === null ? [] : [(secret as { env: string }).env])).sort()).toEqual(Object.keys(CONNECTION_SECRETS).sort())
   })
 
   test('with --telemetry the Runtime sends to the collector of this machine, and without it nothing goes out', () => {

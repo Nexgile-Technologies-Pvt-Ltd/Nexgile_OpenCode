@@ -24,6 +24,7 @@
     "security/**/*",
     "scripts/**/*",
     "../../infra/load/agents/**/*.ts",
+    "../../infra/acceptance/**/*.ts",
     "../../infra/load/__tests__/agents*.ts",
     "../../infra/agent-runtime/**/*.ts"
   ],

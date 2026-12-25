@@ -801,7 +801,7 @@
   "inbox.problem.not_found": "This does not exist any more.",
   "inbox.problem.not_here": "Your account is not active here any more.",
   "inbox.problem.not_yet": "You stand in for this, and are asked only after the deadline. Until then others decide.",
-  "inbox.problem.own": "You started this, or it happens in your name. Another person has to decide.",
+  "inbox.problem.own": "You started this, you made the key that started it, or it happens in your name. Another person has to decide.",
   "inbox.problem.question_missing": "Write your question first.",
   "inbox.problem.reason_missing": "A no needs a reason.",
   "inbox.problem.said_before": "You answered this already, and an answer cannot be taken back.",

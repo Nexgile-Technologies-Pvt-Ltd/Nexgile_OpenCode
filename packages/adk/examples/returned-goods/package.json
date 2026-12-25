@@ -1,0 +1,11 @@
+{
+  "name": "returned-goods",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A customer sends goods back: two helpers look, a function of the company says what they are worth, a rule decides, and the refund is booked.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "nexgile": {
+    "entry": "src/index.ts"
+  }
+}

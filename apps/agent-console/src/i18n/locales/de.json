@@ -801,7 +801,7 @@
   "inbox.problem.not_found": "Das gibt es nicht mehr.",
   "inbox.problem.not_here": "Ihr Konto ist hier nicht mehr aktiv.",
   "inbox.problem.not_yet": "Sie sind hier die Vertretung und werden erst nach der Frist gefragt. Bis dahin entscheiden andere.",
-  "inbox.problem.own": "Sie haben das gestartet, oder es geschieht in Ihrem Namen. Jemand anderes muss entscheiden.",
+  "inbox.problem.own": "Sie haben das gestartet oder den Schlüssel gemacht, der es gestartet hat, oder es geschieht in Ihrem Namen. Jemand anderes muss entscheiden.",
   "inbox.problem.question_missing": "Schreiben Sie zuerst Ihre Frage.",
   "inbox.problem.reason_missing": "Ein Nein braucht eine Begründung.",
   "inbox.problem.said_before": "Sie haben schon geantwortet, und eine Antwort lässt sich nicht zurücknehmen.",

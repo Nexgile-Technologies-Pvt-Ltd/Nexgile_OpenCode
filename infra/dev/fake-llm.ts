@@ -11,7 +11,10 @@
  *   `{ "reply": "<text>" }`, plus optional `"model"` and `"finalReply"`. A step's `before`
  *   callback stays test-only.
  *
- * Usage: bun infra/dev/fake-llm.ts [--port 4120] [--host 127.0.0.1] [--reply <text>] [--model fake-model] [--scripted <file>]
+ * - `--play agents`: the fixed reply, except that it plays the agents of the example packages/adk/examples/returned-goods
+ *   (`made-up-agents.ts`). `bun run agents:dev` starts it this way.
+ *
+ * Usage: bun infra/dev/fake-llm.ts [--port 4120] [--host 127.0.0.1] [--reply <text>] [--model fake-model] [--scripted <file>] [--play agents]
  *
  * In front of either one sits `fake-llm-front.ts` (WEB-11 step 3): `GET|DELETE /_dev/requests`, the
  * request log the web suite reads, and `POST /_dev/upstreams` with `DELETE /_dev/upstreams/<model>`,
@@ -22,11 +25,12 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { startFakeLlmServer } from '../../apps/electron/e2e/support/fake-llm-server.ts'
+import { startFakeLlmServer, type FakeResponder } from '../../apps/electron/e2e/support/fake-llm-server.ts'
 import { startScriptedLlmServer, type ScriptedToolCall } from '../../apps/electron/e2e/support/scripted-llm-server.ts'
 import { startFakeLlmFront, type FakeLlmFront } from './fake-llm-front.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { FAKE_LLM_MODEL, FAKE_LLM_REPLY } from './fake-llm-config.ts'
+import { playMadeUpAgents } from './made-up-agents.ts'
 
 export { FAKE_LLM_MODEL, FAKE_LLM_REPLY }
 
@@ -56,7 +60,7 @@ export function parseScript(json: unknown): { model?: string; finalReply?: strin
   return { model: file.model, finalReply: file.finalReply, script }
 }
 
-interface Args { port: number; host: string; reply: string; model: string; scripted?: string }
+interface Args { port: number; host: string; reply: string; model: string; scripted?: string; play?: FakeResponder }
 
 function parseArgs(argv: string[]): Args {
   const args: Args = { port: Number(process.env.NEXGILE_DEV_LLM_PORT ?? 4120), host: '127.0.0.1', reply: FAKE_LLM_REPLY, model: FAKE_LLM_MODEL }
@@ -68,6 +72,11 @@ function parseArgs(argv: string[]): Args {
       case '--reply': args.reply = String(value); i++; break
       case '--model': args.model = String(value); i++; break
       case '--scripted': args.scripted = String(value); i++; break
+      case '--play':
+        if (value !== 'agents') throw new Error(`--play ${value}: only "agents" can be played`)
+        args.play = playMadeUpAgents
+        i++
+        break
       default: throw new Error(`unknown option ${argv[i]}`)
     }
   }
@@ -82,6 +91,8 @@ export interface StackFakeLlmOptions {
   model?: string
   /** A parsed script file (`--scripted`): the scripted server answers instead of the fixed reply. */
   scripted?: ReturnType<typeof parseScript>
+  /** Answers what it knows. What it does not know gets the fixed reply. */
+  play?: FakeResponder
   log?: (line: string) => void
 }
 
@@ -101,7 +112,7 @@ export async function startStackFakeLlm(options: StackFakeLlmOptions = {}): Prom
     backend = server
     answered = () => server.chatRequests.length
   } else {
-    const server = await startFakeLlmServer({ reply, model, port: 0, host: '127.0.0.1' })
+    const server = await startFakeLlmServer({ reply, model, port: 0, host: '127.0.0.1', respond: options.play })
     backend = server
     answered = () => server.requests.length
   }
@@ -125,7 +136,7 @@ async function main(): Promise<void> {
   refuseOutsideDevelopment('fake-llm')
   const args = parseArgs(process.argv.slice(2))
   const scripted = args.scripted ? parseScript(JSON.parse(readFileSync(resolve(args.scripted), 'utf8'))) : undefined
-  const server = await startStackFakeLlm({ port: args.port, host: args.host, reply: args.reply, model: args.model, scripted, log: line => console.log(line) })
+  const server = await startStackFakeLlm({ port: args.port, host: args.host, reply: args.reply, model: args.model, scripted, play: args.play, log: line => console.log(line) })
   if (scripted) console.log(`[fake-llm] scripted: ${scripted.script.length} steps from ${args.scripted}`)
   console.log(`[fake-llm] listening on ${server.baseUrl} (model ${args.model}); OpenAI-compatible, no key needed; request log ${server.origin}/_dev/requests`)
   const stop = async () => {

@@ -16,7 +16,7 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | --- | --- | --- |
 | Runtime | http://127.0.0.1:4150 | `apps/agent-runtime`, the real program ([runtime.md](runtime.md)). `/health/ready` says whether it works, `/api/v1` is its API |
 | Made-up business systems | http://127.0.0.1:4151 | `infra/dev/fake-business.ts`. `/_dev` says what is there |
-| Scripted model | http://127.0.0.1:4152/v1 | `infra/dev/fake-llm.ts`: speaks like the API of OpenAI, takes no key, and answers what a test tells it |
+| Scripted model | http://127.0.0.1:4152/v1 | `infra/dev/fake-llm.ts`: speaks like the API of OpenAI, takes no key, plays the agents of one example, and answers what a test tells it |
 | Sign-in | http://127.0.0.1:4153 | The development sign-in of the cloud stack (`apps/platform-api/scripts/dev-oidc.ts`): a page that lists the test people, without a password |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` and the made-up database `stockly` ([below](#stockly-a-made-up-database)) |
@@ -33,7 +33,7 @@ Everything listens on `127.0.0.1` only and holds made-up data only.
 
 At each start the command writes the Runtime's settings to `infra/.data/agents-runtime.yaml` and starts `apps/agent-runtime/src/main.ts run --settings` with it. To change a setting, change `runtimeSettings` in `scripts/agents-dev.ts`.
 
-- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)). It answers every question with one fixed sentence and calls no tool, takes no key and has the price 0. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks both models. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
+- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)). It takes no key and has the price 0. It plays the agents of the example `packages/adk/examples/returned-goods` with a few rules (`infra/dev/made-up-agents.ts`), so that this example runs from the letter to the refund, and answers every other question with one fixed sentence. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks both models. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
 
   ```sh
   AGENTS_DATABASE_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_DATABASE_OWNER_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_CLIENT_SECRET=made-up \
@@ -42,7 +42,7 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
   ```
 
 - **Calls to this machine never go to a proxy.** The settings name `127.0.0.1` and `localhost` under `network.noProxy`, so the Runtime reaches the scripted model and the made-up systems also from a shell that sends everything else to a proxy.
-- **The area `finance` reaches the made-up systems**: Ledgerly through the connection `ledgerly` ([http.md](http.md)), and Stockly with the login that only reads through `stockly` ([databases.md](databases.md)). The command gives their made-up secrets to the Runtime in its environment. `finance` is an area [for tests](identities.md#where-nothing-is-real), so an agent there needs no identity to use them. The area `support` reaches neither.
+- **The area `finance` reaches the made-up systems**: Ledgerly through the connection `ledgerly` ([http.md](http.md)), and Stockly with the login that only reads through `stockly` ([databases.md](databases.md)). The connection `return-desk-code` waits for the [worker](workers.md) of the example `returned-goods`, which you start yourself. The command gives their made-up secrets to the Runtime in its environment. `finance` is an area [for tests](identities.md#where-nothing-is-real), so an agent there needs no identity to use them. The area `support` reaches neither.
 - **Two logins**, as [database.md](database.md) asks: `nexgile` owns the database and brings its tables up to date at each start, and `agent_runtime_program` is the Runtime's own login, which may not change a table. The cluster asks nobody for a password, and takes connections from this machine only.
 - **The key** that encrypts what the Runtime keeps hidden is made on your machine at the first start, in `infra/.data/agents-runtime.key`. It is in no repository. `reset --yes` deletes it together with the database that it belongs to.
 - **Emails** of the inbox become files in `infra/.data/agents-mail`. Large values lie in `infra/.data/agents-objects`.

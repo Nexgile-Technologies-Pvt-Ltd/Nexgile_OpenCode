@@ -1,0 +1,157 @@
+/** The made-up company around a Runtime of its own (`infra/acceptance/world.ts`), for the journeys of the acceptance (SHP-6). */
+import { spawn, type ChildProcess } from 'node:child_process'
+import { appendFileSync, mkdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { test as base, type APIRequestContext, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
+
+export const REPOSITORY = resolve(import.meta.dirname, '../../../..')
+
+export interface Said {
+  exit: number
+  said: string
+}
+
+interface World {
+  address: string
+  control: string
+  business: string
+  signIn: string
+  stocklyUrl: string
+  commandLine: string
+  folder: string
+  /** `sources`, or the name of the image. */
+  runsFrom: string
+}
+
+/** Somebody who is signed in, with the page in front of them. */
+export class Person {
+  constructor(
+    readonly page: Page,
+    private readonly api: string,
+    private readonly origin: string,
+  ) {}
+
+  private get request(): APIRequestContext {
+    return this.page.request
+  }
+
+  /** What the page of this person could ask, with their session. */
+  async call(method: 'GET' | 'POST' | 'PUT', path: string, body?: object): Promise<any> {
+    const response = await this.request.fetch(`${this.api}${path}`, { method, headers: { origin: this.origin }, ...(body && { data: body }) })
+    if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`)
+    return response.json()
+  }
+}
+
+export class Company {
+  private readonly children: ChildProcess[] = []
+  /** Every request of a page takes 300 milliseconds longer. */
+  isSlow = false
+  constructor(readonly world: World) {}
+
+  async tell(deed: string, input: object = {}): Promise<any> {
+    const response = await fetch(`${this.world.control}/${deed}`, { method: 'POST', body: JSON.stringify(input) })
+    if (!response.ok) throw new Error(`${deed}: ${await response.text()}`)
+    return response.json()
+  }
+
+  /** Signs somebody in on the page of the sign-in service, as they do it. */
+  async signIn(browser: Browser, name: string, options: BrowserContextOptions = {}): Promise<Person> {
+    const context = await browser.newContext(options)
+    if (this.isSlow) await context.route('**/*', async (route) => {
+      await new Promise((done) => setTimeout(done, 300))
+      await route.continue().catch(() => {})
+    })
+    const page = await context.newPage()
+    await page.goto(`${this.world.address}/areas/finance/overview`)
+    await page.getByRole('link', { name: /^(Sign in|Anmelden)$/ }).click()
+    await page.waitForURL((url) => url.href.startsWith(this.world.signIn))
+    await page.getByRole('button', { name }).click()
+    await base.expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+    return new Person(page, `${this.world.address}/api/v1`, this.world.address)
+  }
+
+  /** A program that somebody starts in a folder. What it says on both ways, in one text. */
+  run(command: string, args: string[], cwd: string, env: Record<string, string> = {}): Promise<Said> {
+    return new Promise((done, failed) => {
+      const child = spawn(command, args, { cwd, env: { PATH: process.env.PATH, HOME: this.world.folder, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+      let said = ''
+      child.stdout.on('data', (data) => (said += data))
+      child.stderr.on('data', (data) => (said += data))
+      child.once('error', failed)
+      child.once('close', (exit) => done({ exit: exit ?? -1, said }))
+    })
+  }
+
+  /** `nexgile-agents …` */
+  command(args: string[], cwd: string, env: Record<string, string> = {}): Promise<Said> {
+    return this.run('node', [this.world.commandLine, ...args], cwd, env)
+  }
+
+  /** A program that goes on until the end of the test. Gives what it has said so far. */
+  begin(command: string, args: string[], cwd: string, env: Record<string, string>): () => string {
+    const child = spawn(command, args, { cwd, env: { PATH: process.env.PATH, HOME: this.world.folder, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    this.children.push(child)
+    let said = ''
+    child.stdout.on('data', (data) => (said += data))
+    child.stderr.on('data', (data) => (said += data))
+    return () => said
+  }
+
+  /** The true state of the finance system, without the way over the Runtime. */
+  async books(): Promise<{ refunds: Array<{ id: string; invoiceId: string; amount: string; reason: string }> }> {
+    const { ledgerly } = (await (await fetch(`${this.world.business}/_dev/state`)).json()) as { ledgerly: any }
+    return ledgerly
+  }
+
+  async fault(order: object): Promise<void> {
+    const response = await fetch(`${this.world.business}/_dev/faults`, { method: 'POST', body: JSON.stringify(order) })
+    if (!response.ok) throw new Error(await response.text())
+  }
+
+  /** The systems work again. */
+  async clearFaults(): Promise<void> {
+    await fetch(`${this.world.business}/_dev/faults`, { method: 'DELETE' })
+  }
+
+  end(): void {
+    for (const child of this.children) child.kill('SIGTERM')
+  }
+}
+
+/** One step of a journey, with who does it and how long it took. */
+export type Step = <T>(who: string, what: string, deed: () => Promise<T>) => Promise<T>
+
+export const test = base.extend<{ company: Company; step: Step }>({
+  company: [
+    async ({}, use) => {
+      const child = spawn('bun', [join(REPOSITORY, 'infra/acceptance/world.ts')], { stdio: ['pipe', 'pipe', 'inherit'] })
+      const over = new Promise<void>((done) => child.once('exit', () => done()))
+      const first = await Promise.race([createInterface({ input: child.stdout })[Symbol.asyncIterator]().next(), over.then(() => null)])
+      if (!first?.value) throw new Error('The company did not begin; its words are above')
+      const company = new Company(JSON.parse(first.value) as World)
+      await use(company)
+      company.end()
+      child.stdin.end()
+      await over
+    },
+    { timeout: 60_000 },
+  ],
+  /** `journey-times.md` beside the results of the test holds who did what, and how long it took. */
+  step: async ({ company }, use, info) => {
+    const file = info.outputPath('journey-times.md')
+    mkdirSync(info.outputDir, { recursive: true })
+    appendFileSync(file, `The Runtime runs from ${company.world.runsFrom}, in ${info.project.name}.\n\n| Who | What | Seconds |\n| --- | --- | --- |\n`)
+    await use((who, what, deed) =>
+      base.step(`${who}: ${what}`, async () => {
+        const from = performance.now()
+        const made = await deed()
+        appendFileSync(file, `| ${who} | ${what} | ${((performance.now() - from) / 1000).toFixed(1)} |\n`)
+        return made
+      }),
+    )
+    await info.attach('journey-times', { path: file, contentType: 'text/markdown' })
+  },
+})
+export const { expect } = test

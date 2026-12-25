@@ -483,7 +483,7 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   await expect(asked.getByText('Your answer to')).toBeVisible()
   // who started it reads the approval, and cannot decide it
   await asked.goto(place(bench, id))
-  await expect(asked.getByText('You started this, or it happens in your name. Another person has to decide.')).toBeVisible()
+  await expect(asked.getByText('You started this, you made the key that started it, or it happens in your name. Another person has to decide.')).toBeVisible()
   await expect(yes(asked)).toHaveCount(0)
 
   await expect(page.getByText('No, never.')).toBeVisible()

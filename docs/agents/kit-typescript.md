@@ -6,7 +6,7 @@ This page builds a first agent in five steps, and then adds a decision to it. It
 
 ## Before you begin
 
-- [Bun](https://bun.sh) 1.4.4 or later, and a checkout of this repository with `bun install` done. The kit is not on npm yet, so a project lives in the repository for now, next to the two examples in `packages/adk/examples`.
+- [Bun](https://bun.sh) 1.4.4 or later, and a checkout of this repository with `bun install` done. The kit is not on npm yet, so a project lives in the repository for now, next to the examples in `packages/adk/examples`.
 - An editor that knows TypeScript. Every function of the kit shows an example when you point at it, and a mistake is red while you type. Without an editor, `cd packages/adk && bun run typecheck` names the same mistakes, for every project under `packages/adk/examples`.
 
 A project is a folder with a `package.json` and a file that exports the package as its default. The `package.json` names that file: `"nexgile": { "entry": "src/index.ts" }`. The example of this page is `packages/adk/examples/first-agent`. A longer one, with a rule, an action, an approval and a person who is asked, is `packages/adk/examples/refund`.

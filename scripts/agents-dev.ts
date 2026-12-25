@@ -247,9 +247,10 @@ ${otlpPort === null ? '' : `telemetry:
   # The collector of this machine, which has no certificate
   openTelemetry: { url: http://127.0.0.1:${otlpPort}, requireTls: false }
 `}models:
-  # What one euro is worth in US dollars: the example "refund" has its budget in euros
+  # What one euro is worth in US dollars: the examples have their budgets in euros
   exchangeRates: { EUR: "1.10" }
-  # The scripted model that agents:dev starts: it answers every question with one fixed sentence, needs no key and costs nothing
+  # The scripted model that agents:dev starts. It needs no key and costs nothing. It plays the agents of the example "returned-goods", and
+  # answers every other question with one fixed sentence
   connections:
     scripted: { kind: openai-compatible, address: http://127.0.0.1:${ports.model}/v1, key: none }
   areas:
@@ -279,13 +280,17 @@ areas:
         kind: sql
         settings: { system: postgresql, host: 127.0.0.1, port: ${ports.postgres}, database: ${STOCKLY_DATABASE}, user: ${STOCKLY_LOGINS.reader.name}, tls: off, person_setting: ${STOCKLY_PERSON_SETTING} }
         secret: { env: AGENTS_STOCKLY_PASSWORD }
+      # The own functions of the example packages/adk/examples/returned-goods
+      return-desk-code: { kind: worker }
     roles:
       administrator: { people: [owner@acme.test, admin@acme.test] }
       operator: { people: [admin@acme.test] }
       builder: { people: [editor@acme.test, member@acme.test] }
       approver: { people: [owner@acme.test, admin@acme.test] }
       auditor: { people: [viewer@acme.test] }
+      # the roles that the examples ask for
       finance-lead: { people: [owner@acme.test] }
+      finance-head: { people: [admin@acme.test] }
   support:
     name: Support
     timeZone: America/New_York
@@ -393,7 +398,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       port: 'model',
       where: `${local(ports.model, '/v1')}   (OpenAI-compatible, no key)`,
       health: local(ports.model, '/v1/models'),
-      cmd: [BUN, '--no-env-file', 'infra/dev/fake-llm.ts', '--port', String(ports.model)],
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-llm.ts', '--port', String(ports.model), '--play', 'agents'],
       cwd: repoRoot,
       env: {},
     },
