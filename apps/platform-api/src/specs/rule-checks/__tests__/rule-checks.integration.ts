@@ -970,6 +970,7 @@ describe('the sender', () => {
       [false, [['ben', 'waiting', true], ['finn', 'waiting', true]]],
     ])
     for (const cursor of ['x', `${doc}_1_x`, `${doc}_a_${doc}`]) expect((await w.call(P.editor, 'GET', `${base(project)}/rules?cursor=${cursor}`)).status).toBe(400)
+    for (const show of ['waiting', 'answered']) expect((await w.call(P.anna, 'GET', `${base(project)}/mine?show=${show}&cursor=x`)).status).toBe(400)
     // the answers of a person, page by page
     await sayOf(project, P.anna, 'REQ-BIL-002', { answer: 'unknown' })
     w.clock.now += 5

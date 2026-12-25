@@ -374,7 +374,7 @@ describe('writing one', () => {
     const first = await list(projectId, '?limit=2')
     expect([first.items.map((r) => r.number), first.counts.draft]).toEqual([[2000, 1999], 2000])
     expect((await list(projectId, `?limit=2&cursor=${first.nextCursor}`)).items.map((r) => r.number)).toEqual([1998, 1997])
-    expect((await list(projectId, '?limit=2&cursor=nonsense')).items.map((r) => r.number)).toEqual([2000, 1999])
+    for (const bad of ['nonsense', '0']) expect((await w.call(P.owner, 'GET', `${all(projectId)}?cursor=${bad}`)).status).toBe(400)
     expect((await list(projectId, '?state=done')).items).toEqual([])
   })
 })

@@ -73,12 +73,13 @@ interface Row {
 
 export async function contractScope(tx: OrgTx, projectId: string, { view, type, limit, cursor }: ContractScopeQuery): Promise<Omit<ContractScope, 'enabled'>> {
   const counts: ContractScope['counts'] = { open: 0, goodwill: 0, change_request: 0, internal: 0 }
+  const [, rank, after] = /^([0-2])~([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(cursor ?? '') ?? []
+  if (cursor !== undefined && rank === undefined) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
   const [contract] = await tx.named('specs.contract_scope.has_contract')<{ has: boolean }>`select exists (select 1 from demand_list_heads(${projectId}) l where l.kind = 'contract') as has`
   if (!contract?.has) return { hasContract: false, counts, items: [], total: 0, nextCursor: null }
   const wanted = type ? tx.fragment`and o.type = ${type}` : tx.fragment``
   for (const row of await tx.named('specs.contract_scope.counts')<{ view: keyof typeof counts; n: number }>`
     with ${outsideOf(tx, projectId)} select coalesce(m.mark, 'open') as view, count(*)::int as n from outside o ${markOf(tx)} where true ${wanted} group by 1`) counts[row.view] = row.n
-  const [, rank, after] = /^([0-2])~([0-9a-f-]{36})$/.exec(cursor ?? '') ?? []
   const order = tx.fragment`array_position(${`{${TYPES.join(',')}}`}::text[], o.type) - 1`
   const rows = await tx.named('specs.contract_scope.page')<Row>`
     with ${outsideOf(tx, projectId)}, page as (

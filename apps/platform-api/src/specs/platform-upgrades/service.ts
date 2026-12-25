@@ -285,13 +285,13 @@ function readCursor(cursor: string | undefined): store.ObjectCursor | null {
 
 export async function objectsOf(tx: OrgTx, projectId: string, q: store.ObjectFilters & { upgradeId?: string | undefined; limit: number; cursor?: string | undefined }, v: Pick<Viewer, 'reader'>): Promise<PlatformObjects> {
   const { upgradeId, limit, cursor, ...filters } = q
+  const after = readCursor(cursor)
   if (upgradeId === undefined && (filters.list || filters.since || filters.outdated)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.upgradeId', message: 'is needed for these filters' }] })
   const upgrade = upgradeId === undefined ? null : await requireUpgrade(tx, projectId, upgradeId)
   const newest = upgrade ? null : await store.newestInventory(tx, projectId)
   const of: store.ObjectsOf | null = upgrade ? await objectsOfUpgrade(tx, projectId, upgrade) : newest && { inventoryId: newest.id, platform: null, upgradeId: null, before: null }
   if (!of) return { items: [], total: 0, nextCursor: null }
   const risks = store.riskTable(await store.risksOf(tx, projectId))
-  const after = readCursor(cursor)
   const { rows, total } = await store.readObjects(tx, of, risks, filters, { limit: limit + 1, after })
   const counted = after ? (await store.readObjects(tx, of, risks, filters, { limit: 0, after: null })).total : total
   const page = rows.slice(0, limit)

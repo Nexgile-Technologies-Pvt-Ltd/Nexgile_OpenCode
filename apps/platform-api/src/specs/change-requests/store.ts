@@ -24,6 +24,7 @@ import {
   type SpecPhase,
   type SuggestionSource,
 } from '@nexgile/platform-client'
+import { ApiError } from '../../http/errors.ts'
 import { approvalProgress, stepsOfPhase, turnToApprove, type ApprovalProgress, type ApprovalStepRule, type ApprovalTurn, type GivenApproval } from '@nexgile/spec-model/approval-steps'
 import { policyOf } from '../approval-policy.ts'
 import { approverOf, type Acting } from '../approver-rules.ts'
@@ -279,7 +280,8 @@ export async function requestJson(tx: OrgTx, r: ChangeRequestRow, verdicts: read
 // ---- the list ----
 
 export async function listRequests(tx: OrgTx, projectId: string, query: { state: ChangeRequestState | 'all'; limit: number; cursor?: string | undefined }): Promise<{ rows: ChangeRequestRow[]; nextCursor: string | null; counts: ChangeRequestList['counts'] }> {
-  const before = query.cursor && /^[1-9][0-9]{0,8}$/.test(query.cursor) ? Number(query.cursor) : null
+  if (query.cursor !== undefined && !/^[1-9][0-9]{0,8}$/.test(query.cursor)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+  const before = query.cursor === undefined ? null : Number(query.cursor)
   const rows = await requestsWhere(
     tx,
     tx.fragment`r.project_id = ${projectId} and (${query.state === 'all' ? null : query.state}::text is null or r.state = ${query.state}) and (${before}::int is null or r.number < ${before}::int)

@@ -15,7 +15,10 @@ CI jobs and integrations with an [API token](api-tokens.md). The route table is 
   - timestamps are RFC 3339 in UTC (`2026-11-30T17:20:00.000Z`);
   - a day is `YYYY-MM-DD`;
   - money is an integer of minor units with its currency code (`{ "amount": 2000, "currency": "USD" }`).
-- **Unknown fields** in a body or query are refused (400 `validation_failed`), so a typo never passes silently.
+- **Unknown fields** in a body or query are refused (400 `validation_failed`), so a typo never passes silently. Only
+  the public routes, which links in mails open, take a query field that they do not know.
+- **Text** is Unicode. Half of a character, as a program leaves it that cuts a text to a length, is stored as `U+FFFD`;
+  a NUL character is refused (400).
 
 ## Lists
 
@@ -40,12 +43,15 @@ Every error has the same body (PLT-01):
 | 400 | `bad_request`, `validation_failed` (`details`: the paths and messages), `confirm_mismatch` |
 | 401 | `unauthenticated`, `reauth_required` (`details.signInUrl`) |
 | 402 | `quota_exceeded` (`details: { limitKey, limit, used, resetsAt }`, [usage-and-quotas.md](usage-and-quotas.md)) |
-| 403 | `forbidden`, `csrf_invalid`, `feature_disabled`, `not_in_beta` |
+| 403 | `forbidden`, `csrf_invalid`, `feature_disabled`, `not_in_beta`, `legal_not_accepted`, `sso_required`, `account_suspended`, `org_suspended`, `workspace_suspended`, `needs_person` (an agent asked for a change that only a person makes) |
 | 404 | `not_found`, also for another organisation's resources: whether something exists is not shown |
 | 405, 409, 410, 412, 413, 415 | `method_not_allowed`, `conflict` (`details.reason`), `gone`, `precondition_failed`, `payload_too_large`, `unsupported_media_type` |
-| 409, 422 | specs' codes (`key_taken`, `key_locked`, `last_owner`, `invalid_key`, `invalid_name`, `not_org_member`, `limit_reached`) |
-| 429 | `rate_limited` (`Retry-After` and `details.retryAfterSeconds`) |
-| 500, 503 | `internal`, `unavailable`, `mcp_disabled` |
+| 409, 422 | more than a hundred codes of single parts, such as `key_taken`, `phase_approved`, `not_org_member` and `limit_reached`: 409 when the state of the resource is in the way, 422 when a value is |
+| 429 | `rate_limited` (`Retry-After` and `details.retryAfterSeconds`), and `suggestions_paused` and `rescan_too_soon` of their routes |
+| 500, 503 | `internal`, `unavailable`, `mcp_disabled`, `capacity_full` |
+
+`ERROR_CODES` in `packages/platform-client/src/errors.ts` lists every code with its status. A client that does not know
+a code goes by the status.
 
 ## Authentication
 

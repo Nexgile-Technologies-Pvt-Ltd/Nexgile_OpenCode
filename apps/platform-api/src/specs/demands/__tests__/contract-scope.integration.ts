@@ -605,8 +605,8 @@ describe('what stands outside the contract', () => {
     expect((await mark(at.projectId, items, 'internal')).body).toEqual({ marked: 198, skipped: 2 })
     expect((await mark(at.projectId, [...items, { type: 'spec', id: crypto.randomUUID() }], 'internal')).status).toBe(400)
     expect((await scope(at.projectId)).counts).toEqual({ open: 52, goodwill: 0, change_request: 0, internal: 198 })
-    // a cursor that is none begins at the first page
-    expect((await scope(at.projectId, '?limit=1&cursor=nonsense')).items).toHaveLength(1)
+    // a cursor that is none is refused, also where there is no contract
+    for (const bad of ['nonsense', '3~x', `0~${'-'.repeat(36)}`]) expect((await w.call(P.viewer, 'GET', `${base(at.projectId)}/contract-scope?cursor=${bad}`)).status).toBe(400)
     const [activity] = await w.t.admin`select data from spec_activity where project_id = ${at.projectId} and verb = 'specs.contract_scope.marked'`
     expect(activity.data).toEqual({ project_id: at.projectId, mark: 'internal', features: 0, specs: 0, work_items: 198 })
   })

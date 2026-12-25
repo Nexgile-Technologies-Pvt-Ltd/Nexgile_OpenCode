@@ -245,6 +245,17 @@ describe('input validation', () => {
     }
   })
 
+  test('half of an emoji in a body, as a text cut to a length has it, becomes the replacement character', async () => {
+    const seen: unknown[] = []
+    const cut = defineRoute({ id: 'things.cut', method: 'PUT', path: '/api/v1/cut', body: z.strictObject({ name: z.string(), tags: z.array(z.strictObject({ t: z.string() })) }), response: z.strictObject({}), auth: 'public', scope: 'none' })
+    const t = buildTestApp({ routes: { 'things.cut': cut }, handlers: { 'things.cut': publicHandler({ handle: async (_ctx: unknown, input: { body: unknown }) => (seen.push(input.body), {}) } as never) } })
+    const res = await t.request('/api/v1/cut', { method: 'PUT', body: JSON.stringify({ name: 'Night 🏨'.slice(0, 7), tags: [{ t: '🏨' }, { t: '\udfe8!' }] }), headers: { 'Content-Type': 'application/json' } })
+    expect(res.status).toBe(200)
+    expect(seen).toEqual([{ name: 'Night \ufffd', tags: [{ t: '🏨' }, { t: '\ufffd!' }] }])
+    // `__proto__` stays a key of its own that the schema refuses, in this way too
+    expect((await t.request('/api/v1/cut', { method: 'PUT', body: '{"name":"\\ud83c","tags":[],"__proto__":{"a":1}}', headers: { 'Content-Type': 'application/json' } })).status).toBe(400)
+  })
+
   test('a body that is not UTF-8 answers 400 bad_request', async () => {
     const res = await app().request('/api/v1/things', { method: 'POST', body: new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]), headers: { 'Content-Type': 'application/json' } })
     expect(res.status).toBe(400)
@@ -268,6 +279,21 @@ describe('input validation', () => {
     expect(bad.status).toBe(400)
     expect(JSON.stringify(await bad.json())).toContain('query.limit')
     expect((await t.request('/api/v1/orgs/0193b6f2-0000-7000-8000-000000000001/things?sneaky=1')).status).toBe(400)
+  })
+
+  test('a query field on a route that has none is refused, but not on a public one: links in mail get fields added', async () => {
+    const plain = (auth: 'session' | 'public', path: string) => defineRoute({ id: `things.${auth === 'public' ? 'open' : 'mine'}`, method: 'GET', path, response: z.strictObject({ ok: z.boolean() }), auth, scope: auth === 'public' ? 'none' : 'user' })
+    const t = buildTestApp({
+      routes: { 'things.mine': plain('session', '/api/v1/mine'), 'things.open': plain('public', '/api/v1/open') },
+      handlers: { 'things.mine': sessionHandler({ audit: null }), 'things.open': publicHandler({ audit: null, handle: async () => ({ ok: true }) } as never) },
+      deps: { authenticator: testUserAuthenticator },
+    })
+    const me = { headers: { 'x-test-user': '0193b6f2-0000-7000-8000-000000000009' } }
+    expect((await t.request('/api/v1/mine', me)).status).toBe(200)
+    const refused = await t.request('/api/v1/mine?limit=5', me)
+    expect(refused.status).toBe(400)
+    expect(JSON.stringify(await refused.json())).toContain('limit')
+    expect((await t.request('/api/v1/open?utm_source=mail')).status).toBe(200)
   })
 })
 

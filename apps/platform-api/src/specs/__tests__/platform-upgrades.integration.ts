@@ -271,6 +271,8 @@ describe('what a project has', () => {
     expect(await names({ platform: 'sap' })).toEqual([])
     expect(await refusal(P.viewer, 'specs.platform.objects', { projectId: p.id }, { query: { list: 'touched' } })).toEqual([400, 'validation_failed', null])
     expect(await refusal(P.viewer, 'specs.platform.objects', { projectId: p.id }, { query: { cursor: 'eA' } })).toEqual([400, 'validation_failed', null])
+    // nor where nothing was read yet
+    expect(await refusal(P.viewer, 'specs.platform.objects', { projectId: (await aProject(repo.id)).id }, { query: { cursor: 'eA' } })).toEqual([400, 'validation_failed', null])
   })
 
   test('versions of the API: what calls one that is gone, and what was only saved with an old one', async () => {

@@ -44,7 +44,7 @@ import {
 } from '@nexgile/platform-client'
 import type { Context, Hono } from 'hono'
 import { timeout } from 'hono/timeout'
-import type { z } from 'zod'
+import { z } from 'zod'
 import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audit.ts'
 import { isAuditAction } from '../audit/catalogue.ts'
 import { routeGates } from '../flags/registry.ts'
@@ -493,6 +493,8 @@ function validate<T>(schema: z.ZodType<T> | undefined, value: unknown, location:
   return result.data
 }
 
+const NO_QUERY = z.strictObject({})
+
 function queryObject(url: string): Record<string, string | string[]> {
   const params = new URL(url).searchParams
   const out: Record<string, string | string[]> = {}
@@ -504,6 +506,18 @@ function queryObject(url: string): Record<string, string | string[]> {
 }
 
 const utf8 = new TextDecoder('utf-8', { fatal: true })
+const SURROGATE_ESCAPE = /\\u[dD][89a-fA-F]/
+
+/**
+ * Half of an emoji becomes U+FFFD, in every text of the body: a client that cuts a text to a length leaves such a half
+ * at its end. PostgreSQL's `text` stores U+FFFD for it anyway, and its `jsonb` refuses the whole value.
+ */
+function wellFormed(value: unknown): unknown {
+  if (typeof value === 'string') return value.toWellFormed()
+  if (Array.isArray(value)) return value.map(wellFormed)
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key.toWellFormed(), wellFormed(inner)]))
+}
 
 function parseJson(bytes: Uint8Array): unknown {
   if (bytes.byteLength === 0) return undefined
@@ -514,7 +528,8 @@ function parseJson(bytes: Uint8Array): unknown {
     throw new ApiError('bad_request', 'The request body is not valid UTF-8.')
   }
   try {
-    return JSON.parse(text)
+    const value: unknown = JSON.parse(text)
+    return SURROGATE_ESCAPE.test(text) ? wellFormed(value) : value
   } catch {
     throw new ApiError('bad_request', 'The request body is not valid JSON.')
   }
@@ -534,7 +549,9 @@ export function pathIdFields(params: unknown): { org_id?: string; workspace_id?:
 
 async function readInput(c: Context<AppEnv>, route: AnyRouteDef, limit: number): Promise<RouteInput> {
   const params = validate(route.params, route.params ? c.req.param() : undefined, 'params')
-  const query = validate(route.query, route.query ? queryObject(c.req.url) : undefined, 'query')
+  // a route a person or a token calls without a query of its own refuses one, so a typo never passes silently (rest-api.md)
+  const querySchema = route.query ?? (route.auth === 'session' || route.auth === 'session_or_token' ? NO_QUERY : undefined)
+  const query = validate(querySchema, querySchema ? queryObject(c.req.url) : undefined, 'query')
   let body: unknown
   let rawBody: Uint8Array | undefined
   let bodyStream: ReadableStream<Uint8Array> | undefined
