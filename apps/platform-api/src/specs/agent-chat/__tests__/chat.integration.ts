@@ -681,7 +681,6 @@ describe('AGT-4: the references of a question', () => {
       [{ kind: 'document', id: docId, passage: '' }],
       [{ kind: 'document', id: docId, passage: ' \n\t ' }],
       [{ kind: 'document', id: docId, passage: 'a\u0000b' }],
-      [{ kind: 'document', id: docId, passage: 'half \uD83D' }],
       [{ kind: 'document', id: docId, headingId: '../etc/passwd' }],
       [{ kind: 'workItem', id: T.itemId, headingId: 'requirement-1-two-steps' }],
       [{ kind: 'workItem', id: T.itemKey }],
@@ -696,6 +695,9 @@ describe('AGT-4: the references of a question', () => {
       expect([JSON.stringify(references).slice(0, 80), res.status, res.body.error?.code]).toEqual([JSON.stringify(references).slice(0, 80), 400, 'validation_failed'])
     }
     expect(await messageCount(chatId)).toBe(count)
+    // a client cuts a passage to a length, also in the middle of an emoji (`wellFormed` of http/bind-routes.ts)
+    const cut = await withRefs(P.editor, chatId, [{ kind: 'document', id: docId, passage: 'half \uD83D' }])
+    expect([cut.status, cut.body.question?.references?.[0]?.passage?.quote]).toEqual([202, 'half \uFFFD'])
   })
 
   test('the largest question fits: 30 references, 64 KB of passages written six bytes to a character, and the longest text', async () => {

@@ -1017,13 +1017,10 @@ describe('permissions and refusals', () => {
     await cancelActive()
   })
 
-  test('a selection cut inside a surrogate pair, or text with NUL, answers 400 naming the field; nothing is stored (C2)', async () => {
+  test('text with NUL answers 400 naming the field, and nothing is stored; half of an emoji becomes U+FFFD (C2)', async () => {
     const cases: Array<[string, Record<string, unknown>]> = [
-      ['selection.prefix', { selection: { exact: 'End idle', prefix: '\uDE00 sessions' } }],
-      ['selection.suffix', { selection: { exact: 'End idle', suffix: 'after \uD83D' } }],
       ['selection.exact', { selection: { exact: 'End \u0000idle' } }],
       ['instruction', { instruction: 'Shorter\u0000' }],
-      ['instruction', { instruction: 'Half an emoji \uD83D' }],
     ]
     for (const [field, extra] of cases) {
       const res = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, ...extra }, undefined, app)
@@ -1031,6 +1028,10 @@ describe('permissions and refusals', () => {
       expect(res.body.error.code).toBe('validation_failed')
       expect(res.body.error.details.map((d: { path: string }) => d.path)).toContain(`body.${field}`)
     }
+    // a client cuts a text to a length, also in the middle of an emoji (`wellFormed` of http/bind-routes.ts)
+    const cut = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'Half an emoji \uD83D', selection: { exact: 'End idle', prefix: '\uDE00 sessions', suffix: 'after \uD83D' } }, undefined, app)
+    expect([cut.status, cut.body.job?.instruction]).toEqual([202, 'Half an emoji \uFFFD'])
+    await cancelActive()
     // a whole emoji is fine in each of them
     const ok = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'Keep 🌍 as it is', selection: { exact: 'End idle', prefix: '🌍 ', suffix: ' 🌍' } }, undefined, app)
     expect(ok.status).toBe(202)
