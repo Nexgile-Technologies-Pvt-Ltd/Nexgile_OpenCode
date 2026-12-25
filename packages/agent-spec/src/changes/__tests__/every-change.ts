@@ -1,0 +1,127 @@
+/** Every small change that the format allows in the two larger examples: a field less, another value, another order, another name. */
+import { example } from '../../files/__tests__/helpers.ts'
+import { readPackage } from '../../files/index.ts'
+import { PACKAGE_PARTS, readPart, type AgentPackage, type PartName } from '../../schema/index.ts'
+import type { Version } from '../index.ts'
+
+type Path = (string | number)[]
+export interface OneChange {
+  what: string
+  before: Version
+  after: Version
+}
+
+export const versionOf = (model: Partial<AgentPackage>): Version => ({
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, tests: {}, ...model },
+  files: new Map(),
+  broken: new Set(),
+})
+/** The two examples: a package as a person writes it, and one with every field. */
+export const models = ['v1/refund', 'v1/everything'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+
+/** Other values that fit where the first one stands. */
+const LIKE: [RegExp, string[]][] = [
+  [/^\d+[smhd]$/, ['7s', '49h']],
+  [/^\d+(\.\d+)?$/, ['0.02', '9000.00']],
+  [/^\d{4}-\d\d-\d\d$/, ['2026-02-03', '2031-02-03']],
+  [/^[A-Z]{3}$/, ['JPY']],
+  [/^sha256:/, [`sha256:${'9'.repeat(64)}`]],
+  [/^role:/, ['role:somebody-else']],
+  [/^(action|read|rule|object):/, ['read:another-one', 'action:another-one', 'object:another-one']],
+  [/^\d+ .* .* .* /, ['5 7 * * 1']],
+  [/[<>=]|^\$\{/, ['decimal(${input.amount}) > 1', 'true', '${input.other}', 'always']],
+]
+/** Words of which one can stand where another one does. */
+const GROUPS = [
+  ['hour', 'day', 'week', 'month', 'case'], ['agent', 'workflow', 'person', 'area'], ['read', 'act'], ['draft', 'tested', 'approved', 'outdated'], ['reversible', 'compensated', 'final'], ['stop', 'continue'],
+  ['person', 'itself'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
+  ['create', 'update'], ['equals', 'more', 'one_of'], ['in_query', 'row_rules'], ['decimal', 'date', 'email'], ['GET', 'POST', 'PUT', 'DELETE'], ['slow', 'late', 'twice'], ['document', 'code', 'person'], ['key', 'match', 'model'],
+  ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker'],
+]
+function others(value: unknown): unknown[] {
+  if (typeof value === 'number') return [value + 1, Math.max(value - 1, 0)]
+  if (typeof value === 'boolean') return [!value]
+  if (value === null) return ['another-one', '2031-02-03']
+  if (typeof value !== 'string') return []
+  const fits = LIKE.filter(([like]) => like.test(value)).flatMap(([, values]) => values)
+  if (fits.length > 0) return fits
+  const words = GROUPS.filter((group) => group.includes(value)).flat()
+  if (words.length > 0) return words
+  if (value.startsWith('/')) return ['/another/one']
+  return /^[\w.-]{1,40}$/.test(value) ? ['another-one', '1.2.3', 'Europe/Paris'] : ['a longer text', 'Europe/Paris', 'text/plain']
+}
+/** Fields that the examples do not have, or not everywhere. */
+const MORE: Record<string, unknown[]> = {
+  description: ['More words.'], when: ['true'], title: ['Another title'], limit: [{ at_once: 3, per_hour: 9 }, { max: 'none', reason: 'Because.' }, [{ count_of: 'actions', max: 3, per: 'day', for: 'agent' }, { count_of: 'actions', max: 9, per: 'month', for: 'area' }]],
+  approval: [{ when: 'never', reason: 'Because.' }, { when: 'always', by: 'role:a', deadline: '1h', stand_in: 'role:b', people: 2, own: { reason: 'Few people.' }, together: { max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }, give_up: '9h' }],
+  give_up: ['400h'], stand_in: ['role:b'], retry: [{ attempts: 2, wait: '1s' }], timeout: ['3m'], after: [[]], on_failure: ['continue', { steps: [{ id: 'new-end', title: 'New', kind: 'end', result: 'x' }], then: 'continue' }], otherwise: [{ steps: [] }],
+  nullable: [true], enum: [['a', 'b']], minLength: [2], maxLength: [9], minItems: [1], maxItems: [9], sent_as: ['number'], personal: [true], ignore_changes: [true], column: ['COL'], format: ['decimal', 'date'], currency_field: ['currency'], currency: ['EUR'], minimum: ['1.00', 1], maximum: ['9.00', 9],
+  by: ['role:z'], late: ['1h'], with: [{ id: 'x' }], depends_on: [['status']], note: ['A note.'], fits: ['first'], tokens: [5], max_tool_calls: [3], knows: [['object:x', 'rule:y']], skills: [['s']], proof: ['access_key'], case_key: ['${input.other}'], time_zone: ['UTC'], when_missed: ['never'], input: [{ id: 'x' }, { type: 'object', properties: { extra: { type: 'array', items: { type: 'string' } } } }],
+  keep: ['5d'], output: [{ refund: '${input.x}' }, { type: 'object', properties: { extra: { type: 'string' } } }, ['true']], person: ['row_rules', { column: 'OWNER' }], where: [[{ column: 'A', is: 'equals', value: 1 }]], order: [[{ column: 'A', direction: 'up' }]], behind: ['5m'], headers: [{ 'X-A': 'b' }], query: [{ a: 'b' }], body: [{ a: 1 }], is_error: ['true'], record: ['${input.id}'],
+  help: ['Help.'], required: [true, ['id']], min: ['1', '2027-01-01'], max: ['2', '2028-01-01'], max_length: [7], max_bytes: [7], types: [['text/plain']], at_once: [3], key: ['${input.k}'], deadline: ['3h'], state: ['failed'], message: ['Done.'], must: [false], at: ['2027-01-01T10:00:00Z'], start: [{ shop: {} }], answers: [[{ step: 'ask', answer: 'yes' }]],
+  faults: [[{ connection: 'shop', fault: 'late' }]], result: ['other'], systems: [[{ read: 'r', expect: 'true' }]], actions: [[{ action: 'a', times: 1 }]], judge: [['Is it polite?']], other_changes: [[{ connection: 'shop', place: 'x', reason: 'Because.' }]], tested_with: ['model-1'], reserve: ['main'], table: ['shop.x', { rows: [{ id: 'r', when: {}, then: {} }] }], decided_by: ['role:z'], expressions: [{}],
+  approved: [{ by: 'person:mia@acme.test', at: '2027-01-01T10:00:00Z', digest: `sha256:${'1'.repeat(64)}`, tested: true }], object: ['another-one'], errors: ['any_error'], share: [5], own: [{ reason: 'Few.' }], together: [{ max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }], people: [2],
+}
+const KINDS = ['manual', 'api', 'text', 'date', 'file', 'agent', 'end', 'http', 'mcp']
+
+type Holder = Record<string | number, unknown>
+function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: string; next: unknown }> {
+  const places: Path[] = []
+  const walk = (inner: unknown, path: Path) => {
+    places.push(path)
+    if (typeof inner === 'object' && inner !== null) for (const [name, item] of Object.entries(inner)) walk(item, [...path, Array.isArray(inner) ? Number(name) : name])
+  }
+  walk(value, [])
+  for (const path of places) {
+    const edit = (what: string, change: (parent: Holder, name: string | number, whole: Holder) => void) => {
+      const box: Holder = { value: structuredClone(value) }
+      const parent = ['value', ...path].slice(0, -1).reduce<Holder>((inner, name) => inner[name] as Holder, box)
+      change(parent, path.at(-1) ?? 'value', box)
+      return { what: `${path.join('.')} ${what}`, next: box.value }
+    }
+    const here = path.reduce<unknown>((inner, name) => (inner as Holder)[name], value)
+    // the id of a file is its name
+    if (path.length === 1 && (path[0] === 'id' || path[0] === 'name')) continue
+    if (path.length > 0) yield edit('gone', (parent, name) => void (Array.isArray(parent) ? parent.splice(name as number, 1) : delete parent[name]))
+    for (const other of others(here)) yield edit(`= ${other}`, (parent, name) => void (parent[name] = other))
+    if (path.at(-1) === 'kind') for (const kind of KINDS) yield edit(`= ${kind}`, (parent, name) => void (parent[name] = kind))
+    if (Array.isArray(here) && here.length > 1) yield edit('turned', (parent, name) => void (parent[name] as unknown[]).reverse())
+    if (typeof here !== 'object' || here === null) continue
+    if (Array.isArray(here)) {
+      if (typeof here[0] === 'object' && here[0] !== null && 'id' in here[0]) yield edit('one more', (parent, name) => void (parent[name] as unknown[]).push({ ...structuredClone(here[0] as object), id: 'one-more' }))
+      else yield edit('one more', (parent, name) => void (parent[name] as unknown[]).push('one_more'))
+      continue
+    }
+    yield edit('one more', (parent, name) => void ((parent[name] as Holder).one_more = structuredClone(Object.values(here)[0])))
+    // once for each kind of place: what a step of one kind can have, the next one can have too
+    const place = `${path.map((name) => (typeof name === 'number' ? '*' : name)).join('.').replace(/(steps\.\*\.)+.*(?=steps\.\*)/, '')} ${(here as Holder).kind ?? ''} ${(here as Holder).type ?? ''}`
+    if (tried.has(place)) continue
+    tried.add(place)
+    for (const [name, values] of Object.entries(MORE)) for (const more of values) yield edit(`with ${name}`, (parent, last) => void ((parent[last] as Holder)[name] = structuredClone(more)))
+  }
+}
+
+/** All of them, each as a package that holds only the changed file. */
+export function* everyChange(): Generator<OneChange> {
+  for (const { name, model } of models) {
+    for (const part of Object.keys(PACKAGE_PARTS) as PartName[]) {
+      if (part === 'policies' || model[part] === undefined) continue
+      const single = PACKAGE_PARTS[part].after === undefined
+      const files: [string, unknown][] = single ? [['', model[part]]] : Object.entries(model[part] as object)
+      const packed = (id: string, value: unknown) => versionOf({ [part]: single ? value : { [id]: value } })
+      const tried = new Set<string>()
+      for (const [id, value] of files) {
+        const before = packed(id, value)
+        const seen = new Set([JSON.stringify(value)])
+        for (const { what, next } of changesOf(value, tried)) {
+          const text = JSON.stringify(next)
+          if (seen.has(text) || !readPart(PACKAGE_PARTS[part].schema, next).ok) continue
+          seen.add(text)
+          yield { what: `${name} ${part}/${id}: ${what}`, before, after: packed(id, next) }
+        }
+        yield { what: `${name} ${part}/${id}: not there`, before, after: versionOf({}) }
+        if (!single) yield { what: `${name} ${part}/${id}: another name`, before, after: packed('another-name', { ...(value as object), [part === 'skills' ? 'name' : 'id']: 'another-name' }) }
+      }
+    }
+  }
+}

@@ -1,0 +1,120 @@
+/** Every place in which one file of a package names another one. PKG-4 checks that the name exists; here it says who uses what. */
+import { toolOf } from '../schema/agents.ts'
+import type { PartName } from '../schema/package.ts'
+import type { AgentPackage } from '../schema/package.ts'
+import type { Json } from '../schema/values.ts'
+import { walkSteps } from '../schema/workflows.ts'
+import type { ValuePath } from './types.ts'
+
+export interface FileReference {
+  /** What is named: a file of this kind, or a connection or a model with this name. */
+  part: PartName
+  id: string
+  /** Where it is named, in the file. */
+  path: ValuePath
+  /** The step in which it is named. */
+  step?: { id: string; title: string }
+}
+
+type Model = Omit<AgentPackage, 'manifest'>
+const PART_OF = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
+
+const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: string | undefined | null, path: ValuePath, step?: FileReference['step']) => void) => void } = {
+  agents(agent: Model['agents'][string], add) {
+    add('models', agent.model, ['model'])
+    agent.tools.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['tools', index]))
+    agent.knows?.forEach((ref, index) => add(PART_OF[ref.slice(0, ref.indexOf(':')) as 'object' | 'rule'], ref.slice(ref.indexOf(':') + 1), ['knows', index]))
+    agent.skills?.forEach((skill, index) => add('skills', skill, ['skills', index]))
+  },
+  workflows(workflow: Model['workflows'][string], add) {
+    walkSteps(workflow, (step, path) => {
+      const here = { id: step.id, title: step.title }
+      if (step.kind === 'agent') add('agents', step.agent, [...path, 'agent'], here)
+      if (step.kind === 'read') add('reads', step.read, [...path, 'read'], here)
+      if (step.kind === 'rule') add('rules', step.rule, [...path, 'rule'], here)
+      if (step.kind === 'action') add('actions', step.action, [...path, 'action'], here)
+      if (step.kind === 'workflow') add('workflows', step.workflow, [...path, 'workflow'], here)
+      if (step.kind === 'code') add('connections', step.connection, [...path, 'connection'], here)
+    })
+  },
+  links(link: Model['links'][string], add) {
+    add('objects', link.from.object, ['from', 'object'])
+    add('objects', link.to.object, ['to', 'object'])
+  },
+  reads(read: Model['reads'][string], add) {
+    add('objects', read.object, ['object'])
+    add('connections', read.connection, ['connection'])
+  },
+  actions(action: Model['actions'][string], add) {
+    add('objects', action.object, ['object'])
+    add('connections', action.connection, ['connection'])
+    add('actions', action.undo, ['undo'])
+    add('reads', action.check.read, ['check', 'read'])
+    action.depends_on?.forEach((field, index) => add('objects', field.includes('.') ? field.slice(0, field.indexOf('.')) : undefined, ['depends_on', index]))
+  },
+  models({ models }: NonNullable<Model['models']>, add) {
+    for (const [role, model] of Object.entries(models)) add('models', model.reserve, ['models', role, 'reserve'])
+  },
+  tests(test: Model['tests'][string], add) {
+    add('workflows', test.workflow, ['workflow'])
+    add('agents', test.agent, ['agent'])
+    for (const connection of Object.keys(test.start ?? {})) add('connections', connection, ['start', connection])
+    test.faults?.forEach((fault, index) => {
+      add('connections', fault.connection, ['faults', index, 'connection'])
+      // a read or an action: one of the two is there
+      add('reads', fault.tool, ['faults', index, 'tool'])
+      add('actions', fault.tool, ['faults', index, 'tool'])
+    })
+    test.expect.systems?.forEach((system, index) => add('reads', system.read, ['expect', 'systems', index, 'read']))
+    test.expect.actions?.forEach((action, index) => add('actions', action.action, ['expect', 'actions', index, 'action']))
+    test.expect.other_changes?.forEach((change, index) => add('connections', change.connection, ['expect', 'other_changes', index, 'connection']))
+  },
+  policies(text: string, add) {
+    for (const [part, id] of policyNames(text)) add(part, id, [])
+  },
+}
+
+/** `Agent::"letter-reader"` in a policy, each once. A name in a comment counts for nothing. */
+function policyNames(text: string): [PartName, string][] {
+  const names = new Map<string, [PartName, string]>()
+  const code = text.replace(/"(?:[^"\\]|\\.)*"|\/\/[^\n]*/g, (piece) => (piece.startsWith('//') ? '' : piece))
+  for (const [, kind, id] of code.matchAll(/\b(Agent|Workflow|Action)::"([a-z0-9][a-z0-9-]*)"/g)) {
+    // an action of a policy is a read or an action of the package
+    for (const part of kind === 'Agent' ? (['agents'] as const) : kind === 'Workflow' ? (['workflows'] as const) : (['actions', 'reads'] as const)) names.set(`${part}/${id}`, [part, id!])
+  }
+  return [...names.values()]
+}
+
+/** What this file names, in the order of the file. */
+export function referencesOf(part: PartName, value: Json): FileReference[] {
+  const found: FileReference[] = []
+  const find = FINDERS[part] as ((value: unknown, add: (part: PartName, id: string | undefined | null, path: ValuePath, step?: FileReference['step']) => void) => void) | undefined
+  find?.(value, (named, id, path, step) => {
+    if (id !== undefined && id !== null) found.push({ part: named, id, path, ...(step && { step }) })
+  })
+  return found
+}
+
+/**
+ * The same file with new ids in the places that `newId` knows. `later`: the file as it is after the change. When it still has the old id,
+ * or the new one was there before, the names say more than a new name, and stay as they are.
+ */
+export function withNewNames(part: PartName, value: Json, newId: (part: PartName, id: string) => string | undefined, later?: Json): Json {
+  const references = referencesOf(part, value)
+  const names = (list: FileReference[]) => new Set(list.map((one) => `${one.part}/${one.id}`))
+  const [had, has] = [names(references), names(later === undefined ? [] : referencesOf(part, later))]
+  const changes = references.flatMap(({ part: named, id, path }) => {
+    const next = path.length === 0 ? undefined : newId(named, id)
+    return next === undefined || has.has(`${named}/${id}`) || had.has(`${named}/${next}`) ? [] : [{ id, next, path }]
+  })
+  if (changes.length === 0) return value
+  const copy = structuredClone(value)
+  for (const { id, next, path } of changes) {
+    let place = copy as Record<string | number, Json>
+    for (const key of path.slice(0, -1)) place = place[key] as Record<string | number, Json>
+    const last = path.at(-1)!
+    // "rule:limit" and "customer.country" hold more than the id
+    place[last] = (place[last] as string).replace(new RegExp(`(^|:)${id}(?=$|\\.)`), `$1${next}`)
+  }
+  return copy
+}

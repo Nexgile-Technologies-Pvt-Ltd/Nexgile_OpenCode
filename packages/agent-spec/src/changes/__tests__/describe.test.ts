@@ -1,0 +1,295 @@
+/** Changes in the files of the refund package, as a person makes them, and what is said about each one. */
+import { describe, expect, test } from 'bun:test'
+import { bytes, example, textOf } from '../../files/__tests__/helpers.ts'
+import { placeIn, readPackage } from '../../files/index.ts'
+import { describeChanges, type Change, type PackageChanges, type Risk } from '../index.ts'
+
+const refund = example('v1/refund')
+const [ACTION, WORKFLOW, AGENT, RULE, CONNECTIONS] = ['ontology/actions/book-refund.yaml', 'workflows/refund.yaml', 'agents/letter-reader.yaml', 'ontology/rules/refund-allowed.yaml', 'connections.yaml']
+type Files = Map<string, Uint8Array>
+type Edit = [from: string, to: string]
+
+/** The package with other words in one file. Each one has to be there. */
+function edited(path: string, edits: Edit[], files: Files = refund): Files {
+  let text = textOf(files, path)
+  for (const [from, to] of edits) {
+    if (!text.includes(from)) throw new Error(`"${from}" is not in ${path}`)
+    text = text.replaceAll(from, to)
+  }
+  return new Map(files).set(path, bytes(text))
+}
+function read(files: Files) {
+  const result = readPackage(files)
+  if (!result.ok) throw new Error(JSON.stringify(result.problems, null, 2))
+  return result.package
+}
+const between = (before: Files, after: Files): PackageChanges => describeChanges(read(before), read(after))
+const line = ({ risk, key, kind, inside }: Change) => [risk, key, kind, ...inside.map(({ what, id }) => id ?? what)].join(' ')
+const opposite: Record<Risk, Risk> = { riskier: 'safer', safer: 'riskier', neutral: 'neutral', unclear: 'unclear' }
+
+/** What is said about this edit; the way back has to say the opposite. */
+function says(path: string, edits: Edit[], expected: string[]): Change[] {
+  const after = edited(path, edits)
+  const there = between(refund, after)
+  expect(there.changes.map(line)).toEqual(expected)
+  const back = between(after, refund).changes.map(({ risk }) => opposite[risk])
+  expect(back.sort()).toEqual(there.changes.map(({ risk }) => risk).sort())
+  expect([there.form, there.unreadable]).toEqual([[], []])
+  return there.changes
+}
+const only = (changes: Change[]): Change => {
+  expect(changes).toHaveLength(1)
+  return changes[0]!
+}
+
+describe('more is riskier, less is safer', () => {
+  test('a limit', () => {
+    const change = only(says(ACTION, [['max: "5000.00"', 'max: "8000.00"']], ['riskier action.limit changed']))
+    expect(change).toEqual({
+      key: 'action.limit', kind: 'changed', risk: 'riskier', file: ACTION, part: 'actions', id: 'book-refund', title: 'Book a refund', inside: [], path: { before: ['limit'], after: ['limit'] },
+      before: { sum_of: '${input.amount}', currency: 'EUR', max: '5000.00', per: 'day', for: 'agent' },
+      after: { sum_of: '${input.amount}', currency: 'EUR', max: '8000.00', per: 'day', for: 'agent' },
+    })
+    says(ACTION, [['max: "5000.00"', 'max: "4999.999999"']], ['safer action.limit changed'])
+    says(ACTION, [['limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }', 'limit: { max: none, reason: Trust. }']], ['riskier action.limit.kind changed'])
+  })
+
+  test('a limit with the same number and another currency, period or owner', () => {
+    says(ACTION, [['currency: EUR, max', 'currency: JPY, max']], ['unclear action.limit changed'])
+    says(ACTION, [['per: day', 'per: hour']], ['riskier action.limit changed'])
+    says(ACTION, [['per: day', 'per: month']], ['safer action.limit changed'])
+    says(ACTION, [['per: day', 'per: case']], ['unclear action.limit changed'])
+    says(ACTION, [['for: agent', 'for: area']], ['safer action.limit changed'])
+    says(ACTION, [['for: agent', 'for: person']], ['unclear action.limit changed'])
+    // 8,000 a month is less than 5,000 a day, and 8,000 a week is not surely more
+    says(ACTION, [['max: "5000.00", per: day', 'max: "8000.00", per: month']], ['unclear action.limit changed'])
+    says(ACTION, [['max: "5000.00", per: day', 'max: "4000.00", per: month']], ['safer action.limit changed'])
+  })
+
+  test('a second limit beside the first one', () => {
+    const one = 'limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }'
+    const two = 'limit: [{ sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }, { count_of: actions, max: 20, per: day, for: area }]'
+    const change = only(says(ACTION, [[one, two]], ['safer action.limit added']))
+    expect(change.path).toEqual({ after: ['limit', 1] })
+    const files = edited(ACTION, [[one, two]])
+    const [more, less] = [edited(ACTION, [['max: 20', 'max: 30']], files), edited(ACTION, [['max: 20', 'max: 10'], ['"5000.00"', '"6000.00"']], files)]
+    expect(between(files, more).changes.map(line)).toEqual(['riskier action.limit changed'])
+    expect(between(files, less).changes.map(line)).toEqual(['riskier action.limit changed', 'safer action.limit changed'])
+  })
+
+  test('an approval', () => {
+    says(ACTION, [['> 500"', '> 800"']], ['riskier approval.when changed'])
+    says(ACTION, [['"decimal(${input.amount}) > 500"', 'always']], ['safer approval.when changed'])
+    says(ACTION, [['"decimal(${input.amount}) > 500"', '"${input.invoiceId} == \'x\'"']], ['unclear approval.when changed'])
+    const never: Edit = ['approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }', 'approval: { when: never, reason: Trust. }']
+    const change = only(says(ACTION, [never], ['riskier approval.kind changed']))
+    expect(change.after).toEqual({ when: 'never', reason: 'Trust.' })
+    says(ACTION, [['deadline: 48h', 'deadline: 72h']], ['riskier approval.deadline changed'])
+    says(ACTION, [['deadline: 48h', 'deadline: 48h, people: 2']], ['safer approval.people changed'])
+    says(ACTION, [['deadline: 48h', 'deadline: 48h, own: { reason: Few people. }']], ['riskier approval.own added'])
+    // who gives up after four days says what holds without it
+    says(ACTION, [['deadline: 48h', 'deadline: 48h, give_up: 5d']], ['riskier approval.give_up changed'])
+  })
+
+  test('an approval by another role is not clear, and one by a person cannot be written', () => {
+    says(ACTION, [['by: role:finance-lead', 'by: role:shop-lead']], ['unclear approval.by changed'])
+    const person = edited(ACTION, [['by: role:finance-lead', 'by: person:mia@acme.test']])
+    const result = readPackage(person)
+    expect(result.ok).toBe(false)
+    const { changes, unreadable } = describeChanges(read(refund), result.package)
+    expect(changes).toEqual([])
+    expect(unreadable).toEqual([{ file: ACTION, before: false, after: true }])
+    // the role with one person less in it, and the owner of the entry, can
+    says(ACTION, [['owner: role:finance-head', 'owner: person:mia@acme.test']], ['neutral entry.owner changed'])
+  })
+
+  test('an agent that may act, and a tool that writes', () => {
+    says(AGENT, [['mode: read', 'mode: act']], ['riskier agent.mode changed'])
+    says(AGENT, [['  - read:get-invoice\nknows', '  - read:get-invoice\n  - action:book-refund\n  - read:get-refund\nknows']], ['riskier agent.tools added', 'neutral agent.tools added'])
+    says(AGENT, [['max_model_calls: 8', 'max_model_calls: 9'], ['max_tool_calls: 5\n', ''], ['timeout: 5m', 'timeout: 4m'], ['amount: "0.20"', 'amount: "0.10"']], [
+      'safer agent.budget.money changed', 'riskier agent.max_model_calls changed', 'riskier agent.max_tool_calls changed', 'safer agent.timeout changed',
+    ])
+  })
+
+  test('a connection, its account, and a test', () => {
+    says(CONNECTIONS, [['connections:\n', 'connections:\n  warehouse: { kind: sql, access: person }\n']], ['riskier connection added warehouse'])
+    says(CONNECTIONS, [['access: itself', 'access: person']], ['safer connection.access changed ledgerly'])
+    const without = new Map(refund)
+    without.delete('tests/small-refund.yaml')
+    expect(between(refund, without).changes.map(line)).toEqual(['riskier test removed'])
+    says('tests/small-refund.yaml', [['title:', 'must: false\ntitle:']], ['riskier test.must changed'])
+    says('tests/small-refund.yaml', [["== 'booked'", "!= ''"]], ['unclear test.expect.systems changed'])
+  })
+
+  test('what an action takes', () => {
+    says(ACTION, [['minimum: "0.01"', 'maximum: "900.00"']], ['riskier data.minimum removed input amount', 'safer data.maximum added input amount'])
+    says(ACTION, [['required: [invoiceId, amount]', 'required: [invoiceId]']], ['riskier data.required removed input amount'])
+    says(ACTION, [['  required: [invoiceId, amount]', '    note: { type: string }\n  required: [invoiceId, amount]']], ['riskier data.field added input note'])
+    // the same for an agent gives it nothing to do harm with
+    says(AGENT, [['required: [invoiceId, letter]', 'required: [invoiceId]']], ['neutral data.required removed input letter'])
+  })
+
+  test('a rule and its table', () => {
+    const change = only(says(RULE, [['when: { status: paid, amount: { at_most: "5000.00" } }', 'when: { status: paid, amount: { at_most: "8000.00" } }']], ['unclear row.when changed paid amount']))
+    expect([change.before, change.after]).toEqual([{ at_most: '5000.00' }, { at_most: '8000.00' }])
+    says(RULE, [['id: not-paid', 'id: unpaid']], ['neutral row renamed unpaid'])
+  })
+})
+
+describe('steps', () => {
+  const invoice = `  - id: invoice
+    title: Look at the invoice
+    kind: read
+    read: get-invoice
+    with:
+      invoiceId: \${input.invoiceId}
+
+`
+  const decide = `  - id: decide
+    title: Is the refund allowed?
+    kind: rule
+    rule: refund-allowed
+    with:
+      amount: \${steps.read-letter.output.amount}
+      status: \${steps.invoice.output.status}
+
+`
+  test('two changes in one step', () => {
+    says(WORKFLOW, [['title: Ask finance what to do', 'title: Ask finance'], ['deadline: 48h', 'deadline: 24h']], ['neutral step.title changed ask-finance', 'safer step.deadline changed ask-finance'])
+  })
+
+  test('one that moved is moved, not deleted and added', () => {
+    const change = only(says(WORKFLOW, [[invoice, ''], ['steps:\n  - id: read-letter', `steps:\n${invoice.trimEnd()}\n  - id: read-letter`]], ['neutral step moved invoice']))
+    expect(change.path).toEqual({ before: ['steps', 1], after: ['steps', 0] })
+    expect([change.before, change.after]).toEqual([{ behind: { what: 'step', id: 'read-letter', title: 'Read the letter' } }, {}])
+  })
+
+  test('one that moved and changed at once', () => {
+    const later = invoice.replace('title: Look at the invoice', 'title: See the invoice')
+    says(WORKFLOW, [[invoice, ''], ['steps:\n  - id: read-letter', `steps:\n${later.trimEnd()}\n  - id: read-letter`]], ['neutral step moved invoice', 'neutral step.title changed invoice'])
+  })
+
+  test('a rule that went behind the action is not clear', () => {
+    const [change] = says(WORKFLOW, [[decide, ''], ['output:\n  refundId', `${decide}output:\n  refundId`]], ['unclear step moved allowed'])
+    // one of the two changed its place: the names decide which one is said
+    expect(change!.after).toEqual({ behind: { what: 'step', id: 'invoice', title: 'Look at the invoice' } })
+  })
+
+  test('one that went into a branch', () => {
+    const inside = invoice.trimEnd().split('\n').map((text) => `      ${text}`).join('\n')
+    const [change] = says(WORKFLOW, [[invoice, ''], ['steps:\n        - id: refused', `steps:\n${inside}\n        - id: refused`]], ['neutral step moved invoice'])
+    expect(change!.after).toEqual({ in: { what: 'step', id: 'allowed', title: 'Allowed or not' }, list: 'otherwise' })
+  })
+
+  test('another name, also where it is used', () => {
+    const change = only(says(WORKFLOW, [['id: decide', 'id: check-it'], ['${steps.decide.', '${steps.check-it.']], ['neutral step renamed check-it']))
+    expect([change.before, change.after]).toEqual(['decide', 'check-it'])
+    // two at once, and one names the other
+    says(WORKFLOW, [['id: decide', 'id: check-it'], ['${steps.decide.', '${steps.check-it.'], ['id: read-letter', 'id: letter'], ['${steps.read-letter.', '${steps.letter.']], ['neutral step renamed letter', 'neutral step renamed check-it'])
+    // a name that is used no more, where it still stood before
+    says(WORKFLOW, [['id: decide', 'id: check-it']], ['neutral step renamed check-it'])
+    // only one of two places has the new name: the other one names nothing now
+    says(WORKFLOW, [['id: decide', 'id: check-it'], ['${steps.decide.output.allowed}', '${steps.check-it.output.allowed}']], ['neutral step renamed check-it', 'unclear branch.when changed allowed yes-book'])
+    // a branch
+    says(WORKFLOW, [['id: yes-book', 'id: book-it']], ['neutral branch renamed allowed book-it'])
+    // another title makes another step of it
+    says(WORKFLOW, [['id: refused', 'id: no'], ['title: No refund', 'title: Refused']], ['neutral step removed refused', 'neutral step added no'])
+  })
+
+  test('new and gone, by what they do', () => {
+    const ask = `  - id: ask-first
+    title: Ask first
+    kind: ask
+    to: role:finance-lead
+    question: Is it fine?
+    form: [{ id: ok, label: Fine?, kind: text }]
+    deadline: 1d
+
+`
+    says(WORKFLOW, [[invoice, invoice + ask]], ['safer step added ask-first'])
+    says(WORKFLOW, [[decide, '']], ['riskier step removed decide'])
+    const [change] = says(WORKFLOW, [['        steps:\n          - id: book\n', '        steps:\n          - { id: book-again, title: Again, kind: action, action: book-refund }\n          - id: book\n']], ['riskier step added book-again'])
+    expect(change!.after).toEqual({ id: 'book-again', title: 'Again', kind: 'action', action: 'book-refund' })
+  })
+
+  test('an action that is done more often, and a question that is asked less often', () => {
+    says(WORKFLOW, [['when: ${steps.decide.output.allowed}', 'when: ${steps.decide.output.allowed} or ${input.urgent}']], ['riskier branch.when changed allowed yes-book'])
+    says(WORKFLOW, [['            kind: action\n', '            kind: action\n            when: decimal(${steps.read-letter.output.amount}) < 100\n']], ['safer step.when added book'])
+    says(WORKFLOW, [['              then: stop', '              then: continue']], ['riskier step.on_failure changed book'])
+    says(WORKFLOW, [['stand_in: role:finance-head', 'when: decimal(${steps.read-letter.output.amount}) > 100']], ['riskier step.when added ask-finance', 'riskier step.stand_in removed ask-finance'])
+  })
+
+  test('the order that "after" says', () => {
+    says(WORKFLOW, [['    title: Is the refund allowed?', '    title: Is the refund allowed?\n    after: [invoice, read-letter]']], ['neutral step.after changed decide'])
+    says(WORKFLOW, [['    title: Allowed or not', '    title: Allowed or not\n    after: []']], ['riskier step.after changed allowed'])
+    // what the place in the file says already
+    const { changes, form } = between(refund, edited(WORKFLOW, [['    title: Is the refund allowed?', '    title: Is the refund allowed?\n    after: [invoice]']]))
+    expect([changes, form]).toEqual([[], [WORKFLOW]])
+  })
+})
+
+describe('the whole package', () => {
+  test('the first version, and the last one', () => {
+    const [first, last] = [describeChanges(null, read(refund)), describeChanges(read(refund), null)]
+    expect(first.changes.map(({ kind }) => kind)).toEqual(first.changes.map(() => 'added'))
+    expect(last.changes.map(({ kind }) => kind)).toEqual(first.changes.map(() => 'removed'))
+    expect(last.changes.map(({ risk }) => risk)).toEqual(first.changes.map(({ risk }) => opposite[risk]))
+    // each file once, and each connection and model
+    expect(first.changes.map(({ key, id, inside }) => `${key} ${id ?? inside[0]?.id ?? ''}`.trim())).toEqual([
+      'manifest', 'agent letter-reader', 'workflow refund', 'object invoice', 'read get-invoice', 'read get-refund', 'rule refund-allowed', 'action book-refund', 'policy refund', 'connection ledgerly',
+      'model main', 'model reserve', 'skill refund-letters', 'test large-refund-refused', 'test small-refund',
+    ])
+    expect(first.form).toEqual([])
+    expect(describeChanges(null, null)).toEqual({ changes: [], form: [], unreadable: [] })
+  })
+
+  test('the same package says nothing', () => {
+    for (const name of ['v1/refund', 'v1/everything', 'v1/smallest']) expect(between(example(name), example(name))).toEqual({ changes: [], form: [], unreadable: [] })
+  })
+
+  test('comments, spaces, quotes and the order of fields are only the form', () => {
+    let files = edited(ACTION, [['effect: final            # money that is gone does not come back by itself\nundo: null\n', '# no way back\nundo: null\neffect: "final"\n'], ['> 500"', '  >  500.00"'], ['deadline: 48h', 'people: 1, deadline: 2d']])
+    files = edited('policies/refund.cedar', [['// The agent may look at invoices.', '// It reads.']], files)
+    files = edited(AGENT, [['id: letter-reader\n', 'id: letter-reader\r\n']], files)
+    expect(between(refund, files)).toEqual({ changes: [], form: [AGENT, ACTION, 'policies/refund.cedar'], unreadable: [] })
+  })
+
+  test('a rule with another name, in every file that names it', () => {
+    let files = edited(RULE, [['id: refund-allowed', 'id: may-refund']])
+    files.set('ontology/rules/may-refund.yaml', files.get(RULE)!)
+    files.delete(RULE)
+    files = edited(WORKFLOW, [['rule: refund-allowed', 'rule: may-refund']], files)
+    const change = only(between(refund, files).changes)
+    expect(line(change)).toBe('neutral rule renamed')
+    expect([change.file, change.before, change.after]).toEqual(['ontology/rules/may-refund.yaml', 'refund-allowed', 'may-refund'])
+    // the read, the check of the action that names it, and the test that names both
+    const names = (text: string) => text.replaceAll('get-refund', 'see-refund').replaceAll('book-refund', 'pay-back')
+    const other = new Map([...refund].map(([path]) => [names(path), bytes(names(textOf(refund, path)))]))
+    expect(between(refund, other).changes.map(line)).toEqual(['neutral read renamed', 'neutral action renamed', 'unclear policy.statement changed statement'])
+  })
+
+  test('one other word in 20,000 characters', () => {
+    const words = (word: string) => `instructions: |\n  ${Array.from({ length: 2_800 }, (_, index) => (index === 1_400 ? word : `word${index % 97}`)).join(' ').slice(0, 19_900)}\n`
+    const instructions = /instructions: \|\n(?: .*\n|\n)+/.exec(textOf(refund, AGENT))![0]
+    const [before, after] = [edited(AGENT, [[instructions, words('always')]]), edited(AGENT, [[instructions, words('never')]])]
+    const change = only(between(before, after).changes)
+    expect(line(change)).toBe('neutral agent.instructions changed')
+    expect([(change.before as string).length, (change.after as string).length].every((length) => length > 16_000)).toBe(true)
+  })
+
+  test('each change has its line in both files', () => {
+    const after = edited(WORKFLOW, [['deadline: 48h', 'deadline: 24h'], ['id: read-letter\n', 'id: read-letter\n    description: First.\n']])
+    const { changes } = between(refund, after)
+    const lines = changes.map(({ file, path, key }) => [key, path.before && placeIn(refund, { file, path: path.before, code: 'wrong_value' })?.line, path.after && placeIn(after, { file, path: path.after, code: 'wrong_value' })?.line])
+    const number = (files: Files, words: string) => textOf(files, WORKFLOW).split('\n').findIndex((text) => text.includes(words)) + 1
+    expect(lines).toEqual([['step.description', undefined, number(after, 'First.')], ['step.deadline', number(refund, 'deadline: 48h'), number(after, 'deadline: 24h')]])
+  })
+
+  test('a file that cannot be read is not said to be gone', () => {
+    const broken = readPackage(new Map(refund).set(RULE, bytes('id: [')))
+    expect(broken.ok).toBe(false)
+    expect(describeChanges(read(refund), broken.package)).toEqual({ changes: [], form: [], unreadable: [{ file: RULE, before: false, after: true }] })
+    expect(describeChanges(broken.package, read(refund)).unreadable).toEqual([{ file: RULE, before: true, after: false }])
+    expect(describeChanges(broken.package, broken.package).unreadable).toEqual([])
+  })
+})

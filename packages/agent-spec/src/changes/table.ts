@@ -1,0 +1,626 @@
+/**
+ * How each field of the format is compared: the one list that `describeChanges` follows. A new field of PKG-1 needs a line here, and
+ * `__tests__/table.test.ts` fails until it has one.
+ */
+import { compareDecimals } from '../schema/data.ts'
+import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
+import {
+  bringsIn, count, duration, flip, forAction, gives, guards, inInput, largest, least, less, letsThrough, level, money, more, neutral, rank, smallest, unclear, whenDone, yes,
+  type RiskRule,
+} from './risk.ts'
+import type { ChangeKind, Thing } from './types.ts'
+
+export type JsonObject = { [key: string]: Json }
+
+interface Optional {
+  /** The field may be left out, and nothing holds instead of it. */
+  optional?: true
+  /** What holds when the field is left out. */
+  absent?: (parent: JsonObject) => Json
+}
+
+export type Field =
+  /** How the thing is found, so another one is "renamed" or another kind. For the format of the package: there is only one. */
+  | { as: 'id' }
+  /** One value, compared as a whole. `covers`: the fields inside it. `means`: what a page shows of it. `same`: `24h` is `1d`. `only`: it has one value, and is there or not. */
+  | ({ as: 'value'; risk: RiskRule; covers?: readonly string[]; means?: (value: Json | undefined) => Json | undefined; same?: (a: Json, b: Json) => boolean; only?: true } & Optional)
+  /** A text for people or for a model, in which single words change. */
+  | ({ as: 'text' } & Optional)
+  /** A condition or a calculation. The same one with other spaces is no change. */
+  | ({ as: 'expression'; risk: RiskRule } & Optional)
+  /** A group of fields. */
+  | ({ as: 'group'; shape: Shape; risk?: RiskRule } & Optional)
+  /** Values without an order, each there once. `whole`: leaving the list out is not the same as an empty list. */
+  | ({ as: 'set'; one: RiskRule; whole?: RiskRule } & Optional)
+  /** By a name: a fixed value or a text with references. `expressions`: each is one, or a cell such as `{ expr: "…" }`. */
+  | ({ as: 'values'; one: RiskRule; expressions?: 'text' | 'cell'; covers?: readonly string[] } & Optional)
+  /** Things with an id or a name. `ordered`: another order means something else, and then it is this risk. */
+  | ({ as: 'things'; by: 'id' | 'name'; shape: Shape; one: RiskRule; ordered?: (parent: JsonObject) => boolean; moved?: RiskRule } & Optional)
+  /** Things without a name. `like`: what two of them share when one is the other one, changed. */
+  | ({ as: 'items'; covers: readonly string[]; like: (item: JsonObject) => string; one: RiskRule } & Optional)
+  /** The shape of an input, an output or a field. */
+  | ({ as: 'data'; in?: Thing['what'] } & Optional)
+  | ({ as: 'limits'; covers: readonly string[] } & Optional)
+  /** `steps.ts` compares them by their ids through the whole workflow. */
+  | ({ as: 'steps' } & Optional)
+
+export interface Shape {
+  /** The first part of the keys. */
+  name: string
+  fields: Readonly<Record<string, Field>>
+  /** Fields that other shapes have too, with the keys of their own shape. */
+  and?: Shape
+  /** Forms with other fields: the kinds of a step, the ways to decide a rule. Another form is one change, with the key `<name>.kind`. */
+  forms?: { of: (value: JsonObject) => string; shapes: Readonly<Record<string, Shape>>; risk: RiskRule }
+  /** What a page calls one of these things. */
+  what?: Thing['what']
+}
+
+const value = (risk: RiskRule = neutral, more: Partial<Extract<Field, { as: 'value' }>> = {}): Field => ({ as: 'value', risk, ...more })
+/** A length of time. `24h` and `1d` are the same. */
+const time = (risk: RiskRule = neutral, more: Partial<Extract<Field, { as: 'value' }>> = {}): Field => value(risk, { same: (a, b) => durationMs(a as string) === durationMs(b as string), ...more })
+/** `5000` and `5000.00` are the same. */
+const sameAmount = { same: (a: Json, b: Json) => (typeof a === 'string' && typeof b === 'string' ? DECIMAL_PATTERN.test(a) && DECIMAL_PATTERN.test(b) && compareDecimals(a, b) === 0 : a === b) }
+const id: Field = { as: 'id' }
+const text: Field = { as: 'text' }
+const optionalText: Field = { as: 'text', optional: true }
+const optional = { optional: true } as const
+const absent = (holds: Json) => ({ absent: () => holds })
+const own = (thing: Json | undefined, field: string) => (thing as JsonObject | undefined)?.[field]
+
+// --- Shapes of data ---------------------------------------------------------------------------------------------------------------------
+
+const range = { min: inInput(less(least)), max: inInput(more(largest)) }
+const choices: Field = { as: 'set', one: inInput(gives()), whole: inInput(guards()), optional: true }
+
+/** Without the fields that only some types have. */
+const dataCommon: Shape['fields'] = {
+  title: value(neutral, optional),
+  description: optionalText,
+  nullable: value(inInput(more(yes)), absent(false)),
+}
+const dataTypes: Record<string, Shape> = {
+  string: {
+    name: 'data',
+    fields: {
+      type: id,
+      format: value(inInput(unclear), optional),
+      enum: choices,
+      minLength: value(inInput(less(smallest)), optional),
+      maxLength: value(inInput(more(count)), optional),
+      minimum: value(range.min, { ...optional, ...sameAmount }),
+      maximum: value(range.max, { ...optional, ...sameAmount }),
+      currency: value(inInput(unclear), optional),
+      currency_field: value(inInput(unclear), optional),
+      sent_as: value(inInput(unclear), { ...optional, only: true }),
+    },
+  },
+  integer: { name: 'data', fields: { type: id, enum: choices, minimum: value(range.min, optional), maximum: value(range.max, optional) } },
+  boolean: { name: 'data', fields: { type: id } },
+  array: { name: 'data', fields: { type: id, items: { as: 'data', in: 'items' }, minItems: value(inInput(less(smallest)), optional), maxItems: value(inInput(more(count)), optional) } },
+  // compare.ts goes through the fields itself, because "required" belongs to each of them
+  object: { name: 'data', fields: { type: id, properties: { as: 'data', in: 'field' }, required: { as: 'set', one: inInput(guards()), optional: true } } },
+}
+export const DATA: Shape = { name: 'data', fields: dataCommon, forms: { of: (data) => data.type as string, shapes: dataTypes, risk: inInput(unclear) } }
+
+const OBJECT_FIELD: Shape = {
+  name: 'object_field',
+  what: 'field',
+  and: DATA,
+  fields: {
+    column: value(neutral, optional),
+    personal: value(less(yes), absent(false)),
+    ignore_changes: value(more(yes), absent(false)),
+  },
+}
+
+// --- What every entry of the business map says ------------------------------------------------------------------------------------------
+
+const SOURCE_FIELDS = ['kind', 'ref', 'place', 'quote', 'digest', 'read_at', 'found_by', 'found_by.method', 'found_by.share', 'found_by.model', 'found_by.prompt']
+
+const ENTRY: Shape = {
+  name: 'entry',
+  fields: {
+    id,
+    title: value(),
+    description: optionalText,
+    state: value(),
+    source: value(neutral, { covers: SOURCE_FIELDS, means: (source) => (Array.isArray(source) ? source : [source!]) }),
+    owner: value(),
+    valid: { as: 'group', shape: { name: 'entry.valid', fields: { from: value(), until: value() } } },
+    approved: value(neutral, { ...optional, covers: ['by', 'at', 'digest', 'tested', 'note'] }),
+  },
+}
+/** Only an approved entry leads to an action, so for an action the state and the days are a part of what it may do. */
+const ACTION_ENTRY: Shape = {
+  name: 'entry',
+  fields: {
+    ...ENTRY.fields,
+    state: value(more(level((state) => (state === 'approved' ? 1 : 0)))),
+    valid: { as: 'group', shape: { name: 'entry.valid', fields: { from: value(less(day)), until: value(more(day)) } } },
+  },
+}
+
+/** Days of the form 2027-01-31 have the order of their texts. Null is no last day. */
+function day(a: Json | undefined, b: Json | undefined): number {
+  const [x, y] = [a ?? '9999-99-99', b ?? '9999-99-99'] as [string, string]
+  return x === y ? 0 : y > x ? 1 : -1
+}
+
+// --- Calls ------------------------------------------------------------------------------------------------------------------------------
+
+const query: Field = { as: 'values', one: unclear, optional: true }
+const http = {
+  method: value(unclear),
+  path: value(unclear),
+  query,
+  headers: query,
+  body: value(unclear, optional),
+  is_error: { as: 'expression', risk: unclear, optional: true },
+} satisfies Shape['fields']
+const TOOL: Shape = { name: 'call', fields: { tool: value(unclear), digest: value(unclear) } }
+const FUNCTION: Shape = { name: 'call', fields: { function: value(unclear), version: value(unclear) } }
+/** What a read gives at most, and how old it may be. */
+const rows = { limit: value(more(count)), behind: time(more(level((old) => (old === undefined ? 0 : durationMs(old as string)!))), optional) } satisfies Shape['fields']
+
+const callForm = (call: JsonObject): string => ('method' in call ? 'http' : 'tool' in call ? 'tool' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'change' in call ? 'record' : 'table')
+
+const READ_CALL: Shape = {
+  name: 'call',
+  fields: {},
+  forms: {
+    of: callForm,
+    risk: unclear,
+    shapes: {
+      http: { name: 'call', fields: http },
+      tool: TOOL,
+      table: {
+        name: 'call',
+        fields: {
+          table: value(unclear),
+          columns: { as: 'values', one: neutral },
+          where: { as: 'items', covers: ['column', 'is', 'value'], like: (item) => String(item.column), one: guards(), optional: true },
+          person: value(guards(), { ...optional, covers: ['column'] }),
+          order: value(neutral, { ...optional, covers: ['column', 'direction'] }),
+          ...rows,
+        },
+      },
+      query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
+      search: { name: 'call', fields: { search: value(unclear), limit: rows.limit } },
+      function: FUNCTION,
+    },
+  },
+}
+const ACTION_CALL: Shape = {
+  name: 'call',
+  fields: {},
+  forms: {
+    of: callForm,
+    risk: unclear,
+    shapes: {
+      http: { name: 'call', fields: http },
+      tool: TOOL,
+      record: { name: 'call', fields: { table: value(unclear), change: value(unclear), record: value(unclear, optional), values: { as: 'values', one: unclear } } },
+      function: FUNCTION,
+    },
+  },
+}
+
+// --- Actions ----------------------------------------------------------------------------------------------------------------------------
+
+const twice = (length: Json): string => `${Number((length as string).slice(0, -1)) * 2}${(length as string).slice(-1)}`
+const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!) })
+
+const APPROVAL: Shape = {
+  name: 'approval',
+  fields: {},
+  forms: {
+    of: (approval) => (approval.when === 'never' ? 'never' : 'needed'),
+    risk: less(level((approval) => (own(approval, 'when') === 'never' ? 0 : 1))),
+    shapes: {
+      never: { name: 'approval', fields: { when: id, reason: text } },
+      needed: {
+        name: 'approval',
+        fields: {
+          when: { as: 'expression', risk: (before, after, around) => bringsIn(before === 'always' ? undefined : before, after === 'always' ? undefined : after, around) },
+          by: value(unclear),
+          people: value(less(count), absent(1)),
+          deadline: time(more(duration)),
+          stand_in: value(unclear),
+          give_up: giveUp,
+          own: value(gives('neutral'), { ...optional, covers: ['reason'] }),
+          together: value(
+            more((a, b) => {
+              if (a === undefined || b === undefined) return a === b ? 0 : a === undefined ? 1 : -1
+              return money(own(a, 'max_amount'), own(b, 'max_amount'))
+            }),
+            { ...optional, covers: ['max_amount', 'max_amount.amount', 'max_amount.currency', 'reason'] },
+          ),
+        },
+      },
+    },
+  },
+}
+
+const CHECK: Shape = {
+  name: 'check',
+  fields: {
+    read: value(unclear),
+    with: { as: 'values', one: unclear, optional: true },
+    expect: { as: 'expression', risk: letsThrough },
+    late: time(more(duration), absent('5m')),
+  },
+}
+
+/** The same key is done once. With more parts, fewer orders are the same. */
+const keyParts: RiskRule = (before, after) => {
+  const [a, b] = [before as string[], after as string[]]
+  const [grown, shrunk] = [a.every((part) => b.includes(part)), b.every((part) => a.includes(part))]
+  return grown && shrunk ? 'neutral' : grown ? 'riskier' : shrunk ? 'safer' : 'unclear'
+}
+
+const ACTION: Shape = {
+  name: 'action',
+  and: ACTION_ENTRY,
+  fields: {
+    object: value(unclear),
+    connection: value(unclear),
+    call: { as: 'group', shape: ACTION_CALL },
+    input: { as: 'data', in: 'input' },
+    output: { as: 'data', in: 'output', optional: true },
+    effect: value(more(rank('reversible', 'compensated', 'final'))),
+    undo: value(less(level((undo) => (undo === null ? 0 : 1)), 'unclear')),
+    key: value(keyParts),
+    key_sent_as: value(more(level((sent) => (sent === 'none' ? 1 : 0)), 'unclear'), { covers: ['header', 'field'] }),
+    check: { as: 'group', shape: CHECK },
+    limit: { as: 'limits', covers: ['sum_of', 'currency', 'max', 'per', 'for', 'count_of', 'reason'] },
+    approval: { as: 'group', shape: APPROVAL },
+    depends_on: { as: 'set', one: guards(), whole: gives(), optional: true },
+  },
+}
+
+// --- The rest of the business map -------------------------------------------------------------------------------------------------------
+
+const OBJECT: Shape = {
+  name: 'object',
+  and: ENTRY,
+  fields: { table: value(neutral, optional), key: value(unclear), fields: { as: 'things', by: 'name', shape: OBJECT_FIELD, one: neutral } },
+}
+const linkEnd = (side: string): Field => ({ as: 'group', shape: { name: `link.${side}`, fields: { object: value(), fields: value() } } })
+const LINK: Shape = {
+  name: 'link',
+  and: ENTRY,
+  fields: { from: linkEnd('from'), to: linkEnd('to'), many: value(), when: value(neutral, { ...optional, covers: ['field', 'equals'] }) },
+}
+const READ: Shape = {
+  name: 'read',
+  and: ENTRY,
+  fields: { object: value(neutral, optional), connection: value(unclear), call: { as: 'group', shape: READ_CALL }, input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' } },
+}
+
+const ROW: Shape = { name: 'row', what: 'row', fields: { id, when: { as: 'values', one: unclear, expressions: 'cell', covers: ['more', 'at_least', 'less', 'at_most', 'expr'] }, then: { as: 'values', one: unclear }, note: optionalText } }
+const TABLE: Shape = {
+  name: 'table',
+  fields: {
+    fits: value(unclear, absent('one')),
+    rows: { as: 'things', by: 'id', shape: ROW, one: unclear, ordered: (table) => table.fits === 'first', moved: unclear },
+    otherwise: value(unclear, { ...optional }),
+  },
+}
+const RULE: Shape = {
+  name: 'rule',
+  and: ENTRY,
+  fields: { input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' } },
+  forms: {
+    of: (rule) => (rule.decided_by !== undefined ? 'decided_by' : rule.table !== undefined ? 'table' : 'expressions'),
+    // a person decides, or nobody looks at it
+    risk: less(level((rule) => (own(rule, 'decided_by') === undefined ? 0 : 1)), 'unclear'),
+    shapes: {
+      expressions: { name: 'rule', fields: { expressions: { as: 'values', one: unclear, expressions: 'text' } } },
+      table: { name: 'rule', fields: { table: { as: 'group', shape: TABLE } } },
+      decided_by: { name: 'rule', fields: { decided_by: value(unclear) } },
+    },
+  },
+}
+
+// --- Agents -----------------------------------------------------------------------------------------------------------------------------
+
+const writes = level((tool) => (typeof tool === 'string' && tool.startsWith('action:') ? 1 : 0))
+
+const AGENT: Shape = {
+  name: 'agent',
+  fields: {
+    id,
+    title: value(),
+    description: optionalText,
+    role: text,
+    instructions: text,
+    model: value(),
+    mode: value(more(rank('read', 'act'))),
+    tools: { as: 'set', one: more(writes) },
+    knows: { as: 'set', one: neutral, optional: true },
+    skills: { as: 'set', one: neutral, optional: true },
+    input: { as: 'data', in: 'input', optional: true },
+    output: { as: 'data', in: 'output' },
+    budget: { as: 'group', shape: { name: 'agent.budget', fields: { money: value(more(money), { covers: ['amount', 'currency'], same: (a, b) => money(a, b) === 0 }), tokens: value(more(count), optional) } } },
+    max_model_calls: value(more(count)),
+    max_answer_tokens: value(more(count), absent(4096)),
+    max_tool_calls: value(more(count), absent(50)),
+    timeout: time(more(duration), absent('10m')),
+  },
+}
+
+// --- Workflows --------------------------------------------------------------------------------------------------------------------------
+
+const TRIGGER_KINDS: Record<string, Shape> = {
+  manual: { name: 'trigger', fields: { kind: id } },
+  api: { name: 'trigger', fields: { kind: id } },
+  event: { name: 'trigger', fields: { kind: id, proof: value(more(rank('signature', 'access_key'))) } },
+  schedule: {
+    name: 'trigger',
+    fields: {
+      kind: id,
+      cron: value(),
+      time_zone: value(neutral, optional),
+      when_missed: value(neutral, absent('once')),
+      input: { as: 'values', one: neutral, optional: true },
+    },
+  },
+}
+const TRIGGER: Shape = {
+  name: 'trigger',
+  what: 'trigger',
+  fields: {
+    id,
+    title: value(neutral, optional),
+    case_key: { as: 'expression', risk: unclear, optional: true },
+    limit: { as: 'group', shape: { name: 'trigger.limit', fields: { at_once: value(more(count), optional), per_hour: value(more(count), optional) } }, absent: () => ({}) },
+  },
+  forms: { of: (trigger) => trigger.kind as string, shapes: TRIGGER_KINDS, risk: unclear },
+}
+
+const formHead: Shape['fields'] = { id, label: value(), help: optionalText, required: value(neutral, absent(false)) }
+const FORM_FIELD: Shape = {
+  name: 'form_field',
+  what: 'form_field',
+  fields: formHead,
+  forms: {
+    of: (field) => field.kind as string,
+    risk: neutral,
+    shapes: {
+      choice: { name: 'form_field', fields: { kind: id, options: value(neutral, { covers: ['value', 'label'] }) } },
+      number: { name: 'form_field', fields: { kind: id, min: value(neutral, { ...optional, ...sameAmount }), max: value(neutral, { ...optional, ...sameAmount }) } },
+      date: { name: 'form_field', fields: { kind: id, min: value(neutral, optional), max: value(neutral, optional) } },
+      text: { name: 'form_field', fields: { kind: id, max_length: value(neutral, optional) } },
+      file: { name: 'form_field', fields: { kind: id, max_bytes: value(neutral, optional), types: { as: 'set', one: neutral, whole: neutral, optional: true } } },
+    },
+  },
+}
+
+const stepHead: Shape['fields'] = {
+  id,
+  title: value(),
+  description: optionalText,
+  // steps.ts compares what it means: the steps that are finished before
+  after: { as: 'steps', optional: true },
+  when: { as: 'expression', risk: whenDone, optional: true },
+}
+const with_: Field = { as: 'values', one: forAction, optional: true }
+/** What comes after the failure. The steps in between are steps like all others. */
+const on_failure: Field = value(more(rank('stop', 'continue')), {
+  covers: ['steps', 'then'],
+  ...absent('stop'),
+  means: (failure) => (typeof failure === 'object' ? (own(failure, 'then') as Json) : failure),
+})
+const retry: Field = {
+  as: 'group',
+  shape: { name: 'step.retry', fields: { attempts: value(), wait: time(), errors: value(more(rank('before_effect', 'any_error')), absent('before_effect')) } },
+  risk: more(level((retry) => (own(retry, 'errors') === 'any_error' ? 1 : 0))),
+  optional: true,
+}
+const working = { with: with_, retry, timeout: time(more(duration), optional), on_failure } satisfies Shape['fields']
+const inner: Field = { as: 'steps' }
+
+const branch = (fields: Shape['fields']): Shape => ({ name: 'branch', what: 'branch', fields: { id, title: value(), steps: inner, ...fields } })
+const byWeight: RiskRule = (before, after, around) => {
+  if (around.weight === 'none') return 'neutral'
+  if (around.weight === 'both') return 'unclear'
+  const risk = gives()(before, after, around)
+  return around.weight === 'does' ? risk : flip(risk)
+}
+
+const step = (fields: Shape['fields']): Shape => ({ name: 'step', fields: { kind: id, ...fields } })
+export const STEP: Shape = {
+  name: 'step',
+  what: 'step',
+  fields: stepHead,
+  forms: {
+    of: (value) => value.kind as string,
+    // from a person or a rule that decides to a step that does something
+    risk: otherKind,
+    shapes: {
+      agent: step({ agent: value(unclear), ...working }),
+      read: step({ read: value(), ...working }),
+      rule: step({ rule: value(unclear), with: with_, on_failure }),
+      action: step({ action: value(unclear), ...working }),
+      ask: step({
+        to: value(unclear),
+        question: text,
+        form: { as: 'things', by: 'id', shape: FORM_FIELD, one: neutral, ordered: () => true, moved: neutral },
+        deadline: time(more(duration)),
+        stand_in: value(guards(), optional),
+        give_up: giveUp,
+        on_failure,
+      }),
+      choose: step({
+        branches: { as: 'things', by: 'id', shape: branch({ when: { as: 'expression', risk: whenDone } }), one: byWeight, ordered: () => true, moved: forAction },
+        otherwise: value(neutral, { ...optional, covers: ['title', 'steps'], means: (otherwise) => (otherwise === undefined ? undefined : { title: own(otherwise, 'title') ?? null }) }),
+        on_failure,
+      }),
+      parallel: step({ branches: { as: 'things', by: 'id', shape: branch({}), one: byWeight }, at_once: value(neutral, optional), on_failure }),
+      each: step({ items: { as: 'expression', risk: forAction }, at_once: value(), max: value(more(count)), steps: inner, output: { as: 'values', one: neutral, optional: true }, on_failure }),
+      repeat: step({ until: { as: 'expression', risk: forAction }, max: value(more(count)), steps: inner, output: { as: 'values', one: neutral, optional: true }, on_failure }),
+      wait: step({
+        for: time(neutral, optional),
+        until: { as: 'expression', risk: neutral, optional: true },
+        event: value(neutral, optional),
+        key: { as: 'expression', risk: neutral, optional: true },
+        deadline: time(more(duration), optional),
+        output: { as: 'data', in: 'output', optional: true },
+        on_failure,
+      }),
+      code: step({ connection: value(unclear), function: value(unclear), version: value(unclear), output: { as: 'data', in: 'output' }, ...working }),
+      workflow: step({ workflow: value(unclear), with: with_, on_failure }),
+      end: step({ result: value(), state: value(neutral, absent('done')), message: optionalText }),
+    },
+  },
+}
+/** Which kinds of steps guard, and which can change something. The rest is between them. */
+const STEP_LEVELS: Readonly<Record<string, number>> = { ask: 0, rule: 0, action: 2, workflow: 2 }
+function otherKind(before: Json | undefined, after: Json | undefined, around: Parameters<RiskRule>[2]): ReturnType<RiskRule> {
+  const of = (value: Json | undefined) => STEP_LEVELS[own(value, 'kind') as string] ?? 1
+  return more(level(of), of(before) === 1 ? 'neutral' : 'unclear')(before, after, around)
+}
+
+const WORKFLOW: Shape = {
+  name: 'workflow',
+  fields: {
+    id,
+    title: value(),
+    description: optionalText,
+    time_zone: value(),
+    case: { as: 'group', shape: { name: 'workflow.case', fields: { key: { as: 'expression', risk: unclear }, keep: time(less(duration), absent('30d')) } } },
+    triggers: { as: 'things', by: 'id', shape: TRIGGER, one: gives() },
+    input: { as: 'data', in: 'input' },
+    steps: inner,
+    output: { as: 'values', one: neutral, optional: true },
+    deadline: time(more(duration)),
+    on_failure: { as: 'steps', optional: true },
+  },
+}
+
+// --- The files that a package has once, skills and tests --------------------------------------------------------------------------------
+
+const MANIFEST: Shape = { name: 'manifest', fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value() } }
+const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
+const MODEL: Shape = { name: 'model', what: 'model', fields: { description: optionalText, tested_with: value(neutral, optional), reserve: value(neutral, optional) } }
+const SKILL: Shape = { name: 'skill', fields: { name: id, description: text, body: text } }
+
+const EXPECT: Shape = {
+  name: 'test.expect',
+  fields: {
+    result: value(guards(), optional),
+    state: value(guards(), optional),
+    systems: { as: 'items', covers: ['read', 'with', 'expect', 'within'], like: (item) => String(item.read), one: expected, optional: true },
+    actions: { as: 'items', covers: ['action', 'times', 'with'], like: (item) => String(item.action), one: guards(), optional: true },
+    output: { as: 'set', one: guards(), optional: true },
+    judge: { as: 'set', one: guards(), optional: true },
+    other_changes: { as: 'items', covers: ['connection', 'place', 'reason'], like: (item) => `${item.connection} ${item.place}`, one: gives('neutral'), optional: true },
+  },
+}
+/** What a system has to show at the end. A condition that holds more often finds less. */
+function expected(before: Json | undefined, after: Json | undefined, around: Parameters<RiskRule>[2]): ReturnType<RiskRule> {
+  if (before === undefined || after === undefined) return guards()(before, after, around)
+  const only = (item: Json) => JSON.stringify([own(item, 'with') ?? null, own(item, 'within') ?? null])
+  return only(before) === only(after) ? letsThrough(own(before, 'expect'), own(after, 'expect'), around) : 'unclear'
+}
+
+const TEST: Shape = {
+  name: 'test',
+  fields: {
+    id,
+    title: value(),
+    description: optionalText,
+    workflow: value(unclear, optional),
+    agent: value(unclear, optional),
+    must: value(less(yes), absent(true)),
+    at: value(neutral, optional),
+    start: { as: 'values', one: neutral, optional: true },
+    input: { as: 'values', one: neutral },
+    answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
+    faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },
+    expect: { as: 'group', shape: EXPECT },
+  },
+}
+
+// --- The kinds of files -----------------------------------------------------------------------------------------------------------------
+
+/** For each kind of file its fields, and what a new one means. The files with named things in them hold only those. */
+export const FILES = {
+  manifest: { shape: MANIFEST, one: neutral },
+  agents: { shape: AGENT, one: more(level((agent) => (own(agent, 'mode') === 'act' ? 1 : 0))) },
+  workflows: { shape: WORKFLOW, one: byWeight },
+  objects: { shape: OBJECT, one: neutral },
+  links: { shape: LINK, one: neutral },
+  reads: { shape: READ, one: neutral },
+  rules: { shape: RULE, one: neutral },
+  actions: { shape: ACTION, one: gives() },
+  connections: { shape: { name: 'connections', fields: { connections: { as: 'things', by: 'name', shape: CONNECTION, one: gives() } } }, one: neutral },
+  models: { shape: { name: 'models', fields: { models: { as: 'things', by: 'name', shape: MODEL, one: neutral } } }, one: neutral },
+  skills: { shape: SKILL, one: neutral },
+  tests: { shape: TEST, one: guards() },
+} satisfies Record<string, { shape: Shape; one: RiskRule }>
+
+// --- The keys ---------------------------------------------------------------------------------------------------------------------------
+
+/** Everything that can stand in `key`, with the kinds it can have. A page has a sentence for each pair. */
+export function changeKeys(): Map<string, ReadonlySet<ChangeKind>> {
+  const keys = new Map<string, Set<ChangeKind>>()
+  const add = (key: string, ...kinds: ChangeKind[]) => {
+    const known = keys.get(key) ?? new Set()
+    for (const kind of kinds) known.add(kind)
+    keys.set(key, known)
+  }
+  const seen = new Set<Shape>()
+  const field = (key: string, field: Field) => {
+    const here: ChangeKind[] = 'optional' in field && field.optional ? ['added', 'removed'] : []
+    switch (field.as) {
+      case 'id': return
+      case 'steps': return
+      case 'data': return here.length > 0 ? add(key, ...here) : undefined
+      case 'value': return add(key, ...(field.only ? [] : (['changed'] as const)), ...here)
+      case 'text':
+      case 'expression': return add(key, 'changed', ...here)
+      case 'group':
+        if (here.length > 0) add(key, ...here)
+        return shape(field.shape)
+      case 'set':
+        if (field.whole) add(key, 'added', 'removed')
+        return add(field.whole ? `${key}.value` : key, 'added', 'removed')
+      case 'values': return add(key, 'added', 'removed', 'changed')
+      case 'items': return add(key, 'added', 'removed', 'changed')
+      case 'things':
+        add(field.shape.name, 'added', 'removed')
+        if (field.by === 'id') add(field.shape.name, 'renamed')
+        if (field.ordered) add(field.shape.name, 'moved')
+        return shape(field.shape)
+      case 'limits':
+        add(key, 'added', 'removed', 'changed')
+        add(`${key}.kind`, 'changed')
+        return add(`${key}.reason`, 'changed')
+    }
+  }
+  const shape = (of: Shape) => {
+    if (seen.has(of)) return
+    seen.add(of)
+    if (of.and) shape(of.and)
+    for (const [name, one] of Object.entries(of.fields)) field(`${of.name}.${name}`, one)
+    if (!of.forms) return
+    add(`${of.name}.kind`, 'changed')
+    for (const form of Object.values(of.forms.shapes)) shape(form)
+  }
+  for (const [part, { shape: file }] of Object.entries(FILES)) {
+    if (part !== 'connections' && part !== 'models') add(file.name, 'added', 'removed')
+    if (part !== 'connections' && part !== 'models' && part !== 'manifest') add(file.name, 'renamed')
+    shape(file)
+  }
+  shape(DATA)
+  shape(STEP)
+  add('step', 'added', 'removed', 'moved', 'renamed')
+  add('step.after', 'changed')
+  add('data.field', 'added', 'removed')
+  add('data.required', 'added', 'removed')
+  add('policy', 'added', 'removed', 'renamed', 'changed')
+  add('policy.statement', 'added', 'removed', 'changed')
+  return keys
+}

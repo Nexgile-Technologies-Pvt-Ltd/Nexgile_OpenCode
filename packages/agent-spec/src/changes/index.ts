@@ -1,0 +1,22 @@
+/**
+ * What a change of a package means, for people who do not read YAML (PKG-6, docs/agents/changes.md).
+ *
+ *   const { changes, form, unreadable } = describeChanges(before.package, after.package)
+ *   // { key: 'action.limit', kind: 'changed', risk: 'riskier', id: 'book-refund', before: { max: '5000.00', … }, after: { max: '8000.00', … } }
+ *
+ * Nothing here is a sentence. A page has one for each pair of `CHANGE_KEYS`, in each of its languages.
+ */
+import { changeKeys } from './table.ts'
+import { CHANGE_KINDS, type ChangeKind } from './types.ts'
+
+export { compareConditions } from './conditions.ts'
+export type { ConditionChange } from './conditions.ts'
+export { describeChanges } from './describe.ts'
+export type { Version } from './describe.ts'
+export { CHANGE_KINDS, RISKS } from './types.ts'
+export type { Change, ChangeKind, PackageChanges, Risk, Standing, Thing, ValuePath } from './types.ts'
+
+/** Every key that a change can have, with its kinds. */
+export const CHANGE_KEYS: ReadonlyArray<{ key: string; kinds: readonly ChangeKind[] }> = [...changeKeys()]
+  .map(([key, kinds]) => ({ key, kinds: CHANGE_KINDS.filter((kind) => kinds.has(kind)) }))
+  .sort((a, b) => (a.key < b.key ? -1 : 1))
