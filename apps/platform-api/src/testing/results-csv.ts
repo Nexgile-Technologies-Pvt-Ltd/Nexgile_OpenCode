@@ -146,6 +146,9 @@ export function readResults(bytes: Uint8Array): { rows: ResultRow[]; refused: Re
   return { rows, refused }
 }
 
+/** Why the words of a comment are not stored (runs.ts), as a row's reason. */
+const REFUSED_WORDS: Readonly<Partial<Record<string, TestResultRowFault>>> = { secret_in_comment: 'comment_secret', personal_data_refused: 'comment_personal_data' }
+
 /** Records what a file says about the cases of a run. 409 `run_completed` once the run has ended. */
 export async function importResults(tx: OrgTx, env: TestsEnv, actor: TestsActor, runId: string, file: ReturnType<typeof readResults>, rights: RunRights): Promise<ImportedTestResults> {
   // with the run locked, nobody records a result of it meanwhile
@@ -177,7 +180,15 @@ export async function importResults(tx: OrgTx, env: TestsEnv, actor: TestsActor,
       refuse('comment_missing')
       continue
     } else {
-      await updateTestExecution(tx, env, actor, e.id, { version: e.version, result: r.result, comment }, rights, { sight: false })
+      try {
+        await updateTestExecution(tx, env, actor, e.id, { version: e.version, result: r.result, comment }, rights, { sight: false })
+      } catch (err) {
+        // the comment is looked at before anything of the row is written, so the transaction goes on with the next one
+        const reason = err instanceof ApiError ? REFUSED_WORDS[err.code] : undefined
+        if (!reason) throw err
+        refuse(reason)
+        continue
+      }
       recorded++
     }
     taken.add(r.number)

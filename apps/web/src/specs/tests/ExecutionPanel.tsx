@@ -31,6 +31,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { CommentMarkdown } from '../comments/markdown'
+import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { EVIDENCE_ACCEPT, ItemAttachmentsView, useItemAttachments, type ItemAttachmentsState } from '../items/ItemAttachments'
@@ -170,6 +171,7 @@ export function AddResultForm(props: AddResultFormProps) {
           onChange={(event) => props.onComment(event.target.value)}
           data-add-result-comment=""
         />
+        <PersonalDataHint text={props.comment} onHide={props.onComment} />
         <p id={`${id}-comment-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.execution.commentHint', { max: TEST_RUN_LIMITS.commentChars })}</p>
         <FieldFault id={`${id}-comment-fault`} fault={commentFault} />
       </div>

@@ -343,6 +343,40 @@ describe('recording results', () => {
     expect([edited.status, edited.body.execution.result, edited.body.execution.comment, edited.body.execution.finishedAt]).toEqual([200, 'fail', 'Shorter', ok.body.execution.finishedAt])
   })
 
+  test("a comment that holds a key is refused and saves nothing; the organisation's rules for personal data hold for it, and for the bug that was filed with its words (DSI-6)", async () => {
+    const p = await project()
+    const cs = await cases(p, 2)
+    const { run, executions } = await aRun(P.editor, p, { caseIds: cs.map((x) => x.id) })
+    const [e1, e2] = executions
+    // put together here, so that no scanner of this repository takes it for a key
+    const key = `sk_live_${'a1B2c3D4e5F6g7H8i9J0'}`
+    const refused = await record(P.editor, e1.id, { version: 1, result: 'fail', comment: `Sent with ${key}: 200` })
+    expect(errorOf(refused)).toEqual([422, 'secret_in_comment'])
+    expect(JSON.stringify(refused.body)).not.toContain(key)
+    expect((await getRun(P.editor, run.id)).body.run).toMatchObject({ status: 'draft', counts: { untested: 2 } })
+    const rule = async (email: string) => {
+      const res = await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/settings/personal-data`, { policy: { person_name: 'ask', email, phone: 'ask', address: 'ask', birth_date: 'ask', iban: 'ask', card: 'ask', national_id: 'ask', ip_address: 'allow' } })
+      if (res.status >= 300) throw new Error(`policy ${res.status} ${res.text}`)
+    }
+    const comment = 'The receipt went to m.nyberg@web-post.net twice.'
+    try {
+      await rule('refuse')
+      expect(errorOf(await record(P.editor, e1.id, { version: 1, result: 'fail', comment }))).toEqual([422, 'personal_data_refused'])
+      await rule('mask')
+      const ok = await record(P.editor, e1.id, { version: 1, result: 'fail', comment, fileBug: { description: comment } })
+      expect([ok.status, ok.body.execution.result]).toEqual([200, 'fail'])
+      expect(ok.body.execution.comment).toStartWith('The receipt went to ')
+      expect(ok.body.execution.comment).not.toContain('nyberg')
+      const bugs = (await w.call(P.editor, 'GET', `/api/v1/orgs/${A}/spec-projects/${p.id}/test-bugs`)).body.items
+      const bug = (await w.call(P.editor, 'GET', `/api/v1/orgs/${A}/test-bugs/${bugs[0].id}`)).body.bug
+      expect(bug.description).toBe(ok.body.execution.comment)
+    } finally {
+      await rule('ask')
+    }
+    // what the rules ask about is a person's choice: the page's hint offers to hide it
+    expect((await record(P.editor, e2.id, { version: 1, result: 'fail', comment })).body.execution.comment).toBe(comment)
+  })
+
   test('the same result again changes nothing; Pass after Fail keeps the first start and moves the finish', async () => {
     const p = await project()
     const [x] = await cases(p, 1)

@@ -576,6 +576,7 @@ describe('a table of cases, and results from one', () => {
       'abc,pass,', // 12
       '', // 13
       `${d},untested,`, // 14
+      `${b},fail,Sent with ${`sk_live_${'a1B2c3D4e5F6g7H8i9J0'}`}`, // 15
     ].join('\n')
     const out = await sent(run, file)
     expect(out.refused.map((r) => [r.row, r.case, r.reason])).toEqual([
@@ -589,8 +590,9 @@ describe('a table of cases, and results from one', () => {
       [10, d!, 'cells'],
       [11, foreign.key, 'case_unknown'],
       [12, 'abc', 'case_unknown'],
+      [15, b!, 'comment_secret'],
     ])
-    expect(out).toMatchObject({ recorded: 1, unchanged: 1, refusedRows: 10 })
+    expect(out).toMatchObject({ recorded: 1, unchanged: 1, refusedRows: 11 })
     // a row that was refused does not speak for its case: the next one that can be used does, and only that one
     const again = await sent(run, `case,result,comment\n${b},fail,\n${b},fail,Sold twice.\n${b},pass,\n`)
     expect([again.recorded, again.refused.map((r) => [r.row, r.reason])]).toEqual([1, [[2, 'comment_missing'], [4, 'case_twice']]])

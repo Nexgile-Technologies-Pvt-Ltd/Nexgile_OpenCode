@@ -36,6 +36,8 @@ export const ROW_KEYS: Readonly<Record<TestResultRowFault, string>> = {
   result_unknown: 'specs.tests.script.row.resultUnknown',
   comment_missing: 'specs.tests.script.row.commentMissing',
   comment_too_long: 'specs.tests.script.row.commentTooLong',
+  comment_secret: 'specs.tests.script.row.commentSecret',
+  comment_personal_data: 'specs.tests.script.row.commentPersonalData',
   characters: 'specs.tests.script.row.characters',
   not_yours: 'specs.tests.script.row.notYours',
 }

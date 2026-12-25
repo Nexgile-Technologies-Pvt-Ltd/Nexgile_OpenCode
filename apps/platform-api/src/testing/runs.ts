@@ -50,7 +50,9 @@ import {
   type UpdateTestRunBody,
 } from '@nexgile/platform-client'
 import { VariantIndex } from '@nexgile/spec-model/variant-marks'
+import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { ApiError } from '../http/errors.ts'
+import { enforceText } from '../knowledge/personal-data/texts.ts'
 import { eventActor, recordSpecsEvent } from '../specs/activity.ts'
 import type { Principal } from '../http/context.ts'
 import type { SpecsActor } from '../specs/authz.ts'
@@ -498,12 +500,27 @@ export async function assignTestExecutions(tx: OrgTx, env: TestsEnv, actor: Test
 // ---- results ----
 
 /**
+ * A result's comment as it may be stored, as every comment on a test case and a bug: 422 `secret_in_comment` for one that looks
+ * like it holds a credential (a log often does), 422 `personal_data_refused` for what the organisation's rules refuse, and what
+ * they always hide is hidden (DSI-6).
+ */
+async function resultComment(tx: OrgTx, env: TestsEnv, executionId: string, comment: string): Promise<string> {
+  const [secret] = findSecretsInContent(comment)
+  if (secret) {
+    env.logger?.info('Test result comment refused', { event: 'specs.tests.comment_refused', reason: 'secret', execution_id: executionId })
+    throw new ApiError('secret_in_comment', `The comment looks like it holds a credential (${secret.label}); the result was not saved.`, { details: { rule: secret.rule } })
+  }
+  return enforceText(tx, comment, TEST_RUN_LIMITS.commentChars)
+}
+
+/**
  * A result (with its comment), a comment, or a tester of one execution, with the `version` read. See the file comment
  * for who may and the result rules. `startedAt`, when given with the first result, is when the tester began (the
  * panel opened), kept between the execution's creation and now; the result's time otherwise. RUL-8: on the old system it
  * says something of the rules the case tests (rule-sightings.ts); `sight: false` leaves that to the caller, who records many.
+ * `ownWords: true` is for a comment that the platform wrote itself: it is stored as it is.
  */
-export async function updateTestExecution(tx: OrgTx, env: TestsEnv, actor: TestsActor, executionId: string, body: UpdateTestExecutionBody, rights: RunRights, opts: { sight?: boolean } = {}): Promise<ExecutionRow> {
+export async function updateTestExecution(tx: OrgTx, env: TestsEnv, actor: TestsActor, executionId: string, body: UpdateTestExecutionBody, rights: RunRights, opts: { sight?: boolean; ownWords?: boolean } = {}): Promise<ExecutionRow> {
   const row = await readExecution(tx, executionId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   if (row.runStatus === 'completed') throw runCompleted()
@@ -527,6 +544,7 @@ export async function updateTestExecution(tx: OrgTx, env: TestsEnv, actor: Tests
   }
   if (resultNeedsComment(result) && comment === '') throw new ApiError('comment_required', undefined, { details: { result } })
   if (testerChanged && body.testerId) await checkWriter(tx, row.projectId, body.testerId, 'body.testerId')
+  if (comment !== '' && comment !== row.comment && !opts.ownWords) comment = await resultComment(tx, env, row.id, comment)
 
   const resultChanged = result !== row.result
   const commentChanged = comment !== row.comment

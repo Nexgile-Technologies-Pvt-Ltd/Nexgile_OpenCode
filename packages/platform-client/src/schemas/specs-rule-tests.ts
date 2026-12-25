@@ -101,7 +101,7 @@ export type TestResultColumn = (typeof TEST_RESULT_COLUMNS)[number]
 export const TEST_RESULTS_FILE_FAULTS = ['not_a_table', 'characters', 'column_missing', 'column_twice', 'too_many_rows'] as const
 export type TestResultsFileFault = (typeof TEST_RESULTS_FILE_FAULTS)[number]
 /** Why a row was refused; the other rows were taken. */
-export const TEST_RESULT_ROW_FAULTS = ['cells', 'case_missing', 'case_unknown', 'case_twice', 'result_unknown', 'comment_missing', 'comment_too_long', 'characters', 'not_yours'] as const
+export const TEST_RESULT_ROW_FAULTS = ['cells', 'case_missing', 'case_unknown', 'case_twice', 'result_unknown', 'comment_missing', 'comment_too_long', 'comment_secret', 'comment_personal_data', 'characters', 'not_yours'] as const
 export type TestResultRowFault = (typeof TEST_RESULT_ROW_FAULTS)[number]
 export const RefusedTestResult = z.strictObject({
   /** The row of the file, its header being row 1. */

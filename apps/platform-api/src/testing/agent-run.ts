@@ -1067,7 +1067,7 @@ async function recordBlocked(env: TestAgentEnv, turn: Turn, comment: string): Pr
           if (!(await mayOnTests(tx, turn.startedBy, e.projectId, 'tests.write'))) return false
           const manage = await mayOnTests(tx, turn.startedBy, e.projectId, 'tests.manage')
           if (!manage && e.runOwnerId !== turn.startedBy && e.testerId !== null && e.testerId !== turn.startedBy) return false
-          await updateTestExecution(tx, env.tests(), agentActorOf(turn), e.id, { version: e.version, result: 'blocked', comment, ...(await testTurnStart(tx, { agentRunId: row.id, executionId: e.id })) }, { manage })
+          await updateTestExecution(tx, env.tests(), agentActorOf(turn), e.id, { version: e.version, result: 'blocked', comment, ...(await testTurnStart(tx, { agentRunId: row.id, executionId: e.id })) }, { manage }, { ownWords: true })
           return true
         },
         { userId: turn.startedBy, name: 'tests.agent_run.blocked' },

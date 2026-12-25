@@ -297,7 +297,9 @@ at most 500. A run is **Draft** when made, **In progress** once started (**Start
   preconditions or steps differ now) or that the case was deleted (`caseDeleted`).
 - **Results**: a new execution is **Untested**; a tester records **Pass**, **Fail**, **Blocked**, **Skipped** or
   **Invalid**. Every result but Pass needs a comment (Markdown, at most 10,000 characters; 422 `comment_required`
-  without one). Setting a recorded execution back to **Untested** clears its comment, its times and who recorded it,
+  without one). A comment that looks like it holds a credential, as a log often does, is refused (422 `secret_in_comment`), and
+  the organisation's [rules for personal data](personal-data.md) hold for it as for every comment. The bug that is filed with the
+  comment's words gets them as they were stored. Setting a recorded execution back to **Untested** clears its comment, its times and who recorded it,
   and deletes its evidence files in the same change. Each execution keeps when its first result was recorded (or when
   the tester began, as the web app sends it) and when its last one was, and who recorded it and how (a person, the
   agent, an MCP client or the API).
@@ -436,8 +438,8 @@ files.
    | `comment` | What happened. Every result needs one, except `pass` and `untested` |
 
 3. **Import results** records each row as you. A row that cannot be taken is listed with its number and the reason, and the
-   others are kept: a case that the run does not have, a case that is there twice, an unknown result, a comment that is missing
-   or longer than 10,000 characters, a case that someone else tests, or a row with more or fewer cells than the first one
+   others are kept: a case that the run does not have, a case that is there twice, an unknown result, a comment that is missing,
+   longer than 10,000 characters, or holds a credential or personal data that the organisation refuses, a case that someone else tests, or a row with more or fewer cells than the first one
    (put quotes around a text with a comma). A row that says what the run has already changes nothing, so the script may send
    the same file again. `untested` takes nobody's result back.
 

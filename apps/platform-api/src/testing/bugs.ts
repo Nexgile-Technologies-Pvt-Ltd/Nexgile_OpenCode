@@ -257,7 +257,9 @@ export async function recordResult(tx: OrgTx, env: TestsEnv, actor: TestsActor, 
   }
   const execution = await updateTestExecution(tx, env, actor, executionId, change, rights)
   if (!fileBug) return { execution, bug: null }
-  const bug = await createTestBug(tx, env, actor, execution.projectId, { ...fileBug, executionId: execution.id }, { prefix: 'body.fileBug' })
+  // the description that the form took from the comment is what was stored of the comment
+  const description = fileBug.description.trim() === change.comment?.trim() ? execution.comment : fileBug.description
+  const bug = await createTestBug(tx, env, actor, execution.projectId, { ...fileBug, description, executionId: execution.id }, { prefix: 'body.fileBug' })
   return { execution, bug }
 }
 

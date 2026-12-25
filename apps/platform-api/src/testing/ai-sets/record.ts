@@ -179,7 +179,7 @@ export async function record(tx: OrgTx, env: TestsEnv, actor: TestsActor, set: A
       for (const target of document.targets) {
         const execution = executions.get(cases.get(keyOf({ specId: document.specId, ...target }))!)!
         const verdict = judgeAiTarget(target, run.counts)
-        await updateTestExecution(tx, env, actor, execution.id, { version: execution.version, result: RESULT_OF[verdict], comment: resultComment(target, run.counts, verdict) }, manage)
+        await updateTestExecution(tx, env, actor, execution.id, { version: execution.version, result: RESULT_OF[verdict], comment: resultComment(target, run.counts, verdict) }, manage, { ownWords: true })
       }
     }
     await endTestRun(tx, env, actor, testRunId, manage)

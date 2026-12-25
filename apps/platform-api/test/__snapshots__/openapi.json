@@ -51066,6 +51066,8 @@
                               "result_unknown",
                               "comment_missing",
                               "comment_too_long",
+                              "comment_secret",
+                              "comment_personal_data",
                               "characters",
                               "not_yours"
                             ]
