@@ -71,6 +71,8 @@ describe('the agent\'s progress', () => {
     expect(bar({}, false)).not.toContain('data-parity-ask')
     expect(bar({}, true, false)).not.toContain('data-parity-ask')
     expect(textOf(bar({}, true, false))).not.toContain('goes on')
+    // who may not decide is not told that a pair waits for them
+    expect(textOf(bar({}, true, false))).toContain('18 proposed pairs wait for an editor')
   })
   test('the button needs all four switches, the right to decide and something to look at', () => {
     const on = (off?: string) => (_: string, key: string) => key !== off
@@ -161,6 +163,13 @@ describe('one feature or rule', () => {
     expect(text).toContain('The numbers differ. Old: 5. New: 7.')
     expect(text).toContain('Feature: Vouchers')
     expect(textOf(open(rule({ numbers: { old: ['5'], new: [] } }) as ParityItemDetail & object))).toContain('Old: 5. New: none.')
+  })
+  test('a feature whose rules are all decided says that it waits for a decision of its own', () => {
+    const rules = (open: number) => ({ rules: { ...plan().rules, total: 5 + open, kept: 3, changed: 2, dropped: 0, open } })
+    expect(textOf(open(rules(0)))).toContain('Every rule of this feature is decided. Now decide on the feature itself.')
+    expect(textOf(open(rules(1)))).not.toContain('Now decide on the feature itself')
+    expect(textOf(open({ ...rules(0), state: 'changed' }))).not.toContain('Now decide on the feature itself')
+    expect(textOf(open(rules(0), { plan: plan({ mayDecide: false }) }))).not.toContain('Now decide on the feature itself')
   })
   test('the proposal with its sentence, and for whom the agent worked', () => {
     const text = textOf(open({ proposal: proposal() }))

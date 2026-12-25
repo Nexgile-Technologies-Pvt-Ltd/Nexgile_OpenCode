@@ -755,6 +755,8 @@ describe('buildAgentChatInstructions', () => {
       expect(buildAgentChatInstructions(without)).not.toContain('propose_difference_reasons');
     }
     // RPL-9: and with a list for closing the old system
+    // each interface and each job has its own proof, so they are not put into one point
+    expect(AGENT_CHAT_CLOSING_TOOL_LINE).toContain('of three interfaces the first one fills the point of the list, and each other one is a point of its own');
     expect(buildAgentChatInstructions(input({ writesAvailable: true, closingAvailable: true }))).toContain(AGENT_CHAT_CLOSING_TOOL_LINE);
     for (const without of [input({ writesAvailable: true }), input({ closingAvailable: true }), input({ writesAvailable: true, closingAvailable: true, toolsAvailable: false })]) {
       expect(buildAgentChatInstructions(without)).not.toContain('propose_closing');

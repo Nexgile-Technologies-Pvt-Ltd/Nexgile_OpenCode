@@ -51,8 +51,9 @@ rules it compared and a sentence why, or says that it found none. Stop it whenev
 - **A proposal pairs and decides nothing.** You accept it, refuse it, or pair the feature yourself, which answers the proposal
   too. After **Refuse proposal** the agent leaves the feature alone, until you choose **Let the agent look again**.
 - **Accept pairs** pairs the features and the rules that were compared. **Accept and decide** also decides on the rules that
-  nobody decided on: the same ones are kept, the different ones changed, with the agent's sentence as the reason. A feature is
-  decided too once none of its rules is open: kept, or changed when one of its rules is.
+  nobody decided on: the same ones are kept, the different ones changed, with the agent's sentence as the reason. The feature is
+  decided with them when none of its rules stays open: kept, or changed when one of its rules is. When you decide on the
+  last open rule later, by itself, the feature waits for a decision of its own, and says so.
 - **A rule with another number is never the same.** Nexgile compares the numbers of both wordings itself, so a limit of 5 and
   one of 7 are shown as different even if the agent calls them the same.
 - Rules only on the old side stay open: pair, change or drop them. Rules only on the new side are listed with the feature.

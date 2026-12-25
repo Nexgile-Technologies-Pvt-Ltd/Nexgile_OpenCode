@@ -109,6 +109,8 @@ export function ItemDetailView({ orgSlug, projectKey, plan, item, documents, bus
   const rule = item.level === 'rule'
   const { decision, lookAgain, proposal, compared, numbers, proof } = item
   const mayChange = plan.mayDecide && item.old !== null
+  // deciding on the last rule decides nothing about the feature itself: say so, or it stands there as open without a word
+  const allRulesDecided = mayChange && !rule && item.state === 'open' && !item.waiting && item.rules !== null && item.rules.total > 0 && item.rules.open === 0
   const then = lookAgain !== null && decision !== null && (decision.oldText !== null || decision.newTexts.length > 0)
   const link = 'text-label-sm text-foreground/70 underline-offset-2 hover:text-accent hover:underline'
   return (
@@ -124,6 +126,7 @@ export function ItemDetailView({ orgSlug, projectKey, plan, item, documents, bus
         <StateBadge item={item} />
       </div>
       {item.late && <p className="text-label-sm text-foreground/70">{t('specs.parity.lateSince', { time: dateTime(item.since) })}</p>}
+      {allRulesDecided && <p className="text-label-sm" data-parity-rules-decided="">{t('specs.parity.detail.rulesDecided')}</p>}
       {status}
       <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label={t('specs.parity.detail.actions')}>
         <ActButtons items={[item]} plan={plan} busy={busy} onAct={onAct} onRefuseDrop={onRefuseDrop}>
