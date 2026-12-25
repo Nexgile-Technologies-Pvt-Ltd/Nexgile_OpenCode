@@ -3,7 +3,8 @@ import { fieldsOf, readAnswer } from '@nexgile/agent-spec/answers'
 import type { Times } from '../../runs/times.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
+import { ButtonLink } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
@@ -27,6 +28,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
       {view && (
         <div className="max-w-3xl space-y-6">
           <Standing view={view} times={times} />
+          {view.connects !== null && <Connect area={place.area.id} connection={view.connects} />}
           {view.text && (
             <OutsideBox source={t('inbox.question.text')} note={view.about ? t('inbox.question.from', { who: visible(view.about.askedBy) }) : t('inbox.fromOutside')}>
               <LongText text={view.text} />
@@ -58,6 +60,20 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
         </div>
       )}
     </Page>
+  )
+}
+
+/** The run waits for the account of this person. The page of the Runtime on which they agree leads back to here. */
+function Connect({ area, connection }: { area: string; connection: string }) {
+  const { t } = useTexts()
+  const { address } = useConsole()
+  return (
+    <Notice title={t('inbox.question.connect.why', { connection: visible(connection) })}>
+      <p>{t('inbox.question.connect.more')}</p>
+      <ButtonLink look="main" className="mt-2" href={`${address.base}connect?${new URLSearchParams({ area, connection, to: address.here() })}`}>
+        {t('documents.connect')}
+      </ButtonLink>
+    </Notice>
   )
 }
 

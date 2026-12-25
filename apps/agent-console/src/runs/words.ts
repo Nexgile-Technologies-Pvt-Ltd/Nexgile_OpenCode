@@ -79,8 +79,8 @@ export class Words {
   person = (id: string): string => nameIn(this.names.people, id) ?? id
   accessKey = (id: string): string => this.quoted(nameIn(this.names.keys, id) ?? id)
   tool = (ref: ToolRef): string => this.quoted(nameIn(this.names.tools, `${ref.kind}:${ref.id}`) ?? ref.id)
-  /** A role is an id of the package, such as `finance-lead`, and is read as words. */
-  role = (role: string): string => this.quoted(role.replace(/^role:/, '').replaceAll('-', ' '))
+  /** A role is an id of the package, such as `finance-lead`, and is read as words. In its place can stand one person. */
+  role = (role: string): string => role.startsWith('person:') ? this.person(role.slice('person:'.length)) : this.quoted(role.replace(/^role:/, '').replaceAll('-', ' '))
 
   /** What a rule or a policy is called. */
   rule = (id: string): string => this.quoted(nameIn(this.names.rules, id.replace(/^rule:/, ''))?.title ?? id)

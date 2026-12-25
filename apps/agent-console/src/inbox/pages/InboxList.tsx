@@ -154,7 +154,7 @@ function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; 
       </div>
       <div className="text-label text-secondary">
         {!isGone && <p>{children}</p>}
-        <p className="break-words">{role === null ? t('inbox.list.byName') : roleName(texts, role)}</p>
+        <p className="break-words">{role === null || role.startsWith('person:') ? t('inbox.list.byName') : roleName(texts, role)}</p>
       </div>
     </li>
   )

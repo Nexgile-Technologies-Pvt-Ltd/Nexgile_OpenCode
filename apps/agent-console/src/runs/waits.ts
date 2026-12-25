@@ -21,7 +21,7 @@ export function waitSentences({ t, language }: Pick<Texts, 't' | 'language'>, wa
         return { id, text: t('runs.waits.worker', { connection: quoted(name), name: quoted(key), since }) }
       case 'approval':
       case 'question': {
-        const who = either.format(new Set(asked.flatMap(({ role, people }) => (role === null ? people : [quoted(role.replaceAll('-', ' '))]))))
+        const who = either.format(new Set(asked.flatMap(({ role, people }) => (role === null || role.startsWith('person:') ? people : [quoted(role.replaceAll('-', ' '))]))))
         return { id, text: t(about === 'approval' ? 'runs.waits.approval' : 'runs.waits.question', { who, since }) }
       }
     }

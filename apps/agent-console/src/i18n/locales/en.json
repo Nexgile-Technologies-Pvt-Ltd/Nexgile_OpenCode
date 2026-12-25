@@ -972,6 +972,8 @@
   "inbox.question.about": "It is about this request:",
   "inbox.question.answer": "The answer",
   "inbox.question.answered": "{{who}} answered this.",
+  "inbox.question.connect.more": "The work waits for that. It goes on by itself as soon as you have agreed there.",
+  "inbox.question.connect.why": "This is done in your name, so it needs your own account of “{{connection}}”.",
   "inbox.question.forGood": "The first answer counts, and it cannot be taken back.",
   "inbox.question.form": "Your answer",
   "inbox.question.from": "Written by {{who}}",

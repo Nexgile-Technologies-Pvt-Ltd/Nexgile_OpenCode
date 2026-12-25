@@ -54,6 +54,15 @@ describe('what a workflow needs a person for', () => {
     expect(personNeedOf(withOwn('refund', (pkg) => { pkg.agents = {}; pkg.reads = {}; pkg.actions = {} }), 'refund')).toBeNull()
     expect(personNeedOf(withOwn('refund', (pkg) => { pkg.connections = null as never }), 'refund')).toBeNull()
   })
+  test('several connections come in the order of the package, whichever the workflow comes to first', () => {
+    const pkg = withOwn('refund', (pkg) => {
+      pkg.connections!.connections.ledgerly!.access = 'person'
+      pkg.reads['get-invoice']!.connection = 'own'
+    })
+    expect(personNeedOf(pkg, 'refund')!.connections.map(({ id }) => id)).toEqual(['ledgerly', 'own'])
+    pkg.connections!.connections = { own: pkg.connections!.connections.own!, ledgerly: pkg.connections!.connections.ledgerly! }
+    expect(personNeedOf(pkg, 'refund')!.connections.map(({ id }) => id)).toEqual(['own', 'ledgerly'])
+  })
   test('without a title, the connection has its name', () => {
     const pkg = withOwn('refund', (pkg) => { pkg.reads['get-invoice']!.connection = 'own' })
     delete (pkg.connections!.connections.own as { title?: string }).title

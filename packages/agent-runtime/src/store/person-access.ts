@@ -66,6 +66,12 @@ export async function addAccessQuestion(tx: AreaTx, question: { questionId: stri
     insert into access_questions (area_id, question_id, connection, person_id) values (${tx.area}, ${question.questionId}, ${question.connection}, ${question.personId}) on conflict do nothing`
 }
 
+/** The connection of which this question wants the account of a person. Null: it asks for something else. */
+export async function connectionAskedFor(tx: AreaTx, questionId: string): Promise<string | null> {
+  const [row] = await sqlOf(tx)<{ connection: string }>`select connection from access_questions where area_id = ${tx.area} and question_id = ${questionId}`
+  return row?.connection ?? null
+}
+
 /** The open questions of runs that wait for this person to connect their account. */
 export async function listAccessQuestions(tx: AreaTx, of: { connection: string; personId: string }): Promise<string[]> {
   return idsOf(await sqlOf(tx)<{ id: string }>`

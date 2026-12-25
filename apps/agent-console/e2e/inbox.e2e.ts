@@ -687,6 +687,33 @@ test('a question: every kind of field, what does not fit beside its field, a fil
   await expect(send).toHaveCount(0)
 })
 
+test('a question for the account of a person has a button that leads to the page where they agree, and back', async ({ context, bench }) => {
+  const role = newRole()
+  const { id } = await bench.tell('question', { role, form: { type: 'object', properties: { connected: { type: 'boolean', title: 'My account is connected' } }, required: ['connected'] } })
+  const { page } = await open(bench, context, role, id)
+  await settled(page)
+  const link = page.getByRole('link', { name: 'Connect your account' })
+  await expect(page.getByRole('radio').first()).toBeVisible()
+  await expect(link).toHaveCount(0)
+  // which question is one of these, the Runtime knows: here its answer says so. The whole way is in journey-handbook.e2e.ts
+  let connects: string | null = 'hand & <b>book</b>'
+  await page.route(`**/questions/${id}`, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), connects } })
+  })
+  await page.reload()
+  await expect(main(page)).toContainText('This is done in your name, so it needs your own account of “hand & <b>book</b>”.')
+  const to = new URL((await link.getAttribute('href'))!, page.url())
+  expect([to.pathname, Object.fromEntries(to.searchParams)]).toEqual(['/agents/connect', { area: 'finance', connection: 'hand & <b>book</b>', to: `/areas/finance/inbox/${id}` }])
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(page.getByRole('link', { name: 'Ihr Konto verbinden' })).toBeVisible()
+  await expect(main(page)).toContainText('Das geschieht in Ihrem Namen')
+  // somebody has agreed, or the question is over
+  connects = null
+  await expect(page.getByRole('link', { name: 'Ihr Konto verbinden' })).toHaveCount(0, { timeout: 15_000 })
+})
+
 test('a file that is missing: the keyboard goes to its field, also when the page takes its time to ask what holds', async ({ context, bench }) => {
   const role = newRole()
   const form = { type: 'object', properties: { letter: { type: 'string', format: 'file', title: 'The letter' } }, required: ['letter'] }

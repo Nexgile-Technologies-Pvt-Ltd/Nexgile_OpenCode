@@ -4,7 +4,7 @@ import { namedBy, type Named } from './uses.ts'
 
 /** Why the runs of a workflow have to work for somebody. */
 export interface PersonNeed {
-  /** The connections with `access: person` to which the workflow comes, by title. */
+  /** The connections with `access: person` to which the workflow comes, in the order of the package. */
   connections: { id: string; title: string }[]
   /** The actions on the way that have a limit for each person. */
   limits: { id: string; title: string }[]
@@ -21,16 +21,15 @@ const LEADS_ON: ReadonlySet<string> = new Set(['workflows', 'agents', 'reads', '
 export function personNeedOf(model: PackageModel, workflow: string): PersonNeed | null {
   const way: Pick<Named, 'part' | 'id'>[] = [{ part: 'workflows', id: workflow }]
   const seen = new Set([`workflows/${workflow}`])
-  const need: PersonNeed = { connections: [], limits: [] }
   for (const one of way) {
-    const action = one.part === 'actions' ? model.actions[one.id] : undefined
-    if (action && limitsOf(action).some((limit) => limit.for === 'person')) need.limits.push({ id: action.id, title: action.title })
-    for (const { part, id, title = id } of namedBy(model, one)) {
+    for (const { part, id } of namedBy(model, one)) {
       if (seen.has(`${part}/${id}`)) continue
       seen.add(`${part}/${id}`)
-      if (part === 'connections' && model.connections?.connections[id]?.access === 'person') need.connections.push({ id, title })
-      else if (LEADS_ON.has(part)) way.push({ part, id })
+      if (LEADS_ON.has(part)) way.push({ part, id })
     }
   }
-  return need.connections.length + need.limits.length === 0 ? null : need
+  const connections = Object.entries(model.connections?.connections ?? {}).filter(([id, { access }]) => access === 'person' && seen.has(`connections/${id}`))
+  const limits = Object.values(model.actions).filter((action) => seen.has(`actions/${action.id}`) && limitsOf(action).some((limit) => limit.for === 'person'))
+  if (connections.length + limits.length === 0) return null
+  return { connections: connections.map(([id, { title = id }]) => ({ id, title })), limits: limits.map(({ id, title }) => ({ id, title })) }
 }

@@ -972,6 +972,8 @@
   "inbox.question.about": "Es geht um diese Anfrage:",
   "inbox.question.answer": "Die Antwort",
   "inbox.question.answered": "{{who}} hat geantwortet.",
+  "inbox.question.connect.more": "Die Arbeit wartet darauf. Sie geht von selbst weiter, sobald Sie dort zugestimmt haben.",
+  "inbox.question.connect.why": "Das geschieht in Ihrem Namen und braucht deshalb Ihr eigenes Konto bei „{{connection}}“.",
   "inbox.question.forGood": "Die erste Antwort zählt und lässt sich nicht zurücknehmen.",
   "inbox.question.form": "Ihre Antwort",
   "inbox.question.from": "Geschrieben von {{who}}",

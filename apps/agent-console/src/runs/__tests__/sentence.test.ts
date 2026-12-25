@@ -187,6 +187,13 @@ describe('every event has a sentence in every language', () => {
   })
 })
 
+test('whoever is asked by name stands there with the name, and with the address when nobody knows one', () => {
+  const asked = (role: string) => sentenceOf(views([{ type: 'question.asked', v: 1, questionId: 'question-1', step: 'ask', title: 'Connect your account', role, deadline }])[0]!, other, wordsFor('en', events)).text
+  expect(asked('person:person-3')).toStartWith(`${NAMES.people['person-3']} was asked a question`)
+  expect(asked('person:mia@acme.test')).toStartWith('mia@acme.test was asked a question')
+  expect(asked('role:finance-lead')).toStartWith('“finance lead” was asked a question')
+})
+
 describe('the values of the case', () => {
   test('are never in a sentence, and always beside it', () => {
     for (const view of events) {

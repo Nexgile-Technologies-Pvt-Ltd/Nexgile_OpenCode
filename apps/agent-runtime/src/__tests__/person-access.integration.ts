@@ -185,11 +185,21 @@ test('from the question of a waiting run through all pages: the person agrees, t
   const runId = await start(browser, 'own', 'The scanner is broken')
   await comesTo(browser, runId, 'waiting')
   expect(await openedBy('The scanner is broken')).toEqual([])
+  // whoever looks at the run reads the name of who is asked, and not a number
+  const { id: miaId, name } = (await ask(browser, 'GET', '/api/v1/me')).body
+  expect((await ask(browser, 'GET', `${AREA}/runs/${runId}`)).body.waitsFor).toMatchObject([{ about: 'question', role: `person:${miaId}`, people: [name] }])
+  const events = `${AREA}/runs/${runId}/events`
+  const last = (await ask(browser, 'GET', events)).body.events.at(-1)
+  expect(last.event).toMatchObject({ type: 'question.asked', role: `person:${miaId}` })
+  // also when nothing else in the answer is about her
+  expect((await ask(browser, 'GET', `${events}?after=${last.number - 1}`)).body).toMatchObject({ events: [{ number: last.number }], people: { [miaId]: name } })
   const { entries } = (await ask(browser, 'GET', `${AREA}/inbox`)).body
   expect(entries).toMatchObject([{ kind: 'question', title: 'Connect your account of desk' }])
   const question = (await ask(browser, 'GET', `${AREA}/questions/${entries[0].id}`)).body
   const link = /http:\S+/.exec(JSON.parse(JSON.stringify(question)).text)![0]
   expect(link).toBe(`${address}${connectPage}`)
+  // the page of the question has a button for it
+  expect(question).toMatchObject({ state: 'open', connects: 'desk', you: { may: true } })
 
   const end = await connect(browser, await browser.open(link), 'mia.member')
   expect([end.status, end.url.startsWith(`${address}/connect/callback?`)]).toEqual([200, true])
@@ -197,6 +207,7 @@ test('from the question of a waiting run through all pages: the person agrees, t
   await comesTo(browser, runId, 'done')
   expect(await openedBy('The scanner is broken')).toEqual(['Mia Member'])
   expect((await ask(browser, 'GET', `${AREA}/inbox`)).body.entries).toEqual([])
+  expect((await ask(browser, 'GET', `${AREA}/questions/${entries[0].id}`)).body).toMatchObject({ state: 'answered', connects: null })
   expect(await stateOf(browser)).toEqual([{ connection: 'desk', state: 'ready', connectedAt: expect.stringMatching(/Z$/) }])
   expect((await browser.open(link)).text).toContain('Your account is connected since')
 

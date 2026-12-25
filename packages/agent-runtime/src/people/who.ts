@@ -9,6 +9,9 @@
 /** `role:finance-lead` and `finance-lead` are the same; a person is known by an id or an email address, and addresses do not differ by case. */
 export const whoOf = (named: string): string => (named.startsWith('role:') ? named.slice('role:'.length) : named.startsWith('person:') ? named.toLowerCase() : named)
 
+/** The id or the address when somebody is asked by name, and null for a role. */
+export const personIn = (named: string | null): string | null => (named?.startsWith('person:') ? named.slice('person:'.length) : null)
+
 /** Every name under which a person can be asked in this area. Without any role here a person is nobody here, also when a package names them. */
 export function namesOf(person: PersonNow): string[] {
   if (person.roles.length === 0) return []

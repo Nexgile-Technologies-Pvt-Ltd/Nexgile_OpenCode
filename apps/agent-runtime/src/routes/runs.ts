@@ -4,6 +4,7 @@
  * Everybody with a role in the area reads what happened. The values of a case (what came in, what went out, what a person wrote) go only
  * to those of `VALUES_FOR` (`src/runs/may-see.ts`): for all others the server empties them before they leave, so no page has to hide anything.
  */
+import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, verifyRecord } from '@nexgile/agent-runtime/record'
 import { getRunFacts, listDoorOfRuns, listRuns, listWaitsFor, namesOfIds, ROLES, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
@@ -37,8 +38,8 @@ const Run = z.object({
   /** Of the models, in US dollars. */
   costUsd: z.string(),
   /**
-   * Whom or what it waits for now. `role`: whoever has it; `people`: these persons. `name` and `key`: of an `event`, its id and which one of
-   * them, such as the number of an invoice; of a `worker`, the connection and the function that no action worker takes at the moment. The key
+   * Whom or what it waits for now. `role`: whoever has it, or one person as `person:` and their id or address; `people`: the names of who is
+   * asked by name. `name` and `key`: of an `event`, its id and which one of them, such as the number of an invoice; of a `worker`, the connection and the function that no action worker takes at the moment. The key
    * of an event is null for whoever may not see the values of a case, and when the area hides it. Whoever may has to know it, as they have to
    * know what an action was called with. `until`: when nobody is asked or waited for
    * any longer, and of a `time` when the step goes on by itself. Of many steps that wait at the same time, the first ones stand here.
@@ -60,7 +61,7 @@ const Run = z.object({
 async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: boolean): Promise<Array<z.input<typeof Run>>> {
   const waits = await listWaitsFor(tx, runs.map(({ id }) => id))
   const starters = (kind: string): string[] => runs.filter(({ startedBy }) => startedBy.kind === kind).map(({ startedBy }) => startedBy.id)
-  const names = await namesOfIds(tx, { people: [...new Set([...starters('person'), ...waits.flatMap(({ people }) => people)])], keys: [...new Set(starters('api'))] })
+  const names = await namesOfIds(tx, { people: [...new Set([...starters('person'), ...waits.flatMap(({ people, role, standIn }) => [...people, ...[role, standIn].flatMap((one) => personIn(one) ?? [])])])], keys: [...new Set(starters('api'))] })
   const byRun = Map.groupBy(waits, ({ runId }) => runId)
   const doors = new Map((await listDoorOfRuns(tx, runs.map(({ id }) => id))).map(({ runId, agent, namedCase }) => [runId, { agent, namedCase }]))
   return runs.map((run) => {
@@ -74,7 +75,10 @@ async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: bo
 const whom = ({ about, id, role, standIn, people, name, key, since, until }: RunWaitsFor, names: Record<string, string>, seesValues: boolean) => {
   const same = { about, id, name, key: about === 'event' && !seesValues ? null : key, since, until }
   if (about !== 'approval' && about !== 'question') return [{ ...same, role: null, people: [] }]
-  return [role, standIn].filter((one, index) => one !== null || (index === 0 && people.length > 0)).map((one) => ({ ...same, role: one, people: people.map((person) => names[person] ?? person) }))
+  return [role, standIn].filter((one, index) => one !== null || (index === 0 && people.length > 0)).map((one) => {
+    const person = personIn(one)
+    return { ...same, role: one, people: (person === null ? people : [person]).map((id) => names[id] ?? id) }
+  })
 }
 
 const RunPath = z.object({ area: z.string(), run: Id })

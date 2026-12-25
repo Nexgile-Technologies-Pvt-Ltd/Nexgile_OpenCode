@@ -168,6 +168,8 @@ An email links to `inbox/<id>`, an approval or a question.
 
 The page makes the form from the `form` of the step, in the order and with the words of the package: labels, help, the words of each choice, the possible days, and which files. What does not fit is said beside the field. A number that can be read in two ways, such as "1.250", is not sent. A file goes to the Runtime when it is chosen, and becomes a part of the answer when the answer is sent.
 
+When a run waits for the [own account of a person](person-access.md), the question has the button **Connect your account**. It leads to the page where they agree, and back to the question. Nobody has to write an answer: with the account, the run goes on by itself.
+
 ### A result that nobody knows
 
 When a system did not say whether an action happened, and the Runtime cannot ask it, a person has to look there (`inbox/unknown`). The page shows what was sent, with which number the system got it, and what the system said last. The person says "It happened", "It did not happen" or "I cannot tell", and writes where they looked and what they saw. After "I cannot tell" it stays open, and the next person reads the sentence. Operators answer, auditors read. What turned out otherwise later (it happened after all, or twice) stands in the same list until an operator has taken note of it.

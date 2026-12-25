@@ -7,7 +7,7 @@ const one = (about: WaitsFor['about'], more: Partial<WaitsFor> = {}): WaitsFor =
 const say = (language: 'en' | 'de', ...waits: WaitsFor[]): string[] => waitSentences(textsOf(language), waits, (at) => at).map(({ text }) => text)
 
 const WAITS = [
-  one('approval', { role: 'finance-lead' }), one('approval', { role: 'finance-head' }), one('question', { id: 'q', people: ['Ada', 'Mia'] }),
+  one('approval', { role: 'finance-lead' }), one('approval', { role: 'finance-head' }), one('question', { id: 'q', people: ['Ada', 'Mia'] }), one('question', { id: 'c', role: 'person:01a2-45c9', people: ['Ben Example'] }),
   one('event', { id: 'money/1', name: 'invoice-paid', key: 'INV-1' }), one('event', { id: 'money/2', name: 'invoice-paid' }), one('time', { id: 'a' }), one('worker', { id: 'w', name: 'shop', key: 'get-order', until: null }),
 ]
 
@@ -15,6 +15,7 @@ test('each of them in English and in German', () => {
   expect(say('en', ...WAITS)).toEqual([
     'Waits for an approval by “finance lead” or “finance head” since Monday',
     'Waits for an answer of Ada or Mia since Monday',
+    'Waits for an answer of Ben Example since Monday',
     'Waits for the event “invoice-paid” with the key “INV-1” since Monday, at the latest until Friday',
     'Waits for the event “invoice-paid” since Monday, at the latest until Friday',
     'Goes on by itself on Friday',
@@ -23,6 +24,7 @@ test('each of them in English and in German', () => {
   expect(say('de', ...WAITS)).toEqual([
     'Wartet seit Monday auf eine Freigabe durch „finance lead“ oder „finance head“',
     'Wartet seit Monday auf eine Antwort von Ada oder Mia',
+    'Wartet seit Monday auf eine Antwort von Ben Example',
     'Wartet seit Monday auf das Ereignis „invoice-paid“ mit dem Schlüssel „INV-1“, längstens bis Friday',
     'Wartet seit Monday auf das Ereignis „invoice-paid“, längstens bis Friday',
     'Geht am Friday von selbst weiter',

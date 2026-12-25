@@ -1,6 +1,7 @@
 /** Events of a run as the pages tell them: without the values that the reader has no right to, and with the names of the people in them. */
 import type { Actor, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { personalFieldsOf, withoutPersonal, type StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { personIn } from '@nexgile/agent-runtime/people'
 import { namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
@@ -42,6 +43,7 @@ function idsIn(event: RunEvent, actor: Actor): { people: string[]; keys: string[
   if ('person' in event) people.push(event.person)
   if ('forPerson' in event) people.push(event.forPerson)
   if ('people' in event) people.push(...event.people)
+  if ('role' in event) people.push(personIn(event.role))
   if ('decisions' in event) people.push(...event.decisions.map(({ person }) => person))
   return { people: people.filter((id) => id !== null), keys }
 }

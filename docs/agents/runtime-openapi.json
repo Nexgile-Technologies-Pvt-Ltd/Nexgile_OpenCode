@@ -23700,6 +23700,12 @@
                         }
                       ]
                     },
+                    "connects": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "askedAt": {
                       "type": "string",
                       "format": "date-time",
@@ -23852,6 +23858,7 @@
                     "standInAskedAt",
                     "to",
                     "about",
+                    "connects",
                     "askedAt",
                     "until",
                     "endsAt",
@@ -24263,6 +24270,12 @@
                             }
                           ]
                         },
+                        "connects": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "askedAt": {
                           "type": "string",
                           "format": "date-time",
@@ -24415,6 +24428,7 @@
                         "standInAskedAt",
                         "to",
                         "about",
+                        "connects",
                         "askedAt",
                         "until",
                         "endsAt",

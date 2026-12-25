@@ -3054,6 +3054,7 @@ export interface ApiRoutes {
         title: string
         askedBy: string
       } | null
+      connects: string | null
       askedAt: string
       until: string
       endsAt: string
@@ -3133,6 +3134,7 @@ export interface ApiRoutes {
           title: string
           askedBy: string
         } | null
+        connects: string | null
         askedAt: string
         until: string
         endsAt: string
