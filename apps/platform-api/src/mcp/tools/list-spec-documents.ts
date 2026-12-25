@@ -4,7 +4,8 @@
  *
  * GRN-4.1: the text also gives the address of a document's page (`…/s/<spec>/<kind>`), with one of the list's own as an
  * example, so an agent that links a document (a review's Conflict comment) copies it rather than building one: models
- * wrote a document id, a host of their own or `//o/…` instead.
+ * wrote a document id, a host of their own or `//o/…` instead. The project's own documents have pages too: a review
+ * that found two documents apart said that these have no address.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { McpToolFailure } from '../errors.ts'
@@ -39,7 +40,7 @@ export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', asyn
   const example = first?.documents[0]
   const contracts = result.specs.some((s) => s.documents.some((d) => d.kind === 'contract')) ? ' (an API contract: `/s/<spec>/contract/<file name>`)' : ''
   const page = first && example
-    ? `Link a document with its page's address, \`${projectUrl(deps, found.org.slug, found.hit.key)}/s/<spec>/<kind>\`${contracts}; for example \`${documentUrl(deps, found.org.slug, found.hit.key, first.spec.slug, example.kind, example.id, example.name)}\`.`
+    ? `Link a document with its page's address, \`${projectUrl(deps, found.org.slug, found.hit.key)}/s/<spec>/<kind>\`${contracts}; for example \`${documentUrl(deps, found.org.slug, found.hit.key, first.spec.slug, example.kind, example.id, example.name)}\`. A document of the project itself has its own page: \`/product/<name>\` (product and steering), \`/features/<name>\` or \`/design/<name>\` in place of \`/s/<spec>/<kind>\`.`
     : null
   const text = lines.length === 0 ? `The project ${found.hit.key} has no specs.` : [`Specs of ${found.hit.key}:`, ...lines, ...(page ? ['', page] : [])].join('\n')
   return { result, text }

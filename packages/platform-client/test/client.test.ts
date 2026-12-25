@@ -327,7 +327,7 @@ describe('timeouts and aborts', () => {
       })
     const params = { orgId: ORG, thingId: 't' }
     expect((await failure(client(slow, { timeoutMs: 50 }).c.call('things.get', { params }))).code).toBe('timeout')
-    const patient = client(slow, { timeoutMs: 50, routes: { ...TEST_ROUTES, 'things.get': { ...usual, answerSeconds: 5 } } })
+    const patient = client(slow, { timeoutMs: 50, routes: { ...TEST_ROUTES, 'things.get': Object.assign({ answerSeconds: 5 }, usual) } })
     expect(await patient.c.call('things.get', { params })).toEqual(THING)
   })
 

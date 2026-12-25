@@ -345,7 +345,7 @@ const en: EarsLanguage = {
         // a history that "stays" is kept, and nobody looks at it here
         // "records" a person looks through; "SHALL record a breach" and "records the time" show no collection, nor does one work item
         when: /\b(list|lists|search|results?|table|feed|history(?!\s+(?:stays?|remains?|unchanged|(?:is|are) kept)\b)|(?<!\b(?:work|line) )items?|(?:the|all|no|of|these|those|matching|shows?|displays?) records|records(?!\s+(?:an?|the|that|this|each|every|its|their|it|them|when|how|which|whether)\b)|dashboard|inbox|catalog(ue)?)\b/i,
-        covered: /\b(empty|no (results?|items?|records?|matches)|there (?:are|is) no|(?:contains?|holds?|has|have|finds?) no [\w-]+s|none|zero|nothing)\b/i,
+        covered: /\b(empty|no (results?|items?|records?|matches)|there (?:are|is) no|(?:contains?|holds?|has|have|had|finds?|found) no [\w-]+s|none|zero|nothing)\b/i,
         suggestion: 'WHEN there are no <items> THEN THE system SHALL show <an empty-state message>',
       },
       limits: {

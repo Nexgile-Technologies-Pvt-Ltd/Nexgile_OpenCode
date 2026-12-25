@@ -346,7 +346,7 @@ describe('reading work items', () => {
       expect(spec.documents.map((d: { id: string }) => d.id).sort()).toEqual(f.documents.map((d) => d.id).sort())
       // GRN-4.1: the text gives a document's page address to copy into a link, with one of the list's as an example
       const listed = docs.content[0]?.text ?? ''
-      expect(listed).toMatch(new RegExp(`Link a document with its page's address, \`https?://[^/\`]+/o/${f.orgA.slug}/specs/${f.project.key}/s/<spec>/<kind>\`; for example \`https?://[^/\`]+/o/${f.orgA.slug}/specs/${f.project.key}/s/[a-z0-9-]+/(requirements|design|tasks|bugfix)\`\\.$`))
+      expect(listed).toMatch(new RegExp(`Link a document with its page's address, \`https?://[^/\`]+/o/${f.orgA.slug}/specs/${f.project.key}/s/<spec>/<kind>\`; for example \`https?://[^/\`]+/o/${f.orgA.slug}/specs/${f.project.key}/s/[a-z0-9-]+/(requirements|design|tasks|bugfix)\`\\. A document of the project itself has its own page: \`/product/<name>\``))
       const example = /for example `([^`]+)`/.exec(listed)![1]!
       expect(docs.structuredContent.specs.some((s: { spec: { slug: string }; documents: Array<{ kind: string }> }) => s.documents.some((d) => example.endsWith(`/s/${s.spec.slug}/${d.kind}`)))).toBe(true)
       const read = await call(c, 'read_spec_document', { project: f.project.key, spec: f.spec.slug, kind: 'requirements' })
