@@ -211,14 +211,18 @@ export async function findContradictedFailure(tx: AreaTx, action: string, key: s
 export async function findForgottenAttempt(tx: AreaTx, action: string, keys: readonly string[]): Promise<AttemptRow | null> {
   if (keys.length === 0) return null
   const names = JSON.stringify(keys)
-  // the ids are found first, each half by the index that has its condition: with an "or", PostgreSQL reads every attempt of the area
+  // Name after name, and each half by the index that has its condition. The two "limit 1" make sure of it: without them, PostgreSQL reads all
+  // attempts of the action until it has statistics, which is in the first minute of an area.
   return attemptOf(
     await sqlOf(tx)<Raw>`
       select ${columns(tx)}
-      from action_attempts where area_id = ${tx.area} and id = any(array(
-        select id from action_attempts where area_id = ${tx.area} and action = ${action} and key = any(array(select jsonb_array_elements_text(${names}::text::jsonb))) and state <> 'failed'
-        union all select id from action_attempts where area_id = ${tx.area} and action = ${action} and key = any(array(select jsonb_array_elements_text(${names}::text::jsonb))) and state = 'failed' and contradiction is not null))
-      order by claimed_at desc, id desc limit 1`,
+      from action_attempts where area_id = ${tx.area} and id = (
+        select held.id from jsonb_array_elements_text(${names}::text::jsonb) as wanted(name) cross join lateral (
+          (select id, claimed_at from action_attempts where area_id = ${tx.area} and action = ${action} and key = wanted.name and state <> 'failed' limit 1)
+          union all
+          (select id, claimed_at from action_attempts where area_id = ${tx.area} and action = ${action} and key = wanted.name and state = 'failed' and contradiction is not null order by claimed_at desc, id desc limit 1)
+        ) held
+        order by held.claimed_at desc, held.id desc limit 1)`,
   )
 }
 

@@ -8,6 +8,10 @@
  *   - The key and the reserved amounts are written together or not at all.
  *   - An attempt is marked as sent before the call, so a stopped process leaves a trace and never a silent call.
  *   - A result that is not proven keeps its amounts reserved.
+ *
+ * The actions of an area meet in the counters of their limits: whoever changes one holds its row until the transaction ends, and all others
+ * wait. So each transaction changes them last, after the attempt and the record of the run. With the same order everywhere, no two wait for
+ * each other.
  */
 import { LedgerRefused, type Actor, type Claim, type ClaimResult, type Json, type JsonObject, type Ledger, type LimitUse, type Problem, type Settlement } from '../contracts/index.ts'
 import {
@@ -146,13 +150,14 @@ export class PostgresLedger implements Ledger {
       return null
     }
 
+    await endLooksAtFailures(tx, claim.actionId, digests.key)
+    await this.onChange(tx, { what: 'claimed', attempt: mine })
+    // the counters last (see the head of this file). Without its amounts nothing of this attempt stays
     for (const { use, counterId, window } of inOrder(claim.limits, at, caseId)) {
       const taken = await reserveAmount(tx, { attemptId: mine.id, counterId, limit: use.counter, window: window.key, windowEndsAt: window.end, currency: use.currency ?? '', amount: use.amount, max: use.max, at })
       if (taken.kind === 'over_limit') throw new Without({ kind: 'over_limit', counter: use.counter, left: taken.left })
       if (taken.kind === 'other_currency') throw new Without({ kind: 'refused', code: 'other_currency', message: `This limit counts ${taken.currency || 'pieces'}. An amount in ${use.currency ?? 'no currency'} is not converted.` })
     }
-    await endLooksAtFailures(tx, claim.actionId, digests.key)
-    await this.onChange(tx, { what: 'claimed', attempt: mine })
     return mine
   }
 
@@ -408,10 +413,11 @@ export class PostgresLedger implements Ledger {
     const output = a.answeredAt !== null && a.output ? { output: a.output, notes: a.notes, ...(a.state === 'sent' && a.problem ? { problem: a.problem } : {}) } : seen
     const settled = isOpen ? await this.end(tx, a, now, { state: 'done', settledBy: from, ...output }) : null
     if (kind === null) return { kind: 'settled', attempt: settled! }
+    const message = kind === 'more_than_once' ? `The business system did it ${times} times.` : `It counted as failed (${a.problem?.message ?? 'without a reason'}), and it happened after all.`
+    const contradiction = await this.contradict(tx, a, { kind, at: now.toISOString(), from, times, message })
     // the limit counts what really left the house, also when that is more than it allows
     await countReservations(tx, a.id, times, now)
-    const message = kind === 'more_than_once' ? `The business system did it ${times} times.` : `It counted as failed (${a.problem?.message ?? 'without a reason'}), and it happened after all.`
-    return this.contradict(tx, a, { kind, at: now.toISOString(), from, times, message })
+    return contradiction
   }
 
   private async didNotHappen(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom, seen: Problem): Promise<RowResult> {
@@ -444,12 +450,12 @@ export class PostgresLedger implements Ledger {
   }
 
   private async end(tx: AreaTx, a: AttemptRow, now: Date, end: Omit<AttemptEnd, 'at' | 'lookAt'>): Promise<AttemptRow> {
-    if (end.state !== 'unknown') await countReservations(tx, a.id, end.state === 'done' ? 1 : 0, now)
     const isAnother = await wentOutBefore(tx, { id: a.id, action: a.action, keys: [a.key, ...this.forgotten(a.key)] }, { since: later(now, -DOUBT_MS), looks: SETTLED_LOOKS_MS.length, unseenSince: later(now, -UNSEEN_MS) })
     // a call that never left is not looked at, unless the work of the one before it can still come
     const wait = a.state === 'claimed' && !isAnother ? null : nextLookIn(end.state, end.settledBy, 0, isAnother)
     const attempt = (await endAttempt(tx, a, { ...end, ...(end.problem ? { problem: problemOf(end.problem) } : {}), ...(end.said ? { said: { ...end.said, saw: cut(end.said.saw) } } : {}), at: now, lookAt: wait === null ? null : later(now, wait) }))!
     await this.onChange(tx, { what: 'ended', attempt })
+    if (end.state !== 'unknown') await countReservations(tx, a.id, end.state === 'done' ? 1 : 0, now)
     return attempt
   }
 }

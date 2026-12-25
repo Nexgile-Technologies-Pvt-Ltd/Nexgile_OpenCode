@@ -28,7 +28,7 @@ beforeAll(async () => {
     // three failed long ago, some are about something of their own, and three have an event that is on no list yet
     await sql`update runs set state = 'failed' where id in ('old-7', 'old-8', 'old-9')`
     await sql`update runs set subject = 'Invoice ' || id, search_subject = 'invoice ' || id where id like 'old-%5'`
-    await sql`update runs set listed_count = 3 where id in ('old-5', 'old-600', 'old-39000')`
+    await sql`update runs set listed_count = 3, to_list = true where id in ('old-5', 'old-600', 'old-39000')`
     // people were asked by the same rule, and have not said anything
     await sql`update approvals set state = 'open', rule = 'large', due_at = ends_at, next_at = ends_at, used_by = null, ended_at = null where id = any(array(select 'approval-old-' || i from generate_series(${RUNS - OPEN_APPROVALS + 1}::int, ${RUNS}::int) i))`
     await sql`update questions set due_at = ends_at where state = 'open'`

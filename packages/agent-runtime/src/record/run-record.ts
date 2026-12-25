@@ -95,7 +95,7 @@ export class StoredRunRecord implements RunRecord {
     return added.event
   }
 
-  /** Both parts in the transaction of the caller, for one that has the content of the event only then. Call it last. */
+  /** Both parts in the transaction of the caller, for one that has the content of the event only then. Call it last: only a counter that other runs wait for too comes after it. */
   async appendIn(tx: AreaTx, input: EventInput): Promise<RunEventRow> {
     // Always the run before its case, so that two transactions cannot wait for each other.
     await holdRunRecord(tx, input.scope.runId)

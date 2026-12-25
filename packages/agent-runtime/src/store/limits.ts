@@ -25,20 +25,21 @@ export interface NewReservation {
  */
 export async function reserveAmount(tx: AreaTx, r: NewReservation): Promise<{ kind: 'reserved' } | { kind: 'over_limit'; left: string } | { kind: 'other_currency'; currency: string }> {
   const sql = sqlOf(tx)
+  // one statement for both rows: from here on, the others who count in this limit wait
   const isTaken =
     (
       await sql`
-        insert into limit_counters as c (area_id, id, limit_id, "window", currency, window_ends_at, reserved)
-        select ${tx.area}, ${r.counterId}, ${r.limit}, ${r.window}, ${r.currency}, ${r.windowEndsAt}, ${r.amount}::numeric where ${r.amount}::numeric <= ${r.max}::numeric
-        on conflict (area_id, id) do update set reserved = c.reserved + excluded.reserved
-          where c.currency = excluded.currency and c.reserved + c.spent + excluded.reserved <= ${r.max}::numeric
-        returning 1 as ok`
+        with taken as (
+          insert into limit_counters as c (area_id, id, limit_id, "window", currency, window_ends_at, reserved)
+          select ${tx.area}, ${r.counterId}, ${r.limit}, ${r.window}, ${r.currency}, ${r.windowEndsAt}, ${r.amount}::numeric where ${r.amount}::numeric <= ${r.max}::numeric
+          on conflict (area_id, id) do update set reserved = c.reserved + excluded.reserved
+            where c.currency = excluded.currency and c.reserved + c.spent + excluded.reserved <= ${r.max}::numeric
+          returning c.area_id, c.id
+        )
+        insert into limit_reservations (area_id, attempt_id, counter_id, amount, reserved_at)
+        select area_id, ${r.attemptId}, id, ${r.amount}::numeric, ${r.at} from taken returning 1 as ok`
     ).length > 0
-  if (isTaken) {
-    await sql`
-      insert into limit_reservations (area_id, attempt_id, counter_id, amount, reserved_at) values (${tx.area}, ${r.attemptId}, ${r.counterId}, ${r.amount}::numeric, ${r.at})`
-    return { kind: 'reserved' }
-  }
+  if (isTaken) return { kind: 'reserved' }
   const counter = one(
     await sql<{ currency: string; left: string }>`
       select currency, trim_scale(greatest(${r.max}::numeric - reserved - spent, 0))::text as left from limit_counters where area_id = ${tx.area} and id = ${r.counterId}`,
