@@ -27,6 +27,7 @@ import {
   loadProjectMemory,
   loadWorkspaceProjects,
 } from '../projects/storage.ts';
+import { projectMemoryNoteText } from '../projects/memory-note.ts';
 import type { LoadedProject } from '../projects/types.ts';
 import { atomicWriteFileSync } from '../utils/files.ts';
 import { getMemorySettings } from './settings.ts';
@@ -217,7 +218,7 @@ export function updateProjectMemoryEntry(
   content: string,
   now: Date = new Date(),
 ): MemoryEntry | null {
-  const text = content.replace(/\r\n?/g, '\n').trim();
+  const text = projectMemoryNoteText(content);
   if (!text) return null;
   const path = getProjectMemoryPath(workspaceRootPath, projectSlug);
   const current = readFileOrEmpty(path);

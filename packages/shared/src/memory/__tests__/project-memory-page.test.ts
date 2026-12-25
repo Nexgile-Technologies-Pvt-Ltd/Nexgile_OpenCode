@@ -112,6 +112,22 @@ describe('editing a project memory entry', () => {
     expect(readFileSync(getProjectMemoryPath(workspaceRoot, slug), 'utf-8')).toBe('New intro.\n\n## Conventions\n\n- Spaces.\n');
   });
 
+  it('keeps one note one note: a heading in it, an open code block and extra blank lines do not cut it or take the next', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const file = () => readFileSync(getProjectMemoryPath(workspaceRoot, slug), 'utf-8');
+    appendProjectMemoryEntry(workspaceRoot, slug, formatProjectMemoryHeading(new Date('2026-11-09T10:00:00Z'), 'A', 'gotcha'), 'Lint first.\n## Why\n```sh\n## not a heading\nmake lint');
+    appendProjectMemoryEntry(workspaceRoot, slug, formatProjectMemoryHeading(new Date('2026-11-09T11:00:00Z'), 'B', 'fact'), 'Second.');
+    const [first, second, ...more] = listProjectMemoryEntries(workspaceRoot, slug);
+    expect(more).toEqual([]);
+    expect(first).toMatchObject({ type: 'gotcha', content: 'Lint first.\n### Why\n```sh\n## not a heading\nmake lint\n```' });
+    expect(second).toMatchObject({ type: 'fact', content: 'Second.' });
+
+    const edited = updateProjectMemoryEntry(workspaceRoot, slug, first!.id, 'Lint and tests.\r\n\r\n\r\n\r\n## Why\nThey fail in review.\n~~~\nmake test');
+    expect(edited).toMatchObject({ type: 'gotcha', writtenBy: 'user', content: 'Lint and tests.\n\n### Why\nThey fail in review.\n~~~\nmake test\n~~~' });
+    expect(listProjectMemoryEntries(workspaceRoot, slug).map((entry) => entry.type)).toEqual(['gotcha', 'fact']);
+    expect(file()).toContain('Second.');
+  });
+
   it('never reads a session named like the user marker as an edit by the user', () => {
     const heading = formatProjectMemoryHeading(new Date('2026-11-10T00:00:00Z'), 'Edited by the user', 'fact');
     const [entry] = parseProjectMemory(`## ${heading}\n\nx\n`);

@@ -42,6 +42,7 @@ import type {
 import { isProjectIconId, newProjectIcon } from './icons.ts';
 import { newProjectColor } from './colors.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
+import { projectMemoryNoteText } from './memory-note.ts';
 import { addProjectLibraryFiles, copyProjectLibrary, listProjectLibraryFilesForPrompt } from './library.ts';
 import { releaseWorkspaceUpload } from './workspace-uploads.ts';
 import { assertProjectInstructionsLength, normalizeProjectGoal, normalizeProjectName } from './instructions.ts';
@@ -222,7 +223,7 @@ export function appendProjectMemoryEntry(
   // Reading only to pick the blank line before the heading; the write itself never rewrites.
   const existing = existsSync(path) ? readFileSync(path, 'utf-8') : '';
   const separator = existing === '' ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
-  const chunk = `${separator}## ${cleanHeading}\n\n${note.trim()}\n`;
+  const chunk = `${separator}## ${cleanHeading}\n\n${projectMemoryNoteText(note)}\n`;
   appendFileSync(path, chunk, 'utf-8');
   return { path, heading: cleanHeading, bytesAppended: Buffer.byteLength(chunk, 'utf-8') };
 }
