@@ -65,6 +65,7 @@ export async function impactApis(env: ApiReadEnv, orgId: string, userId: string,
       isKnown: of ? isKnown(of.known) : false,
       lookedAt: of?.known.look?.finishedAt?.toISOString() ?? null,
       ...touchedTogether(of?.touched ?? []),
+      unsearched: of?.touched?.filter((t) => !t.json.isSearched).length ?? 0,
       changes: compared ? changesJson(compared, of?.touched ?? null) : [],
       plan: planAnswer(compared, plans.get(documentId)),
     }

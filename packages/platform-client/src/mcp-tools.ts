@@ -3583,7 +3583,7 @@ const GetSpecImpactOutput = z.strictObject({
     })
     .nullable(),
   /** IMP-4: the spec's API contracts, each compared now with what clients have: what breaks them, whom it touches, and the plan. */
-  apis: z.array(ImpactApi.pick({ documentId: true, name: true, state: true, breaking: true, isKnown: true, inside: true, maybe: true, outside: true }).extend({
+  apis: z.array(ImpactApi.pick({ documentId: true, name: true, state: true, breaking: true, isKnown: true, inside: true, maybe: true, outside: true, unsearched: true }).extend({
     changes: z.array(ImpactApi.shape.changes.element.pick({ message: true, route: true, routes: true, routeCount: true, inside: true, maybe: true, outside: true })),
     plan: z.strictObject({ state: z.enum(API_PLAN_STATES), version: z.string().nullable(), due: z.string().nullable(), told: z.array(z.string()) }),
   })),

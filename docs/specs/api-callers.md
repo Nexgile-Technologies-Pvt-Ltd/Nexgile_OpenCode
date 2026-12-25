@@ -122,6 +122,8 @@ file in the repository. Under each breaking change stands whom it touches:
 - Something new that must be sent breaks the calls whose code does not send it.
 - A call that is only **perhaps** one of this API **may** break, whatever the change is.
 - Callers outside are touched as far as anybody knows: a log does not say which fields somebody reads.
+- A route can come into the comparison after the code was searched, for instance when somebody chooses the contract's file in the repository. Then
+  the change says that the code was not searched for it, and not that nobody is touched. **Search again** on the Callers page answers it.
 
 A new optional field breaks nobody, and is not listed ([what breaks a client](api-contracts.md#what-breaks-a-client)).
 

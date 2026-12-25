@@ -353,6 +353,8 @@ export const ApiTouched = z.strictObject({
   /** Calls in code that have to change, and those whose code does not say. */
   inside: Count,
   maybe: Count,
+  /** Whether the code was searched for calls of its routes: a route can come into the comparison after the search. */
+  isSearched: z.boolean(),
   /** Calls in repositories that the person cannot open. */
   hidden: Count,
   outside: Count,

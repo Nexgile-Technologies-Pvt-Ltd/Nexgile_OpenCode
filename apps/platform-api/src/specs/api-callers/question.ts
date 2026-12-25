@@ -43,6 +43,8 @@ export interface Question {
 }
 
 const ASKED: ReadonlySet<string> = new Set(API_CALL_METHODS)
+/** Whether code calls the route with this key over HTTP: a channel (`sends orders.created`) is no address. */
+export const isAddress = (key: string): boolean => ASKED.has(key.split(' ', 1)[0]!.toLowerCase())
 const line = (text: string, max: number) => (text.length > 0 && text.length <= max && !/\p{Cc}/u.test(text) ? [text] : [])
 const unique = (values: string[], max: number) => [...new Set(values)].slice(0, max)
 
@@ -52,9 +54,8 @@ export const surfaceKeyOf = (now: ApiSurface | null): string => shaOf(JSON.strin
 /** What the runner is asked for. */
 export function questionOf(name: string, surfaces: Pick<ApiSurfaces, 'now' | 'before'>): Question {
   const there = [surfaces.now, surfaces.before].filter((s) => s !== null)
-  // a channel is no address that code calls over HTTP
   const asked = routesOf(surfaces)
-    .filter((r) => r.method !== null && ASKED.has(r.method) && line(r.path, API_CALLS_LIMITS.routeChars).length > 0)
+    .filter((r) => isAddress(r.key) && line(r.path, API_CALLS_LIMITS.routeChars).length > 0)
     .slice(0, API_CALLS_LIMITS.routes)
   return {
     request: {

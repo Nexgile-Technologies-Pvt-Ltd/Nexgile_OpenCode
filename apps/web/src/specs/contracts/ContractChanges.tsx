@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ContractChangeJson, ContractComparisonResult, DocumentVersionSummary, SpecContract } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ChangeCallers } from '../api-callers/ChangeCallers'
 import { ChangePlan } from '../api-callers/ChangePlan'
@@ -95,6 +96,7 @@ export function ContractChanges({ client, orgId, contract, callersOn, mayPlan, c
   }, [base, baseText, compare])
 
   const result = state.status === 'ready' ? state.result : null
+  const unsearched = result?.callers?.changes.filter((c) => !c.isSearched).length ?? 0
   const named = versions.filter((v) => v.name !== null || v.kind !== 'auto')
   const others = versions.filter((v) => v.name === null && v.kind === 'auto')
   const option = (v: DocumentVersionSummary) => (
@@ -145,6 +147,9 @@ export function ContractChanges({ client, orgId, contract, callersOn, mayPlan, c
       )}
       {result && callersOn && !result.callers?.lookedAt && result.breaking > 0 && (
         <p className="text-label-sm" data-contract-callers-unknown={result.callers ? 'code' : 'all'}>{t(result.callers ? 'specs.apiCallers.spec.codeNotLooked' : 'specs.apiCallers.spec.notLooked')} <ShellLink href={callersHref} className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.apiCallers.spec.look')}</ShellLink></p>
+      )}
+      {result?.callers?.lookedAt && unsearched > 0 && (
+        <p className="text-label-sm" data-contract-callers-unknown="some">{t('specs.apiCallers.spec.someNotSearched', { count: unsearched, changes: formatNumber(unsearched) })} <ShellLink href={callersHref} className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.apiCallers.spec.look')}</ShellLink></p>
       )}
       {result && <Comparison result={result} base={base} onShowLine={onShowLine} />}
     </section>

@@ -29,10 +29,12 @@ export function ChangeCallers({ touched, isCodeKnown }: { touched: ApiTouched; i
   const { reach, calls, callers, hidden } = touched
   const words = touchedWords(touched, t)
   const why = isCodeKnown && reach.name !== null ? REACH_KEYS[reach.kind] : null
+  const isUnsearched = isCodeKnown && !touched.isSearched
   const left = touched.inside + touched.maybe + touched.outside - calls.length - callers.length
   return (
     <div className="mt-1 flex min-w-0 flex-col gap-1 border-s-2 border-border ps-2 text-label-sm" data-api-touched={`${touched.inside}/${touched.maybe}/${touched.outside}`}>
-      <p className={words.length > 0 ? 'font-medium' : 'text-foreground/70'}>{words.length > 0 ? words.join(' ') : t('specs.apiCallers.touched.nobody')}</p>
+      <p className={words.length > 0 ? 'font-medium' : 'text-foreground/70'}>{words.length > 0 ? words.join(' ') : t(isUnsearched ? 'specs.apiCallers.touched.notSearched' : 'specs.apiCallers.touched.nobody')}</p>
+      {isUnsearched && words.length > 0 && <p className="text-foreground/70">{t('specs.apiCallers.touched.notSearched')}</p>}
       {why && <p className="text-foreground/70 wrap-anywhere">{t(why, { field: reach.name })}</p>}
       {calls.length > 0 && (
         <ul className="flex min-w-0 flex-col gap-1">

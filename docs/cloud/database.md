@@ -1499,6 +1499,8 @@ The base tables:
 - `0353_spec_changed_in_repository.sql` ([repository](../specs/repository.md#in-the-web-app)) adds
   `spec_sync_states.changed_there_commit_sha`: the commit at which a push to the default branch left another text of a
   document. Empty for every document there is. Expand only.
+- `0354_api_callers_asked.sql` (IMP-4) adds `asked` to `spec_api_look_repositories`: the routes a repository's code was searched for (at most
+  5,000), so that a change of another route is not said to touch nobody. Null for a search of before. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

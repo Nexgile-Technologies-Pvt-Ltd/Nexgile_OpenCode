@@ -282,6 +282,8 @@ export const ImpactApi = z.strictObject({
   inside: count,
   maybe: count,
   outside: count,
+  /** Breaking changes of a route that the code was not searched for: they came into the comparison after the search, or nobody searched. */
+  unsearched: count,
   /** The first breaking changes, those that touch most callers on top. */
   changes: z
     .array(ContractChangeSchema.pick({ id: true, where: true, trail: true, message: true, messageKey: true, values: true }).extend({ route: z.string().max(1100).nullable(), /** The first of them, `routeCount` counts all. */ routes: z.array(z.string().max(1100)).max(20), routeCount: count, inside: count, maybe: count, outside: count }))

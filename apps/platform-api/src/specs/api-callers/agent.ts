@@ -71,7 +71,7 @@ export function apiCallersText({ lookedAt, period, routes, total, notCalled, hid
 type Apis = SpecsMcpToolOutput<'get_spec_impact'>['apis']
 
 export const apisJson = (items: readonly ImpactApi[]): Apis =>
-  items.map(({ documentId, name, state, breaking, isKnown, inside, maybe, outside, changes, plan }) => ({
+  items.map(({ documentId, name, state, breaking, isKnown, inside, maybe, outside, unsearched, changes, plan }) => ({
     documentId,
     name,
     state,
@@ -80,6 +80,7 @@ export const apisJson = (items: readonly ImpactApi[]): Apis =>
     inside,
     maybe,
     outside,
+    unsearched,
     changes: changes.map((c) => ({ message: c.message, route: c.route, routes: c.routes, routeCount: c.routeCount, inside: c.inside, maybe: c.maybe, outside: c.outside })),
     plan: { state: plan.state, version: plan.plan?.version ?? null, due: plan.plan?.due ?? null, told: plan.plan?.told ?? [] },
   }))
@@ -109,7 +110,7 @@ export function apisText(apis: Apis): string[] {
     ...breaking.map((a) => {
       const touched = touchedWords(a)
       return tag([
-        `${a.name}: ${counted(a.breaking, 'breaking change')}. ${a.isKnown ? (touched === '' ? 'No caller is known that they touch.' : `They touch ${touched}.`) : 'Nobody looked for callers yet.'} Plan: ${PLAN_WORDS[a.plan.state]}${planWords(a.plan)}.`,
+        `${a.name}: ${counted(a.breaking, 'breaking change')}. ${a.isKnown ? (touched === '' ? 'No caller is known that they touch.' : `They touch ${touched}.`) : 'Nobody looked for callers yet.'}${a.isKnown && a.unsearched > 0 ? ` The code was not searched for ${a.unsearched} of them yet.` : ''} Plan: ${PLAN_WORDS[a.plan.state]}${planWords(a.plan)}.`,
         ...a.changes.map((c) => `- ${c.message}${c.routes.length === 0 ? '' : ` (${c.routes.join(', ')}${c.routeCount > c.routes.length ? ` and ${counted(c.routeCount - c.routes.length, 'more route')}` : ''})`}${touchedWords(c) === '' ? '' : `: ${touchedWords(c)}`}`),
       ])
     }),

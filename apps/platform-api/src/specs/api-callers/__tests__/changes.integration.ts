@@ -164,6 +164,22 @@ describe('a change and those it touches', () => {
     expect((await a.compare(next.id, 'approved')).plan).toBeNull()
   })
 
+  test('a route that came into the comparison after the search was not searched for, until somebody searches again', async () => {
+    const latest = "  /orders/latest:\n    get:\n      operationId: latestOrder\n      responses: { '200': { description: The latest } }\n"
+    const first = await a.anApi(shopApi().replace('  /orders/{orderId}:\n', `${latest}  /orders/{orderId}:\n`))
+    const next = await a.nextOf(first.name, shopApi())
+    await a.look(next.id)
+    // what clients have from now on is the first one, with a route that the search was not for
+    await a.approveDesign(first.specId)
+    const changes = async () => (await a.compare(next.id)).callers!.changes.map((c) => [c.reach.kind, c.inside, c.isSearched])
+    const impact = async () => ImpactApis.parse((await a.x.call(a.x.owner, 'GET', `/specs/${next.specId}/impact/apis`)).body).items[0]!
+    expect(await changes()).toEqual([['route', 0, false]])
+    expect(await impact()).toMatchObject({ breaking: 1, unsearched: 1 })
+    await a.look(next.id)
+    expect(await changes()).toEqual([['route', 0, true]])
+    expect(await impact()).toMatchObject({ breaking: 1, unsearched: 0 })
+  })
+
   test('the impact of a spec counts a call once, however many changes touch it', async () => {
     const { id, specId } = await changed(shopApi({ without: ['total', 'note'] }))
     await byHand(id, { routes: ['GET /orders/{orderId}', 'GET /orders'] })

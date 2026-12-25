@@ -97,6 +97,8 @@ export interface LookRepository {
   calls: StoredCall[]
   readers: StoredReader[]
   more: number
+  /** The keys of the routes that its code was searched for; null for a search of before this was kept. */
+  asked: string[] | null
 }
 
 const LOOK = (tx: OrgTx) => tx.fragment`
@@ -115,7 +117,7 @@ export async function looksOf(tx: OrgTx, apiId: string): Promise<{ done: LookRow
 
 export async function repositoriesOf(tx: OrgTx, lookId: string): Promise<LookRepository[]> {
   return tx.named('specs.api_callers.look_repositories')<LookRepository>`
-    select git_repository_id as "gitRepositoryId", full_name as "fullName", commit_sha as commit, read_at as "readAt", files, is_cut as "isCut", calls, readers, more
+    select git_repository_id as "gitRepositoryId", full_name as "fullName", commit_sha as commit, read_at as "readAt", files, is_cut as "isCut", calls, readers, more, asked
     from spec_api_look_repositories where org_id = ${tx.orgId} and look_id = ${lookId} order by full_name, git_repository_id`
 }
 
@@ -143,14 +145,15 @@ export async function writeLook(tx: OrgTx, look: Pick<LookRow, 'id' | 'apiId'>, 
     update spec_api_looks set status = 'done', finished_at = ${done.at}, surface_key = ${done.surfaceKey}, missing = (${{ missing: done.missing }}::jsonb) -> 'missing' where org_id = ${tx.orgId} and id = ${look.id}`
   for (const r of done.repositories) {
     await tx.named('specs.api_callers.write_repository')`
-      insert into spec_api_look_repositories (org_id, look_id, git_repository_id, full_name, commit_sha, read_at, files, is_cut, calls, readers, more)
-      select ${tx.orgId}, ${look.id}, g.id, ${r.fullName}, ${r.commit}, ${done.at}, ${r.files}, ${r.isCut}, (${{ calls: r.calls, readers: r.readers }}::jsonb) -> 'calls', (${{ calls: r.calls, readers: r.readers }}::jsonb) -> 'readers', ${r.more}
+      insert into spec_api_look_repositories (org_id, look_id, git_repository_id, full_name, commit_sha, read_at, files, is_cut, calls, readers, more, asked)
+      select ${tx.orgId}, ${look.id}, g.id, ${r.fullName}, ${r.commit}, ${done.at}, ${r.files}, ${r.isCut}, (${{ calls: r.calls, readers: r.readers }}::jsonb) -> 'calls', (${{ calls: r.calls, readers: r.readers }}::jsonb) -> 'readers', ${r.more},
+             array(select jsonb_array_elements_text((${{ asked: r.asked ?? [] }}::jsonb) -> 'asked'))
       from repositories g where g.org_id = ${tx.orgId} and g.id = ${r.gitRepositoryId}`
   }
   if (done.unread.length > 0) {
     await tx.named('specs.api_callers.keep_repository')`
-      insert into spec_api_look_repositories (org_id, look_id, git_repository_id, full_name, commit_sha, read_at, files, is_cut, calls, readers, more)
-      select k.org_id, ${look.id}, k.git_repository_id, k.full_name, k.commit_sha, k.read_at, k.files, k.is_cut, k.calls, k.readers, k.more from spec_api_look_repositories k
+      insert into spec_api_look_repositories (org_id, look_id, git_repository_id, full_name, commit_sha, read_at, files, is_cut, calls, readers, more, asked)
+      select k.org_id, ${look.id}, k.git_repository_id, k.full_name, k.commit_sha, k.read_at, k.files, k.is_cut, k.calls, k.readers, k.more, k.asked from spec_api_look_repositories k
       where k.org_id = ${tx.orgId} and k.git_repository_id in (select jsonb_array_elements_text((${{ ids: done.unread }}::jsonb) -> 'ids')::uuid)
         and k.look_id = (select l.id from spec_api_looks l where l.org_id = k.org_id and l.api_id = ${look.apiId} and l.status = 'done' and l.id <> ${look.id} order by l.finished_at desc, l.id desc limit 1)`
   }

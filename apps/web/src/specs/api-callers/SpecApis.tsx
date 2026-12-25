@@ -106,7 +106,10 @@ function ApiHead({ api, href, callersHref }: { api: ImpactApi; href: string; cal
         <span className={api.breaking > 0 ? 'font-medium' : 'text-foreground/70'}> · {apiStateWords(api, t)}</span>
       </p>
       {base && api.state === 'compared' && <p className="text-foreground/70 wrap-anywhere">{base.release && base.at ? t('specs.contracts.compare.releaseOf', { name: base.release, date: formatDate(base.at) }) : base.repository ? t('specs.apiCallers.spec.repository', { repository: base.repository }) : base.at ? t('specs.contracts.compare.versionOf', { date: formatDate(base.at) }) : null}</p>}
-      {api.breaking > 0 && api.isKnown && <p data-spec-api-touched={`${api.inside}/${api.maybe}/${api.outside}`}>{words.length > 0 ? words.join(' ') : t('specs.apiCallers.touched.nobodyAll')}</p>}
+      {api.breaking > 0 && api.isKnown && !(words.length === 0 && api.unsearched === api.breaking) && <p data-spec-api-touched={`${api.inside}/${api.maybe}/${api.outside}`}>{words.length > 0 ? words.join(' ') : t('specs.apiCallers.touched.nobodyAll')}</p>}
+      {api.lookedAt !== null && api.unsearched > 0 && (
+        <p data-spec-api-unknown="some">{t('specs.apiCallers.spec.someNotSearched', { count: api.unsearched, changes: formatNumber(api.unsearched) })}{callersHref && <> <ShellLink href={callersHref} className={LINK}>{t('specs.apiCallers.spec.look')}</ShellLink></>}</p>
+      )}
       {api.breaking > 0 && api.lookedAt === null && (
         <p data-spec-api-unknown={api.isKnown ? 'code' : 'all'}>{t(api.isKnown ? 'specs.apiCallers.spec.codeNotLooked' : 'specs.apiCallers.spec.notLooked')}{callersHref && <> <ShellLink href={callersHref} className={LINK}>{t('specs.apiCallers.spec.look')}</ShellLink></>}</p>
       )}

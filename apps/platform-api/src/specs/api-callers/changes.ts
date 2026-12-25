@@ -12,6 +12,7 @@ import { API_CALLER_LIMITS, type ApiChangeCallers, type ApiChangePlan, type ApiP
 import type { ContractChange } from '@nexgile/spec-model/contracts/compare'
 import { isTouched, reachOf, routeKeyOf } from '@nexgile/spec-model/contracts/surface'
 import type { ComparedContract } from '../contracts/compare.ts'
+import { isAddress } from './question.ts'
 import { callsOf, coveredDays, outsideCallers, type KnownCallers, type OwnersOf, type ReadCall } from './read.ts'
 import type { PlanRow } from './store.ts'
 
@@ -46,6 +47,9 @@ export function touchedBy(found: NonNullable<ComparedContract['found']>, known: 
   const calls = Map.groupBy(callsOf(known, unread, ownersOf).filter((c) => !c.isTest), (c) => c.key)
   const hidden = Map.groupBy(known.repositories.filter((r) => unread.has(r.gitRepositoryId)).flatMap((r) => r.calls.filter((c) => !c.isTest).map((c) => ({ ...c, gitRepositoryId: r.gitRepositoryId }))), (c) => c.route)
   const outside = Map.groupBy(outsideCallers(known), (c) => c.key ?? '')
+  // a search of before its routes were kept says nothing against itself
+  const searches = known.repositories.map((r) => (r.asked === null ? null : new Set(r.asked)))
+  const isSearchedFor = (key: string) => searches.length > 0 && searches.every((routes) => routes === null || routes.has(key))
   return found.breaking.map((change) => {
     const reach = reachOf(change)
     const names = new Map((found.moreRoutes[change.id] ?? change.routes).map((r) => [routeKeyOf(r), r]))
@@ -77,6 +81,7 @@ export function touchedBy(found: NonNullable<ComparedContract['found']>, known: 
         reach: { kind: reach.kind, name: reach.kind === 'route' ? null : reach.name },
         inside,
         maybe: touched.length - inside,
+        isSearched: [...names.keys()].every((key) => !isAddress(key) || isSearchedFor(key)),
         hidden: eachPlace([...names.keys()].flatMap((key) => hidden.get(key) ?? []), placeOf).length,
         outside: callers.size,
         calls: touched.slice(0, L.perChange).map(({ call, is }) => ({ route: names.get(call.key)!, repository: call.repository, file: call.file, line: call.line, url: call.url, routine: call.routine, isSure: call.isSure, owners: call.owners, isTouched: is })),

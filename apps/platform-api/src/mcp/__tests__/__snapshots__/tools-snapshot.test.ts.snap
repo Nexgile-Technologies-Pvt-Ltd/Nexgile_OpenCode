@@ -11533,6 +11533,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     ],
                     "type": "string",
                   },
+                  "unsearched": {
+                    "minimum": 0,
+                    "type": "integer",
+                  },
                 },
                 "required": [
                   "documentId",
@@ -11543,6 +11547,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "inside",
                   "maybe",
                   "outside",
+                  "unsearched",
                   "changes",
                   "plan",
                 ],

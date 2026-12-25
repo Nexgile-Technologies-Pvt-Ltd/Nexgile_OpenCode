@@ -170,7 +170,7 @@ test('a caller added by hand keeps routes that the API lost, and is offered none
   expect(routesToChoose(['GET /gone', 'GET /orders/{id}'], [route(), route({ id: 'POST /orders' }), route({ id: 'GET /quiet', isGone: true })])).toEqual(['GET /gone', 'GET /orders/{id}', 'POST /orders'])
 })
 
-const touched = (over: Partial<ApiTouched> = {}): ApiTouched => ({ changeId: 'c1', reach: { kind: 'field', name: 'total' }, inside: 0, maybe: 0, hidden: 0, outside: 0, calls: [], callers: [], ...over })
+const touched = (over: Partial<ApiTouched> = {}): ApiTouched => ({ changeId: 'c1', reach: { kind: 'field', name: 'total' }, inside: 0, maybe: 0, isSearched: true, hidden: 0, outside: 0, calls: [], callers: [], ...over })
 const plan = (over: Partial<NonNullable<ApiPlanAnswer['plan']>> = {}): NonNullable<ApiPlanAnswer['plan']> => ({ version: '3.0', due: '2027-03-01', told: ['@acme/shop', 'Partner portal'], note: null, updatedAt: AT, updatedByName: 'Dana Owner', ...over })
 
 describe('whom a breaking change touches', () => {
@@ -185,6 +185,17 @@ describe('whom a breaking change touches', () => {
     expect(textOf(render(<ChangeCallers touched={touched()} isCodeKnown />))).toContain(en('specs.apiCallers.touched.nobody'))
     // nothing is said of calls in code that nobody looked for
     expect(textOf(render(<ChangeCallers touched={touched({ outside: 1 })} isCodeKnown={false} />))).not.toContain('total')
+  })
+
+  test('does not say that nobody is touched by what the code was not searched for', () => {
+    const none = textOf(render(<ChangeCallers touched={touched({ isSearched: false })} isCodeKnown />))
+    expect(none).toContain(en('specs.apiCallers.touched.notSearched'))
+    expect(none).not.toContain(en('specs.apiCallers.touched.nobody'))
+    // a caller of a log is still named
+    const outside = textOf(render(<ChangeCallers touched={touched({ isSearched: false, outside: 1 })} isCodeKnown />))
+    expect(outside).toContain(en('specs.apiCallers.touched.notSearched'))
+    // the code was never searched: that stands once, above the list
+    expect(textOf(render(<ChangeCallers touched={touched({ isSearched: false })} isCodeKnown={false} />))).not.toContain(en('specs.apiCallers.touched.notSearched'))
   })
 
   test('counts in words with their plurals', () => {
@@ -222,7 +233,7 @@ describe('the plan for breaking changes', () => {
 
 const api = (over: Partial<ImpactApi> = {}): ImpactApi =>
   ImpactApi.parse({
-    documentId: id(4), name: 'orders.openapi.yaml', state: 'compared', base: { release: 'v2', repository: null, at: AT }, breaking: 2, isKnown: true, lookedAt: AT, inside: 2, maybe: 0, outside: 1,
+    documentId: id(4), name: 'orders.openapi.yaml', state: 'compared', base: { release: 'v2', repository: null, at: AT }, breaking: 2, isKnown: true, lookedAt: AT, inside: 2, maybe: 0, outside: 1, unsearched: 0,
     changes: [{ id: 'c1', where: { part: 'route' }, trail: 'orders', message: 'the route was removed', messageKey: 'specs.contracts.change.x', values: {}, route: 'DELETE /orders/{id}', routes: ['DELETE /orders/{id}'], routeCount: 1, inside: 2, maybe: 0, outside: 1 }],
     plan: { state: 'missing', plan: null }, ...over,
   })
@@ -249,6 +260,13 @@ describe('the contracts of a spec', () => {
     expect(half).toContain('data-spec-api-touched="0/0/1"')
     expect(textOf(half)).toContain(en('specs.apiCallers.spec.codeNotLooked'))
     expect(render(<SpecApisList items={[api()]} place={place} />)).not.toContain('data-spec-api-unknown')
+    // the comparison got routes after the search
+    const some = render(<SpecApisList items={[api({ unsearched: 1 })]} place={place} />)
+    expect(some).toContain('data-spec-api-unknown="some"')
+    expect(some).toContain('data-spec-api-touched="2/0/1"')
+    const all = render(<SpecApisList items={[api({ unsearched: 2, inside: 0, outside: 0 })]} place={place} />)
+    expect(textOf(all)).toContain(en('specs.apiCallers.spec.someNotSearched', { count: 2, changes: '2' }))
+    expect(textOf(all)).not.toContain(en('specs.apiCallers.touched.nobodyAll'))
   })
 
   test('each state of a comparison has words', () => {

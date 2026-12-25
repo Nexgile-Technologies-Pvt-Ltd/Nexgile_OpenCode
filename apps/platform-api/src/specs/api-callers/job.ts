@@ -108,7 +108,7 @@ export async function lookForCallers(env: ApiLookEnv, orgId: string, lookId: str
   else for (const { repo, machine } of asked) {
     const got = machine ? await ask(env, orgId, look, repo, machine, question) : 'repository_removed'
     if (typeof got !== 'string') {
-      found.push({ gitRepositoryId: repo.gitRepositoryId, fullName: repo.fullName, ...got })
+      found.push({ gitRepositoryId: repo.gitRepositoryId, fullName: repo.fullName, ...got, asked: question.routes })
       continue
     }
     missing.push({ reason: got, repository: repo.fullName })

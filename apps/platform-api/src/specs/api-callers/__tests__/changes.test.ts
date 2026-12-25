@@ -6,12 +6,12 @@ import type { StoredCall } from '../store.ts'
 
 const call = (route: string, line: number, more: Partial<StoredCall> = {}): StoredCall => ({ route, file: 'client.go', line, routine: 'load', how: 'address', isSure: false, through: null, isTest: false, readers: [], ...more })
 
-const known = (calls: StoredCall[]): KnownCallers => ({
+const known = (calls: StoredCall[], asked: string[] | null = ['GET /orders', 'POST /orders']): KnownCallers => ({
   apiId: 'a',
   look: { id: 'l', apiId: 'a', status: 'done', askedBy: null, askedByName: null, askedAt: new Date(0), finishedAt: new Date(0), wake: false, surfaceKey: null, missing: [] },
   open: null,
   failedAt: null,
-  repositories: [{ gitRepositoryId: 'r', fullName: 'shop/web', commit: 'c', readAt: new Date(0), files: 1, isCut: false, calls, readers: [], more: 0 }],
+  repositories: [{ gitRepositoryId: 'r', fullName: 'shop/web', commit: 'c', readAt: new Date(0), files: 1, isCut: false, calls, readers: [], more: 0, asked }],
   logs: [],
   fromLogs: [],
   byHand: [],
@@ -42,5 +42,27 @@ describe('whom a breaking change touches', () => {
   test('and one of all changes together', () => {
     const touched = touchedBy(found(gone('1', ['GET /orders']), gone('2', ['POST /orders'])), known(calls), new Set(), () => [])!
     expect(touchedTogether(touched)).toEqual({ inside: 0, maybe: 2, outside: 0 })
+  })
+})
+
+describe('a route that came into the comparison after the search', () => {
+  const isSearched = (who: KnownCallers, ...routes: string[]) => touchedBy(found(gone('1', routes)), who, new Set(), () => [])![0]!.json.isSearched
+
+  test('is said not to be searched for, instead of that nobody is touched', () => {
+    expect(isSearched(known([]), 'GET /orders')).toBe(true)
+    expect(isSearched(known([]), 'GET /orders/{id}')).toBe(false)
+    expect(isSearched(known([]), 'GET /orders', 'GET /orders/{id}')).toBe(false)
+  })
+
+  test('counts in each repository: one that could not be read keeps what an earlier search was for', () => {
+    const who = known([])
+    expect(isSearched({ ...who, repositories: [...who.repositories, { ...who.repositories[0]!, gitRepositoryId: 's', asked: ['GET /orders'] }] }, 'POST /orders')).toBe(false)
+    // no repository was read at all
+    expect(isSearched({ ...who, repositories: [], logs: [{} as never] }, 'GET /orders')).toBe(false)
+  })
+
+  test('a search of before its routes were kept, and a channel, say nothing against themselves', () => {
+    expect(isSearched(known([], null), 'GET /orders/{id}')).toBe(true)
+    expect(isSearched(known([]), 'sends orders.paid')).toBe(true)
   })
 })
