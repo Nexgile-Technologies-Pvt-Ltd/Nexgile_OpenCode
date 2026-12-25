@@ -1501,6 +1501,9 @@ The base tables:
   document. Empty for every document there is. Expand only.
 - `0354_api_callers_asked.sql` (IMP-4) adds `asked` to `spec_api_look_repositories`: the routes a repository's code was searched for (at most
   5,000), so that a change of another route is not said to touch nobody. Null for a search of before. Expand only.
+- `0355_past_versions_corrected.sql` ([history from before Nexgile](../specs/past-versions.md)) adds `spec_past_versions.corrected`:
+  the fields a person changed before they took an entry over. For the entries there are it names the
+  approvals beside a version of a connected source, which a person must have written. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

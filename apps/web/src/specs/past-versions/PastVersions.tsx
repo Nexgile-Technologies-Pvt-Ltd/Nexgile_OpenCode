@@ -20,7 +20,7 @@ import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import type { SpecsProblem } from '../specs-errors'
 import { useVersionTimes } from '../versions/parts'
 import { onProjectEvent } from '../versions/store'
-import { factWords, originWords, PAST_VERSIONS_EVENT, pastVersionProblem, titleOf } from './model'
+import { factWords, FIELD_KEYS, originWords, PAST_VERSIONS_EVENT, pastVersionProblem, titleOf } from './model'
 import { TakeOverDialog } from './TakeOverDialog'
 
 export type PastVersionsClient = Pick<PlatformClient, 'call'>
@@ -44,6 +44,7 @@ export function PastVersionItem({ orgId, entry, onRemove }: { orgId: string; ent
       <p className="min-w-0 break-words" data-past-version-words="">
         {[origin, ...factWords(entry, day)].flatMap((w) => (w ? [t(w.key, w.values)] : [])).join(' ')}
       </p>
+      {entry.corrected && <p className="min-w-0 break-words" data-past-version-corrected="">{t('specs.pastVersions.entry.corrected', { what: entry.corrected.map((f) => t(FIELD_KEYS[f])).join(', ') })}</p>}
       {entry.quote && (
         <p className="min-w-0 break-words text-foreground/70" data-past-version-quote="">
           {t('specs.pastVersions.entry.quote')} <q dir="auto">{entry.quote}</q>

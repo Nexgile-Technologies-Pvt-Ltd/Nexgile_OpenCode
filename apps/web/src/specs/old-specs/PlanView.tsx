@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText, GitCompare } from 'lucide-react'
-import { OLD_SPEC_VERDICTS, type OldSpecFile, type OldSpecPlan, type SpecProjectDetail } from '@nexgile/platform-client'
+import { OLD_SPEC_LIMITS, OLD_SPEC_VERDICTS, type OldSpecFile, type OldSpecPlan, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -57,6 +57,7 @@ export function FileRow({ file: f, at, hrefOf, busy, onReplaced }: { file: OldSp
           {f.onlyOld > 0 && <ShellLink href={hrefOf({ show: 'only_old', file: f.id })} className={LINK} data-old-specs-file-only={f.onlyOld}>{t('specs.oldSpecs.file.onlyOld', n(f.onlyOld))}</ShellLink>}
         </p>
       )}
+      {Math.max(f.differs, f.onlyOld) >= OLD_SPEC_LIMITS.findingsPerFile && <p className="min-w-0 text-foreground/70" data-old-specs-file-limit="">{t('specs.oldSpecs.file.atLimit', { number: formatNumber(OLD_SPEC_LIMITS.findingsPerFile, { locale }) })}</p>}
       {f.verdict === 'copy' && <p className="min-w-0 wrap-anywhere text-foreground/70">{f.copyOf ? <>{t('specs.oldSpecs.file.copyOf')} <bdi>{f.copyOf.name}</bdi></> : t('specs.oldSpecs.file.copyOfHidden')}</p>}
       {f.leftOut && <p className="min-w-0 text-foreground/70">{t(LEFT_OUT_KEYS[f.leftOut])}</p>}
       {f.comparing && <p className="min-w-0 text-foreground/70" data-old-specs-comparing="">{t('specs.oldSpecs.file.comparing')}</p>}

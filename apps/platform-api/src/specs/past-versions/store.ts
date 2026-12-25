@@ -17,7 +17,7 @@
  * Every write locks the document's row first, so two people cannot take the same entry over twice.
  */
 import type { OrgTx } from '@nexgile/db'
-import { PAST_VERSION_LIMITS, type KnowledgeOriginalPlace, type PastVersion, type PastVersionFacts, type PastVersionOrigin, type PastVersionsProposed } from '@nexgile/platform-client'
+import { PAST_VERSION_FACTS, PAST_VERSION_LIMITS, type KnowledgeOriginalPlace, type PastVersion, type PastVersionFacts, type PastVersionOrigin, type PastVersionsProposed } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { ApiError } from '../../http/errors.ts'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
@@ -186,6 +186,7 @@ interface PastVersionRow extends PastVersionFacts {
   quote: string | null
   sourceName: string | null
   namesLeftOut: boolean
+  corrected: PastVersion['corrected']
   fileId: string | null
   fileVersion: number | null
   fileName: string | null
@@ -203,11 +204,12 @@ const PROOF_SHOWN = (tx: OrgTx) =>
 
 const columns = (tx: OrgTx) => tx.fragment`
   p.id, p.document_id as "documentId", p.state, p.origin, p.version_label as version, p.dated_on::text as "datedOn", p.dated_at as "datedAt", p.author, p.approved_by as "approvedBy",
-  p.approved_on::text as "approvedOn", p.meaning, case when ${PROOF_SHOWN(tx)} then p.quote end as quote, p.source_name as "sourceName", p.names_left_out as "namesLeftOut", p.proof_file_id as "fileId", p.proof_file_version as "fileVersion",
+  p.approved_on::text as "approvedOn", p.meaning, case when ${PROOF_SHOWN(tx)} then p.quote end as quote, p.source_name as "sourceName", p.names_left_out as "namesLeftOut", p.corrected, p.proof_file_id as "fileId", p.proof_file_version as "fileVersion",
   case when ${PROOF_SHOWN(tx)} then p.proof_file_name end as "fileName", p.proof_sha256 as sha256, p.proof_url as url, p.proof_removed_at as "removedAt", p.taken_over_by as "takenOverBy", u.display_name as "takenOverByName", p.taken_over_at as "takenOverAt"`
 
-const pastVersionJson = ({ fileId, fileVersion, fileName, sha256, removedAt, url, datedAt, takenOverAt, ...row }: PastVersionRow, atSource?: KnowledgeOriginalPlace): PastVersion => ({
+const pastVersionJson = ({ fileId, fileVersion, fileName, sha256, removedAt, url, datedAt, takenOverAt, corrected, ...row }: PastVersionRow, atSource?: KnowledgeOriginalPlace): PastVersion => ({
   ...row,
+  ...(corrected?.length ? { corrected } : {}),
   datedAt: datedAt?.toISOString() ?? null,
   proof: { fileId, fileVersion, fileName, ...(atSource ? { atSource } : {}), sha256, removedAt: removedAt?.toISOString() ?? null, url },
   takenOverAt: takenOverAt?.toISOString() ?? null,
@@ -356,8 +358,8 @@ export async function confirmPastVersions(tx: OrgTx, env: PastVersionsEnv, actor
   const now = new Date(env.now())
   const wanted = new Map(entries.map((e) => [e.id, factsOf(e)]))
   const ids = [...wanted.keys()]
-  const rows = await tx.named('specs.past_versions.lock_proposed')<{ id: string; origin: PastVersionOrigin; quote: string | null; datedOn: string | null; datedAt: Date | null }>`
-    select id, origin, quote, dated_on::text as "datedOn", dated_at as "datedAt" from spec_past_versions
+  const rows = await tx.named('specs.past_versions.lock_proposed')<PastVersionFacts & { id: string; origin: PastVersionOrigin; quote: string | null; datedAt: Date | null }>`
+    select id, origin, quote, version_label as version, dated_on::text as "datedOn", dated_at as "datedAt", author, approved_by as "approvedBy", approved_on::text as "approvedOn", meaning from spec_past_versions
     where org_id = ${tx.orgId} and document_id = ${document.id} and id = any(${uuidArray(ids)}::uuid[]) and state = 'proposed' order by id for update`
   if (rows.length < wanted.size) throw refused('decided', 'Somebody confirmed or discarded one of these entries already.')
   const known = await knownOf(tx, document.id, ids)
@@ -368,10 +370,12 @@ export async function confirmPastVersions(tx: OrgTx, env: PastVersionsEnv, actor
     if (known.hasSame(given)) throw refused('already', 'Two of these entries say the same, or the history has one of them.', { id: row.id })
     known.add(given)
     const facts = await checkedFacts(tx, withoutNames ? { ...given, author: null, approvedBy: null } : given, { id: row.id })
+    // an auditor has to see which words are the original's and which are this person's
+    const corrected = PAST_VERSION_FACTS.filter((f) => given[f] !== row[f] && !(withoutNames && (f === 'author' || f === 'approvedBy')))
     await tx.named('specs.past_versions.take_over')`
       update spec_past_versions set state = 'taken_over', version_label = ${facts.version}, dated_on = ${facts.datedOn}::date, dated_at = ${facts.datedOn === row.datedOn ? row.datedAt : null},
         author = ${facts.author}, approved_by = ${facts.approvedBy}, approved_on = ${facts.approvedOn}::date, meaning = ${facts.meaning}, quote = ${withoutNames ? null : row.quote},
-        names_left_out = ${withoutNames}, taken_over_by = ${actor.userId}, taken_over_at = ${now}
+        names_left_out = ${withoutNames}, corrected = ${`{${corrected.join(',')}}`}::text[], taken_over_by = ${actor.userId}, taken_over_at = ${now}
       where id = ${row.id} and org_id = ${tx.orgId}`
     byOrigin.set(row.origin, (byOrigin.get(row.origin) ?? 0) + 1)
   }

@@ -81,7 +81,7 @@ name it as such ([knowledge.md](knowledge.md)).
 - One comparison of a folder or source in a project, and 50 comparisons in a project.
 - 1,000 files in one comparison. The page says how many did not fit: compare their folders by themselves.
 - What it may cost: 1 to 10,000 US dollars. A run that has begun ends, so it can be a little more.
-- 60 differences and 60 statements that no document has, of one file in one run.
+- 60 differences and 60 statements that no document has, of one file in one run. A file that has as many says that there may be more.
 - A file is tried three times before it counts as not compared.
 
 ## Who may do what

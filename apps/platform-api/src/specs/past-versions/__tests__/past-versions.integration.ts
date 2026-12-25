@@ -340,6 +340,8 @@ describe('approvals in a file', () => {
       ['2.0', null, null, 'K. Weber', '2023-03-12', 'Released for production'],
     ])
     expect(shown.items[1]).toMatchObject({ state: 'taken_over', takenOverBy: P.admin.userId, takenOverAt: new Date(w.clock.now).toISOString(), proof: { sha256: sha(signed) } })
+    // the day is the person's word, not the document's; the other entry is as it was read
+    expect(shown.items.map((v) => v.corrected)).toEqual([['approvedOn'], undefined])
     expect((await list(made.documentId)).proposed).toEqual([])
     expect(await settled(made)).toBe(before)
     expect(await actions(made.documentId)).toEqual([
@@ -349,7 +351,23 @@ describe('approvals in a file', () => {
 
     // read again: what it has is not proposed again, what was discarded is
     await read(made.documentId, fileId)
-    expect((await list(made.documentId)).proposed.map((v) => v.approvedBy)).toEqual(['Amélie O’Brien-Şahin', 'J. Moreau'])
+    const again = (await list(made.documentId)).proposed
+    expect(again.map((v) => v.approvedBy)).toEqual(['Amélie O’Brien-Şahin', 'J. Moreau'])
+
+    // an approver whom the file does not name; without the names nothing is said of them
+    expect((await confirm(made.documentId, [asEntry(again[0]!, { approvedBy: 'Somebody Else', approvedOn: '2023-03-15' })])).body).toEqual({ taken: 1 })
+    expect((await confirm(made.documentId, [asEntry(again[1]!, { approvedBy: 'Somebody Else', approvedOn: '2023-04-05', meaning: 'Seen' })], true)).body).toEqual({ taken: 1 })
+    expect((await list(made.documentId)).items.map((v) => [v.approvedBy, v.corrected])).toEqual([
+      [null, ['approvedOn', 'meaning']],
+      ['J. Moreau', ['approvedOn']],
+      ['Somebody Else', ['approvedBy', 'approvedOn']],
+      ['K. Weber', undefined],
+    ])
+    await w.t.admin`update spec_past_versions set taken_over_at = now() where project_id = ${made.projectId}`
+    const files = await exported((await freeze(made.projectId, 'For the auditor')).id)
+    expect(files['CONTENTS.md']).toMatch(/\| Somebody Else \| 2023-03-15 \|.*, who corrected what the original says: approved by, approved on \|/)
+    expect(files['CONTENTS.md']!.match(/who corrected/g)).toHaveLength(3)
+    expect(JSON.parse(files['release.json']!).takenOver.map((t: { corrected?: string[] }) => t.corrected?.length ?? 0).toSorted()).toEqual([0, 1, 2, 2])
   })
 
   test('a name or a role with a point or a slash in it is read as it stands in the file', async () => {

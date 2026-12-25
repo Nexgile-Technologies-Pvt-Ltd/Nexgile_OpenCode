@@ -55,6 +55,15 @@ describe('an entry', () => {
     expect(html).not.toMatch(/data-history-(open|compare|rename)|data-past-version-remove/)
   })
 
+  test('what a person corrected is their word, and the entry names it', () => {
+    const html = render(createElement(PastVersionItem, { orgId: ORG, entry: entry({ origin: 'file', sourceName: null, proof, corrected: ['datedOn', 'approvedBy'] }) }))
+    expect(textOf(html)).toContain('Approved by K. Weber on Mar 12, 2023, as a person wrote it down.')
+    expect(textOf(html)).toContain('Not as in the original, corrected by the person who took it over: Day it was made, Approved by.')
+    expect(textOf(html)).not.toContain('as written in the document')
+    // a corrected version leaves the approval the original's
+    expect(textOf(render(createElement(PastVersionItem, { orgId: ORG, entry: entry({ corrected: ['version'] }) })))).toContain('as written in the document.')
+  })
+
   test('its proof is a version of a file with its sum; the words of the original stand as a quote', () => {
     const html = render(createElement(PastVersionItem, { orgId: ORG, entry: entry({ origin: 'file', sourceName: null, proof, quote: 'Head of Quality | <b>K. Weber</b>' }), onRemove: () => {} }))
     expect(html).toContain(`href="/api/v1/orgs/${ORG}/knowledge/${FILE}/versions/3/download"`)

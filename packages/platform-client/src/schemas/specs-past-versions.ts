@@ -79,6 +79,7 @@ const facts = {
   meaning: words(PAST_VERSION_LIMITS.meaningChars).nullable(),
 }
 export const PastVersionFacts = z.strictObject(facts)
+export const PAST_VERSION_FACTS = ['version', 'datedOn', 'author', 'approvedBy', 'approvedOn', 'meaning'] as const satisfies ReadonlyArray<keyof typeof facts>
 export type PastVersionFacts = z.infer<typeof PastVersionFacts>
 
 export const PastVersionProof = z.strictObject({
@@ -111,6 +112,8 @@ export const PastVersion = z.strictObject({
   proof: PastVersionProof,
   /** The person who took it over chose to leave its names out. */
   namesLeftOut: z.boolean(),
+  /** What that person changed before: these are their words, not the original's. Absent when they changed nothing. */
+  corrected: z.array(z.enum(PAST_VERSION_FACTS)).optional(),
   /** Null for a proposed entry; `takenOverByName` also for a deleted account. */
   takenOverBy: Id.nullable(),
   takenOverByName: z.string().max(200).nullable(),

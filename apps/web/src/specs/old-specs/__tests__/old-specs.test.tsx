@@ -145,6 +145,12 @@ describe('the files', () => {
     // a try that failed before the one that waits is no result yet
     expect(textOf(row(file(1, { error: 'timeout' })))).not.toContain(en(AGENT_JOB_ERRORS.timeout))
   })
+  test('a file with as many findings as one run takes says that there may be more', () => {
+    const words = 'Of one file the agent names at most 60 differences and 60 statements that no document has in one run. This file may say more.'
+    expect(textOf(row(file(1, { verdict: 'nothing_covered', onlyOld: 60 })))).toContain(words)
+    expect(textOf(row(file(1, { verdict: 'differs', differs: 60, onlyOld: 2 })))).toContain(words)
+    expect(textOf(row(file(1, { verdict: 'differs', differs: 59, onlyOld: 59 })))).not.toContain('may say more')
+  })
   test('"Mark as replaced" is for who may say so, once the file was compared, and only while it is not marked', () => {
     const compared = { verdict: 'agrees', comparedAt: T0, mayMark: true } as const
     expect(row(file(1, compared))).toContain('data-old-specs-replace')

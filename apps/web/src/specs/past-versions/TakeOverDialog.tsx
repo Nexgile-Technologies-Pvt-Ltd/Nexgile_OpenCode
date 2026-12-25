@@ -21,17 +21,9 @@ import { ChoiceList, useChoices } from '../sources/SourceTarget'
 import { fileChoices, type FileChoice } from '../sources/choices'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
-import { draftFault, draftOf, EMPTY_DRAFT, FACT_FIELDS, factsOf, factWords, isProofUrl, pastVersionProblem, problemPlace, readingWords, titleOf, type Draft, type FactField, type Words } from './model'
+import { correctedFields, draftFault, draftOf, EMPTY_DRAFT, FACT_FIELDS, factsOf, factWords, FIELD_KEYS, isProofUrl, pastVersionProblem, problemPlace, readingWords, titleOf, type Draft, type FactField, type Words } from './model'
 import { useDays, type PastVersionsClient } from './PastVersions'
 
-const FIELD_KEYS: Record<FactField, string> = {
-  version: 'specs.pastVersions.field.version',
-  datedOn: 'specs.pastVersions.field.datedOn',
-  author: 'specs.pastVersions.field.author',
-  approvedBy: 'specs.pastVersions.field.approvedBy',
-  approvedOn: 'specs.pastVersions.field.approvedOn',
-  meaning: 'specs.pastVersions.field.meaning',
-}
 const MOST: Partial<Record<FactField, number>> = { version: 100, author: 200, approvedBy: 200, meaning: 200 }
 
 /** The six fields of an entry; `fault` is said under its field. */
@@ -89,7 +81,7 @@ export function Proposal({ entry, draft, open, fault, incomplete, busy, madeOn, 
       <h4 className="min-w-0 break-words text-label-sm font-medium" dir="auto">{name}</h4>
       {!open && (
         <p className="min-w-0 break-words text-label-sm" data-past-proposal-words="">
-          {factWords({ ...facts, origin: entry.origin, namesLeftOut: false }, day)
+          {factWords({ ...facts, origin: entry.origin, namesLeftOut: false, corrected: correctedFields(entry, facts) }, day)
             .map((w) => t(w.key, w.values))
             .join(' ')}
         </p>

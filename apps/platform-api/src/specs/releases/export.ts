@@ -77,6 +77,7 @@ export function sumsFile(files: readonly { path: string; content: string | Uint8
 const minute = (at: Date) => `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`
 const KIND_WORDS: Record<string, string> = { requirements: 'Requirements', bugfix: 'Bugfix', design: 'Design', tasks: 'Tasks', product: 'Product', steering: 'Steering', system_design: 'System design', feature: 'Feature', skill: 'Skill', contract: 'API contract' }
 
+const TAKEN_OVER_WORDS: Record<NonNullable<PastVersion['corrected']>[number], string> = { version: 'version', datedOn: 'date', author: 'author', approvedBy: 'approved by', approvedOn: 'approved on', meaning: 'meaning' }
 const IMPORTANCE_WORDS: Record<NonNullable<ReleaseRequirementScope['importance']>, string> = { must: 'Must', should: 'Should', could: 'Could', not_now: 'Not now' }
 /** `M (3 days)`, `2.5 days`. */
 const effortWords = ({ effort, days }: Pick<ReleaseRequirementScope, 'effort' | 'days'>): string => {
@@ -190,7 +191,7 @@ export function contentsFile(of: Described): string {
           words(p.meaning ?? ''),
           [p.proof.fileName && words(p.proof.fileName), p.sourceName && words(p.sourceName), p.proof.url && words(p.proof.url)].filter(Boolean).join(', '),
           p.proof.sha256 ? `\`${p.proof.sha256}\`` : '',
-          `${p.takenOverByName ? words(p.takenOverByName) : 'An account that is not there any more'}, ${minute(new Date(p.takenOverAt!))}`,
+          `${p.takenOverByName ? words(p.takenOverByName) : 'An account that is not there any more'}, ${minute(new Date(p.takenOverAt!))}${p.corrected ? `, who corrected what the original says: ${p.corrected.map((f) => TAKEN_OVER_WORDS[f]).join(', ')}` : ''}`,
         ]),
       ),
     )
@@ -283,8 +284,8 @@ async function filesOf(tx: OrgTx, env: ArchiveEnv, release: FrozenRow): Promise<
       ...(decisions.length > 0 ? { requirementScope: decisions } : {}),
       ...(takenOver.length > 0
         ? {
-            takenOver: takenOver.map(({ document, id, origin, version, datedOn, datedAt, author, approvedBy, approvedOn, meaning, namesLeftOut, sourceName, proof, takenOverByName, takenOverAt }) => ({
-              path: document.path, documentId: document.documentId, id, origin, version, datedOn, datedAt, author, approvedBy, approvedOn, meaning, namesLeftOut, sourceName,
+            takenOver: takenOver.map(({ document, id, origin, version, datedOn, datedAt, author, approvedBy, approvedOn, meaning, namesLeftOut, corrected, sourceName, proof, takenOverByName, takenOverAt }) => ({
+              path: document.path, documentId: document.documentId, id, origin, version, datedOn, datedAt, author, approvedBy, approvedOn, meaning, namesLeftOut, ...(corrected ? { corrected } : {}), sourceName,
               proof: { fileName: proof.fileName, sha256: proof.sha256, url: proof.url }, takenOverBy: takenOverByName, takenOverAt,
             })),
           }

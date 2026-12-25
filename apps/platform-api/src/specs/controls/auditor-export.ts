@@ -89,7 +89,7 @@ class Said {
       p.namesLeftOut ? left : (p.approvedBy ?? ''),
       p.approvedOn ?? '',
       [p.proof.fileName, p.sourceName, p.proof.url, p.proof.sha256 && `SHA-256 ${p.proof.sha256}`].filter(Boolean).join(', '),
-      `${p.takenOverByName ?? this.t('specs.controls.file.noAccount')}, ${minute(p.takenOverAt!)}`,
+      [`${p.takenOverByName ?? this.t('specs.controls.file.noAccount')}, ${minute(p.takenOverAt!)}`, p.corrected && this.t('specs.controls.file.corrected', { what: p.corrected.map((f) => this.t(`specs.pastVersions.field.${f}`)).join(', ') })].filter(Boolean).join(', '),
     ]
   }
 }

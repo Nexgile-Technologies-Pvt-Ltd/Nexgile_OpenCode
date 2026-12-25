@@ -2,7 +2,7 @@
  * JSY-5 (docs/specs/past-versions.md): what the History panel says about the versions and approvals a document had
  * before Nexgile, and the form that takes them over. Pure.
  */
-import type { PastVersion, PastVersionFacts, PastVersionList } from '@nexgile/platform-client'
+import { PAST_VERSION_FACTS, type PastVersion, type PastVersionFacts, type PastVersionList } from '@nexgile/platform-client'
 import { isActive, jobErrorKey } from '../agent/model'
 import { codeOf, detailString } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -40,15 +40,17 @@ const APPROVED = {
 
 /**
  * What the original says, a sentence each: who wrote it and when, who approved it and when (and that this is what the
- * original, the table or a person says, not what Nexgile knows), and what the approval stands for. `day` writes a `YYYY-MM-DD`.
+ * original, the table or a person says, not what Nexgile knows), and what the approval stands for. An approval that the
+ * person who took the entry over corrected is that person's word. `day` writes a `YYYY-MM-DD`.
  */
-export function factWords(entry: PastVersionFacts & Pick<PastVersion, 'origin' | 'namesLeftOut'>, day: (ymd: string) => string): Words[] {
-  const { author, datedOn, approvedBy, approvedOn, meaning, namesLeftOut } = entry
+export function factWords(entry: PastVersionFacts & Pick<PastVersion, 'origin' | 'namesLeftOut' | 'corrected'>, day: (ymd: string) => string): Words[] {
+  const { author, datedOn, approvedBy, approvedOn, meaning, namesLeftOut, corrected = [] } = entry
   const out: Words[] = []
   if (author && datedOn) out.push({ key: 'specs.pastVersions.entry.writtenByOn', values: { name: author, day: day(datedOn) } })
   else if (author) out.push({ key: 'specs.pastVersions.entry.writtenBy', values: { name: author } })
   else if (datedOn) out.push({ key: 'specs.pastVersions.entry.writtenOn', values: { day: day(datedOn) } })
-  const words = APPROVED[entry.origin === 'table' || entry.origin === 'person' ? entry.origin : 'document']
+  const byPerson = corrected.includes('approvedBy') || corrected.includes('approvedOn')
+  const words = APPROVED[byPerson ? 'person' : entry.origin === 'table' || entry.origin === 'person' ? entry.origin : 'document']
   if (approvedBy && approvedOn) out.push({ key: words.byOn, values: { name: approvedBy, day: day(approvedOn) } })
   else if (approvedBy) out.push({ key: words.by, values: { name: approvedBy } })
   else if (approvedOn) out.push({ key: words.on, values: { day: day(approvedOn) } })
@@ -59,8 +61,18 @@ export function factWords(entry: PastVersionFacts & Pick<PastVersion, 'origin' |
 
 // ── the form ────────────────────────────────────────────────────────────────
 
-export const FACT_FIELDS = ['version', 'datedOn', 'author', 'approvedBy', 'approvedOn', 'meaning'] as const satisfies ReadonlyArray<keyof PastVersionFacts>
+export const FACT_FIELDS = PAST_VERSION_FACTS
 export type FactField = (typeof FACT_FIELDS)[number]
+export const FIELD_KEYS: Record<FactField, string> = {
+  version: 'specs.pastVersions.field.version',
+  datedOn: 'specs.pastVersions.field.datedOn',
+  author: 'specs.pastVersions.field.author',
+  approvedBy: 'specs.pastVersions.field.approvedBy',
+  approvedOn: 'specs.pastVersions.field.approvedOn',
+  meaning: 'specs.pastVersions.field.meaning',
+}
+/** What differs from the entry as it was read. */
+export const correctedFields = (entry: PastVersionFacts, given: PastVersionFacts): FactField[] => FACT_FIELDS.filter((f) => entry[f] !== given[f])
 export type Draft = Record<FactField, string>
 
 export const EMPTY_DRAFT: Draft = { version: '', datedOn: '', author: '', approvedBy: '', approvedOn: '', meaning: '' }
