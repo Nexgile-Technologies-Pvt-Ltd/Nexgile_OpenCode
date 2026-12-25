@@ -99,11 +99,19 @@ export function referenceOf(payload: unknown): string | null {
   return place.length > 0 ? [project, ...place].filter(Boolean).join(' · ') : null
 }
 
+/** A Git connection by its name and its host: a company often has the same name on two of them. */
+function gitConnectionOf({ type, payload }: { type: string; payload: unknown }): string | null {
+  if (!type.startsWith('git.token_') || !payload || typeof payload !== 'object') return null
+  const label = textOf(payload as Record<string, unknown>, 'label')
+  const host = textOf(payload as Record<string, unknown>, 'host')
+  return label && host && !label.includes(host) ? `${label} · ${host}` : null
+}
+
 /** The two short lines under a notification's title: what it is about, and what became of it. The project alone when there is neither. */
 export function linesOf(item: { type: string; payload: unknown }, words: { somebody: string; locale: string }): { subject: string | null; detail: NotificationDetail | null } {
   const detail = detailOf(item, words)
   const project = item.payload && typeof item.payload === 'object' && !detail ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
-  return { subject: subjectOf(item.payload) ?? referenceOf(item.payload) ?? project, detail }
+  return { subject: gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload) ?? project, detail }
 }
 
 export interface NotificationDetail {
@@ -193,6 +201,10 @@ const HANDOVER_KEYS: ReadonlyMap<unknown, string> = new Map([
 /** Items whose payload has a number or a person and neither a name nor a key: their title alone does not say what happened. */
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   'quota.warning': ({ limitKey, percent }) => typeof percent === 'number' && typeof limitKey === 'string' && Object.hasOwn(QUOTA_KEYS, limitKey) ? { key: QUOTA_KEYS[limitKey]!, values: { percent } } : null,
+  'git.token_expiring': ({ expiresAt }, { locale }) => {
+    const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
+    return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null
+  },
   'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: 'web.notifications.email.handover.left.subject', values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
   'handover.passed_on': (payload, { somebody }) => {
     // of several somebody was asked for, a no says which one it is about

@@ -13,3 +13,14 @@ export function rankBranchRow(value: string, query: string): number {
   if (!words.every(word => name.includes(word))) return 0
   return name.startsWith(words[0] ?? '') ? 1 : 0.5
 }
+
+/** The branch one is on comes first; the others keep their order (the latest commit first). */
+export function currentFirst<T extends { current: boolean }>(branches: readonly T[]): T[] {
+  return [...branches.filter(branch => branch.current), ...branches.filter(branch => !branch.current)]
+}
+
+/** A name in two parts: the folders, which may be cut on a narrow row, and the last part, which tells branches apart. */
+export function branchNameParts(name: string): { folders: string; last: string } {
+  const slash = name.lastIndexOf('/')
+  return { folders: name.slice(0, slash + 1), last: name.slice(slash + 1) }
+}

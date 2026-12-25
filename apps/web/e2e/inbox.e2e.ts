@@ -197,12 +197,13 @@ test('the inbox: newest first, Load more, Archive; Mark all as read sets every o
   await page.goto('/inbox')
   await expect(inboxItems(page)).toHaveCount(25)
   const subjects = () => page.locator('[data-inbox-subject]').allTextContents()
-  expect(await subjects()).toEqual(Array.from({ length: 25 }, (_, i) => `Item ${String(26 - i).padStart(2, '0')}`))
+  // a Git connection is named with its host
+  expect(await subjects()).toEqual(Array.from({ length: 25 }, (_, i) => `Item ${String(26 - i).padStart(2, '0')} · gitlab.example.test`))
   // With the keyboard: the last page takes "Load more" away, and the focus goes to the first new item, not the page
   await page.getByRole('button', { name: en('web.notifications.inbox.loadMore'), exact: true }).focus()
   await page.keyboard.press('Enter')
   await expect(inboxItems(page)).toHaveCount(26)
-  expect((await subjects()).at(-1)).toBe('Item 01')
+  expect((await subjects()).at(-1)).toBe('Item 01 · gitlab.example.test')
   await expect(page.locator('[data-inbox-more]')).toHaveCount(0)
   await expect(inboxItems(page).filter({ hasText: 'Item 01' }).locator(':focus')).toHaveCount(1)
 

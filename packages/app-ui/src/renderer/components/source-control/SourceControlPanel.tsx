@@ -43,7 +43,7 @@ import type {
   SourceControlFileStatus,
   SourceControlStatus,
 } from '@nexgile/shared/protocol'
-import { MultiDiffPreviewOverlay, Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
+import { classifyFile, MultiDiffPreviewOverlay, Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -68,8 +68,9 @@ import { isMac } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { isEditorTextFile } from '@/components/workbench/editor-files'
-import { CREATE_BRANCH_VALUE, rankBranchRow } from './branch-match'
+import { branchNameParts, CREATE_BRANCH_VALUE, currentFirst, rankBranchRow } from './branch-match'
 import { commitHintKey } from './commit-hint'
+import { sameSidesKey } from './same-sides'
 import { choiceName, repositoryChoices, shownFolder, useSourceControl, type RepositoriesInside } from './use-source-control'
 
 export interface SourceControlPanelProps {
@@ -90,6 +91,12 @@ export interface SourceControlPanelProps {
 function openChangedFile(path: string, onOpenFile: (path: string) => void): void {
   if (isEditorTextFile(path.slice(path.lastIndexOf('/') + 1))) openFileInWorkbench(path)
   else onOpenFile(path)
+}
+
+/** A file with conflicts opens as text, Markdown too: its preview would hide the lines to choose from. */
+function openConflictedFile(path: string, onOpenFile: (path: string) => void): void {
+  if (classifyFile(path.toLowerCase()).type === 'markdown') openFileInWorkbench(path)
+  else openChangedFile(path, onOpenFile)
 }
 
 /** One letter per status, as git and VS Code show them */
@@ -195,6 +202,8 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
       const sides = await window.electronAPI.sourceControlFileDiff(dir, change.path, staged, change.origPath)
       if (sides.binary) toast.info(t('sourceControl.binaryFile', { file: change.path }))
       else if (sides.tooLarge) toast.info(t('sourceControl.fileTooLarge', { file: change.path }))
+      // an empty comparison would leave the person guessing
+      else if (sides.original === sides.modified) toast.info(t(sameSidesKey(change, sides.modified), { file: change.path, from: change.origPath }))
       else setDiff({ change, staged, original: sides.original, modified: sides.modified })
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
@@ -211,7 +220,8 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
   }
 
   const changeCount = status ? status.staged.length + status.unstaged.length + status.conflicts.length : 0
-  const commitHint = status
+  // While a merge is open its own line says what to do, and its commit needs no message
+  const commitHint = status && !status.merging
     ? commitHintKey({ staged: status.staged.length, unstaged: status.unstaged.length + status.conflicts.length, message })
     : null
 
@@ -400,7 +410,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
                 title={t('sourceControl.mergeChanges')}
                 changes={result.status.conflicts}
                 repoRoot={result.status.repoRoot}
-                onOpen={change => openChangedFile(joinRepoPath(result.status.repoRoot, change.path), onOpenFile)}
+                onOpen={change => openConflictedFile(joinRepoPath(result.status.repoRoot, change.path), onOpenFile)}
                 rowActions={change => (
                   <RowButton label={t('sourceControl.stageFile', { file: change.path })} onClick={() => { void stagePaths([change.path]) }}>
                     <Plus className="size-4" />
@@ -502,6 +512,17 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
 // Branch row: picker and sync
 // ---------------------------------------------------------------------------
 
+/** The threads of one agent share the front of their branches' names: when a row is too narrow, that part is cut. */
+function BranchName({ name }: { name: string }) {
+  const { folders, last } = branchNameParts(name)
+  return (
+    <span className="flex min-w-0 flex-1" title={name}>
+      {folders && <span className="min-w-6 truncate">{folders}</span>}
+      <span className="max-w-[85%] shrink-0 truncate">{last}</span>
+    </span>
+  )
+}
+
 function BranchRow({ dir, status, busy, run }: {
   dir: string
   status: SourceControlStatus
@@ -549,7 +570,7 @@ function BranchRow({ dir, status, busy, run }: {
   }
 
   const trimmed = query.trim()
-  const local = branches?.filter(branch => !branch.remote) ?? []
+  const local = currentFirst(branches?.filter(branch => !branch.remote) ?? [])
   const remote = branches?.filter(branch => branch.remote) ?? []
   const canCreate = !!trimmed && !local.some(branch => branch.name === trimmed)
   const label = status.branch ?? t('sourceControl.branch.detached', { commit: status.head ?? '' })
@@ -585,7 +606,7 @@ function BranchRow({ dir, status, busy, run }: {
                       {local.map(branch => (
                         <CommandItem key={branch.name} value={branch.name} onSelect={() => { void switchTo(branch) }}>
                           <GitBranch className="size-4 shrink-0" />
-                          <span className="min-w-0 flex-1 truncate">{branch.name}</span>
+                          <BranchName name={branch.name} />
                           {branch.current && <Check className="size-4 shrink-0 text-accent" aria-label={t('sourceControl.branch.current')} />}
                         </CommandItem>
                       ))}
@@ -596,7 +617,7 @@ function BranchRow({ dir, status, busy, run }: {
                       {remote.map(branch => (
                         <CommandItem key={branch.name} value={branch.name} onSelect={() => { void switchTo(branch) }}>
                           <CloudUpload className="size-4 shrink-0" />
-                          <span className="min-w-0 flex-1 truncate">{branch.name}</span>
+                          <BranchName name={branch.name} />
                         </CommandItem>
                       ))}
                     </CommandGroup>

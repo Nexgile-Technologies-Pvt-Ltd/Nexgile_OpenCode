@@ -142,6 +142,13 @@ describe('linesOf', () => {
     expect(said('specs.standards.exception_decided', { projectKey: 'PAY', ruleNumber: '2.1', until: '2027-01-15', decision: 'approved' })).toEqual([null, 'email.specs.standards.exception_approved.subject', { ruleNumber: '2.1', projectKey: 'PAY', until: 'Jan 15, 2027' }])
   })
 
+  test('a Git connection says at which host it is, and when its sign-in ends', () => {
+    const connection = { installationId: 'x', host: 'bitbucket.org', label: 'fabrikam' }
+    expect(said('git.token_expiring', { ...connection, expiresAt: '2027-01-04T00:00:00.000Z' })).toEqual(['fabrikam · bitbucket.org', 'inbox.signInEnds', { date: 'Jan 4, 2027' }])
+    expect(said('git.token_invalid', { ...connection, host: 'dev.azure.com', expiresAt: null })).toEqual(['fabrikam · dev.azure.com', null, null])
+    expect(said('git.token_invalid', { ...connection, label: 'git.acme.test:8443', host: 'git.acme.test:8443' })).toEqual(['git.acme.test:8443', null, null])
+  })
+
   test('a payload without its number, or from a newer server, shows the project', () => {
     expect(said('handover.passed_on', { projectKey: 'PAY', kind: 'constructor', count: 2 })).toEqual(['PAY', null, null])
     expect(said('specs.rule_checks.sent', { projectKey: 'PAY' })).toEqual(['PAY', null, null])
@@ -150,7 +157,7 @@ describe('linesOf', () => {
   test('every detail is a sentence of en.json that has all its values, and one that every page loads first', () => {
     // the bell shows them on every page: a key that the code does not name in full is in none of its strings
     const shell = splitMessages(en, [readFileSync(join(import.meta.dir, '../catalogue.ts'), 'utf8')]).shell
-    const payload = { projectKey: 'PAY', projectName: 'Payments', count: 2, documents: 2, guests: 2, fixes: 2, fresh: 2, folders: 2, days: 5, kind: 'passed', endsOn: '2027-01-07', until: '2027-01-07', ruleNumber: '1', guestName: 'Ada', personName: 'Kim', actorName: 'Olivia', inviterName: 'Olivia', memberName: 'Eli' }
+    const payload = { projectKey: 'PAY', projectName: 'Payments', count: 2, documents: 2, guests: 2, fixes: 2, fresh: 2, folders: 2, days: 5, kind: 'passed', endsOn: '2027-01-07', until: '2027-01-07', expiresAt: '2027-01-07T00:00:00.000Z', ruleNumber: '1', guestName: 'Ada', personName: 'Kim', actorName: 'Olivia', inviterName: 'Olivia', memberName: 'Eli' }
     let checked = 0
     for (const { type } of NOTIFICATION_TYPES_PUBLIC) {
       const { detail } = linesOf({ type, payload }, { somebody: 'somebody', locale: 'en' })
