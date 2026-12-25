@@ -55,37 +55,43 @@ test('at its start the program ends the claim of a process that stopped, with it
   expect(events.map(({ event }) => event.type)).toEqual(['action.failed'])
 })
 
-test('the clock of this machine is ten minutes ahead of the database: what another Runtime has just sent is left alone, and the log says it once', async () => {
-  const MINUTE = 60_000
-  const right = (behind = 0) => new Date(Date.now() - 10 * MINUTE - behind)
-  const other = await t.start({ parts: () => [] })
-  const { store } = other.runtime
-  const scope = await newRun(store)
-  const claim = async (requestKey: string, now: () => Date): Promise<string> => {
-    const claimed = await new PostgresLedger({ store, now }).claim({ scope, requestKey, actionId: 'book-refund', key: [requestKey], input: { invoiceId: requestKey }, keyIsSent: false, limits: [] })
-    if (claimed.kind !== 'claimed') throw new Error(claimed.kind)
-    return claimed.attempt.attemptId
-  }
-  const ledger = new PostgresLedger({ store, now: right })
-  const sent = await claim('clock-1', right)
-  await ledger.send('finance', sent)
-  const old = await claim('clock-2', () => right(11 * MINUTE))
-  t.lines.length = 0
+const MINUTE = 60_000
+for (const [words, ahead] of [['ahead of', 10], ['behind', -10]] as const)
+  test(`the clock of this machine is ten minutes ${words} the database: what another Runtime sent is left alone until its time is over, and the log says it once`, async () => {
+    const right = (before = 0) => new Date(Date.now() - ahead * MINUTE - before)
+    const { store } = (await t.start({ parts: () => [] })).runtime
+    const scope = await newRun(store)
+    const claim = async (requestKey: string, now: () => Date): Promise<string> => {
+      const claimed = await new PostgresLedger({ store, now }).claim({ scope, requestKey, actionId: 'book-refund', key: [scope.runId, requestKey], input: { invoiceId: requestKey }, keyIsSent: false, limits: [] })
+      if (claimed.kind !== 'claimed') throw new Error(claimed.kind)
+      return claimed.attempt.attemptId
+    }
+    const ledger = new PostgresLedger({ store, now: right })
+    const sent = await claim('clock-1', right)
+    await ledger.send('finance', sent)
+    // its process stopped eleven minutes ago, before it sent anything
+    const old = await claim('clock-2', () => right(11 * MINUTE))
+    t.lines.length = 0
 
-  const swept = () => until('the sweep', () => t.lines.some(({ event }) => event === 'actions_looked_after'))
-  const states = async () => [(await ledger.get('finance', sent))!.state, (await ledger.get('finance', old))!.state]
-  running = await t.start({ parts: ({ actions }) => [actions], sharedTime: async () => right() })
-  await swept()
-  expect(await states()).toEqual(['sent', 'failed'])
-  expect(t.lines.filter(({ event }) => event === 'clock_differs_from_database').map(({ seconds }) => seconds)).toEqual([-600])
-  await running.stop()
-  t.lines.length = 0
+    const swept = () => until('the sweep', () => t.lines.some(({ event }) => event === 'actions_looked_after'))
+    const states = async () => [(await ledger.get('finance', sent))!.state, (await ledger.get('finance', old))!.state]
+    running = await t.start({ parts: ({ actions }) => [actions], sharedTime: async () => right() })
+    await swept()
+    expect(await states()).toEqual(['sent', 'failed'])
+    expect(t.lines.filter(({ event }) => String(event).startsWith('clock_')).map(({ event, seconds }) => [event, seconds])).toEqual([['clock_differs_from_database', -ahead * 60]])
+  })
 
-  // the true database has the time of this machine. Then the call is ten minutes old, and nobody waits for its answer any more
-  running = await start()
-  await swept()
-  expect((await states())[0]).not.toBe('sent')
+test('the clock of this machine is that of the database: nothing is said about it', async () => {
+  await start()
   expect(t.lines.filter(({ event }) => String(event).startsWith('clock_'))).toEqual([])
+})
+
+test('a day further than the database: a limit for a day counts in the day of the database, for this Runtime as for every other', async () => {
+  const right = () => new Date(Date.now() - 25 * 60 * MINUTE)
+  const { ledger, store } = (running = await t.start({ parts: ({ actions }) => [actions], sharedTime: async () => right() })).runtime
+  const dayOf = async (of: Pick<PostgresLedger, 'used'>) => (await of.used('finance', { counter: 'refunds', per: 'day', timeZone: 'UTC' })).window.key
+  expect(await dayOf(ledger)).toBe(await dayOf(new PostgresLedger({ store, now: right })))
+  expect(await dayOf(ledger)).not.toBe(await dayOf(new PostgresLedger({ store, now: () => new Date() })))
 })
 
 const book = (scope: RunScope): ActionRequest => ({ scope, requestKey: 'book', tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId: 'inv-secret', amount: '10.00' }, agentId: null, forPerson: null, observationIds: [] })
