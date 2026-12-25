@@ -83,7 +83,8 @@ describe('a schedule', () => {
   })
 
   test('is one start for four programs that look at the same moment', async () => {
-    await area.activate(daily())
+    // The key of the case is another one each time, so it is the planned time that counts
+    await area.activate(daily({ key: '${run.id}' }))
     const programs = [area.program, ...Array.from({ length: 3 }, () => area.newProgram())]
     for (let day = 0; day < 3; day++) {
       await off(DAY)

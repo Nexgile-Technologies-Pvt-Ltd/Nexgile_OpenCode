@@ -54,6 +54,12 @@ describe('an event', () => {
     expect(wordOf(await area.event(area.signed({ order: 'A-2' }, { id: 'evt-3' })))).toBe('started a new run')
   })
 
+  test('is one start, also when it comes many times at once and says something else each time', async () => {
+    const results = await Promise.all(Array.from({ length: 40 }, (_, at) => area.event(area.signed({ order: `A-${at}` }, { id: 'evt-1' }))))
+    expect(new Set(results.map(idOf)).size).toBe(1)
+    expect(await area.runs()).toBe(1)
+  })
+
   test('and a person who comes to the same case: whoever is second gets the run of the first', async () => {
     const byEvent = idOf(await area.event(area.signed({ order: 'A-1' })))
     expect(await area.start({ order: 'A-1' }, { by: { kind: 'person', id: 'mia' } })).toEqual({ kind: 'started', runId: byEvent, isNew: false })
