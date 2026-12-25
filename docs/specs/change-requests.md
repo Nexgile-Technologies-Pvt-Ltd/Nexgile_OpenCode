@@ -16,7 +16,8 @@ The page is **Changes** in the project (`/o/<org>/specs/<KEY>/changes`); one req
 - **Effort** in person days, and the **date**: it stays, or a new one that is not over yet. A **cost** with its currency and a **risk** if you like.
 - **The frozen version** it is measured against: the newest one, or one you choose.
 
-A draft needs only a title; the page names what is still missing before it can be sent.
+A draft needs only a title; the page names what is still missing before it can be sent. Somebody who may not
+change a draft reads it in words, with its effect, and gets no form.
 
 | State | |
 | --- | --- |

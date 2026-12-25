@@ -237,6 +237,7 @@ interface DraftProps {
   onRetryEffect(): void
 }
 
+/** A draft, for who may write it; everybody else reads it (`RequestView`). */
 function Draft({ ids, client, detail, effect, at, onSave, onSend, onDelete, onRetryEffect }: DraftProps) {
   const { t } = useTranslation()
   const { request, missing } = detail
@@ -247,7 +248,6 @@ function Draft({ ids, client, detail, effect, at, onSave, onSend, onDelete, onRe
   const { busy, problem, run } = useOneAction(changeProblem)
   const values = changedValues(base, form)
   const touches = values !== null && ('places' in values || 'suggestionIds' in values || 'releaseId' in values)
-  const mayEdit = detail.allowed.includes('edit')
   useUnsaved(values !== null)
 
   const send = () => {
@@ -269,45 +269,45 @@ function Draft({ ids, client, detail, effect, at, onSave, onSend, onDelete, onRe
       }}
       data-change-draft=""
     >
-      <RequestFields {...ids} client={client} form={form} documents={documents} release={request.release} faults={faults} busy={busy || !mayEdit} onChange={change} />
+      <RequestFields {...ids} client={client} form={form} documents={documents} release={request.release} faults={faults} busy={busy} onChange={change} />
       <EffectBox title={t('specs.changes.effect.title')}>
         {touches && <p className="text-label-sm text-foreground/70" data-effect-old="">{t('specs.changes.effect.unsaved')}</p>}
         <EffectNow effect={effect} at={at} onRetry={onRetryEffect} />
       </EffectBox>
       <SpecsProblemNotice problem={problem} />
-      {mayEdit && (
-        <div className="flex min-w-0 flex-col gap-3">
-          {missing.length > 0 && <p id="change-request-missing" className="text-label-sm" data-change-missing={missing.join(' ')}>{t('specs.changes.form.missing', { list: missing.map((n) => t(NEED_KEYS[n])).join(', ') })}</p>}
-          <div className="flex flex-wrap gap-2">
-            <PrimaryButton onClick={send} disabled={busy} aria-disabled={busy} aria-describedby={missing.length > 0 ? 'change-request-missing' : undefined} data-change-action="send">{t('specs.changes.send.open')}</PrimaryButton>
-            <SecondaryButton type="submit" disabled={busy || values === null} aria-disabled={busy || values === null} data-change-save="">{t(busy ? 'specs.changes.saving' : 'specs.changes.form.save')}</SecondaryButton>
-            <DangerButton onClick={onDelete} disabled={busy} data-change-action="delete">{t('specs.changes.delete.open')}</DangerButton>
-          </div>
+      <div className="flex min-w-0 flex-col gap-3">
+        {missing.length > 0 && <p id="change-request-missing" className="text-label-sm" data-change-missing={missing.join(' ')}>{t('specs.changes.form.missing', { list: missing.map((n) => t(NEED_KEYS[n])).join(', ') })}</p>}
+        <div className="flex flex-wrap gap-2">
+          <PrimaryButton onClick={send} disabled={busy} aria-disabled={busy} aria-describedby={missing.length > 0 ? 'change-request-missing' : undefined} data-change-action="send">{t('specs.changes.send.open')}</PrimaryButton>
+          <SecondaryButton type="submit" disabled={busy || values === null} aria-disabled={busy || values === null} data-change-save="">{t(busy ? 'specs.changes.saving' : 'specs.changes.form.save')}</SecondaryButton>
+          <DangerButton onClick={onDelete} disabled={busy} data-change-action="delete">{t('specs.changes.delete.open')}</DangerButton>
         </div>
-      )}
+      </div>
     </form>
   )
 }
 
-export interface SentViewProps {
+export interface RequestViewProps {
   detail: ChangeRequestDetail
-  /** Of one that waits: as it is now. */
+  /** Of a draft and of one that waits: as it is now. */
   effect: EffectState | null
   at: NonNullable<Place>
+  onRetryEffect(): void
 }
 
-/** A request that was sent: nothing of it is written here any more. */
-export function SentView({ detail, effect, at }: SentViewProps) {
+/** A request to read: one that was sent, of which nothing is written here any more, or somebody else's draft. */
+export function RequestView({ detail, effect, at, onRetryEffect }: RequestViewProps) {
   const { t } = useTranslation()
   const { dateTime } = useVersionTimes()
   const { request: r } = detail
   const documents = byId(r.documents)
   const unnamed = t('specs.members.unnamed')
-  const differs = effect?.status === 'ready' && effect.value.differs
+  const draft = r.state === 'draft'
+  const differs = !draft && effect?.status === 'ready' && effect.value.differs
   const waiting = r.steps.filter((s) => s.state === 'open')
   const accepted = r.state === 'decided' && r.decision === 'accepted'
   return (
-    <div className="flex min-w-0 flex-col gap-5" data-change-sent="">
+    <div className="flex min-w-0 flex-col gap-5" data-change-read="">
       {(r.verdicts.length > 0 || r.state === 'in_review') && (
         <section className={BOX} aria-label={t('specs.changes.verdict.title')}>
           <h3 className="text-label font-semibold">{t('specs.changes.verdict.title')}</h3>
@@ -345,15 +345,15 @@ export function SentView({ detail, effect, at }: SentViewProps) {
       <section className={BOX} aria-label={t('specs.changes.asked')}>
         <CostFacts request={r}>
           {r.release && <Fact label={t('specs.changes.form.release')}><span dir="auto">{r.release.name}</span></Fact>}
-          <Fact label={t('specs.changes.sent')}>{r.sentBy?.name ? t('specs.changes.sentBy', { name: r.sentBy.name, time: dateTime(r.sentAt!) }) : dateTime(r.sentAt!)}</Fact>
+          {r.sentAt && <Fact label={t('specs.changes.sent')}>{r.sentBy?.name ? t('specs.changes.sentBy', { name: r.sentBy.name, time: dateTime(r.sentAt) }) : dateTime(r.sentAt)}</Fact>}
         </CostFacts>
         <Words title={t('specs.changes.form.why')} name="why">{r.why}</Words>
         <Words title={t('specs.changes.form.what')} name="what">{r.what}</Words>
         <Words title={t('specs.changes.form.risk')} name="risk">{r.risk}</Words>
         <ChangedWords places={r.places} suggestions={r.suggestions} documents={documents} />
       </section>
-      <EffectBox title={t(r.state === 'in_review' ? 'specs.changes.effect.title' : 'specs.changes.effect.then')}>
-        {r.effect ? <EffectView effect={r.effect} at={at} /> : <p className="text-label-sm">{t('specs.changes.effect.none')}</p>}
+      <EffectBox title={t(draft || r.state === 'in_review' ? 'specs.changes.effect.title' : 'specs.changes.effect.then')}>
+        {draft && effect ? <EffectNow effect={effect} at={at} onRetry={onRetryEffect} /> : r.effect ? <EffectView effect={r.effect} at={at} /> : <p className="text-label-sm">{t('specs.changes.effect.none')}</p>}
         {differs && (
           <details className="min-w-0 rounded-md border border-border p-3" data-effect-differs="">
             <summary className="cursor-pointer text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.changes.effect.differs')}</summary>
@@ -512,7 +512,7 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
           <SpecsProblemNotice problem={copy.problem} />
         </header>
         <p role="status" className="sr-only" data-change-said="">{said}</p>
-        {r.state === 'draft' ? (
+        {r.state === 'draft' && may('edit') ? (
           <Draft
             ids={ids}
             client={client}
@@ -525,7 +525,7 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
             onRetryEffect={() => void loadEffect()}
           />
         ) : (
-          <SentView detail={detail} effect={r.state === 'in_review' ? effect : null} at={at} />
+          <RequestView detail={detail} effect={lives ? effect : null} at={at} onRetryEffect={() => void loadEffect()} />
         )}
       </div>
       {dialog === 'send' && (

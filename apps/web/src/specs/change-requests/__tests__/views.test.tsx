@@ -9,7 +9,7 @@ import { GuestChangeView } from '../../../guest/GuestChangePage'
 import { ChangeList } from '../../../guest/GuestHomePage'
 import { guestSlugOfPath } from '../../../guest/paths'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { SentView, type EffectState } from '../ChangeRequestPage'
+import { RequestView, type EffectState } from '../ChangeRequestPage'
 import { ChangeRow, QuarterTable, UrgentFixesBeside } from '../ChangeRequestsPage'
 import { Deciders } from '../dialogs'
 import { EffectView, SHOWN, VerdictList, SuggestionWords } from '../parts'
@@ -79,8 +79,9 @@ describe('what a request touches', () => {
   })
 })
 
-describe('a sent request', () => {
-  const view = (over: Partial<ChangeRequest>, now: EffectState | null = null) => render(<SentView detail={detail(sent(over))} effect={now} at={PLACE} />)
+describe('a request to read', () => {
+  const read = (request: ChangeRequest, now: EffectState | null = null) => render(<RequestView detail={detail(request)} effect={now} at={PLACE} onRetryEffect={noop} />)
+  const view = (over: Partial<ChangeRequest>, now: EffectState | null = null) => read(sent(over), now)
   test('says what is asked and whom it waits for', () => {
     const text = textOf(view({}))
     for (const words of ['Sales', 'Buyers ask for it.', 'Buyers may pay after 14 days.', 'Also after 14 days', '€3,000.00', 'Mar 1, 2027', en('specs.changes.verdict.waits', { count: 1, done: 0 })]) expect(text).toContain(words)
@@ -89,6 +90,17 @@ describe('a sent request', () => {
     expect(steps).toContain('Sponsor (0 of 1)')
     expect(steps).not.toContain('Finance')
     expect(textOf(view({ steps: [], outside: { id: id(20), name: 'Uma', domain: 'example.test' } }))).toContain('Uma')
+  })
+  test("a draft of somebody else is words to read, with what it touches now, and no form", () => {
+    const now: EffectState = { status: 'ready', value: { effect: FULL, differs: true } }
+    const markup = read(request({ why: 'Buyers ask for it.', places: [{ documentId: CHECKOUT.id, anchor: '1', change: 'changed', words: 'Also after 14 days' }], documents: [CHECKOUT] }), now)
+    expect(markup).not.toMatch(/<(input|textarea|select|button type="submit")/)
+    const text = textOf(markup)
+    for (const words of ['Buyers ask for it.', 'Also after 14 days', en('specs.changes.notSaid'), en('specs.changes.effect.title'), '2 requirements, 2 specs']) expect(text).toContain(words)
+    // it was not sent, it waits for nobody, and nothing was kept that could differ
+    for (const words of [en('specs.changes.sent'), en('specs.changes.verdict.title'), en('specs.changes.effect.differs')]) expect(text).not.toContain(words)
+    expect(textOf(read(request(), { status: 'loading' }))).toContain(en('specs.changes.effect.loading'))
+    expect(textOf(read(request(), { status: 'ready', value: { effect: effect(), differs: false } }))).toContain(en('specs.changes.effect.none'))
   })
   test('says when it touches something else by now', () => {
     const now = (differs: boolean): EffectState => ({ status: 'ready', value: { effect: effect(), differs } })
