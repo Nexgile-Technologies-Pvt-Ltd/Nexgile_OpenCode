@@ -49,7 +49,7 @@ beforeAll(async () => {
   w.clock.forward(30 * 86_400_000)
   await w.sql`update people set email = ${MARKS['email of the starter']} where id = 'lea'`
   await w.sql`update people set name = ${MARKS['name of the approver']} where id = 'hugo'`
-  for (const id of ['lea', 'hugo']) for (const role of ['shop-lead', 'shop-head']) await w.sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values ('finance', ${id}, ${role}, 'hand', 'test', now())`
+  for (const id of ['lea', 'hugo']) for (const role of ['shop-lead', 'shop-head', 'service-lead', 'service-head']) await w.sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values ('finance', ${id}, ${role}, 'hand', 'test', now())`
 }, 30_000)
 afterAll(async () => {
   await w?.drop()
@@ -71,18 +71,23 @@ const simpleObservations = (store: Store): Observations => ({
 
 /** The business systems of all examples. */
 function systems(): ToolConnector {
-  const booked = new Set<string>()
+  const there = new Set<string>()
   const done = (output: Json): ToolOutcome => ({ kind: 'done', output, at: w.clock.now().toISOString(), version: MARKS['field of a read'], more: false, notes: [] })
+  const markOf = (input: JsonObject) => `mark of ${String(input.invoiceId)}`
   return {
     kind: 'http',
     async read({ operation, input }) {
-      if (operation.path === '/refunds') return done(booked.has(String(input.invoiceId)) ? { refundId: MARKS['receipt'], status: 'booked' } : { status: 'none' })
-      if (String(operation.path).startsWith('/orders')) return done({ status: booked.has(String(input.orderId)) ? 'closed' : MARKS['answer of a read'], lines: [MARKS['field of a read'], 'x'] })
-      return done({ invoiceId: input.invoiceId!, customerId: MARKS['field of a read'], amount: '600.00', status: 'paid', title: MARKS['answer of a read'] })
+      const path = String(operation.path)
+      if (path === '/refunds') return done(there.has(String(input.invoiceId)) ? { refundId: MARKS['receipt'], status: 'booked' } : { status: 'none' })
+      if (path.startsWith('/orders')) return done({ status: there.has(String(input.orderId)) ? 'closed' : MARKS['answer of a read'], lines: [MARKS['field of a read'], 'x'] })
+      if (path.startsWith('/customers')) return done([{ invoiceId: MARKS['field of a read'], mark: 'none' }])
+      if (path.startsWith('/letters')) return done({ letterId: input.letterId!, state: there.has(String(input.letterId)) ? 'sent' : 'none' })
+      return done({ invoiceId: input.invoiceId!, customerId: MARKS['field of a read'], amount: '600.00', status: 'paid', mark: there.has(markOf(input)) ? 'complaint' : 'none', title: MARKS['answer of a read'] })
     },
-    async write({ input }) {
+    async write({ operation, input }) {
       if (fails) return { kind: 'refused', code: MARKS['code of a system'], message: MARKS['error of a system'] } as ToolOutcome
-      booked.add(String(input.invoiceId ?? input.orderId))
+      if (operation.method === 'DELETE') there.delete(markOf(input))
+      else there.add(String(operation.path).endsWith('/mark') ? markOf(input) : String(input.letterId ?? input.invoiceId ?? input.orderId))
       return done({ refundId: MARKS['receipt'], status: MARKS['answer of an action'] })
     },
   }
@@ -124,7 +129,8 @@ async function accompany(runIds: string[], options: { says?: 'no'; cancel?: true
       for (const person of ['lea', 'hugo']) await w.approvals.decide({ areaId: 'finance', approvalId: id, person, answer: options.says ?? 'yes', reason: MARKS[options.says ? 'reason of a no' : 'reason of a yes'] })
     }
     for (const { id, workflow } of (await w.sql`select q.id, r.workflow from questions q join runs r on r.area_id = q.area_id and r.id = q.run_id where q.state = 'open'`) as Array<{ id: string; workflow: string }>) {
-      const answer: JsonObject = workflow === 'everything' ? { choice: 'x', words: MARKS['answer to a question'], day: '2027-01-26' } : { note: MARKS['answer to a question'] }
+      const answers: Record<string, JsonObject> = { everything: { choice: 'x', words: MARKS['answer to a question'], day: '2027-01-26' }, complaint: { send: 'send' } }
+      const answer = answers[workflow] ?? { note: MARKS['answer to a question'] }
       expect(await w.questions.answer({ areaId: 'finance', questionId: id, person: 'lea', answer })).toMatchObject({ kind: 'taken' })
     }
     for (const { event, key } of (await w.sql`select distinct event, key from event_waits`) as Array<{ event: string; key: string }>) {
@@ -160,7 +166,7 @@ async function send(): Promise<void> {
 
 describe('the example packages', () => {
   test('are those that this test runs', () => {
-    expect(EXAMPLES).toEqual(['everything', 'refund', 'smallest'])
+    expect(EXAMPLES).toEqual(['complaints', 'everything', 'refund', 'smallest'])
   })
 
   test('run, and none of 20 values of the business is in what goes to the collector', async () => {
@@ -174,6 +180,7 @@ describe('the example packages', () => {
       .reduce((text, [from, to]) => { expect(text).toContain(from!); return text.replace(from!, to!) }, readFileSync(join(FIXTURES, 'everything/workflows/everything.yaml'), 'utf8'))
     const packages = {
       refund: example('refund'),
+      complaints: example('complaints'),
       everything: example('everything', [['workflows/everything.yaml', runnable]]),
       // it has only an agent, so here is a workflow around it
       smallest: example('smallest', [(([path, text]) => [path, text.replace('invoiceId:', 'letter: { type: string }\n    invoiceId:')])(workflowFile('flow', '- { id: read, title: Read, kind: agent, agent: reader, with: { letter: "${input.letter}" } }')) as [string, string]]),
@@ -182,10 +189,13 @@ describe('the example packages', () => {
     w.outside.models = new ScriptedModel(({ messages, tools }): ScriptedAnswer => {
       const names = tools.map(({ name }) => name)
       const answers = messages.filter(({ role }) => role === 'assistant').length
-      const invoice = names.find((name) => name.includes('invoice'))
-      const order = names.find((name) => name.includes('order'))
-      if (answers === 0 && invoice) return { text: MARKS['thought of the model'], calls: [{ name: invoice, input: { invoiceId: MARKS['input of a tool'] } }] }
-      if (answers === 0 && order) return { text: MARKS['thought of the model'], calls: [{ name: order, input: { orderId: MARKS['input of a tool'].slice(0, 20) } }, { name: MARKS['input of a tool'], input: { orderId: MARKS['input of a tool'] } }] }
+      const [invoices, unmark, invoice, order] = ['find_invoices', 'unmark', 'invoice', 'order'].map((part) => names.find((name) => name.replaceAll('-', '_').includes(part)))
+      const text = MARKS['thought of the model']
+      if (answers === 0 && invoices) return { text, calls: [{ name: invoices, input: { customerId: MARKS['second input'] } }] }
+      if (answers === 0 && invoice) return { text, calls: [{ name: invoice, input: { invoiceId: MARKS['input of a tool'] } }] }
+      if (answers === 0 && order) return { text, calls: [{ name: order, input: { orderId: MARKS['input of a tool'].slice(0, 20) } }, { name: MARKS['input of a tool'], input: { orderId: MARKS['input of a tool'] } }] }
+      if (invoices) return { text: JSON.stringify({ invoiceIds: [MARKS['field of a read']], howMany: 1, wish: 'sorry' }) }
+      if (unmark) return { text: JSON.stringify({ answer: `Dear customer, ${MARKS['answer of the model']}` }) }
       if (invoice) return { text: JSON.stringify({ amount: '600.00', reason: 'broken' }) }
       if (order) return { text: JSON.stringify({ text: MARKS['answer of the model'] }) }
       return { text: JSON.stringify({ topic: 'refund' }) }
@@ -197,10 +207,12 @@ describe('the example packages', () => {
       await w.sql`update cases set key = ${`${MARKS['case key']} ${runId}`} where run_id = ${runId}`
       return runId
     }
-    const runs: string[] = [await start(packages.refund, 'refund', letter), await start(packages.smallest, 'flow', { letter: letter.letter }), await start(packages.everything, 'everything', { orderId: MARKS['second input'] })]
+    const runs: string[] = [await start(packages.refund, 'refund', letter), await start(packages.smallest, 'flow', { letter: letter.letter }), await start(packages.everything, 'everything', { orderId: MARKS['second input'] }), await start(packages.complaints, 'complaint', { complaintId: 'K-1', customerId: MARKS['second input'], complaint: letter.letter })]
     await accompany(runs)
     expect((await w.over(runs[0]!)).result).toBe('done')
     expect((await w.over(runs[1]!)).result).toBe('done')
+    expect((await w.over(runs[3]!)).result).toBe('done')
+    expect((await w.steps(runs[3]!)).map(({ step }) => step)).toContain('sent')
     // it starts itself, and may do that only so many levels deep
     expect(await w.over(runs[2]!)).toMatchObject({ result: 'failed' })
     // the same again, and a person says no; then the business system says no, and a person has to answer; then somebody cancels it
