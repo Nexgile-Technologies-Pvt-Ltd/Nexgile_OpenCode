@@ -47,8 +47,8 @@ export function readRecording(path: string): Recording {
   }
 }
 
-/** `book/3/approval-1` and `book/3@end` belong to the step `book/3`. */
-export const stepOf = (key: string): string => /^.+?(?=@|\/(?:model|tool|approval|again|attempt)-\d|$)/.exec(key)![0]
+/** `book/3/approval-1` and `book/3@end` belong to the step `book/3`, and `assess/attempt-2/clerk/1/model-1` to that call of the helper `clerk`. */
+export const stepOf = (key: string): string => /^.+?(?=(?:\/(?:model|tool|approval|again|attempt)-\d+)*(?:@.*)?$)/.exec(key)![0]
 
 /** What the Runtime itself writes into a text for a model, and what is another one in each run: the border around data, which has a digest of it, and where a long answer is kept. */
 const DRAWN = /<\/?data-[0-9a-f]{16}\b|\b(?:observation|receipt|attempt) [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g

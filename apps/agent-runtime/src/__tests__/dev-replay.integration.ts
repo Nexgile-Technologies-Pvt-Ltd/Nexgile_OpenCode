@@ -106,6 +106,40 @@ deadline: 10d
   writeFileSync(join(folder, 'policies/pairs.cedar'), 'permit (principal, action == Action::"get-invoice", resource) when { principal == Workflow::"one-invoice" || principal == Workflow::"all-pairs" };\n')
 }
 
+/** An agent with two helpers, one that looks and one that books, in a step that may begin once more. */
+function team(folder: string): void {
+  const agent = (id: string, more: string, output: string) => writeFileSync(join(folder, `agents/${id}.yaml`), `id: ${id}
+title: ${id}
+role: You work for a shop.
+instructions: Do it.
+model: main
+${more}
+input: { type: object, properties: { invoiceId: { type: string }, amount: { type: string, format: decimal, currency: EUR } }, required: [invoiceId] }
+output: { type: object, properties: { ${output}: { type: string } }, required: [${output}] }
+budget: { money: { amount: "1.00", currency: EUR } }
+max_model_calls: 8
+max_answer_tokens: 1000
+max_tool_calls: 8
+timeout: 5m
+`)
+  agent('lead', 'mode: act\ntools: []\nteam: { helpers: [{ agent: scout }, { agent: clerk, hands_over: [invoice] }], tools: [read:get-invoice, action:book-refund] }', 'said')
+  agent('scout', 'mode: read\ntools: [read:get-invoice]', 'status')
+  agent('clerk', 'mode: act\ntools: [action:book-refund]', 'booked')
+  const allow = (who: string, action: string) => `permit (principal == Agent::"${who}", action == Action::"${action}", resource);\n`
+  writeFileSync(join(folder, 'policies/team.cedar'), allow('lead', 'get-invoice') + allow('scout', 'get-invoice') + allow('lead', 'book-refund') + allow('clerk', 'book-refund'))
+  writeFileSync(join(folder, 'workflows/team.yaml'), `id: team
+title: A team
+time_zone: UTC
+case: { key: "\${input.invoiceId}", keep: 30d }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { invoiceId: { type: string } }, required: [invoiceId] }
+steps: [{ id: work, title: Work, kind: agent, agent: lead, with: { invoiceId: "\${input.invoiceId}" }, retry: { attempts: 2, wait: 1s, errors: any_error } }]
+output: { said: "\${steps.work.output.said}" }
+deadline: 30d
+`)
+  writeFileSync(join(folder, 'tests/team.yaml'), 'id: team\ntitle: A team\nworkflow: team\ninput: { invoiceId: INV-T }\nexpect: { state: done }\n')
+}
+
 describe.skipIf(process.platform === 'win32')('a run that people decided at a terminal', () => {
   let recording = ''
   let recorded = ''
@@ -190,6 +224,33 @@ describe.skipIf(process.platform === 'win32')('a run that people decided at a te
     await dev.line(/^INV-2: not as in the recording\. At the step read-letter, the model gets something else now: its instructions, which the package writes\.$/)
     await dev.line(/^Replayed 2 runs: not as in the recording\.$/)
     await stop(dev)
+  }, 60_000)
+
+  test('an agent with helpers, one of which needs a yes, in a step that began once more', async () => {
+    const folder = finance.fill(join(folders.root, 'team'))
+    team(folder)
+    const path = join(folders.root, 'team.json')
+    const dev = folders.atTerminal(folder, ['--record', path])
+    await dev.line(READY)
+    await dev.line(IDLE)
+    const [scout, clerk] = (['scout', 'clerk'] as const).map((name) => ({ kind: 'tool' as const, name, input: JSON.stringify({ invoiceId: 'INV-T', ...(name === 'clerk' && { amount: '900.00' }) }) }))
+    const says = (answer: object) => ({ kind: 'text' as const, text: [JSON.stringify(answer)] })
+    const looks = [{ kind: 'tool' as const, name: 'get-invoice', input: '{"invoiceId":"INV-T"}' }, says({ status: 'paid' })]
+    finance.vendors.plan(scout!, ...looks, { kind: 'error', status: 400, message: 'made up' }, scout!, ...looks, scout!, ...looks, clerk!, { kind: 'tool', name: 'book-refund', input: '{"invoiceId":"INV-T","amount":"900.00"}' }, says({ booked: 'yes' }), says({ said: 'all of it' }))
+    dev.type('run team')
+    await dev.line(/^Colleague, yes or no\? $/)
+    dev.type('yes')
+    await dev.line(/^INV-T is in .*team\.json now, which has 1 run\.$/)
+    dev.press(CTRL_C)
+    expect(await dev.ended).toBe(0)
+    const seen = finance.vendors.seen.length
+    const replay = folders.start(colleague('team-colleague', folder), ['--replay', path])
+    await replay.line(/^Replayed 1 run: /)
+    // the agent, and four calls of a helper
+    expect(replay.read()).toContain('INV-T: as in the recording, 5 steps.')
+    expect(linesOf(dev.read(), 'INV-T').filter((line) => !/^INV-T \S+: Book a refund$/.test(line))).toEqual(linesOf(replay.read(), 'INV-T'))
+    expect(finance.vendors.seen.length).toBe(seen)
+    await stop(replay)
   }, 60_000)
 
   test('the time is that of the recording: a rule that is over by now holds as it did then', async () => {

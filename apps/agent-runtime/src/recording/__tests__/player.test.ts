@@ -101,4 +101,6 @@ test('every sign that the Runtime puts in place of a hidden value is known to a 
 
 test('the parts of a step belong to it', () => {
   expect(['book', 'book/3', 'book/3@end', 'read/model-2', 'read/2/attempt-3/tool-1', 'book/approval-1', 'ask/again-2@end', 'model-1', 'a/model'].map(stepOf)).toEqual(['book', 'book/3', 'book/3', 'read', 'read/2', 'book', 'ask', 'model-1', 'a/model'])
+  // a helper has a step of its own, also after its agent began anew, and whatever its name is
+  expect(['work/clerk/1/model-2/again-2', 'work/2/attempt-2/clerk/1/tool-1/approval-1', 'work/attempt-2/clerk/2@asked', 'work/model-1/3/model-1'].map(stepOf)).toEqual(['work/clerk/1', 'work/2/attempt-2/clerk/1', 'work/attempt-2/clerk/2', 'work/model-1/3'])
 })
