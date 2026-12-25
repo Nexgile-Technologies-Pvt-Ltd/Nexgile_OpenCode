@@ -170,6 +170,20 @@ export async function placesOfLooks(tx: AreaTx, runId: string, attemptId: string
   return rows.map(({ number }) => number).reverse()
 }
 
+/**
+ * Which of these attempts another run did: this one asked for the same, and heard what became of it. `isNamed`: the record of the other run says
+ * that it was done, or that nobody knew, or that record was deleted after its time.
+ */
+export async function listAttemptsOfOtherRuns(tx: AreaTx, runId: string, attemptIds: readonly string[]): Promise<Array<{ id: string; isNamed: boolean }>> {
+  return all(
+    await sqlOf(tx)<{ id: string; isNamed: boolean }>`
+      select a.id, r.record_deleted_by is not null or exists (
+        select 1 from run_events e where e.area_id = a.area_id and e.run_id = a.run_id and e.key in (a.request_key || '/done/' || a.id, a.request_key || '/unknown/' || a.id)) as "isNamed"
+      from action_attempts a join runs r on r.area_id = a.area_id and r.id = a.run_id
+      where a.area_id = ${tx.area} and a.id = any(array(select jsonb_array_elements_text(${JSON.stringify(attemptIds)}::text::jsonb))) and a.run_id <> ${runId}`,
+  )
+}
+
 /** What the record of a run says about an approval in one event. A field that this kind of event does not have is null, or empty. */
 export interface ApprovalWord {
   number: number

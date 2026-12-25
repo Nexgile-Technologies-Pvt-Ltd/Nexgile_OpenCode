@@ -3,15 +3,18 @@
  * can write into the database can set an approval to "given", write a first yes in the name of a colleague, or let one yes be enough. Then the
  * action is done, and nothing holds that back. But the word of a person and its event are written in one transaction, so in such a run an event
  * is missing, although every event that is there is right.
+ *
+ * A run that asks for what another run did already gets the answer of that one, and its event names the same approval. The people spoke in the
+ * record of the other run, and it is checked with that one (#1535).
  */
 import type { Json } from '../contracts/index.ts'
-import { type ApprovalWord, listApprovalWords, type RunEventRow, type Store } from '../store/index.ts'
+import { type ApprovalWord, listApprovalWords, listAttemptsOfOtherRuns, type RunEventRow, type Store } from '../store/index.ts'
 import { problemOf, type RecordProblem } from './chain.ts'
 
 /** The form of the number of an approval. A policy has a name. */
 const APPROVAL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-type Sent = { number: number; approvalId: string }
+type Sent = { number: number; approvalId: string; attemptId: string; mayHaveHappened: boolean }
 
 /** Shown each event of a run, or the newest ones in their order. */
 export class SentActions {
@@ -21,22 +24,30 @@ export class SentActions {
     private readonly run: { areaId: string; runId: string },
   ) {}
 
-  readonly see = ({ number, type }: Pick<RunEventRow, 'number' | 'type'>, details: Json): void => {
+  readonly see = ({ number, type, key }: Pick<RunEventRow, 'number' | 'type' | 'key'>, details: Json): void => {
     if (!type.startsWith('action.') || typeof details !== 'object' || details === null || Array.isArray(details) || !Array.isArray(details.allowedBy)) return
-    for (const id of details.allowedBy) if (typeof id === 'string' && APPROVAL.test(id)) this.sent.push({ number, approvalId: id })
+    for (const id of details.allowedBy) if (typeof id === 'string' && APPROVAL.test(id)) this.sent.push({ number, approvalId: id, attemptId: attemptOf(key), mayHaveHappened: type === 'action.done' || type === 'action.unknown' })
   }
 
   /** The first action for which not everybody had said yes before who had to. */
   async firstUndecided(): Promise<RecordProblem | null> {
     if (this.sent.length === 0) return null
-    const words = await this.store.inArea(this.run.areaId, (tx) => listApprovalWords(tx, this.run.runId, [...new Set(this.sent.map(({ approvalId }) => approvalId))]), 'record.check')
+    const each = (of: 'approvalId' | 'attemptId'): string[] => [...new Set(this.sent.map((sent) => sent[of]))]
+    const { runId, areaId } = this.run
+    const [words, ofOthers] = await this.store.inArea(areaId, async (tx) => [await listApprovalWords(tx, runId, each('approvalId')), await listAttemptsOfOtherRuns(tx, runId, each('attemptId'))] as const, 'record.check')
     for (const sent of this.sent) {
+      const ofAnother = ofOthers.find(({ id }) => id === sent.attemptId)
+      // that a row of the database gives it to another run is not enough
+      if (ofAnother && (ofAnother.isNamed || !sent.mayHaveHappened)) continue
       const missing = missingYes(words.filter(({ approvalId, number }) => approvalId === sent.approvalId && number < sent.number))
       if (missing) return problemOf(this.run, sent.number, 'not_decided', `the action was sent with the approval ${sent.approvalId}, and no event before it says that ${missing}.`)
     }
     return null
   }
 }
+
+/** `endKey` of the gateway names the attempt at the end. */
+const attemptOf = (key: string): string => key.slice(key.lastIndexOf('/') + 1)
 
 /** What the record does not say about an approval, from its events before the action. Null: everybody who had to say yes did. */
 function missingYes(words: readonly ApprovalWord[]): string | null {

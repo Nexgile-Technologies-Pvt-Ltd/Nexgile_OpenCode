@@ -8,6 +8,7 @@ import type { ActionRequest, RunEvent, RunScope } from '../../contracts/index.ts
 import { book, codeOf, type GatewayWorld, gatewayWorld } from '../../gateway/__tests__/world.ts'
 import { InboxClockwork } from '../../people/index.ts'
 import { addDecision, sha256 } from '../../store/index.ts'
+import { deletePersonalData } from '../deletion.ts'
 import { RecordLists } from '../lists.ts'
 import { createRecordSigner, createRecordVerifier } from '../signing.ts'
 import { type CheckOptions, verifyArea, verifyRecord } from '../verify.ts'
@@ -127,6 +128,72 @@ describe('a yes of people', () => {
     })
 })
 
+describe('a second run that asks for what the first one did with a yes', () => {
+  const again = async ({ approvalId: _, ...request }: ActionRequest & { approvalId: string }): Promise<ActionRequest> => ({ ...request, scope: await w.newRun(), requestKey: 'pay-again' })
+  async function isRight(...scopes: RunScope[]): Promise<void> {
+    for (const scope of scopes) {
+      expect(await checked(scope)).toBeNull()
+      expect(await inArea(scope)).toEqual([])
+    }
+    expect((await lists.sign('finance')).problems).toEqual([])
+  }
+
+  test('is no problem, also after the end and the deletion of the first one', async () => {
+    const first = await asked(await w.newRun())
+    expect(await say(first, 'ben')).toBe('taken')
+    expect(await act(first)).toBe('done')
+    const second = await again(first)
+    expect(await act(second)).toBe('done')
+    expect((await w.events(second.scope.runId)).at(-1)).toMatchObject({ type: 'action.done', allowedBy: ['refunds-may', first.approvalId] })
+    await isRight(first.scope, second.scope)
+
+    const { t, clock, sql } = w.people
+    const keys = { store: t.store, clock, keys: w.keys }
+    await sql`update runs set state = 'done', ended_at = now() - interval '40 days' where id = ${first.scope.runId}`
+    await deletePersonalData(keys, 'finance', first.scope.caseId, { actor: { kind: 'person', id: 'otto' }, reason: 'The customer asked for it.' })
+    await isRight(first.scope, second.scope)
+    await sql`update runs set record_deleted_by = 1 where id = ${first.scope.runId}`
+    await sql`delete from decisions where approval_id = ${first.approvalId}`
+    await sql`delete from approvals where id = ${first.approvalId}`
+    expect(await checked(second.scope)).toBeNull()
+    await sql`update runs set record_deleted_by = null where id = ${first.scope.runId}`
+  })
+
+  test('nor when both ask at the same moment, or while nobody knows the end', async () => {
+    const first = await asked(await w.newRun())
+    expect(await say(first, 'ben')).toBe('taken')
+    const [second, third] = [await again(first), await again(first)]
+    Object.assign(w.finance, { next: ['loses_answer'], readsFail: { kind: 'not_known', code: 'timeout', message: 'No answer.' } })
+    expect(await act(first)).toStartWith('unknown')
+    expect(await act(second)).toStartWith('unknown')
+    await isRight(first.scope, second.scope)
+    w.finance.readsFail = null
+    const [{ id }] = (await w.people.sql`select id from action_attempts where run_id = ${first.scope.runId}`) as [{ id: string }]
+    await w.ledger.answer('finance', id, { person: 'otto', saw: 'happened', where: 'Ledgerly', words: 'It is there.' })
+    expect(await Promise.all([act(second), act(third)])).toEqual(['done', 'done'])
+    await isRight(first.scope, second.scope, third.scope)
+  })
+
+  test('nor when both had a yes of their own, and the one call that left failed', async () => {
+    const first = await asked(await w.newRun())
+    const { approvalId: _, ...rest } = first
+    const other = { ...rest, scope: await w.newRun() }
+    const waiting = await w.gateway.act(other)
+    if (waiting.kind !== 'waiting') throw new Error(codeOf(waiting))
+    const second = { ...other, approvalId: waiting.approvalId }
+    expect([await say(first, 'ben'), await say(second, 'ada')]).toEqual(['taken', 'taken'])
+    w.finance.next = ['refuses', 'refuses']
+    const held = Promise.withResolvers<void>()
+    w.finance.onWrite = () => held.promise
+    const answers = Promise.all([act(first), act(second)])
+    await Bun.sleep(5)
+    held.resolve()
+    for (const said of await answers) expect(said).not.toBe('done')
+    w.finance.onWrite = () => {}
+    await isRight(first.scope, second.scope)
+  })
+})
+
 describe('a yes that somebody wrote into the database', () => {
   const yesOf = (person: string, approvalId: string, answer: 'yes' | 'no' = 'yes') =>
     w.people.t.store.inArea('finance', (tx) => addDecision(tx, { id: crypto.randomUUID(), approvalId, person, answer, reason: answer === 'no' ? 'No.' : null, wanted: null, role: 'finance-lead', ownReason: null, saw: 'It', seenDigest: sha256('It'), asStandIn: false, at: w.people.clock.now() } as never))
@@ -221,6 +288,27 @@ describe('a yes that somebody wrote into the database', () => {
     await forge(request.approvalId)
     expect(await act(request)).toBe('done')
     expect(await checked(scope)).toMatchObject({ code: 'not_decided', number: await numberOf(scope, 'action.done') })
+  })
+
+  test('and the action is given to another run, so that this one looks as if it had only asked again', async () => {
+    const [scope, other] = [await w.newRun(), await w.newRun()]
+    const request = await asked(scope)
+    await forge(request.approvalId)
+    expect(await act(request)).toBe('done')
+    await w.people.sql`update action_attempts set run_id = ${other.runId} where run_id = ${scope.runId}`
+    await w.people.sql`update approvals set run_id = ${other.runId} where id = ${request.approvalId}`
+    expect(await checked(scope)).toMatchObject({ code: 'not_decided', number: await numberOf(scope, 'action.done') })
+  })
+
+  test('for an action that a second run asks for as well: the first one is named, whose people it was', async () => {
+    const scope = await w.newRun()
+    const { approvalId, ...request } = await asked(scope)
+    await forge(approvalId)
+    expect(await act({ ...request, approvalId })).toBe('done')
+    const second = await w.newRun()
+    expect(await act({ ...request, scope: second })).toBe('done')
+    expect(await checked(scope)).toMatchObject({ code: 'not_decided' })
+    expect(await checked(second)).toBeNull()
   })
 
   test('for an action that failed, that was refused by the system, or whose end nobody knows', async () => {
