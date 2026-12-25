@@ -21,6 +21,8 @@ type EventOf<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>
 /** What other events of the same run say about a request. */
 export interface Asked {
   action(requestKey: string): EventOf<'action.asked'> | undefined
+  /** Whether at first nobody knew if it had happened. */
+  wasUnknown(requestKey: string): boolean
 }
 
 type Said = ReadonlyArray<Fact | null | Fact[]>
@@ -38,6 +40,12 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: A
     return request ? words.tool(request.tool) : words.t('runs.story.anAction')
   }
   const isRead = (requestKey: string): boolean => asked.action(requestKey)?.tool.kind === 'read'
+
+  /**
+   * Whether a person looked at the system, because nobody knew how an attempt had ended. Who takes an action back does that in their own name,
+   * so there the name alone does not say it.
+   */
+  const isSeen = (requestKey: string): boolean => actor.kind === 'person' && ((asked.action(requestKey)?.undoes ?? null) === null || asked.wasUnknown(requestKey))
 
   switch (event.type) {
     case 'run.started': {
@@ -98,9 +106,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: A
       const { receipt } = event
       const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), fact('runs.fact.notes', event.v === 2 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
       if (isRead(event.requestKey)) return say('plain', sentence('runs.story.readDone', { tool }), ...more)
-      // a person looked, because nobody knew how an attempt had ended
-      if (actor.kind === 'person') return say('good', sentence('runs.story.actionDoneSeen', { who: words.person(actor.id), tool, receipt }), ...more)
-      if (request && request.undoes !== null) return say('good', sentence('runs.story.undone', { tool, undone: words.quoted(request.undoes), receipt }), ...more)
+      if (actor.kind === 'person' && isSeen(event.requestKey)) return say('good', sentence('runs.story.actionDoneSeen', { who: words.person(actor.id), tool, receipt }), ...more)
+      if (request && request.undoes !== null) {
+        const undone = words.quoted(request.undoes)
+        return say('good', actor.kind === 'person' ? sentence('runs.story.undoneBy', { who: words.person(actor.id), tool, undone, receipt }) : sentence('runs.story.undone', { tool, undone, receipt }), ...more)
+      }
       return say('good', sentence('runs.story.actionDone', { tool, receipt }), ...more)
     }
     case 'action.refused':
@@ -112,7 +122,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: A
       const read = isRead(event.requestKey)
       if (event.type === 'action.refused') return say('bad', sentence(read ? 'runs.story.readRefused' : 'runs.story.actionRefused', values), ...more)
       if (event.type === 'action.unknown') return say('bad', sentence(read ? 'runs.story.readUnknown' : 'runs.story.actionUnknown', values), ...more)
-      if (!read && actor.kind === 'person') return say('bad', sentence('runs.story.actionFailedSeen', { who: words.person(actor.id), tool: values.tool }), ...more, fact('runs.fact.seen', event.saw))
+      if (!read && actor.kind === 'person' && isSeen(event.requestKey)) return say('bad', sentence('runs.story.actionFailedSeen', { who: words.person(actor.id), tool: values.tool }), ...more, fact('runs.fact.seen', event.saw))
       return say('bad', sentence(read ? 'runs.story.readFailed' : 'runs.story.actionFailed', values), ...more, fact('runs.fact.seen', event.saw))
     }
     case 'action.looked_for':

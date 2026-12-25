@@ -219,6 +219,26 @@ describe('undo', () => {
     await w.people.take('ben', 'operator')
   })
 
+  test('nobody answered in time: the operator can ask once more. A no holds, however often they ask', async () => {
+    change((pkg) => (pkg.actions['cancel-refund']!.approval = { when: 'always', by: 'role:operator', deadline: '24h' } as never))
+    await w.people.give('ben', 'operator')
+    const receipt = await receiptOf(book(scope))
+    const asked = async () => {
+      const waiting = await undo(receipt)
+      if (waiting.kind !== 'waiting') throw new Error(JSON.stringify(waiting))
+      return waiting.approvalId
+    }
+    const first = await asked()
+    await w.people.sql`update approvals set state = 'over', next_at = null, ended_at = now() where id = ${first}`
+    const second = await asked()
+    expect(second).not.toBe(first)
+    expect(await asked()).toBe(second)
+    expect((await w.people.approvals.decide({ areaId: 'finance', approvalId: second, person: 'ben', answer: 'no', reason: 'The customer has the money.' })).kind).toBe('taken')
+    for (let time = 0; time < 2; time++) expect(await undo(receipt)).toMatchObject({ kind: 'refused', code: 'approval_refused', message: 'A person said no: "The customer has the money.".' })
+    expect(w.finance.writes).toHaveLength(1)
+    await w.people.take('ben', 'operator')
+  })
+
   test('the answer of the action was lost: what the undo needs is said, and nothing is guessed', async () => {
     w.finance.words = { refundId: 7 }
     const receipt = await receiptOf(book(scope))

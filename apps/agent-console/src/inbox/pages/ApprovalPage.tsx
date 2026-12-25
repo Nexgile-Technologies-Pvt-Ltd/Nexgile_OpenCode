@@ -65,7 +65,7 @@ function Standing({ place, view, times }: { place: InboxPlace; view: Approval; t
     <div role="status">
       {stand !== 'open' && (
         <Notice kind={stand === 'notDone' ? 'bad' : stand === 'given' || stand === 'used' ? 'good' : 'info'} title={t(`inbox.state.${stand}`, { people: people || t('inbox.somebody') })}>
-          <p>{t(`inbox.state.${stand}.more`)}</p>
+          <p>{t(stand === 'given' && view.takesBack ? 'inbox.state.given.takesBack' : `inbox.state.${stand}.more`)}</p>
           {view.endedReason && (stand === 'withdrawn' || stand === 'notDone') && <p className="break-words">{visible(view.endedReason)}</p>}
           {view.endedAt && <p className="text-secondary">{times.moment(view.endedAt)}</p>}
           {view.replacedBy && (

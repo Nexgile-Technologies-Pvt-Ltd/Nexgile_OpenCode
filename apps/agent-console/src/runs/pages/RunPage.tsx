@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { addressOf, type Answer } from '../../api/client.ts'
 import { LANGUAGE_NAMES, LANGUAGES, type TextKey } from '../../i18n/index.ts'
-import type { ConsolePageProps } from '../../pages/index.ts'
+import { maySee, type AreaOfMe, type ConsolePageProps } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
@@ -53,7 +53,7 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
         <>
           <Head area={area.id} run={run} times={times} />
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : <Depths area={area.id} run={id} depth={depth} />}
-          {followed.error ? <ErrorNotice error={followed.error} /> : <Told run={run} followed={followed} times={times} depth={depth} />}
+          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth} />}
           <Proof area={area.id} run={id} isPrint={isPrint} />
         </>
       )}
@@ -173,7 +173,7 @@ function Depths({ area, run, depth }: { area: string; run: string; depth: string
   )
 }
 
-function Told({ run, followed, times, depth }: { run: Run; followed: Followed; times: Times; depth: string }) {
+function Told({ area, run, followed, times, depth }: { area: AreaOfMe; run: Run; followed: Followed; times: Times; depth: string }) {
   const { texts } = useConsole()
   const now = useNow()
   const { events, people, keys } = followed
@@ -184,9 +184,9 @@ function Told({ run, followed, times, depth }: { run: Run; followed: Followed; t
   const shown = useMemo(() => {
     if (depth === 'steps') return <StepsView steps={stepLines(events, words)} times={times} now={now} />
     if (depth === 'events') return <EventsView events={events} index={indexRun(events, words.names)} words={words} />
-    return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} />
+    return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
     // the time goes on for steps that are open only
-  }, [events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
+  }, [area, run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
   if (run.recordDeleted) return null
   if (!followed.isComplete && events.length === 0) return <p className="text-secondary">{texts.t('shell.loading')}</p>
   if (events.length === 0) return <Notice>{texts.t('runs.noEvents')}</Notice>

@@ -43,6 +43,16 @@ One run (`runs/<run>`) has three depths, each with an address of its own:
 - **Times** are those of the person's own time zone. When the clocks change during a run, each time says how far it is from UTC.
 - A long run shows its first 200 entries and its last 20, and more on request.
 
+### Taking an action back
+
+Below the sentence about an action that its package can [take back](gateway.md#taking-an-action-back) stands the link "Can this be taken back?", for operators and auditors. It opens `runs/<run>/actions/<receipt>` (`src/runs/pages/ActionPage.tsx`):
+
+- What was done, with its values and what the system answered.
+- What takes it back, with the values that this will get. An operator has the button for it; an auditor only looks.
+- How it stands, before everything else: nobody has done it yet, who did it and when, another person has to say yes first (with the way to the approval), it goes on at this moment, nobody knows whether it happened (with the way to [say so](#a-result-that-nobody-knows)), or it cannot be taken back and why.
+
+It happens once, also after a double click, in two tabs, or when the connection breaks after the click. After the yes of another person the operator comes back and presses the button again. No reason is asked for: the record of the run has the person and the time.
+
 ## Inbox
 
 The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the next deadline first, 50 at a time. The filters stand in the address: asked by name or by one of their roles, approvals or questions, and how near the deadline is. New entries wait behind a button (**Show 2 new entries**), and what somebody else has decided stays in its place and says so, so nothing moves under the eyes. For a person with only a role of a package, such as `finance-lead`, it is the first page. Above the list stand [results that nobody knows](#a-result-that-nobody-knows) [changed tools](#changed-tools) and changed sources of the business map ([map-watch.md](map-watch.md)) that wait for this person.

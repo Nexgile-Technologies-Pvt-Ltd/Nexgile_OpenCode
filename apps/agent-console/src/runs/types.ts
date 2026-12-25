@@ -35,6 +35,8 @@ export interface RunNames {
   steps: Record<string, StepName>
   /** `read:get-invoice`, `action:book-refund`. */
   tools: Record<string, string>
+  /** The actions that can be taken back, by their ids. */
+  undo: string[]
   /** `notes`: what the package says about a row, for people. */
   rules: Record<string, { title: string; notes: Record<string, string> }>
   agents: Record<string, string>
@@ -43,7 +45,7 @@ export interface RunNames {
   keys: Record<string, string>
 }
 
-export const NO_NAMES: RunNames = { release: null, workflows: {}, steps: {}, tools: {}, rules: {}, agents: {}, people: {}, keys: {} }
+export const NO_NAMES: RunNames = { release: null, workflows: {}, steps: {}, tools: {}, undo: [], rules: {}, agents: {}, people: {}, keys: {} }
 
 const own = <T>(record: Record<string, T>, id: string): T | undefined => (Object.hasOwn(record, id) ? record[id] : undefined)
 /** `record[id]`, but never something that every object has, such as `constructor`. */

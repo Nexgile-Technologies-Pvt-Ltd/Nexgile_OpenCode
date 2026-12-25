@@ -6,19 +6,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { moveRun } from '@nexgile/agent-runtime/store'
-import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
+import { startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
-import { refundsIn, type Refunds } from './undo-things.ts'
+import { cancelByHand, LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 
-const MODELS = `models:
-  connections:
-    unused: { kind: anthropic, address: "https://models.example.com", key: { env: MODEL_KEY } }
-  areas:
-    finance:
-      main: { connection: unused, model: made-up, prices: { input: "3.00", output: "15.00" } }
-`
 let business: FakeBusiness
 let t: TestInstallation
 let program: Program
@@ -28,8 +21,7 @@ let rita: TestCaller
 
 beforeAll(async () => {
   ;[business, t] = await Promise.all([startFakeBusiness({ port: 0 }), createInstallation()])
-  const settings = t.settings((text) => text.replace('  sales:\n', `    connections:\n      ledgerly: { kind: http, settings: { url: "${business.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY } }\n  sales:\n`) + MODELS)
-  program = await t.start({ env: { LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, MODEL_KEY: 'none' } }, settings)
+  program = await t.start({ env: LEDGERLY_ENV }, t.settings((text) => withLedgerly(text, business)))
   refunds = await refundsIn(program)
   otto = await addPerson(program, 'Otto', { finance: ['operator'] })
   rita = await addPerson(program, 'Rita', { finance: ['auditor'] })
@@ -39,11 +31,8 @@ afterAll(async () => {
   await business.stop()
 })
 
-async function invoice(total = '1500.00'): Promise<string> {
-  const answer = await fetch(`${business.urls.ledgerly}/invoices`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': DEV_LEDGERLY.apiKeys.clerk, 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify({ customerId: 'cus-1001', total, currency: 'EUR', status: 'paid' }) })
-  return ((await answer.json()) as { id: string }).id
-}
-const inLedgerly = (invoiceId: string): string[] => (business.state() as unknown as { ledgerly: { refunds: Array<{ invoiceId: string; status: string }> } }).ledgerly.refunds.filter((one) => one.invoiceId === invoiceId).map(({ status }) => status)
+const invoice = () => newInvoice(business)
+const inLedgerly = (invoiceId: string) => refundsOf(business, invoiceId)
 const path = (receipt: string) => `/api/v1/areas/finance/actions/${receipt}`
 const look = (receipt: string, who = otto) => call(program, who, 'GET', path(receipt))
 const undo = (receipt: string, who = otto) => call(program, who, 'POST', `${path(receipt)}/undo`)
@@ -118,7 +107,7 @@ describe('an action', () => {
     const invoiceId = await invoice()
     const receipt = await refunds.book(invoiceId, '40.00')
     const { id } = (await look(receipt)).body.output
-    await fetch(`${business.urls.ledgerly}/refunds/${id}/cancel`, { method: 'POST', headers: { 'x-api-key': DEV_LEDGERLY.apiKeys.clerk, 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID() }, body: '{}' })
+    await cancelByHand(business, id)
     expect((await undo(receipt)).body.outcome).toBe('done')
     expect(inLedgerly(invoiceId)).toEqual(['cancelled'])
   })

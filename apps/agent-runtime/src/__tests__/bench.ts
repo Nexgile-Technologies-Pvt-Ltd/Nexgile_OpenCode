@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { addApproval, moveRun } from '@nexgile/agent-runtime/store'
+import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import { partsOf, type Program } from '../program.ts'
@@ -22,6 +23,7 @@ import { installedRelease } from './installed-release.ts'
 import { activate } from './orders.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation } from './test-program.ts'
+import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly } from './undo-things.ts'
 
 /** Ten areas; the last one has a name that is longer than a phone is wide. */
 const MORE_AREAS = ['purchasing', 'legal', 'support', 'logistics', 'personnel', 'quality', 'marketing', 'services']
@@ -44,13 +46,15 @@ const service = await startFakeSignIn({
 })
 /** A collector of the customer, which takes everything. */
 const collector = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({}) })
+/** The systems in which the actions of a run change something. */
+const business = await startFakeBusiness({ port: 0 })
 const installation = await createInstallation(
   (text) =>
-    text
+    withLedgerly(text, business)
       .replace('https://tools.example.com/agents', address)
       .replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`)
       .replace('https://sign-in.example.com', service.issuer)
-      .replace('areas:\n', `telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\nareas:\n`) + MORE_AREAS.map(areaText).join(''),
+      .replace(/^areas:\n/m, `telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\nareas:\n`) + MORE_AREAS.map(areaText).join(''),
 )
 
 /** The Console of the next version: other names of its files, as a build with a change in it has, and none of the old ones. */
@@ -72,7 +76,7 @@ let program: Program | null = null
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ fetch: (url, init) => fetch(url, init), consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: LEDGERLY_ENV, fetch: (url, init) => fetch(url, init), consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -125,6 +129,33 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** A result that nobody knows. */
   async unknown({ caseKey, ...options }) {
     return { id: await unknownResult(program!, { ...options, run: await openRun(program!, caseKey ? { caseKey } : {}) }) }
+  },
+  /**
+   * A refund that a run has booked in Ledgerly, and that can be taken back unless `isFinal`: from 1,000 euros on after the yes of a
+   * `finance-head`.
+   */
+  async refund({ amount = '40.00', isFinal }) {
+    const invoice = await newInvoice(business)
+    const { scope, book } = await refundsIn(program!, { isFinal })
+    return { run: scope.runId, invoice, receipt: await book(invoice, amount) }
+  },
+  async refundsOf({ invoice }) {
+    return refundsOf(business, invoice)
+  },
+  /** The next call that takes a refund back goes wrong like this: a fault of infra/dev/fake-business.ts. */
+  async cancelFault({ fault, ...options }) {
+    business.fault({ fault, times: 1, system: 'ledgerly', method: 'POST', path: '/cancel', ...options })
+  },
+  /** The systems do now what they still had to do. */
+  async settle() {
+    business.settle()
+  },
+  /** Stops the area, or lets it go on. */
+  async stopArea({ isOn, reason = 'For a test' }) {
+    const by = { kind: 'person', id: 'person-1' } as const
+    const { switches } = program!.runtime
+    if (isOn) await switches.set('finance', { covers: 'area', id: null, form: 'pause', reason }, by)
+    else for (const { stopId } of await switches.list('finance')) await switches.lift('finance', stopId, reason, by)
   },
   /** What another person does in another tab: `yes` or `no` with a `reason`. */
   async decide({ approval, person, answer, reason = null }) {
@@ -227,4 +258,5 @@ await control.stop(true)
 await installation.drop()
 await service.close()
 await collector.stop(true)
+await business.stop()
 process.exit(0)

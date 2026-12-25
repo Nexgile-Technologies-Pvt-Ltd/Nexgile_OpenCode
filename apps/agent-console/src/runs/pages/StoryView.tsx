@@ -5,6 +5,7 @@ import type { StoryGroup, StoryItem, StoryLine } from '../story.ts'
 import type { Times } from '../times.ts'
 import type { ValueState } from '../types.ts'
 import type { Fact } from '../words.ts'
+import { Link } from '../../ui/Link.tsx'
 import { LongList } from './LongList.tsx'
 import { Dot } from './StateMark.tsx'
 
@@ -15,6 +16,8 @@ interface Shown {
   times: Times
   /** On paper nothing can be opened, so everything is. */
   isWhole: boolean
+  /** The way to the page of an action, for whoever may open it. */
+  actionPath?: (receipt: string) => string
 }
 
 export function StoryView({ items, ...shown }: Shown & { items: readonly StoryItem[] }) {
@@ -40,12 +43,13 @@ function Item({ item, ...shown }: Shown & { item: StoryItem }) {
       <time dateTime={item.at} className="text-label whitespace-nowrap text-secondary tabular-nums">
         {shown.times.time(item.at)}
       </time>
-      {item.kind === 'line' ? <Line line={item} /> : <Group group={item} {...shown} />}
+      {item.kind === 'line' ? <Line line={item} actionPath={shown.isWhole ? undefined : shown.actionPath} /> : <Group group={item} {...shown} />}
     </li>
   )
 }
 
-function Line({ line }: { line: StoryLine }) {
+function Line({ line, actionPath }: { line: StoryLine } & Pick<Shown, 'actionPath'>) {
+  const { t } = useTexts()
   return (
     <div className="min-w-0">
       <p className="flex gap-2">
@@ -53,6 +57,13 @@ function Line({ line }: { line: StoryLine }) {
         <span className="min-w-0 break-words">{line.text}</span>
       </p>
       <Values facts={line.facts} state={line.values} />
+      {line.receipt !== undefined && actionPath && (
+        <p className="mt-1 ml-4 text-label">
+          <Link to={actionPath(line.receipt)} className="underline underline-offset-2">
+            {t('undo.link')}
+          </Link>
+        </p>
+      )}
     </div>
   )
 }

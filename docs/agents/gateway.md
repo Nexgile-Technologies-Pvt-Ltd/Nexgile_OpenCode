@@ -108,7 +108,7 @@ The input of a request, the ledger, the record and an approval hold signs such a
 
 ## Taking an action back
 
-An operator, signed in as a person, takes back what an action did. The package names in `undo` which action does that. It is an action of its own, with its own policy, limits, approval and check, in the name of the person.
+An operator, signed in as a person, takes back what an action did. The package names in `undo` which action does that. It is an action of its own, with its own policy, limits, approval and check, in the name of the person. The [Console](console.md#taking-an-action-back) has a page for it.
 
 | Request | Does | Who |
 | --- | --- | --- |
@@ -121,7 +121,7 @@ An operator, signed in as a person, takes back what an action did. The package n
 - Refused with `cannot_undo`: a `final` action, one that did not happen, one that is still `unknown` (say first what became of it), and an undo.
 - It works after the run is over, and with a release that was taken back. A stop of the run, its workflow, its agent or its release does not hold it back; one of the area, the tool or the connection does.
 - A [policy](policies.md) of the package has to allow it. Without one, nobody can take anything back.
-- When it needs an approval, somebody else gives it, and the operator asks for the undo again. The yes alone does nothing.
+- When it needs an approval, somebody else gives it, and the operator asks for the undo again. The yes alone does nothing. A no holds, however often somebody asks. When nobody answered in time, the operator can ask once more.
 
 Both attempts know each other: the second one has the number of the first in `undoes`, and `ledger.undoOf` finds it from the first. Several steps are not taken back together.
 

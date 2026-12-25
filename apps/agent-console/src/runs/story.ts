@@ -21,6 +21,8 @@ export interface StoryLine {
   tone: Tone
   facts: Fact[]
   values: ValueState
+  /** The receipt of an action that can be taken back, and that nobody has taken back yet. */
+  receipt?: string
 }
 
 export interface StoryGroup {
@@ -63,6 +65,16 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
 function isWaiting(event: RunEvent, index: RunIndex): boolean | undefined {
   const id = event.type === 'approval.asked' ? event.approvalId : event.type === 'question.asked' ? event.questionId : event.type === 'action.asked' ? event.requestKey : null
   return id === null ? undefined : !index.finished && !index.isAnswered(id)
+}
+
+/** The actions of the run that a person could still take back, as far as the package and the record say. */
+function receiptsOf(events: readonly RunEventView[], index: RunIndex, words: Words): (event: RunEvent) => { receipt: string } | null {
+  const undone = new Set(events.map(({ event }) => (event.type === 'action.done' ? (index.action(event.requestKey)?.undoes ?? null) : null)))
+  return (event) => {
+    if (event.type !== 'action.done' || undone.has(event.receipt)) return null
+    const asked = index.action(event.requestKey)
+    return asked?.tool.kind === 'action' && asked.undoes === null && words.names.undo.includes(asked.tool.id) ? { receipt: event.receipt } : null
+  }
 }
 
 export function storyOf(events: readonly RunEventView[], words: Words): StoryItem[] {
@@ -125,6 +137,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
   }
 
   const waitingSteps = new Set<string>()
+  const receiptOf = receiptsOf(events, index, words)
   for (const view of events) {
     const { event } = view
     const stepKey = index.stepOf(event)
@@ -135,7 +148,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
     const waits = isWaiting(event, index)
     if (waits && step) waitingSteps.add(step.key)
     const tone = waits === undefined ? sentence.tone : waits ? 'waiting' : 'plain'
-    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values })
+    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values, ...receiptOf(event) })
   }
 
   // what is going on now stands at the end of its place, unless it is told already what it waits for

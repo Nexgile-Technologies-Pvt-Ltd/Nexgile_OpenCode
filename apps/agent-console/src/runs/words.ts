@@ -146,4 +146,5 @@ export class Words {
   }
 }
 
-const problemKey = (code: string): TextKey | null => (Object.hasOwn(LOCALES.en, `runs.problem.${code}`) ? (`runs.problem.${code}` as TextKey) : null)
+/** The text for a known reason. */
+export const problemKey = (code: string): TextKey | null => (Object.hasOwn(LOCALES.en, `runs.problem.${code}`) ? (`runs.problem.${code}` as TextKey) : null)

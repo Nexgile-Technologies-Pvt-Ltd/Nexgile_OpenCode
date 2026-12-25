@@ -10791,6 +10791,12 @@
                             "type": "string"
                           }
                         },
+                        "undo": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "rules": {
                           "type": "object",
                           "propertyNames": {
@@ -10833,6 +10839,7 @@
                         "workflows",
                         "steps",
                         "tools",
+                        "undo",
                         "rules",
                         "agents"
                       ],
@@ -11841,6 +11848,12 @@
                             "type": "string"
                           }
                         },
+                        "undo": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "rules": {
                           "type": "object",
                           "propertyNames": {
@@ -11883,6 +11896,7 @@
                         "workflows",
                         "steps",
                         "tools",
+                        "undo",
                         "rules",
                         "agents"
                       ],
@@ -12367,6 +12381,12 @@
                                 "type": "string"
                               }
                             },
+                            "undo": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
                             "rules": {
                               "type": "object",
                               "propertyNames": {
@@ -12409,6 +12429,7 @@
                             "workflows",
                             "steps",
                             "tools",
+                            "undo",
                             "rules",
                             "agents"
                           ],
@@ -13968,6 +13989,12 @@
                             "type": "string"
                           }
                         },
+                        "undo": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "rules": {
                           "type": "object",
                           "propertyNames": {
@@ -14010,6 +14037,7 @@
                         "workflows",
                         "steps",
                         "tools",
+                        "undo",
                         "rules",
                         "agents"
                       ],
@@ -15284,6 +15312,12 @@
                                 "type": "string"
                               }
                             },
+                            "undo": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
                             "rules": {
                               "type": "object",
                               "propertyNames": {
@@ -15326,6 +15360,7 @@
                             "workflows",
                             "steps",
                             "tools",
+                            "undo",
                             "rules",
                             "agents"
                           ],
@@ -16409,6 +16444,12 @@
                                 "type": "string"
                               }
                             },
+                            "undo": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
                             "rules": {
                               "type": "object",
                               "propertyNames": {
@@ -16451,6 +16492,7 @@
                             "workflows",
                             "steps",
                             "tools",
+                            "undo",
                             "rules",
                             "agents"
                           ],
@@ -17515,6 +17557,12 @@
                                 "type": "string"
                               }
                             },
+                            "undo": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
                             "rules": {
                               "type": "object",
                               "propertyNames": {
@@ -17557,6 +17605,7 @@
                             "workflows",
                             "steps",
                             "tools",
+                            "undo",
                             "rules",
                             "agents"
                           ],
@@ -20229,6 +20278,12 @@
                             "type": "string"
                           }
                         },
+                        "undo": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "rules": {
                           "type": "object",
                           "propertyNames": {
@@ -20271,6 +20326,7 @@
                         "workflows",
                         "steps",
                         "tools",
+                        "undo",
                         "rules",
                         "agents"
                       ],
@@ -20807,6 +20863,12 @@
                                 "type": "string"
                               }
                             },
+                            "undo": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
                             "rules": {
                               "type": "object",
                               "propertyNames": {
@@ -20849,6 +20911,7 @@
                             "workflows",
                             "steps",
                             "tools",
+                            "undo",
                             "rules",
                             "agents"
                           ],
@@ -21375,6 +21438,12 @@
                                 "type": "string"
                               }
                             },
+                            "undo": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
                             "rules": {
                               "type": "object",
                               "propertyNames": {
@@ -21417,6 +21486,7 @@
                             "workflows",
                             "steps",
                             "tools",
+                            "undo",
                             "rules",
                             "agents"
                           ],

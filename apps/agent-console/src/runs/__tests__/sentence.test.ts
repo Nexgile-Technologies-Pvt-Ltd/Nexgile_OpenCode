@@ -39,9 +39,10 @@ const called = (more: object): RunEvent => ({ type: 'model.called', v: 1, step: 
 
 /** The requests that the events below speak of. */
 const requests = new Map(
-  [asked('pay'), asked('read', read), asked('undo', { tool: { kind: 'action', id: 'cancel-refund' }, undoes: 'R-1' })].map((event) => [(event as { requestKey: string }).requestKey, event as Extract<RunEvent, { type: 'action.asked' }>]),
+  [asked('pay'), asked('read', read), ...['undo', 'undo-lost'].map((key) => asked(key, { tool: { kind: 'action', id: 'cancel-refund' }, undoes: 'R-1' }))].map((event) => [(event as { requestKey: string }).requestKey, event as Extract<RunEvent, { type: 'action.asked' }>]),
 )
-const other = { action: (requestKey: string) => requests.get(requestKey) }
+const wasUnknown = (requestKey: string) => requestKey === 'undo-lost'
+const other = { action: (requestKey: string) => requests.get(requestKey), wasUnknown }
 
 /** Each way in which each event can come. */
 const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
@@ -58,6 +59,11 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'action.done', v: 2, requestKey: 'read', receipt: 'O-1', output: { to: 'Ada Example' }, allowedBy: [], saw: null, notes: ['There is more than this: a limit cut it.'] },
   { type: 'action.done', v: 2, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: [], saw: null, notes: [] },
   { type: 'action.done', v: 1, requestKey: 'undo', receipt: 'R-2', output: null, allowedBy: [], saw: null },
+  // in the name of a person; and nobody knew it, until a person looked
+  [person, { type: 'action.done', v: 1, requestKey: 'undo', receipt: 'R-2', output: null, allowedBy: [], saw: null }],
+  [person, { type: 'action.failed', v: 1, requestKey: 'undo', attemptId: 'attempt-2', problem: { code: 'http_409', message: 'It is paid out.' }, saw: null }],
+  [person, { type: 'action.done', v: 1, requestKey: 'undo-lost', receipt: 'R-2', output: null, allowedBy: [], saw: 'the refund of Ada Example is crossed out' }],
+  [person, { type: 'action.failed', v: 1, requestKey: 'undo-lost', attemptId: 'attempt-2', problem: { code: 'timeout', message: 'No answer for 60 seconds.' }, saw: 'the refund of Ada Example still stands' }],
   { type: 'action.done', v: 1, requestKey: 'nobody-asked', receipt: 'R-3', output: null, allowedBy: [], saw: null },
   [person, { type: 'action.done', v: 1, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: [], saw: 'the refund of Ada Example in the list' }],
   ...['pay', 'read'].flatMap((requestKey): RunEvent[] => [
@@ -149,7 +155,7 @@ describe('the values of the case', () => {
   })
 
   test('without the right to them, or when they were deleted, the sentence is the same and no value is there', () => {
-    const none = { action: (requestKey: string) => { const request = requests.get(requestKey); return request && (emptied(request) as typeof request) } }
+    const none = { action: (requestKey: string) => { const request = requests.get(requestKey); return request && (emptied(request) as typeof request) }, wasUnknown }
     for (const language of LANGUAGES) {
       const words = wordsFor(language, events)
       for (const view of events) {

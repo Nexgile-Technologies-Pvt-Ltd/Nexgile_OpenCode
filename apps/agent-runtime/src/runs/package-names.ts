@@ -11,13 +11,15 @@ export const PackageNames = z.object({
   steps: z.record(z.string(), z.object({ title: z.string(), kind: z.string(), parent: z.string().nullable(), branch: z.string().optional() })),
   /** `read:get-invoice`, `action:book-refund`. */
   tools: Titles,
+  /** The actions that can be taken back, by their ids. */
+  undo: z.array(z.string()),
   /** `notes`: what the package says about a row of the table. */
   rules: z.record(z.string(), z.object({ title: z.string(), notes: Titles })),
   agents: Titles,
 })
 export type PackageNames = z.infer<typeof PackageNames>
 
-export const NO_NAMES: PackageNames = { workflows: {}, steps: {}, tools: {}, rules: {}, agents: {} }
+export const NO_NAMES: PackageNames = { workflows: {}, steps: {}, tools: {}, undo: [], rules: {}, agents: {} }
 
 const titles = (parts: Record<string, { title: string }>, start = ''): Array<[string, string]> => Object.entries(parts).map(([id, { title }]) => [start + id, title])
 
@@ -43,6 +45,7 @@ export function namesOfPackage(pack: AgentPackage, workflow: string): PackageNam
     workflows: Object.fromEntries(titles(pack.workflows)),
     steps: Object.fromEntries(steps),
     tools: Object.fromEntries([...titles(pack.reads, 'read:'), ...titles(pack.actions, 'action:')]),
+    undo: Object.entries(pack.actions).flatMap(([id, { undo }]) => (undo === null ? [] : [id])),
     rules: Object.fromEntries(Object.entries(pack.rules).map(([id, { title, table }]) => [id, { title, notes: Object.fromEntries((table?.rows ?? []).flatMap((row) => (row.note === undefined ? [] : [[row.id, row.note]]))) }])),
     agents: Object.fromEntries(titles(pack.agents)),
   }

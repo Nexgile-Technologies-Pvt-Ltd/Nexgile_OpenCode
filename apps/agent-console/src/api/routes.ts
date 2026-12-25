@@ -1289,6 +1289,7 @@ export interface ApiRoutes {
           branch?: string
         }>
         tools: Record<string, string>
+        undo: Array<string>
         rules: Record<string, {
           title: string
           notes: Record<string, string>
@@ -1420,6 +1421,7 @@ export interface ApiRoutes {
           branch?: string
         }>
         tools: Record<string, string>
+        undo: Array<string>
         rules: Record<string, {
           title: string
           notes: Record<string, string>
@@ -1494,6 +1496,7 @@ export interface ApiRoutes {
             branch?: string
           }>
           tools: Record<string, string>
+          undo: Array<string>
           rules: Record<string, {
             title: string
             notes: Record<string, string>
@@ -1712,6 +1715,7 @@ export interface ApiRoutes {
           branch?: string
         }>
         tools: Record<string, string>
+        undo: Array<string>
         rules: Record<string, {
           title: string
           notes: Record<string, string>
@@ -1896,6 +1900,7 @@ export interface ApiRoutes {
             branch?: string
           }>
           tools: Record<string, string>
+          undo: Array<string>
           rules: Record<string, {
             title: string
             notes: Record<string, string>
@@ -2055,6 +2060,7 @@ export interface ApiRoutes {
             branch?: string
           }>
           tools: Record<string, string>
+          undo: Array<string>
           rules: Record<string, {
             title: string
             notes: Record<string, string>
@@ -2212,6 +2218,7 @@ export interface ApiRoutes {
             branch?: string
           }>
           tools: Record<string, string>
+          undo: Array<string>
           rules: Record<string, {
             title: string
             notes: Record<string, string>
@@ -2567,6 +2574,7 @@ export interface ApiRoutes {
           branch?: string
         }>
         tools: Record<string, string>
+        undo: Array<string>
         rules: Record<string, {
           title: string
           notes: Record<string, string>
@@ -2652,6 +2660,7 @@ export interface ApiRoutes {
             branch?: string
           }>
           tools: Record<string, string>
+          undo: Array<string>
           rules: Record<string, {
             title: string
             notes: Record<string, string>
@@ -2734,6 +2743,7 @@ export interface ApiRoutes {
             branch?: string
           }>
           tools: Record<string, string>
+          undo: Array<string>
           rules: Record<string, {
             title: string
             notes: Record<string, string>

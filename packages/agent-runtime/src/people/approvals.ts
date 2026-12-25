@@ -294,9 +294,10 @@ const ASKED_BACK_FORM: Json = { type: 'object', properties: { text: { type: 'str
 /**
  * Whether what is known answers a request with the same digest. The same request (after a restart) always gets what it had. Another request
  * of the run for exactly the same thing joins an open approval, and gets the no of before: an agent cannot wear a person down by asking
- * again. A used one answers only its own request, and one that was taken back or that nobody answered may be asked again.
+ * again. A used one answers only its own request, and one that was taken back or that nobody answered may be asked again. A person who wants to
+ * take something back always asks with the same request, so after a time without an answer they ask anew.
  */
 function answersFor(row: ApprovalRow, requestKey: string): boolean {
-  if (row.requestKey === requestKey) return row.endedReason !== REQUEST_CHANGED
+  if (row.requestKey === requestKey) return row.endedReason !== REQUEST_CHANGED && !(row.state === 'over' && isUndoKey(requestKey))
   return row.state === 'open' || row.state === 'given' || row.state === 'refused'
 }

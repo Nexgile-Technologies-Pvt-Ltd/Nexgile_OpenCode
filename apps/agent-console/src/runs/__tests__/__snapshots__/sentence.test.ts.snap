@@ -164,6 +164,28 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example · amount 300.00"
 ,
   
+"action.done: Olivia Owner took back “R-1” with “Cancel a refund”. Receipt: R-2.
+    (good)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"action.failed: “Cancel a refund” failed, and nothing happened. It is paid out.
+    (bad)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"action.done: Olivia Owner found out that “Cancel a refund” was done. Receipt: R-2.
+    (good)
+    With: customer Ada Example · amount 300.00
+    What the person saw: the refund of Ada Example is crossed out"
+,
+  
+"action.failed: Olivia Owner found out that “Cancel a refund” did not happen.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    What the person saw: the refund of Ada Example still stands"
+,
+  
 "action.done: An action was done. Receipt: R-3.
     (good)"
 ,
@@ -544,6 +566,28 @@ exports[`every event has a sentence in every language de 1`] = `
 "action.done: „Cancel a refund“ hat „R-1“ zurückgenommen. Beleg: R-2.
     (good)
     Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.done: Olivia Owner hat „R-1“ mit „Cancel a refund“ zurückgenommen. Beleg: R-2.
+    (good)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.failed: „Cancel a refund“ ist fehlgeschlagen, und es ist nichts passiert. It is paid out.
+    (bad)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.done: Olivia Owner hat festgestellt, dass „Cancel a refund“ ausgeführt wurde. Beleg: R-2.
+    (good)
+    Mit: customer Ada Example · amount 300.00
+    Was die Person gesehen hat: the refund of Ada Example is crossed out"
+,
+  
+"action.failed: Olivia Owner hat festgestellt, dass „Cancel a refund“ nicht passiert ist.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Was die Person gesehen hat: the refund of Ada Example still stands"
 ,
   
 "action.done: Eine Aktion wurde ausgeführt. Beleg: R-3.

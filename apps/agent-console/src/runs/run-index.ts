@@ -32,6 +32,8 @@ export interface RunIndex {
   /** In the order in which they began. */
   steps: ReadonlyMap<string, StepState>
   action(requestKey: string): EventOf<'action.asked'> | undefined
+  /** Whether at first nobody knew if it had happened. */
+  wasUnknown(requestKey: string): boolean
   /** The step that an event belongs to, or null for one of the run itself. */
   stepOf(event: RunEvent): string | null
   /** Whether a request has its answer. */
@@ -67,6 +69,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   const actions = new Map<string, EventOf<'action.asked'>>()
   const questions = new Map<string, string>()
   const answered = new Set<string>()
+  const unknown = new Set<string>()
   const openLoops: StepState[] = []
   let finished: RunIndex['finished'] = null
   let isPaused = false
@@ -139,6 +142,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       case 'action.failed':
       case 'action.unknown':
         answered.add(event.requestKey)
+        if (event.type === 'action.unknown') unknown.add(event.requestKey)
         break
       case 'approval.decided':
         answered.add(event.approvalId)
@@ -165,6 +169,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   return {
     steps,
     action: (requestKey) => actions.get(requestKey),
+    wasUnknown: (requestKey) => unknown.has(requestKey),
     isAnswered: (id) => answered.has(id),
     finished,
     isPaused,
