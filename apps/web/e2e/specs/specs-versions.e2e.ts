@@ -95,6 +95,13 @@ test('name a version, compare it after another person changes the text, open and
   await editor.keyboard.type(ADDED)
   await untilStored(team, documentId, md => md.includes(`refuse it${ADDED}`), 'the Editor\'s change')
 
+  // A version without a name gets one, it is not renamed, and needs a word to save
+  await panel(owner).locator('[data-history-kind="auto"]').first().locator('[data-history-rename]').click()
+  await expect(owner.getByRole('dialog', { name: en('specs.versions.name.nameTitle') })).toBeVisible()
+  await expect(owner.locator('[data-name-version-save]')).toBeDisabled()
+  await owner.keyboard.press('Escape')
+  await expect(owner.getByRole('dialog')).toHaveCount(0)
+
   // Compare the named version with the current text
   await rowNamed(owner, NAME).locator('[data-history-compare]').click()
   const compare = owner.locator('[data-version-compare-view]')

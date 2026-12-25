@@ -63,7 +63,7 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
 
   // The key is checked once it stopped changing; an answer for an older key is dropped
   const key = keyField.value
-  const keyCheck = useKeyCheck(client, org.orgId, key, mayCreate)
+  const keyCheck = useKeyCheck(client, org.orgId, key, mayCreate && !busy)
   const search = <SpecsSearchBar embedded />
 
   if (programme && !programmesOn) return <NotFoundPage />

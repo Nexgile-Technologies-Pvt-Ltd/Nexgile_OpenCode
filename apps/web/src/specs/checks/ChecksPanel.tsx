@@ -30,6 +30,7 @@ import type { SpecDocumentContext } from '../editor/registries'
 import { suggestionErrorKey } from '../suggestions/errors'
 import { TOPIC_KEYS } from '../quality/labels'
 import { openQualityTargets, qualityTargetsVisible } from '../quality/open-state'
+import { formatNumber } from '../../format'
 import { platform } from '../../shell/platform'
 import { mayEditSources } from '../sources/rights'
 import { sourcesStoreFor } from '../sources/store'
@@ -90,7 +91,8 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
   const addSource = orgId !== undefined && kind !== undefined && editor && mayEditSources({ allowed: allowed ?? [], locked: ctx.locked === true })
     ? (anchor: string) => startAddingSource(editor, sourcesStoreFor(platform, orgId, ctx.documentId), kind, anchor)
     : null
-  const count = groups.reduce((sum, group) => sum + group.findings.length, 0)
+  // a long document's result lists the first 1,000: the number is of all there are
+  const count = groups.reduce((sum, group) => sum + group.findings.length, 0) + view.omitted
   return (
     <div className="flex flex-col gap-3 [overflow-wrap:anywhere]" data-checks-panel="" data-checks-status={view.status}>
       {view.status === 'unavailable' ? (
@@ -102,7 +104,7 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
         </div>
       ) : (
         <p className="text-label-sm text-foreground/70" role="status" data-checks-count={view.status === 'ready' ? count : ''}>
-          {view.status === 'ready' ? (count === 0 ? t('specs.productDocs.checks.none') : t('specs.productDocs.checks.count', { count })) : t('specs.productDocs.checks.running')}
+          {view.status === 'ready' ? (count === 0 ? t('specs.productDocs.checks.none') : t('specs.productDocs.checks.count', { count, number: formatNumber(count) })) : t('specs.productDocs.checks.running')}
         </p>
       )}
       {view.status !== 'unavailable' && <DocumentLanguage ctx={ctx} view={view} />}
@@ -153,7 +155,7 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
           </ul>
         </section>
       ))}
-      {view.omitted > 0 && view.status !== 'unavailable' && <p className="text-label-sm text-foreground/70" data-checks-omitted={view.omitted}>{t('specs.productDocs.checks.omitted', { count: view.omitted })}</p>}
+      {view.omitted > 0 && view.status !== 'unavailable' && <p className="text-label-sm text-foreground/70" data-checks-omitted={view.omitted}>{t('specs.productDocs.checks.omitted', { count: view.omitted, number: formatNumber(view.omitted) })}</p>}
       {view.server.status === 'unavailable' && view.status !== 'unavailable' && <p className="text-label-sm text-foreground/70" data-checks-server="unavailable">{t('specs.productDocs.checks.serverUnavailable')}</p>}
       {view.status !== 'unavailable' && view.traceability && (
         <TraceabilityPanel trace={view.traceability} findings={view.findings} openKind={view.kind} onGo={(id) => checksStore.reveal(ctx.documentId, id)} />

@@ -374,8 +374,7 @@ export function UploadSkillsDialog({ orgId, projectId, client, onClose, onUpload
         <UploadResults rows={rows} skillHref={skillHref} />
         {rows.length > 0 && !busy && (counts.created > 0 || counts.failed > 0) && (
           <p className="text-label-sm" role="status" data-upload-summary="">
-            {t('specs.skills.upload.createdCount', { count: counts.created })}
-            {counts.failed > 0 && ` ${t('specs.skills.upload.failedCount', { count: counts.failed })}`}
+            {[counts.created > 0 && t('specs.skills.upload.createdCount', { count: counts.created }), counts.failed > 0 && t('specs.skills.upload.failedCount', { count: counts.failed })].filter(Boolean).join(' ')}
           </p>
         )}
       </div>

@@ -198,7 +198,7 @@ export function CopyProjectDialog({ org, project, client, onClose }: CopyProject
       client.call('specs.projects.copy', { params: { orgId: org.orgId, projectId: project.id }, body }, { idempotencyKey })),
     [client, org.orgId, project.id],
   )
-  const keyCheck = useKeyCheck(client, org.orgId, values.key, result === null)
+  const keyCheck = useKeyCheck(client, org.orgId, values.key, result === null && !busy)
 
   useEffect(() => {
     open.current = true

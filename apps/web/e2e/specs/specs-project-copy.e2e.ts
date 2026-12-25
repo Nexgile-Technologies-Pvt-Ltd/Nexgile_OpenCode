@@ -19,6 +19,7 @@ import { PROJECT_COPY_PARTS, type ProjectCopy, type SpecProjectDetail } from '@n
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { holds } from '../support/waits.ts'
 import { clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -188,8 +189,14 @@ test('by keyboard: Escape, a taken key, no part, a double click, a dropped reque
   await page.unroute(COPY)
 
   // A copy that stopped at a part (the answer changed on its way): which part and why; Open goes to the new project
+  // The answer waits: the new project has its key by then, and the dialog must not call its own key taken
+  let copied = false
+  let answer = () => {}
+  const mayAnswer = new Promise<void>((resolve) => (answer = resolve))
   await page.route(COPY, async (route) => {
     const response = await route.fetch()
+    copied = true
+    await mayAnswer
     const body = (await response.json()) as { project: SpecProjectDetail; copy: ProjectCopy }
     const copy: ProjectCopy = { ...body.copy, status: 'failed', failedPart: 'automations', error: 'limit_reached', done: body.copy.done.filter(p => p !== 'automations'), counts: body.copy.counts.filter(c => c.part !== 'automations') }
     await route.fulfill({ response, json: { ...body, copy } })
@@ -198,6 +205,9 @@ test('by keyboard: Escape, a taken key, no part, a double click, a dropped reque
   await openButton(page).click()
   await keyField(page).fill('KBD4')
   await submit(page).click()
+  await expect.poll(() => copied).toBe(true)
+  await holds(() => keyField(page).getAttribute('aria-invalid'), null, 1_000, 'no word against the key while it copies')
+  answer()
   await expect(dialog(page).locator('[data-copy-result="failed"]')).toContainText(en('specs.project.copy.stopped', { key: 'KBD4', part: en('specs.project.copy.parts.automations') }))
   await expect(dialog(page).locator('[data-copy-result="failed"]')).toContainText(en('specs.project.errors.limitReached'))
   await expect(dialog(page).locator('[data-copy-copied]')).toContainText(en('specs.project.copy.parts.product'))

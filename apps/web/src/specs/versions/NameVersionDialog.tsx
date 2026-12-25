@@ -35,7 +35,7 @@ export function NameVersionDialog({ client, orgId, documentId, version, onClose,
   )
   const trimmed = name.trim()
   const tooLong = trimmed.length > VERSION_LIMITS.nameChars
-  const empty = trimmed === '' && !version
+  const empty = trimmed === '' && !version?.name
 
   async function submit() {
     if (busy || tooLong || empty) return
@@ -61,8 +61,8 @@ export function NameVersionDialog({ client, orgId, documentId, version, onClose,
   return (
     <SettingsDialog
       name="name-version"
-      title={version ? t('specs.versions.name.renameTitle') : t('specs.versions.name.title')}
-      description={version ? t('specs.versions.name.renameDescription') : t('specs.versions.name.description')}
+      title={t(!version ? 'specs.versions.name.title' : version.name ? 'specs.versions.name.renameTitle' : 'specs.versions.name.nameTitle')}
+      description={version?.name ? t('specs.versions.name.renameDescription') : t('specs.versions.name.description')}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void submit()}

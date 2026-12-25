@@ -2,7 +2,8 @@
  * The project key check of New project and Copy project (SPC-16 step 4, SPJ-1): once the key stopped changing for
  * `KEY_CHECK_DELAY_MS`, `GET …/spec-projects/by-key/:key` says whether another project of the organisation uses it
  * (an answer: `taken`; 404: `free`; anything else: unknown, the create or copy will tell). An answer for an older key
- * is dropped. A project the person cannot see is found only by the create's or copy's 409, worded the same way.
+ * is dropped, and callers turn the check off while they create or copy: the project being made has the key by then, and
+ * the page would call its own key taken. A project the person cannot see is found only by the create's or copy's 409, worded the same way.
  */
 import { useEffect, useState } from 'react'
 import { statusOf } from '../../shell/errors'

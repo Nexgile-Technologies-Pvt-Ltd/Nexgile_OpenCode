@@ -192,6 +192,8 @@ test('upload: three .md files make three skills; a .pdf and a file over 256 KB a
   await expect(dialog.locator('[data-upload-file="diagram.pdf"]')).toHaveAttribute('data-upload-state', 'refused')
   await expect(dialog.locator('[data-upload-file="diagram.pdf"]')).toContainText(en('specs.skills.upload.wrongType'))
   await expect(dialog.locator('[data-upload-file="huge.md"]')).toContainText(en('specs.skills.upload.tooLarge', { max: 256 }))
+  // before anything was sent, nothing is said to be created
+  await expect(dialog.locator('[data-upload-summary]')).toHaveText(en('specs.skills.upload.failedCount_other', { count: 2 }))
   await expectNoSeriousViolations(page, { include: '[data-settings-dialog="upload-skills"]' })
   await dialog.locator('[data-upload-skills]').click()
   await expect(dialog.locator('[data-upload-file="review-checklist.md"]')).toHaveAttribute('data-upload-state', 'created', { timeout: 30_000 })

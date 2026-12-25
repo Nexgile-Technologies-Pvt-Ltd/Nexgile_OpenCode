@@ -894,6 +894,14 @@ describe('the Checks tab', () => {
     checksStore.update('panel-doc-2', { ...EMPTY_CHECKS_VIEW, status: 'ready', kind: 'tasks', findings: [{ code: 'SPEC104', source: 'grammar', severity: 'warning', file: 'requirements', line: 14, message: 'Criterion 1.2 is not referenced by any task', id: 'o-0', text: 'Criterion 1.2 is not referenced by any task', underlined: false }] })
     const text = textOf(render(createElement(ChecksPanel, { ctx: { documentId: 'panel-doc-2' } })))
     expect(text).toContain(en('specs.productDocs.checks.lineIn', { file: 'requirements.md', line: 14 }))
-    expect(text).toContain(en('specs.productDocs.checks.count', { count: 1 }))
+    expect(text).toContain(en('specs.productDocs.checks.count', { count: 1, number: '1' }))
+  })
+
+  test('a result that lists only the first findings says how many there are, at its top and at its end', () => {
+    const finding = { code: 'SPEC104', source: 'grammar' as const, severity: 'warning' as const, file: 'requirements' as const, line: 14, message: 'x', id: 'o-0', text: 'x', underlined: false }
+    checksStore.update('panel-doc-3', { ...EMPTY_CHECKS_VIEW, status: 'ready', kind: 'requirements', findings: Array.from({ length: 1000 }, (_, i) => ({ ...finding, id: `o-${i}` })), omitted: 80_203 })
+    const text = textOf(render(createElement(ChecksPanel, { ctx: { documentId: 'panel-doc-3' } })))
+    expect(text).toContain('81,203 findings')
+    expect(text).toContain('80,203 more findings are not listed.')
   })
 })
