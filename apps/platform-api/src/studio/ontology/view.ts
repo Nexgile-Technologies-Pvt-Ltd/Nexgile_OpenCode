@@ -119,7 +119,7 @@ const pointsJson = (points: readonly OpenPoint[] | undefined): StudioMapPoint[] 
  */
 function sourceJson(source: Source, row: MapRow, closed: ReadonlySet<string>): StudioMapSource {
   const words = (value: unknown) => (typeof value === 'string' ? value : null)
-  const found = isGroup(source.found_by) ? source.found_by : {}
+  const found: Record<string, unknown> = isGroup(source.found_by) ? source.found_by : {}
   const method = words(found.method)
   const kept = source.kind === 'document' && Object.hasOwn(row.documents ?? {}, source.ref)
   const access = !kept ? 'not_kept' : closed.has(source.ref) ? 'closed' : 'open'

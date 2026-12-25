@@ -44,7 +44,8 @@ describe('the help', () => {
         expect(Math.max(...long.out.split('\n').map((line) => line.length))).toBeLessThanOrEqual(160)
       }),
     )
-  })
+    // three programs for each command: 7 s on four cores
+  }, 60_000)
 
   test('wrong use names what is wrong, and never repeats a value that may be a secret', async () => {
     const calls: Array<[string[], string]> = [
