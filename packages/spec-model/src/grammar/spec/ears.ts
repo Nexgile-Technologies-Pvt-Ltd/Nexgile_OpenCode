@@ -67,17 +67,19 @@ interface Word {
 	closes: boolean
 }
 
+/** English words, and each run of letters of another script: `THE 商城系统 SHALL 保存订单` names a system and a response. */
+const WORDS = /[A-Za-z][A-Za-z'-]*|(?:(?!\p{Script=Latin})\p{L})+/gu
+
 function wordsOf(text: string): Word[] {
 	const words: Word[] = []
-	const pattern = /[A-Za-z][A-Za-z'-]*/g
 	let previousEnd = 0
-	for (const match of text.matchAll(pattern)) {
+	for (const match of text.matchAll(WORDS)) {
 		const between = text.slice(previousEnd, match.index)
 		words.push({
 			lower: match[0].toLowerCase(),
 			upper: match[0].length > 1 && match[0] === match[0].toUpperCase(),
-			opensClause: words.length === 0 || /[,;:]/.test(between),
-			closes: /^\s*(?:[,;:.)]|$)/.test(text.slice(match.index! + match[0].length)),
+			opensClause: words.length === 0 || /[,;:，；：]/.test(between),
+			closes: /^\s*(?:[,;:.)，；：。）]|$)/.test(text.slice(match.index! + match[0].length)),
 		})
 		previousEnd = match.index! + match[0].length
 	}

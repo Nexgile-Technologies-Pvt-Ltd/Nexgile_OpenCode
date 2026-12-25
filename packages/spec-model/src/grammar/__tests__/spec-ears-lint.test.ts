@@ -16,6 +16,27 @@ const requirements = (...criteria: string[]) =>
 const lint = (files: SpecFiles, workflow?: "quick") => lintSpec(parseSpec("cart", files), { workflow })
 const codesOf = (files: SpecFiles, workflow?: "quick") => lint(files, workflow).map((d) => d.code)
 
+describe("a criterion with the English keywords and words of another script", () => {
+	it("reads the system and the response in Chinese, Japanese, Korean and Russian", () => {
+		expect(codes("WHEN 管理员修改团购券 THEN THE 商城系统 SHALL 保持该团购券的优惠金额不变")).toEqual([])
+		expect(codes("IF 订单商品金额低于 100.00 元 THEN 商城系统 SHALL 拒绝该订单")).toEqual([])
+		expect(codes("WHEN 注文が確定した THEN THE システム SHALL メールを送る")).toEqual([])
+		expect(codes("WHEN 주문이 확정되면 THEN THE 시스템 SHALL 메일을 보낸다")).toEqual([])
+		expect(codes("WHEN заказ оплачен THEN THE система SHALL отправить письмо")).toEqual([])
+	})
+
+	it("still says what is missing", () => {
+		expect(lintEars("WHEN 管理员修改团购券 THEN THE 商城系统 SHALL", "acceptance").map((f) => f.message)).toEqual([
+			expect.stringContaining("no response after SHALL"),
+		])
+		expect(lintEars("IF 金额低于 100.00 元 THEN SHALL 拒绝该订单", "acceptance").map((f) => f.message)).toEqual([
+			expect.stringContaining("nothing names the system before SHALL"),
+		])
+		expect(codes("IF 金额低于 100.00 元，THE 商城系统 SHALL 拒绝该订单")).toEqual(["EARS003"])
+		expect(codes("THE 商城系统 SHALL 拒绝该订单 WHEN 金额低于 100.00 元")).toEqual(["EARS004"])
+	})
+})
+
 describe("AC-4: the four examples", () => {
 	it("Kiro's and Mavin's forms pass; IF without THEN is EARS003; a vague word is EARS005", () => {
 		const diagnostics = lint({
