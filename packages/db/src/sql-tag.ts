@@ -45,19 +45,28 @@ export function isTemplateStrings(value: unknown): value is TemplateStringsArray
 
 export const QUERY_NAME = /^[a-z][a-zA-Z0-9_.:-]{0,99}$/
 
+/** Told of each query that is sent and of each that ended (`SilenceWatch`). */
+export interface QueryWatch {
+  asked(): void
+  answered(): void
+}
+
 /** Wrap a Bun connection or transaction in a named tag. */
-export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver): SqlTag {
+export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, watch?: QueryWatch): SqlTag {
   if (!QUERY_NAME.test(name)) throw new TypeError(`db: query name must match ${QUERY_NAME}: ${JSON.stringify(name)}`)
   const tag = (first: unknown, ...rest: unknown[]): unknown => {
     if (isTemplateStrings(first)) {
       const started = performance.now()
       const query = (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => Promise<QueryResult>)(first, ...rest)
+      watch?.asked()
       return Promise.resolve(query).then(
         (rows) => {
+          watch?.answered()
           observer?.onQuery?.(name, performance.now() - started, false)
           return rows
         },
         (err: unknown) => {
+          watch?.answered()
           observer?.onQuery?.(name, performance.now() - started, true)
           throw mapDbError(err, name)
         },

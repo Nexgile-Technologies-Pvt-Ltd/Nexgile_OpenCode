@@ -6,7 +6,8 @@
  * - ping (one connection on the app URL): the readiness check, so a busy pool does not fail readiness.
  *
  * Each transaction sets `statement_timeout` (DATABASE_STATEMENT_TIMEOUT_MS) and passes a gate that waits at most
- * DATABASE_ACQUIRE_TIMEOUT_MS for a free connection. It also sets `jit` off: PostgreSQL compiles a statement whose
+ * DATABASE_ACQUIRE_TIMEOUT_MS for a free connection. When the database answers nothing for longer than the statement
+ * timeout allows, the pool is replaced (pool.ts). A transaction also sets `jit` off: PostgreSQL compiles a statement whose
  * estimated cost is high, which takes 1 to 4 s for one with row policies such as `knowledge.search` and saves
  * nothing for the few rows that a request reads.
  *
@@ -20,6 +21,7 @@ import { DbClosedError, DbUnavailableError, mapDbError } from './errors.ts'
 import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { createListener } from './listen.ts'
 import { PoolGate } from './pool-gate.ts'
+import { ANSWER_GRACE_MS, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
 import { currentlyLeftOut, currentModel, currentReader } from './reader.ts'
 import { createFragmentTag, createSqlTag, QUERY_NAME } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
@@ -38,8 +40,13 @@ export interface CreateDbOptions {
   statementTimeoutMs?: number
   /** DATABASE_ACQUIRE_TIMEOUT_MS (default 5000). */
   acquireTimeoutMs?: number
+  /** How long the database may be silent on a question before its pool is replaced (default: the statement timeout and 5 s). */
+  silenceMs?: number
   observer?: DbObserver
 }
+
+/** The readiness check gives up after 2 s itself; its connection is replaced soon after. */
+const PING_SILENCE_MS = 3_000
 
 export const DEV_APP_ROLE = 'nexgile_app'
 export const DEV_APP_PASSWORD = 'nexgile-dev'
@@ -89,6 +96,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   const poolMax = options.poolMax ?? 20
   const statementTimeoutMs = options.statementTimeoutMs ?? 15_000
   const acquireTimeoutMs = options.acquireTimeoutMs ?? 5_000
+  const silenceMs = options.silenceMs ?? statementTimeoutMs + ANSWER_GRACE_MS
   const relaxed = options.env === 'development' || options.env === 'test'
   if (!options.systemUrl && !relaxed) throw new Error('DATABASE_SYSTEM_URL is required in staging and production')
   const systemUrl = options.systemUrl || options.url
@@ -99,32 +107,42 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   }
 
   const poolOptions = { max: poolMax, idleTimeout: 30, connectionTimeout: 5, maxLifetime: 1800 }
-  const appSql = new SQL(appUrl, poolOptions)
-  const systemSql = new SQL(systemUrl, poolOptions)
-  const pingSql = new SQL(appUrl, { max: 1, idleTimeout: 60, connectionTimeout: 2 })
-  const listener = createListener(appUrl)
   const observer = options.observer
+  const appPool = new ReplaceablePool(appUrl, poolOptions, () => observer?.onPoolReplaced?.('app'))
+  const systemPool = new ReplaceablePool(systemUrl, poolOptions, () => observer?.onPoolReplaced?.('system'))
+  const pingPool = new ReplaceablePool(appUrl, { max: 1, idleTimeout: 60, connectionTimeout: 2 }, () => observer?.onPoolReplaced?.('ping'))
+  const listener = createListener(appUrl)
   const appGate = new PoolGate(poolMax, acquireTimeoutMs, (inUse, waiting) => observer?.onPool?.('app', inUse, waiting))
   const systemGate = new PoolGate(poolMax, acquireTimeoutMs, (inUse, waiting) => observer?.onPool?.('system', inUse, waiting))
   let closed = false
 
-  const makeTx = (raw: SQL, name: string): Tx => ({
-    sql: createSqlTag(raw, name, observer),
-    named: (n: string) => createSqlTag(raw, n, observer),
+  const makeTx = (raw: SQL, name: string, watch: SilenceWatch): Tx => ({
+    sql: createSqlTag(raw, name, observer, watch),
+    named: (n: string) => createSqlTag(raw, n, observer, watch),
     fragment: createFragmentTag(raw),
   })
 
-  const orgTx = (raw: SQL, name: string, orgId: string, reader?: FileReader, areasOf?: string, model: ModelReader | null = null, leftOut: readonly string[] = []): OrgTx => {
+  /** A setting of the transaction, which the watch must know of like every other question. */
+  const ask = async (watch: SilenceWatch, query: PromiseLike<unknown>): Promise<void> => {
+    watch.asked()
+    try {
+      await query
+    } finally {
+      watch.answered()
+    }
+  }
+
+  const orgTx = (raw: SQL, name: string, watch: SilenceWatch, orgId: string, reader?: FileReader, areasOf?: string, model: ModelReader | null = null, leftOut: readonly string[] = []): OrgTx => {
     let current = reader ?? 'nobody'
     let currentlyFor = model
     // `nobody` that was named stays: a service token's transaction opens no file for the person who made the token
     let held = reader === 'nobody'
     const readAs = async (next: FileReader) => {
-      await raw`select set_config('app.file_reader', ${readerSetting(next)}, true)`
+      await ask(watch, raw`select set_config('app.file_reader', ${readerSetting(next)}, true)`)
       current = next
     }
     return {
-      ...makeTx(raw, name),
+      ...makeTx(raw, name, watch),
       orgId,
       ...(areasOf === undefined ? {} : { areasOf }),
       leftOut,
@@ -154,7 +172,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
         const before = currentlyFor
         if (next === before) return fn()
         const readFor = async (to: ModelReader | null) => {
-          await raw`select set_config('app.model', ${modelSetting(to)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, to)}, true)`
+          await ask(watch, raw`select set_config('app.model', ${modelSetting(to)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, to)}, true)`)
           currentlyFor = to
         }
         await readFor(next)
@@ -183,19 +201,28 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     isServiceToken?: boolean
   }
 
-  async function run<T>(pool: SQL, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], guest, isServiceToken }: RunAs, fn: (raw: SQL) => Promise<T>): Promise<T> {
+  async function run<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], guest, isServiceToken }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
     if (closed) throw new DbClosedError(name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
     const release = await gate.acquire(name)
     try {
-      // Boxed: Bun's begin() treats an array returned by the callback as queries to await and rebuilds it, which
-      // would drop a result's `count`.
-      const box = (await pool.begin(async (raw) => {
-        await raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`
-        if (guest) await raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`
-        if (isServiceToken) await raw`select set_config('app.service_token', 'on', true)`
-        return { value: await fn(raw) }
-      })) as { value: T }
+      const box = await orSilent(pool, silenceMs, name, async (sql, watch) => {
+        // BEGIN (and the connection it may need first) is a question too, and so is COMMIT or ROLLBACK
+        watch.asked()
+        // Boxed: Bun's begin() treats an array returned by the callback as queries to await and rebuilds it, which
+        // would drop a result's `count`.
+        return (await sql.begin(async (raw) => {
+          watch.answered()
+          try {
+            await ask(watch, raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`)
+            if (guest) await ask(watch, raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
+            if (isServiceToken) await ask(watch, raw`select set_config('app.service_token', 'on', true)`)
+            return { value: await fn(raw, watch) }
+          } finally {
+            watch.asked()
+          }
+        })) as { value: T }
+      })
       return box.value
     } catch (err) {
       throw mapDbError(err, name)
@@ -216,33 +243,33 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       const person = opts.userId ?? reader?.userId
       const areas = person !== undefined && opts.isServiceToken !== true && (opts.areas ?? (reader?.areas === true && reader.userId === person))
       return run(
-        appSql,
+        appPool,
         appGate,
         name,
         { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, model, leftOut, isServiceToken: opts.isServiceToken },
-        (raw) => fn(orgTx(raw, name, orgId, files, areas ? person : undefined, model, leftOut)),
+        (raw, watch) => fn(orgTx(raw, name, watch, orgId, files, areas ? person : undefined, model, leftOut)),
       )
     },
     withGuest(orgId, userId, fn, opts: TxOptions = {}) {
       assertUuid('orgId', orgId)
       assertUuid('userId', userId)
       const name = opts.name ?? 'tx'
-      return run(appSql, appGate, name, { guest: { orgId, userId } }, (raw) => fn(Object.assign(orgTx(raw, name, orgId, 'nobody'), { guestUserId: userId })))
+      return run(appPool, appGate, name, { guest: { orgId, userId } }, (raw, watch) => fn(Object.assign(orgTx(raw, name, watch, orgId, 'nobody'), { guestUserId: userId })))
     },
     withUser(userId, fn, opts: TxOptions = {}) {
       assertUuid('userId', userId)
       const name = opts.name ?? 'tx'
-      return run(appSql, appGate, name, { userId }, (raw) => fn(makeTx(raw, name)))
+      return run(appPool, appGate, name, { userId }, (raw, watch) => fn(makeTx(raw, name, watch)))
     },
     system(task: SystemTask, fn, opts: TxOptions = {}) {
       if (!(SYSTEM_TASKS as readonly string[]).includes(task)) throw new TypeError(`db: unknown system task ${JSON.stringify(task)}`)
       observer?.onSystemAccess?.(task)
       const name = opts.name ?? `system.${task}`
-      return run(systemSql, systemGate, name, { reader: 'platform' }, (raw) => fn(makeTx(raw, name)))
+      return run(systemPool, systemGate, name, { reader: 'platform' }, (raw, watch) => fn(makeTx(raw, name, watch)))
     },
     async notify(channel, payload) {
       if (!NOTIFY_CHANNEL.test(channel)) throw new TypeError(`db: notify channel must match ${NOTIFY_CHANNEL}`)
-      await run(appSql, appGate, 'notify', {}, (raw) => raw`select pg_notify(${channel}, ${payload})`)
+      await run(appPool, appGate, 'notify', {}, (raw, watch) => ask(watch, raw`select pg_notify(${channel}, ${payload})`))
     },
     async listen(channel, onPayload, opts: ListenOptions = {}) {
       if (!NOTIFY_CHANNEL.test(channel)) throw new TypeError(`db: listen channel must match ${NOTIFY_CHANNEL}`)
@@ -254,7 +281,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     },
     async ping() {
       try {
-        await pingSql`select 1`
+        await orSilent(pingPool, PING_SILENCE_MS, 'ping', async (sql, watch) => ask(watch, sql`select 1`))
       } catch (err) {
         throw mapDbError(err, 'ping')
       }
@@ -262,11 +289,11 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     async close() {
       if (closed) return
       closed = true
-      await Promise.allSettled([listener.close(), appSql.close({ timeout: 2 }), systemSql.close({ timeout: 2 }), pingSql.close({ timeout: 1 })])
+      await Promise.allSettled([listener.close(), appPool.close(2), systemPool.close(2), pingPool.close(1)])
     },
     [INTERNAL]: {
       env: options.env,
-      appTx: (name, fn) => run(appSql, appGate, name, {}, (raw) => fn(makeTx(raw, name))),
+      appTx: (name, fn) => run(appPool, appGate, name, {}, (raw, watch) => fn(makeTx(raw, name, watch))),
     },
   }
   return db

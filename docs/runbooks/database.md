@@ -25,6 +25,10 @@ these numbers are the server's own, the same from every instance:
 - **Pool waiting** (PLT-02): transactions in one instance have waited for a free connection of its pool for 5 minutes
   (`db_pool_waiting`). After `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) a wait fails: 503 `unavailable` and `db_pool_timeout`.
 
+A `db_pool_replaced` line says that the server went silent on connections that were still open, as after a failover
+that never closed them: the instance gave them up 20 s later and took new ones by itself. Many of them without a
+failover point at the network between platform-api and the database.
+
 It does not by itself mean data was lost: whether a failover lost the last transactions depends on the managed
 database's replication (OPS-02's settings); `verify-db` of [docs/cloud/backups.md](../cloud/backups.md) checks the tables.
 

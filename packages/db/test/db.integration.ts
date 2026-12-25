@@ -114,6 +114,70 @@ describe('outage', () => {
     }
   })
 
+  test('a server that vanished: each transaction ends after the silence, and the next ones get connections that work', async () => {
+    const target = new URL(t.url)
+    const proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })
+    const url = new URL(t.url)
+    url.port = String(proxy.port)
+    const replaced: string[] = []
+    const db = await createDb({ url: url.toString(), env: 'test', poolMax: 2, acquireTimeoutMs: 300, silenceMs: 700, observer: { onPoolReplaced: (pool) => replaced.push(pool) } })
+    try {
+      const one = () => db.withOrg(ORG_A.id, (tx) => tx.sql`select 1 as one`).catch((e: unknown) => e)
+      expect(await Promise.all([one(), one()])).toEqual([[{ one: 1 }], [{ one: 1 }]])
+      await db.ping()
+      // one transaction is in its second statement when the server vanishes, one has its COMMIT to come
+      const between = Promise.withResolvers<void>()
+      const inWork = db.withOrg(ORG_A.id, async (tx) => {
+        await tx.sql`select 1`
+        await between.promise
+        return tx.sql`select 2`
+      }).catch((e: unknown) => e)
+      const committing = db.withOrg(ORG_A.id, async (tx) => {
+        await tx.sql`select 1`
+        await between.promise
+        return 'done'
+      }).catch((e: unknown) => e)
+      await Bun.sleep(100)
+      proxy.silence()
+      between.resolve()
+      const started = performance.now()
+      for (const err of await Promise.all([inWork, committing])) {
+        expect(err).toBeInstanceOf(DbUnavailableError)
+        expect((err as DbUnavailableError).reason).toBe('connection')
+        expect((err as DbUnavailableError).message).toBe('The database did not answer within 700 ms')
+      }
+      expect(performance.now() - started).toBeLessThan(2000)
+      // both places are free again, and the pool has new connections
+      expect(await Promise.all([one(), one()])).toEqual([[{ one: 1 }], [{ one: 1 }]])
+      expect(replaced).toEqual(['app'])
+      // the readiness check's own connection is as dead as the others were
+      expect(await db.ping().catch((e: unknown) => e)).toBeInstanceOf(DbUnavailableError)
+      await db.ping()
+      expect(replaced).toEqual(['app', 'ping'])
+    } finally {
+      proxy.stop()
+      await db.close()
+    }
+  }, 15_000)
+
+  test('a statement that the server ends itself, and time between two statements, are no silence', async () => {
+    const replaced: string[] = []
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 2, statementTimeoutMs: 400, observer: { onPoolReplaced: (pool) => replaced.push(pool) } })
+    try {
+      // the server ends it first, and work between two statements is no silence at all
+      const err = await db.withOrg(ORG_A.id, (tx) => tx.sql`select pg_sleep(1)`).catch((e: unknown) => e)
+      expect((err as DbUnavailableError).reason).toBe('statement_timeout')
+      expect(await db.withOrg(ORG_A.id, async (tx) => {
+        await tx.sql`select 1`
+        await Bun.sleep(900)
+        return tx.sql`select 2 as two`
+      })).toEqual([{ two: 2 }])
+      expect(replaced).toEqual([])
+    } finally {
+      await db.close()
+    }
+  }, 15_000)
+
   test('createDb against a stopped server fails with DbUnavailableError and no connection string in the message', async () => {
     const err = await createDb({ url: 'postgres://nexgile:nexgile-dev@127.0.0.1:1/x', env: 'test' }).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(DbUnavailableError)

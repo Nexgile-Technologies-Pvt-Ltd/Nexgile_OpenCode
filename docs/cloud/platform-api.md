@@ -665,7 +665,7 @@ Metrics (Prometheus text 0.0.4 on the internal listener): `http_requests_total{r
 task or job kind, never the raw path or SQL text, so ids never become series.
 
 Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_timeout`, `db_statement_timeout`,
-`db_unavailable`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
+`db_unavailable`, `db_pool_replaced`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
 `job_dead`, `job_lock_lost`, `job_finish_failed`, `worker_poll_failed`, `worker_poll_recovered`, `retention_sweep`,
 `idempotency_cleanup`. Idempotency events: `idempotency_replayed` and `idempotency_taken_over` (route id, principal
 kind and `idempotency_hash`, a short SHA-256 of the key; never the key or a body) and `idempotency_failed`. A sudden

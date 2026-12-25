@@ -1822,6 +1822,11 @@ closes every connection of the organisation).
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.
 - A lost connection is `DbUnavailableError`: 503 and `db_unavailable`. The pools reconnect when PostgreSQL is back.
+- A server that vanishes (its machine is gone, a standby took over) closes nothing: its connections stay open and
+  silent, and Linux gives them up only after about 15 minutes. So a question that has no answer 5 s after its statement
+  timeout (20 s in all) ends as `DbUnavailableError`, and the whole pool is replaced: `db_pool_replaced` with `pool`
+  `app`, `system` or `ping`. Transactions of the old pool that still get answers have 15 s to end
+  (`packages/db/src/pool.ts`).
 - `/readyz` checks `database` with `select 1` on a connection of its own, within 2 s. It answers 503 with
   `"database": "failed"` or `"timeout"` within 3 s of an outage, and 200 again within 5 s of recovery.
 
@@ -1863,7 +1868,7 @@ connection. PostgreSQL's `max_connections` must cover every instance, the migrat
   `nexgile_app`, never as the superuser of `TEST_DATABASE_URL`. `rls.integration.ts` has a guard test for that.
   `twoOrgFixture(db)` creates organisations A (`00000000-0000-7000-8000-00000000000a`, `test-a`) and B
   (`…0b`, `test-b`). `startTcpProxy(target)` puts a proxy in front of PostgreSQL to simulate an outage (`down()`,
-  `up()`).
+  `up()`) or a server that vanished (`silence()`).
 - `drop-all.integration.ts` runs `--drop-all` for real, so run one `test:platform` at a time against one PostgreSQL
   server (a second run's databases would be dropped).
 - CI runs `bun run test:platform` with a `pgvector/pgvector:1.0.0-pg16-trixie` service (OPS-03, LNG-1).

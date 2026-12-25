@@ -68,6 +68,12 @@ describe('db observer', () => {
     expect(metrics.poolWaiting.get({ pool: 'app' })).toBe(2)
     expect(registry.render()).toContain('db_pool_waiting{pool="system"} 0')
   })
+
+  test('a pool that was replaced is an error line with its name', () => {
+    const { logger, entries } = createCapturingLogger()
+    createDbObserver(createDbMetrics(new MetricsRegistry()), logger).onPoolReplaced!('app')
+    expect(entries()).toEqual([expect.objectContaining({ level: 'error', event: 'db_pool_replaced', pool: 'app' })])
+  })
 })
 
 describe('database errors in requests', () => {
