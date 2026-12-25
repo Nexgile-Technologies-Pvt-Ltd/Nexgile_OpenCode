@@ -1,0 +1,248 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { Claim, Clock } from '../../contracts/index.ts'
+import { carryOut, resolveAttempt, sweepArea, type ResolveOptions } from '../resolve.ts'
+import { LATE_ANSWER_MS } from '../states.ts'
+import type { LedgerAttempt } from '../types.ts'
+import { Bank, type Fault } from './bank.ts'
+import { HOUR, ledgerWorld, limit, MINUTE, refund, type LedgerWorld } from './db.ts'
+
+let w: LedgerWorld
+let clock: Clock
+beforeAll(async () => {
+  w = await ledgerWorld()
+  // waiting moves the clock: nothing here waits for real
+  clock = {
+    now: w.clock.now,
+    async waitUntil(time, signal) {
+      signal?.throwIfAborted()
+      w.clock.at = Math.max(w.clock.at, time.getTime())
+    },
+  }
+})
+afterAll(async () => {
+  await w.drop()
+})
+
+const options = (more: Partial<ResolveOptions> = {}): ResolveOptions => ({ clock, signal: new AbortController().signal, answerWithinMs: 30_000, ...more })
+async function claimed(claim: Claim): Promise<LedgerAttempt> {
+  const r = await w.ledger.claim(claim)
+  if (r.kind !== 'claimed') throw new Error(`expected a claim, got ${r.kind}`)
+  return r.attempt as LedgerAttempt
+}
+
+describe('each fault ends in the state that is true', () => {
+  /** What a call without and with a key ends in: state, calls, refunds that were booked, what the limit counts. */
+  const TABLE: Array<{ faults: Fault[]; withoutKey: [string, number, number, string]; withKey: [string, number, number, string] }> = [
+    { faults: [], withoutKey: ['done', 1, 1, '100 spent'], withKey: ['done', 1, 1, '100 spent'] },
+    { faults: ['lost_answer'], withoutKey: ['done', 1, 1, '100 spent'], withKey: ['done', 2, 1, '100 spent'] },
+    { faults: ['late'], withoutKey: ['done', 1, 1, '100 spent'], withKey: ['done', 2, 1, '100 spent'] },
+    { faults: ['error_500'], withoutKey: ['failed', 1, 0, '0 spent'], withKey: ['done', 2, 1, '100 spent'] },
+    { faults: ['error_500', 'error_500', 'error_500'], withoutKey: ['failed', 1, 0, '0 spent'], withKey: ['failed', 3, 0, '0 spent'] },
+    { faults: ['refuses'], withoutKey: ['failed', 1, 0, '0 spent'], withKey: ['failed', 1, 0, '0 spent'] },
+    { faults: ['down'], withoutKey: ['failed', 1, 0, '0 spent'], withKey: ['failed', 1, 0, '0 spent'] },
+    // the second call is refused because the first one did it: a look finds that
+    { faults: ['lost_answer', 'refuses'], withoutKey: ['done', 1, 1, '100 spent'], withKey: ['done', 2, 1, '100 spent'] },
+  ]
+  for (const row of TABLE) {
+    for (const keyIsSent of [false, true]) {
+      const expected = keyIsSent ? row.withKey : row.withoutKey
+      test(`${row.faults.join(', ') || 'no fault'}, ${keyIsSent ? 'with' : 'without'} a key: ${expected.join(', ')}`, async () => {
+        const bank = new Bank(clock, keyIsSent)
+        bank.faults = [...row.faults]
+        const l = limit('100.00')
+        const a = await carryOut(w.ledger, await claimed(refund({ keyIsSent, limits: [l] })), bank.tools, options())
+        w.clock.forward(HOUR)
+        const { reserved, spent } = await w.ledger.used('finance', { ...l, per: 'day' })
+        expect([a.state, bank.calls, bank.booked(a), `${spent} spent`]).toEqual(expected)
+        expect(reserved).toBe('0')
+        expect(a.contradiction).toBeNull()
+      })
+    }
+  }
+
+  test('twice: done by the answer, and the next look is loud', async () => {
+    const bank = new Bank(clock, false)
+    bank.faults = ['twice']
+    const a = await carryOut(w.ledger, await claimed(refund()), bank.tools, options())
+    expect(a.state).toBe('done')
+    expect(await w.ledger.saw('finance', a.attemptId, await bank.tools.look(a, new AbortController().signal), 'check')).toMatchObject({ kind: 'contradiction', attempt: { contradiction: { kind: 'more_than_once', times: 2 } } })
+  })
+
+  test('nobody can read the system: unknown, and the call went out once', async () => {
+    const bank = new Bank(clock, false)
+    bank.faults = ['lost_answer']
+    bank.isBlind = true
+    const l = limit('100.00')
+    const claim = refund({ limits: [l] })
+    const a = await carryOut(w.ledger, await claimed(claim), bank.tools, options())
+    expect(a).toMatchObject({ state: 'unknown', sent: 1, problem: { code: 'not_known', message: 'HTTP 503' } })
+    expect(await w.ledger.used('finance', l)).toMatchObject({ reserved: '100', spent: '0' })
+    // the agent asks again: it gets the same attempt, and nothing is called
+    const again = await w.ledger.claim(claim)
+    expect(again).toMatchObject({ kind: 'exists', attempt: { attemptId: a.attemptId, state: 'unknown' } })
+    expect((await carryOut(w.ledger, a, bank.tools, options())).state).toBe('unknown')
+    expect(bank.calls).toBe(1)
+  })
+
+  test('the action says how long late answers take', async () => {
+    const bank = new Bank(clock, false)
+    bank.faults = ['late']
+    bank.lateBy = 9 * MINUTE
+    const a = await carryOut(w.ledger, await claimed(refund()), bank.tools, options({ lateMs: 10 * MINUTE }))
+    expect([a.state, bank.booked(a)]).toEqual(['done', 1])
+  })
+})
+
+describe('the sweep', () => {
+  const sweep = (bank: Bank, more: Partial<ResolveOptions> = {}) => sweepArea(w.ledger, 'finance', async () => bank.tools, options({ patienceMs: 0, ...more }))
+  /** Attempts of other tests are not of interest. */
+  const quiet = () => w.sql`update action_attempts set look_at = null`
+
+  test('an answer that comes after the last look: a loud entry within the hour', async () => {
+    await quiet()
+    const bank = new Bank(clock, false)
+    bank.faults = ['late']
+    bank.lateBy = 20 * MINUTE
+    const a = await carryOut(w.ledger, await claimed(refund()), bank.tools, options())
+    expect([a.state, bank.booked(a)]).toEqual(['failed', 0])
+    expect(await sweep(bank)).toMatchObject({ looked: 0 })
+    w.clock.forward(30 * MINUTE)
+    expect(await sweep(bank)).toMatchObject({ looked: 1, contradicted: 1 })
+    expect(await w.ledger.get('finance', a.attemptId)).toMatchObject({ state: 'failed', contradiction: { kind: 'happened_after_all' }, lookAt: null })
+    expect(await sweep(bank)).toMatchObject({ looked: 0 })
+  })
+
+  test('an unknown result settles by itself once the system can be read again', async () => {
+    await quiet()
+    const bank = new Bank(clock, false)
+    bank.faults = ['lost_answer']
+    bank.isBlind = true
+    const a = await carryOut(w.ledger, await claimed(refund()), bank.tools, options())
+    expect(a.state).toBe('unknown')
+    for (const wait of [15 * MINUTE, HOUR]) {
+      w.clock.forward(wait - 1)
+      expect(await sweep(bank)).toMatchObject({ looked: 0 })
+      w.clock.forward(1)
+      expect(await sweep(bank)).toMatchObject({ looked: 1, settled: 0 })
+    }
+    bank.isBlind = false
+    w.clock.forward(4 * HOUR)
+    expect(await sweep(bank)).toMatchObject({ looked: 1, settled: 1 })
+    expect(await w.ledger.get('finance', a.attemptId)).toMatchObject({ state: 'done', endedBy: 'check', output: { refund: 'rf-1' } })
+  })
+
+  test('it stops looking after some days, and a person still finds it', async () => {
+    await quiet()
+    const bank = new Bank(clock, false)
+    bank.isBlind = true
+    bank.faults = ['error_500']
+    const a = await carryOut(w.ledger, await claimed(refund()), bank.tools, options())
+    let looks = 0
+    for (let hour = 0; hour < 14 * 24; hour++) {
+      w.clock.forward(HOUR)
+      looks += (await sweep(bank)).looked
+    }
+    expect(looks).toBe(5)
+    expect((await w.ledger.unknown('finance', 1000)).map((x) => x.attemptId)).toContain(a.attemptId)
+  })
+
+  test('the process stopped after the call left: the next one looks, waits and settles it, and calls nothing without a key', async () => {
+    for (const keyIsSent of [false, true]) {
+      await quiet()
+      const bank = new Bank(clock, keyIsSent)
+      const a = await claimed(refund({ keyIsSent }))
+      const sent = await w.ledger.send('finance', a.attemptId, { answerWithinMs: 30_000 })
+      await bank.tools.call(sent, new AbortController().signal)
+      // while the caller may still be there, nobody touches it
+      expect(await sweep(bank)).toMatchObject({ looked: 0 })
+      w.clock.forward(31_000)
+      expect(await sweep(bank)).toMatchObject({ looked: 1, settled: 1 })
+      expect([keyIsSent, bank.calls, bank.booked(sent)]).toEqual([keyIsSent, keyIsSent ? 2 : 1, 1])
+      expect((await w.ledger.get('finance', a.attemptId))!.state).toBe('done')
+    }
+  })
+
+  test('the process stopped before the call left: no repeat without a key, and a proven failure in the end', async () => {
+    await quiet()
+    const bank = new Bank(clock, false)
+    const a = await claimed(refund())
+    await w.ledger.send('finance', a.attemptId, { answerWithinMs: 30_000 })
+    w.clock.forward(30_000)
+    expect(await sweep(bank)).toMatchObject({ looked: 1, settled: 0 })
+    expect(await sweep(bank)).toMatchObject({ looked: 0 })
+    w.clock.forward(LATE_ANSWER_MS)
+    expect(await sweep(bank)).toMatchObject({ looked: 1, settled: 1 })
+    expect([(await w.ledger.get('finance', a.attemptId))!.state, bank.calls]).toEqual(['failed', 0])
+  })
+
+  test('the release is gone: a person has to look', async () => {
+    await quiet()
+    const a = await claimed(refund({ keyIsSent: true }))
+    await w.ledger.send('finance', a.attemptId, { answerWithinMs: 30_000 })
+    w.clock.forward(30_000)
+    const round = () => sweepArea(w.ledger, 'finance', async () => null, options({ patienceMs: 0 }))
+    await round()
+    w.clock.forward(LATE_ANSWER_MS)
+    expect(await round()).toMatchObject({ settled: 1 })
+    expect(await w.ledger.get('finance', a.attemptId)).toMatchObject({ state: 'unknown', sent: 1, problem: { code: 'release_gone' } })
+  })
+
+  test('a second attempt with the same key ends the looks at the failure before it: they would see the second one', async () => {
+    await quiet()
+    const bank = new Bank(clock, false)
+    bank.faults = ['error_500']
+    const claim = refund()
+    const first = await carryOut(w.ledger, await claimed(claim), bank.tools, options())
+    expect(first.state).toBe('failed')
+    const second = await carryOut(w.ledger, await claimed(claim), bank.tools, options())
+    expect(second.state).toBe('done')
+    w.clock.forward(HOUR)
+    expect(await sweep(bank)).toMatchObject({ looked: 0 })
+    expect((await w.ledger.get('finance', first.attemptId))!.contradiction).toBeNull()
+  })
+})
+
+describe('several workers and a stop', () => {
+  test('of ten workers that restart the same call, one does it, and all get its result', async () => {
+    const bank = new Bank(clock, false)
+    const a = await claimed(refund())
+    const all = await Promise.all(Array.from({ length: 10 }, () => carryOut(w.ledger, a, bank.tools, options())))
+    expect(all.map((x) => x.state)).toEqual(Array.from({ length: 10 }, () => 'done'))
+    expect([bank.calls, bank.booked(a)]).toEqual([1, 1])
+  })
+
+  test('of ten workers that go on with a call that has a key, the business is done once', async () => {
+    const bank = new Bank(clock, true)
+    bank.faults = ['lost_answer', 'error_500']
+    const a = await claimed(refund({ keyIsSent: true }))
+    const all = await Promise.all(Array.from({ length: 10 }, () => carryOut(w.ledger, a, bank.tools, options())))
+    expect(new Set(all.map((x) => x.state))).toEqual(new Set(['done']))
+    expect(bank.booked(a)).toBe(1)
+    expect(bank.calls).toBeLessThanOrEqual(3)
+  })
+
+  test('a stop before the call: nothing is called', async () => {
+    const bank = new Bank(clock, false)
+    const stop = new AbortController()
+    stop.abort(new Error('canceled'))
+    expect((await carryOut(w.ledger, await claimed(refund()), bank.tools, options({ signal: stop.signal }))).state).toBe('claimed')
+    expect(bank.calls).toBe(0)
+  })
+
+  test('a stop while the call is out: its answer still counts', async () => {
+    const bank = new Bank(clock, false)
+    const stop = new AbortController()
+    const tools = { ...bank.tools, call: async (a: LedgerAttempt, signal: AbortSignal) => (stop.abort(new Error('canceled')), bank.tools.call(a, signal)) }
+    expect((await carryOut(w.ledger, await claimed(refund()), tools, options({ signal: stop.signal }))).state).toBe('done')
+  })
+
+  test('a stop during a look does not make the result unknown', async () => {
+    const bank = new Bank(clock, false)
+    bank.faults = ['error_500']
+    const stop = new AbortController()
+    const tools = { ...bank.tools, look: async () => (stop.abort(new Error('canceled')), Promise.reject(new Error('aborted'))) }
+    const a = await carryOut(w.ledger, await claimed(refund()), tools, options({ signal: stop.signal, lateMs: 0 }))
+    expect(a.state).toBe('sent')
+    expect((await resolveAttempt(w.ledger, a, bank.tools, options())).state).toBe('failed')
+  })
+})

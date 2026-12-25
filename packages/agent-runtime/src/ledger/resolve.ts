@@ -1,0 +1,146 @@
+/**
+ * Does the call of an attempt, and finds out what became of it (GTW-3). When no proof came, it repeats the call if the
+ * business system knows the key, and else looks, waits for late answers and looks again. The gateway uses it for every
+ * action, and the sweep for what a stopped process left behind.
+ */
+import { LedgerRefused, type Clock } from '../contracts/index.ts'
+import type { PostgresLedger } from './ledger.ts'
+import { STALE_CLAIM_MS } from './schedule.ts'
+import { nextMove, type OpenAttempt } from './states.ts'
+import type { Evidence, LedgerAttempt } from './types.ts'
+
+/** What the gateway can do for one attempt. When one of them rejects, nothing is proven. */
+export interface AttemptTools {
+  /**
+   * Calls the business system, with `attempt.sentKey` when it takes a key. Called once, and again only when it takes one.
+   * It says `not_happened` only when that is proven, and `happened` only when no look is needed any more.
+   */
+  call(attempt: LedgerAttempt, signal: AbortSignal): Promise<Evidence>
+  /** Reads the state of the business system with the action's `check`. */
+  look(attempt: LedgerAttempt, signal: AbortSignal): Promise<Evidence>
+}
+
+export interface ResolveOptions {
+  clock: Clock
+  /** When it is aborted, no new call, look or wait begins, and the attempt comes back as it is. A call that is out is awaited. */
+  signal: AbortSignal
+  /** How long one call may take. */
+  answerWithinMs: number
+  /** How long late answers may take, when the action says it. */
+  lateMs?: number
+  /** Gives the attempt back as it is when the next step is later than this. Default: waits as long as it takes. */
+  patienceMs?: number
+}
+
+/** While it waits it reads the attempt again and again, because another worker or a late answer may settle it. */
+const PAUSES_MS = [50, 100, 250, 500, 1_000, 2_000, 5_000] as const
+
+const unclear = (err: unknown): Evidence => ({ saw: 'unclear', code: 'not_known', message: err instanceof Error ? err.message : String(err) })
+
+export const openAttemptOf = (a: LedgerAttempt): OpenAttempt => ({
+  keyIsSent: a.keyIsSent,
+  sentAt: a.sentAt!.getTime(),
+  answerBy: a.answerBy!.getTime(),
+  sent: a.sent,
+  lateMs: a.lateMs,
+  lookedAt: a.lookedAt?.getTime() ?? null,
+})
+
+/** Notes that the call goes out and does it. Null: another worker was faster, so nothing was called. */
+async function callOnce(ledger: PostgresLedger, a: LedgerAttempt, tools: AttemptTools, options: ResolveOptions): Promise<LedgerAttempt | null> {
+  let sent: LedgerAttempt
+  try {
+    sent = await ledger.send(a.scope.areaId, a.attemptId, { answerWithinMs: options.answerWithinMs, lateMs: options.lateMs ?? a.lateMs, seen: a.sent })
+  } catch (err) {
+    if (err instanceof LedgerRefused) return null
+    throw err
+  }
+  return (await ledger.saw(a.scope.areaId, a.attemptId, await tools.call(sent, options.signal).catch(unclear), 'answer')).attempt
+}
+
+/**
+ * Brings a claimed attempt to its end. Only for the caller that got `claimed`, or for the same call after a restart: of
+ * several at the same moment, one does it, and the others wait for its result.
+ */
+export async function carryOut(ledger: PostgresLedger, attempt: LedgerAttempt, tools: AttemptTools, options: ResolveOptions): Promise<LedgerAttempt> {
+  if (attempt.state !== 'claimed' || options.signal.aborted) return resolveAttempt(ledger, attempt, tools, options)
+  const called = await callOnce(ledger, attempt, tools, options)
+  return resolveAttempt(ledger, called ?? (await ledger.get(attempt.scope.areaId, attempt.attemptId))!, tools, options)
+}
+
+/**
+ * Goes on with an attempt until it has a result or is `unknown`. Several workers may do so for the same attempt: only one
+ * of them repeats a call, and the first proof counts. For an attempt in `claimed` it waits until its owner goes on.
+ */
+export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAttempt, tools: AttemptTools, options: ResolveOptions): Promise<LedgerAttempt> {
+  const { clock, signal } = options
+  const until = clock.now().getTime() + (options.patienceMs ?? Number.POSITIVE_INFINITY)
+  const read = async () => (await ledger.get(attempt.scope.areaId, attempt.attemptId))!
+  let a = attempt
+  for (let pause = 0; (a.state === 'sent' || a.state === 'claimed') && !signal.aborted; ) {
+    const now = clock.now().getTime()
+    const next = a.state === 'claimed' ? { move: 'wait' as const, until: now + PAUSES_MS.at(-1)! } : nextMove(openAttemptOf(a), now)
+    if (next.move === 'wait') {
+      if (next.until > until) return a
+      await clock.waitUntil(new Date(Math.min(next.until, now + PAUSES_MS[Math.min(pause++, PAUSES_MS.length - 1)]!)), signal).catch(() => {})
+      a = await read()
+      continue
+    }
+    pause = 0
+    if (next.move === 'repeat') {
+      a = (await callOnce(ledger, a, tools, options)) ?? (await read())
+      continue
+    }
+    const seen = await tools.look(a, signal).catch(unclear)
+    // a look that was cut off says nothing, and must not count as the last one
+    if (seen.saw === 'unclear' && signal.aborted) break
+    a = (await ledger.saw(a.scope.areaId, a.attemptId, seen, 'check')).attempt
+  }
+  return a
+}
+
+export interface SweepResult {
+  /** Claims of stopped processes that were ended: the call never left. */
+  neverSent: number
+  /** Attempts that were looked at. */
+  looked: number
+  /** Of these: now they have a result, or are known to be unknown. */
+  settled: number
+  /** New loud entries. */
+  contradicted: number
+}
+
+const GONE: Evidence = { saw: 'unclear', code: 'release_gone', message: 'The release of this action is not installed any more, so the Runtime cannot look by itself.' }
+const NOBODY_CAN_LOOK: AttemptTools = { call: async () => GONE, look: async () => GONE }
+
+/**
+ * One round for one area: ends claims that nobody will send, goes on with calls whose process stopped, and looks again at
+ * results that only a look or a person decided. The Runtime does it at its start and every minute.
+ *
+ * `toolsOf` gives null when the release of the attempt cannot be used any more: then nobody can look, and it becomes
+ * `unknown` for a person.
+ */
+export async function sweepArea(
+  ledger: PostgresLedger,
+  areaId: string,
+  toolsOf: (attempt: LedgerAttempt) => Promise<AttemptTools | null>,
+  options: ResolveOptions & { limit?: number },
+): Promise<SweepResult> {
+  const result: SweepResult = { neverSent: await ledger.endStaleClaims(areaId, STALE_CLAIM_MS), looked: 0, settled: 0, contradicted: 0 }
+  for (const a of await ledger.due(areaId, options.limit)) {
+    if (options.signal.aborted) break
+    const tools = (await toolsOf(a)) ?? NOBODY_CAN_LOOK
+    result.looked++
+    if (a.state === 'sent') {
+      const after = await resolveAttempt(ledger, tools === NOBODY_CAN_LOOK ? { ...a, keyIsSent: false } : a, tools, { ...options, patienceMs: options.patienceMs ?? 0 })
+      if (after.state !== 'sent') result.settled++
+      continue
+    }
+    const seen = await tools.look(a, options.signal).catch(unclear)
+    if (seen.saw === 'unclear' && options.signal.aborted) break
+    const after = await ledger.saw(areaId, a.attemptId, seen, 'check')
+    if (after.kind === 'settled') result.settled++
+    if (after.kind === 'contradiction') result.contradicted++
+  }
+  return result
+}
