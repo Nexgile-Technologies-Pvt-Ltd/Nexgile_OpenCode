@@ -46,7 +46,7 @@ export async function createWorld(): Promise<World> {
     sql,
     engine: (settings) => new PostgresEngine({ databaseUrl: ownerUrl, objects: store.objects, ...QUICK, ...settings }),
     worker(settings) {
-      const complete: WorkerSettings = { url: ownerUrl, folder, version: '1', start: null, answer: true, answerAfterMs: 0, putAsideAfterMs: 60_000, deadAfterMs: QUICK.deadAfterMs, memory: false, ...settings }
+      const complete: WorkerSettings = { url: ownerUrl, folder, version: '1', start: null, answer: true, answerAfterMs: [0, 0], putAsideAfterMs: 60_000, deadAfterMs: QUICK.deadAfterMs, memory: false, ...settings }
       const process = Bun.spawn([globalThis.process.execPath, join(import.meta.dir, 'worker.ts'), JSON.stringify(complete)], { stdin: 'ignore', stdout: 'pipe', stderr: 'inherit' })
       const lines: string[] = []
       let opened = () => {}

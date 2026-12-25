@@ -5,10 +5,13 @@ import { createWorld, until, type Worker, type World } from './world.ts'
 
 const STOPS = Number(process.env.ENGINE_STOPS ?? 10)
 const RUNS = 30
-/** Each takes more than a second, because a run comes back through the queue of the library. */
-const ROUNDS = 2 * STOPS
-/** Nobody answers a run before it has left. */
-const QUICKLY = { putAsideAfterMs: 20, answerAfterMs: 300 }
+/** Each takes almost two seconds, because a run waits for its answer and then for the queue of the library. */
+const ROUNDS = Math.ceil(1.5 * STOPS)
+/**
+ * Nobody answers a run before it has left. The answers are spread over more than the second after which a worker asks the queue again:
+ * runs that come back at one moment all go to the worker that asks first, and that can be the same one in each round (#1501).
+ */
+const QUICKLY = { putAsideAfterMs: 20, answerAfterMs: [150, 1350] as [number, number] }
 let world: World
 beforeAll(async () => {
   world = await createWorld()
