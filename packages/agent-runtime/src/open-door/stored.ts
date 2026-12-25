@@ -12,7 +12,7 @@ import { dayOf } from '../ledger/index.ts'
 import { doorRun, doorRunById, doorRunOfCase, type DoorRunRow, findReleaseByDigest, getArea, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, openDoorRun, releaseForNewRun, type Store } from '../store/index.ts'
 import { OpenDoor, type DoorRelease, type DoorRun, type DoorRuns, type OutsideAgent, type WaitingRequest } from './door.ts'
 
-/** An action rests on what the newest reads of its run saw. More than these are not compared. */
+/** An action rests on the last answers to so many different questions of its run. What was asked before these is not compared (docs/agents/open-door.md). */
 export const MOST_SEEN = 200
 
 export interface StoredDoorOptions {

@@ -124,6 +124,6 @@ export function doorWords({ t }: Texts, door: NonNullable<AgentRow['door']>): Do
   }
 }
 
-/** The line of the list for it: `3 runs through the open door in 24 hours · 2 of them without a case`. */
+/** The line of the list for it: `3 new runs through the open door in 24 hours · 2 of them without a case`. */
 export const doorLine = ({ t }: Texts, door: NonNullable<AgentRow['door']>): string =>
   t('agents.door.list', { count: door.runs }) + (door.runsWithoutCase > 0 ? ` · ${t('agents.door.list.noCase', { count: door.runsWithoutCase })}` : '')

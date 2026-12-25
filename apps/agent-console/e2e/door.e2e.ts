@@ -44,7 +44,7 @@ test('an agent of another kit is "governed": the list, its page and its runs say
 
   // the list asks again by itself
   await expect(booker(page)).toContainText(/Bookings 1\.0\.\d+ · governed/)
-  await expect(booker(page)).toContainText('3 runs through the open door in 24 hours · 2 of them without a case')
+  await expect(booker(page)).toContainText('3 new runs through the open door in 24 hours · 2 of them without a case')
   // the other agent of the package has no key, and stays what it was
   await expect(main(page).getByRole('listitem').filter({ hasText: 'Reads the letter of the customer' })).toContainText('· native')
   await expectAccessible(page)
@@ -126,7 +126,7 @@ test('in German on a phone: the level, what it does not give and the calls witho
   const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
   const page = await open(bench, context, 'gate', agentsAt(bench, 'gate'))
   await expect(booker(page)).toContainText('kontrolliert')
-  await expect(booker(page)).toContainText('1 Lauf durch die offene Tür in 24 Stunden · 1 davon ohne Fall')
+  await expect(booker(page)).toContainText('1 neuer Lauf durch die offene Tür in 24 Stunden · 1 davon ohne Fall')
   await fits(page)
   await main(page).getByRole('link', { name: 'Books refunds' }).click()
   const door = region(page, 'Die offene Tür')

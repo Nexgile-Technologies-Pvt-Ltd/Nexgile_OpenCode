@@ -6,9 +6,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { JsonObject } from '../../contracts/index.ts'
 import { gatewayWorld, STOP, type GatewayWorld } from '../../gateway/__tests__/world.ts'
 import { refundsPackage } from '../../gateway/__tests__/package.ts'
+import { deleteOldObservations } from '../../observations/index.ts'
 import { verifyRecord } from '../../record/index.ts'
 import { StoredJournal } from '../../runs/index.ts'
-import { activateRelease, addAccessKey, deactivateRelease, openDoorRun, setReleaseState, sha256 } from '../../store/index.ts'
+import { activateRelease, addAccessKey, addObservation, deactivateRelease, listSeenByRun, openDoorRun, setReleaseState, sha256 } from '../../store/index.ts'
 import { addTestRelease, addTestRun } from '../../store/testing/index.ts'
 import { MAY_HAVE_HAPPENED, NEEDS_CASE, type DoorAnswer, type OpenDoor, type OutsideAgent } from '../door.ts'
 import { createStoredDoor, MOST_SEEN, type StoredDoor } from '../stored.ts'
@@ -276,14 +277,14 @@ describe('a case', () => {
     expect(w.finance.writes.length).toBe(4)
   })
 
-  test(`an action rests on the newest ${MOST_SEEN} reads of its case at most`, async () => {
+  test(`an action rests on the last answers to ${MOST_SEEN} different questions of its case at most`, async () => {
     const { caseId } = fresh()
     const { store } = w.people.t
     const { run } = (await store.inArea('finance', (tx) => openDoorRun(tx, { package: 'refunds', agent: 'refund-agent', workflow: 'refund', key: caseId, runId: Bun.randomUUIDv7(), caseId: Bun.randomUUIDv7(), releaseId: RELEASE_ID, accessKey: 'key-clerk', at: w.people.clock.now(), deadlineAt: null }))) as { run: { runId: string } }
     const at = w.people.clock.now().getTime()
     await w.people.sql`
       insert into observations (area_id, id, run_id, tool_kind, tool, input, at, digest, kept_digest, kept_size, keep_until)
-      select 'finance', 'seen-' || ${caseId} || '-' || lpad(n::text, 4, '0'), ${run.runId}, 'read', 'get-refund', '{}'::jsonb, ${new Date(at)}::timestamptz - (n || ' seconds')::interval, 'd', 'k', 1, ${new Date(at + 86_400_000)}
+      select 'finance', 'seen-' || ${caseId.replaceAll(' ', '-')} || '-' || lpad(n::text, 4, '0'), ${run.runId}, 'read', 'get-refund', jsonb_build_object('invoiceId', n), ${new Date(at)}::timestamptz - (n || ' seconds')::interval, 'd', 'k', 1, ${new Date(at + 86_400_000)}
       from generate_series(1, ${MOST_SEEN + 50}) n`
     const asked: string[][] = []
     const act = w.gateway.act.bind(w.gateway)
@@ -294,7 +295,68 @@ describe('a case', () => {
     await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'no-such-invoice' }, caseId })
     expect(asked[0]!.length).toBe(MOST_SEEN)
     // the newest ones, the oldest of them first
-    expect([asked[0]![0], asked[0]!.at(-1)]).toEqual([`seen-${caseId}-${String(MOST_SEEN).padStart(4, '0')}`, `seen-${caseId}-0001`])
+    expect([asked[0]![0], asked[0]!.at(-1)]).toEqual([String(MOST_SEEN).padStart(4, '0'), '0001'].map((number) => `seen-${caseId.replaceAll(' ', '-')}-${number}`))
+  })
+})
+
+describe('what the agent has read counts until it reads it again (#1488)', () => {
+  const invoice = (invoiceId: string, amount: string) => w.finance.invoices.set(invoiceId, { invoiceId, amount })
+  const CHANGED = { state: 'refused', code: 'data_changed' }
+
+  test('also when it has asked another question 200 times since', async () => {
+    const { invoiceId, caseId } = fresh()
+    invoice(invoiceId, '700.00')
+    const read = (tool: string) => door.call(CLERK, { tool, input: { invoiceId }, caseId })
+    const book = () => door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId })
+    expect((await read('get-invoice')).state).toBe('done')
+    for (let time = 0; time < MOST_SEEN; time++) {
+      w.people.clock.forward(1000)
+      await read('get-refund')
+    }
+    invoice(invoiceId, '5.00')
+    expect(await book()).toMatchObject(CHANGED)
+    expect(w.finance.writes).toEqual([])
+    // as the message says: it reads it again, and goes on
+    expect((await read('get-invoice')).state).toBe('done')
+    expect((await book()).state).toBe('done')
+    expect(w.finance.writes.length).toBe(1)
+  })
+
+  test('also when the area does not keep the answer any more', async () => {
+    const { sql } = w.people
+    await sql`update areas set settings = settings || '{"observationDays": 1}' where id = 'finance'`
+    try {
+      const [changed, same] = [fresh(), fresh()]
+      for (const { invoiceId, caseId } of [changed, same]) {
+        invoice(invoiceId, '700.00')
+        expect((await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId }, caseId })).state).toBe('done')
+      }
+      w.people.clock.forward(25 * 3_600_000)
+      // the answers themselves are deleted, and only their digests stay
+      expect(await deleteOldObservations({ store: w.people.t.store, clock: w.people.clock }, 'finance')).toBeGreaterThanOrEqual(2)
+      invoice(changed.invoiceId, '5.00')
+      const book = ({ invoiceId, caseId }: { invoiceId: string; caseId: string }) => door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId })
+      expect(await book(changed)).toMatchObject(CHANGED)
+      expect(w.finance.writes).toEqual([])
+      expect((await book(same)).state).toBe('done')
+      expect((await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: changed.invoiceId }, caseId: changed.caseId })).state).toBe('done')
+      expect((await book(changed)).state).toBe('done')
+    } finally {
+      await sql`update areas set settings = settings - 'observationDays' where id = 'finance'`
+    }
+  })
+
+  test('the same question is the same with its fields in another order, and another one when one value differs', async () => {
+    const { caseId } = fresh()
+    const { store } = w.people.t
+    const { run } = (await store.inArea('finance', (tx) => openDoorRun(tx, { package: 'refunds', agent: 'refund-agent', workflow: 'refund', key: caseId, runId: Bun.randomUUIDv7(), caseId: Bun.randomUUIDv7(), releaseId: RELEASE_ID, accessKey: 'key-clerk', at: w.people.clock.now(), deadlineAt: null }))) as { run: { runId: string } }
+    const at = w.people.clock.now().getTime()
+    const seen: Array<[string, string, object]> = [['a1', 'get-refund', { x: 1, y: { p: 'ä', q: 2 } }], ['b1', 'get-refund', { x: 2 }], ['a2', 'get-refund', { y: { q: 2, p: 'ä' }, x: 1 }], ['c1', 'get-invoice', { x: 2 }], ['d1', 'get-refund', { x: '2' }], ['b2', 'get-refund', { x: 2 }]]
+    await store.inArea('finance', async (tx) => {
+      for (const [n, [id, tool, input]] of seen.entries()) await addObservation(tx, { id: `${caseId.replaceAll(' ', '-')}-${id}`, runId: run.runId, tool: { kind: 'read', id: tool }, input: input as JsonObject, forPerson: null, at: new Date(at + n), version: null, digest: 'd', kept: { digest: 'd', size: 1, keyId: null, until: new Date(at + 86_400_000) } })
+    })
+    expect((await store.inArea('finance', (tx) => listSeenByRun(tx, run.runId, 10))).map((id) => id.slice(caseId.length + 1))).toEqual(['b2', 'd1', 'c1', 'a2'])
+    expect((await store.inArea('finance', (tx) => listSeenByRun(tx, run.runId, 2))).map((id) => id.slice(caseId.length + 1))).toEqual(['b2', 'd1'])
   })
 })
 

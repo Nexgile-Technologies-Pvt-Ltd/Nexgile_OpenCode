@@ -23,7 +23,7 @@ Each call of a tool takes the way of a call of a native agent:
 | --- | --- |
 | Its own identity | The agent acts in the business systems with [its own account](identities.md), with a person who answers for it and an end date. Without an identity, nothing leaves the Runtime |
 | Only its tools | The door shows the reads and actions that the package names for this agent, with the descriptions of the package. Nothing else can be called, and nothing of another area |
-| The rules of the package | The policies and the limit of each action. Before an action, the Runtime reads again what the agent read through the door in the same case, and refuses the action when that has changed |
+| The rules of the package | The policies and the limit of each action. Before an action, the Runtime reads again [what the agent read](#what-an-action-rests-on) through the door in the same case, and refuses the action when that has changed |
 | Approvals | An action that needs a person waits. The answer says "waits for approval", and nothing happens before a person has said yes |
 | At most once | The same call again does not do the same thing twice, also when the answer got lost on the way |
 | The record | Each call and each decision stands in the [record](record.md) of a run, with the access key of that call |
@@ -87,6 +87,14 @@ One request of a customer, one letter, one ticket: that is a case. Your program 
 **Without the header, each call is a case of its own.** The run ends with the answer, or stays open while it waits for an approval. Nothing was read in the run of an action, so no action is checked against what the agent saw before.
 
 **An action that is done once for each case needs the header.** The package says what makes an action the same as an earlier one: its key. Most keys are made of the input, such as the number of the invoice, and then a call without the header is done once like every other. A key that names the case or the run, such as `${run.caseId}` of "close the month", has nothing to hold on to without the header: every call would be a new case, and the same call a second time would close the month a second time. So such an action is refused without the header (`bad_input`), and its description in the list of tools says that it needs one. A model cannot set a header. The program around it has to.
+
+## What an action rests on
+
+Before an action, the Runtime compares what the agent has read in the same case with what is there now, as for [every agent](observations.md). When something is different, the action is refused with `data_changed`, and the message names it. The agent reads it again, and goes on.
+
+- Of the same question that was asked several times, the last answer counts.
+- An answer counts until the run of the case ends, also after the days for which the area keeps answers (`observationDays`). Only its digest is left then. So any change of it stops the action, and the message cannot say which field it was.
+- The last answers to 200 different questions count. When an agent has read more than that in one case, a change of the older ones is not noticed. Close such a case and begin a new one, or read what matters again right before the action.
 
 ## Answers
 

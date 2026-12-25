@@ -720,9 +720,9 @@ describe('no function reaches a row of another area', () => {
         expect(await store.countDoorUse(tx, { now: at, since: at })).toEqual([{ package: 'refunds', agent: 'booker', keys: 0, runs: 3, runsWithoutCase: 1 }])
         await store.addObservation(tx, { id: 'seen-by-door', runId: 'door-run', tool: { kind: 'read', id: 'get-invoice' }, input: {}, forPerson: null, at, version: null, digest: 'd', kept: { digest: 'd', size: 1, keyId: null, until: at } })
         expect(await store.listSeenByRun(tx, 'door-run', 10)).toEqual(['seen-by-door'])
-        // what was read and is not kept any more is nothing that an action can rest on
+        // the time to keep the answer is over: its digest still tells whether something has changed (#1488)
         expect(await store.forgetObservation(tx, 'seen-by-door', at)).toBe(true)
-        expect(await store.listSeenByRun(tx, 'door-run', 10)).toEqual([])
+        expect(await store.listSeenByRun(tx, 'door-run', 10)).toEqual(['seen-by-door'])
         // the key of the case is free again, so another run can have it
         const later = new Date(at.getTime() + 1)
         expect(await store.findCase(tx, { package: 'refunds', workflow: 'refund', key: 'letter 1', at: later })).toMatchObject({ runId: 'door-run', isHeld: true })

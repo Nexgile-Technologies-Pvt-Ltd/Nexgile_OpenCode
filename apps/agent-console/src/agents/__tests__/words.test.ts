@@ -97,14 +97,14 @@ test('the open door of an agent of another kit: its keys, how often it came, and
     },
   })
   // nothing is valid and nothing came: it says so, and not "0 keys"
-  expect(doorWords(en, { keys: 0, runs: 0, runsWithoutCase: 0 })).toEqual({ keys: 'No access key of it is valid now, so nothing of it comes in.', runs: 'It did not come through the door in the last 24 hours.', noCase: null })
+  expect(doorWords(en, { keys: 0, runs: 0, runsWithoutCase: 0 })).toEqual({ keys: 'No access key of it is valid now, so nothing of it comes in.', runs: 'It began no run through the door in the last 24 hours.', noCase: null })
   expect(doorWords(de, { keys: 1, runs: 2000, runsWithoutCase: 1500 })).toMatchObject({ keys: '1 Zugangsschlüssel öffnet ihm jetzt die Tür.', runs: 'Er hat in den letzten 24 Stunden 2.000 Läufe durch die Tür begonnen.', noCase: { title: '1.500 Aufrufe in den letzten 24 Stunden haben keinen Fall genannt' } })
 })
 
 test('the line of the list for the open door says the calls without a case only when there are some', () => {
-  expect(doorLine(en, { keys: 1, runs: 1, runsWithoutCase: 0 })).toBe('1 run through the open door in 24 hours')
-  expect(doorLine(en, { keys: 1, runs: 12, runsWithoutCase: 5 })).toBe('12 runs through the open door in 24 hours · 5 of them without a case')
-  expect(doorLine(de, { keys: 0, runs: 0, runsWithoutCase: 0 })).toBe('0 Läufe durch die offene Tür in 24 Stunden')
+  expect(doorLine(en, { keys: 1, runs: 1, runsWithoutCase: 0 })).toBe('1 new run through the open door in 24 hours')
+  expect(doorLine(en, { keys: 1, runs: 12, runsWithoutCase: 5 })).toBe('12 new runs through the open door in 24 hours · 5 of them without a case')
+  expect(doorLine(de, { keys: 0, runs: 0, runsWithoutCase: 0 })).toBe('0 neue Läufe durch die offene Tür in 24 Stunden')
 })
 
 test('what the governed level does not give has a sentence in each language, and none twice', () => {

@@ -110,9 +110,17 @@ export async function letGoOfDoorCase(tx: AreaTx, runId: string, at: Date): Prom
   await sqlOf(tx)`update cases set key_until = ${at} where area_id = ${tx.area} and run_id = ${runId} and key_until > ${at}`
 }
 
-/** What the reads of a run saw and what is still kept, the newest first. At most `limit`. */
+/**
+ * What the reads of a run saw, the newest first: of each question that was asked the last answer, and of these at most `limit`. An answer whose
+ * time to be kept is over is there too. Its digest stays, and tells whether something has changed since.
+ */
 export async function listSeenByRun(tx: AreaTx, runId: string, limit: number): Promise<string[]> {
-  return all(await sqlOf(tx)<{ id: string }>`select id from observations where area_id = ${tx.area} and run_id = ${runId} and tool_kind = 'read' and deleted_at is null order by at desc, id desc limit ${limit}`).map(({ id }) => id)
+  return all(
+    await sqlOf(tx)<{ id: string }>`
+      select id from (
+        select distinct on (tool, input) id, at from observations where area_id = ${tx.area} and run_id = ${runId} and tool_kind = 'read' order by tool, input, at desc, id desc
+      ) last_answers order by at desc, id desc limit ${limit}`,
+  ).map(({ id }) => id)
 }
 
 /** The open runs of outside agents whose time is over, the oldest first. */
