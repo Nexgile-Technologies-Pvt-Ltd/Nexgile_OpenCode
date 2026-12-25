@@ -16,6 +16,12 @@ export interface Page {
   hasNext: boolean
 }
 
+/** One record, and when it was asked for. */
+export interface GivenAt {
+  record: GivenRecord
+  at: Date
+}
+
 /** What of a record is asked for. */
 export interface Shape {
   /** The paths of the columns. */
@@ -23,6 +29,9 @@ export interface Shape {
   /** Also what a person sees in place of what is stored. */
   isShown: boolean
 }
+
+/** The `sys_id` of a record. */
+export const RECORD_ID = /^[0-9a-f]{32}$/
 
 const DICTIONARY_PAGE = 1_000
 /** A table with more columns than this is none. */
@@ -45,6 +54,33 @@ export class Instance {
       const hasNext = links !== null ? /;\s*rel="?next"?/i.test(links) : Number.isNaN(count) ? result.length >= limit : offset + limit < count
       return { records: result.map((one) => recordOf(one, this.name)), at, hasNext }
     }, { isRead: true })
+  }
+
+  /** One record by its id. Rejects with `not_found` when it is not there, or not for this account. */
+  record(table: string, id: string, shape: Shape): Promise<GivenAt> {
+    return this.system.ask(this.request('GET', `/${table}/${id}`, paramsOf(shape)), (response, at) => this.one(response, at), { isRead: true })
+  }
+
+  /** Makes a record, once. Its id is known also when nothing else of the answer can be used. */
+  create(table: string, values: Readonly<Record<string, string>>, shape: Shape): Promise<{ id: string; made: GivenAt | null; at: Date }> {
+    return this.system.ask(this.request('POST', `/${table}`, { ...paramsOf(shape), sysparm_input_display_value: 'false' }, JSON.stringify(values)), async (response, at) => {
+      const made = await this.one(response, at).catch((error: unknown) => {
+        if (error instanceof CallFailure) return null
+        throw error
+      })
+      const id = made?.record.stored['sys_id'] ?? response.headers.get('location')?.split('/').at(-1)
+      if (id === undefined || !RECORD_ID.test(id)) throw new CallFailure('unusable', 'bad_answer', `${this.name} says that it has made a record, and does not say which one.`)
+      return { id, made, at }
+    })
+  }
+
+  /** Changes a record, once. */
+  change(table: string, id: string, values: Readonly<Record<string, string>>, shape: Shape): Promise<{ at: Date }> {
+    return this.system.ask(this.request('PATCH', `/${table}/${id}`, { ...paramsOf(shape), sysparm_input_display_value: 'false' }, JSON.stringify(values)), async (response, at) => {
+      // the status says that it is done, and the record is read again
+      await response.body?.cancel()
+      return { at }
+    })
   }
 
   /** For the lists of tables and columns. */
@@ -70,6 +106,12 @@ export class Instance {
     if (value['error'] !== undefined || value['status'] === 'failure') throw new CallFailure('unusable', 'cut_off', `${this.name} stopped in the middle of its answer, so nothing of it is used. It may need too long for so many records.`)
     if (value['result'] === undefined) throw this.badAnswer()
     return value['result']
+  }
+
+  private async one(response: Response, at: Date): Promise<GivenAt> {
+    const result = await this.result(response)
+    if (Array.isArray(result)) throw this.badAnswer()
+    return { record: recordOf(result, this.name), at }
   }
 
   private badAnswer(): CallFailure {

@@ -78,6 +78,9 @@ function saidIn(value: Json | undefined, depth = 0): string {
   if (typeof value === 'string') return depth === 0 ? '' : value
   if (typeof value !== 'object' || value === null || depth > 3) return ''
   if (Array.isArray(value)) return saidIn(value[0], depth + 1)
+  const { message, detail } = value
+  // ServiceNow writes "Operation Failed" into the first one, and the reason into the second
+  if (typeof message === 'string' && typeof detail === 'string' && message.trim() !== '' && detail.trim() !== '') return detail.includes(message) ? detail : `${message}: ${detail}`
   for (const name of ['message', 'detail', 'error_description', 'value', 'error', 'errors', 'title']) {
     const said = Object.hasOwn(value, name) ? saidIn(value[name], depth + 1) : ''
     if (said !== '') return said

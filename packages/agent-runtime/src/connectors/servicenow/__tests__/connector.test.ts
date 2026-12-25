@@ -14,6 +14,7 @@ const FAULTS: Record<Exclude<SystemFault, 'none' | 'not_reachable'>, JsonObject>
   slow: { fault: 'slow', ms: 60_000, times: 1000 },
 }
 const READ: JsonObject = { table: 'incident', columns: { id: 'u_invoice_no', name: 'short_description' }, where: [{ column: 'u_invoice_no', is: 'equals', value: '${input.id}' }], limit: 2 }
+const CREATE: JsonObject = { table: 'incident', change: 'create', values: { u_invoice_no: '${input.id}', short_description: 'made', state: '${input.state}' } }
 
 describe('the shared tests of connectors', () => {
   connectorTests(async (): Promise<ConnectorRig> => {
@@ -24,12 +25,17 @@ describe('the shared tests of connectors', () => {
     return {
       connector,
       read: (id): ToolCall => callOf(READ, { id }, { outputSchema: one({ id: text(), name: text() }, ['id', 'name']) }),
-      write: null,
+      // the instance has no rule against a second record with the same number, and one against a state without its reasons
+      write: (id): ToolCall => callOf(CREATE, { id, state: id === 'r-1' ? 6 : 1 }, { outputSchema: one({ u_invoice_no: text(), short_description: text() }, ['u_invoice_no']), attemptId: `attempt-of-${id}` }),
+      recordOf: (output) => {
+        const { u_invoice_no: id, ...record } = output as Record<string, never>
+        return id === undefined ? record : { id }
+      },
       knowsKeys: false,
       foreignOperation: { method: 'GET', path: '/incident' },
       records: async () => (world.state() as unknown as { servicely: { tables: { incident: { u_invoice_no: string }[] } } }).servicely.tables.incident.map(({ u_invoice_no }) => u_invoice_no),
-      // the lists of tables and columns are asked once a day
-      calls: async () => world.calls.filter(({ path }) => path.includes('/table/incident')).length,
+      // the lists of tables and columns are asked once a day, and what was written is read again by its id
+      calls: async () => world.calls.filter(({ method, path }) => path.includes('/table/incident') && !(method === 'GET' && path.includes('/table/incident/'))).length,
       async fault(kind) {
         connection.settings.url = kind === 'not_reachable' ? `http://127.0.0.1:${await closedPort()}/servicely` : there
         await orderFault(world, null)

@@ -44,8 +44,31 @@ export function done(outcome: ToolOutcome): Extract<ToolOutcome, { kind: 'done' 
   return outcome
 }
 
+type Row = Record<string, string>
 interface ServicelyState {
-  servicely: { ignored: Array<{ part: string; why: string; in: string }>; tables?: unknown }
+  servicely: { ignored: Array<{ part: string; why: string; in: string }>; tables: Record<string, Row[]>; journal: Array<{ element: string; element_id: string; value: string }> }
 }
 /** What Servicely left out without a word. */
-export const ignoredBy = (world: World): string[] => (world.state() as unknown as ServicelyState).servicely.ignored.map(({ part }) => part)
+export const ignoredBy = (world: World): string[] => stateOf(world).ignored.map(({ part }) => part)
+const stateOf = (world: World) => (world.state() as unknown as ServicelyState).servicely
+/** The records of a table as they are stored, without going through the connector. */
+export const rowsOf = (world: World, table = 'incident'): Row[] => stateOf(world).tables[table]!
+export const journalOf = (world: World) => stateOf(world).journal
+
+/** An instance with a habit that Servicely does not have: what it answers to some calls is changed on the way. */
+export function answersWith(isMeant: (method: string, url: URL) => boolean, change: (body: string, headers: Headers) => string): typeof fetch {
+  return (async (input: string, init: RequestInit) => {
+    const response = await fetch(input, init)
+    if (!isMeant(init.method!, new URL(input))) return response
+    const headers = new Headers(response.headers)
+    headers.delete('content-length')
+    const body = change(await response.text(), headers)
+    return new Response(body, { status: response.status, headers })
+  }) as unknown as typeof fetch
+}
+
+/** Whoever works in the instance beside the agent. */
+export async function handWrites(world: World, id: string, values: JsonObject, user: User = 'eddie.editor', table = 'incident'): Promise<void> {
+  const response = await fetch(`${world.urls.servicely}/api/now/table/${table}/${id}`, { method: 'PATCH', headers: { authorization: `Basic ${btoa(`${user}:${DEV_SERVICELY.users[user].password}`)}`, 'content-type': 'application/json' }, body: JSON.stringify(values) })
+  if (!response.ok) throw new Error(await response.text())
+}

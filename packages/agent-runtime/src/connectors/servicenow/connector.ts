@@ -4,21 +4,27 @@
  * ServiceNow is quiet where another system would complain: it ignores a wrong name in a query and gives too much, applies a limit before the
  * rights, and answers 200 to a write that a rule has changed back. This connector looks at each of these and says it. (docs/agents/servicenow.md)
  */
-import type { ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
-import { HttpWay, type HttpWayOptions } from '../http/way.ts'
+import { TableReadCallSchema } from '@nexgile/agent-spec/schema'
+import type { FoundWrite, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import { CallFailure } from '../failure.ts'
+import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
 import { outputSchemaOf } from '../output.ts'
 import { Dictionary } from './columns.ts'
 import { Instance } from './instance.ts'
+import { conditionsOf } from './query.ts'
 import { checkRead, readOperationOf, readTable } from './read.ts'
-import { ServiceNowSettingsSchema } from './settings.ts'
+import { DEFAULT_ATTEMPT_COLUMN, type ServiceNowSettings, ServiceNowSettingsSchema } from './settings.ts'
+import { changeRecord, createRecord, findRecords, operationIn, type Place, wantedOf, writeOperationOf } from './write.ts'
 
 export type ServiceNowConnectorOptions = HttpWayOptions
 
 export function createServiceNowConnector(options: ServiceNowConnectorOptions): ToolConnector {
   const way = new HttpWay(ServiceNowSettingsSchema, options)
-  const dictionary = new Dictionary(options.now ?? (() => new Date()))
+  const now = options.now ?? (() => new Date())
+  const dictionary = new Dictionary(now)
   /** Another address is another instance with other columns, also when the connection keeps its name. */
-  const placeOf = ({ areaId, connection }: ToolCall, url: string): string => JSON.stringify([areaId, connection, url])
+  const placeOf = ({ areaId, connection }: ToolCall, system: OpenSystem<ServiceNowSettings>): Place => ({ instance: new Instance(system), dictionary, place: JSON.stringify([areaId, connection, system.settings.url]) })
+  const attemptOf = ({ attemptId }: ToolCall, { settings }: OpenSystem<ServiceNowSettings>) => ({ column: settings.attempt_column ?? DEFAULT_ATTEMPT_COLUMN, id: attemptId })
 
   return {
     kind: 'servicenow',
@@ -27,11 +33,47 @@ export function createServiceNowConnector(options: ServiceNowConnectorOptions): 
       const schema = outputSchemaOf(call.outputSchema)
       return way.run('read', call, async (system) => {
         const conditions = checkRead(operation, call)
-        return readTable(new Instance(system), dictionary, placeOf(call, system.settings.url), operation, conditions, schema)
+        const { instance, dictionary, place } = placeOf(call, system)
+        return readTable(instance, dictionary, place, operation, conditions, schema)
       }, signal)
     },
-    async write(call): Promise<ToolOutcome> {
-      return { kind: 'refused', code: 'read_only', message: `Nothing can be changed through "${call.connection}" yet.` }
+    async write(call, signal): Promise<ToolOutcome> {
+      const operation = writeOperationOf(call.operation)
+      const schema = outputSchemaOf(call.outputSchema)
+      return way.run('write', call, async (system) => {
+        const { id, ...wanted } = wantedOf(operation, call)
+        const at = placeOf(call, system)
+        return id === null ? createRecord(at, { ...wanted, id }, attemptOf(call, system), schema) : changeRecord(at, { ...wanted, id }, call.expectVersion, schema)
+      }, signal)
+    },
+
+    /** The version of a read counts only for a change of the record that it names by its id. */
+    isSameRecord(read, write) {
+      const [asked, change] = [TableReadCallSchema.safeParse(read.operation), operationIn(write.operation)]
+      if (!asked.success || change?.change !== 'update' || asked.data.table !== change.table) return false
+      try {
+        const { id } = wantedOf(change, write)
+        return conditionsOf(asked.data, read.input).some(({ column, is, values }) => column === 'sys_id' && is === 'equals' && values[0] === id)
+      } catch (error) {
+        if (error instanceof CallFailure) return false
+        throw error
+      }
+    },
+
+    async findWrite(call, signal): Promise<FoundWrite | null> {
+      const operation = writeOperationOf(call.operation)
+      // what a change has done stands in the record itself, and the check of the package looks at it
+      if (operation.change === 'update' || call.attemptId === null) return null
+      const schema = outputSchemaOf(call.outputSchema)
+      let times: number | null = null
+      const outcome = await way.run('read', call, async (system) => {
+        const found = await findRecords(placeOf(call, system), wantedOf(operation, call), attemptOf(call, system), schema)
+        times = found?.times ?? null
+        return { kind: 'done', output: found?.output ?? null, at: (found?.at ?? now()).toISOString(), version: null, more: false, notes: found?.notes ?? [] }
+      }, signal)
+      if (outcome.kind !== 'done') return { kind: 'not_known', code: outcome.code, message: outcome.message }
+      if (times === null) return null
+      return times === 0 ? { kind: 'not_found' } : { kind: 'found', times, output: outcome.output, notes: outcome.notes }
     },
   }
 }

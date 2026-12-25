@@ -136,6 +136,9 @@ describe('what the system says about a no', () => {
     expect(await said('{"type":"about:blank","title":"Not enough","detail":"Only 5.00\\nis left."}')).toBe('It says: "Only 5.00 is left."')
     expect(await said('{"error":{"message":{"lang":"en","value":"Only 5.00 is left."}}}')).toBe('It says: "Only 5.00 is left."')
     expect(await said('{"errors":[{"message":"first"},{"message":"second"}]}')).toBe('It says: "first"')
+    expect(await said('{"error":{"message":"Operation Failed","detail":"Only 5.00 is left."}}')).toBe('It says: "Operation Failed: Only 5.00 is left."')
+    expect(await said('{"error":{"message":"Only 5.00 is left.","detail":null}}')).toBe('It says: "Only 5.00 is left."')
+    expect(await said('{"message":"Only 5.00","detail":"Only 5.00 is left."}')).toBe('It says: "Only 5.00 is left."')
     expect(await said('{"error":"closed"}', 500)).toBe('It says: "closed"')
     expect(await said(`{"message":"The key ${secret} may not do this."}`)).toBe('It says: "The key [secret] may not do this."')
     // where a long one is cut, no half of it is left
