@@ -257,6 +257,9 @@ export async function handleGraphql(
     },
     closePullRequest: ({ input }: { input: Args }) => { const p = mustPull(input.pullRequestId); mustWrite(p); state.updatePull(p, { state: 'closed' }); return payload(input, p) },
     reopenPullRequest: ({ input }: { input: Args }) => { const p = mustPull(input.pullRequestId); mustWrite(p); state.updatePull(p, { state: 'open' }); return payload(input, p) },
+    // `gh pr ready` and `gh pr ready --undo`: an agent that finds neither closes its draft and opens a second pull request
+    markPullRequestReadyForReview: ({ input }: { input: Args }) => { const p = mustPull(input.pullRequestId); mustWrite(p); p.draft = false; p.updatedAt = state.iso(); return payload(input, p) },
+    convertPullRequestToDraft: ({ input }: { input: Args }) => { const p = mustPull(input.pullRequestId); mustWrite(p); p.draft = true; p.updatedAt = state.iso(); return payload(input, p) },
     enablePullRequestAutoMerge: ({ input }: { input: Args }) => {
       const p = mustPull(input.pullRequestId)
       mustWrite(p)

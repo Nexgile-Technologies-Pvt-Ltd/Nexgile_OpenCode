@@ -336,6 +336,16 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
     })
   }, 30_000)
 
+  test('gh pr ready takes a draft out of draft, and --undo puts it back', async () => {
+    const { number } = await openedPr()
+    const gh = wrapperRunner({ host, token, caFile: fake.caFile!, configDir: join(dir, 'gh-config') }, calls)
+    const ready = (...more: string[]) => gh('gh', ['pr', 'ready', String(number), ...more], { cwd, timeoutMs: 20_000 })
+    expect(await ready('--undo')).toMatchObject({ code: 0 })
+    expect(fake.state.pull(REPO, number)!.draft).toBe(true)
+    expect(await ready()).toMatchObject({ code: 0 })
+    expect(fake.state.pull(REPO, number)!.draft).toBe(false)
+  })
+
   test('no call carried a token or a --hostname gh refuses', async () => {
     await openedPr()
     expect(calls.length).toBeGreaterThan(0)

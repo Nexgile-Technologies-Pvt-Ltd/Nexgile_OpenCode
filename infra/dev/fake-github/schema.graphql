@@ -31,6 +31,8 @@ type Mutation {
   mergePullRequest(input: MergePullRequestInput!): MergePullRequestPayload
   closePullRequest(input: ClosePullRequestInput!): ClosePullRequestPayload
   reopenPullRequest(input: ReopenPullRequestInput!): ReopenPullRequestPayload
+  markPullRequestReadyForReview(input: MarkPullRequestReadyForReviewInput!): MarkPullRequestReadyForReviewPayload
+  convertPullRequestToDraft(input: ConvertPullRequestToDraftInput!): ConvertPullRequestToDraftPayload
   enablePullRequestAutoMerge(input: EnablePullRequestAutoMergeInput!): EnablePullRequestAutoMergePayload
   disablePullRequestAutoMerge(input: DisablePullRequestAutoMergeInput!): DisablePullRequestAutoMergePayload
 }
@@ -642,6 +644,26 @@ input ClosePullRequestInput {
 }
 
 type ClosePullRequestPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}
+
+input MarkPullRequestReadyForReviewInput {
+  pullRequestId: ID!
+  clientMutationId: String
+}
+
+type MarkPullRequestReadyForReviewPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}
+
+input ConvertPullRequestToDraftInput {
+  pullRequestId: ID!
+  clientMutationId: String
+}
+
+type ConvertPullRequestToDraftPayload {
   clientMutationId: String
   pullRequest: PullRequest
 }
