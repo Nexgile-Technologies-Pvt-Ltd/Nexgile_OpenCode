@@ -1,0 +1,258 @@
+/**
+ * From a database to drafts, in steps that can stop and go on: describe the tables, find keys, ask the names and the values for links, and
+ * then, when there is a model, ask it for what is left.
+ *
+ * Everything that was read stands in `DraftProgress`, which is plain JSON. When the connection breaks, the same call with that progress
+ * asks only for what is missing.
+ */
+import type { Actor, BusinessMap } from '../entry/entry.ts'
+import { keyOf } from '../entry/entry.ts'
+import { mergeDrafts, type MergeReport } from '../entry/merge.ts'
+import { textDigest } from '../entry/canonical.ts'
+import { placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
+import { mayGiveExamples } from './personal.ts'
+import { decideLinks, keyLinks, keyQuestions, guessesFromSearch, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
+import { NOTHING_THROWN, PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type ThrownAway } from './model.ts'
+import { Names } from './names.ts'
+import { declaredKey, linkFind, linkedColumns, noObject, objectDraft, type FoundKey, type NoObject, type TableMeaning } from './objects.ts'
+
+/** What was read so far. Keep it to go on after a break. It holds example values when the area allows them, and nothing of a row otherwise. */
+export interface DraftProgress {
+  version: 1
+  tables: TableDescription[]
+  notRead: NotRead[]
+  /** By the name of a question. Null: the database could not say it. */
+  keys: Record<string, KeyAnswer | null>
+  matches: Record<string, Matches | null>
+  searches: Record<string, SearchAnswer | null>
+  /** By the digest of a question. Null: twice no answer that could be read. */
+  answers: Record<string, { text: string; model: string } | null>
+  usage: { input: number; output: number; questions: number }
+}
+
+export const emptyProgress = (): DraftProgress => ({ version: 1, tables: [], notRead: [], keys: {}, matches: {}, searches: {}, answers: {}, usage: { input: 0, output: 0, questions: 0 } })
+
+export interface DraftOptions {
+  reader: DatabaseReader
+  /** What the person chose. */
+  tables: readonly TableName[]
+  /** Left out: only keys, names and matching values. */
+  model?: DraftModel
+  /** The setting of the area. Without it, no value of a row is read. */
+  exampleValues?: boolean
+  /** Different values of a column, at most 100. A column with more of them is no list of choices, and gives none. */
+  maxExamples?: number
+  progress?: DraftProgress
+  /** Called after each part, so that a break costs only one of them. */
+  save?(progress: DraftProgress): void | Promise<void>
+  /** For a line on a page: "describing, 200 of 3,000". */
+  report?(step: DraftStep, done: number, of: number): void
+  /** Questions to the database side by side. */
+  atOnce?: number
+  /** Columns without a name that says something, whose values are looked for in all tables. */
+  maxSearched?: number
+  signal?: AbortSignal
+}
+
+export type DraftStep = 'describe' | 'examples' | 'keys' | 'matches' | 'search' | 'model'
+
+export interface DatabaseDrafts {
+  tables: TableDescription[]
+  links: TableLink[]
+  keys: Map<string, FoundKey | null>
+  meanings: Map<string, TableMeaning>
+  questions: OpenQuestion[]
+  /** Tables that got no draft, and why. */
+  leftOut: { name: TableName; table: string; why: NoObject | NotRead['why']; message?: string }[]
+  /** Links that the database declares to a table that nobody chose. */
+  outside: { place: string; to: string }[]
+  /** Guesses that the values spoke against. */
+  dropped: DecidedLinks['dropped']
+  notCompared: number
+  thrown: ThrownAway
+  /** Questions to the model without an answer that could be read. */
+  unanswered: number
+  usage: DraftProgress['usage']
+  model: { model: string; prompt: string } | null
+}
+
+const DESCRIBED_AT_ONCE = 50
+export const MOST_EXAMPLES = 100
+
+export async function draftFromDatabase(options: DraftOptions): Promise<DatabaseDrafts> {
+  const { reader, signal } = options
+  const progress: DraftProgress = options.progress ?? emptyProgress()
+  const save = async () => { signal?.throwIfAborted(); await options.save?.(progress) }
+  const report = options.report ?? (() => {})
+  const atOnce = Math.max(1, options.atOnce ?? 4)
+
+  // 1. The description, in parts
+  const wanted = new Map(options.tables.map((table) => [tableKey(table), table]))
+  const had = new Set([...progress.tables, ...progress.notRead.map((one) => one.table)].map(tableKey))
+  const missing = [...wanted.values()].filter((table) => !had.has(tableKey(table)))
+  for (let at = 0; at < missing.length; at += DESCRIBED_AT_ONCE) {
+    report('describe', wanted.size - missing.length + at, wanted.size)
+    const part = await reader.describe(missing.slice(at, at + DESCRIBED_AT_ONCE))
+    if (options.exampleValues) await addExamples(reader, part.tables, Math.min(options.maxExamples ?? 30, MOST_EXAMPLES), atOnce)
+    progress.tables.push(...part.tables)
+    progress.notRead.push(...part.notRead)
+    await save()
+  }
+  const chosen = progress.tables.filter((table) => wanted.has(tableKey(table))).sort((a, b) => order(placeOf(a), placeOf(b)))
+  const leftOut: DatabaseDrafts['leftOut'] = progress.notRead.filter((one) => wanted.has(tableKey(one.table))).map((one) => ({ name: one.table, table: placeOf(one.table), why: one.why, message: one.message }))
+  const readable = chosen.filter((table) => {
+    const why = noObject(table)
+    if (why) leftOut.push({ name: { schema: table.schema, name: table.name }, table: placeOf(table), why })
+    return why === null
+  })
+
+  // 2. A key for each table, by counting when the table declares none
+  const names = new Names(readable)
+  const keys: DatabaseDrafts['keys'] = new Map()
+  const keyless = readable.filter((table) => { const key = declaredKey(table); keys.set(tableKey(table), key ? { columns: key, by: 'key' } : null); return !key })
+  const keyAsked = keyless.flatMap((table) => keyQuestions(table, names).map((question) => ({ question, name: JSON.stringify([tableKey(table), question.columns]) })))
+  await eachOnce(keyAsked.filter((one) => !(one.name in progress.keys)), atOnce, async (one) => { progress.keys[one.name] = await reader.isKey(one.question) }, async (done) => { report('keys', done, keyAsked.length); await save() })
+  for (const table of keyless) {
+    const questions = keyQuestions(table, names)
+    const found = questions.find((question) => { const answer = progress.keys[JSON.stringify([tableKey(table), question.columns])]; return answer && answer.rows > 0 && answer.different === answer.rows && answer.empty === 0 })
+    if (found) keys.set(tableKey(table), { columns: found.columns, by: 'match', rows: progress.keys[JSON.stringify([tableKey(table), found.columns])]!.rows })
+  }
+  // A key that was found by counting can be the other end of a link, like one that is declared
+  const tables = readable.map((table) => { const key = keys.get(tableKey(table)); return key?.by === 'match' ? { ...table, primaryKey: key.columns } : table })
+
+  // 3. Links: declared, then by names and values
+  const declared = keyLinks(tables)
+  const asked = linkQuestions(tables, declared.links)
+  const compare = async (guesses: readonly LinkGuess[]): Promise<Answered[]> => {
+    const open = guesses.filter((guess) => !(linkName(guess) in progress.matches))
+    await eachOnce(open, atOnce, async (guess) => { progress.matches[linkName(guess)] = await reader.matches({ from: guess.from, to: guess.to, ...(guess.when ? { when: guess.when } : {}) }) }, async (done) => { report('matches', guesses.length - open.length + done, guesses.length); await save() })
+    return guesses.map((guess) => ({ guess, matches: progress.matches[linkName(guess)] ?? null }))
+  }
+  const answered = await compare(asked.guesses)
+  let decided = decideLinks(tables, declared.links, answered)
+  const byValue = valueQuestions(tables, [...declared.links, ...decided.links], [...asked.questions, ...decided.questions], options.maxSearched)
+  const searches = byValue.searches.map((search) => ({ search, name: JSON.stringify([tableKey(search.question.from), search.question.from.column, tableKey(search.question.to[0]!), search.question.to.length]) }))
+  await eachOnce(searches.filter((one) => !(one.name in progress.searches)), atOnce, async (one) => { progress.searches[one.name] = await reader.search(one.search.question) }, async (done) => { report('search', done, searches.length); await save() })
+  const byKey = tableIndex(tables)
+  const found = searches.flatMap(({ search, name }) => { const answer = progress.searches[name]; return answer ? guessesFromSearch(byKey, search, answer) : [] })
+  if (found.length > 0) {
+    const more = decideLinks(tables, [...declared.links, ...decided.links], await compare(found))
+    decided = { links: [...decided.links, ...more.links], questions: [...decided.questions, ...more.questions], dropped: [...decided.dropped, ...more.dropped] }
+  }
+
+  for (let round = 0; round < 3; round++) {
+    const further = rootGuesses(decided.links, declared.links)
+    const better = decideLinks(tables, declared.links, await compare(further.map((one) => one.guess))).links
+    const gone = new Set(further.filter(({ guess }) => better.some((link) => linkName(link) === linkName(guess))).map((one) => one.instead))
+    if (gone.size === 0) break
+    decided = { ...decided, links: [...decided.links.filter((link) => !gone.has(link)), ...better] }
+  }
+
+  // 4. The model, for what is left
+  const meanings: DatabaseDrafts['meanings'] = new Map()
+  const thrown: ThrownAway = { ...NOTHING_THROWN, examples: [] }
+  let unanswered = 0
+  let model: DatabaseDrafts['model'] = null
+  if (options.model) {
+    const known = [...declared.links, ...decided.links]
+    const parts = modelParts(tables, known)
+    const guesses: LinkGuess[] = []
+    for (const [index, part] of parts.entries()) {
+      report('model', index, parts.length)
+      const answer = await askOnce(options.model, part, progress)
+      await save()
+      const json = answer ? jsonIn(answer.text) : null
+      if (!answer || !json) { unanswered++; continue }
+      const checked = checkAnswer(json, part.tables, tables, known, answer.model)
+      for (const [table, meaning] of checked.meanings) meanings.set(table, meaning)
+      guesses.push(...checked.guesses)
+      thrown.invented += checked.thrown.invented
+      thrown.impossible += checked.thrown.impossible
+      thrown.unusable += checked.thrown.unusable
+      thrown.examples.push(...checked.thrown.examples.slice(0, 20 - thrown.examples.length))
+      model = { model: answer.model, prompt: PROMPT_VERSION }
+    }
+    // What a model proposes stands behind names and values, so a column that has its link keeps it
+    const taken = new Set(known.map((link) => JSON.stringify([tableKey(link.from), link.from.columns])))
+    const more = guesses.filter((guess) => !taken.has(JSON.stringify([tableKey(guess.from), guess.from.columns])))
+    const fromModel = decideLinks(tables, known, await compare(more))
+    decided = {
+      links: [...decided.links, ...fromModel.links],
+      // The model answered what the names could not say
+      questions: [...decided.questions, ...asked.questions].filter((question) => !fromModel.links.some((link) => `${placeOf(link.from)}.${link.from.columns.join(', ')}` === question.place)).concat(fromModel.questions),
+      dropped: [...decided.dropped, ...fromModel.dropped],
+    }
+  } else decided = { ...decided, questions: [...decided.questions, ...asked.questions] }
+
+  for (const one of leftOut) if (one.why === 'no_right' || one.why === 'unreadable') decided.questions.push({ code: 'unreadable', table: one.name, place: one.table, text: `The account may not read "${one.table}". Is it needed for this process? Then somebody has to give the account the right to read it.` })
+  return { tables, links: [...declared.links, ...decided.links], keys, meanings, questions: decided.questions, leftOut, outside: declared.outside, dropped: decided.dropped, notCompared: byValue.notCompared, thrown, unanswered, usage: progress.usage, model }
+}
+
+const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
+/** Does each item once, some side by side, and saves after every 50. The first error stops the others, after what was done was saved. */
+async function eachOnce<T>(items: readonly T[], atOnce: number, work: (item: T) => Promise<void>, saved: (done: number) => Promise<void>): Promise<void> {
+  const step = 50
+  for (let at = 0; at < items.length; at += step) {
+    const part = items.slice(at, at + step)
+    let next = 0
+    const results = await Promise.allSettled(Array.from({ length: Math.min(atOnce, part.length) }, async () => { while (next < part.length) await work(part[next++]!) }))
+    await saved(Math.min(at + step, items.length))
+    const failed = results.find((result) => result.status === 'rejected')
+    if (failed) throw failed.reason
+  }
+}
+
+async function addExamples(reader: DatabaseReader, tables: TableDescription[], limit: number, atOnce: number): Promise<void> {
+  const columns: { table: TableDescription; column: ColumnDescription }[] = tables.filter((table) => table.readable).flatMap((table) => table.columns.filter((column) => column.choices === undefined && mayGiveExamples(table, column)).map((column) => ({ table, column })))
+  await eachOnce(columns, atOnce, async ({ table, column }) => {
+    const values = await reader.examples(table, column.name, limit)
+    if (values && values.length > 0) column.examples = values.slice(0, limit)
+  }, async () => {})
+}
+
+/** Asks a question that has no answer yet, and once more when the answer cannot be read. */
+async function askOnce(model: DraftModel, part: ModelPart, progress: DraftProgress): Promise<{ text: string; model: string } | null> {
+  const name = await textDigest(JSON.stringify([PROMPT_VERSION, part.request]))
+  if (name in progress.answers) return progress.answers[name]!
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const answer = await model.ask(part.request)
+    progress.usage.questions++
+    progress.usage.input += answer.usage.input
+    progress.usage.output += answer.usage.output
+    if (jsonIn(answer.text)) return (progress.answers[name] = { text: answer.text, model: answer.model })
+  }
+  return (progress.answers[name] = null)
+}
+
+export interface PlacedDrafts {
+  map: BusinessMap
+  objects: MergeReport
+  links: MergeReport
+  /** Questions about tables that are no entry. Every other one stands as `open` at its object or link. */
+  questions: OpenQuestion[]
+  /** Links that could not be written, because a person took the object or the field out of the map. */
+  withoutEnd: string[]
+}
+
+/** Puts the drafts into a map: first the objects, then the links with the ids that the objects have there. What a person wrote stays (`mergeDrafts`). */
+export async function placeDrafts(map: BusinessMap, reader: Pick<DatabaseReader, 'name'>, drafts: DatabaseDrafts, by: Extract<Actor, { kind: 'program' }>, at: string): Promise<PlacedDrafts> {
+  const names = new Names(drafts.tables)
+  const made = drafts.tables.map((table) => {
+    const name = tableKey(table)
+    const meaning = drafts.meanings.get(name)
+    return objectDraft(reader, names, table, { key: drafts.keys.get(name) ?? null, linked: linkedColumns(drafts.links, table), questions: drafts.questions.filter((question) => tableKey(question.table) === name), at, ...(meaning ? { meaning } : {}) })
+  })
+  const objects = await mergeDrafts(map, made, by, at)
+  const inMap = new Map(objects.map.entries.map((entry) => [keyOf(entry), entry.content]))
+  const contentOf = new Map(drafts.tables.map((table, index) => [tableKey(table), inMap.get(objects.report.placed[index] ?? '')]))
+  const withoutEnd: string[] = []
+  const finds = drafts.links.flatMap((link) => {
+    const [from, to] = [contentOf.get(tableKey(link.from)), contentOf.get(tableKey(link.to))]
+    const find = from && to ? linkFind(reader, link, from, to, at, link.how === 'model' && drafts.model ? drafts.model : undefined) : null
+    if (!find) withoutEnd.push(`${placeOf(link.from)}.${link.from.columns.join(', ')} → ${placeOf(link.to)}`)
+    return find ? [find] : []
+  })
+  const links = await mergeDrafts(objects.map, finds, by, at)
+  return { map: links.map, objects: objects.report, links: links.report, questions: drafts.questions.filter((question) => !contentOf.has(tableKey(question.table))), withoutEnd }
+}

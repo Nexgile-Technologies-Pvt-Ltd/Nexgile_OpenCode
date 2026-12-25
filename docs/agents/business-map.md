@@ -2,7 +2,7 @@
 
 The business map says what an agent may know about a company: its **objects** (an invoice), the **links** between them (an invoice belongs to a customer), its **reads**, **rules** and **actions**. A machine drafts it from databases, service descriptions and documents. A person decides what an agent may use.
 
-This page describes `@nexgile/agent-ontology/entry` (ONT-1, #1387): one entry, its states, and how a new find meets a map that is there. The files of a package are in `packages/agent-spec/src/schema`; a link is written into the file of its object, and is an entry of its own here, so that approving a name does not approve a guessed link.
+This page describes `@nexgile/agent-ontology/entry` (ONT-1, #1387): one entry, its states, and how a new find meets a map that is there. The files of a package are in `packages/agent-spec/src/schema`; a link is a file and an entry of its own, so that approving an object does not approve a guessed link.
 
 ## Four states
 
@@ -55,6 +55,43 @@ A machine does not know everything. What it guessed, what only a person can answ
 | `warning` | This `GET` has "cancel" in its path, so it may change something |
 
 Each point has a `code` that stays the same, the `field` that it is about, a `risk` (`high`, `middle`, `low`) and its text. When a person writes the field, its points are answered and go. When the owner approves the entry, all go, because the owner saw them. They are no part of the digest.
+
+## Drafts from a database
+
+`@nexgile/agent-ontology/from-sql` (ONT-2, #1388) drafts objects and links from the tables that a person chose. `@nexgile/agent-runtime/sql-reader` opens the connection; the package itself imports no driver.
+
+```ts
+const { reader, close } = openPostgres({ url, name: 'orders database' })
+const { tooMuch } = await reader.account()          // what this account may do beside reading, in sentences
+const tables = await reader.list()                  // with the rows that the database believes they have
+const drafts = await draftFromDatabase({ reader, tables: chosen, progress, save })
+const { map } = await placeDrafts(before, reader, drafts, { kind: 'program', name: 'from-sql' }, now)
+```
+
+**Reading only.** Each query runs alone, in a transaction that PostgreSQL itself holds to reading, and the database ends it after 10 seconds. An account that may do more is named in sentences. The address of the database stands in no draft and in no message.
+
+**No value of a row leaves the database** unless the area allows example values. To compare two columns, the database counts how many different values of one are in the other, and gives the numbers. With the setting, only columns that look like a list of choices give examples; those that look personal and free texts never do.
+
+**Objects.** Each table or view becomes one, with the names, types, checks and comments of its columns. A name that a field may not have is turned into one that it may, and `column` keeps the old one. Tables of programs, forgotten copies (`orders_bak_2019`) and tables that the account may not read are named and get no draft. Without a declared key, columns that are different in each row are proposed; when there are none, the draft asks. Of more than 200 columns, the ones of keys and links and those that are always filled are kept, and the draft says what is missing.
+
+**Links**, in this order:
+
+| Found by | How | In the entry |
+| --- | --- | --- |
+| a foreign key | the database holds it | `method: key`, nothing open |
+| names, then values | `customer_no`, `billing_customer_id`, `cust_id`, `kunden_nr`, the same key in two tables, a comment that names the table. At least half of the values have to be there when the name says it clearly, and 80 in 100 when it does not | `method: match` with the share, and a guess with its reason |
+| values alone | texts and UUIDs whose values are all keys of one other table | the same, with a high risk |
+| a model | what is left; its answer is looked up in the description and compared in the data like every other guess | `method: model` with its name and the version of the instructions |
+
+Keys of several columns come together. A column that means two things (`partner_id` beside `partner_type`) gives one link for each meaning, with `when`, if a comment or the values say which; otherwise it is a question. When two tables fit equally well, it is a question too. A name whose values are not there is dropped.
+
+**Large tables.** A table with more than 200,000 rows gives a sample of its pages, and at most 50,000 rows and 1,000 different values of it are compared. Row counts come from the statistics.
+
+**A broken connection.** `save` gets everything that was read, as plain JSON, after each part. The same call with that `progress` asks only for what is missing, and no answer of a model is paid for twice.
+
+**With a model** (`DraftModel`), the drafts also get titles, a sentence of meaning, and the currency of an amount. It sees names, types and comments, never a value without the setting. What it names and the database does not have is thrown away and counted (`thrown`). `estimateDraft` gives the tokens and the price before anything is read.
+
+On platform-api's own schema (438 tables, all 1,371 foreign keys taken away, made-up rows), 1,338 links were found again (97.6 %) in 10 seconds without a model.
 
 ## Owners who left
 

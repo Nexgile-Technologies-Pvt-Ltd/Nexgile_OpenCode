@@ -1,0 +1,114 @@
+/** From the columns of a table to the fields of a business object. */
+import { PACKAGE_LIMITS, fieldNameProblem, textProblem, type DataSchema } from '@nexgile/agent-spec/schema'
+import type { ColumnDescription, TableDescription } from './describe.ts'
+import { looksPersonal } from './personal.ts'
+
+/** A field of an object as a draft has it: the shape, with where it lies. */
+export type FieldDraft = DataSchema & { column?: string; personal?: boolean; ignore_changes?: boolean }
+
+export interface FieldsOfTable {
+  fields: Record<string, FieldDraft>
+  /** From the name of the column to the name of its field. A column that is not here was left out. */
+  names: Map<string, string>
+  leftOut: { column: string; why: 'binary' | 'unknown_type' | 'odd_name' | 'too_many' }[]
+}
+
+/** The shape of a column. Null when a package has no shape for it. */
+export function shapeOf(column: ColumnDescription): DataSchema | null {
+  const nullable = column.nullable ? { nullable: true } : {}
+  const text = (more: object = {}): DataSchema => ({ type: 'string', ...more, ...nullable })
+  switch (column.kind) {
+    case 'text': {
+      const choices = column.choices?.filter((choice) => choice.trim() !== '' && textProblem(choice, 'many') === null && [...choice].length <= PACKAGE_LIMITS.value)
+      if (choices && choices.length > 0 && choices.length === column.choices!.length && choices.length <= PACKAGE_LIMITS.choices) return text({ enum: choices })
+      return text(column.maxLength !== undefined && column.maxLength <= PACKAGE_LIMITS.fileBytes ? { maxLength: column.maxLength } : {})
+    }
+    case 'integer': {
+      const choices = column.choices?.map(Number)
+      return { type: 'integer', ...(choices && choices.length > 0 && choices.length <= PACKAGE_LIMITS.choices && choices.every(Number.isSafeInteger) ? { enum: choices } : {}), ...nullable }
+    }
+    case 'decimal': return text({ format: 'decimal' })
+    case 'boolean': return { type: 'boolean', ...nullable }
+    case 'date': return text({ format: 'date' })
+    case 'moment': return text({ format: 'date-time' })
+    case 'time': return text({ format: 'time' })
+    case 'uuid':
+    case 'json': return text()
+    case 'list': {
+      const items = column.items === undefined || column.items === 'list' ? null : shapeOf({ name: '', kind: column.items, type: '', nullable: false })
+      return items === null ? null : { type: 'array', items, ...nullable }
+    }
+    case 'binary':
+    case 'other': return null
+  }
+}
+
+/** A name that a field may have: the name of the column when that is one, or the nearest to it. `Größe (cm)` becomes `Groesse_cm`. */
+export function fieldNameOf(column: string, taken: ReadonlySet<string>): string {
+  let name = column
+  if (fieldNameProblem(name) !== null) {
+    const letters: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue' }
+    name = column
+      .normalize('NFC')
+      .replace(/[äöüßÄÖÜ]/g, (letter) => letters[letter]!)
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .replace(/[^A-Za-z0-9_]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, PACKAGE_LIMITS.fieldName - 5)
+    if (/^\d/.test(name)) name = `n${name}`
+    if (name === '') name = 'field'
+    if (fieldNameProblem(name) !== null) name = `${name}_`
+  }
+  let free = name
+  for (let number = 2; taken.has(free); number++) free = `${name.slice(0, PACKAGE_LIMITS.fieldName - 5)}_${number}`
+  return free
+}
+
+/** A comment of the database as a description: one that a package may hold, or nothing. */
+export function descriptionFrom(comment: string | undefined): { description?: string } {
+  // A comment is a text of somebody else. Marks that nobody can see, and that turn or hide a part of it, do not come along
+  const text = comment?.toWellFormed().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim()
+  if (!text) return {}
+  const letters = [...text]
+  return { description: letters.length <= PACKAGE_LIMITS.description ? text : `${letters.slice(0, PACKAGE_LIMITS.description - 1).join('')}…` }
+}
+
+/** Columns that a program writes about the row, and that decide nothing. */
+const CHANGES_ALL_THE_TIME = /^(?:(?:last_?)?(?:updated|modified|changed|synced|seen|refreshed)(?:_?(?:at|on|date|time|ts|when))?|row_?version|xmin|etl_.*|sync_.*|update_?(?:time|date|stamp)|(?:aenderungs|änderungs)_?(?:datum|zeit))$/i
+
+/**
+ * The fields of a table. A table with more columns than an object may have keeps the ones that somebody will ask for: `first` (keys and
+ * links), then those that are always filled or explained, then the others, each in the order of the table.
+ */
+export function fieldsOf(table: TableDescription, first: ReadonlySet<string>, limit: number = PACKAGE_LIMITS.fields): FieldsOfTable {
+  const leftOut: FieldsOfTable['leftOut'] = []
+  const possible = table.columns.flatMap((column) => {
+    const shape = shapeOf(column)
+    const odd = textProblem(column.name, 'one') !== null
+    if (shape !== null && !odd) return [{ column, shape }]
+    leftOut.push({ column: column.name, why: odd ? 'odd_name' : column.kind === 'binary' ? 'binary' : 'unknown_type' })
+    return []
+  })
+  const weight = ({ column }: { column: ColumnDescription }) => (first.has(column.name) ? 0 : !column.nullable || column.comment !== undefined ? 1 : 2)
+  const chosen = possible.length <= limit ? possible : [...possible].sort((a, b) => weight(a) - weight(b)).slice(0, limit)
+  const kept = new Set(chosen.map(({ column }) => column.name))
+  const fields: Record<string, FieldDraft> = {}
+  const names = new Map<string, string>()
+  // A column with a good name keeps it, whatever another one would become: `a_b` before `a b`
+  const taken = new Set(possible.filter(({ column }) => fieldNameProblem(column.name) === null && kept.has(column.name)).map(({ column }) => column.name))
+  for (const { column, shape } of possible) {
+    if (!kept.has(column.name)) { leftOut.push({ column: column.name, why: 'too_many' }); continue }
+    const name = fieldNameProblem(column.name) === null ? column.name : fieldNameOf(column.name, taken)
+    taken.add(name)
+    names.set(column.name, name)
+    fields[name] = {
+      ...shape,
+      ...descriptionFrom(column.comment),
+      ...(name === column.name ? {} : { column: column.name }),
+      ...(looksPersonal(table, column) ? { personal: true } : {}),
+      ...(CHANGES_ALL_THE_TIME.test(column.name) ? { ignore_changes: true } : {}),
+    }
+  }
+  return { fields, names, leftOut }
+}

@@ -1,0 +1,43 @@
+/**
+ * Whether a column looks as if it says something about a person. It looks at names, comments and types, never at values.
+ *
+ * It decides two things: the mark `personal` in the draft, which a person can change, and which columns may give example values. The second
+ * is strict: a column gives examples only when it looks like a list of choices, not when it merely does not look personal.
+ */
+import type { ColumnDescription, TableDescription } from './describe.ts'
+import { wordsOf } from './names.ts'
+
+/** Personal wherever they stand. */
+const ALWAYS = new Set([
+  'email', 'mail', 'phone', 'telephone', 'telefon', 'mobile', 'handy', 'fax', 'firstname', 'lastname', 'surname', 'forename', 'vorname', 'nachname', 'familienname', 'geburtstag', 'geburtsdatum', 'birthday', 'birthdate', 'birth', 'dob', 'gender', 'sex', 'geschlecht',
+  'salary', 'wage', 'gehalt', 'lohn', 'iban', 'bic', 'ssn', 'passport', 'reisepass', 'ausweis', 'religion', 'konfession', 'nationality', 'staatsangehoerigkeit', 'staatsangehorigkeit', 'marital', 'familienstand', 'disability', 'behinderung', 'diagnosis', 'diagnose', 'illness', 'krankheit',
+  'password', 'passwort', 'passwd', 'pwd', 'secret', 'token', 'pin', 'signature', 'unterschrift', 'fingerprint', 'latitude', 'longitude', 'ip', 'username', 'login', 'nickname', 'photo', 'foto', 'street', 'strasse', 'str', 'hausnummer', 'zip', 'postcode', 'postal', 'plz', 'address', 'adresse', 'anschrift', 'creditcard', 'kreditkarte', 'kontonummer', 'steuernummer', 'taxid', 'sozialversicherungsnummer',
+])
+/** Two words together. */
+const PAIRS: readonly (readonly [string, string])[] = [['first', 'name'], ['last', 'name'], ['full', 'name'], ['family', 'name'], ['middle', 'name'], ['maiden', 'name'], ['given', 'name'], ['user', 'name'], ['contact', 'name'], ['contact', 'person'], ['date', 'birth'], ['birth', 'date'], ['card', 'number'], ['tax', 'id'], ['tax', 'number'], ['bank', 'account'], ['account', 'holder'], ['house', 'number'], ['national', 'id'], ['social', 'security'], ['license', 'plate'], ['device', 'id']]
+/** In a table about people, these are about a person too. */
+const IN_A_TABLE_OF_PEOPLE = new Set(['name', 'name 1', 'title', 'city', 'ort', 'stadt', 'age', 'alter', 'birth', 'initials', 'kurzname', 'anrede', 'salutation'])
+const PEOPLE = new Set(['person', 'persons', 'people', 'employee', 'employees', 'staff', 'customer', 'customers', 'client', 'clients', 'contact', 'contacts', 'user', 'users', 'member', 'members', 'patient', 'patients', 'student', 'students', 'candidate', 'candidates', 'applicant', 'applicants', 'driver', 'drivers', 'tenant', 'tenants', 'guest', 'guests', 'mitarbeiter', 'kunde', 'kunden', 'personen', 'personal', 'benutzer', 'ansprechpartner', 'patienten', 'mieter', 'fahrer', 'bewerber', 'mitglied', 'mitglieder', 'lead', 'leads', 'supplier', 'suppliers', 'lieferant', 'lieferanten', 'vendor', 'vendors', 'hr'])
+/** Names of SAP and other systems, whose words say nothing. */
+const CODES = new Set(['name1', 'name2', 'stras', 'pstlz', 'ort01', 'telf1', 'telf2', 'telfx', 'smtp_addr', 'gbdat', 'vorna', 'nachn', 'gesch', 'stcd1', 'stcd2', 'bankn', 'koinh'])
+/** Texts in which people write what they want, also about others. */
+const FREE_TEXT = new Set(['note', 'notes', 'comment', 'comments', 'remark', 'remarks', 'message', 'body', 'text', 'description', 'subject', 'reason', 'feedback', 'bemerkung', 'bemerkungen', 'notiz', 'notizen', 'kommentar', 'nachricht', 'beschreibung', 'betreff', 'grund', 'memo'])
+
+export function looksPersonal(table: Pick<TableDescription, 'name'>, column: Pick<ColumnDescription, 'name' | 'comment'>): boolean {
+  if (CODES.has(column.name.toLowerCase())) return true
+  const words = wordsOf(column.name)
+  const has = (list: readonly string[]): boolean => list.some((word) => ALWAYS.has(word)) || PAIRS.some(([first, second]) => list.includes(first) && list.includes(second))
+  if (has(words) || ALWAYS.has(words.join(''))) return true
+  const glued = words.join('')
+  if (/(?:vorname|nachname|firstname|lastname|email|telefon|geburts|phone)/.test(glued)) return true
+  if (wordsOf(table.name).some((word) => PEOPLE.has(word)) && words.some((word) => IN_A_TABLE_OF_PEOPLE.has(word))) return true
+  return column.comment !== undefined && /\b(?:e-?mail|phone number|telephone|first name|last name|full name|date of birth|home address|personal data|gdpr|dsgvo|personenbezogen\w*|vorname|nachname|geburtsdatum|privatadresse|gehalt|salary)\b/i.test(column.comment)
+}
+
+/** True when the reader may read different values of this column, provided that the area allows examples at all. */
+export function mayGiveExamples(table: Pick<TableDescription, 'name'>, column: ColumnDescription): boolean {
+  if (column.kind !== 'text' && column.kind !== 'integer' && column.kind !== 'boolean') return false
+  if (column.maxLength !== undefined && column.maxLength > 60) return false
+  if (looksPersonal(table, column)) return false
+  return !wordsOf(column.name).some((word) => FREE_TEXT.has(word))
+}

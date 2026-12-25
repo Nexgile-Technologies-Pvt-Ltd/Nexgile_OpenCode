@@ -1,0 +1,172 @@
+/** From tables to business objects, and from links between columns to links between objects. */
+import { PACKAGE_LIMITS, textProblem, type Source } from '@nexgile/agent-spec/schema'
+import type { EntryContent } from '../entry/entry.ts'
+import { idFrom } from '../entry/map.ts'
+import type { Find } from '../entry/merge.ts'
+import type { OpenPoint } from '../entry/open.ts'
+import { columnOf, columnsPlace, placeOf, type DatabaseReader, type TableDescription, type TableName } from './describe.ts'
+import { descriptionFrom, fieldsOf, shapeOf } from './fields.ts'
+import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
+import { Names, titleFrom } from './names.ts'
+
+/** What the model said about a table, after every name in it was looked up (model.ts). */
+export interface TableMeaning {
+  title?: string
+  description?: string
+  columns: Map<string, { title?: string; description?: string }>
+  /** From the column of an amount to the column of its currency. */
+  currencies: Map<string, string>
+  model: string
+  prompt: string
+}
+
+/** Tables that a program keeps for itself, and copies of others that somebody forgot. They are named to the person and not drafted. */
+const TECHNICAL = /^(?:schema_migrations|schema_info|flyway_schema_history|databasechangelog(?:lock)?|__efmigrationshistory|_prisma_migrations|knex_migrations(?:_lock)?|alembic_version|django_(?:migrations|session|content_type|admin_log)|ar_internal_metadata|sysdiagrams|spatial_ref_sys|geometry_columns|geography_columns|dbo_?properties|pg_stat_statements(?:_info)?)$/i
+const COPY = /(?:^|[_\s-])(?:bak|backup|old|alt|copy|kopie|sicherung|tmp|temp|delete_?me|zz)(?:[_\s-]?\d*)$|^(?:tmp|temp|zz|bak|backup|copy_of|kopie_von)[_\s-]|[_\s-](?:19|20)\d{2}[_-]?(?:[01]\d)?[_-]?(?:[0-3]\d)?$/i
+
+/** `no_columns`: none, or none that an agent can read. `odd_name`: a name with a line break or an invisible mark, which no file may hold. */
+export type NoObject = 'technical' | 'copy' | 'no_columns' | 'odd_name' | 'unreadable'
+export function noObject(table: TableDescription): NoObject | null {
+  if (!table.readable) return 'unreadable'
+  if (textProblem(placeOf(table), 'one') !== null) return 'odd_name'
+  if (TECHNICAL.test(table.name)) return 'technical'
+  if (COPY.test(table.name)) return 'copy'
+  return table.columns.some((column) => shapeOf(column) !== null) ? null : 'no_columns'
+}
+
+const sourceOf = (reader: Pick<DatabaseReader, 'name'>, place: string, at: string, found: NonNullable<Source['found_by']>): Source => ({ kind: 'database', ref: reader.name, place, read_at: at, found_by: found })
+
+/**
+ * One table as a draft. `key` is the key that was found by counting when the table declares none. A draft without a key can be read and
+ * changed; it can only be approved with one, because the format asks for it.
+ */
+export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, table: TableDescription, options: { key: FoundKey | null; linked: ReadonlySet<string>; questions?: readonly OpenQuestion[]; meaning?: TableMeaning; at: string }): Find {
+  const { key, linked, meaning, at } = options
+  const { fields, names: fieldNames, leftOut } = fieldsOf(table, new Set([...(key?.columns ?? []), ...linked]))
+  const place = placeOf(table)
+  const open: OpenPoint[] = []
+  for (const [column, said] of meaning?.columns ?? []) {
+    const field = fields[fieldNames.get(column) ?? '']
+    if (!field) continue
+    if (said.title !== undefined) field.title = said.title
+    // The words of the people who made the table count more than those of a model
+    if (said.description !== undefined && field.description === undefined) field.description = said.description
+  }
+  for (const [amount, currency] of meaning?.currencies ?? []) {
+    const field = fields[fieldNames.get(amount) ?? '']
+    const other = fieldNames.get(currency)
+    if (field?.type === 'string' && field.format === 'decimal' && other !== undefined) field.currency_field = other
+  }
+  const keyFields = key?.columns.map((column) => fieldNames.get(column)).filter((name) => name !== undefined) ?? []
+  const hasKey = key !== null && keyFields.length === key.columns.length
+  if (!hasKey) open.push({ kind: 'question', code: 'no_key', field: 'key', risk: 'high', text: `"${place}" has no key. Which fields together make one row different from all others?` })
+  else if (key.by === 'match') open.push({ kind: 'guess', code: 'counted_key', field: 'key', risk: 'middle', text: `"${place}" declares no key. Is it ${keyFields.map((name) => `"${name}"`).join(' and ')}?`, value: keyFields, reason: `It is different in each of the ${key.rows ?? 0} rows that were counted, and never empty.` })
+  const many = leftOut.filter((one) => one.why === 'too_many')
+  if (many.length > 0) open.push({ kind: 'warning', code: 'fields_left_out', field: 'fields', risk: 'middle', text: `"${place}" has ${table.columns.length} columns, and an object has at most ${Object.keys(fields).length} fields. ${many.length} were left out, such as ${some(many.map((one) => one.column))}. Is one of them needed?` })
+  const unknown = leftOut.filter((one) => one.why !== 'too_many')
+  if (unknown.length > 0) open.push({ kind: 'warning', code: 'no_shape', field: 'fields', risk: 'low', text: `${unknown.length === 1 ? 'One column holds' : `${unknown.length} columns hold`} something that an agent cannot read, such as a picture, or a name that no file may hold: ${some(unknown.map((one) => one.column))}.` })
+  for (const question of options.questions ?? []) open.push({ kind: 'question', code: question.code, risk: 'middle', text: question.text })
+  const words = names.tableWords(table)
+  const described = descriptionFrom(table.comment)
+  return {
+    kind: 'object',
+    content: {
+      id: idWish(words, table),
+      title: meaning?.title ?? titleFrom(words, table.name),
+      ...(described.description !== undefined ? described : meaning?.description !== undefined ? { description: meaning.description } : {}),
+      table: place,
+      ...(hasKey ? { key: keyFields } : {}),
+      fields,
+      source: sourceOf(reader, place, at, meaning ? { method: 'model', model: meaning.model, prompt: meaning.prompt } : { method: key?.by ?? 'key' }),
+    },
+    ...(open.length > 0 ? { open } : {}),
+  }
+}
+
+/** A key that the database declares, or one that was found by counting `rows` rows. */
+export interface FoundKey {
+  columns: string[]
+  by: 'key' | 'match'
+  rows?: number
+}
+
+const upTo = (text: string, max: number): string => ([...text].length <= max ? text : `${[...text].slice(0, max - 1).join('')}…`)
+const some = (names: readonly string[]): string => names.slice(0, 3).map((name) => `"${name}"`).join(', ')
+
+/** The id comes from the name of the table and not from the title, so that another title of a model does not make another id. */
+const idWish = (words: readonly string[], table: TableName): string => idFrom(titleFrom(words, table.name), 'object')
+
+/** The field of an object in the map that holds this column, also when a person gave it another name. */
+export function fieldForColumn(content: EntryContent, column: string): string | null {
+  const fields = content.fields as Record<string, { column?: string }> | undefined
+  if (fields === undefined || fields === null || typeof fields !== 'object') return null
+  const renamed = Object.entries(fields).find(([, field]) => field?.column === column)
+  if (renamed) return renamed[0]
+  return Object.hasOwn(fields, column) && fields[column]?.column === undefined ? column : null
+}
+
+/** A link as a draft. The two objects are the ones of the map, with the ids and the names of fields that they have there. Null when one of the fields is gone. */
+export function linkFind(reader: Pick<DatabaseReader, 'name'>, link: TableLink, from: EntryContent, to: EntryContent, at: string, model?: { model: string; prompt: string }): Find | null {
+  const fromFields = link.from.columns.map((column) => fieldForColumn(from, column))
+  const toFields = link.to.columns.map((column) => fieldForColumn(to, column))
+  const whenField = link.when ? fieldForColumn(from, link.when.column) : null
+  if (fromFields.includes(null) || toFields.includes(null) || (link.when && whenField === null)) return null
+  const share = link.matches ? shareOf(link.matches) : null
+  const role = link.role ?? null
+  const place = `${columnsPlace(link.from)} = ${columnsPlace(link.to)}${link.when ? ` when ${link.when.column} = ${link.when.equals}` : ''}`
+  const kind = (from.fields as Record<string, { type?: string }>)[whenField ?? '']?.type
+  const equals = link.when && kind === 'integer' && /^-?\d{1,15}$/.test(link.when.equals) ? Number(link.when.equals) : link.when?.equals
+  return {
+    kind: 'link',
+    content: {
+      id: idFrom(`${from.id} ${role ?? ''} ${to.id}`, 'link'),
+      title: upTo(`${from.title} → ${to.title}${role ? ` (${role})` : ''}`, PACKAGE_LIMITS.title),
+      from: { object: from.id, fields: fromFields },
+      to: { object: to.id, fields: toFields },
+      many: link.many,
+      ...(link.when ? { when: { field: whenField, equals } } : {}),
+      source: sourceOf(reader, upTo(place, PACKAGE_LIMITS.value), at, link.how === 'model' ? { method: 'model', ...model } : link.how === 'match' ? { method: 'match', ...(share === null ? {} : { share }) } : { method: 'key' }),
+    },
+    ...(link.how === 'key' ? {} : { open: [guessOf(link, to.title)] }),
+  }
+}
+
+/** What was guessed about a link that the database does not declare, and why, for the person who decides. */
+function guessOf(link: TableLink, to: string): OpenPoint {
+  const column = link.from.columns.at(-1)!
+  const why: Record<Reason, string> = {
+    same: `The name "${column}" says it.`,
+    role: `The name "${column}" says it.`,
+    part: `"${column}" is a part of the name of the other table.`,
+    short: `"${column}" looks like a short form of the name of the other table.`,
+    meaning: `"${column}" and the name of the other table mean the same.`,
+    self: `The name "${column}" points to another row of the same table.`,
+    columns: 'All columns of the key of the other table are here.',
+    comment: `The comment of "${column}" names the other table.`,
+    values: 'No name speaks for it, only the values.',
+    none: '',
+  }
+  const share = link.matches ? shareOf(link.matches) : null
+  const missing = link.matches ? link.matches.values - link.matches.found : 0
+  const values = share === null ? 'There were no values to compare.' : missing === 0 ? `All ${link.matches!.values} different values that were looked at are there.` : `${link.matches!.found} of ${link.matches!.values} different values are there, and ${missing} are not.`
+  return {
+    kind: 'guess',
+    code: 'guessed_link',
+    // Without a name or without values only one of two witnesses speaks for it
+    risk: share === null || share < 80 || link.how === 'model' || link.reason === 'values' ? 'high' : 'middle',
+    text: `The database does not declare this link. ${link.from.columns.length > 1 ? `Do ${link.from.columns.map((name) => `"${name}"`).join(' and ')} together name one "${to}"` : `Does "${column}" hold the number of "${to}"`}${link.when ? ` when "${link.when.column}" is ${link.when.equals}` : ''}?`,
+    reason: `${link.how === 'model' ? 'A model proposed it.' : link.when ? `"${link.when.column}" says what "${column}" is the number of.` : why[link.reason ?? 'none']} ${values}`.trim(),
+  }
+}
+
+/** Columns of a table that a link uses. They stay among the fields of a very wide table. */
+export function linkedColumns(links: readonly TableLink[], table: TableName): Set<string> {
+  const same = (side: TableName) => side.schema === table.schema && side.name === table.name
+  return new Set(links.flatMap((link) => [...(same(link.from) ? [...link.from.columns, ...(link.when ? [link.when.column] : [])] : []), ...(same(link.to) ? link.to.columns : [])]))
+}
+
+/** The key that the database declares: the primary key, or the first other key whose columns are always filled. */
+export function declaredKey(table: TableDescription): string[] | null {
+  if (table.primaryKey) return table.primaryKey
+  return table.uniqueKeys.find((key) => key.every((name) => columnOf(table, name)?.nullable === false)) ?? null
+}

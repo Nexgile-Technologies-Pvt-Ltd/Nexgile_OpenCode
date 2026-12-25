@@ -38,6 +38,8 @@ export interface MergeReport {
   twice: string[]
   /** Finds without a source are not taken: nobody could check them. */
   withoutSource: number
+  /** For each find, in the order of the list: the entry that it belongs to now (`object/invoice`), or null when a person took that one out or the find has no source. */
+  placed: (string | null)[]
   /** The same name from different places. */
   sameNames: { kind: EntryKind; name: string; ids: string[] }[]
 }
@@ -50,7 +52,7 @@ export function originOf(kind: EntryKind, content: { source?: Source | Source[] 
 }
 
 export async function mergeDrafts(existing: BusinessMap, found: readonly Find[], by: Extract<Actor, { kind: 'program' }>, at: string): Promise<{ map: BusinessMap; report: MergeReport }> {
-  const report: MergeReport = { added: [], updated: [], proposed: [], unchanged: [], stayRemoved: [], twice: [], withoutSource: 0, sameNames: [] }
+  const report: MergeReport = { added: [], updated: [], proposed: [], unchanged: [], stayRemoved: [], twice: [], withoutSource: 0, placed: [], sameNames: [] }
   const entries = [...existing.entries]
   const removed = [...existing.removed]
   const places = new Map<string, { list: 'entries' | 'removed'; index: number }>()
@@ -64,21 +66,24 @@ export async function mergeDrafts(existing: BusinessMap, found: readonly Find[],
 
   // First the place and the id of each find, because one find can name another one that comes later in the list.
   const placed: Placed[] = []
+  const keyAt = new Map<string, string | null>()
   for (const find of found) {
     const base = originOf(find.kind, find.content)
-    if (base === null) { report.withoutSource++; continue }
+    if (base === null) { report.withoutSource++; report.placed.push(null); continue }
     const wish = find.content.id ?? idFrom(find.content.title, find.kind)
     // Two things can stand at one place, for example two rules on a page. Then the wished id tells them apart.
     const apart = `${base} ${wish}`
     const origin = places.has(apart) || (seen.has(base) && seen.get(base)!.wish !== wish) ? apart : base
-    const text = contentText({ ...find.content, id: '' })
+    const text = newsText(find.content)
     const before = seen.get(origin)
-    if (before) { if (before.text !== text) report.twice.push(wish); continue }
+    if (before) { if (before.text !== text) report.twice.push(wish); report.placed.push(keyAt.get(origin) ?? null); continue }
     seen.set(origin, { wish, text })
     const place = places.get(origin)
     const id = place ? (place.list === 'entries' ? entries[place.index]!.content.id : removed[place.index]!.id) : freeId(wish, takenOf(find.kind))
     takenOf(find.kind).add(id)
     placed.push({ find, wish, id, origin, text, place })
+    keyAt.set(origin, place?.list === 'removed' ? null : entryKey(find.kind, id))
+    report.placed.push(keyAt.get(origin)!)
   }
   const ids = new Map<string, string>()
   for (const { find, wish, id } of placed) if (!ids.has(entryKey(find.kind, wish))) ids.set(entryKey(find.kind, wish), id)
@@ -103,6 +108,15 @@ export async function mergeDrafts(existing: BusinessMap, found: readonly Find[],
   const map = { entries, removed }
   report.sameNames = sameNames(map)
   return { map, report }
+}
+
+/**
+ * What a machine found, as text, to see whether it is news. How many values matched is not: in a database that people work with, 97 in a
+ * hundred are 96 tomorrow, and an owner must not get a proposal for that.
+ */
+function newsText({ source, ...content }: Find['content']): string {
+  const steady = (one: Source): Source => (one.found_by?.share === undefined ? one : { ...one, found_by: { ...one.found_by, share: undefined } })
+  return contentText({ ...content, id: '', ...(source === undefined ? {} : { source: Array.isArray(source) ? source.map(steady) : steady(source) }) })
 }
 
 /** A find with its place in the map: `place` is where its entry is already, and `id` what the map calls it. */

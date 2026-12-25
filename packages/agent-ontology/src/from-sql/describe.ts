@@ -1,0 +1,177 @@
+/**
+ * What a database says about itself, in one shape for every engine. The readers write it (postgres.ts, sqlserver.ts), and everything else
+ * in this folder only reads it.
+ *
+ * It holds no value of a row, except in `examples`, and those are only there when the setting of the area allows it.
+ */
+
+export const DATABASE_ENGINES = ['postgresql', 'sqlserver'] as const
+export type DatabaseEngine = (typeof DATABASE_ENGINES)[number]
+
+export interface TableName {
+  schema: string
+  name: string
+}
+
+/** How many rows there are. `statistics`: what the database believes, without looking. It costs nothing and can be wrong. */
+export interface RowCount {
+  count: number | null
+  how: 'statistics' | 'counted' | 'unknown'
+}
+
+/** One line of the list from which a person chooses. */
+export interface TableListing extends TableName {
+  kind: 'table' | 'view'
+  columns: number
+  rows: RowCount
+  /** False when the account may not read it. Then it can be chosen, but only its names are known. */
+  readable: boolean
+  comment?: string
+}
+
+/** What a column holds, whatever word the database has for it. */
+export const COLUMN_KINDS = ['text', 'integer', 'decimal', 'boolean', 'date', 'moment', 'time', 'uuid', 'json', 'binary', 'list', 'other'] as const
+export type ColumnKind = (typeof COLUMN_KINDS)[number]
+
+export interface ColumnDescription {
+  name: string
+  kind: ColumnKind
+  /** As the database writes it: `character varying(40)`. */
+  type: string
+  nullable: boolean
+  /** Characters of a text, when there is a limit. */
+  maxLength?: number
+  /** For `integer`: it can hold more digits than a JSON number, 8 bytes and more. */
+  big?: boolean
+  /** The database counts it up by itself, so its values say nothing: 1, 2, 3 are in every such column. */
+  counted?: boolean
+  comment?: string
+  /** The only values that the database allows: an enum or a check. They are a part of the description, not values of rows. */
+  choices?: string[]
+  /** For `list`: what one item is. */
+  items?: ColumnKind
+  /** Different values of rows, only when the area allows it. Never of a column that looks personal. */
+  examples?: string[]
+}
+
+export interface ForeignKey {
+  name: string
+  columns: string[]
+  to: TableName
+  toColumns: string[]
+}
+
+export interface TableDescription extends TableName {
+  kind: 'table' | 'view'
+  comment?: string
+  columns: ColumnDescription[]
+  /** The columns of the primary key, in its order. */
+  primaryKey: string[] | null
+  /** Other columns that are unique together. */
+  uniqueKeys: string[][]
+  foreignKeys: ForeignKey[]
+  rows: RowCount
+  readable: boolean
+}
+
+/** Columns that could mean the same thing in two tables. With `when`, only the rows in which another column has this value are looked at. */
+export interface LinkQuestion {
+  from: TableName & { columns: string[] }
+  to: TableName & { columns: string[] }
+  when?: { column: string; equals: string }
+}
+
+/** Numbers only. The database counts, and no value leaves it. */
+export interface Matches {
+  /** Different values that were looked at, at most as many as the reader's limit. */
+  values: number
+  /** How many of them are also on the other side. */
+  found: number
+  /** False: only a part of the rows was looked at. */
+  all: boolean
+}
+
+/** Where else the values of a column are: a few of them are looked for in the keys of many tables. */
+export interface SearchQuestion {
+  from: TableName & { column: string }
+  to: (TableName & { column: string })[]
+}
+
+export interface SearchAnswer {
+  /** Different values that were looked for. */
+  values: number
+  /** For each table of the question, how many of them are there. */
+  found: number[]
+}
+
+export interface KeyQuestion extends TableName {
+  columns: string[]
+}
+
+/** Whether columns are different in each row. Numbers only. */
+export interface KeyAnswer {
+  rows: number
+  different: number
+  /** Rows in which one of the columns is empty. */
+  empty: number
+  all: boolean
+}
+
+/** What the account may do beside reading. */
+export interface AccountReport {
+  name: string
+  /** Sentences for a person. None: it can only read. */
+  tooMuch: string[]
+}
+
+/** Something that the reader could not read. The others are read all the same. */
+export interface NotRead {
+  table: TableName
+  /** `no_right`, `too_slow`, `gone`, or `failed` with the sentence of the database. */
+  why: 'no_right' | 'too_slow' | 'gone' | 'failed'
+  message: string
+}
+
+/**
+ * Reads one database. Every method only reads, and has a limit of time for each query in the database itself.
+ *
+ * When the connection breaks, a method throws `ConnectionLost`. `draftFromDatabase` keeps what it had and goes on from there.
+ */
+export interface DatabaseReader {
+  readonly engine: DatabaseEngine
+  /** The name of the connection or the database, for the source of each draft. Never an address, because that can hold a password. */
+  readonly name: string
+  account(): Promise<AccountReport>
+  /** Every table and view that is not of the database itself, sorted by name. */
+  list(): Promise<TableListing[]>
+  describe(tables: readonly TableName[]): Promise<{ tables: TableDescription[]; notRead: NotRead[] }>
+  /** Null when the database could not say it in time, or when the account may not read one of the two. */
+  matches(question: LinkQuestion): Promise<Matches | null>
+  search(question: SearchQuestion): Promise<SearchAnswer | null>
+  isKey(question: KeyQuestion): Promise<KeyAnswer | null>
+  /** Up to `limit` different values of a column as texts, or null when there are more. Only called when the area allows example values. */
+  examples(table: TableName, column: string, limit: number): Promise<string[] | null>
+}
+
+export class ConnectionLost extends Error {
+  override name = 'ConnectionLost'
+}
+
+/** `finance.invoices`: the place of a table as it stands in the source of an entry. */
+export const placeOf = (table: TableName): string => `${table.schema}.${table.name}`
+/** A name that no other pair of names can make, also when a name has a point in it. */
+export const tableKey = (table: TableName): string => JSON.stringify([table.schema, table.name])
+export const columnsPlace = (side: TableName & { columns: readonly string[] }): string => (side.columns.length === 1 ? `${placeOf(side)}.${side.columns[0]}` : `${placeOf(side)}.(${side.columns.join(', ')})`)
+
+export const columnOf = (table: TableDescription, name: string): ColumnDescription | undefined => table.columns.find((column) => column.name === name)
+
+/** True when these columns together are different in each row, because the database says so. */
+export function isUnique(table: TableDescription, columns: readonly string[]): boolean {
+  const within = (key: readonly string[]) => key.length > 0 && key.every((column) => columns.includes(column))
+  return (table.primaryKey !== null && within(table.primaryKey)) || table.uniqueKeys.some(within)
+}
+
+/** Every description of a database in this file, looked up by its name. */
+export function tableIndex(tables: readonly TableDescription[]): Map<string, TableDescription> {
+  return new Map(tables.map((table) => [tableKey(table), table]))
+}
