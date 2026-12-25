@@ -902,6 +902,12 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   await page3.locator('[data-bug-field="status"]').selectOption('declined')
   await page3.locator('[data-bug-decline-save]').click()
   await expect(page3.locator('[data-case-fault="declinedReason"]')).toBeVisible()
+  // a reason with a key is refused, and stays in the form with what is wrong with it
+  const keyed = `Declined with sk_live_${'a1B2c3D4'.repeat(3)}`
+  await page3.locator('[data-bug-decline-reason]').fill(keyed)
+  await page3.locator('[data-bug-decline-save]').click()
+  await expect(page3.locator('[data-case-fault="declinedReason"]')).toContainText('password or key')
+  await expect(page3.locator('[data-bug-decline-reason]')).toHaveValue(keyed)
   await page3.locator('[data-bug-decline-reason]').fill('Covered by the redesign — <b>later</b>')
   await expectNoSeriousViolations(editor)
   await page3.locator('[data-bug-decline-save]').click()

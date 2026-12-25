@@ -43,6 +43,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
+import { statusOf } from '../../shell/errors'
 import { CommentMarkdown } from '../comments/markdown'
 import { appendMention, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
 import { ShellLink, SkeletonRows } from '../components/parts'
@@ -95,7 +96,8 @@ export interface TestBugViewProps {
   commentProblem?: TestsProblem | null
   /** The bug's own files (SPC-17's attachments, target `test_bug`). */
   attachments?: ReactNode
-  onChange(change: BugChange): void
+  /** False when the bug does not take what was written (a key in it, for example): its form stays open with the words. */
+  onChange(change: BugChange): Promise<boolean>
   onRetry(): void
   onReloadAndApply(): void
   onLink(workItem: string): Promise<boolean>
@@ -156,8 +158,8 @@ function TitleInput({ id, value, placeholder, disabled, invalid, describedBy, on
   )
 }
 
-/** The description: drawn as Markdown, with Edit for people who may write tests. */
-function DescriptionSection({ id, value, canEdit, saving, onSave }: { id: string; value: string; canEdit: boolean; saving: boolean; onSave(next: string): void }) {
+/** The description: drawn as Markdown, with Edit for people who may write tests. `refused`: what the API said of the words that were sent. */
+function DescriptionSection({ id, value, canEdit, saving, refused, onSave }: { id: string; value: string; canEdit: boolean; saving: boolean; refused?: CaseFault; onSave(next: string): Promise<boolean> }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value)
@@ -165,7 +167,7 @@ function DescriptionSection({ id, value, canEdit, saving, onSave }: { id: string
   useEffect(() => {
     if (!editing) setDraft(value)
   }, [editing, value])
-  const fault = faultOf(faults, 'description')
+  const fault = faultOf(faults, 'description') ?? refused
   const title = t('specs.tests.field.description')
   return (
     <section aria-labelledby={`${id}-h`} className="flex flex-col gap-2" data-bug-section="description">
@@ -184,8 +186,7 @@ function DescriptionSection({ id, value, canEdit, saving, onSave }: { id: string
             const found = bugFaults({ description: draft })
             setFaults(found)
             if (found.length > 0) return
-            onSave(draft.trim())
-            setEditing(false)
+            void onSave(draft.trim()).then((taken) => taken && setEditing(false))
           }}
         >
           <label htmlFor={`${id}-input`} className="sr-only">{title}</label>
@@ -225,7 +226,7 @@ function DescriptionSection({ id, value, canEdit, saving, onSave }: { id: string
 }
 
 /** Declined asks for its reason (required, at most 2,000 characters) before it is saved. */
-function DeclineForm({ id, initial, saving, onSave, onCancel }: { id: string; initial: string; saving: boolean; onSave(reason: string): void; onCancel(): void }) {
+function DeclineForm({ id, initial, saving, refused, onSave, onCancel }: { id: string; initial: string; saving: boolean; refused?: CaseFault; onSave(reason: string): void; onCancel(): void }) {
   const { t } = useTranslation()
   const [reason, setReason] = useState(initial)
   const [faults, setFaults] = useState<CaseFault[]>([])
@@ -233,7 +234,7 @@ function DeclineForm({ id, initial, saving, onSave, onCancel }: { id: string; in
   useEffect(() => {
     ref.current?.focus()
   }, [])
-  const fault = faultOf(faults, 'declinedReason')
+  const fault = faultOf(faults, 'declinedReason') ?? refused
   return (
     <form
       className="flex flex-col gap-2 rounded-md border border-border p-3"
@@ -263,6 +264,7 @@ function DeclineForm({ id, initial, saving, onSave, onCancel }: { id: string; in
       />
       <p id={`${id}-reason-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.bugs.declineHint', { max: TEST_BUG_LIMITS.declinedReasonChars })}</p>
       <FieldFault id={`${id}-reason-fault`} fault={fault} />
+      <PersonalDataHint text={reason} onHide={setReason} />
       <div className="flex flex-wrap gap-2">
         <PrimaryButton type="submit" disabled={saving} data-bug-decline-save="">{t('specs.tests.bugs.decline')}</PrimaryButton>
         <SecondaryButton onClick={onCancel} disabled={saving} data-bug-decline-cancel="">{t('specs.project.cancel')}</SecondaryButton>
@@ -325,7 +327,7 @@ export function TestBugView(props: TestBugViewProps) {
           <label htmlFor={id('title')} className={label}>{t('specs.tests.bugs.titleLabel')}</label>
           <div className="min-w-0">
             {edit ? (
-              <TitleInput id={id('title')} value={bug.title} placeholder={bug.displayTitle} disabled={saving} invalid={Boolean(titleFault)} describedBy={[id('title-hint'), titleFault ? id('title-fault') : null].filter(Boolean).join(' ')} onFaults={setTitleFaults} onSave={(title) => props.onChange({ title })} />
+              <TitleInput id={id('title')} value={bug.title} placeholder={bug.displayTitle} disabled={saving} invalid={Boolean(titleFault)} describedBy={[id('title-hint'), titleFault ? id('title-fault') : null].filter(Boolean).join(' ')} onFaults={setTitleFaults} onSave={(title) => void props.onChange({ title })} />
             ) : (
               <span id={id('title')} className="break-words" {...nameProps(bug.displayTitle || bug.key, 300)} />
             )}
@@ -346,7 +348,7 @@ export function TestBugView(props: TestBugViewProps) {
                   if (next === 'declined') setDeclining(true)
                   else {
                     setDeclining(false)
-                    if (next !== bug.status) props.onChange({ status: next })
+                    if (next !== bug.status) void props.onChange({ status: next })
                   }
                 }}
                 data-bug-field="status"
@@ -369,7 +371,7 @@ export function TestBugView(props: TestBugViewProps) {
                 disabled={saving}
                 aria-invalid={assigneeFault ? true : undefined}
                 aria-describedby={assigneeFault ? id('assignee-fault') : undefined}
-                onChange={(event) => props.onChange({ assigneeId: event.target.value || null })}
+                onChange={(event) => void props.onChange({ assigneeId: event.target.value || null })}
                 data-bug-field="assignee"
               >
                 <option value="">{t('specs.tests.bugs.nobody')}</option>
@@ -388,11 +390,9 @@ export function TestBugView(props: TestBugViewProps) {
             id={id('decline')}
             initial={bug.declinedReason}
             saving={saving}
+            refused={problem?.faults && faultOf(problem.faults, 'declinedReason')}
             onCancel={() => setDeclining(false)}
-            onSave={(declinedReason) => {
-              setDeclining(false)
-              props.onChange({ status: 'declined', declinedReason })
-            }}
+            onSave={(declinedReason) => void props.onChange({ status: 'declined', declinedReason }).then((taken) => taken && setDeclining(false))}
           />
         )}
         {bug.status === 'declined' && !declining && (
@@ -446,7 +446,7 @@ export function TestBugView(props: TestBugViewProps) {
         </dl>
       </section>
 
-      <DescriptionSection id={id('description')} value={bug.description} canEdit={edit} saving={saving} onSave={(description) => props.onChange({ description })} />
+      <DescriptionSection id={id('description')} value={bug.description} canEdit={edit} saving={saving} refused={problem?.faults && faultOf(problem.faults, 'description')} onSave={(description) => props.onChange({ description })} />
 
       {fromExecution && (
         <div data-bug-evidence={bug.evidence.length}>
@@ -761,20 +761,23 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
     set(p.conflict ? { ...p, key: 'specs.tests.bugs.errors.versionConflict' } : p)
   }
 
-  const send = async (change: BugChange, version: number) => {
-    if (!bugId) return
+  /** False when the API does not take the words (422): their form stays open. Any other failure keeps the change for Retry. */
+  const send = async (change: BugChange, version: number): Promise<boolean> => {
+    if (!bugId) return false
     setSaving(true)
     setProblem(null)
     setFlash(null)
     try {
       const answer = await client.call('specs.testBugs.update', { params: { orgId: org.orgId, bugId }, body: { ...change, version } })
-      if (!alive.current) return
+      if (!alive.current) return true
       settled(answer)
       setPending(null)
+      return true
     } catch (error) {
-      if (!alive.current) return
+      if (!alive.current) return true
       failed(error, setProblem)
       setPending(change)
+      return statusOf(error) !== 422
     } finally {
       if (alive.current) setSaving(false)
     }
@@ -895,7 +898,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           commentBusy={commentBusy}
           commentProblem={commentProblem}
           attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={bug.id} itemKey={bug.key} canWrite={testsRights(answer.allowed).write} client={client} targetType="test_bug" />}
-          onChange={(change) => void send(change, bug.version)}
+          onChange={(change) => send(change, bug.version)}
           onRetry={() => pending && void send(pending, bug.version)}
           onReloadAndApply={() => {
             const change = pending
