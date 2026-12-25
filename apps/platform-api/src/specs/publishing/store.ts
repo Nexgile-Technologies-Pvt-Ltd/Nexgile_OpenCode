@@ -164,6 +164,11 @@ export async function markProjectDue(tx: OrgTx, projectId: string, specs: Publis
   return rows.length
 }
 
+/** The project publishes to another place: other people read it there, so a yes to limited sources is asked for again. */
+export async function forgetYes(tx: OrgTx, projectId: string): Promise<void> {
+  await tx.named('specs.publishing.forget_yes')`update spec_publications set accepted_sources = null where org_id = ${tx.orgId} and project_id = ${projectId} and accepted_sources is not null`
+}
+
 /** A target works again: what failed because of it is tried again. */
 export async function targetMended(tx: OrgTx, targetId: string, at: Date): Promise<void> {
   await tx.named('specs.publishing.mended')`

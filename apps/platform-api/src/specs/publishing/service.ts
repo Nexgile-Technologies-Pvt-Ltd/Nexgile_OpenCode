@@ -9,7 +9,7 @@ import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { openEditsOf } from './edit-store.ts'
-import { countsOf, deletePublishing, limitedSources, markDue, markProjectDue, needAttention, publicationOf, publishingOf, shownPages, stopPublishing, storePublishing, wasApproved } from './store.ts'
+import { countsOf, deletePublishing, forgetYes, limitedSources, markDue, markProjectDue, needAttention, publicationOf, publishingOf, shownPages, stopPublishing, storePublishing, wasApproved } from './store.ts'
 import { findTarget, listTargets, targetInProject } from './target-store.ts'
 
 type Verb = 'specs.publishing.project_changed' | 'specs.publishing.asked' | 'specs.publishing.stopped'
@@ -68,6 +68,7 @@ export async function setProjectPublishing(tx: OrgTx, audit: AuditSink, caller: 
   if (!(await findTarget(tx, body.targetId))) throw new ApiError('validation_failed', undefined, { details: [{ path: 'targetId', message: 'is not a place of this organisation' }] })
   if (before?.targetId === body.targetId && before.specs === body.specs && before.timeZone === body.timeZone) return
   await storePublishing(tx, projectId, { targetId: body.targetId, specs: body.specs, timeZone: body.timeZone, by: caller.userId, at })
+  if (before?.targetId !== body.targetId) await forgetYes(tx, projectId)
   const marked = await markProjectDue(tx, projectId, body.specs, at)
   await record(tx, audit, caller, 'specs.publishing.project_changed', { type: 'spec_project', id: projectId }, { target_id: body.targetId, specs: body.specs, marked })
 }

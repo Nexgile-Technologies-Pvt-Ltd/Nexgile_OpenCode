@@ -525,6 +525,28 @@ test('sources that only some people can read: it asks, and publishes only what a
   expect(await publication(spec)).toMatchObject({ state: 'asks', limitedSources: 2, documents: [{ kind: 'requirements' }] })
 })
 
+test('a yes to limited sources is for one place: when the project publishes elsewhere, where others read, it asks again', async () => {
+  const first = await publishing()
+  const spec = await newSpec()
+  await limitedSource(spec)
+  await approve(spec)
+  good(await call(P.owner, 'POST', publicationPath(spec), { acceptLimitedSources: 1 }), 202)
+  expect(await run()).toEqual({ published: 1 })
+  // another setting of the same place keeps it
+  await publishTo(first.id, 'chosen')
+  await reopen(spec)
+  await write(spec, `${TEXT}\nThe gate opens at seven.\n`)
+  await approve(spec)
+  expect(await run()).toEqual({ published: 1 })
+
+  await publishing('sharepoint')
+  expect(await run()).toEqual({ asks: 1 })
+  expect(await publication(spec)).toMatchObject({ state: 'asks', limitedSources: 1, documents: [] })
+  // what is in the first place already is there
+  await publishTo(first.id)
+  expect(await run()).toEqual({ unchanged: 1 })
+})
+
 describe('the places', () => {
   test('one that works is added once, with its credential nowhere to be read; its name is free only once', async () => {
     const target = await addTarget('confluence_cloud', { name: 'Wiki of specs' })
