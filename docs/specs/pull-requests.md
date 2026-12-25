@@ -35,7 +35,8 @@ A pull request is linked to an item when it names the item's key (`NEX-12`):
   a second time.
 - Removing the key from the pull request later does not unlink it. To unlink, use **Unlink** on the item page. A pull
   request a person unlinked is never linked to that item again by its mentions.
-- A pull request can also be linked by hand: **Add pull request** on the item page, with its GitHub address.
+- A pull request can also be linked by hand: **Link a pull request** on the item page, with its address on GitHub. The address of
+  one of its tabs, such as Files changed, will do.
 
 The item page lists each linked pull request with its state (Open, Draft, Merged, Closed), its checks (Pending,
 Passing, Failing), its review (Review required, Changes requested, Approved), its branch, its author, when it last

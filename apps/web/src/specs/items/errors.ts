@@ -31,6 +31,7 @@ const FIELD_WORDS: Readonly<Record<string, SpecsProblem>> = {
   labels: LABELS,
   requirementIds: { key: 'specs.workItems.errors.requirements' },
   waitsFor: { key: 'specs.workItems.errors.waitsFor' },
+  url: { key: 'specs.workItems.errors.linkUrl' },
   // the same fields where many items change at once
   assignee: ASSIGNEE,
   phase: PHASE,

@@ -107,9 +107,11 @@ describe('bodies', () => {
     expect(fails(AddWorkItemLinkBody.safeParse({ kind: 'issue', url: 'https://github.com/acme/web/issues/1' }))).toBe(true)
   })
 
-  test('parsePullRequestUrl takes owner/name and the number, and nothing else', () => {
+  test('parsePullRequestUrl takes owner/name and the number, from any tab of the page, and nothing else', () => {
     expect(parsePullRequestUrl('https://github.com/acme/web/pull/42')).toEqual({ repo: 'acme/web', number: 42 })
-    expect(parsePullRequestUrl('https://github.com/acme/web.site/pull/7/files')).toBeNull()
+    expect(parsePullRequestUrl('https://github.com/acme/web.site/pull/7/files')).toEqual({ repo: 'acme/web.site', number: 7 })
+    expect(parsePullRequestUrl('https://github.com/acme/web/pull/7/files#diff-1')).toEqual({ repo: 'acme/web', number: 7 })
+    expect(parsePullRequestUrl('https://github.com/acme/web/pull/7a')).toBeNull()
     expect(parsePullRequestUrl('https://github.com/acme/web/pull/7/')).toEqual({ repo: 'acme/web', number: 7 })
     expect(parsePullRequestUrl('https://github.com/acme/web/pull/7#discussion')).toEqual({ repo: 'acme/web', number: 7 })
     expect(parsePullRequestUrl('https://github.com/acme/web/pull/0')).toBeNull()

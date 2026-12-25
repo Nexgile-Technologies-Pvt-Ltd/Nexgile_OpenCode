@@ -1065,9 +1065,9 @@ export const AddWorkItemDependencyBody = z.strictObject({
   waitsFor: WorkItemRef,
 })
 
-const PULL_REQUEST_URL = /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})\/pull\/([1-9][0-9]{0,9})\/?(?:[?#].*)?$/
+const PULL_REQUEST_URL = /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})\/pull\/([1-9][0-9]{0,9})(?:[/?#].*)?$/
 
-/** `owner/name` and the number of a GitHub pull request address, or null. */
+/** `owner/name` and the number of a GitHub pull request address, also of one of its tabs (`/files`, `/commits`), or null. */
 export function parsePullRequestUrl(url: string): { repo: string; number: number } | null {
   const m = PULL_REQUEST_URL.exec(url)
   if (!m) return null

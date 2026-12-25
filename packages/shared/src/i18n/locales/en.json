@@ -29087,6 +29087,7 @@
   "specs.workItems.errors.limitLabels": "A project can have at most {{max}} different labels. Use one that is there, or take one off everything that has it.",
   "specs.workItems.errors.limitLinks": "An item can have at most {{max}} links.",
   "specs.workItems.errors.limitReached": "A limit for work items is reached here.",
+  "specs.workItems.errors.linkUrl": "This address can't be linked. A pull request needs the address of its page on GitHub, such as https://github.com/owner/repo/pull/1, and any other link one that begins with https.",
   "specs.workItems.errors.needsPerson": "Only a person can make this change.",
   "specs.workItems.errors.notSaved": "Your change wasn't saved.",
   "specs.workItems.errors.parent": "The parent must be another item of this project that isn't under this one.",

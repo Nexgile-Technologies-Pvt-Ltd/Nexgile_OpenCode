@@ -89,6 +89,14 @@ describe('the item page', () => {
     expect(said('constructor').key).toBe('specs.workItems.errors.limitReached')
   })
 
+  test('an address that is no pull request is named as that, and the notice stays in sight while the page is scrolled', () => {
+    const problem = workItemProblem(new PlatformApiError({ status: 422, code: 'validation_failed', message: 'no', details: [{ path: 'body.url', message: 'is not a GitHub pull request address' }] } as never))
+    expect(problem).toEqual({ key: 'specs.workItems.errors.linkUrl' })
+    const html = page({ problem })
+    expect(textOf(html)).toContain('https://github.com/owner/repo/pull/1')
+    expect(/<div class="([^"]*)" data-item-problem="failed"/.exec(html)?.[1]).toContain('sticky')
+  })
+
   test('shows every field with a label, the linked criterion text and the task line that sets the title', () => {
     const html = page({ tasksHref: '/o/acme-dev/specs/NEX/s/demo/tasks' })
     const text = textOf(html)

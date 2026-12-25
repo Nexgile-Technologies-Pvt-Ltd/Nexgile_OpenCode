@@ -322,7 +322,8 @@ export function WorkItemView(props: WorkItemViewProps) {
   return (
     <article className="flex flex-col gap-6" data-work-item={item.key} data-item-version={item.version} aria-busy={saving}>
       {problem && (
-        <div className="flex flex-col gap-2" data-item-problem={problem.conflict ? 'conflict' : 'failed'}>
+        // it stays in sight on this long page: what was refused can be far below
+        <div className="sticky top-2 z-20 flex flex-col gap-2 rounded-md border border-border bg-background p-2 shadow-minimal" data-item-problem={problem.conflict ? 'conflict' : 'failed'}>
           <Notice>
             {problem.conflict ? t(problem.key, problem.values) : `${t('specs.workItems.errors.notSaved')} ${t(problem.key, problem.values)}`}
           </Notice>
