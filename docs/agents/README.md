@@ -62,7 +62,7 @@ The two journeys in [The acceptance](acceptance.md) play all of this from the fi
 
 What is not there yet, although you may look for it:
 
-- **A test with your own functions.** The command that tests a package does not start [workers](workers.md) yet ([#1471](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1471)).
+- **Tests of your own functions from Studio.** A package that calls [a function of yours](workers.md) is tested at a terminal with [`nexgile-agents test`](tests.md#your-own-functions), and not with the button in Studio.
 - **Studio in other languages.** Studio's pages are in English. Your procedures, your questions and what agents write can be in any language, and the Console is in English and German.
 
 ## For those who set it up

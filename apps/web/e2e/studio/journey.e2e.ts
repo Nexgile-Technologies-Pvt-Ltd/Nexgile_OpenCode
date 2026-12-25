@@ -7,11 +7,10 @@
  * Everything here is the real thing, but the two models, the finance system and the people are made up (infra/acceptance/world.ts,
  * support/refund-desk.ts). Studio is the local stack with runner containers (docs/cloud/local-stack.md).
  */
-import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { devices, mergeTests, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
-import { databaseAdmin, REPOSITORY, test as companyTest, type Company, type Step } from '../../../agent-console/e2e/support/company.ts'
+import { REPOSITORY, test as companyTest, type Company, type Step } from '../../../agent-console/e2e/support/company.ts'
 import { expect, signInAs, test as webTest, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
@@ -202,9 +201,9 @@ async function journey({ olivia, org, browser, company, step }: { olivia: Page; 
     await expect(ask).toContainText(/500[.,]01/, { timeout: 60_000 })
     await adam.press(ask.locator('[data-say-yes]'))
     await expect(page.locator('[data-try-result="done"]')).toBeVisible({ timeout: 60_000 })
-    const amounts = async (of?: string) => (await company.books(of)).refunds.filter(({ invoiceId }) => invoiceId === 'inv-1012').map(({ amount }) => amount)
-    expect(await amounts(world.tries!)).toEqual(['500.01'])
-    expect(await amounts()).toEqual([])
+    const amounts = (refunds: Array<{ invoiceId: string; amount: string }>) => refunds.filter(({ invoiceId }) => invoiceId === 'inv-1012').map(({ amount }) => amount)
+    expect(amounts(await company.tried())).toEqual(['500.01'])
+    expect(amounts((await company.books()).refunds)).toEqual([])
   })
 
   await step('Adam, expert', 'makes tests out of the refunds that people decided last year', async () => {
@@ -236,43 +235,17 @@ async function journey({ olivia, org, browser, company, step }: { olivia: Page; 
     expect(await stateOf('action', 'book-refund')).toBe('approved')
   })
 
-  /** Somebody at a terminal runs the tests of the newest version, and gives the expert the report. */
-  const testsOf = async (version: string, before: string | null): Promise<{ name: string; mimeType: string; buffer: Buffer }> => {
-    const folder = join(world.folder, `refund-${version}`)
-    const { files } = await filesOf(page.request, org, project)
-    for (const { path, content } of files) {
-      mkdirSync(dirname(join(folder, path)), { recursive: true })
-      writeFileSync(join(folder, path), content)
-    }
-    writeFileSync(join(folder, '.nexgile-dev.yaml'), `connections:
-  ledgerly:
-    kind: http
-    settings: { url: "${world.business}/ledgerly", sign_in: { header: X-Api-Key } }
-    secret: { env: LEDGERLY_KEY }
-    test: { worlds: "${world.business}/_dev/worlds", system: ledgerly }
-models:
-  connections:
-    played: { kind: openai-compatible, address: "${world.model}", key: none }
-  roles:
-    main: { connection: played, model: scripted, prices: { input: "0", output: "0" } }
-  exchangeRates: { EUR: "1.10" }
-`)
-    const args = ['test', '.', '--report', `../refund-${version}.json`, '--by', 'person:adam@acme.test', '--database', 'TEST_DATABASE_URL', '--program', join(REPOSITORY, 'apps/agent-runtime/src/main.ts'), ...(before ? ['--before', before] : [])]
-    const { exit, said } = await company.command(args, folder, { TEST_DATABASE_URL: databaseAdmin(), LEDGERLY_KEY: 'made-up-ledgerly-key' })
-    expect(exit, said).toBe(0)
-    return { name: `refund-${version}.json`, mimeType: 'application/json', buffer: readFileSync(join(world.folder, `refund-${version}.json`)) }
-  }
   const release = () => page.locator('article[data-release]')
-  const askForRelease = async (version: string, before: string | null) => {
-    const report = await testsOf(version, before)
+  const askForRelease = async () => {
     await goTo(adam, 'releases')
-    await adam.give(page.locator('[data-add-report]').getByRole('button').first(), [report])
-    await expect(page.locator('[data-test-report="passed"]')).toBeVisible()
+    await adam.press(page.locator('[data-run-tests]').getByRole('button'))
+    // each case runs three times in the Runtime, from the second version on also with the version before
+    await expect(page.locator('[data-test-report="passed"]')).toBeVisible({ timeout: 120_000 })
     await adam.write(page.locator('[data-release-words="ask"]'), words.releases.ask)
     await adam.press(page.locator('[data-ask-form="real"]').getByRole('button'))
     await expect(release()).toHaveAttribute('data-state', 'asked')
   }
-  const approveAndSign = async (): Promise<string> => {
+  const approveAndSign = async () => {
     await goTo(olivias, 'releases')
     await olivias.press(boss.locator('[data-open-request] [data-open-release]'))
     await expect(boss.locator('[data-report-rule="nothing_forbidden"]')).toHaveAttribute('data-outcome', 'held')
@@ -280,15 +253,10 @@ models:
     await olivias.press(boss.locator('[data-approve]'))
     await olivias.press(boss.locator('[data-sign-release]'))
     await expect(boss.locator('article[data-release]')).toHaveAttribute('data-state', 'published')
-    const file = join(world.folder, `${randomUUID()}.release.tar.gz`)
-    const download = boss.waitForEvent('download')
-    await olivias.press(boss.locator('[data-release-file]'))
-    await (await download).saveAs(file)
-    return file
   }
 
-  await step('Adam, expert', 'lets the tests run and asks for a release', () => askForRelease('1.0.0', null))
-  const first = await step('Olivia, second person', 'reads what the release does and what its tests say, approves it and signs it', approveAndSign)
+  await step('Adam, expert', 'lets the tests run and asks for a release', askForRelease)
+  await step('Olivia, second person', 'reads what the release does and what its tests say, approves it and signs it', approveAndSign)
   // whoever asked sees it without doing anything, and "it waits for a second person" is gone
   await expect(release()).toHaveAttribute('data-state', 'published', { timeout: 30_000 })
   await expect(page.locator('[data-release-done]')).toBeEmpty()
@@ -457,7 +425,7 @@ models:
     }
     expect(await stateOf('action', 'book-refund')).toBe('approved')
   })
-  await step('Adam, expert', 'lets the tests run beside the old version, and asks for the next release', () => askForRelease('1.1.0', first))
+  await step('Adam, expert', 'lets the tests run beside the old version, and asks for the next release', askForRelease)
   await step('Olivia, second person', 'reads what is different, approves it and signs it', approveAndSign)
   await step('Mia, operator', 'takes the new version out of Studio and activates it', () => install('1.1.0'))
 

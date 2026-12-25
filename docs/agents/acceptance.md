@@ -36,7 +36,7 @@ In CI, company A runs in the job "Phase 4 acceptance journey" of `web-e2e.yml`, 
 
 ## Company A
 
-A customer writes that something came late and wants money back. The procedure of the company says who gets it, up to which amount without asking, and until when. An expert makes an agent out of it. Nobody in this journey writes a line of code; one step needs somebody at a terminal, who lets the tests run.
+A customer writes that something came late and wants money back. The procedure of the company says who gets it, up to which amount without asking, and until when. An expert makes an agent out of it. Nobody in this journey writes a line of code. Only the administrator uses a terminal, once, to join the Runtime with Studio.
 
 | Step | Who | What | Seconds |
 | --- | --- | --- | --- |
@@ -71,13 +71,13 @@ A customer writes that something came late and wants money back. The procedure o
 | 29 | The customer | writes again: now a person has to agree, and the money goes back | 2.1 |
 | 30 | Olivia, administrator | starts the Runtime anew, and reads in Studio what it did, also while the line was cut | 2.7 |
 
-In steps 9 and 24, two people say yes, because a refund cannot be taken back. In steps 10 and 25, somebody at a terminal runs `nexgile-agents test` with the files of the project, and the expert adds the report on the page.
+In steps 9 and 24, two people say yes, because a refund cannot be taken back. In steps 10 and 25 the Runtime runs each case three times, and from the second version on also with the version before.
 
 **What takes long.** Step 1 waits for the first container of the organisation, step 5 for the Runtime to start and to speak with Studio, and step 19 until the Runtime has found Studio again. The Runtime looks at each document once a day. In step 20 nobody waits a day: the test writes into the database that the next look is due, and the Runtime, which asks once a minute, looks again. In step 28 it looks at the document of the new version within a minute too. A person needs longer for the rest: they read.
 
 What the test looks at, beside the pages:
 
-- The finance system holds each refund once, with the amount that people agreed to. What the expert tries never gets there: it is in a finance system for tests.
+- The finance system holds each refund once, with the amount that people agreed to. What the expert tries never gets there: each try and each test has a finance system of its own.
 - With the line cut, one refund is booked, one is refused, and one waits for the finance lead, who says yes on a phone.
 - After the procedure has changed, the letter of a customer leads to a person and not to a refund, until version 1.1.0 is active.
 - Studio hears afterwards what happened while the line was cut: five runs. It never hears about whom.

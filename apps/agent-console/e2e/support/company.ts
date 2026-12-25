@@ -9,7 +9,7 @@ export const REPOSITORY = resolve(import.meta.dirname, '../../../..')
 
 let known: string | undefined
 /** An administrator's login of a PostgreSQL on this machine: the one that is given, else that of the local stack (docs/cloud/local-stack.md). */
-export function databaseAdmin(): string {
+function databaseAdmin(): string {
   known ??= process.env.TEST_DATABASE_URL || spawnSync('bun', [`--env-file=${join(REPOSITORY, 'infra/.env.local')}`, '-e', 'process.stdout.write(process.env.TEST_DATABASE_URL ?? "")'], { encoding: 'utf8' }).stdout
   return known
 }
@@ -120,6 +120,12 @@ export class Company {
   async books(of: string = this.world.business): Promise<{ refunds: Array<{ id: string; invoiceId: string; amount: string; reason: string }> }> {
     const { ledgerly } = (await (await fetch(`${of}/_dev/state`)).json()) as { ledgerly: any }
     return ledgerly
+  }
+
+  /** Every refund that a draft has booked: each try has a finance system of its own. */
+  async tried(): Promise<Array<{ invoiceId: string; amount: string }>> {
+    const { worlds } = (await (await fetch(`${this.world.tries}/_dev/worlds`)).json()) as { worlds: Array<{ url: string }> }
+    return (await Promise.all(worlds.map(({ url }) => this.books(url)))).flatMap(({ refunds }) => refunds)
   }
 
   async fault(order: object): Promise<void> {

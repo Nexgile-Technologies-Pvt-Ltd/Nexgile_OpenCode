@@ -99,6 +99,8 @@ finance.connections.stockly.settings.database = warehouse.name
 // two people lead the finance team, so that both can decide at the same moment
 finance.roles['finance-lead'] = { people: ['owner@acme.test', 'editor@acme.test'] }
 
+/** Where the tests of a draft get their databases. */
+const TESTS_DATABASE = 'AGENTS_TEST_DATABASE_URL', TESTS_DATABASE_OWNER = 'AGENTS_TEST_DATABASE_OWNER_URL'
 const line = STUDIO ? await startLine(STUDIO) : null
 let tries: Awaited<ReturnType<typeof startFakeBusiness>> | null = null
 if (line) {
@@ -106,7 +108,7 @@ if (line) {
   tries = await startFakeBusiness({ port: 0 })
   after.push(() => tries!.stop())
   const { ledgerly } = finance.connections
-  settings.studio = { address: line.address, orders: ['releases', 'try'] }
+  settings.studio = { address: line.address, orders: ['releases', 'try', 'tests'], testDatabase: { url: { env: TESTS_DATABASE }, ownerUrl: { env: TESTS_DATABASE_OWNER } } }
   // Real work: a release needs its test report, and the documents of the company lie where the Runtime can read them
   Object.assign(finance, { forTests: false, documentsFolder: './documents', connections: { ledgerly } })
   // Olivia looks after the server, Mia after the agents. Adam wrote the procedure, and Eddie leads the team with him
@@ -116,10 +118,10 @@ if (line) {
     builder: { people: ['admin@acme.test'] },
     'finance-lead': { people: ['editor@acme.test', 'admin@acme.test'] },
   })
-  // Drafts of Studio run here, beside a Ledgerly that holds nothing of value
+  // Drafts of Studio and their tests run here, each with a Ledgerly of its own that holds nothing of value
   settings.areas['try-out'] = {
     name: 'Try out', timeZone: finance.timeZone, forTests: true, releasesFolder: `./${RELEASES_FOLDER}/try-out`,
-    connections: { ledgerly: { ...ledgerly, settings: { ...ledgerly.settings, url: `${tries.url}/ledgerly` }, test: true } },
+    connections: { ledgerly: { ...ledgerly, settings: { ...ledgerly.settings, url: `${tries.url}/ledgerly` }, test: { worlds: `${tries.url}/_dev/worlds`, system: 'ledgerly' } } },
     roles: { administrator: { people: ['owner@acme.test'] } },
   }
   settings.models.areas['try-out'] = settings.models.areas.finance
@@ -129,7 +131,9 @@ writeFileSync(settingsFile, Bun.YAML.stringify(settings, null, 2))
 writeFileSync(join(folder, RUNTIME_KEY_FILE), Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), { mode: 0o600 })
 for (const area of DEV_AREAS) mkdirSync(join(folder, RELEASES_FOLDER, area), { recursive: true })
 
-const secrets: Record<string, string> = { ...CONNECTION_SECRETS, [RUNTIME_DATABASE_VARIABLE]: programUrl, [RUNTIME_DATABASE_OWNER_VARIABLE]: own.url, [SIGN_IN_SECRET_VARIABLE]: CLIENT.secret }
+/** The same login, at another database of the server. */
+const on = (database: string, url: string): string => Object.assign(new URL(url), { pathname: `/${database}` }).href
+const secrets: Record<string, string> = { ...CONNECTION_SECRETS, [RUNTIME_DATABASE_VARIABLE]: programUrl, [RUNTIME_DATABASE_OWNER_VARIABLE]: own.url, [SIGN_IN_SECRET_VARIABLE]: CLIENT.secret, [TESTS_DATABASE]: on('postgres', programUrl), [TESTS_DATABASE_OWNER]: admin }
 const logFile = join(folder, 'runtime.log')
 const container = `nexgile-acceptance-${runtimePort}`
 let runtime: Bun.Subprocess | null = null
