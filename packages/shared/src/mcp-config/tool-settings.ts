@@ -117,3 +117,16 @@ export function shouldDeferMcpTools(
   const window = contextWindow && contextWindow > 0 ? contextWindow : 200_000
   return toolTokens > window * share
 }
+
+/**
+ * Nexgile's own tools (about 32,000 tokens in a Code chat) may take up to this share of the model's window. Above it, a
+ * model with a small window (one of the person's own server, often 32,000 to 64,000 tokens) had no room left for an
+ * answer (#1258): it gets `SMALL_WINDOW_TOOLS` declared and finds the others with `tool_search`. This is not a setting:
+ * "Load tools when needed" is about the tools of MCP servers.
+ */
+export const OWN_TOOLS_WINDOW_SHARE = 1 / 3
+
+/** The own tools that a chat cannot go on without: a plan to agree on, a question, the end, the mode, a thread's report. */
+export const SMALL_WINDOW_TOOLS: ReadonlySet<string> = new Set([
+  'SubmitPlan', 'plan_exit', 'switch_mode', 'ask_followup_question', 'attempt_completion', 'report_to_project',
+])

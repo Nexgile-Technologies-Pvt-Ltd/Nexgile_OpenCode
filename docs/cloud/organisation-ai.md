@@ -138,10 +138,14 @@ a [long recovery run](../specs/recovery-runs.md#what-counts-as-spent), nor those
 answer already counted keeps its cost. A running workspace takes a change within a minute.
 
 An owner or admin who types more tokens than the model can do gets the server's own refusal in the chat, so take the numbers from the
-server's documentation or settings. A context window that is too small stops the chats as well: the agent's instructions and tools alone
-take about 48,000 tokens in a Code chat, and with less than about 55,000 a chat says "The model has no room left to answer". In the API the field is `modelDetails`, by model id: `contextWindow`, `maxOutputTokens`,
+server's documentation or settings. In the API the field is `modelDetails`, by model id: `contextWindow`, `maxOutputTokens`,
 `readsImages`, `inputPrice`, `cachedInputPrice` and `outputPrice`. Entries of models that are not listed are dropped, and a
 provider's own models keep none.
+
+**A small context window.** The agent's instructions and all its tools take about 48,000 tokens in a Code chat. Below a window of
+about 95,000 tokens the model gets only the tools to read, search, edit, run commands, plan and ask, and finds the others by name when
+it needs one, so a model with 32,000 tokens can work too. It summarizes a long chat earlier. With less room than its instructions take,
+the chat says "The model has no room left to answer".
 
 ## In a workspace
 

@@ -24,7 +24,7 @@ import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/s
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
 import { isCanonicalBrowserToolName } from '../browser-tool-names.ts'
-import { estimateToolDefinitionTokens, getMcpToolSettings, MCP_ALWAYS_LOAD_SHARE, shouldDeferMcpTools, type McpToolSettings } from '../../mcp-config/tool-settings.ts'
+import { estimateToolDefinitionTokens, getMcpToolSettings, MCP_ALWAYS_LOAD_SHARE, OWN_TOOLS_WINDOW_SHARE, shouldDeferMcpTools, SMALL_WINDOW_TOOLS, type McpToolSettings } from '../../mcp-config/tool-settings.ts'
 import { getModelContextWindow } from '../../config/models.ts'
 import { connectionModelContextWindow } from '../../config/provider-options.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
@@ -459,8 +459,8 @@ function piToolDefsFor(agent: PiAgent, sessionToolDefs: ProxyToolDef[], window: 
  * The session tools (`sessionDefs`, first) and the pool's tool defs after the MCP tool settings
  * (see piToolDefsFor) that `offered` keeps (the session's mode). Auto measures the deferrable
  * tools together: the MCP tools (unless a script replaces them) and the browser tool. It measures
- * the tools of a server the session is for (`alwaysLoad`) on their own, with more room. Exported for
- * tests.
+ * the tools of a server the session is for (`alwaysLoad`) on their own, with more room. In a small context window the
+ * session tools are deferred too, except the few a chat cannot go on without (#1258). Exported for tests.
  */
 export function piMcpToolDefs(
   pool: Pick<McpClientPool, 'getConnectedSlugs' | 'isMcpSource' | 'getProxyToolDefs'> & Partial<Pick<McpClientPool, 'isAlwaysLoaded'>>,
@@ -491,7 +491,11 @@ export function piMcpToolDefs(
   const defers = (tools: ProxyToolDef[], share?: number) => shouldDeferMcpTools(settings.toolSearch, estimateToolDefinitionTokens(tools), contextWindow, share);
   const deferKept = defers(all.filter(def => isKept(def.name)), MCP_ALWAYS_LOAD_SHARE);
   const deferOthers = defers(all.filter(def => isDeferrable(def.name) && !isKept(def.name)));
-  return all.map(def => (isDeferrable(def.name) && (isKept(def.name) ? deferKept : deferOthers) ? { ...def, deferred: true } : def));
+  const sessionNames = new Set(sessionDefs.map(def => def.name));
+  const isOwn = (name: string) => sessionNames.has(name) && !isCanonicalBrowserToolName(name) && !SMALL_WINDOW_TOOLS.has(name.replace(/^mcp__session__/, ''));
+  const deferOwn = shouldDeferMcpTools('auto', estimateToolDefinitionTokens(all.filter(def => isOwn(def.name))), contextWindow, OWN_TOOLS_WINDOW_SHARE);
+  const isDeferred = (name: string) => isOwn(name) ? deferOwn : isDeferrable(name) && (isKept(name) ? deferKept : deferOthers);
+  return all.map(def => (isDeferred(def.name) ? { ...def, deferred: true } : def));
 }
 
 /** Every tool the subprocess has of its own. */

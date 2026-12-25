@@ -135,6 +135,23 @@ export function compactionReserveFor(
   return Math.max(baseReserve, contextWindow - autoCompactWindow);
 }
 
+/** Below this window Pi's own compaction numbers (16,384 kept free, the newest 20,000 kept word for word) leave no chat. */
+export const SMALL_CONTEXT_WINDOW = 65_536;
+
+/**
+ * Pi's reserve and "keep recent" tokens for a model with a small window (#1258). With 32,000 tokens Pi would summarize
+ * once 15,600 are used, which the instructions and tools take by themselves, and would keep more than fits: a quarter of
+ * the window stays free and an eighth is kept. Larger windows keep Pi's numbers.
+ */
+export function smallWindowCompaction<T extends { reserveTokens: number; keepRecentTokens: number }>(contextWindow: unknown, settings: T): T {
+  if (!isPositiveInt(contextWindow) || contextWindow >= SMALL_CONTEXT_WINDOW) return settings;
+  return {
+    ...settings,
+    reserveTokens: Math.min(settings.reserveTokens, Math.floor(contextWindow / 4)),
+    keepRecentTokens: Math.min(settings.keepRecentTokens, Math.floor(contextWindow / 8)),
+  };
+}
+
 export interface CraftSettingsManagerOptions {
   /** Compact once context reaches this many tokens (config.json `autoCompactWindow`). */
   autoCompactWindow?: number;
@@ -150,16 +167,14 @@ export function createCraftSettingsManager(
   { autoCompactWindow }: CraftSettingsManagerOptions = {},
 ): SettingsManager {
   const manager = SettingsManager.inMemory(buildCraftPiSettings(purpose), { projectTrusted: false });
-  if (!isPositiveInt(autoCompactWindow)) return manager;
-
   // The reserve depends on the active model's window, which can change mid-session.
   // Every SDK compaction check (and Craft's context bar) reads it through
   // getCompactionSettings(model), so this one hook covers all model switches.
   // SettingsManager has a private constructor, so it can't be subclassed instead.
   const getCompactionSettings = manager.getCompactionSettings.bind(manager);
   manager.getCompactionSettings = (model) => {
-    const settings = getCompactionSettings(model);
     const contextWindow = (model as { contextWindow?: unknown } | undefined)?.contextWindow;
+    const settings = smallWindowCompaction(contextWindow, getCompactionSettings(model));
     return {
       ...settings,
       reserveTokens: compactionReserveFor(contextWindow, settings.reserveTokens, autoCompactWindow),

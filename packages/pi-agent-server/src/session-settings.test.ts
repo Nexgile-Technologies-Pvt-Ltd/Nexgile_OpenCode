@@ -160,6 +160,29 @@ describe('autoCompactWindow ("Compact context at")', () => {
   });
 });
 
+describe('a model with a small window (#1258)', () => {
+  const small = (contextWindow: number) => createCraftSettingsManager('main').getCompactionSettings({ provider: 'custom-endpoint', id: 'qwen', contextWindow });
+
+  it('summarizes once three quarters are used and keeps an eighth, instead of Pi\'s fixed numbers', () => {
+    expect(small(32_000)).toMatchObject({ enabled: true, reserveTokens: 8_000, keepRecentTokens: 4_000 });
+    expect(small(48_000)).toMatchObject({ reserveTokens: 12_000, keepRecentTokens: 6_000 });
+  });
+
+  it('leaves the numbers of a larger or unknown window as they are', () => {
+    const pi = SettingsManager.inMemory().getCompactionSettings();
+    expect(small(65_536)).toEqual(pi);
+    expect(small(128_000)).toEqual(pi);
+    expect(createCraftSettingsManager('main').getCompactionSettings()).toEqual(pi);
+    // Never more than Pi keeps
+    expect(small(65_000).reserveTokens).toBeLessThanOrEqual(pi.reserveTokens);
+  });
+
+  it('"Compact context at" still counts below it', () => {
+    const manager = createCraftSettingsManager('main', { autoCompactWindow: 20_000 });
+    expect(manager.getCompactionSettings({ provider: 'custom-endpoint', id: 'qwen', contextWindow: 32_000 }).reserveTokens).toBe(12_000);
+  });
+});
+
 describe('manual /compact (withManualCompactionSettings)', () => {
   const opus = { provider: 'anthropic', id: 'claude-opus', contextWindow: 1_000_000 };
   const sdkKeep = SettingsManager.inMemory().getCompactionSettings().keepRecentTokens;

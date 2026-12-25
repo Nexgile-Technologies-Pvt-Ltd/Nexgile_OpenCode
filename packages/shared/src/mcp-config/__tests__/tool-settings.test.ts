@@ -204,6 +204,30 @@ describe('Pi tool set after the MCP tool settings', () => {
     expect(scripted.find(def => def.name === RUN_TOOL_SCRIPT_TOOL_NAME)?.deferred).toBeUndefined()
   })
 
+  it('a small window defers Nexgile\'s own tools but the few a chat needs, whatever the setting says (#1258)', () => {
+    const own = ['create_artifact', 'SubmitPlan', 'ask_followup_question', 'report_to_project', 'call_llm']
+      .map((name): ProxyToolDef => ({ name: `mcp__session__${name}`, description: 'x'.repeat(name === 'create_artifact' ? 40_000 : 400), inputSchema: {} }))
+    const deferredIn = (window: number | undefined, patch: Parameters<typeof settings>[0] = {}) =>
+      piMcpToolDefs(pool, settings(patch), scriptTools, window, own).filter(def => def.deferred && def.name.startsWith('mcp__session__')).map(def => def.name.slice(14))
+    // About 10,000 tokens of tools: a third of 32,000 is not passed, a third of 28,000 is
+    expect(deferredIn(32_000)).toEqual([])
+    for (const toolSearch of ['auto', 'on', 'off'] as const) expect(deferredIn(28_000, { toolSearch })).toEqual(['create_artifact', 'call_llm'])
+    expect(deferredIn(200_000, { toolSearch: 'on' })).toEqual([])
+    expect(deferredIn(undefined)).toEqual([])
+    // The mode decides first what is offered at all
+    expect(piMcpToolDefs(pool, settings({}), scriptTools, 28_000, own, name => !name.endsWith('create_artifact')).some(def => def.deferred && def.name.startsWith('mcp__session__'))).toBe(false)
+  })
+
+  it('leaves a model of 32,000 tokens at least half of its window beside a Code chat\'s own tools (#1258)', async () => {
+    const { getSessionToolProxyDefs } = await import('../../agent/backend/pi/session-tool-defs')
+    const own = getSessionToolProxyDefs({ profile: 'default', hasEnabledSources: true, includeTeamTools: true })
+    const declared = (window: number) => estimateToolDefinitionTokens(piMcpToolDefs(pool, settings({}), scriptTools, window, own).filter(def => !def.deferred && def.name.startsWith('mcp__session__')))
+    expect(estimateToolDefinitionTokens(own)).toBeGreaterThan(20_000)
+    expect(declared(32_000)).toBeLessThan(3_000)
+    expect(declared(64_000)).toBeLessThan(3_000)
+    expect(declared(200_000)).toBeGreaterThan(20_000)
+  })
+
   it('leaves out what the session\'s mode does not offer before measuring', () => {
     const out = piMcpToolDefs(pool, settings({ toolSearch: 'on' }), scriptTools, 200_000, [browser], name => !name.startsWith('mcp__issues__'))
     expect(out.map(def => def.name)).toEqual(['mcp__session__browser_tool', 'mcp__crm__api_crm'])
