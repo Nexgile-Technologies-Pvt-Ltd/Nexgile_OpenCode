@@ -166,6 +166,21 @@ The two examples have a test in this repository. Beside them we let the clients 
   - Version 1 of the client for Python ends its connection, and so do the kits on it. A call after that raised `CancelledError` with the client alone, and did not come back within 100 seconds with CrewAI, AutoGen and Semantic Kernel. Give each call a time limit there, and make a new client after it.
 - **Not tried:** a real model behind any of these kits, their older versions other than the ones named, and what they do in a browser.
 
+### The same clients on a bad day
+
+Twenty of these clients also made one booking on a bad day, four times each, behind a proxy of ours (of the official clients the versions 1.30.0 and 2.4.1 for Python and 1.32.3 and 2.6.0 for TypeScript, of FastMCP both versions, of every kit the one of the table): the proxy answered 502 after the door had done the booking, the connection broke before the answer came, the answer never came, and the business system took 8 seconds for the booking. **In all 80 visits the money was booked once. A new client that then asked for the same, with the same case and the same input, got the first answer with its receipt, and nothing more was booked.** By hand, the same call sent again while the business system still worked on the first one waited for it and got the same receipt.
+
+**No kit sent a call again by itself.** So the rule of [On a bad day](#on-a-bad-day) is for your program, or for the model behind it: send the same call again. What a kit tells its program differs, and so does whether the same client can go on:
+
+| What happened | The clients for TypeScript and the kits on them | The client for Python from version 2 on and the kits on it | Version 1 of the client for Python and the kits on it |
+| --- | --- | --- | --- |
+| A proxy answered 502 | An error with the status and the page of the proxy. The same client goes on | `Server returned an error response`, with LlamaIndex inside a group of errors. The same client goes on | The connection of the client ends: a later call raises `CancelledError`. FastMCP 2, smolagents, CrewAI, AutoGen and Semantic Kernel did not come back from the call within 100 seconds |
+| The connection broke before the answer | `fetch failed`, with the AI SDK `Failed to process server response`; Mastra adds that the tool may have run. The same client goes on | `Connection closed`, and every later call of this client fails in the same way until a new one is made. LlamaIndex and the Google Agent Development Kit went on, because they connect anew by themselves | The same as in the row above |
+| The answer never came | They give up after 60 seconds with `Request timed out`, and the same client goes on. The AI SDK still waited after 75 seconds | The OpenAI Agents SDK gives up after 5 seconds, Agno after 10 and LlamaIndex after 30, and the same client goes on. The client alone, FastMCP 4, Pydantic AI, Strands and the Google Agent Development Kit still waited after 75 seconds | All still waited after 75 seconds |
+| The business system took 8 seconds | All waited and got `done` | The same, but the OpenAI Agents SDK gave up after its 5 seconds with `Request 'tools/call' timed out`. The booking was made, and the same call again got the first answer | All waited and got `done` |
+
+So give every call a time limit in your program where the kit has none, and after a connection that broke make a new client before you send the call again.
+
 ## Cases
 
 One request of a customer, one letter, one ticket: that is a case. Your program names it in the header `Nexgile-Case` of each request, with an id of its own: one line of at most 200 characters. Take the letters a to z, digits and signs such as `-`: a header carries nothing else safely. One program sends `ü` in UTF-8, another one in Latin-1, and the same letter would be two cases. So every call with such an id is refused (`bad_input`), and it does nothing. More spaces and signs that nobody sees do not make another case, as for [the key of a case](starts.md#one-key-however-it-is-written) that a workflow makes.
