@@ -10938,6 +10938,7 @@
   "specs.cloudRun.dialog.close": "Close",
   "specs.cloudRun.dialog.createWorkspace": "Create a workspace",
   "specs.cloudRun.dialog.description": "An agent works on this item in a thread of your cloud workspace, in a branch of its own, and opens a pull request titled \"{{key}}: …\". The item moves to In progress and In review by itself.",
+  "specs.cloudRun.dialog.descriptionTicket": "An agent works on this item in a thread of your cloud workspace, in a branch of its own, and opens a pull request titled \"{{key}}: …\". {{tracker}} sets the status of this item, so the run does not move it: change it in {{ticket}}.",
   "specs.cloudRun.dialog.loading": "Reading your workspaces…",
   "specs.cloudRun.dialog.mode": "Mode",
   "specs.cloudRun.dialog.modeChat": "Read only: the thread reads the code and answers, and changes nothing",

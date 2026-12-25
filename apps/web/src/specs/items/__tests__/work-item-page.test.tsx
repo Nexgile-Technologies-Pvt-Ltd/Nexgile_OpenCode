@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { ALLOWED, en, project, render, textOf } from '../../__tests__/fixtures'
 import { PlatformApiError, WORK_ITEM_TICKET_PROBLEMS, type WorkItem, type WorkItemComment, type WorkItemTicket } from '@nexgile/platform-client'
 import { WorkItemView, type WorkItemViewProps } from '../WorkItemPage'
-import { historyWords, newTaskLines, parseAcceptance, parseLabels, reapply, sourceWords, taskOwned } from '../model'
+import { historyWords, newTaskLines, parseAcceptance, parseLabels, reapply, runWords, sourceWords, taskOwned } from '../model'
 import { workItemProblem } from '../errors'
 import { ticketMakeProblem, ticketProblemWords } from '../ticket'
 import { event, ME, OTHER, workItem } from './fixtures'
@@ -289,6 +289,13 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
   /** The fields with a control that can be used. */
   const usable = (html: string) => [...html.matchAll(/<(?:select|input)[^>]*data-item-field="([^"]+)"[^>]*>/g)].filter(([control]) => !control.includes('disabled=""')).map(m => m[1]!)
   const JIRA = ['assignee', 'dueDate', 'labels', 'priority', 'status', 'title']
+
+  test('Run in cloud says that the run does not move an item whose status Jira sets', () => {
+    const said = (item: WorkItem) => en(runWords(item).key, runWords(item).values)
+    expect(said(own())).toContain('Jira sets the status of this item, so the run does not move it: change it in SHOP-12.')
+    expect(said(own())).not.toContain('by itself')
+    for (const item of [workItem(), own({ sets: ['title'] })]) expect(said(item)).toContain('The item moves to In progress and In review by itself.')
+  })
 
   test('what Jira sets cannot be changed and is described by the sentence, a link to the ticket; the rest can', () => {
     const html = page({ item: own() })

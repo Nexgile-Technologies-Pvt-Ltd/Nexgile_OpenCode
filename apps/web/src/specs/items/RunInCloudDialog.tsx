@@ -28,6 +28,7 @@ import { Submitter } from '../submission'
 import { AssumptionList } from './ItemAssumptions'
 import { OddityList } from './ItemOddities'
 import { choiceFor, createProblem, createWorkspaceHref, parseBudget, workspaceAfterRepository, workspacesFor, type CreateProblem } from './cloud-run-model'
+import type { Words } from './model'
 
 export interface RunFields {
   workspaceId: string
@@ -216,6 +217,8 @@ export interface RunInCloudDialogProps {
   orgSlug: string
   projectKey: string
   itemKey: string
+  /** What the run does with the item (`runWords`). */
+  about: Words
   /** A workspace the person just created for this (WEB-04's way back): picked when it holds a repository. */
   preferWorkspaceId?: string | null
   /** REG-4: while there are any, the dialog lists them and its button says **Start anyway**. */
@@ -230,7 +233,7 @@ export interface RunInCloudDialogProps {
 
 type Load = { kind: 'loading' } | { kind: 'ready'; options: CloudRunOptions } | { kind: 'failed'; problem: SpecsProblem }
 
-export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, preferWorkspaceId = null, assumptions, oddities, onClose, onStarted, onView }: RunInCloudDialogProps) {
+export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, about, preferWorkspaceId = null, assumptions, oddities, onClose, onStarted, onView }: RunInCloudDialogProps) {
   const { t } = useTranslation()
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -334,7 +337,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, 
       name="run-in-cloud"
       wide
       title={t('specs.cloudRun.dialog.title', { key: itemKey })}
-      description={<p>{t('specs.cloudRun.dialog.description', { key: itemKey })}</p>}
+      description={<p>{t(about.key, about.values)}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void start()}

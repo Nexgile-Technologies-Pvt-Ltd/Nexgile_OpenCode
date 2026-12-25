@@ -131,6 +131,11 @@ export interface Words {
 export type Ticketed = Pick<WorkItem, 'ticket'>
 /** Whether the item's ticket sets this field, by the names of `WORK_ITEM_FIELDS`. */
 export const setInJira = (item: Ticketed, field: string): boolean => item.ticket?.sets.includes(field as WorkItemTicketField) ?? false
+/** What **Run in cloud** does with the item: it moves with the run, but not where its ticket sets the status. */
+export const runWords = (item: Ticketed & Pick<WorkItem, 'key'>): Words => ({
+  key: setInJira(item, 'status') ? 'specs.cloudRun.dialog.descriptionTicket' : 'specs.cloudRun.dialog.description',
+  values: { key: item.key, tracker: trackerName(item.ticket?.kind ?? ''), ticket: item.ticket?.key ?? '' },
+})
 /** "Jira sets this field. Change it in SHOP-12.", as the server says it. */
 export const setInJiraWords = (item: Ticketed): Words => ({ key: 'specs.workItems.ticket.setInJira', values: { tracker: trackerName(item.ticket?.kind ?? ''), key: item.ticket?.key ?? '' } })
 

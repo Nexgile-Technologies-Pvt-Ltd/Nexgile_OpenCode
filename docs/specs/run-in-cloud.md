@@ -99,7 +99,8 @@ The run changes the item as the agent working for the person who started it (its
 | fails or stops | a comment with the reason, once |
 | is resolved | nothing |
 
-A run never sets Done, Canceled, Backlog or Ready. The thread is also linked on the item. Text from the thread (a
+A run never sets Done, Canceled, Backlog or Ready. It sets no status at all where [a ticket sets it](jira.md#work-items-that-follow-their-tickets);
+the dialog says so before the run. The thread is also linked on the item. Text from the thread (a
 summary, a reason) has anything shaped like a secret masked and is cut to 2,000 characters.
 
 ## What the thread is told

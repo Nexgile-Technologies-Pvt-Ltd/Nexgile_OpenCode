@@ -91,6 +91,7 @@ import {
   PICKABLE_STATUSES,
   PRIORITY_KEYS,
   reapply,
+  runWords,
   setInJira,
   SOURCE_KEYS,
   sourceWords,
@@ -834,6 +835,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           orgSlug={org.slug}
           projectKey={project.key}
           itemKey={item.key}
+          about={runWords(item)}
           assumptions={item.assumptions}
           oddities={item.oddities}
           preferWorkspaceId={runDialog.preferWorkspaceId}
