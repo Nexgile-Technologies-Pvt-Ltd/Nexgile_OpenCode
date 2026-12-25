@@ -12,7 +12,7 @@ import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.l
 import type { Fetch } from '../http/index.ts'
 import type { GoogleAccess } from './google-access.ts'
 import type { ListedModel } from './price-list.ts'
-import type { SecretSource } from './secrets.ts'
+import type { SecretSource } from '../secrets/local.ts'
 import type { ConnectionSettings, ModelChoice } from './settings.ts'
 
 /** When nobody says how much a model can read and write. */

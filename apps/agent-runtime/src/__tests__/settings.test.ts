@@ -349,9 +349,29 @@ describe('the business systems of an area', () => {
     ['the secret itself in a group', '{ env: LEDGER_KEY }', '{ value: hidden-word }', `${field}.ledger.secret`, 'is a secret'],
     ['a sign-in without its secret', '        secret: { env: LEDGER_KEY }\n', '', `${field}.ledger.secret`, 'is missing: write { env: NAME }'],
     ['a database without a password', '        secret: { file: ./stock-password }\n', '', `${field}.stock.secret`, 'is missing'],
+    ['a key service that the settings do not know', '{ env: LEDGER_KEY }', '{ vault: secret/data/finance/ledger#key }', `${field}.ledger.secret.vault`, 'needs "secrets.vault"'],
     ['a secret that nobody sends', 'sign_in: none }\n', 'sign_in: none }\n        secret: { env: LEDGER_KEY }\n', `${field}.search.secret`, 'is never sent'],
   ])('%s', (_, from, to, at, says) => {
     expect(wrong(from, to)).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
+  })
+})
+
+describe('the key services of the company', () => {
+  const services = (text: string, secret: string) => but('  sales:\n', `    connections:\n      ledger: { kind: http, settings: { url: https://ledger.example.com, sign_in: bearer }, secret: ${secret} }\n  sales:\n`).replace('areas:\n', `secrets:\n${text}\nareas:\n`)
+  test('are read, and a connection names a place in them', () => {
+    expect(read(SOUND).secrets).toEqual({})
+    const settings = read(services('  vault: { address: "https://vault.example.com:8200/", access: { roleId: finance, secretId: { file: ./vault-id } } }', '{ vault: secret/data/finance/ledger#key }'))
+    expect(settings.secrets).toEqual({ vault: { address: 'https://vault.example.com:8200', access: { roleId: 'finance', secretId: { file: './vault-id' }, mount: 'approle' } } })
+    expect(settings.areas[0]!.connections[0]!.secret).toEqual({ vault: 'secret/data/finance/ledger#key' })
+    expect(read(services('  aws: { region: eu-central-1, access: machine }', 'stored')).areas[0]!.connections[0]!.secret).toBe('stored')
+  })
+
+  test('a mistake names the field, and no value', () => {
+    expect(problems(services('  vault: { address: https://vault.example.com, access: { token: hidden-word } }\n  gcp: {}', '{ vault: secret/../hidden-word#key }')).map(({ field, message }) => `${field} ${message}`)).toEqual([
+      'secrets.vault.access use { token: … }, { roleId: …, secretId: … } or { kubernetesRole: … }',
+      'secrets.gcp is not a setting',
+      'areas.finance.connections.ledger.secret.vault use a path and a field, such as secret/data/finance/ledger#key',
+    ])
   })
 })
 

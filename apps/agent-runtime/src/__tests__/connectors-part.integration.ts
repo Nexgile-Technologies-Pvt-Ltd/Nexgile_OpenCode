@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { RunScope, ToolCall } from '@nexgile/agent-runtime/contracts'
+import { sealSecret } from '@nexgile/agent-runtime/secrets'
 import { getSecret, listConnections, listSecrets, putConnection, putSecret, type AreaTx } from '@nexgile/agent-runtime/store'
 import { addTestRun } from '@nexgile/agent-runtime/store/testing'
+import { madeUpVault } from '@nexgile/agent-runtime/testing'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { createConnectors } from '../connectors-part.ts'
 import { createGateway } from '../gateway-part.ts'
@@ -35,9 +37,9 @@ afterAll(async () => {
 const LEDGERLY = () => `      ledgerly: { kind: http, settings: { url: "${business.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: { file: ./ledger-key } }\n`
 const TOOLS = '      tools: { kind: mcp, settings: { url: https://tools.example.com/mcp, sign_in: bearer }, secret: { env: TOOLS_TOKEN } }\n'
 /** Without the engine, of which one process can have only one. */
-const start = async (connections: string, env: Record<string, string> = {}): Promise<Runtime> => {
+const start = async (connections: string, env: Record<string, string> = {}, more = ''): Promise<Runtime> => {
   await running?.stop()
-  const settings = t.settings((text) => text.replace('  sales:\n', `    connections:\n${connections}  sales:\n`))
+  const settings = t.settings((text) => text.replace('  sales:\n', `    connections:\n${connections}  sales:\n`).concat(more))
   running = await t.start({ parts: ({ actions }) => [actions], env }, settings)
   return running.runtime
 }
@@ -101,7 +103,7 @@ test('what changed in the settings changes, what they no longer name goes, and w
 
 test('a secret is read for each call: one that is missing stops the connection and not the program', async () => {
   const runtime = await start(LEDGERLY() + TOOLS)
-  expect(t.lines.filter(({ event }) => event === 'connection_secret_missing')).toMatchObject([{ level: 'warn', field: 'areas.finance.connections.tools.secret', why: 'The variable TOOLS_TOKEN is empty or not set.' }])
+  expect(t.lines.filter(({ event }) => event === 'connection_secret_missing')).toMatchObject([{ level: 'warn', field: 'areas.finance.connections.tools.secret', why: 'The variable "TOOLS_TOKEN" is not set.' }])
   expect(await invoice(runtime)).toBe('{"total":"480.00"}')
   // the connection belongs to one area
   expect(await invoice(runtime, 'sales')).toBe('no connection')
@@ -115,10 +117,40 @@ test('a secret is read for each call: one that is missing stops the connection a
   expect(await invoice(runtime)).toBe('{"total":"480.00"}')
 })
 
+test('a secret that an administrator gives is used at once, and the place of before holds no more', async () => {
+  await start(LEDGERLY())
+  const runtime = await start(LEDGERLY().replace(/secret: .*\}/, 'secret: stored }'))
+  const kept = await rows(runtime)
+  expect(kept.connections.find(({ name }) => name === 'ledgerly')).toMatchObject({ secret: 'ledgerly' })
+  expect(kept.secrets.map(({ name }) => name)).not.toContain('ledgerly')
+  expect(t.lines.filter(({ event }) => event === 'connection_secret_missing')).toMatchObject([{ why: 'The area has no secret "ledgerly".' }])
+  expect(await invoice(runtime)).toBe('not_sent no_settings')
+  const give = (value: string) => runtime.store.inArea('finance', (tx) => putSecret(tx, { name: 'ledgerly', source: 'stored', ...sealSecret(runtime.settings.encryptionKeys, ['secret', 'finance', 'ledgerly'], value), by: 'olivia', at: new Date('2026-12-04T10:00:00Z') }))
+  await give(DEV_LEDGERLY.apiKeys.clerk)
+  expect(await invoice(runtime)).toBe('{"total":"480.00"}')
+  await give('made-up-old-key')
+  expect(await invoice(runtime)).toBe('refused sign_in_needed')
+  await give(DEV_LEDGERLY.apiKeys.clerk)
+
+  // the next start keeps it, and settings that name a place win again
+  expect(await invoice(await start(LEDGERLY().replace(/secret: .*\}/, 'secret: stored }')))).toBe('{"total":"480.00"}')
+  expect((await rows(await start(LEDGERLY()))).secrets.find(({ name }) => name === 'ledgerly')).toMatchObject({ source: 'file', keyId: null, changedBy: 'settings' })
+})
+
+test('a secret can lie in a key service', async () => {
+  const vault = madeUpVault()
+  vault.secrets['finance/ledger']!.key = DEV_LEDGERLY.apiKeys.clerk
+  await vault.service.open()
+  const runtime = await start(LEDGERLY().replace(/secret: .*\}/, 'secret: { vault: kv/finance/ledger#key } }'), { VAULT_TOKEN: 't-root' }, `secrets:\n  vault: { address: '${vault.service.url}', access: { token: { env: VAULT_TOKEN } } }\n`)
+  expect(vault.service.asked).toEqual([])
+  expect(await invoice(runtime)).toBe('{"total":"480.00"}')
+  await vault.service.close()
+})
+
 test('calls leave through the network of the program, with its proxy and its certificates', async () => {
-  const { settings, store, network, log } = await start(LEDGERLY())
+  const { settings, store, secrets, network, log } = await start(LEDGERLY())
   const asked: string[] = []
-  const connectors = await createConnectors({ settings, store, log, env: {}, network: { ...network, fetch: (address, init) => (asked.push(String(address)), network.fetch(address, init)) } })
+  const connectors = await createConnectors({ settings, store, secrets, log, network: { ...network, fetch: (address, init) => (asked.push(String(address)), network.fetch(address, init)) } })
   expect(await invoice({ connectors })).toBe('{"total":"480.00"}')
   expect(asked).toEqual([`${business.urls.ledgerly}/invoices/inv-1001`])
   await connectors.close()

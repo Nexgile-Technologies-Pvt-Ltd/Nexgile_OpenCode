@@ -1,6 +1,6 @@
 /** What a connector needs to sign in, and how it keeps that to itself. */
 import type { Json, ToolOutcome } from '../contracts/index.ts'
-import { withoutSecrets } from '../models/secrets.ts'
+import { withoutSecrets } from '../secrets/local.ts'
 import { CallFailure } from './failure.ts'
 
 /** What the Runtime knows about a connection. Why it cannot be read stays out of the message: that can name where a secret is. */

@@ -18,7 +18,7 @@ import { KeyProblem, vendorCall, type VendorCall } from './kinds.ts'
 import { fromPi, toPi } from './messages.ts'
 import { listedModel, type ListedModel } from './price-list.ts'
 import { costOf, highestCostOf, type ModelPrices } from './prices.ts'
-import { SecretMissing, withoutSecrets, type SecretSource } from './secrets.ts'
+import { SecretMissing, withoutSecrets, type SecretSource } from '../secrets/local.ts'
 import { ownPrices, type ConnectionSettings, type ModelChoice, type ModelSettings } from './settings.ts'
 
 /** Something that a person has to repair. The same one is told at most once an hour. */

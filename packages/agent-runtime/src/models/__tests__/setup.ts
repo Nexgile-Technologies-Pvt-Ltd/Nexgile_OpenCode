@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import type { Clock, ModelRequest, Stop, StopQuestion } from '../../contracts/index.ts'
 import type { MadeUpVendors } from '../../testing/vendors.ts'
 import { createModelClient, readModelSettings, type ModelClientParts, type ModelNotice, type ModelSettings } from '../index.ts'
-import { localSecrets } from '../secrets.ts'
+import { localSecrets } from '../../secrets/local.ts'
 
 /** Every made-up key holds this text. No output may. */
 export const MARKER = 'MARKER-5f1e9c'

@@ -25,7 +25,7 @@ areas:
               scope: ledger.write               # when the service wants one; audience is there too
           at_once: 10                           # calls at the same time; without it, 10
           per_second: 20                        # calls that begin within a second; without it, no limit
-        secret: { env: LEDGER_CLIENT_SECRET }   # or { file: /run/secrets/ledger }
+        secret: { env: LEDGER_CLIENT_SECRET }   # or a file or a key service: secrets.md
 ```
 
 | `sign_in` | What the secret of the connection is | What is sent |

@@ -7,19 +7,12 @@
 import { z } from 'zod'
 import { isDecimal } from './decimal.ts'
 import type { ModelPrices } from './prices.ts'
+import { keyPlace } from '../secrets/places.ts'
+
+export type { KeyPlace } from '../secrets/places.ts'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 const id = z.string().regex(ID, 'use small letters, digits and "-", at most 64 characters')
-
-/** Where a key lies. A stored secret (GTW-7) becomes a third form. */
-export type KeyPlace = { env: string } | { file: string }
-const keyPlace = z.union(
-  [
-    z.strictObject({ env: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,199}$/, 'use the name of an environment variable') }),
-    z.strictObject({ file: z.string().min(1).max(4096) }),
-  ],
-  { error: 'say where the key lies: { env: NAME } or { file: /path }. Never write a key into the settings' },
-)
 
 const address = z.string().max(2000).superRefine((text, context) => {
   let url: URL

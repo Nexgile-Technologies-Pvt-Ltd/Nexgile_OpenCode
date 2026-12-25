@@ -35,7 +35,7 @@ export interface Network {
 
 export interface NetworkInput {
   settings: NetworkSettings
-  /** Reads a secret by its place (`models/secrets.ts`). */
+  /** Reads a secret by its place (`secrets/local.ts`). */
   secret(place: { env: string } | { file: string }): Promise<string>
   readFile(path: string): Promise<string>
   /** Only tests pass another one: Bun's `fetch` and the AWS SDK read the environment of the process. */

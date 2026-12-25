@@ -1,10 +1,10 @@
 /**
- * Where the keys of the model connections come from: an environment variable or a file, read again for each call, so
- * that a changed key works without a restart. GTW-7 (#1384) puts the customer's key services behind the same interface.
+ * The secrets of the installation itself, such as the keys of its models: an environment variable or a file, read again for each call, so
+ * that a changed key works without a restart. The secrets of an area are in `area-secrets.ts`.
  */
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import type { KeyPlace } from './settings.ts'
+import type { KeyPlace } from './places.ts'
 
 export interface SecretSource {
   /** Throws `SecretMissing`, whose text names the place and never a value. */

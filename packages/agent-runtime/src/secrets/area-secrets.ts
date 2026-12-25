@@ -1,0 +1,155 @@
+/**
+ * The secrets of an area (GTW-7), for the one connector that needs one now. Nothing here gives a secret to an agent, a prompt, an event or a
+ * log, and no message holds a value.
+ *
+ * What an administrator changes holds for the next call. A file, a variable and the database are read each time. A key service of the
+ * customer is asked again after a minute; when it is away, the last value holds for some more minutes, and not after a restart.
+ */
+import { readFile, stat } from 'node:fs/promises'
+import type { Clock } from '../contracts/index.ts'
+import type { RuntimeKeys } from '../record/case-keys.ts'
+import { addTrouble, getSecret, type Store } from '../store/index.ts'
+import { isReference, type OuterSource } from './places.ts'
+import { codeOf, type KeyService } from './service.ts'
+import { openSecret } from './stored.ts'
+import { MOST_BYTES, SecretUnreadable, textOfSecret } from './unreadable.ts'
+
+export type ServiceName = 'vault' | 'aws' | 'azure'
+
+export interface AreaSecretsDeps {
+  store: Pick<Store, 'inArea'>
+  clock: Pick<Clock, 'now'>
+  keys: RuntimeKeys
+  env: Record<string, string | undefined>
+  services: Partial<Record<ServiceName, KeyService>>
+  log: { warn(event: string, details: Record<string, string | number | null>): void }
+}
+
+export interface ReadSecret {
+  value: string
+  /** It ended with a line break, which is cut: a common mistake with files. */
+  wasCut: boolean
+}
+
+/** A value from a key service is not asked for again within this time. */
+export const FRESH_MS = 60_000
+/** While the service is away, the last value holds for this long after it was read. */
+export const HOLDS_MS = 15 * 60_000
+/** A service that is away is not asked at each call. */
+const AWAY_MS = 5_000
+/** Operators hear of the same thing once in this time. */
+const TELL_AGAIN_MS = 10 * 60_000
+
+interface Kept {
+  value: string
+  readAt: number
+  askAgainAt: number
+}
+
+const SERVICES: Record<ServiceName, string> = { vault: 'HashiCorp Vault', aws: 'AWS Secrets Manager', azure: 'Azure Key Vault' }
+
+export class AreaSecrets {
+  private readonly kept = new Map<string, Kept>()
+  private readonly asked = new Map<string, Promise<string>>()
+  private readonly told = new Map<string, number>()
+
+  constructor(private readonly deps: AreaSecretsDeps) {}
+
+  /** The value of a secret of the area. Rejects with `SecretUnreadable`, and tells the operators of the area why. */
+  async read(areaId: string, name: string): Promise<string> {
+    try {
+      const { value, wasCut } = await this.look(areaId, name)
+      if (wasCut) await this.tell(areaId, 'secret.line_break', name, `The value of the secret "${name}" ends with a line break. It is cut for each call. Take it out where the secret lies.`)
+      return value
+    } catch (error) {
+      if (error instanceof SecretUnreadable) await this.tell(areaId, 'secret.unreadable', name, `The secret "${name}" cannot be read, so calls that need it do not leave. ${error.message}`)
+      throw error
+    }
+  }
+
+  /** The same for an administrator who has just written it: nobody else is told. */
+  async look(areaId: string, name: string): Promise<ReadSecret> {
+    const row = await this.deps.store.inArea(areaId, (tx) => getSecret(tx, name), 'secrets.read')
+    if (!row) throw new SecretUnreadable('not_there', `The area has no secret "${name}".`)
+    const { source, reference, version } = row
+    let text: string
+    if (source === 'stored') text = openSecret(this.deps.keys, ['secret', areaId, name], { ciphertext: row.ciphertext!, keyId: row.keyId! })
+    else text = await this.outside(areaId, name, source, reference!, version)
+    const value = text.replace(/[\r\n]+$/, '')
+    if (value === '') throw new SecretUnreadable('not_there', 'Its value is empty.')
+    return { value, wasCut: value !== text }
+  }
+
+  private async outside(areaId: string, name: string, source: OuterSource, reference: string, version: number): Promise<string> {
+    if (source === 'file') return readSecretFile(reference)
+    if (source === 'environment') {
+      const value = this.deps.env[reference]
+      if (value === undefined) throw new SecretUnreadable('not_there', `The variable "${reference}" is not set.`)
+      return value
+    }
+    const service = this.deps.services[source]
+    if (!service) throw new SecretUnreadable('not_allowed', `The settings of the installation have no access to ${SERVICES[source]} ("secrets.${source}").`)
+    if (!isReference(source, reference)) throw new SecretUnreadable('not_usable', `"${reference}" is no place in ${SERVICES[source]}.`)
+    return this.fromService(JSON.stringify([areaId, name, source, reference, version]), service, reference)
+  }
+
+  private async fromService(key: string, service: KeyService, reference: string): Promise<string> {
+    const at = this.deps.clock.now().getTime()
+    const kept = this.kept.get(key)
+    if (kept && at < kept.askAgainAt) return kept.value
+    let asked = this.asked.get(key)
+    if (!asked) {
+      // it belongs to nobody alone: a call that is canceled takes it from no other
+      asked = service.read(reference).finally(() => this.asked.delete(key))
+      this.asked.set(key, asked)
+    }
+    try {
+      const value = await asked
+      const now = this.deps.clock.now().getTime()
+      for (const [other, { readAt }] of this.kept) if (now - readAt >= HOLDS_MS) this.kept.delete(other)
+      this.kept.set(key, { value, readAt: now, askAgainAt: now + FRESH_MS })
+      return value
+    } catch (error) {
+      const now = this.deps.clock.now().getTime()
+      if (kept && error instanceof SecretUnreadable && error.code === 'away' && now - kept.readAt < HOLDS_MS) {
+        kept.askAgainAt = now + AWAY_MS
+        this.deps.log.warn('key_service_away', { why: error.message, holds_for_s: Math.round((HOLDS_MS - (now - kept.readAt)) / 1000) })
+        return kept.value
+      }
+      // what the service took back holds no more
+      this.kept.delete(key)
+      throw error
+    }
+  }
+
+  private async tell(areaId: string, code: string, name: string, message: string): Promise<void> {
+    const { store, clock, log } = this.deps
+    const at = clock.now()
+    const key = JSON.stringify([areaId, code, name, message])
+    const last = this.told.get(key)
+    if (last !== undefined && at.getTime() - last < TELL_AGAIN_MS) return
+    for (const [other, time] of this.told) if (at.getTime() - time >= TELL_AGAIN_MS) this.told.delete(other)
+    this.told.set(key, at.getTime())
+    try {
+      await store.inArea(areaId, (tx) => addTrouble(tx, { code, about: { secret: name }, message, at }), 'secrets.tell')
+    } catch (error) {
+      this.told.delete(key)
+      log.warn('operators_not_told', { area: areaId, code, why: error instanceof Error ? error.name : 'unknown error' })
+    }
+  }
+}
+
+async function readSecretFile(path: string): Promise<string> {
+  const place = `The file "${path}"`
+  let bytes: Uint8Array
+  try {
+    const about = await stat(path)
+    if (!about.isFile()) throw new SecretUnreadable('not_usable', `${place} is no file.`)
+    if (about.size > MOST_BYTES) throw new SecretUnreadable('not_usable', `${place} has more than ${MOST_BYTES / 1024} KB, so it is no secret that can be used.`)
+    bytes = await readFile(path)
+  } catch (error) {
+    if (error instanceof SecretUnreadable) throw error
+    throw new SecretUnreadable('not_there', `${place} cannot be read (${codeOf(error)}).`)
+  }
+  return textOfSecret(bytes, place)
+}

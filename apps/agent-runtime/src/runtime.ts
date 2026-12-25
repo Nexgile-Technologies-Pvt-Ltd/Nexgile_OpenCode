@@ -8,6 +8,7 @@ import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
+import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { Workflows } from './interpreter-part.ts'
@@ -25,6 +26,8 @@ export interface Runtime {
   readonly recordCheck: CheckOptions
   /** Open once its part has started. */
   readonly engine: PostgresEngine
+  /** The secrets of each area, for whoever has to sign in to a system at this moment. */
+  readonly secrets: AreaSecrets
   /** The connections of each area to its business systems. For runs, only the gateway calls them. */
   readonly connectors: Connectors
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */

@@ -121,6 +121,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `mail.folder` | no | In place of `smtp`: each email becomes a file in this folder, for trying the Runtime out |
 | `network` | no | The company's proxy and its own certificate authorities, for every call that leaves the program ([models.md](models.md#proxy-and-certificates)) |
 | `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
+| `secrets` | no | The company's key services, where secrets of connections can lie: `vault`, `aws` and `azure` ([secrets.md](secrets.md#how-the-runtime-gets-into-a-key-service)) |
 | `studio.address` | no | Where releases come from. Without it, packages are installed as files |
 | `releases.keys` | no | The public keys whose [releases](releases.md) may be installed. Without one, none can |
 | `telemetry.record` | no | Every new event of the record as a line of JSON to your own system: to `url`, or into `file` ([telemetry.md](telemetry.md#the-record-as-a-stream)) |
@@ -132,7 +133,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.connections.<name>` | no | A business system that agents and workflows of this area may call. A package names it in its `connections.yaml` with the same name, at most 63 small letters, digits and `-`. No other area reaches it |
 | `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)) or `sql` ([databases.md](databases.md)) |
 | `….settings` | yes | Where the system is and how the Runtime signs in, as the page of the kind says |
-| `….secret` | when it signs in, secret | The key, the token or the password. It is read again for each call, so a changed file works at once. A variable of the environment changes with a restart |
+| `….secret` | when it signs in, secret | Where the key, the token or the password lies: a file, a variable, a key service, or `stored` in the Runtime ([secrets.md](secrets.md#where-a-secret-can-lie)). A changed secret works without a restart |
 | `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#three-ways-to-install) |
 | `areas.<id>.forTests` | no | `true`: an area for trying things out, which also takes a release without a test report |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |

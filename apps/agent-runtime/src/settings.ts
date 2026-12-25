@@ -12,6 +12,7 @@ import { CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '@ne
 import { networkSettings, type NetworkSettings } from '@nexgile/agent-runtime/http'
 import { modelSettings, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
+import { secretServicesSettings, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
 import { assertAreaId } from '@nexgile/agent-runtime/store'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
@@ -103,6 +104,8 @@ export interface Settings {
   network: NetworkSettings
   /** The connections to models, and which model each area has for each role that a package names. */
   models: ModelSettings
+  /** The key services of the customer, where secrets of connections can lie. */
+  secrets: SecretServicesSettings
   areas: AreaSettings[]
 }
 
@@ -340,6 +343,7 @@ function schemas({ folder, env }: SettingsSource) {
     telemetry: z.strictObject({ record: recordStream.nullish(), openTelemetry: openTelemetry.nullish() }).nullish().transform((v): TelemetrySettings => ({ record: v?.record ?? null, openTelemetry: v?.openTelemetry ?? null })),
     network: networkSettings.nullish().transform((v) => v ?? networkSettings.parse({})),
     models: modelSettings.nullish().transform((v): ModelSettings => v ?? modelSettings.parse({ connections: {}, areas: {} })),
+    secrets: secretServicesSettings.nullish().transform((v): SecretServicesSettings => v ?? {}),
     areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): AreaSettings => ({ id, ...v }))),
   }
 }
@@ -390,7 +394,7 @@ const placeOf = (place: ObjectSettings): string => (place.kind === 'folder' ? pl
 
 /** What the schemas cannot say beside other mistakes: the names that somebody chose, and fields that belong together. */
 function checkNames(given: Record<string, unknown>, problem: (path: string[], message: string) => void): void {
-  const { objects, record, mail, models, areas } = given
+  const { objects, record, mail, models, secrets, areas } = given
   if (isGroup(objects) && 'folder' in objects === 's3' in objects) problem(['objects'], 'needs "folder" or "s3", and not both')
   if (isGroup(record) && isGroup(record.copies) && 'folder' in record.copies === 's3' in record.copies) problem(['record', 'copies'], 'needs "folder" or "s3", and not both')
   if (isGroup(mail) && 'folder' in mail === 'smtp' in mail) problem(['mail'], 'needs "smtp" or "folder", and not both')
@@ -399,7 +403,12 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
   if (isGroup(models) && isGroup(models.areas)) for (const id of Object.keys(models.areas)) if (!Object.hasOwn(areas, id)) problem(['models', 'areas', id], 'is no area of "areas"')
   for (const [id, area] of Object.entries(areas)) {
     if (!isAreaId(id)) problem(['areas', id], 'is not the id of an area: it begins with a small letter and has small letters, digits and "-", at most 63')
-    if (!isGroup(area) || !isGroup(area.roles)) continue
+    if (!isGroup(area)) continue
+    for (const [name, connection] of Object.entries(isGroup(area.connections) ? area.connections : {})) {
+      const place = isGroup(connection) && isGroup(connection.secret) ? connection.secret : {}
+      for (const service of ['vault', 'aws', 'azure']) if (service in place && !(isGroup(secrets) && service in secrets)) problem(['areas', id, 'connections', name, 'secret', service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
+    }
+    if (!isGroup(area.roles)) continue
     for (const role of Object.keys(area.roles)) if (!ROLE.test(role)) problem(['areas', id, 'roles', role], 'is not a role: small letters, digits and "-", at most 64')
     if (!('administrator' in area.roles)) problem(['areas', id, 'roles', 'administrator'], 'is missing: without an administrator nobody could give a role in this area')
   }

@@ -2,15 +2,14 @@
  * The business systems of an area in the program: what the settings say about them goes into the database, and the connectors read it there
  * at each call. What an area no longer names is taken out again.
  */
-import { resolve } from 'node:path'
 import { z } from 'zod'
 import { connectorsOf, type Connectors } from '@nexgile/agent-runtime/connectors'
 import { HttpSettingsSchema } from '@nexgile/agent-runtime/connectors/http'
 import { McpSettingsSchema } from '@nexgile/agent-runtime/connectors/mcp'
 import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
-import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { Clock, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
-import { localSecrets, SecretMissing, type KeyPlace } from '@nexgile/agent-runtime/models'
+import { AreaSecrets, keyServices, localSecrets, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecret, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type Store } from '@nexgile/agent-runtime/store'
 import type { Log } from './log.ts'
 import type { Environment } from './models-part.ts'
@@ -18,8 +17,7 @@ import type { Settings } from './settings.ts'
 
 /** The name that a package has in its `connections.yaml`. */
 const NAME = /^[a-z][a-z0-9-]{0,62}$/
-const SECRET = 'write { env: NAME } for a variable of the environment, or { file: /path } for a file'
-const secret = z.union([z.strictObject({ env: z.string().min(1) }), z.strictObject({ file: z.string().min(1) })], { error: `is a secret, so it does not stand in this file: ${SECRET}` }).optional()
+const secret = secretPlace.optional()
 
 export const connectionsSchema = z
   .record(
@@ -36,7 +34,7 @@ export const connectionsSchema = z
       )
       .superRefine(({ settings, secret: place }, ctx) => {
         const signsIn = !('sign_in' in settings && settings.sign_in === 'none')
-        if (signsIn && place === undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is missing: ${SECRET}` })
+        if (signsIn && place === undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is missing: ${SECRET_PLACES}` })
         if (!signsIn && place !== undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: 'is never sent, because "sign_in" is none' })
       }),
   )
@@ -47,7 +45,7 @@ export interface ConnectionSettings {
   name: string
   kind: 'http' | 'mcp' | 'sql'
   settings: JsonObject
-  secret: KeyPlace | null
+  secret: SecretPlace | null
 }
 
 /** Whoever changed a row in another way keeps it: only what came from the settings goes with them. */
@@ -60,11 +58,17 @@ export async function putConnections({ areas, folder }: Pick<Settings, 'areas' |
       id,
       async (tx) => {
         const known = await listConnections(tx)
-        for (const connection of connections) {
-          const { name, kind, settings } = connection
-          if (connection.secret) await keepSecret(tx, name, connection.secret, folder, at)
+        const rows = await listSecrets(tx)
+        for (const { name, kind, settings, secret: place } of connections) {
           const row = known.find((one) => one.name === name)
-          const wanted = { kind, settings, secret: connection.secret && name }
+          const wanted = { kind, settings, secret: place && name }
+          if (place && place !== 'stored') await keepPlace(tx, name, place, folder, at)
+          else if (row?.secret === name && rows.some((one) => one.name === name && one.changedBy === BY)) {
+            // what an administrator gives comes later, and until then the place of before holds no more
+            await putConnection(tx, { name, ...wanted, secret: null, by: BY, at })
+            await deleteSecret(tx, name)
+            row.secret = null
+          }
           if (!row || !Bun.deepEquals({ kind: row.kind, settings: row.settings, secret: row.secret }, wanted, true)) await putConnection(tx, { name, ...wanted, by: BY, at })
         }
         const old = known.filter(({ name, changedBy }) => changedBy === BY && !connections.some((one) => one.name === name))
@@ -80,8 +84,8 @@ export async function putConnections({ areas, folder }: Pick<Settings, 'areas' |
 }
 
 /** Only where it is. The value never comes into the database. */
-async function keepSecret(tx: AreaTx, name: string, place: KeyPlace, folder: string, at: Date): Promise<void> {
-  const wanted = 'env' in place ? ({ source: 'environment', reference: place.env } as const) : ({ source: 'file', reference: resolve(folder, place.file) } as const)
+async function keepPlace(tx: AreaTx, name: string, place: Exclude<SecretPlace, 'stored'>, folder: string, at: Date): Promise<void> {
+  const wanted = referenceOf(place, folder)
   const row = await getSecret(tx, name)
   if (row?.source !== wanted.source || row.reference !== wanted.reference) await putSecret(tx, { name, ...wanted, by: BY, at })
 }
@@ -91,32 +95,28 @@ interface Base {
   store: Store
   network: Network
   env: Environment
+  clock: Clock
   log: Log
 }
 
+export function createSecrets({ settings, store, network, env, clock, log }: Base): AreaSecrets {
+  const now = () => clock.now()
+  return new AreaSecrets({ store, clock, keys: settings.encryptionKeys, env, services: keyServices(settings.secrets, { fetch: network.fetch, own: localSecrets(env, settings.folder), now }), log })
+}
+
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ settings, store, network, env, log }: Base): Promise<Connectors> {
-  const secrets = localSecrets(env, settings.folder)
-  // like the key of a model, a secret that is not there stops one connection and not the program
+export async function createConnectors({ settings, store, network, secrets, log }: Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets }): Promise<Connectors> {
+  // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id, connections } of settings.areas) {
     for (const { name, secret: place } of connections) {
+      if (!place || (place !== 'stored' && !('env' in place) && !('file' in place))) continue
       try {
-        if (place) await secrets.read(place)
+        await secrets.look(id, name)
       } catch (err) {
-        if (!(err instanceof SecretMissing)) throw err
+        if (!(err instanceof SecretUnreadable)) throw err
         log.warn('connection_secret_missing', { field: `areas.${id}.connections.${name}.secret`, why: err.message })
       }
     }
   }
-  return connectorsOf({
-    store,
-    fetch: network.fetch,
-    /** Read again for each call. GTW-7 (#1384) brings the key services and secrets that the database keeps encrypted. */
-    async secretOf(areaId, name) {
-      const row = await store.inArea(areaId, (tx) => getSecret(tx, name), 'connectors.secret')
-      if (row?.source === 'environment') return secrets.read({ env: row.reference! })
-      if (row?.source === 'file') return secrets.read({ file: row.reference! })
-      throw new Error(`The secret "${name}" of the area "${areaId}" cannot be read here.`)
-    },
-  })
+  return connectorsOf({ store, fetch: network.fetch, secretOf: (areaId, name) => secrets.read(areaId, name) })
 }

@@ -11,7 +11,7 @@ import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
-import { createConnectors, putConnections } from './connectors-part.ts'
+import { createConnectors, createSecrets, putConnections } from './connectors-part.ts'
 import { createEngine, enginePart } from './engine-part.ts'
 import { createGateway } from './gateway-part.ts'
 import { keyCaller } from './http/caller.ts'
@@ -148,7 +148,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const stops = new StoredStops({ store, record, clock })
     const models = await createModels({ settings, env, network, store, stops, clock, log })
     const releases = createReleases({ settings, store, clock }, closing.signal)
-    const connectors = await createConnectors({ settings, store, network, env, log })
+    const secrets = createSecrets({ settings, store, network, env, clock, log })
+    const connectors = await createConnectors({ settings, store, network, secrets, log })
     const { part: actions, gateway, ledger } = createGateway({ store, releases, record, approvals, content, stops, connectors, log, clock })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, clock })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
@@ -159,7 +160,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
     const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, inbox, recordKeeper, actions, stopKeeper, programId, log, clock }), checks]
-    const runtime: Runtime = { settings, store, record, recordCheck, engine, connectors, gateway, ledger, approvals, questions, content, stops, switches, releases, network, models, workflows, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, connectors, gateway, ledger, approvals, questions, content, stops, switches, releases, network, models, workflows, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })
