@@ -15,7 +15,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
-import { contractProblem, fieldWords, nameFault, nameOfFile, pathFault, readPickedFile, type ContractRequestProblem } from './model'
+import { contractProblem, fieldWords, nameFault, nameOfFile, nameOfPicked, pathFault, readPickedFile, type ContractRequestProblem } from './model'
 
 const FIELD = 'h-9 w-full rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const FILE_INPUT = 'w-full text-label-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5'
@@ -154,7 +154,7 @@ export function AddContractDialog({ client, orgId, projectId, spec, taken, onClo
       }
       return wanted
     }
-    if (way === 'file' && picked) return free(nameOfFile(picked.name))
+    if (way === 'file' && picked) return free(nameOfPicked(picked, spec.title))
     if (way === 'repository') return free(nameOfFile(file.path))
     const kind = way === 'start' ? format : (sniffContractFormat(text) ?? 'openapi')
     return free(contractNameFor(spec.title, kind, way === 'file' && /^\s*\{/.test(text) ? 'json' : 'yaml'))

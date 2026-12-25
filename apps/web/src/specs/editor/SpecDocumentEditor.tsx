@@ -159,7 +159,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const suggest = useSuggestModeController()
   const [contentError, setContentError] = useState(false)
   const [unsentDismissed, setUnsentDismissed] = useState<string | null>(null)
-  const [refusal, setRefusal] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<{ key: string; words: string } | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const [editor, setEditor] = useState<Editor | null>(null)
   const [selection, setSelection] = useState<SpecDocumentContext['selection']>(null)
@@ -324,9 +324,10 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const lockedDate = approvedAt ? formatDate(approvedAt, { locale: i18n.language || 'en' }) : null
   const returnTo = typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`
 
-  const showRefusal = useCallback((key: string) => {
-    setRefusal(key)
-    announce(t(key))
+  const showRefusal = useCallback((key: string, files?: string) => {
+    const words = files ? t('specs.editor.attachments.ofFile', { name: files, reason: t(key) }) : t(key)
+    setRefusal({ key, words })
+    announce(words)
   }, [announce, t])
   useEffect(() => {
     if (!refusal) return
@@ -378,8 +379,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {unsent !== null && <UnsentChangesBanner text={unsent} reason={denied ? 'noAccess' : 'changed'} onDismiss={() => setUnsentDismissed(unsent)} />}
         {/* at the caret's height nobody sees the top of a long document: the notice stays in sight */}
         {refusal && (
-          <div className="sticky top-2 z-20 rounded-md bg-background" data-paste-refused="" data-edit-refused={refusal}>
-            <Notice>{t(refusal)}</Notice>
+          <div className="sticky top-2 z-20 rounded-md bg-background" data-paste-refused="" data-edit-refused={refusal.key}>
+            <Notice>{refusal.words}</Notice>
           </div>
         )}
         {above && <div className={view.kind === 'live' ? 'contents' : 'hidden'}>{above(parts)}</div>}
@@ -534,7 +535,8 @@ interface LiveEditorProps {
   ctx: SpecDocumentContext
   onEditor: (editor: Editor | null) => void
   onSelection: (selection: SpecDocumentContext['selection']) => void
-  onRefused: (key: string) => void
+  /** `files`: the names of the files the sentence is about. */
+  onRefused: (key: string, files?: string) => void
   onContentError: () => void
   onAnnounce: (text: string) => void
 }
@@ -574,7 +576,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         // SPC-17: pasted, dropped and inserted images are uploaded; attachment images load once known to be this project's.
         // KB-3: a knowledge note holds text only (images are knowledge files of their own): pasted images are left out;
         // so does an API contract (DSI-1).
-        ...(kind === 'knowledge' || kindIsSource(kind) ? {} : { attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: (key: string) => callbacks.current.onRefused(key), frames: () => ensureWebFrames({ crash: webCrashReporter }) } }),
+        ...(kind === 'knowledge' || kindIsSource(kind) ? {} : { attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: (key: string, files?: string) => callbacks.current.onRefused(key, files), frames: () => ensureWebFrames({ crash: webCrashReporter }) } }),
         ...(guest ? { guest: { orgId: ctx.orgId } } : {}),
         onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? frontMatterRefusalKey(kind) : reason === 'picturesLeftOut' ? 'specs.editor.attachments.leftOut' : reason === 'picturesEditingOnly' ? 'specs.editor.embeds.editingOnly' : pasteRefusalKey(kind)),
         // editing pauses (the binding writes nothing while the content does not fit); say why, and reload to go on

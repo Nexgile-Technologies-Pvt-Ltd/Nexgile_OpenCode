@@ -3,7 +3,7 @@
  * refused request and of a change, and the routes as the reading view lists them.
  */
 import type { ContractChangeJson, ContractComparisonResult } from '@nexgile/platform-client'
-import { isContractName, MAX_CONTRACT_BYTES, MAX_CONTRACT_NAME_CHARS } from '@nexgile/spec-model/contracts/files'
+import { contractNameFor, isContractName, MAX_CONTRACT_BYTES, MAX_CONTRACT_NAME_CHARS, sniffContractFormat } from '@nexgile/spec-model/contracts/files'
 import { DEVICE_NAME_PATTERN } from '@nexgile/spec-model/spec-names'
 import type { ContractRouteSummary, SchemaRow } from '@nexgile/spec-model/contracts/view'
 import { codeOf, detailNumber, detailString, invalidFields, reasonOf } from '../../shell/errors'
@@ -73,6 +73,12 @@ export function nameOfFile(file: string): string {
     .slice(0, MAX_CONTRACT_NAME_CHARS - 1 - end.length)
     .replace(/[-.]+$/, '')
   return stem === '' ? '' : `${stem}${end}`
+}
+
+/** The same for a chosen file whose name has no letter that may stand in a repository's file name (`团购.yaml`): the spec's title gives it. */
+export function nameOfPicked(picked: { name: string; text: string }, title: string): string {
+  const isJson = /\.json$/i.test(picked.name) || /^\s*\{/.test(picked.text)
+  return nameOfFile(picked.name) || contractNameFor(title, sniffContractFormat(picked.text) ?? 'openapi', isJson ? 'json' : 'yaml')
 }
 
 /** What is wrong with a name before it is sent (the server checks the same). */

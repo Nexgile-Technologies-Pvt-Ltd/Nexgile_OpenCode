@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { MAX_CONTRACT_BYTES, MAX_CONTRACT_NAME_CHARS } from '@nexgile/spec-model/contracts/files'
 import type { ContractRouteSummary } from '@nexgile/spec-model/contracts/view'
 import { en } from '../../__tests__/fixtures'
-import { changePlace, changeText, contractPartOf, contractProblem, contractViewOf, contractViews, fieldWords, filterRoutes, groupRoutes, nameFault, nameOfFile, pathFault, readPickedFile, rowPrefixes } from '../model'
+import { changePlace, changeText, contractPartOf, contractProblem, contractViewOf, contractViews, fieldWords, filterRoutes, groupRoutes, nameFault, nameOfFile, nameOfPicked, pathFault, readPickedFile, rowPrefixes } from '../model'
 
 const refused = (status: number, code: string, details?: Record<string, unknown>) => ({ status, code, message: `${code} in English`, requestId: 'req_1', ...(details ? { details } : {}) })
 const bytes = (...values: number[]) => new Blob([new Uint8Array(values)])
@@ -75,6 +75,12 @@ describe('names and paths', () => {
     expect(nameOfFile('')).toBe('')
     for (const file of [`${'a'.repeat(300)}.yaml`, '..hidden..yaml', '-x-.json']) expect(nameFault(nameOfFile(file))).toBeNull()
     expect(nameOfFile(`${'a'.repeat(300)}.yaml`).length).toBeLessThan(MAX_CONTRACT_NAME_CHARS)
+  })
+
+  test('a file with a name in Chinese letters takes the name that the spec gives', () => {
+    expect(nameOfPicked({ name: '团购.yaml', text: 'openapi: 3.1.0\n' }, '团购接口 Group API')).toBe('group-api.openapi.yaml')
+    expect(nameOfPicked({ name: '消息.json', text: '{"asyncapi": "3.0.0"}' }, 'Orders')).toBe('orders.asyncapi.json')
+    expect(nameOfPicked({ name: 'shop.yaml', text: 'openapi: 3.1.0\n' }, 'Orders')).toBe('shop.yaml')
   })
 
   test('what is wrong with a name or a path is said before it is sent', () => {

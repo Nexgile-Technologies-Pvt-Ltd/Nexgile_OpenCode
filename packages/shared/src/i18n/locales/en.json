@@ -14310,6 +14310,7 @@
   "specs.editor.attachments.loadFailed": "Image could not be loaded",
   "specs.editor.attachments.loading": "Loading image…",
   "specs.editor.attachments.noAccess": "You can't attach files here.",
+  "specs.editor.attachments.ofFile": "{{name}}: {{reason}}",
   "specs.editor.attachments.quotaExceeded": "Your organisation's storage has too little space left",
   "specs.editor.attachments.quotaExceeded_personalSpace": "Your personal space's storage has too little space left",
   "specs.editor.attachments.rateLimited": "You've uploaded many files in the last hour. Try again later.",

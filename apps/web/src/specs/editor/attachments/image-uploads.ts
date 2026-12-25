@@ -41,8 +41,8 @@ export interface ImageUploadsSetup {
   documentId: string
   t: Translate
   deps: AttachmentUploadDeps
-  /** A sentence (an i18n key) shown and said aloud outside a placeholder: a file that is not an image. */
-  onMessage?: (key: string) => void
+  /** A sentence (an i18n key) shown and said aloud outside a placeholder, and the names of the files it is about: files that are no images. */
+  onMessage?: (key: string, files?: string) => void
 }
 
 /** What a placeholder shows. */
@@ -67,6 +67,12 @@ export function imageFilesOf(files: ArrayLike<UploadFile> | null | undefined): {
     else others += 1
   }
   return { images, others }
+}
+
+/** At most three names, and how many more there are. */
+function namesOf(files: readonly UploadFile[]): string {
+  const names = files.map((file) => file.name).filter(Boolean)
+  return names.length > 3 ? `${names.slice(0, 3).join(', ')} (+${names.length - 3})` : names.join(', ')
 }
 
 const DATA_IMAGE = /<img\b[^>]*?\bsrc\s*=\s*(["'])data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=\s]+)\1/gi
@@ -231,9 +237,9 @@ export class ImageUploads {
     const view = this.view
     if (!view || files.length === 0) return
     const { images, embeds, others } = documentFilesOf(files)
-    if (others > 0) this.setup.onMessage?.('specs.editor.embeds.typeNotAllowed')
     // in the order they came
     const taken = files.filter((f) => images.includes(f) || embeds.includes(f))
+    if (others > 0) this.setup.onMessage?.('specs.editor.embeds.typeNotAllowed', namesOf(files.filter((f) => !taken.includes(f))))
     if (taken.length === 0) return
     if (isSuggesting(view.state)) {
       this.setup.onMessage?.('specs.editor.embeds.editingOnly')
@@ -371,7 +377,9 @@ export class ImageUploads {
     if (state.phase === 'failed') {
       el.setAttribute('data-reason', state.reason)
       text.setAttribute('role', 'alert')
-      text.textContent = t(uploadFailureKey(state.reason, upload.file))
+      const reason = t(uploadFailureKey(state.reason, upload.file))
+      // which of several files it was: nothing else says so once the picture is not there
+      text.textContent = upload.file.name ? t('specs.editor.attachments.ofFile', { name: upload.file.name, reason }) : reason
       el.append(text)
       if (state.retryable) el.append(this.button(t('specs.editor.attachments.retry'), 'retry', () => this.retry(upload.id)))
       el.append(this.button(t('specs.editor.attachments.remove'), 'remove', () => this.remove(upload.id)))

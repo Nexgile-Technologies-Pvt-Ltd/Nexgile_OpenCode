@@ -115,7 +115,7 @@ export interface SpecEditorAttachments {
   documentId: string
   deps: AttachmentUploadDeps
   /** A sentence (an i18n key) to show and say aloud: a dropped or pasted file that is not an image. */
-  onMessage?: (key: string) => void
+  onMessage?: (key: string, files?: string) => void
   /**
    * EDT-3: whether prototypes can be drawn on the frames origin (installing it when the page has not yet); a prototype
    * is never drawn otherwise. Without it, whether a frames host is set.

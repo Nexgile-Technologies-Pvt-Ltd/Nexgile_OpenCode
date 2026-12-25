@@ -163,13 +163,13 @@ function world(): World {
 
 const png = (name = 'shot.png') => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], name, { type: 'image/png' })
 
-function setupWith(w: World, messagesSeen: string[] = []): ImageUploadsSetup {
-  return { orgId: ORG, projectId: PROJECT, documentId: DOC, t, deps: w.deps, onMessage: (key) => messagesSeen.push(key) }
+function setupWith(w: World, messagesSeen: string[] = [], about: Array<string | undefined> = []): ImageUploadsSetup {
+  return { orgId: ORG, projectId: PROJECT, documentId: DOC, t, deps: w.deps, onMessage: (key, files) => void (messagesSeen.push(key), about.push(files)) }
 }
 
 /** An editor state with the plugin, a view over it and the plugin's uploads. */
-function editor(w: World, markdown = '# Requirements\n\nThe login page.\n', seen: string[] = []) {
-  const plugin = imageUploadsPlugin(setupWith(w, seen))
+function editor(w: World, markdown = '# Requirements\n\nThe login page.\n', seen: string[] = [], about: Array<string | undefined> = []) {
+  const plugin = imageUploadsPlugin(setupWith(w, seen, about))
   const view = fakeView(stateOf(markdown, [plugin]))
   const uploads = imageUploadsOf(view.state)!
   uploads.attach(view as unknown as EditorView)
@@ -404,6 +404,23 @@ describe('the upload placeholders', () => {
     expect(seen).toEqual(['specs.editor.embeds.typeNotAllowed'])
     expect(placeholderPositions(view.state).size).toBe(0)
     expect(w.calls).toEqual([])
+  })
+
+  test('of several files, each one that is refused says which it is', async () => {
+    const w = world()
+    w.deps.client.call = (async () => {
+      throw apiError(422, 'type_not_allowed')
+    }) as unknown as AttachmentUploadDeps['client']['call']
+    const about: Array<string | undefined> = []
+    const { view, uploads } = editor(w, undefined, [], about)
+    const other = (name: string) => new File(['x'], name, { type: 'application/pdf' })
+    uploads.start([new File(['x'], '坏的.png', { type: 'image/png' }), other('合同.pdf'), other('b.pdf')], endOf(view.state, 'login'))
+    await flush()
+    await flush()
+    expect(about).toEqual(['合同.pdf, b.pdf'])
+    expect(placeholderOf(view)[0]!.text()).toStartWith(`坏的.png: ${messages['specs.editor.embeds.typeNotAllowed']}`)
+    uploads.start([other('1.pdf'), other('2.pdf'), other('3.pdf'), other('4.pdf'), other('5.pdf')])
+    expect(about.at(-1)).toBe('1.pdf, 2.pdf, 3.pdf (+2)')
   })
 
   test('the editor closing stops its uploads', async () => {
