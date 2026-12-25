@@ -30,7 +30,8 @@ const EVENTS_AT_ONCE = 100
 
 /**
  * Writes the signed lists, the record of the area and the record of every run, or only that of one run. Each line has a
- * `kind`: `list`, `area-event`, `run` or `run-event`. The line of a run whose record was deleted says so. It waits for `write`, so a slow reader is not flooded.
+ * `kind`: `list`, `area-event`, `run`, `run-event` or `record-deleted`. The line of a run whose record was deleted says so. When it is deleted while
+ * its events are written, `record-deleted` comes after those that were still there. It waits for `write`, so a slow reader is not flooded.
  */
 export async function exportRecords(options: ExportOptions, scope: { areaId: string; runId?: string }, write: (line: string) => Promise<void> | void): Promise<ExportCount> {
   const { store } = options
@@ -67,7 +68,15 @@ export async function exportRecords(options: ExportOptions, scope: { areaId: str
       after = run.runId
       count.runs++
       await writeLine({ kind: 'run', areaId, runId: run.runId, caseId: run.caseId, events: run.number, digest: run.digest, recordDeletedBy: run.deletedBy })
-      if (run.deletedBy === null) count.events += await exportRun(options, { areaId, runId: run.runId, caseId: run.caseId }, writeLine)
+      if (run.deletedBy !== null) continue
+      const counted = { events: 0 }
+      const failure = await exportRun(options, { areaId, runId: run.runId, caseId: run.caseId }, run.number, counted, writeLine).then(() => null, (err: unknown) => ({ err }))
+      count.events += counted.events
+      if (!failure && counted.events === run.number) continue
+      // its events, or their bytes in the object store, can have gone meanwhile
+      const [now] = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { runId: run.runId, limit: 1 }), 'record.export')
+      if (now && now.deletedBy !== null) await writeLine({ kind: 'record-deleted', areaId, runId: run.runId, written: counted.events, recordDeletedBy: now.deletedBy })
+      else if (failure) throw failure.err
     }
   }
 }
@@ -82,17 +91,17 @@ export async function runEventLine(store: Pick<Store, 'load' | 'objects'>, run: 
   return { kind: 'run-event', key: row.key, ...event, ...personalData } as unknown as Json
 }
 
-async function exportRun({ store, keys, isLeftOut }: ExportOptions, run: Omit<RunScope, 'releaseDigest'>, writeLine: (value: Json) => Promise<void> | void): Promise<number> {
+/** The events up to the one that the line of the run names as its last. Later ones are for the next export. */
+async function exportRun({ store, keys, isLeftOut }: ExportOptions, run: Omit<RunScope, 'releaseDigest'>, last: number, count: { events: number }, writeLine: (value: Json) => Promise<void> | void): Promise<void> {
   const caseKey = keys ? await store.inArea(run.areaId, (tx) => readCaseKey(keys, tx, run), 'record.export') : null
-  let count = 0
-  for (let after = 0; ; ) {
-    const page = await store.inArea(run.areaId, (tx) => listRunEvents(tx, run.runId, { after, limit: EVENTS_AT_ONCE }), 'record.export')
-    if (page.length === 0) return count
+  for (let after = 0; after < last; ) {
+    const page = await store.inArea(run.areaId, (tx) => listRunEvents(tx, run.runId, { after, limit: Math.min(EVENTS_AT_ONCE, last - after) }), 'record.export')
+    if (page.length === 0) return
     for (const row of page) {
       const isOut = !keys || (isLeftOut !== undefined && isLeftOut((await openRow(store, run, row, null)).event))
       await writeLine(await runEventLine(store, run, row, isOut ? null : { caseKey }))
       after = row.number
-      count++
+      count.events++
     }
   }
 }

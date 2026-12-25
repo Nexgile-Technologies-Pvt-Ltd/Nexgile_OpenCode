@@ -23,22 +23,25 @@ export interface CaseKey {
  */
 export async function takeCase(tx: AreaTx, input: CaseKey & { caseId: string; runId: string; until: Date; at: Date }): Promise<{ caseId: string; runId: string; isTaken: boolean }> {
   const sql = sqlOf(tx)
-  // a case whose data was deleted gets no new run: nothing personal could be kept for it
-  await sql`
-    update cases set key = 'deleted ' || id
-    where area_id = ${tx.area} and package = ${input.package} and workflow = ${input.workflow} and key = ${input.key} and key_until <= ${input.at} and data_key_destroyed_at is not null`
-  const taken = one(
-    await sql<{ id: string; run_id: string }>`
-      insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at)
-      values (${tx.area}, ${input.caseId}, ${input.package}, ${input.workflow}, ${input.key}, ${input.runId}, ${input.until}, ${input.at})
-      on conflict (area_id, package, workflow, key) do update set run_id = excluded.run_id, key_until = excluded.key_until
-        where cases.key_until <= excluded.created_at
-      returning id, run_id`,
-  )
-  if (taken) return { caseId: taken.id, runId: taken.run_id, isTaken: true }
-  const [held] = await sql<{ id: string; run_id: string }>`
-    select id, run_id from cases where area_id = ${tx.area} and package = ${input.package} and workflow = ${input.workflow} and key = ${input.key}`
-  return { caseId: held!.id, runId: held!.run_id, isTaken: false }
+  for (;;) {
+    // a case whose data was deleted gets no new run: nothing personal could be kept for it
+    await sql`
+      update cases set key = 'deleted ' || id
+      where area_id = ${tx.area} and package = ${input.package} and workflow = ${input.workflow} and key = ${input.key} and key_until <= ${input.at} and data_key_destroyed_at is not null`
+    const taken = one(
+      await sql<{ id: string; run_id: string }>`
+        insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at)
+        values (${tx.area}, ${input.caseId}, ${input.package}, ${input.workflow}, ${input.key}, ${input.runId}, ${input.until}, ${input.at})
+        on conflict (area_id, package, workflow, key) do update set run_id = excluded.run_id, key_until = excluded.key_until
+          where cases.key_until <= excluded.created_at and cases.data_key_destroyed_at is null
+        returning id, run_id`,
+    )
+    if (taken) return { caseId: taken.id, runId: taken.run_id, isTaken: true }
+    const [held] = await sql<{ id: string; run_id: string; is_free: boolean }>`
+      select id, run_id, key_until <= ${input.at} as is_free from cases where area_id = ${tx.area} and package = ${input.package} and workflow = ${input.workflow} and key = ${input.key}`
+    // free and still not taken: its data was deleted while the insert waited for it. Now the first statement sees that
+    if (!held!.is_free) return { caseId: held!.id, runId: held!.run_id, isTaken: false }
+  }
 }
 
 export interface CaseRow extends CaseKey {

@@ -15,6 +15,7 @@ import {
   addRun,
   addStart,
   askWorkers,
+  deleteRunRecords,
   endApproval,
   endQuestion,
   endTriggerEvent,
@@ -27,6 +28,7 @@ import {
   type InboxTimes,
   keepTriggerEvent,
   listCleanUps,
+  markRecordsDeleted,
   moveRun,
   openStore,
   putPerson,
@@ -38,6 +40,7 @@ import {
   takeFromBudget,
 } from '../../store/index.ts'
 import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, type ForgettingEngine, setRecordDays } from '../deletion.ts'
+import { exportRecords } from '../export.ts'
 import { keepRecords } from '../keeper.ts'
 import { RecordLists } from '../lists.ts'
 import { createRecordSigner, createRecordVerifier } from '../signing.ts'
@@ -75,6 +78,12 @@ afterEach(async () => {
 })
 
 const keep = (area = 'finance') => keepRecords({ ...options, signer, copies }, area)
+/** On a list and copied, and nothing is deleted. */
+const signed = async () => {
+  const lists = new RecordLists({ store: w.t.store, clock: w.clock, signer, copies })
+  await lists.sign('finance')
+  await lists.copy('finance')
+}
 const setDays = (recordDays: number | null, area = 'finance') => setRecordDays(options, area, recordDays)
 /** The run is over: its row and its last event say so. */
 async function end(scope: RunScope): Promise<void> {
@@ -762,5 +771,66 @@ describe('the time that records stay', () => {
     expect(await take('again', new Date())).toMatchObject({ runId: scope.runId, isTaken: false })
     await w.sql`update cases set key_until = now() - interval '1 day' where id = ${scope.caseId}`
     expect(await take('later', new Date())).toEqual({ caseId: 'case later', runId: 'later', isTaken: true })
+  })
+  test('a run that begins while the last record of its case is deleted gets a case with a key, and its events keep their content', async () => {
+    await setDays(30)
+    const scope = await fullRun()
+    w.clock.at = Date.now()
+    await signed()
+    await w.sql`update cases set key_until = now() - interval '1 day' where id = ${scope.caseId}`
+    const { store } = w.t
+    const [isDeleted, mayEnd] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const deletion = store.inArea('finance', async (tx) => {
+      await deleteRunRecords(tx, [scope.runId])
+      await markRecordsDeleted(tx, [scope.runId], 1)
+      isDeleted.resolve()
+      await mayEnd.promise
+    })
+    await isDeleted.promise
+    const at = new Date()
+    const begun = store.inArea('finance', async (tx) => {
+      const taken = await takeCase(tx, { package: 'refunds', workflow: 'refund', key: `case of ${scope.runId}`, caseId: 'case of the new run', runId: 'the-new-run', until: new Date(at.getTime() + DAY_MS), at })
+      const { releaseId } = (await getRun(tx, scope.runId))!
+      await addRun(tx, { id: 'the-new-run', caseId: taken.caseId, releaseId, package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'person', id: 'sam' }, input: { inline: ADA }, at })
+      return taken
+    })
+    const waits = async () => ((await w.sql`select count(*)::int as n from pg_locks where not granted`) as [{ n: number }])[0].n
+    while ((await waits()) === 0) await Bun.sleep(5)
+    mayEnd.resolve()
+    await deletion
+    expect(await begun).toEqual({ caseId: 'case of the new run', runId: 'the-new-run', isTaken: true })
+    const now = { ...scope, runId: 'the-new-run', caseId: 'case of the new run' }
+    await w.record.append(finished(now, 'read', { customer: ADA }))
+    const [event] = await w.record.read({ ...now, after: 0, limit: 1 })
+    expect(event!.personalDataDeleted ?? false).toBe(false)
+    expect(event!.event).toMatchObject({ output: { customer: ADA } })
+  })
+
+  test('an export beside a deletion says that the record went meanwhile, and one of a run that goes on ends with the event that it names', async () => {
+    await setDays(30)
+    const scope = await w.newRun()
+    for (let i = 0; i < 250; i++) await w.record.append(finished(scope, `s${i}`, i))
+    await end(scope)
+    w.clock.at = Date.now()
+    await signed()
+    const lines: Array<Record<string, any>> = []
+    const count = await exportRecords({ store: w.t.store, keys: w.keys }, { areaId: 'finance', runId: scope.runId }, async (line) => {
+      lines.push(JSON.parse(line) as Record<string, any>)
+      if (lines.length === 2) expect(await deleteOldRecords(options, 'finance')).toBe(1)
+    })
+    expect(count).toMatchObject({ runs: 1, events: 100 })
+    expect(lines[0]).toMatchObject({ kind: 'run', events: 251, recordDeletedBy: null })
+    expect(lines.filter(({ kind }) => kind === 'run-event')).toHaveLength(100)
+    const [{ number }] = (await w.sql`select number from area_events where type = 'records.deleted'`) as [{ number: number }]
+    expect(lines.at(-1)).toEqual({ kind: 'record-deleted', areaId: 'finance', runId: scope.runId, written: 100, recordDeletedBy: number })
+
+    const open = await w.newRun()
+    for (let i = 0; i < 3; i++) await w.record.append(finished(open, `s${i}`, i))
+    const kinds: string[] = []
+    await exportRecords({ store: w.t.store }, { areaId: 'finance', runId: open.runId }, async (line) => {
+      kinds.push((JSON.parse(line) as { kind: string }).kind)
+      if (kinds.length === 1) await w.record.append(finished(open, 'later', 'x'))
+    })
+    expect(kinds).toEqual(['run', 'run-event', 'run-event', 'run-event'])
   })
 })

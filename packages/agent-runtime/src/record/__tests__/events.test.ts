@@ -209,6 +209,35 @@ describe('secrets', () => {
     })
   })
 
+  test('goes too when it lies deeper, under a plural, or beside its name in a list of fields', () => {
+    const hidden = '[REDACTED]'
+    const cases: Array<[Json, Json]> = [
+      [{ password: ['a', 'b'] }, { password: [hidden, hidden] }],
+      [{ password: { value: 'a', isSet: true, digits: 1234 } }, { password: { value: hidden, isSet: true, digits: hidden } }],
+      [{ passwords: ['a'] }, { passwords: [hidden] }],
+      [{ apiKeys: { shop: 'a', none: null } }, { apiKeys: { shop: hidden, none: null } }],
+      [{ tokens: 'a' }, { tokens: hidden }],
+      [{ refresh_tokens: [{ of: 'a' }] }, { refresh_tokens: [{ of: hidden }] }],
+      [{ name: 'password', value: 'a' }, { name: 'password', value: hidden }],
+      [[{ Key: 'X-Api-Key', Value: 'a' }, { key: 'Content-Type', value: 'text/plain' }], [{ Key: 'X-Api-Key', Value: hidden }, { key: 'Content-Type', value: 'text/plain' }]],
+      [{ header: 'Set-Cookie', values: ['a=b', 'c=d'] }, { header: 'Set-Cookie', values: [hidden, hidden] }],
+      [{ credentials: { user: 'a', pass: 'b' } }, { credentials: { user: hidden, pass: hidden } }],
+      [{ pass: 'a' }, { pass: hidden }],
+      [{ password_confirmation: 'a', 'password-hash': 'b', newPassword: 'c' }, { password_confirmation: hidden, 'password-hash': hidden, newPassword: hidden }],
+      [['Accept: text/html', 'Cookie: session=abc; theme=dark'], ['Accept: text/html', `Cookie: ${hidden}`]],
+      ['GET / HTTP/1.1\nset-cookie: id=abc; HttpOnly\nAccept: */*', `GET / HTTP/1.1\nset-cookie: ${hidden}\nAccept: */*`],
+    ]
+    for (const [value, without] of cases) expect(hideSecrets(value)).toEqual(without)
+  })
+
+  test('what only sounds like a secret stays', () => {
+    const value: JsonObject = {
+      author: 'person-2', authorizedAmount: '300.00', tokensUsed: 512, tokens: { input: 512, output: 80 }, maxTokens: 4096, pass: 3, bypass: 'gate 2', secretary: 'Mia Member', passwordChangedAt: '2026-12-04',
+      hasPassword: true, name: 'order', value: 'open', fields: [{ name: 'colour', value: 'red' }, { name: 'tokens', value: 12 }], order: 'Cookies: 3 packs\nCookie: chocolate', keys: ['4711'], passengers: ['a'], passport: 'x',
+    }
+    expect(hideSecrets(value)).toEqual(value)
+  })
+
   test('the digests and names of the examples are not taken for secrets', () => {
     for (const example of EXAMPLES) expect(hideSecrets(example as unknown as JsonObject)).toEqual(example as unknown as JsonObject)
   })

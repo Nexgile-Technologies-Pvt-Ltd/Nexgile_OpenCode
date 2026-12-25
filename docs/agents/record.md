@@ -10,7 +10,7 @@ Each run has a list of events, numbered from 1 without a gap. An event has its t
 
 - An action in a business system and its event are written together or not at all. When the event cannot be written, the action does not start.
 - The order is the number, not the time: the clock of a machine can go backwards.
-- Passwords and keys are replaced by `[REDACTED]` before an event is written. See to it all the same that business systems do not put a secret into an ordinary field: only names such as `password` and the usual forms of keys are known.
+- Passwords and keys are replaced by `[REDACTED]` before an event is written: everything under a name such as `password`, `apiKeys` or `credentials`, the value beside such a name in a list of fields (`{ "name": "password", "value": "…" }`), and the usual forms of keys in a text. A number under a plural stays, because `tokens: 512` counts something. See to it all the same that business systems do not put a secret into an ordinary field.
 - What a person wrote or is called is encrypted with a key of the case: inputs, outputs, reasons, questions and answers, and what was said when something went wrong, by a system, a person or the `end` step of a workflow. So is the digest of what a person approved, because whoever knows a digest can try values until one fits. In the clear stand the code of a problem and who said it. The key of the case is itself encrypted with `encryptionKeys`, which are not in the database.
 
 ## Who can change it
@@ -61,7 +61,7 @@ An auditor who may not see the settings takes the public key once from an admini
 bun run apps/agent-runtime/src/main.ts record export --area finance --out finance.jsonl
 ```
 
-It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file. The file is written as it is read, so its size does not matter to the memory. A file that is there is never replaced.
+It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file. The file is written as it is read, so its size does not matter to the memory. When the record of a run is deleted after its time while its events are being written, the line `record-deleted` comes after them and says how many are in the file, and which event of the area says that it was deleted. A file that is there is never replaced.
 
 ## How long it stays
 
