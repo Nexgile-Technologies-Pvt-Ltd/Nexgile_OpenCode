@@ -11,6 +11,7 @@ import type { ActionRequest, RunEvent, Stops } from '../../contracts/index.ts'
 import { attemptEvents, Gateway, StoredFacts } from '../../gateway/index.ts'
 import { packageWith, workflowFile } from '../../interpreter/__tests__/made-up.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
+import { sentKey } from '../../ledger/key.ts'
 import { StoredRunRecord, verifyRecord } from '../../record/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
 import { openStore, putConnection, type Store } from '../../store/index.ts'
@@ -20,7 +21,8 @@ import { ScriptedModel } from '../../testing/index.ts'
 import { type NewStop, type StoppedBy, StoredStops } from '../index.ts'
 
 const RUNS = 50
-const REFUNDS = 6
+/** So many that no run is done when the first calls are repeated. */
+const REFUNDS = 10
 /** What the issue allows. */
 const MOST_MS = 5_000
 const otto: StoppedBy = { kind: 'person', id: 'otto' }
@@ -41,12 +43,23 @@ beforeAll(async () => {
   w.outside.gateway = gateway
 }, 60_000)
 
+/** The questions of runs that got the answer "nothing is stopped", with the moment at which each was asked. */
+const wentOn: Array<{ runId: string; at: number }> = []
+const noting = (stops: Stops): Stops => ({
+  covering: async (question, place) => {
+    const at = Date.now()
+    const stop = await stops.covering(question, place)
+    if (stop === null && question.runId !== undefined) wentOn.push({ runId: question.runId, at })
+    return stop
+  },
+})
+
 /** Only the policies are made up here: they allow everything, so that a stop alone holds something back. */
 function gatewayWith(store: Store, record: StoredRunRecord, stops: Stops): Gateway {
   const { clock } = w
   const notHere = () => Promise.reject(new Error('This test reads nothing that a decision rests on.'))
   return new Gateway({
-    packages: { load: async (_, digest) => w.packages.get(digest)?.pkg ?? null }, facts: new StoredFacts(store), stops, connectors, content: w.services.content, approvals: w.approvals, record, clock,
+    packages: { load: async (_, digest) => w.packages.get(digest)?.pkg ?? null }, facts: new StoredFacts(store), stops: noting(stops), connectors, content: w.services.content, approvals: w.approvals, record, clock,
     policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'may', file: 'policies/may.cedar' }], errors: [] }) }, observations: { keep: notHere, compare: notHere }, rights: new StoredRights({ store, clock }),
     ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }), log: { warn: (event, details) => void w.warnings.push(`${event} ${JSON.stringify(details)}`) },
   })
@@ -124,8 +137,23 @@ const attempts = async (runs: readonly string[]) => (await w.sql`select run_id a
 const states = async (runs: readonly string[]): Promise<Record<string, number>> => Object.fromEntries(((await w.sql`select state, count(*)::int as n from runs where id = any(${w.sql.array([...runs], 'TEXT')}) group by state`) as Array<{ state: string; n: number }>).map(({ state, n }) => [state, n]))
 const count = <T>(all: readonly T[], of: (one: T) => string): Record<string, number> => all.reduce<Record<string, number>>((sum, one) => ({ ...sum, [of(one)]: (sum[of(one)] ?? 0) + 1 }), {})
 
-/** Payments that had left before, without a proven end, and were sent once more after this moment. */
-const repeatedAfter = (moment: number): SeenCall[] => payments().filter(({ key, seq, at }) => Date.parse(at) > moment && payments().some(other => other.key === key && other.seq < seq))
+/**
+ * Payments, first ones and repeated ones, that came after a person asked for the stop and that it should have held back: the gateway had not
+ * asked for stops since the call before of this run, or only when the stop held already. One that had its answer in time may arrive a moment later.
+ */
+async function beganAgainst({ askedAt, holdsFrom }: SetStop, runs: readonly string[]): Promise<SeenCall[]> {
+  const rows = (await w.sql`select key, run_id as "runId" from action_attempts where run_id = any(${w.sql.array([...runs], 'TEXT')})`) as Array<{ key: string; runId: string }>
+  const runOf = new Map(rows.map(({ key, runId }) => [sentKey(key), runId]))
+  const all = payments().flatMap(({ key, at, ...call }) => (runOf.has(key!) ? [{ ...call, key, at, runId: runOf.get(key!)!, arrived: Date.parse(at) }] : []))
+  return all.filter(({ runId, seq, arrived }) => {
+    if (arrived <= askedAt) return false
+    // a run pays one after the other
+    const before = all.findLast((other) => other.runId === runId && other.seq < seq)?.arrived ?? 0
+    return !wentOn.some((one) => one.runId === runId && one.at >= before && one.at <= holdsFrom)
+  })
+}
+/** Whether something is on its way for the second time at this moment. */
+const isRepeating = (calls: readonly SeenCall[]): boolean => new Set(calls.map(({ key }) => key)).size < calls.length
 
 /** Fifty runs in the middle of their work, with calls that are out, lost or answered with an error. */
 async function atWork(): Promise<{ runs: string[]; invoices: string[][] }> {
@@ -144,16 +172,25 @@ async function atWork(): Promise<{ runs: string[]; invoices: string[][] }> {
   for (const fault of ['error_500', 'lost_answer', 'error_500'] as const) business.fault({ fault, times: 4, method: 'POST', path: '/refunds' })
   business.fault({ fault: 'slow', ms: 150, times: 100_000, method: 'POST', path: '/refunds' })
   await w.until(() => payments().slice(before).filter(({ fault }) => fault !== 'slow').length >= 12, 'the faults to happen')
+  await w.until(() => isRepeating(payments().slice(before)), 'a call to be repeated')
   return { runs, invoices }
 }
-async function stopAll(form: NewStop['form']): Promise<{ stopId: string; at: number }> {
+interface SetStop {
+  stopId: string
+  /** By the clock of this machine, as in the log of the finance system: that of the runs is on another day. */
+  askedAt: number
+  /** When the person had the answer. From then on nobody is told that nothing is stopped. */
+  holdsFrom: number
+}
+async function stopAll(form: NewStop['form']): Promise<SetStop> {
+  const askedAt = Date.now()
   const set = await w.switches.set('finance', { covers: 'area', id: null, form, reason: 'Odd amounts.' }, otto)
   if (set.kind === 'refused') throw new Error(set.message)
-  return { stopId: set.stop.stopId, at: Date.parse(set.stop.at) }
+  return { stopId: set.stop.stopId, askedAt, holdsFrom: Date.now() }
 }
 /** The numbers for a person who runs this. */
 const sayEnds = (late: number[], all: ReadonlyArray<{ state: string; sent: number }>): string =>
-  `${late.length} payments arrived after the moment of the stop, the last one ${Math.max(0, ...late)} ms after it. Attempts: ${JSON.stringify(count(all, ({ state, sent }) => (state === 'failed' ? `failed, sent ${sent} times` : state)))}`
+  `${late.length} payments arrived after somebody asked for the stop, the last one ${Math.max(0, ...late)} ms after it. Attempts: ${JSON.stringify(count(all, ({ state, sent }) => (state === 'failed' ? `failed, sent ${sent} times` : state)))}`
 const eventsOf = (events: RunEvent[], type: 'run.stopped' | 'run.continued') => events.flatMap(event => (event.type === type ? [{ person: event.person, reason: event.reason }] : []))
 
 test(`${RUNS} runs at work and a stop of the area: nothing begins any more, no call is lost, and each invoice is paid back once`, async () => {
@@ -161,12 +198,12 @@ test(`${RUNS} runs at work and a stop of the area: nothing begins any more, no c
   const stop = await stopAll('pause')
   await w.until(async () => (await states(runs)).paused === RUNS, 'all runs to wait')
   const atRest = payments()
-  const late = atRest.map(({ at }) => Date.parse(at) - stop.at).filter(ms => ms > 0)
+  const late = atRest.map(({ at }) => Date.parse(at) - stop.askedAt).filter(ms => ms > 0)
   const all = await attempts(runs)
   const ended = count(all, ({ state }) => state)
   console.log(`pause: ${sayEnds(late, all)}`)
   expect(Math.max(0, ...late)).toBeLessThan(MOST_MS)
-  expect(repeatedAfter(stop.at)).toEqual([])
+  expect(await beganAgainst(stop, runs)).toEqual([])
   // every call that was out has its end: nothing is open, and what the ledger calls done is what the finance system has booked
   expect(Object.keys(ended).filter(state => !['done', 'failed', 'unknown'].includes(state))).toEqual([])
   const booked = async () => (await Promise.all(invoices.flat().map(refundsAt))).reduce((sum, one) => sum + one, 0)
@@ -197,12 +234,12 @@ test(`${RUNS} runs at work and a stop that ends them: no payment begins, and eve
   await w.until(async () => (await w.keeper.round(), (await states(runs)).canceled === RUNS), 'all runs to end')
   await gateway.idle()
   const atRest = payments()
-  const late = atRest.map(({ at }) => Date.parse(at) - stop.at).filter(ms => ms > 0)
+  const late = atRest.map(({ at }) => Date.parse(at) - stop.askedAt).filter(ms => ms > 0)
   const all = await attempts(runs)
   const ended = count(all, ({ state }) => state)
   console.log(`end: ${sayEnds(late, all)}`)
   expect(Math.max(0, ...late)).toBeLessThan(MOST_MS)
-  expect(repeatedAfter(stop.at)).toEqual([])
+  expect(await beganAgainst(stop, runs)).toEqual([])
   expect(Object.keys(ended).filter(state => !['done', 'failed', 'unknown'].includes(state))).toEqual([])
   const booked = await Promise.all(invoices.flat().map(refundsAt))
   expect(booked.filter(times => times > 1)).toEqual([])
