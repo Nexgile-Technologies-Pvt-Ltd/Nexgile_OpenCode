@@ -324,7 +324,7 @@ export class StoredReleases implements Releases {
 
 /**
  * Of a release whose key nobody trusts any more: its open runs still have to know their steps, and its old ones their names. The digests of
- * the row hold it to the files that were installed, and the gateway asks an operator before each of its actions.
+ * the row hold it to the files that were installed, and its open runs do nothing before an operator has decided (`holdRuns`).
  */
 async function openByDigest(archive: Uint8Array): Promise<{ ok: true; digest: string; package: OpenPackage<AgentPackage> } | { ok: false; message: string }> {
   const unpacked = unpackPackage(archive)

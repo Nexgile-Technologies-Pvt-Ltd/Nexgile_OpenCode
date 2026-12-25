@@ -5,7 +5,7 @@ import { refundFiles, testKey, testRelease, type TestReleaseOptions } from '@nex
 import { StoredEventWaits } from '@nexgile/agent-runtime/runs'
 import { addRun, getRelease, getRun, listAreaEvents, putConnection, releaseForNewRun, type RunRow, takeCase } from '@nexgile/agent-runtime/store'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Program } from '../program.ts'
 import { releasesPart } from '../releases-part.ts'
@@ -236,6 +236,9 @@ test('a key that is revoked in the settings takes its releases along at the next
   const stops = async () => (await call(program, operator, 'GET', '/api/v1/areas/finance/stops')).body.stops
   const [held] = await stops()
   expect(await stops()).toEqual([{ ...held, covers: 'release', id, form: 'pause', by: 'server:settings', byName: 'settings', reason: 'Nobody trusts refund 6.0.0 any more. The key "Test" was revoked.', openRuns: 2, waitingRuns: 1 }])
+  const mails = async () => Promise.all((await readdir(join(t.folder, 'mail')).catch(() => [])).filter((name) => name.endsWith('.txt')).map((name) => readFile(join(t.folder, 'mail', name), 'utf8')))
+  await until('the email is there', async () => (await mails()).some((mail) => mail.startsWith(`To: ${operator.id}@acme.test\nSubject: `) && mail.includes('Runs are stopped until you decide. Let them go on, or end them.\n') && mail.includes('/areas/finance/stops')))
+  expect((await mails()).join()).not.toContain('refund')
   expect(await call(program, auditor, 'DELETE', `/api/v1/areas/finance/stops/${held.stopId}`, { reason: 'Mine' })).toMatchObject({ status: 403 })
   expect((await call(program, operator, 'DELETE', `/api/v1/areas/finance/stops/${held.stopId}`, { reason: 'I know this one.' })).status).toBe(204)
   await areAll([runs[0]!], 'done')
