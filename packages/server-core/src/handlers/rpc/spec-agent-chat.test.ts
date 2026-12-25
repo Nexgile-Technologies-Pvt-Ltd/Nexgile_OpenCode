@@ -537,6 +537,30 @@ describe('specs:agentChatSend', () => {
     expect(h.canceled).toEqual(['s1'])
   })
 
+  it('takes back what a request to the model wrote before it was cut off, and keeps what stood before it', async () => {
+    const id = ids()
+    const h = harness((t) => {
+      setTimeout(() => {
+        t.activity({ type: 'text_delta', text: 'I look it up.' })
+        t.activity({ type: 'tool_start', toolName: 'mcp__x__read_spec_document' })
+        t.activity({ type: 'text_delta', text: 'The limit is' })
+      }, 5)
+      // said twice for one cut: while it waits, and when it is sent again
+      setTimeout(() => t.activity({ type: 'retry', phase: 'backoff', message: 'Retrying in 2s...' }), 60)
+      setTimeout(() => {
+        t.activity({ type: 'retry', phase: 'active' })
+        t.activity({ type: 'text_delta', text: 'The limit is 60.' })
+        t.finish('The limit is 60.')
+      }, 90)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', text: 'The limit is 60.' })
+    const events = h.events(id.messageId)
+    expect(events.filter((e) => e.kind === 'rewind').map((e) => e.text)).toEqual(['I look it up.'])
+    const shown = events.reduce((text, e) => (e.kind === 'delta' ? text + e.text : e.kind === 'rewind' ? e.text! : text), '')
+    expect(shown).toBe('I look it up.\n\nThe limit is 60.')
+  })
+
   // an agent that searched until its time was over had found the answer, and the person got nothing
   it('asks an agent that still works near the end of its time for its answer, and not one that is writing it', async () => {
     const work = (t: FakeTurn) => {

@@ -409,6 +409,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     let toolCalls = 0
     // GRN-2: all of it, for an answer that ends with a Questions card (stopped then, so the session gives no final text)
     let written = ''
+    /** The answer as it was when the model began what it writes now: a request that is cut off is sent again from there. */
+    let begun: { written: string; paragraph: boolean; wrote: boolean } | null = null
     let asked = false
     // AGT-9: the main agent's final text of each part of the turn, and the steers the session read after a part
     const finals: string[] = []
@@ -428,7 +430,14 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       if (e.parentToolUseId || asked) return
       if (e.type === 'tool_start' || e.type === 'tool_result') writing = false
       else if (e.type === 'text_delta') writing = true
-      if (e.type === 'text_delta' && typeof e.text === 'string' && e.text) {
+      if (e.type === 'retry') {
+        if (!begun) return
+        ;({ written, paragraph, wrote } = begun)
+        begun = null
+        pending = ''
+        push({ kind: 'rewind', text: written })
+      } else if (e.type === 'text_delta' && typeof e.text === 'string' && e.text) {
+        begun ??= { written, paragraph, wrote }
         const text = `${paragraph && wrote ? '\n\n' : ''}${e.text}`
         paragraph = false
         pending += text
@@ -436,12 +445,14 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         wrote = true
       } else if (e.type === 'tool_start') {
         toolCalls++
+        begun = null
         paragraph = true
         if (timeIsShort) void askForLastWords()
       } else if (e.type === 'tool_result' && isSpecAgentChatAskTool(e.toolName, kept.slug) && e.isError !== true) {
         asked = true
         void endAfterQuestions()
       } else if (e.type === 'text_complete' && typeof e.text === 'string' && (event as { isIntermediate?: unknown }).isIntermediate !== true && e.text.trim()) {
+        begun = null
         finals.push(e.text)
       }
     })

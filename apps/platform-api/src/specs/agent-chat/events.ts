@@ -39,8 +39,8 @@ const utf8 = new TextEncoder()
 interface Position {
   messageId: string
   seq: number
-  /** Characters of the text the page has; null when not known (sent whole again). */
-  chars: number | null
+  /** The text the page has; null when not known (sent whole again). */
+  text: string | null
   /** RPO-5.1: what the answer had read of the code when it was last sent (JSON; null: nothing sent). */
   codeRead?: string | null
   /** `done` was sent (or the page had the answer final). */
@@ -110,12 +110,12 @@ export class AgentChatStreams {
     const m = input.after ? CHAT_EVENT_ID.exec(input.after) : null
     let at: Position | null = null
     let first = Boolean(m)
-    if (m) at = { messageId: (m[1] as string).toLowerCase(), seq: Number(m[2]), chars: null, done: false }
+    if (m) at = { messageId: (m[1] as string).toLowerCase(), seq: Number(m[2]), text: null, done: false }
     else {
       // a new stream: a streaming answer is sent at once; finished ones are the page's already
       const latest = await latestAnswer(tx, chat.id)
       if (latest && latest.status === 'streaming') first = true
-      else if (latest) at = { messageId: latest.id, seq: latest.seq, chars: null, done: true }
+      else if (latest) at = { messageId: latest.id, seq: latest.seq, text: null, done: true }
     }
     if ((this.perPerson.get(input.userId) ?? 0) >= max) throw new TooManyChatStreams(max)
     this.perPerson.set(input.userId, (this.perPerson.get(input.userId) ?? 0) + 1)
@@ -267,14 +267,15 @@ export class AgentChatStreams {
     const id = `${a.id}:${a.seq}`
     if (a.status === 'streaming') {
       if (at && at.seq >= a.seq) return
-      const from = at?.chars ?? 0
-      const offset = from <= a.text.length ? from : 0
+      // a text that does not begin with what the page has began again (a request to the model that was cut off): sent whole
+      const goesOn = a.text.startsWith(at?.text ?? '')
+      const offset = goesOn ? (at?.text?.length ?? 0) : 0
       const codeRead = a.codeRead ? JSON.stringify(a.codeRead) : null
       const codeMoved = codeRead !== null && codeRead !== (at?.codeRead ?? null)
-      if (a.text.length > offset || !at || codeMoved) {
+      if (a.text.length > offset || !goesOn || !at || codeMoved) {
         stream.send(eventMessage('delta', id, { messageId: a.id, seq: a.seq, offset, text: a.text.slice(offset), ...(codeMoved ? { codeRead: a.codeRead } : {}) }))
       }
-      stream.at = { messageId: a.id, seq: a.seq, chars: a.text.length, codeRead, done: false }
+      stream.at = { messageId: a.id, seq: a.seq, text: a.text, codeRead, done: false }
       return
     }
     if (at && at.seq >= a.seq) {
@@ -282,7 +283,7 @@ export class AgentChatStreams {
       return
     }
     stream.send(eventMessage('done', id, { message: messageJson(a, changes) }))
-    stream.at = { messageId: a.id, seq: a.seq, chars: a.text.length, done: true }
+    stream.at = { messageId: a.id, seq: a.seq, text: a.text, done: true }
   }
 
   /** Ends every stream (shutdown). */

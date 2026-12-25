@@ -607,6 +607,29 @@ describe('a turn on the runner', () => {
     await after.close()
   })
 
+  test('an answer whose request to the model was cut off goes on without the words of the cut request, on the page too; one that fails for good says them once', async () => {
+    const chatId = await newChat(P.editor)
+    let turn: RunnerTurn | null = null
+    script = (t) => {
+      turn = t
+      t.push({ kind: 'delta', text: 'I look it up. The limit is' })
+    }
+    const s = await openStream(P.editor, chatId)
+    const first = await sent(P.editor, chatId, 'What is the limit?')
+    await until(() => streamedText(s, first.messageId), (t) => t === 'I look it up. The limit is', 5000, 'the words before the cut')
+    turn!.push({ kind: 'rewind', text: 'I look it up. ' })
+    // longer than what the page has, and not its beginning
+    turn!.push({ kind: 'delta', text: 'At most 60 questions an hour.' })
+    await until(() => streamedText(s, first.messageId), (t) => t === 'I look it up. At most 60 questions an hour.', 5000, 'the answer after the cut')
+    turn!.push({ kind: 'rewind', text: 'I look it up. ' })
+    await until(() => streamedText(s, first.messageId), (t) => t === 'I look it up. ', 5000, 'the words of the second cut request taken back')
+    turn!.push({ kind: 'delta', text: 'At most' })
+    turn!.push({ kind: 'error', error: 'turn_failed', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 0 } })
+    const ended = await until(() => message(first.messageId), (m) => m.status !== 'streaming', 5000, 'the end')
+    expect(ended).toMatchObject({ status: 'failed', text: 'I look it up. At most' })
+    await s.close()
+  })
+
   test('the stream is the owner\'s: another member gets 404, a sixth stream of a person 429, and a deleted chat ends it', async () => {
     const chatId = await newChat(P.editor)
     expect((await openStream(P.second, chatId)).status).toBe(404)

@@ -1161,13 +1161,16 @@ interface Held {
   deadline: number
 }
 
-/** Appends text to the streaming answer and notifies; null when the answer is no longer streaming. */
-async function appendText(env: AgentChatEnv, turn: AgentChatTurnStart, text: string): Promise<number | null> {
+/**
+ * Appends text to the streaming answer, after `from` when a request to the model was cut off and began again there, and
+ * notifies; null when the answer is no longer streaming.
+ */
+async function appendText(env: AgentChatEnv, turn: AgentChatTurnStart, text: string, from: string | null): Promise<number | null> {
   return env.db.withOrg(
     turn.orgId,
     async (tx) => {
       const rows = await tx.named('specs.agent_chat.append')<{ seq: number }>`
-        update spec_agent_chat_messages set text = left(text || ${text}, ${AGENT_CHAT_LIMITS.textChars}), seq = seq + 1
+        update spec_agent_chat_messages set text = left(coalesce(${from}, text) || ${text}, ${AGENT_CHAT_LIMITS.textChars}), seq = seq + 1
         where id = ${turn.messageId} and org_id = ${tx.orgId} and status = 'streaming' returning seq`
       const seq = rows[0]?.seq
       if (seq === undefined) return null
@@ -1253,6 +1256,8 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
   const log = env.logger
   const ids = { org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId }
   let pending = ''
+  /** What the answer held before a request to the model that was cut off: the next write goes after it. */
+  let from: string | null = null
   let lastFlush = 0
   let lastStatus = Date.now()
   let lastFlag = Date.now()
@@ -1270,15 +1275,17 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
   }
   /** Writes what is pending; false when the answer ended elsewhere (canceled, deleted, the watchdog). */
   const flush = async (): Promise<boolean> => {
-    if (!pending) return true
-    const text = pending
+    if (!pending && from === null) return true
+    const [text, after] = [pending, from]
     pending = ''
+    from = null
     lastFlush = Date.now()
     try {
-      return (await appendText(env, turn, text)) !== null
+      return (await appendText(env, turn, text, after)) !== null
     } catch (err) {
       dbAway(err, 'text')
       pending = text + pending
+      from = after
       return true
     }
   }
@@ -1317,8 +1324,8 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
       lastStatus = now
       if (!(await streams())) return void (await endedElsewhere())
     }
-    if (pending && now - lastFlush >= flushMs && !(await flush())) return void (await endedElsewhere())
-    const wait = Math.min(pending ? Math.max(0, flushMs - (Date.now() - lastFlush)) : statusPollMs, sub.deadline - Date.now(), flagPollMs)
+    if ((pending || from !== null) && now - lastFlush >= flushMs && !(await flush())) return void (await endedElsewhere())
+    const wait = Math.min(pending || from !== null ? Math.max(0, flushMs - (Date.now() - lastFlush)) : statusPollMs, sub.deadline - Date.now(), flagPollMs)
     const step = await Promise.race([
       next.then(
         (r) => ({ type: 'value' as const, r }),
@@ -1352,6 +1359,11 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
         env.metrics.firstToken.observe({}, Math.max(0, env.now() - turn.startedAt) / 1000)
       }
       pending += e.text
+      continue
+    }
+    if (e.kind === 'rewind') {
+      pending = ''
+      from = e.text ?? ''
       continue
     }
     if (!(await flush())) return void (await endedElsewhere())

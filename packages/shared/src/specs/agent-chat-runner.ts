@@ -18,8 +18,9 @@
  *   or, when the turn cannot take it now, read in the same session right after, within the same answer). `steered` is
  *   false when this runner runs no turn for that answer, or the turn is ending; the platform then keeps it waiting.
  * - The push `specs:agentChatEvent(workspaceId, SpecAgentChatEvent)` goes to the connection that asked only: `delta`
- *   (text to append, at most every 100 ms) and `usage` (what the turn used so far, when its cost grew: it is what counts
- *   when the runner is gone before the end, #1229), then one `done` (the whole final answer) or `error`. A receiver
+ *   (text to append, at most every 100 ms), `rewind` (the answer so far, when a request to the model was cut off and is
+ *   sent again: it takes the place of all text before) and `usage` (what the turn used so far, when its cost grew: it is
+ *   what counts when the runner is gone before the end, #1229), then one `done` (the whole final answer) or `error`. A receiver
  *   leaves out a kind it does not know.
  *
  * Pure, browser-safe. Tokens and texts are never logged by either side.
@@ -136,10 +137,10 @@ export interface SpecAgentChatUsage {
 export interface SpecAgentChatEvent {
   chatId: string;
   messageId: string;
-  kind: 'delta' | 'usage' | 'done' | 'error';
+  kind: 'delta' | 'rewind' | 'usage' | 'done' | 'error';
   /** Each event of a turn has the next number, from 1. */
   seq: number;
-  /** `delta`: text to append to the answer so far. `done`: the whole final answer. */
+  /** `delta`: text to append to the answer so far. `rewind`: the whole answer so far. `done`: the whole final answer. */
   text?: string;
   /** `error`: why the turn ended. */
   error?: SpecAgentChatError;
@@ -293,7 +294,7 @@ export function specAgentChatEventOf(value: unknown): SpecAgentChatEvent | null 
   if (!v || typeof v !== 'object') return null;
   const e = v as Partial<SpecAgentChatEvent>;
   if (typeof e.chatId !== 'string' || typeof e.messageId !== 'string' || typeof e.seq !== 'number') return null;
-  if (e.kind !== 'delta' && e.kind !== 'usage' && e.kind !== 'done' && e.kind !== 'error') return null;
+  if (e.kind !== 'delta' && e.kind !== 'rewind' && e.kind !== 'usage' && e.kind !== 'done' && e.kind !== 'error') return null;
   if (e.text !== undefined && typeof e.text !== 'string') return null;
   return e as SpecAgentChatEvent;
 }
