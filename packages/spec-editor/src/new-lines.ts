@@ -38,7 +38,7 @@ export type NewLinesPlace =
   | { refused: 'lines_replaced'; quoted: number; given: number }
   /** A row the text makes in a table does not have the table's number of cells. */
   | { refused: 'row_cells'; columns: number }
-  /** A row more or less makes the table anew, and changes of its cells wait. */
+  /** The rows it takes the place of, or adds to, have changes that wait. */
   | { refused: 'table_waits' }
 
 const LISTS: readonly string[] = [N.specTaskList, N.bulletList, N.orderedList]
@@ -123,6 +123,9 @@ function tablePlace(doc: ProseMirrorNode, start: number, input: { kind: 'insert'
   if ($from.sameParent($to) && !given.slice(1).some(isRowLine)) return 'inline'
   const table = doc.nodeAt(start)!
   const columns = table.child(0).childCount
+  const [first, last] = [$from.index(1), $to.index(1)]
+  // a row that only waits is not in the Markdown yet
+  for (let i = first; i <= last; i++) if (isPendingInsert(table.child(i))) return { refused: 'table_waits' }
   const tr = new Transform(doc).insert(input.to, doc.type.schema.text(QUOTE_TO)).insert($from.pos, doc.type.schema.text(QUOTE_FROM))
   const lines = serializeSpecDoc({ type: 'doc', content: [tr.doc.nodeAt(start)!.toJSON()] }, { eol: '\n', finalNewline: true }).trimEnd().split('\n')
   const row = lines.findIndex((line) => line.includes(QUOTE_TO))
@@ -138,11 +141,13 @@ function tablePlace(doc: ProseMirrorNode, start: number, input: { kind: 'insert'
   }
   const made = markdown.split('\n')
   if (made.some((line) => !isRowLine(line) || splitTableRow(line).length !== columns)) return { refused: 'row_cells', columns }
-  if (made.length !== lines.length || input.kind === 'insert') {
+  if (made.length !== lines.length && input.kind === 'replace') {
     let waits = false
-    table.descendants((node) => {
-      waits ||= node.marks.some(isSuggestionMark)
-    })
+    for (let i = first; i <= last; i++) {
+      table.child(i).descendants((node) => {
+        waits ||= node.marks.some(isSuggestionMark)
+      })
+    }
     if (waits) return { refused: 'table_waits' }
   }
   return { from: start, to: start + table.nodeSize, markdown: `${markdown}\n` }

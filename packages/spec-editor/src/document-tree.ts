@@ -128,7 +128,7 @@ export type TreeBlock =
   | ({ type: 'diagram'; text: string } & Placed)
   /** A component or model block (`design-blocks.ts`), read, with its source beside it. */
   | ({ type: 'design'; text: string; parsed: DesignBlockParse } & Placed)
-  | ({ type: 'table'; rows: { header: boolean; cells: TreeCell[] }[] } & Whole)
+  | ({ type: 'table'; rows: ({ header: boolean; cells: TreeCell[] } & Whole)[] } & Whole)
   /** A prototype or a video of the document's attachments. */
   | ({ type: 'embed'; href: string; label: string } & Placed)
   /** Text the editor keeps as it is written (HTML, footnote definitions, indented code). */
@@ -227,6 +227,7 @@ class TreeReader {
               const align = attr(cell, 'align')
               return { place: this.places++, align: isTableAlign(align) ? align : null, inline: inlineOf(cell) }
             }),
+            ...changeOfBlock(row),
           })),
           ...change,
         }
@@ -312,7 +313,7 @@ export function acceptedTree(blocks: readonly TreeBlock[]): TreeBlock[] {
       case 'tasks':
         return { ...b, lines: b.lines.map((line) => ('inline' in line ? { ...line, inline: acceptedInline(line.inline) } : line)) }
       case 'table':
-        return { ...b, rows: b.rows.map((row) => ({ ...row, cells: row.cells.map((cell) => ({ ...cell, inline: acceptedInline(cell.inline) })) })) }
+        return { ...b, rows: b.rows.filter(stays).map(({ header, cells }) => ({ header, cells: cells.map((cell) => ({ ...cell, inline: acceptedInline(cell.inline) })) })) }
       default:
         return b
     }

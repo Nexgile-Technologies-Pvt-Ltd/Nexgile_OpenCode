@@ -4,6 +4,7 @@ import { EditorState } from '@tiptap/pm/state'
 import { findQuoteInDoc } from '../collab/adapter.ts'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
+import { proposeBlocksChange } from '../block-changes.ts'
 import { newLinesPlace, type NewLinesPlace } from '../new-lines.ts'
 import { specSchema } from '../schema.ts'
 import { decideSuggestion, proposeBlockSuggestion, proposeSuggestion } from '../suggestions.ts'
@@ -142,13 +143,23 @@ describe('a text with lines of its own beside a quote', () => {
       expect(accepted(design, [['replace', '500\nthe size\nmax.wait\n2 s', '600 | the size |\n| `max.wait` | 3 s']], 'design')).toBe(table('| `batch` | 600 | the size |', '| `max.wait` | 3 s |  |'))
     })
 
-    test('a row with another number of cells is refused, and a new row while cells of the table wait', () => {
+    test('a row with another number of cells is refused, and another number of rows for one whose cells wait', () => {
       for (const text of ['\n| `retries` | 3 |', '\n| a | b | c | d |', '\n| a | b | c |\nand words']) expect(place(design, 'insert', 'the size', text, 'design')).toEqual({ refused: 'row_cells', columns: 3 })
       expect(place(design, 'replace', 'batch\n500\nthe size', '`batch` | 600', 'design')).toEqual({ refused: 'row_cells', columns: 3 })
       const state = EditorState.create({ doc: open(design, 'design') })
       const tr = state.tr
       proposeSuggestion(tr, { id: 'w', kind: 'replace', ...find(state.doc, '2 s'), text: '3 s' })
-      expect(newLinesPlace(tr.doc, { kind: 'insert', ...find(tr.doc, 'the size'), text: '\n| `retries` | 3 | x |' })).toEqual({ refused: 'table_waits' })
+      expect(newLinesPlace(tr.doc, { kind: 'replace', ...find(tr.doc, 'max.wait'), text: '`max.wait` | 4 s | x |\n| `retries`' })).toEqual({ refused: 'table_waits' })
+      // beside it a row comes, and so does one below it
+      for (const quote of ['the size', 'max.wait']) expect(newLinesPlace(tr.doc, { kind: 'insert', ...find(tr.doc, quote), text: '\n| `retries` | 3 | x |' })).toHaveProperty('markdown')
+    })
+
+    test('a row that is only suggested gets no other rows', () => {
+      const doc = open(design, 'design')
+      const tr = EditorState.create({ doc }).tr
+      proposeBlocksChange(tr, { id: 'w', from: 0, to: doc.content.size, blocks: open(table(batch, wait, '| `retries` | 3 | x |'), 'design').children })
+      expect(newLinesPlace(tr.doc, { kind: 'insert', ...find(tr.doc, 'retries'), text: '\n| `more` | 3 | x |' })).toEqual({ refused: 'table_waits' })
+      expect(newLinesPlace(tr.doc, { kind: 'replace', ...find(tr.doc, 'retries'), text: '`tries`' })).toBe('inline')
     })
   })
 

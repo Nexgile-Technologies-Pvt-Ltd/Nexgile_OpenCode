@@ -56,7 +56,10 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 - Choosing a suggestion's text selects it in the document and scrolls to it.
 - **Accept** makes the change part of the document; **Reject** removes it. Both are for project Editors and above; on an
   approved document only for people who may [reopen it](approvals.md), and the panel says so to everybody else who could decide. When an
-  accepted suggestion deletes all the text of a list item, a paragraph or a heading, the item, paragraph or heading goes too.
+  accepted suggestion deletes all the text of a list item, a paragraph, a heading or a row of a table, the item, paragraph,
+  heading or row goes too.
+- The spec agent and other programs can suggest rows of a table: a row that comes or goes is marked by itself, the other rows stay as they are, and
+  other suggestions in the table can wait beside it.
 - Filter by **Author** and **Source**, then **Accept all from…** or **Reject all from…** decides every suggestion
   the filters show at once (at most 500), after you confirm. Without a filter they decide all of the document's
   pending suggestions.

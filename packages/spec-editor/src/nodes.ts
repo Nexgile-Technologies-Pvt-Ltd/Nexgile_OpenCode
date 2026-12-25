@@ -95,7 +95,8 @@ export const SOURCED_NODES: readonly string[] = [
 
 /**
  * The top-level blocks a whole-block suggestion (SAG-01's agent jobs) can stand on: its `suggestion` attribute is
- * `insert:<id>` or `delete:<id>` (`blockSuggestionOf`). Front matter is never one.
+ * `insert:<id>` or `delete:<id>` (`blockSuggestionOf`). Front matter is never one. A row of a table has the attribute
+ * too: a table that gets a row more or less is not suggested anew (`block-changes.ts`).
  */
 export const BLOCK_SUGGESTION_NODES: readonly string[] = [
   N.paragraph,

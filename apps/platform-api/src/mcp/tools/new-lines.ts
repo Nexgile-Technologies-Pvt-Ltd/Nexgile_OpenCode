@@ -28,7 +28,7 @@ function noPlace(out: Refused): string {
     case 'row_cells':
       return `the table has ${out.columns} columns, and a row of the text would have another number of cells. Give each new row whole, on a line of its own from | to |, and write a pipe inside a cell as \\|.`
     case 'table_waits':
-      return 'a new or deleted row makes the table anew, and changes of its cells wait for a person. Say so in your answer: the row can be suggested once they are decided. Give all new rows of a table in one call.'
+      return 'a change of this very row waits for a person already. Quote another row to add yours below it, or say in your answer that the row can be changed once that one is decided.'
   }
 }
 

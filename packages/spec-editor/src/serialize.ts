@@ -18,7 +18,7 @@ import { embedLine } from './embeds.ts'
 import { type FormCache, listItemContext, nodeHash, plainTextOf } from './fingerprint.ts'
 import { type InlineJSON, writeInline } from './inline.ts'
 import { isDefinitionStart, isHintLine, isTableDelimiterRow, isThematicBreak, metaLine, setextLevel, splitLines, taskLine } from './lines.ts'
-import { tableLines } from './tables.ts'
+import { isPendingBlock, tableLines } from './tables.ts'
 import { END_OF_DOCUMENT, GOES_ON, N, NODE_ATTRS, TASK_STATES } from './nodes.ts'
 
 export interface WriteOptions {
@@ -98,12 +98,6 @@ function readsAs(text: string, block: JSONContent, w: Writer): boolean {
   if (parsed === undefined || nodeHash(parsed) !== hash) return false
   rememberSource(hash, text)
   return true
-}
-
-/** Whether `block` is a pending whole-block insertion (its `suggestion` attribute, SPC-04 and SAG-01): not written. */
-function isPendingBlock(block: JSONContent): boolean {
-  const value = block.attrs?.suggestion
-  return typeof value === 'string' && value.startsWith('insert:')
 }
 
 function isEmptyParagraph(node: JSONContent): boolean {

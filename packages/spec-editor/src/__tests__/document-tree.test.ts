@@ -203,6 +203,10 @@ describe('suggestions', () => {
       { type: 'tasks', lines: [{ type: 'line', place: 10, depth: 0, mark: '•', inline: inlineOf(documentTree(doc)[0]) }] },
     ]
     expect(JSON.stringify(acceptedTree(nested))).not.toMatch(/change|now/)
+    const row = (id: string, suggestion: string | null) => ({ type: 'specTableRow', attrs: { suggestion }, content: [{ type: 'specTableCell', content: [{ type: 'text', text: id }] }] })
+    const table = documentTree({ type: 'doc', content: [{ type: 'specTable', content: [row('stays', null), row('comes', 'insert:s5'), row('goes', 'delete:s6')] }] })
+    expect(table).toMatchObject([{ rows: [{}, { change: { kind: 'insert', id: 's5' } }, { change: { kind: 'delete', id: 's6' } }] }])
+    expect(acceptedTree(table)).toEqual([{ type: 'table', rows: [0, 2].map((place) => ({ header: false, cells: [{ place, align: null, inline: [text(place ? 'goes' : 'stays')] }] })) }])
   })
 
   it('an offset moves back by what is left out before it', () => {

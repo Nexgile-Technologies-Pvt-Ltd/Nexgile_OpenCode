@@ -220,4 +220,75 @@ describe('proposeBlocksChange', () => {
       }
     })
   })
+
+  describe('a table', () => {
+    const table = (...rows: string[]) => ['| Code | When |', '| --- | --- |', ...rows, ''].join('\n')
+    const [late, early, twice] = ['| `LATE` | after 90 days |', '| `EARLY` | before the day |', '| `TWICE` | paid already |']
+
+    test('a row that goes is this row alone, and the others stay as they are', () => {
+      expect(change(table(late, early, twice), table(late, twice))).toMatchObject({
+        parts: 1, deleted: 'EARLY | before the day', inserted: '', pending: table(late, early, twice), accepted: table(late, twice), rejected: table(late, early, twice),
+      })
+      expect(change(table(late, early), table())).toMatchObject({ parts: 2, inserted: '', accepted: table(), rejected: table(late, early) })
+    })
+
+    test('a row that comes is this row alone, wherever it stands', () => {
+      for (const now of [[early, late, twice], [late, early, twice], [late, twice, early]]) {
+        expect(change(table(late, twice), table(...now))).toMatchObject({ parts: 1, deleted: '', inserted: 'EARLY | before the day', pending: table(late, twice), accepted: table(...now), rejected: table(late, twice) })
+      }
+      // written with other spaces, and a cell without words
+      expect(change(table(late), table(late, early, '| | x |'))).toMatchObject({ parts: 2, inserted: 'EARLY | before the day\n | x', accepted: table(late, early, '|  | x |'), rejected: table(late) })
+    })
+
+    test('rows that come and go beside a cell that changes are one suggestion', () => {
+      const now = table(late.replace('90', '60'), twice, '| `NONE` | no train |')
+      const c = change(table(late, early, twice), now)
+      expect(c).toMatchObject({ pending: table(late, early, twice), accepted: now, rejected: table(late, early, twice) })
+      expect([c.deleted, c.inserted]).toEqual(['90\nEARLY | before the day', '60\nNONE | no train'])
+    })
+
+    test('a table with other columns is suggested whole', () => {
+      const wider = '| Code | When | Why |\n| --- | --- | --- |\n| `LATE` | after 90 days | x |\n'
+      expect(change(table(late), wider)).toMatchObject({ whole: true, accepted: wider, rejected: table(late) })
+    })
+
+    test('suggestions beside each other in one table are decided alone, and its other rows can still be quoted', () => {
+      const suggested = () => {
+        const doc = nodesOf(table(late, early, twice))
+        const tr = EditorState.create({ doc }).tr
+        const { from, to } = findQuoteInDoc(doc, { exact: 'paid already', prefix: '', suffix: '' })
+        proposeSuggestion(tr, { id: 'cell', kind: 'replace', from: from!, to: to!, text: 'was paid' })
+        proposeBlocksChange(tr, { id: 'goes', from: 0, to: tr.doc.content.size, blocks: nodesOf(table(late, twice)).children })
+        proposeBlocksChange(tr, { id: 'comes', from: 0, to: tr.doc.content.size, blocks: nodesOf(table(late, early, twice, '| `NONE` | no train |')).children })
+        return tr
+      }
+      const { doc } = suggested()
+      expect(suggestionsIn(doc).size).toBe(3)
+      expect(serializeSpecDoc(doc, { eol: '\n', finalNewline: true })).toBe(table(late, early, twice))
+      expect(findQuoteInDoc(doc, { exact: 'after 90 days', prefix: '', suffix: '' }).count).toBe(1)
+      for (const order of [['cell', 'goes', 'comes'], ['comes', 'goes', 'cell'], ['goes', 'cell', 'comes']]) {
+        for (const reject of [null, ...order]) {
+          const tr = suggested()
+          for (const id of order) expect(decideSuggestion(tr, id, id === reject ? 'reject' : 'accept')).toBe(true)
+          const rows = [late, ...(reject === 'goes' ? [early] : []), reject === 'cell' ? twice : twice.replace('paid already', 'was paid'), ...(reject === 'comes' ? [] : ['| `NONE` | no train |'])]
+          expect(serializeSpecDoc(tr.doc, { eol: '\n', finalNewline: true })).toBe(table(...rows))
+        }
+      }
+    })
+
+    test('a row goes with the last of its words, and stays while another cell has some', () => {
+      const without = (exact: string) => {
+        const doc = nodesOf(table(late, early, twice))
+        const tr = EditorState.create({ doc }).tr
+        const { from, to } = findQuoteInDoc(doc, { exact, prefix: '', suffix: '' })
+        proposeSuggestion(tr, { id: ID, kind: 'delete', from: from!, to: to! })
+        decideSuggestion(tr, ID, 'accept')
+        return serializeSpecDoc(tr.doc, { eol: '\n', finalNewline: true })
+      }
+      expect(without('EARLY\nbefore the day')).toBe(table(late, twice))
+      expect(without('EARLY\nbefore the day\nTWICE\npaid already')).toBe(table(late))
+      expect(without('before the day')).toBe(table(late, '| `EARLY` |  |', twice))
+      expect(without('Code\nWhen')).toBe(table(late, early, twice).replace('| Code | When |', '|  |  |'))
+    })
+  })
 })

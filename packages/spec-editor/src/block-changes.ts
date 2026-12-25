@@ -2,14 +2,25 @@
  * SGN-6: one suggestion that turns top-level blocks into others, as small as the change is: where only words of a block
  * change, those words are suggested in their place (`12` struck through, `14` beside it), and a block that changes in any
  * other way is suggested whole (`proposeBlockSuggestion`). Whoever reads a list of ten criteria sees the one number that
- * is new in it, of a list that got longer the new items, and of one that got shorter the items that go.
+ * is new in it, of a list that got longer the new items, and of one that got shorter the items that go. A table whose
+ * rows come or go keeps the others: the change stands at these rows, and what else waits in the table goes on waiting.
  */
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { criterionLanguage } from '@nexgile/spec-model/ears-languages'
 import { serializeSpecDoc } from './codec.ts'
 import { GOES_ON, N } from './nodes.ts'
-import { blockSuggestionOf, decideSuggestion, proposeBlockSuggestion, proposeSuggestion, suggestionPartKind, type ProposedBlockSuggestion, type SuggestionKind } from './suggestions.ts'
+import {
+  blockSuggestionOf,
+  decideSuggestion,
+  proposeBlockSuggestion,
+  proposeRowDeletion,
+  proposeRowInsertion,
+  proposeSuggestion,
+  suggestionPartKind,
+  type ProposedBlockSuggestion,
+  type SuggestionKind,
+} from './suggestions.ts'
 
 /** A piece of a text block's words, by positions in the document. */
 interface WordChange {
@@ -17,6 +28,17 @@ interface WordChange {
   from: number
   to: number
   text: string
+}
+
+/** A row of a table that goes, or rows that come below the one that ends at `from`. */
+type RowChange = { kind: 'row_goes'; from: number } | { kind: 'rows_come'; from: number; rows: ProseMirrorNode[] }
+
+type Change = WordChange | RowChange
+
+function propose(tr: Transaction, id: string, change: Change, moved = 0): void {
+  if (change.kind === 'row_goes') proposeRowDeletion(tr, id, change.from - moved)
+  else if (change.kind === 'rows_come') proposeRowInsertion(tr, id, change.from - moved, change.rows)
+  else proposeSuggestion(tr, { ...change, id, from: change.from - moved, to: change.to - moved })
 }
 
 /** What a block remembers of the text it was read from, and of a suggestion. */
@@ -81,14 +103,18 @@ function wordChanges(a: ProseMirrorNode, b: ProseMirrorNode, at: number): WordCh
   return [{ kind: from === toA ? 'insert' : added === '' ? 'delete' : 'replace', from: at + 1 + from, to: at + 1 + toA, text: added }]
 }
 
-const markdownOf = (block: ProseMirrorNode) => serializeSpecDoc({ type: 'doc', content: [block.toJSON()] }, { eol: '\n', finalNewline: true }).trimEnd()
+/** A block's Markdown; a table's in the style of the editor, however its columns are spaced in the text it was read from. */
+function markdownOf(block: ProseMirrorNode): string {
+  const json = block.toJSON()
+  return serializeSpecDoc({ type: 'doc', content: [block.type.name === N.specTable ? { ...json, attrs: { ...json.attrs, src: null } } : json] }, { eol: '\n', finalNewline: true }).trimEnd()
+}
 
 /** Whether `changes`, once accepted, make `block` say `wanted`: marks that stand differently, or a mark of somebody else, do not. */
-function comesTo(block: ProseMirrorNode, changes: readonly WordChange[], from: number, wanted: ProseMirrorNode, id: string): boolean {
+function comesTo(block: ProseMirrorNode, changes: readonly Change[], from: number, wanted: ProseMirrorNode, id: string): boolean {
   const { schema } = block.type
   const tr = EditorState.create({ doc: schema.topNodeType.create(null, [block]) }).tr
   try {
-    for (const c of [...changes].reverse()) proposeSuggestion(tr, { ...c, id, from: c.from - from, to: c.to - from })
+    for (const c of [...changes].reverse()) propose(tr, id, c, from)
     decideSuggestion(tr, id, 'accept')
     return tr.doc.childCount === 1 && markdownOf(tr.doc.child(0)) === markdownOf(wanted)
   } catch {
@@ -241,10 +267,50 @@ function cutAlike(old: readonly ProseMirrorNode[], blocks: readonly ProseMirrorN
   return out.length === old.length ? { blocks: out, added } : null
 }
 
-/** The changes that make `node` at `pos` what it becomes; null when more than words change, or items go. */
-function changesOf(node: ProseMirrorNode, becomes: Becomes, pos: number, id: string): WordChange[] | null {
+/** A row's words as the Markdown has them while its suggestions wait. */
+const rowText = (row: ProseMirrorNode): string => row.children.map((cell) => textOf(cell.copy(whileWaiting(cell) ?? cell.content))).join(' | ')
+
+/** The changes between two tables with the same columns, row by row; null when a row that goes has a suggestion that waits. */
+function rowChanges(a: ProseMirrorNode, b: ProseMirrorNode, at: number): Change[] | null {
+  if (a.type.name !== N.specTable || b.type.name !== N.specTable || a.child(0).childCount !== b.child(0).childCount) return null
+  const old: Array<{ row: ProseMirrorNode; from: number; end: number }> = []
+  a.forEach((row, offset) => {
+    const from = at + 1 + offset
+    // rows that another suggestion adds are not in the Markdown: what comes below the row before them comes below them
+    if (blockSuggestionOf(row)?.kind === 'insert') old.at(-1)!.end = from + row.nodeSize
+    else old.push({ row, from, end: from + row.nodeSize })
+  })
+  const now = b.children
+  const became = itemsAlike(old.slice(1).map((o) => rowText(o.row)), now.slice(1).map(rowText))
+  if (!became) return null
+  const out: Change[] = []
+  let next = 0
+  // new rows stand below the row before them, also below one that goes: as a new word stands behind the one it replaces
+  const come = (until: number, below: number) => {
+    if (until > next) out.push({ kind: 'rows_come', from: old[below]!.end, rows: now.slice(next, until) })
+    next = until + 1
+  }
+  for (const [i, { row, from }] of old.entries()) {
+    // the first row names the columns and is the first row again
+    const to = i === 0 ? 0 : became[i - 1]! < 0 ? -1 : became[i - 1]! + 1
+    if (to < 0) {
+      if (blockSuggestionOf(row) || row.children.some(whileWaiting)) return null
+      out.push({ kind: 'row_goes', from })
+      continue
+    }
+    come(to, i - 1)
+    const words = wordChanges(row, now[to]!, from)
+    if (!words) return null
+    out.push(...words)
+  }
+  come(now.length, old.length - 1)
+  return out
+}
+
+/** The changes that make `node` at `pos` what it becomes; null when more than words or rows change, or items go. */
+function changesOf(node: ProseMirrorNode, becomes: Becomes, pos: number, id: string): Change[] | null {
   if (!Array.isArray(becomes)) {
-    const found = wordChanges(node, becomes, pos)
+    const found = rowChanges(node, becomes, pos) ?? wordChanges(node, becomes, pos)
     return found && comesTo(node, found, pos, becomes, id) ? found : null
   }
   const changes: WordChange[] = []
@@ -293,6 +359,6 @@ export function proposeBlocksChange(tr: Transaction, { id, from, to, blocks, num
     const { node, pos } = old[i]!
     const more = cut.added.get(i)
     if (more) proposeBlockSuggestion(tr, { id, from: pos + node.nodeSize, to: pos + node.nodeSize, blocks: [more] })
-    for (const change of changes[i]!.reverse()) proposeSuggestion(tr, { ...change, id })
+    for (const change of changes[i]!.reverse()) propose(tr, id, change)
   }
 }

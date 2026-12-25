@@ -100,15 +100,16 @@ interface Building {
   blocks: { insert: ProseMirrorNode | null; delete: ProseMirrorNode | null }
 }
 
-/** The suggestion a top-level block stands for (its `suggestion` attribute), or null. */
+/** The suggestion a top-level block, or a row of a table, stands for as a whole (its `suggestion` attribute), or null. */
 export function blockSuggestionOf(node: ProseMirrorNode): { kind: SuggestionPartKind; id: string } | null {
   const value = node.attrs.suggestion
   const m = typeof value === 'string' ? /^(insert|delete):(.+)$/.exec(value) : null
   return m ? { kind: m[1] as SuggestionPartKind, id: m[2]! } : null
 }
 
-/** The text of a whole block as the Suggestions panel shows it: its lines, a leaf as its own text, an embed as its name. */
+/** The text of a whole block as the Suggestions panel shows it: its lines, a leaf as its own text, an embed as its name, a row's cells side by side. */
 function blockText(block: ProseMirrorNode): string {
+  if (block.type.name === N.specTableRow) return block.children.map((cell) => cell.textBetween(0, cell.content.size, '\n', inlineText)).join(' | ')
   if (block.type.name === N.specEmbed) return String(block.attrs.label || block.attrs.href || '\ufffc')
   if (block.isLeaf) return block.type.name === N.horizontalRule ? '---' : '\ufffc'
   return block.textBetween(0, block.content.size, '\n', (leaf) => {
@@ -137,18 +138,18 @@ function addPart(found: Map<string, Building>, id: string, kind: SuggestionPartK
 
 /**
  * Every suggestion whose marks (or whole-block attributes) are in `doc`, in document order (by where each starts).
- * With `only`, that one suggestion (or none). A whole block is one part; the marks on its text are not parts again.
+ * With `only`, that one suggestion (or none). A whole block or row is one part; the marks on its text are not parts again.
  */
 export function suggestionsIn(doc: ProseMirrorNode, only?: string): Map<string, SuggestionInDoc> {
   const found = new Map<string, Building>()
-  // The whole-block suggestion of the top-level block being walked (its own marks inside are that one part).
-  let whole: { kind: SuggestionPartKind; id: string; end: number } | null = null
+  // The suggestions of the whole block being walked and of its row (their own marks inside are that one part).
+  const whole: Array<{ kind: SuggestionPartKind; id: string; end: number }> = []
   doc.descendants((node, pos, parent) => {
-    if (whole && pos >= whole.end) whole = null
-    if (parent === doc) {
+    while (whole.length > 0 && pos >= whole.at(-1)!.end) whole.pop()
+    if (parent === doc || node.type.name === N.specTableRow) {
       const b = blockSuggestionOf(node)
       if (b) {
-        whole = { ...b, end: pos + node.nodeSize }
+        whole.push({ ...b, end: pos + node.nodeSize })
         if (only === undefined || b.id === only) addPart(found, b.id, b.kind, pos, pos + node.nodeSize, blockText(node), node, true)
       }
     }
@@ -157,7 +158,7 @@ export function suggestionsIn(doc: ProseMirrorNode, only?: string): Map<string, 
       const kind = suggestionPartKind(mark)
       const id = kind ? suggestionIdOf(mark) : null
       if (!kind || !id || (only !== undefined && id !== only)) continue
-      if (whole && whole.id === id && whole.kind === kind) continue
+      if (whole.some((w) => w.id === id && w.kind === kind)) continue
       addPart(found, id, kind, pos, pos + node.nodeSize, inlineText(node), parent ?? doc, false)
     }
     return false
@@ -243,8 +244,8 @@ export function suggestionIdsAt(doc: ProseMirrorNode, pos: number): string[] {
 /**
  * Accepts or rejects suggestion `id` in `tr`: accepting keeps its inserted text without the mark and deletes the
  * text it proposed to delete; rejecting deletes the inserted text and keeps the other without the mark. A paragraph, a
- * heading or a list item whose whole text an accepted suggestion deletes goes with it, so no empty item or heading
- * stays behind. False when none of its marks is in the document (the suggestion is outdated).
+ * heading, a list item or a row of a table whose whole text an accepted suggestion deletes goes with it, so none of
+ * them stays behind empty. False when none of its marks is in the document (the suggestion is outdated).
  */
 export function decideSuggestion(tr: Transaction, id: string, decision: SuggestionDecision): boolean {
   const s = suggestionsIn(tr.doc, id).get(id)
@@ -262,7 +263,7 @@ export function decideSuggestion(tr: Transaction, id: string, decision: Suggesti
   }
   // A whole block that goes takes its marked text with it; inline parts go as before.
   const going = s.parts.filter((x) => x.kind !== keep)
-  const lines = decision === 'accept' ? [...new Set(going.filter((p) => !p.block).map((p) => tr.doc.resolve(p.from).before()))] : []
+  const lines = decision === 'accept' ? [...new Set(going.filter((p) => !p.block).map((p) => lineOf(tr.doc.resolve(p.from))))] : []
   const before = tr.steps.length
   for (const p of going.sort((x, y) => y.from - x.from)) tr.delete(p.from, p.to)
   const moved = tr.mapping.slice(before)
@@ -293,12 +294,21 @@ function insertionAround(doc: ProseMirrorNode, p: SuggestionPart, id: string): s
   return replaces ?? (before !== null && before === after ? before : null)
 }
 
+/** The place of the line a position is in: its paragraph or heading, in a table its row. */
+const lineOf = ($at: ResolvedPos): number => (isRow($at.node($at.depth - 1)) ? $at.before($at.depth - 1) : $at.before())
+const isRow = (node: ProseMirrorNode | null) => node?.type.name === N.specTableRow
+
 /** What goes when the only thing it holds goes. A table's cell is not one: its row needs it. */
 const GOES_WHEN_EMPTY: ReadonlySet<string> = new Set([N.blockquote, N.bulletList, N.orderedList, N.listItem, N.specTaskList, N.specTaskItem])
 
-/** Deletes the paragraph or heading at `at` when it holds nothing, with the list item, list and quote that then hold nothing. */
+/** Deletes the paragraph, heading or row at `at` when it holds nothing, with the list item, list and quote that then hold nothing. */
 function deleteEmptyLine(tr: Transaction, at: number): void {
   const line = tr.doc.nodeAt(at)
+  // the first row names the columns, so it stays
+  if (line && isRow(line) && tr.doc.resolve(at).index() > 0 && line.children.every((cell) => cell.content.size === 0)) {
+    tr.delete(at, at + line.nodeSize)
+    return
+  }
   if (!line || line.content.size > 0 || (line.type.name !== N.paragraph && line.type.name !== N.heading)) return
   const $at = tr.doc.resolve(at)
   let depth = $at.depth
@@ -308,6 +318,24 @@ function deleteEmptyLine(tr: Transaction, at: number): void {
   if (!$at.node(depth).canReplace(index, index + 1)) return
   const from = depth === $at.depth ? at : $at.before(depth + 1)
   tr.delete(from, from + $at.node(depth).child(index).nodeSize)
+}
+
+/** Proposes under `id` that the row at `pos` goes; the first one names the columns, and one that waits already is another suggestion's. */
+export function proposeRowDeletion(tr: Transaction, id: string, pos: number): void {
+  const row = tr.doc.nodeAt(pos)
+  if (!row || !isRow(row) || tr.doc.resolve(pos).index() === 0 || blockSuggestionOf(row)) throw new SuggestionTargetError('range')
+  tr.setNodeAttribute(pos, 'suggestion', `delete:${id}`)
+  tr.addMark(pos, pos + row.nodeSize, suggestionMark(tr.doc.type.schema, 'delete', id))
+}
+
+/** Proposes under `id` that `rows` are added at `pos`, below a row of their table. */
+export function proposeRowInsertion(tr: Transaction, id: string, pos: number, rows: readonly ProseMirrorNode[]): void {
+  const $at = tr.doc.resolve(pos)
+  if (rows.length === 0) throw new SuggestionTargetError('empty')
+  if (!isRow($at.nodeBefore) || !rows.every(isRow)) throw new SuggestionTargetError('range')
+  const content = Fragment.fromArray(rows.map((row) => row.type.create({ ...row.attrs, suggestion: `insert:${id}` }, row.content)))
+  tr.insert(pos, content)
+  tr.addMark(pos, pos + content.size, suggestionMark(tr.doc.type.schema, 'insert', id))
 }
 
 /**

@@ -139,12 +139,19 @@ export function parseTable(lines: readonly string[], first: number, last: number
   return { type: N.specTable, content: rows }
 }
 
+/** Whether a block, or a row of a table, is a pending insertion as a whole (its `suggestion` attribute, SPC-04 and SAG-01): not written. */
+export function isPendingBlock(block: JSONContent): boolean {
+  const value = block.attrs?.suggestion
+  return typeof value === 'string' && value.startsWith('insert:')
+}
+
 /**
  * A table's lines in the canonical style; `cellText` writes one cell's inline content on one line (pipes not yet
- * escaped). The columns are the widest row's; a column's alignment is its header cell's.
+ * escaped). The columns are the widest row's; a column's alignment is its header cell's. A row that a suggestion adds is
+ * none yet.
  */
 export function tableLines(table: JSONContent, cellText: (cell: JSONContent) => string): string[] {
-  const rows = (table.content ?? []).filter((row) => row.type === N.specTableRow)
+  const rows = (table.content ?? []).filter((row) => row.type === N.specTableRow && !isPendingBlock(row))
   const width = Math.max(1, ...rows.map((row) => (row.content ?? []).length))
   const head = rows[0]?.content ?? []
   const aligns = Array.from({ length: width }, (_, k) => head[k]?.attrs?.align ?? null)

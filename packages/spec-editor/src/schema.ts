@@ -47,7 +47,7 @@ const SpecAttributes = Extension.create({
       // A whole-block suggestion (SPC-04 marks on a block's text, plus this on the block): drawn as data attributes and
       // never read from HTML, so a paste cannot hide a block from the Markdown.
       {
-        types: [...BLOCK_SUGGESTION_NODES],
+        types: [...BLOCK_SUGGESTION_NODES, N.specTableRow],
         attributes: {
           suggestion: {
             default: null,

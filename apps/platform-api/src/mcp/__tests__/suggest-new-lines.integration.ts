@@ -146,12 +146,22 @@ describe('a table and a quote of several lines', () => {
     const turn = await writer('design-writing-rules')
     const made = await suggest(turn, doc, '| `wait` | 3 s | the pause |', { kind: 'replace', quote: { exact: '| `wait` | 2 s | the pause |' } })
     expect((await world.w.t.admin`select before_text as before, after_text as after from spec_suggestions where document_id = ${doc.id}`)[0]).toEqual({ before: '2', after: '3' })
-    const waits = await suggest(turn, doc, '\n| `retries` | 3 | how often |', { quote: { exact: 'the size' } })
-    expect([refusal(waits), textOf(waits)]).toEqual(['invalid_input', expect.stringContaining('wait for a person')])
     const same = await suggest(turn, doc, '| `batch` | 500 | the size |', { kind: 'replace', quote: { exact: '| `batch` | 500 | the size |' } })
     expect([refusal(same), textOf(same)]).toEqual(['invalid_input', expect.stringContaining('nothing would change')])
-    good(await accept(made))
-    expect(await markdownOf(doc)).toContain(ROWS.replace('2 s', '3 s'))
+    // a row comes and one goes beside it: each is that row alone, and words of another row are still found once
+    const [retries, more] = ['| `retries` | 3 | how often |', '| `more` | 1 | x |']
+    const comes = await suggest(turn, doc, `\n${retries}`, { quote: { exact: 'the size' } })
+    const below = await suggest(turn, doc, `\n${more}`, { quote: { exact: 'the pause' } })
+    const gone = await suggest(turn, doc, '', { kind: 'delete', text: undefined, quote: { exact: '| `batch` | 500 | the size |' } })
+    const said = async (r: ToolResult) => (await world.w.t.admin`select before_text as before, after_text as after from spec_suggestions where id = ${r.structuredContent!.suggestion.id}`)[0]
+    expect(await said(comes)).toEqual({ before: '', after: 'retries | 3 | how often' })
+    expect(await said(below)).toEqual({ before: '', after: 'more | 1 | x' })
+    expect(await said(gone)).toEqual({ before: 'batch\n500\nthe size', after: '' })
+    expect(await markdownOf(doc)).toContain(ROWS)
+    const waits = await suggest(turn, doc, '`wait` | 4 s | the pause |\n| `x` | 1 | y', { kind: 'replace', quote: { exact: '`wait` | 2 s | the pause' } })
+    expect([refusal(waits), textOf(waits)]).toEqual(['invalid_input', expect.stringContaining('waits for a person')])
+    for (const r of [made, gone, comes, below]) good(await accept(r))
+    expect(await markdownOf(doc)).toContain(`| Key | Default | For |\n| --- | --- | --- |\n${retries}\n| \`wait\` | 3 s | the pause |\n${more}\n`)
   })
 
   test('two items of a list stay two', async () => {
