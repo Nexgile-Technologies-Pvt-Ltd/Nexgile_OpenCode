@@ -9,7 +9,10 @@ export interface ToolCall {
   operation: JsonObject
   /** Only this comes from a model or from a step. A connector puts it into the places that `operation` names, and nowhere else. */
   input: JsonObject
-  /** The schema that the answer has to fit (JSON Schema). Fields that it does not name are left out. */
+  /**
+   * The schema that the answer has to fit, as the package has it (`DataSchema` of `@nexgile/agent-spec/schema`): it says which text is an
+   * amount or a day, and which amount the system gives as a number. Fields that it does not name are left out.
+   */
   outputSchema: JsonObject | null
   /** The person with whose own access the system is called; null: with the account of the connection. */
   forPerson: string | null

@@ -3,7 +3,7 @@
  * that does not fit, and lets no call last longer than it may.
  */
 import { evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
-import { type DataSchema, fitData } from '@nexgile/agent-spec/schema'
+import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
 import type { ContentAnswer, Json, JsonObject, RunScope, ToolCall, ToolOutcome } from '../contracts/index.ts'
 import type { Evidence } from '../ledger/index.ts'
 import { BY_SYSTEM } from './events.ts'
@@ -102,13 +102,15 @@ export class Systems {
     const connector = await this.parts.connectors.of(areaId, name)
     if (!connector) return { kind: 'not_sent', code: 'no_connection', message: `The connection "${name}" is not set up in this area.` }
     if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: `The connection "${name}" is of the kind "${connector.kind}" here, and the package needs "${kind}".` }
-    const { operation, outputSchema } = tool
+    const { operation, output: outputSchema } = tool
+    const sent = sentData(tool.input, call.input)
+    if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
     let timer: ReturnType<typeof setTimeout> | undefined
     const silence = new Promise<ToolOutcome>((resolve) => {
       timer = setTimeout(() => resolve({ kind: 'not_known', code: 'timeout', message: 'The connector did not come back in time.' }), call.timeoutMs + GRACE_MS)
     })
     try {
-      return await Promise.race([connector[way]({ areaId, connection: name, operation, outputSchema, ...call }, signal), silence])
+      return await Promise.race([connector[way]({ ...call, areaId, connection: name, operation, outputSchema: outputSchema as JsonObject | null, input: sent.value as JsonObject }, signal), silence])
     } finally {
       clearTimeout(timer)
     }

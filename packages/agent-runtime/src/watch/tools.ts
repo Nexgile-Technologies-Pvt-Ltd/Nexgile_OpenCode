@@ -26,13 +26,13 @@ export type ToolLook = { ok: true; tools: SeenTool[] } | { ok: false; code: stri
 
 export interface ToolWatchDeps {
   store: Store
-  clock: Clock
+  clock: Pick<Clock, 'now'>
   /** The packages that runs of an area use now: the active ones first, then those of runs that are still open. */
   packagesOf(areaId: string): Promise<AgentPackage[]>
   /** All tools of a server as they are now: `McpConnector.look`. */
   look(areaId: string, connection: string, signal?: AbortSignal): Promise<ToolLook>
   /** Never gets a text of a server. */
-  log: { info(event: string, details: Record<string, string | number | null>): void; warn(event: string, details: Record<string, string | number | null>): void }
+  log: { warn(event: string, details: Record<string, string | number | null>): void }
 }
 
 /** An entry of a package that calls a tool. */

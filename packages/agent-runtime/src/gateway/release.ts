@@ -6,7 +6,7 @@
 import type { CheckedExpression, CheckedTemplate, CheckedValue } from '@nexgile/agent-spec/expr'
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import {
-  type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, durationMs, jsonSchemaOf, limitsOf, type NeededApproval, needsApproval, type ObjectData, type Read, type SumLimit,
+  type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, durationMs, limitsOf, type NeededApproval, needsApproval, type ObjectData, type Read, type SumLimit,
   type ToolKind, toolOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { JsonObject, ToolRef } from '../contracts/index.ts'
@@ -18,9 +18,8 @@ interface Tool {
   object: string | null
   input: ObjectData
   connection: { name: string; kind: ConnectionKind; access: 'person' | 'itself' }
-  /** What the connector gets as `operation` and as `outputSchema`. */
+  /** What the connector gets as `operation`. */
   operation: JsonObject
-  outputSchema: JsonObject | null
   /** Itself and what it rests on: each of them has to be approved and valid. */
   entries: Entry[]
 }
@@ -151,7 +150,6 @@ export class PreparedRelease {
       output: read.output,
       connection: this.connection(read.connection),
       operation: read.call as Read['call'] & JsonObject,
-      outputSchema: jsonSchemaOf(read.output),
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],
     }
   }
@@ -185,7 +183,6 @@ export class PreparedRelease {
       connection: this.connection(action.connection),
       // where the key goes is a part of how the system is called, and the connector puts it there
       operation: { ...(action.call as JsonObject), key_sent_as: action.key_sent_as },
-      outputSchema: action.output ? jsonSchemaOf(action.output) : null,
       entries: [this.entry('action', id, action), this.entry('object', action.object, own(this.pkg.objects, action.object)), this.entry('read', look.id, own(this.pkg.reads, look.id))],
       key: action.key.map((_, index) => at(`key.${index}`, 'template')),
       limits,

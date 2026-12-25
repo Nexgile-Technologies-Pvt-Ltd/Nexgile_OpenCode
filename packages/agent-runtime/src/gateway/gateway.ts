@@ -18,7 +18,7 @@
  * A read goes through 1 to 6, and what it saw is kept.
  */
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
-import { checkData, durationMs, holdsOn } from '@nexgile/agent-spec/schema'
+import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
   type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Claim, type ContentAnswer, type JsonObject, type LimitUse, notJson, type Principal,
 } from '../contracts/index.ts'
@@ -240,10 +240,11 @@ export class Gateway implements ActionGateway {
     const { value, revealed, unknown } = await this.parts.content.reveal({ areaId, caseId, value: checked.value })
     if (unknown[0]) throw new Refused('content', `The input holds the sign of a hidden value that nobody here can put back: ${unknown[0].sign}.`, { places: unknown.map(({ path }) => path) })
 
-    const problems = checkData(tool.input, value)
-    if (problems.length > 0) {
+    // an amount that the system takes as a JSON number has to fit into one, and the asker can still change it here
+    const sent = sentData(tool.input, value)
+    if (!sent.ok) {
       const hidden = new Set(revealed.map(({ path }) => path))
-      const said = problems.slice(0, 5).map(({ path, message }) => {
+      const said = sent.problems.slice(0, 5).map(({ path, message }) => {
         const place = path.map((part) => `/${String(part).replaceAll('~', '~0').replaceAll('/', '~1')}`).join('')
         return `${path.length === 0 ? 'The input' : path.join('.')}: ${hidden.has(place) ? 'the hidden value does not fit here.' : message}`
       })

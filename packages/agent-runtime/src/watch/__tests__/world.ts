@@ -48,7 +48,7 @@ export async function watchWorld(t: TestStore, options: Partial<ServerOptions> =
     changed: ({ areaId, connection, tool: named, seen }) => watch.sawAtCall(areaId, connection, named, seen),
     now: () => clock.now(),
   })
-  const watch = new ToolWatch({ store: t.store, clock, packagesOf: async () => world.packages, look: (areaId, connection, signal) => connector.look(areaId, connection, signal), log: { info: note, warn: note } })
+  const watch = new ToolWatch({ store: t.store, clock, packagesOf: async () => world.packages, look: (areaId, connection, signal) => connector.look(areaId, connection, signal), log: { warn: note } })
   return Object.assign(world, {
     t,
     server: mcp.server,
