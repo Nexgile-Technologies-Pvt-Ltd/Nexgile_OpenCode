@@ -1,6 +1,6 @@
 /** The values of an expression while it is evaluated, and the way from JSON to them and back. */
 import { parseDay, parseMoment } from './dates.ts'
-import { compare, exactOfJsonNumber, isWhole, parseExact, writeExact } from './number.ts'
+import { compare, parseExact, wholeNumber, writeExact } from './number.ts'
 import type { Exact } from './number.ts'
 import { sayType } from './types.ts'
 import type { ExprType } from './types.ts'
@@ -39,27 +39,23 @@ function sayJson(json: unknown): string {
 
 const good = (value: Value): Read => ({ ok: true, value })
 
-/** Reads JSON as the type that the package names. Nothing is converted from one type to another; the message never holds the value itself. */
-export function readValue(json: unknown, type: ExprType): Read {
+/**
+ * Reads JSON as the type that the package names. Nothing is converted from one type to another, and the message never holds the value
+ * itself. `beside` gives a field that stands next to this one, for the currency of an amount.
+ */
+export function readValue(json: unknown, type: ExprType, beside: (field: string) => unknown = () => undefined): Read {
   const wrong = (hint = ''): Read => ({ ok: false, message: `should be ${sayType(type)} and is ${sayJson(json)}${hint}` })
   switch (type.kind) {
     case 'text': return typeof json === 'string' ? good({ kind: 'text', text: json }) : wrong()
     case 'boolean': return typeof json === 'boolean' ? good({ kind: 'boolean', is: json }) : wrong()
-    case 'whole':
-    case 'decimal': {
-      const number = readNumber(json)
-      if (!number) return wrong(typeof json === 'string' ? ' that is not written like 5000.00' : typeof json === 'number' ? ' that JSON cannot hold exactly' : '')
-      return type.kind === 'whole' && !isWhole(number) ? wrong(' with digits after the point') : good({ kind: 'number', number })
-    }
+    case 'whole': return typeof json === 'number' && Number.isSafeInteger(json) ? good({ kind: 'number', number: wholeNumber(json) }) : wrong(typeof json === 'number' ? ' with digits after the point, or with more than 15 digits' : '')
+    case 'decimal':
     case 'money': {
-      const isPlain = typeof json === 'string'
-      const amount = isPlain ? json : fieldOf(json, 'amount')
-      const currency = isPlain ? type.currency : fieldOf(json, 'currency')
-      if (typeof amount !== 'string' || typeof currency !== 'string') return wrong(isPlain ? ' without a currency' : typeof json === 'object' ? ' without "amount" and "currency" as texts' : '')
-      const number = parseExact(amount)
-      if (!number) return wrong(' whose amount is not written like 5000.00')
-      if (type.currency !== null && type.currency !== currency) return { ok: false, message: `should be ${sayType(type)} and is in another currency` }
-      return good({ kind: 'money', number, currency })
+      const number = typeof json === 'string' ? parseExact(json) : null
+      if (!number) return wrong(typeof json === 'string' ? ' that is not written like 5000.00' : typeof json === 'number' ? ' of JSON, which can lose digits. It has to be a text such as "5000.00"' : '')
+      if (type.kind === 'decimal') return good({ kind: 'number', number })
+      const currency = type.currency ?? (type.currencyField === undefined ? undefined : beside(type.currencyField))
+      return typeof currency === 'string' && currency !== '' ? good({ kind: 'money', number, currency }) : { ok: false, message: 'is an amount whose currency is missing' }
     }
     case 'date': {
       const day = typeof json === 'string' ? parseDay(json) : null
@@ -75,13 +71,9 @@ export function readValue(json: unknown, type: ExprType): Read {
   }
 }
 
-function readNumber(json: unknown): Exact | null {
-  return typeof json === 'number' ? exactOfJsonNumber(json) : typeof json === 'string' ? parseExact(json) : null
-}
-
 export type Written = { ok: true; json: Json } | { ok: false; code: 'endless_number' | 'too_large'; message: string }
 
-/** The value as JSON: a number with digits after the point and an amount as text, a whole number as a number. */
+/** The value as JSON: an exact number and an amount as text, a whole number as a number. */
 export function writeValue(value: Value, type: ExprType): Written {
   switch (value.kind) {
     case 'text': return { ok: true, json: value.text }
@@ -98,7 +90,6 @@ export function writeValue(value: Value, type: ExprType): Written {
           ? { ok: false, code: 'endless_number', message: 'The result has digits without an end. Say how many are wanted: round(…, 2).' }
           : { ok: false, code: 'too_large', message: 'The result has too many digits.' }
       }
-      if (value.kind === 'money') return { ok: true, json: { amount: written.text, currency: value.currency } }
       if (type.kind !== 'whole') return { ok: true, json: written.text }
       const whole = Number(written.text)
       return Number.isSafeInteger(whole)

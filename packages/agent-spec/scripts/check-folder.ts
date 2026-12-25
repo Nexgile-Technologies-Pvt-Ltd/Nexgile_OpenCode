@@ -3,12 +3,15 @@
  *
  *   bun packages/agent-spec/scripts/check-folder.ts <folder>
  *
+ * The expressions, the texts with `${…}` and the decision tables are checked too, when every file has the right form.
+ *
  * Exit code 0: every file is valid. 1: something is wrong. 2: wrong use. It is for trying out the format; the command for people is
  * `nexgile-agents check` (ADK-2).
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { parseDocument } from 'yaml'
+import { checkExpressions } from '../src/places/index.ts'
 import { PACKAGE_PARTS, emptyPackage, partOfPath, pathText, readPackageParts, type AgentPackage, type Manifest } from '../src/schema/index.ts'
 
 export function filesIn(folder: string): string[] {
@@ -67,7 +70,10 @@ if (import.meta.main) {
   }
   const { value, unreadable } = readFolder(resolve(folder))
   const result = readPackageParts(value)
-  const problems = [...unreadable, ...(result.ok ? [] : result.problems.map(({ file, path, message }) => `${file}${path.length > 0 ? ` ${pathText(path)}` : ''}: ${message}`))]
+  const line = ({ file, path, message }: { file: string; path: (string | number)[]; message: string }) => `${file}${path.length > 0 ? ` ${pathText(path)}` : ''}: ${message}`
+  const inExpressions = result.ok ? checkExpressions(result.value) : []
+  const problems = [...unreadable, ...(result.ok ? [] : result.problems).map(line), ...inExpressions.filter(({ severity }) => severity === 'error').map(line)]
+  for (const warning of inExpressions.filter(({ severity }) => severity === 'warning')) console.error(`Warning: ${line(warning)}`)
   for (const problem of problems) console.error(problem)
   if (problems.length > 0) {
     console.error(`\n${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}.`)

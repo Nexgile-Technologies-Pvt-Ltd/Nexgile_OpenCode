@@ -9,9 +9,9 @@ call:
   query: { lang: en }
   headers: { Accept-Language: en }
   body: { all: true, number: "${input.orderId}" }
-  is_error: "${output.error} != ''"
+  is_error: "not is_missing(${output.error})"
 input: { type: object, properties: { orderId: { type: string } }, required: [orderId] }
-output: { type: object, properties: { status: { type: string } } }
+output: { type: object, properties: { status: { type: string }, lines: { type: array, items: { type: string } }, error: { type: string } }, required: [status, lines] }
 state: tested
 source: { kind: code, ref: shop }
 owner: role:shop-lead

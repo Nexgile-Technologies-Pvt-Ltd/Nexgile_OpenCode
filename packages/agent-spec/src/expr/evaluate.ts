@@ -37,7 +37,8 @@ export interface ExprValues {
   }
 }
 
-export type ExprResult = { ok: true; value: Json; type: ExprType } | { ok: false; problem: ExprProblem }
+/** `currency` is there for an amount, whose value is a text such as `"12.50"`. */
+export type ExprResult = { ok: true; value: Json; type: ExprType; currency?: string } | { ok: false; problem: ExprProblem }
 export type ConditionResult = { ok: true; value: boolean } | { ok: false; problem: ExprProblem }
 
 /**
@@ -156,7 +157,7 @@ class Evaluator {
     if (isMissing(json)) return fail('missing', why ?? `${text} is missing. Ask first with is_missing(${text}).`, at)
     const type = this.expression.types.get(text)
     if (!type) return fail('unknown_reference', `${text} was not checked.`, at)
-    const read = readValue(json, type)
+    const read = readValue(json, type, (field) => this.find(sibling(reference, field)).json)
     if (!read.ok) return fail('wrong_value', `${text} ${read.message}.`, at)
     this.read.set(text, read.value)
     return read.value
@@ -180,6 +181,9 @@ class Evaluator {
   }
 }
 
+/** The reference to a field that stands beside this one. */
+const sibling = (reference: Reference, field: string): Reference => ('path' in reference ? { ...reference, path: [...reference.path.slice(0, -1), field] } : reference)
+
 const along = (json: unknown, path: readonly string[]): unknown => path.reduce(fieldOf, json)
 
 function fail(code: ExprCode, message: string, at: Spot): never {
@@ -202,7 +206,7 @@ export function evaluate(expression: CheckedExpression, values: ExprValues): Exp
     const value = new Evaluator(expression, values).evaluate(expression.expr)
     const written = writeValue(value, expression.type)
     if (!written.ok) return { ok: false, problem: { code: written.code, message: written.message, from: expression.expr.from, to: expression.expr.to } }
-    return { ok: true, value: written.json, type: expression.type }
+    return { ok: true, value: written.json, type: expression.type, ...(value.kind === 'money' && { currency: value.currency }) }
   } catch (error) {
     if (error instanceof ExprError) return { ok: false, problem: error.problem }
     throw error

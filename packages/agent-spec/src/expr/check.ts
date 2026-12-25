@@ -234,13 +234,17 @@ class Checker {
       case 'index': return this.types.item ? { type: WHOLE, optional: [] } : unknown('"${index}" is only known inside "each".')
       case 'item': return this.types.item ? this.inside({ type: this.types.item }, '${item', reference.path, at) : unknown('"${item}" is only known inside "each".')
       case 'input': return this.types.input ? this.inside({ type: this.types.input }, '${input', reference.path, at) : unknown('There is no input here, because no input schema is written.')
-      case 'output': return this.types.output ? this.inside({ type: this.types.output }, '${output', reference.path, at) : unknown('"${output}" is only known in the "check" of an action. The result of a step is ${steps.<id>.output}.')
+      case 'output': return this.types.output ? this.inside({ type: this.types.output }, '${output', reference.path, at) : unknown('"${output}" is only known where a result is checked, such as in the "check" of an action. The result of a step is ${steps.<id>.output}.')
       case 'steps': {
         const steps = this.types.steps ?? {}
         const step = Object.hasOwn(steps, reference.step) ? steps[reference.step] : undefined
         if (step) return this.inside(step, `\${steps.${reference.step}.output`, reference.path, at)
         const near = this.guess(reference.step, Object.keys(steps))
-        return unknown(`No step ${shown(reference.step)} is finished before this place.${near ? ` Did you mean "${near}"?` : ''}`)
+        if (this.types.otherSteps?.includes(reference.step)) {
+          return unknown(`Step ${shown(reference.step)} is not always finished before this place. Name it in "after", or use its value in a later step. A step inside "each" or "repeat" is used through the output of that step.`)
+        }
+        const hint = near ? ` Did you mean "${near}"?` : ''
+        return unknown(this.types.otherSteps ? `There is no step ${shown(reference.step)} in this workflow.${hint}` : `No step ${shown(reference.step)} is finished before this place.${hint}`)
       }
     }
   }
@@ -252,12 +256,12 @@ class Checker {
     for (const name of path) {
       const field = fieldIn(type, name)
       if (!field) {
-        const names = type.kind === 'object' ? Object.keys(type.fields) : type.kind === 'money' ? ['amount', 'currency'] : []
+        const names = type.kind === 'object' ? Object.keys(type.fields) : []
         const near = this.guess(name, names)
         const where = `${written}}`
         this.complain(
           'unknown_field',
-          type.kind === 'object' || type.kind === 'money'
+          type.kind === 'object'
             ? `${where} has no field ${shown(name)}.${near ? ` Did you mean "${near}"?` : names.length > 0 ? ` It has ${names.slice(0, 12).join(', ')}${names.length > 12 ? ` and ${names.length - 12} more` : ''}.` : ''}`
             : type.kind === 'list'
               ? `${where} is a list and has no field ${shown(name)}. Use "each" to look at its items.`
@@ -274,11 +278,7 @@ class Checker {
   }
 }
 
-function fieldIn(type: ExprType, name: string): ExprField | null {
-  if (type.kind === 'object') return Object.hasOwn(type.fields, name) ? type.fields[name]! : null
-  if (type.kind !== 'money') return null
-  return name === 'amount' ? { type: DECIMAL } : name === 'currency' ? { type: type.currency === null ? TEXT : { kind: 'text', oneOf: [type.currency] } } : null
-}
+const fieldIn = (type: ExprType, name: string): ExprField | null => (type.kind === 'object' && Object.hasOwn(type.fields, name) ? type.fields[name]! : null)
 
 /** `${input.a.b}` is there only when `${input.a}` and `${input}` are. */
 function prefixesOf(reference: Reference): string[] {
@@ -293,20 +293,19 @@ function prefixesOf(reference: Reference): string[] {
 export function checkExpression(text: string, types: ExprTypes, options: ExprCheckOptions = {}): ExprCheck {
   const parsed = parseExpression(text)
   if (!parsed.ok) return { type: null, references: [], errors: [parsed.problem], warnings: [], expression: null }
+  return checkTree(parsed.expr, text, types, options)
+}
+
+/** The same for a tree that was not written as a text, such as a cell of a decision table. `text` is what a person sees of it. */
+export function checkTree(expr: Expr, text: string, types: ExprTypes, options: ExprCheckOptions = {}): ExprCheck {
   const checker = new Checker(types)
-  const { type } = checker.check(parsed.expr, NOTHING)
+  const { type } = checker.check(expr, NOTHING)
   const wanted = options.result === undefined ? null : [options.result].flat()
   if (type && wanted && !wanted.includes(type.kind) && !(type.kind === 'whole' && wanted.includes('decimal'))) {
     const names = wanted.map((kind) => sayType(kind === 'money' ? { kind, currency: null } : kind === 'list' ? { kind, of: TEXT } : kind === 'object' ? { kind, fields: {} } : { kind }))
-    checker.complain('wrong_type', `The result has to be ${names.join(' or ')}, and it is ${sayType(type)}.${wanted.includes('boolean') ? ' Compare it with something.' : ''}`, parsed.expr)
+    checker.complain('wrong_type', `The result has to be ${names.join(' or ')}, and it is ${sayType(type)}.${wanted.includes('boolean') ? ' Compare it with something.' : ''}`, expr)
   }
   const { errors, warnings, references } = checker
   errors.sort((a, b) => a.from - b.from || a.to - b.to)
-  return {
-    type,
-    references,
-    errors,
-    warnings,
-    expression: type && errors.length === 0 ? { text, expr: parsed.expr, type, types: checker.found } : null,
-  }
+  return { type, references, errors, warnings, expression: type && errors.length === 0 ? { text, expr, type, types: checker.found } : null }
 }

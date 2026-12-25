@@ -56,7 +56,7 @@ steps:
     after: [ask]
     when: "true"
     kind: choose
-    branches: [{ id: left, title: Left, when: "false", steps: [{ id: left-look, title: Look, kind: read, read: one-order }] }]
+    branches: [{ id: left, title: Left, when: "false", steps: [{ id: left-look, title: Look, kind: read, read: one-order, with: { orderId: a } }] }]
     otherwise: { title: Neither, steps: [] }
     on_failure: stop
   - id: both
@@ -65,7 +65,7 @@ steps:
     after: [fork]
     when: "true"
     kind: parallel
-    branches: [{ id: up, title: Up, steps: [{ id: up-look, title: Look, kind: read, read: one-order }] }]
+    branches: [{ id: up, title: Up, steps: [{ id: up-look, title: Look, kind: read, read: one-order, with: { orderId: a } }] }]
     at_once: 1
     on_failure: stop
   - id: every
@@ -77,7 +77,7 @@ steps:
     items: ${steps.look.output.lines}
     at_once: 2
     max: 10
-    steps: [{ id: every-look, title: Look, kind: read, read: one-order }]
+    steps: [{ id: every-look, title: Look, kind: read, read: one-order, with: { orderId: a } }]
     output: { status: "${steps.every-look.output.status}" }
     on_failure: stop
   - id: again
@@ -88,7 +88,7 @@ steps:
     kind: repeat
     until: "true"
     max: 2
-    steps: [{ id: again-look, title: Look, kind: read, read: one-order }]
+    steps: [{ id: again-look, title: Look, kind: read, read: one-order, with: { orderId: a } }]
     output: { status: "${steps.again-look.output.status}" }
     on_failure: stop
   - { id: rest, title: Rest, description: Then., after: [again], when: "true", kind: wait, for: 1h, on_failure: stop }

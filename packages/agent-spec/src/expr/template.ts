@@ -1,0 +1,199 @@
+/**
+ * Texts and values with references: `"Refund for ${input.invoiceId}"`, `{ amount: "${steps.read.output.amount}" }`. Nothing is calculated
+ * in them. A text that is one reference and nothing else is that value, with its type. In every other text the values are written into it.
+ */
+import type { DataSchema } from '../schema/data.ts'
+import { checkData } from '../schema/data-check.ts'
+import { checkExpression } from './check.ts'
+import type { CheckedExpression, ExprReference } from './check.ts'
+import { evaluate } from './evaluate.ts'
+import type { ExprResult, ExprValues } from './evaluate.ts'
+import type { ExprProblem } from './problem.ts'
+import { whyNotInto } from './schema-types.ts'
+import { sayType } from './types.ts'
+import type { ExprType, ExprTypes } from './types.ts'
+import type { Json } from './values.ts'
+
+/** A text with its references, checked. */
+export interface CheckedTemplate {
+  readonly text: string
+  readonly type: ExprType
+  readonly parts: ReadonlyArray<string | CheckedExpression>
+}
+
+export interface TemplateCheck {
+  type: ExprType | null
+  references: ExprReference[]
+  errors: ExprProblem[]
+  warnings: ExprProblem[]
+  template: CheckedTemplate | null
+}
+
+const moved = <T extends { from: number; to: number }>(at: number, items: readonly T[]): T[] => items.map((item) => ({ ...item, from: item.from + at, to: item.to + at }))
+
+export function checkTemplate(text: string, types: ExprTypes): TemplateCheck {
+  const result: TemplateCheck = { type: { kind: 'text' }, references: [], errors: [], warnings: [], template: null }
+  const parts: Array<string | CheckedExpression> = []
+  let at = 0
+  for (let start = text.indexOf('${'); start >= 0; start = text.indexOf('${', at)) {
+    const end = text.indexOf('}', start)
+    if (end < 0) {
+      result.errors.push({ code: 'unfinished', message: 'A reference begins with "${" and has no "}" at its end.', from: start, to: text.length })
+      break
+    }
+    const isAlone = start === 0 && end === text.length - 1
+    const { type, references, errors, warnings, expression } = checkExpression(text.slice(start, end + 1), types)
+    result.references.push(...moved(start, references))
+    result.errors.push(...moved(start, errors))
+    result.warnings.push(...moved(start, warnings))
+    if (isAlone) result.type = type
+    else if (type && (type.kind === 'list' || type.kind === 'object' || type.kind === 'unknown')) {
+      result.errors.push({ code: 'wrong_type', message: `${sayType(type).replace(/^a/, 'A')} cannot be written into a text. Use one of its fields, or let the text be only this reference.`, from: start, to: end + 1 })
+    }
+    if (start > at) parts.push(text.slice(at, start))
+    if (expression) parts.push(expression)
+    at = end + 1
+  }
+  if (at < text.length) parts.push(text.slice(at))
+  if (result.type && result.errors.length === 0) result.template = { text, type: result.type, parts }
+  return result
+}
+
+/** True for a text that is one reference and nothing else. */
+const isAlone = ({ parts }: CheckedTemplate): boolean => parts.length === 1 && typeof parts[0] !== 'string'
+
+/** The text with its values, or the value itself when the text is only a reference. A value that is missing is an error. */
+export function evaluateTemplate(template: CheckedTemplate, values: ExprValues): ExprResult {
+  const [only] = template.parts
+  if (isAlone(template)) return evaluate(only as CheckedExpression, values)
+  let text = ''
+  let at = 0
+  for (const part of template.parts) {
+    if (typeof part === 'string') {
+      text += part
+      at += part.length
+      continue
+    }
+    const result = evaluate(part, values)
+    if (!result.ok) return { ok: false, problem: moved(at, [result.problem])[0]! }
+    text += String(result.value)
+    at += part.text.length
+  }
+  return { ok: true, value: text, type: template.type }
+}
+
+/** JSON whose texts may hold references, checked: the `with` of a step, the `output` of a workflow, the `then` of a row. */
+export type CheckedValue =
+  | { kind: 'fixed'; json: Json }
+  | { kind: 'template'; template: CheckedTemplate }
+  | { kind: 'list'; items: readonly CheckedValue[] }
+  | { kind: 'object'; fields: ReadonlyArray<readonly [name: string, value: CheckedValue]> }
+
+export interface ValueProblem extends ExprProblem {
+  /** Where in the value: `['lines', 0, 'amount']`. */
+  path: (string | number)[]
+}
+
+export interface ValueCheck {
+  type: ExprType
+  references: ExprReference[]
+  errors: ValueProblem[]
+  warnings: ValueProblem[]
+  value: CheckedValue | null
+}
+
+/** Checks a value and, with `into`, whether each part of it fits the shape that receives it. */
+export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): ValueCheck {
+  const found: ValueCheck = { type: { kind: 'unknown' }, references: [], errors: [], warnings: [], value: null }
+  const look = (value: Json, schema: DataSchema | undefined, path: (string | number)[], isField: boolean): { checked: CheckedValue; type: ExprType; mayBeMissing?: ExprProblem } => {
+    const complain = (code: ExprProblem['code'], message: string, at = path, to = 0) => found.errors.push({ code, message, from: 0, to, path: at })
+    if (typeof value === 'string' && value.includes('${')) {
+      const { type, references, errors, warnings, template } = checkTemplate(value, types)
+      found.references.push(...references)
+      found.errors.push(...errors.map((error) => ({ ...error, path })))
+      const why = template && schema ? whyNotInto(template.type, schema) : null
+      if (why) complain('wrong_type', why, path, value.length)
+      const checked: CheckedValue = template ? { kind: 'template', template } : { kind: 'fixed', json: null }
+      // a field that is only this reference is left out when there is no value
+      if (isField && template && isAlone(template) && warnings.length > 0) return { checked, type: template.type, mayBeMissing: warnings[0]! }
+      found.warnings.push(...warnings.map((warning) => ({ ...warning, path })))
+      return { checked, type: type ?? { kind: 'unknown' } }
+    }
+    if (Array.isArray(value)) {
+      if (schema && schema.type !== 'array') complain('wrong_type', checkData(schema, [])[0]?.message ?? 'A list does not fit here.')
+      const items = value.map((item, index) => look(item, schema?.type === 'array' ? schema.items : undefined, [...path, index], false))
+      return { checked: { kind: 'list', items: items.map(({ checked }) => checked) }, type: { kind: 'list', of: items[0]?.type ?? { kind: 'unknown' } } }
+    }
+    if (typeof value === 'object' && value !== null) {
+      if (schema && schema.type !== 'object') complain('wrong_type', checkData(schema, {})[0]?.message ?? 'A group of fields does not fit here.')
+      const shape = schema?.type === 'object' ? schema : undefined
+      for (const name of shape?.required ?? []) if (!Object.hasOwn(value, name)) complain('missing', `The field "${name}" is needed here.`)
+      const fields = Object.entries(value).map(([name, item]) => {
+        const at = [...path, name]
+        const isKnown = !shape || Object.hasOwn(shape.properties, name)
+        if (!isKnown) complain('unknown_field', `There is no field "${name.slice(0, 60)}" here.`, at)
+        const inside = look(item, isKnown ? shape?.properties[name] : undefined, at, true)
+        if (inside.mayBeMissing && shape?.required?.includes(name)) {
+          found.warnings.push({ ...inside.mayBeMissing, message: `${String(item).trim()} may be missing, and "${name}" is needed here: then this stops the run. Go here only when it is there, for example with "when".`, path: at })
+        }
+        return [name, inside] as const
+      })
+      return {
+        checked: { kind: 'object', fields: fields.map(([name, { checked }]) => [name, checked] as const) },
+        type: { kind: 'object', fields: Object.fromEntries(fields.map(([name, { type, mayBeMissing }]) => [name, { type, ...((mayBeMissing || value[name] === null) && { optional: true }) }])) },
+      }
+    }
+    if (schema) for (const problem of checkData(schema, value)) complain(problem.code === 'wrong_value' ? 'wrong_value' : 'wrong_type', problem.message, [...path, ...problem.path])
+    const type: ExprType = typeof value === 'string' ? { kind: 'text', oneOf: [value] } : typeof value === 'number' ? { kind: 'whole' } : typeof value === 'boolean' ? { kind: 'boolean' } : { kind: 'unknown' }
+    return { checked: { kind: 'fixed', json: value }, type }
+  }
+  const { checked, type } = look(json, into, [], false)
+  return { ...found, type, value: found.errors.length === 0 ? checked : null }
+}
+
+export type ValueResult = { ok: true; value: Json } | { ok: false; problem: ValueProblem }
+
+/**
+ * The value with everything filled in. A field that is only a reference to something missing is left out: whether it may be missing is
+ * decided by the schema of the one who receives it. Inside a longer text and in a list a missing value is an error.
+ */
+export function evaluateValue(value: CheckedValue, values: ExprValues): ValueResult {
+  switch (value.kind) {
+    case 'fixed': return { ok: true, value: value.json }
+    case 'template': {
+      const result = evaluateTemplate(value.template, values)
+      return result.ok ? { ok: true, value: result.value } : { ok: false, problem: { ...result.problem, path: [] } }
+    }
+    case 'list': {
+      const items: Json[] = []
+      for (const [index, item] of value.items.entries()) {
+        const result = evaluateValue(item, values)
+        if (!result.ok) return below(index, result.problem)
+        items.push(result.value)
+      }
+      return { ok: true, value: items }
+    }
+    case 'object': {
+      const fields: Array<[string, Json]> = []
+      for (const [name, item] of value.fields) {
+        const result = evaluateValue(item, values)
+        if (result.ok) fields.push([name, result.value])
+        else if (!(result.problem.code === 'missing' && item.kind === 'template' && isAlone(item.template))) return below(name, result.problem)
+      }
+      return { ok: true, value: Object.fromEntries(fields) }
+    }
+  }
+}
+
+const below = (name: string | number, problem: ValueProblem): ValueResult => ({ ok: false, problem: { ...problem, path: [name, ...problem.path] } })
+
+/** A whole number as the text of an amount, where the schema wants an amount. Everything else stays as it is. */
+export function writeInto(json: Json, schema: DataSchema): Json {
+  if (typeof json === 'number' && schema.type === 'string' && schema.format === 'decimal') return String(json)
+  if (Array.isArray(json) && schema.type === 'array') return json.map((item) => writeInto(item, schema.items))
+  if (typeof json === 'object' && json !== null && !Array.isArray(json) && schema.type === 'object') {
+    return Object.fromEntries(Object.entries(json).map(([name, item]) => [name, Object.hasOwn(schema.properties, name) ? writeInto(item, schema.properties[name]!) : item]))
+  }
+  return json
+}
+

@@ -4,10 +4,10 @@ export type ExprType =
   /** `oneOf` holds the only possible texts, when the schema names them. */
   | { kind: 'text'; oneOf?: readonly string[] }
   | { kind: 'whole' }
-  /** An exact number with digits after the point. In JSON it is a text such as `"12.50"`, or a number. */
+  /** An exact number with digits after the point. In JSON it is a text such as `"12.50"`, never a number. */
   | { kind: 'decimal' }
-  /** `currency: null` when only the value says it. In JSON it is `{ "amount": "12.50", "currency": "EUR" }`, or the text `"12.50"` when the type names the currency. */
-  | { kind: 'money'; currency: string | null }
+  /** The same with a currency. `currency: null` when only the run knows it: then `currencyField` is the field beside it that says it. */
+  | { kind: 'money'; currency: string | null; currencyField?: string }
   | { kind: 'boolean' }
   | { kind: 'date' }
   | { kind: 'time' }
@@ -29,6 +29,8 @@ export interface ExprTypes {
   output?: ExprType
   /** The results of the steps that are finished before, by their id. */
   steps?: Readonly<Record<string, ExprField>>
+  /** Other steps of the workflow, so that a message can say that one is there and not finished yet. */
+  otherSteps?: readonly string[]
   /** Only inside `each`. `${index}` is known when this is. */
   item?: ExprType
 }

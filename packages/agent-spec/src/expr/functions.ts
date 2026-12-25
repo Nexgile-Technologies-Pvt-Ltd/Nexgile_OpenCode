@@ -58,7 +58,7 @@ export function whyNotComparable(a: ExprType, b: ExprType): { code: ExprCode; me
     if (money.kind !== 'money' || !isNumber(other)) continue
     return money.currency !== null
       ? null
-      : { code: 'wrong_currency', message: 'The currency of this amount is only known in the run. Compare its field "currency" first, and then its field "amount" with the number.' }
+      : { code: 'wrong_currency', message: `The currency of this amount is only known in the run. Compare ${money.currencyField ? `the field "${money.currencyField}"` : 'its currency'} with a text first, and write decimal(…) around the amount.` }
   }
   if (a.kind === b.kind || (isNumber(a) && isNumber(b))) return null
   for (const [text, other] of [[a, b], [b, a]] as const) {
@@ -403,11 +403,13 @@ function wantNumberText(name: string, [arg]: readonly CheckedArg[], complain: Co
     }
     return
   }
-  complain('wrong_type', arg.type.kind === 'money' ? `This is ${sayType(arg.type)} already.` : `${name} reads a text, and this is ${sayType(arg.type)}.`, arg)
+  // the way to say: whatever the currency is, take the number
+  if (name === 'decimal' && arg.type.kind === 'money') return
+  complain('wrong_type', `${name} reads a text, and this is ${sayType(arg.type)}.`, arg)
 }
 
 function numberIn(value: Value | undefined, tools: Tools) {
-  if (value?.kind === 'number') return value.number
+  if (value?.kind === 'number' || value?.kind === 'money') return value.number
   const number = parseExact(textOf(value, tools))
   return number ?? tools.fail('wrong_value', 'The text is not a number that is written like 5000.00.')
 }

@@ -1,0 +1,332 @@
+import { describe, expect, test } from 'bun:test'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { parse } from 'yaml'
+import { evaluate, evaluateTemplate, evaluateValue } from '../../expr/index.ts'
+import { fixture, fixtureNames, fixtureRoot } from '../../schema/__tests__/fixtures.ts'
+import { ActionSchema, ReadSchema, readPackageParts } from '../../schema/index.ts'
+import type { AgentPackage } from '../../schema/index.ts'
+import { WorkflowSchema } from '../../schema/workflows.ts'
+import type { Workflow } from '../../schema/workflows.ts'
+import { checkExpressions, checkPlace, placesOf, placesOfAction, placesOfRead, placesOfWorkflow } from '../index.ts'
+import type { Place } from '../index.ts'
+
+const refund = fixture('refund')
+const known = { ...refund, reads: { ...refund.reads, ...fixture('everything').reads } }
+
+/** A workflow with these steps. Its input has `invoiceId`, and `letter` that may be missing. */
+const workflow = (steps: string, more = ''): Workflow =>
+  WorkflowSchema.parse(
+    parse(`
+id: w
+title: W
+time_zone: Europe/Berlin
+deadline: 5d
+case: { key: "\${input.invoiceId}" }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { invoiceId: { type: string }, letter: { type: string }, orders: { type: array, items: { type: object, properties: { no: { type: string }, price: { type: string, format: decimal } }, required: [no] } } }, required: [invoiceId, orders] }
+steps:
+${steps}
+${more}`),
+  )
+const problems = (steps: string, more = '') =>
+  placesOfWorkflow(workflow(steps, more), known).flatMap((place) => {
+    const { errors, warnings } = checkPlace(place)
+    return [...errors.map(({ code, path }) => `${code} at ${path.join('.')}`), ...warnings.map(({ code, path }) => `(${code}) at ${path.join('.')}`)]
+  })
+const look = (id: string, more = '') => `{ id: ${id}, title: Look, kind: read, read: get-invoice, with: { invoiceId: "\${input.invoiceId}" }${more} }`
+const say = (id: string, message: string, more = '') => `{ id: ${id}, title: Say, kind: ask, to: role:lead, question: '${message}', form: [{ id: ok, label: Ok, kind: text, required: true }], deadline: 1h, stand_in: role:head${more} }`
+
+describe('the example packages', () => {
+  test('each of them is valid and has no error in an expression', () => {
+    for (const name of fixtureNames) {
+      const value = fixture(name)
+      expect(readPackageParts(value).ok).toBe(true)
+      expect(checkExpressions(value).filter(({ severity }) => severity === 'error')).toEqual([])
+    }
+    expect(checkExpressions(refund)).toEqual([])
+  })
+
+  test('every text with a reference is in the list, and nothing that is not an expression', () => {
+    for (const name of fixtureNames) {
+      const value = fixture(name)
+      const listed = new Set<string>()
+      for (const place of placesOf(value)) {
+        const found = at(value, place.file, place.path)
+        expect(found === undefined ? {} : found).toEqual(place.form === 'value' ? place.value : place.text)
+        listed.add(`${place.file} ${place.path.join('.')}`)
+      }
+      const missing: string[] = []
+      for (const [file, content] of files(value)) {
+        // the texts of a rule are checked as a whole, and an agent has no expressions
+        if (file.startsWith('ontology/rules/')) continue
+        walk(content, [], (text, path) => {
+          if (!text.includes('${')) return
+          const isListed = path.some((_, index) => listed.has(`${file} ${path.slice(0, index + 1).join('.')}`))
+          if (!isListed) missing.push(`${file} ${path.join('.')}`)
+        })
+      }
+      // the key of a case of a trigger that is no schedule is in the list as well: nothing is left over
+      expect(missing).toEqual([])
+    }
+  })
+
+  test('what is checked can be evaluated', () => {
+    const values = { input: { invoiceId: 'INV-1', amount: '600.00' }, output: { status: 'booked' }, run: { id: 'run-1', caseId: 'case-1', startedAt: '2027-03-27T23:30:00Z', timeZone: 'Europe/Berlin' } }
+    const results = placesOfAction(refund.actions['book-refund']!, refund).map((place) => {
+      const { checked } = checkPlace(place)
+      if (checked?.form === 'expression') return [place.path.join('.'), evaluate(checked.checked, values)]
+      if (checked?.form === 'template') return [place.path.join('.'), evaluateTemplate(checked.checked, values)]
+      return checked && [place.path.join('.'), evaluateValue(checked.checked, values)]
+    })
+    expect(results).toMatchObject([
+      ['key.0', { ok: true, value: 'case-1' }],
+      ['key.1', { ok: true, value: 'INV-1' }],
+      ['limit.sum_of', { ok: true, value: '600.00', currency: 'EUR' }],
+      ['approval.when', { ok: true, value: true }],
+      ['check.expect', { ok: true, value: true }],
+    ])
+  })
+})
+
+describe('the command that checks a folder', () => {
+  const check = (folder: string) => Bun.spawnSync([process.execPath, join(import.meta.dir, '../../../scripts/check-folder.ts'), folder], { stderr: 'pipe', stdout: 'pipe' })
+
+  test('says an error in an expression with its file and place, and a warning without failing', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'check-folder-'))
+    try {
+      cpSync(join(fixtureRoot, 'refund'), folder, { recursive: true })
+      expect(check(folder)).toMatchObject({ exitCode: 0 })
+      const file = join(folder, 'ontology/actions/book-refund.yaml')
+      const text = readFileSync(file, 'utf8')
+      writeFileSync(file, text.replace('decimal(${input.amount}) > 500', '${input.amount} > \\"500\\"'))
+      const wrong = check(folder)
+      expect(wrong.exitCode).toBe(1)
+      expect(wrong.stderr.toString()).toStartWith('ontology/actions/book-refund.yaml approval.when: ')
+      expect(wrong.stderr.toString()).toEndWith('\n1 problem.\n')
+      writeFileSync(file, text.replace('required: [invoiceId, amount]', 'required: [invoiceId]'))
+      const warned = check(folder)
+      expect(warned.exitCode).toBe(0)
+      expect(warned.stderr.toString()).toContain('Warning: ontology/actions/book-refund.yaml approval.when: ${input.amount} may be missing')
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  }, 30_000)
+})
+
+describe('what a step knows', () => {
+  test('the steps before it, and the input', () => {
+    expect(problems(`  - ${look('a')}\n  - ${say('b', 'Is ${steps.a.output.status} of ${input.invoiceId} right?')}`)).toEqual([])
+    expect(problems(`  - ${say('b', 'Is ${steps.a.output.status} right?')}\n  - ${look('a')}`)).toEqual(['unknown_reference at steps.0.question'])
+    expect(problems(`  - ${look('a')}\n  - ${say('b', '${steps.c.output.status}')}`)).toEqual(['unknown_reference at steps.1.question'])
+    expect(problems(`  - ${look('a')}\n  - ${say('b', '${steps.a.output.color}')}`)).toEqual(['unknown_field at steps.1.question'])
+    // itself is not finished while it runs
+    expect(problems(`  - ${say('b', '${steps.b.output.ok}')}`)).toEqual(['unknown_reference at steps.0.question'])
+  })
+
+  test('the message tells a step that is not finished yet from one that does not exist', () => {
+    const messages = placesOfWorkflow(workflow(`  - ${say('b', '${steps.a.output.status} ${steps.zebra.output.status}')}\n  - ${look('a')}`), known).flatMap((place) => checkPlace(place).errors.map(({ message }) => message))
+    expect(messages).toHaveLength(2)
+    expect(messages[0]).toContain('not always finished before this place')
+    expect(messages[1]).toBe('There is no step "zebra" in this workflow.')
+  })
+
+  test('with "after" only the named steps are finished, and those before them', () => {
+    const three = (after: string, message: string) => `  - ${look('a')}\n  - ${look('b', ', after: [a]')}\n  - ${look('c', ', after: [a]')}\n  - ${say('d', message, `, after: [${after}]`)}`
+    expect(problems(three('b', '${steps.b.output.status} ${steps.a.output.status}'))).toEqual([])
+    expect(problems(three('b', '${steps.c.output.status}'))).toEqual(['unknown_reference at steps.3.question'])
+    expect(problems(three('b, c', '${steps.c.output.status}'))).toEqual([])
+    // a later step in the file that is done before
+    expect(problems(`  - ${say('d', '${steps.b.output.status}', ', after: [b]')}\n  - ${look('b', ', after: []')}`)).toEqual([])
+  })
+
+  test('a circle of steps ends the check, and is not its business', () => {
+    expect(problems(`  - ${look('a', ', after: [b]')}\n  - ${look('b', ', after: [a]')}`)).toEqual([])
+    expect(problems(`  - ${look('a', ', after: [a]')}`)).toEqual([])
+  })
+
+  test('a step that may be left out or may fail can be missing', () => {
+    const ask = (more: string) => problems(`  - ${look('a', more)}\n  - ${say('b', '${steps.a.output.status}')}`)
+    expect(ask('')).toEqual([])
+    expect(ask(', when: "true"')).toEqual(['(may_be_missing) at steps.1.question'])
+    expect(ask(', on_failure: continue')).toEqual(['(may_be_missing) at steps.1.question'])
+    expect(ask(', on_failure: stop')).toEqual([])
+    expect(ask(`, on_failure: { steps: [${say('x', 'Now?')}], then: stop }`)).toEqual([])
+    expect(ask(`, on_failure: { steps: [${say('x', 'Now?')}], then: continue }`)).toEqual(['(may_be_missing) at steps.1.question'])
+    expect(problems(`  - ${look('a', ', on_failure: continue')}\n  - ${look('b', ', when: "not is_missing(${steps.a.output}) and ${steps.a.output.status} == \'paid\'"')}`)).toEqual([])
+  })
+
+  test('the steps of "on_failure" run when the step has failed, so they do not see it', () => {
+    expect(problems(`  - ${look('z')}\n  - ${look('a', `, on_failure: { steps: [${say('x', '${steps.z.output.status} ${steps.a.output.status}')}], then: stop }`)}`)).toEqual(['unknown_reference at steps.1.on_failure.steps.0.question'])
+  })
+})
+
+describe('branches', () => {
+  const choose = (left: string, right: string, after: string, otherwise = '') =>
+    problems(`  - id: way
+    title: Way
+    kind: choose
+    branches:
+      - { id: l, title: L, when: "true", steps: [${left}] }
+      - { id: r, title: R, when: "true", steps: [${right}] }${otherwise}
+  - ${say('z', after)}`)
+
+  test('one branch does not see the other, and after it both may be missing', () => {
+    expect(choose(look('a'), say('b', '${steps.a.output.status}'), 'x')).toEqual(['unknown_reference at steps.0.branches.1.steps.0.question'])
+    expect(choose(look('a'), look('b'), '${steps.a.output.status}')).toEqual(['(may_be_missing) at steps.1.question'])
+  })
+
+  test('when all other branches end the run, the step is always there', () => {
+    const end = '{ id: stop, title: Stop, kind: end, result: stopped }'
+    expect(choose(look('a'), end, '${steps.a.output.status}')).toEqual([])
+    expect(choose(look('a'), '{ id: stop, title: Stop, kind: end, result: stopped, when: "true" }', '${steps.a.output.status}')).toEqual(['(may_be_missing) at steps.1.question'])
+    expect(choose(look('a'), end, '${steps.a.output.status}', `\n    otherwise: { title: O, steps: [${look('o')}] }`)).toEqual(['(may_be_missing) at steps.1.question'])
+  })
+
+  test('all branches of "parallel" are finished after it, but none sees the other', () => {
+    const parallel = (right: string, after: string) => problems(`  - { id: both, title: Both, kind: parallel, branches: [{ id: l, title: L, steps: [${look('a')}] }, { id: r, title: R, steps: [${right}] }] }\n  - ${say('z', after)}`)
+    expect(parallel(look('b'), '${steps.a.output.status} ${steps.b.output.status}')).toEqual([])
+    expect(parallel(say('b', '${steps.a.output.status}'), 'x')).toEqual(['unknown_reference at steps.0.branches.1.steps.0.question'])
+  })
+})
+
+describe('each and repeat', () => {
+  const each = (inside: string, output: string, after = 'x', items = '${input.orders}') =>
+    problems(`  - { id: all, title: All, kind: each, items: "${items}", max: 10, at_once: 2, steps: [${inside}], output: ${output} }\n  - ${say('z', after)}`)
+
+  test('${item} and ${index} are there inside, with the type of the list, and not after it', () => {
+    expect(each(say('a', '${item.no} is number ${index}'), '{ no: "${item.no}", said: "${steps.a.output.ok}" }')).toEqual([])
+    expect(each(say('a', '${item.color}'), '{ no: "${item.no}" }')).toEqual(['unknown_field at steps.0.steps.0.question'])
+    expect(each(say('a', '${item.price}'), '{ no: "${item.no}" }')).toEqual(['(may_be_missing) at steps.0.steps.0.question'])
+    expect(each(say('a', 'x'), '{ no: "${item.no}" }', '${item.no}')).toHaveLength(1)
+    expect(each(say('a', 'x'), '{ no: "${item.no}" }', 'x', '${input.invoiceId}')[0]).toBe('wrong_type at steps.0.items')
+  })
+
+  test('the result is a list of its outputs, and the steps inside are not seen from outside', () => {
+    expect(each(look('a'), '{ status: "${steps.a.output.status}" }', '${steps.a.output.status}')).toEqual(['unknown_reference at steps.1.question'])
+    const steps = `  - { id: all, title: All, kind: each, items: "\${input.orders}", max: 10, at_once: 2, steps: [${look('a')}], output: { status: "\${steps.a.output.status}" } }\n  - ${look('b', ', when: "len(${steps.all.output}) > 0"')}`
+    expect(problems(steps)).toEqual([])
+    expect(problems(`${steps}\n  - { id: again, title: Again, kind: each, items: "\${steps.all.output}", max: 10, at_once: 2, steps: [${say('c', '${item.status}')}] }`)).toEqual([])
+  })
+
+  test('"until" of a repeat sees the steps inside, and the steps after it see its output', () => {
+    const repeat = (until: string, after: string) => problems(`  - { id: ag, title: Again, kind: repeat, until: "${until}", max: 3, steps: [${look('a')}], output: { status: "\${steps.a.output.status}" } }\n  - ${say('z', after)}`)
+    expect(repeat("${steps.a.output.status} == 'paid'", '${steps.ag.output.status}')).toEqual([])
+    expect(repeat('${steps.a.output.status}', 'x')).toEqual(['wrong_type at steps.0.until'])
+    expect(repeat('true', '${steps.a.output.status}')).toEqual(['unknown_reference at steps.1.question'])
+  })
+})
+
+describe('what stands beside the steps', () => {
+  test('the key of a case sees the input only', () => {
+    const { places } = { places: placesOfWorkflow(workflow(`  - ${look('a')}`), known) }
+    expect(places.find(({ path }) => path.join('.') === 'case.key')).toMatchObject({ form: 'expression', types: { input: { kind: 'object' } } })
+    const wrong = { ...workflow(`  - ${look('a')}`), case: { key: '${steps.a.output.status}' } }
+    expect(placesOfWorkflow(wrong, known).flatMap((place) => checkPlace(place).errors.map(({ path }) => path.join('.')))).toEqual(['case.key'])
+    const list = { ...workflow(`  - ${look('a')}`), case: { key: '${input.orders}' } }
+    expect(placesOfWorkflow(list, known).flatMap((place) => checkPlace(place).errors.map(({ code }) => code))).toEqual(['wrong_type'])
+  })
+
+  test('the input of a schedule has to fit the workflow, also when nothing is written', () => {
+    const at = (input: string) => ({ ...workflow(`  - ${look('a')}`), triggers: parse(`[{ id: night, kind: schedule, cron: "0 2 * * *"${input} }]`) }) as Workflow
+    const errors = (value: Workflow) => placesOfWorkflow(value, known).flatMap((place) => checkPlace(place).errors.map(({ code, path }) => `${code} at ${path.join('.')}`))
+    expect(errors(at(', input: { invoiceId: a, orders: [] }'))).toEqual([])
+    expect(errors(at(''))).toEqual(['missing at triggers.0.input', 'missing at triggers.0.input'])
+    // nothing has run yet, so there is nothing to refer to
+    expect(errors(at(', input: { invoiceId: "${run.id}", orders: [], letter: "${input.invoiceId}" }')).length).toBeGreaterThan(0)
+  })
+
+  test('the output of the workflow sees the steps that are always done, and the others as maybe', () => {
+    const end = '{ id: stop, title: Stop, kind: end, result: stopped }'
+    expect(problems(`  - ${look('a')}`, 'output: { status: "${steps.a.output.status}", text: "It is ${steps.a.output.status}" }')).toEqual([])
+    const early = `  - { id: way, title: Way, kind: choose, branches: [{ id: l, title: L, when: "true", steps: [${look('b')}, ${end}] }] }\n  - ${look('a')}`
+    // the run can end in the branch: then "a" has not run, and "b" has
+    expect(problems(early, 'output: { status: "${steps.a.output.status}" }')).toEqual([])
+    expect(problems(early, 'output: { status: "It is ${steps.a.output.status}", b: "It is ${steps.b.output.status}" }')).toEqual(['(may_be_missing) at output.status', '(may_be_missing) at output.b'])
+  })
+
+  test('the steps after a failed run see everything as maybe', () => {
+    expect(problems(`  - ${look('a')}`, `on_failure: { steps: [${say('f', '${steps.a.output.status}')}] }`)).toEqual(['(may_be_missing) at on_failure.steps.0.question'])
+    expect(problems(`  - ${look('a')}`, `on_failure: { steps: [${say('f', '${input.invoiceId} ${run.id}')}] }`)).toEqual([])
+  })
+
+  test('a workflow in a workflow gives its output, five deep, and a circle has no type', () => {
+    const child = { ...workflow(`  - ${look('a')}`, 'output: { status: "${steps.a.output.status}" }'), id: 'child' }
+    const parent = workflow(`  - { id: c, title: C, kind: workflow, workflow: child, with: { invoiceId: a, orders: [] } }\n  - ${say('z', '${steps.c.output.status} ${steps.c.output.color}')}`)
+    const errors = placesOfWorkflow(parent, { ...known, workflows: { child, w: parent } }).flatMap((place) => checkPlace(place).errors)
+    expect(errors.map(({ code, message }) => [code, message.includes('"color"')])).toEqual([['unknown_field', true]])
+    const circle = workflow(`  - { id: c, title: C, kind: workflow, workflow: w, with: { invoiceId: a, orders: [] } }`, 'output: { again: "${steps.c.output}" }')
+    expect(() => placesOfWorkflow(circle, { workflows: { w: circle } }).map(checkPlace)).not.toThrow()
+  })
+
+  test('a part that does not exist is not reported here, and what refers to it cannot be checked', () => {
+    const places = placesOfWorkflow(workflow(`  - ${look('a')}\n  - ${say('z', '${steps.a.output.anything}')}`), {})
+    expect(places.map(({ path }) => path.join('.'))).toContain('steps.0.with')
+    expect(() => places.map(checkPlace)).not.toThrow()
+  })
+})
+
+describe('actions and reads', () => {
+  const book = refund.actions['book-refund']!
+  const errors = (places: Place[]) => places.flatMap((place) => checkPlace(place).errors.map(({ code, path }) => `${code} at ${path.join('.')}`))
+
+  test('the limit counts one currency', () => {
+    const inDollars = ActionSchema.parse({ ...book, limit: { sum_of: '${input.amount}', currency: 'USD', max: '10.00', per: 'day', for: 'agent' } })
+    expect(errors(placesOfAction(inDollars, known))).toEqual(['wrong_currency at limit.sum_of'])
+    const wrong = ActionSchema.parse({ ...book, limit: [{ count_of: 'actions', max: 5, per: 'day', for: 'agent' }, { sum_of: '${input.invoiceId} == "a"', currency: 'EUR', max: '10.00', per: 'day', for: 'agent' }] })
+    expect(errors(placesOfAction(wrong, known))).toEqual(['wrong_type at limit.1.sum_of'])
+  })
+
+  test('the condition of an approval has to be true or false', () => {
+    const { approval } = book
+    expect(errors(placesOfAction(ActionSchema.parse({ ...book, approval: { ...approval, when: '${input.amount}' } }), known))).toEqual(['wrong_type at approval.when'])
+    expect(errors(placesOfAction(ActionSchema.parse({ ...book, approval: { ...approval, when: '${input.amount} > "500"' } }), known))).toEqual(['wrong_type at approval.when'])
+    // only the check sees the output, because the action has not run before
+    expect(errors(placesOfAction(ActionSchema.parse({ ...book, approval: { ...approval, when: '${output.status} == "booked"' } }), known))).toHaveLength(1)
+    // money is compared with a bare number only on purpose
+    expect(errors(placesOfAction(ActionSchema.parse({ ...book, approval: { ...approval, when: 'always' } }), known))).toEqual([])
+  })
+
+  test('the check compares with what its read gives', () => {
+    expect(errors(placesOfAction(ActionSchema.parse({ ...book, check: { read: 'get-refund', expect: '${output.state} == "booked"' } }), known))).toEqual(['unknown_field at check.expect'])
+    expect(errors(placesOfAction(ActionSchema.parse({ ...book, check: { read: 'get-refund', with: { invoice: 'a' }, expect: 'true' } }), known))).toEqual(['missing at check.with', 'unknown_field at check.with.invoice'])
+  })
+
+  test('a list cannot be a part of the key', () => {
+    const list = ActionSchema.parse({ ...book, input: { ...book.input, properties: { ...book.input.properties, tags: { type: 'array', items: { type: 'string' } } } }, key: ['${input.tags}'] })
+    expect(errors(placesOfAction(list, known))).toEqual(['wrong_type at key.0'])
+  })
+
+  test('the values of a call and of the columns of a read', () => {
+    const { reads } = fixture('everything')
+    const table = reads['by-table']!
+    expect(placesOfRead(table).map(({ path }) => path.join('.'))).toEqual(['call.where.0.value'])
+    const http = ReadSchema.parse({ ...reads['one-order'], call: { method: 'POST', path: '/orders/{orderId}/search', query: { q: '${input.nothing}' }, body: { a: ['${input.orderId}', '${input.other}'] } } })
+    expect(errors(placesOfRead(http))).toEqual(['unknown_field at call.query.q', 'unknown_field at call.body.a.1'])
+  })
+})
+
+test('a workflow with the most steps is checked quickly', () => {
+  const steps = Array.from({ length: 200 }, (_, index) => `  - ${say(`s${index}`, index === 0 ? 'x' : `\${steps.s${index - 1}.output.ok}`)}`).join('\n')
+  const value = workflow(steps)
+  const before = performance.now()
+  expect(placesOfWorkflow(value, known).flatMap((place) => checkPlace(place).errors)).toEqual([])
+  expect(performance.now() - before).toBeLessThan(1_000)
+})
+
+// --- helpers of the test of the list -----------------------------------------------------------------------------------------------------
+
+function files(value: AgentPackage): Array<[string, unknown]> {
+  const folders = { workflows: 'workflows', reads: 'ontology/reads', rules: 'ontology/rules', actions: 'ontology/actions', objects: 'ontology/objects', tests: 'tests' } as const
+  return Object.entries(folders).flatMap(([part, folder]) => Object.entries(value[part as keyof typeof folders]).map(([id, content]): [string, unknown] => [`${folder}/${id}.yaml`, content]))
+}
+
+const at = (value: AgentPackage, file: string, path: readonly (string | number)[]): unknown =>
+  path.reduce<unknown>((inside, name) => (inside as Record<string | number, unknown> | undefined)?.[name], files(value).find(([name]) => name === file)?.[1])
+
+function walk(value: unknown, path: (string | number)[], visit: (text: string, path: (string | number)[]) => void): void {
+  if (typeof value === 'string') visit(value, path)
+  else if (Array.isArray(value)) value.forEach((item, index) => walk(item, [...path, index], visit))
+  else if (typeof value === 'object' && value !== null) for (const [name, item] of Object.entries(value)) walk(item, [...path, name], visit)
+}

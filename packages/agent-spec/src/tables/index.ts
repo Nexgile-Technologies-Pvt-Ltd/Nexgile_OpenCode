@@ -1,0 +1,8 @@
+/**
+ * Rules of the business map: decision tables and expressions. `checkRule` finds what is wrong with a rule before anything runs, and
+ * `evaluateRule` decides a case with it. The Runtime, a test and the page "Try it" of Studio use the same two.
+ */
+export { checkCell, sayCell } from './cells.ts'
+export type { CellCheck } from './cells.ts'
+export { checkRule, evaluateRule } from './rule.ts'
+export type { CheckedRule, RuleCheck, RuleProblem, RuleResult } from './rule.ts'

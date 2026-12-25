@@ -16,7 +16,7 @@ Values stand inside `${ }`. Everything else stands around them.
 | --- | --- |
 | `${input.<field>}` | A field of the input: of the workflow in a step, of the action in an action |
 | `${steps.<id>.output}`, `${steps.<id>.output.<field>}` | The result of a step that is finished before |
-| `${output.<field>}` | The answer of the business system. Only in the `check` of an action |
+| `${output.<field>}` | The answer of the business system. Only where a result is checked: `check` and `is_error` of an action, and the expectations of a test |
 | `${item}`, `${item.<field>}`, `${index}` | Inside `each`: the item, and its place in the list from 0 |
 | `${run.id}`, `${run.caseId}`, `${run.startedAt}` | The run, its case, and when it started |
 
@@ -78,11 +78,11 @@ A whole number may stand where a number is expected. Nothing else is converted. 
 
 ## Money
 
-- An amount is text in JSON (`"612.40"`), so that no digit is lost. `decimal(…)` reads it exactly. `0.1 + 0.2 == 0.3` is true.
+- An amount is a text in JSON (`"612.40"`), so that no digit is lost. A JSON number is refused. `decimal(…)` reads it exactly. `0.1 + 0.2 == 0.3` is true.
 - Up to 40 digits before and 30 after the point are exact. A longer number is an error.
 - `10 / 3` has no end. It can be compared and calculated with, but as a result it is an error: write `round(10 / 3, 2)`.
 - `round` works as on an invoice: a half goes away from zero.
-- An amount with a currency cannot be compared with one in another currency, and nothing is converted.
+- When the schema says the currency of a field (`currency`, or `currency_field` for a field beside it), an amount cannot be compared with or added to one in another currency. Nothing is converted. An amount in EUR may be compared with a plain number: `${input.total} > 500`. If only the run knows the currency, compare it first: `${input.currency} == "EUR" and decimal(${input.total}) > 500`.
 
 ## A value that is missing
 
@@ -102,6 +102,29 @@ not is_missing(${input.limit}) and ${input.limit} > 500
 days_between(${input.invoiceDate}, today()) <= 30
 ```
 
+## Texts with values
+
+A `question`, a `message`, the `key` of an action and the values of `with` are not expressions. They are texts and values in which references are filled in. Nothing is calculated in them.
+
+- `"Refund for ${input.invoiceId}"` is a text with the value in it. A list or an object cannot stand in a text.
+- A text that is only one reference is that value, with its type: `amount: ${steps.read-letter.output.amount}` is an amount.
+- A field that is only one reference is left out when the value is missing. In a longer text, in a list, and where the field is needed, a missing value stops the run.
+- What stands in a value is never read as a reference again, so a letter of a customer with `${input.amount}` in it changes nothing.
+
+## Decision tables
+
+A row of a table says for each input a value, a list of values, a range, or an expression of its own: `{ expr: "contains(${input.tags}, 'vip')" }`. All conditions of a row have to be true. With `fits: one`, two rows that fit are an error with the names of both. The result says which row decided. An input that is missing is an error, also when another row would fit. The format of the file is in [the package format](package-format.md#rules).
+
+## What a step knows
+
+A step knows the input of the workflow and the results of the steps that are always finished before it: those in its `after`, or the step above it when there is no `after`, and the ones before those.
+
+- A step with a `when`, a step with `on_failure: continue` and a step in a branch of `choose` may have no result. Using it gives a warning until you ask with `is_missing`.
+- When all other branches of `choose` end the run, the steps of the last one are always there after it.
+- The branches of `parallel` do not know each other. After it, the steps of all branches are known.
+- What happens inside `each` and `repeat` is known outside only through the `output` of that step.
+- The steps of `on_failure` do not know the step that failed. In the `on_failure` of the whole workflow every step may be missing.
+
 ## Limits
 
 An expression has at most 2,000 characters and brackets nested 50 deep.
@@ -118,6 +141,17 @@ if (expression) evaluateCondition(expression, { input: { amount: '612.40' } }) /
 
 - `checkExpression` never throws. Each error has a `code`, a sentence and its place (`from`, `to`). `references` names every reference with its type.
 - `evaluate` and `evaluateCondition` take only an expression that was checked, and never throw. They look at no clock and no network. A message never holds the value of a field, because it may be about a person.
-- A result with digits after the point is text, a whole number is a number, and an amount is `{ "amount": "5.00", "currency": "EUR" }`.
+- An exact number and an amount are text in the result (`"5.00"`), and a whole number is a number. For an amount the result also has its `currency`.
 - `decide` evaluates a decision table: rows of conditions and results, where exactly one row fits or the first one decides.
 - `packages/agent-spec/src/expr/__tests__/cases.json` lists expressions with their results. Bun, Node.js and Chromium run the same list, and another implementation has to give the same.
+
+Two folders use the expressions for a whole package:
+
+```ts
+import { checkExpressions, checkPlace, placesOf } from '@nexgile/agent-spec/places'
+import { checkRule, evaluateRule } from '@nexgile/agent-spec/tables'
+```
+
+- `placesOf(package)` lists every place that holds an expression or a text with references: its file, its path in the file, the types that are known there and what the place needs. `checkPlace` checks one of them and gives what `evaluate`, `evaluateTemplate` or `evaluateValue` take. `placesOfWorkflow`, `placesOfAction` and `placesOfRead` do it for one part.
+- `checkExpressions(package)` gives all errors and warnings, those of the rules too. `bun packages/agent-spec/scripts/check-folder.ts <folder>` prints them.
+- `checkRule` checks a rule, and `evaluateRule` decides a case with it. The result is the whole output with the `row` that decided, or one of the codes `input`, `output`, `expression`, `no_row`, `several_rows` and `needs_person`.

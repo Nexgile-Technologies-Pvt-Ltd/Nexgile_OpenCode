@@ -16,11 +16,13 @@ const input = (type: ExprType, value: unknown, source = '${input.a}') => run(sou
 describe('a value that is not what the package says is an error, and never becomes something else', () => {
   test.each([
     ['a number for a text', text, 5, 'should be a text and is a number'],
-    ['a text for a whole number', { kind: 'whole' }, 'abc', 'should be a whole number and is a text that is not written like 5000.00'],
+    ['a text for a whole number', { kind: 'whole' }, 'abc', 'should be a whole number and is a text'],
     ['a fraction for a whole number', { kind: 'whole' }, 1.5, 'with digits after the point'],
-    ['NaN', decimal, Number.NaN, 'that JSON cannot hold exactly'],
-    ['infinity', decimal, Number.POSITIVE_INFINITY, 'that JSON cannot hold exactly'],
-    ['a number above 2^53', { kind: 'whole' }, 2 ** 53, 'that JSON cannot hold exactly'],
+    ['a text for a whole number, also when it holds one', { kind: 'whole' }, '5', 'should be a whole number and is a text'],
+    ['a number for an amount', decimal, 0.1, 'which can lose digits. It has to be a text such as "5000.00"'],
+    ['NaN', { kind: 'whole' }, Number.NaN, 'should be a whole number'],
+    ['infinity', { kind: 'whole' }, Number.POSITIVE_INFINITY, 'should be a whole number'],
+    ['a number above 2^53', { kind: 'whole' }, 2 ** 53, 'more than 15 digits'],
     ['an amount of 41 digits', decimal, '1'.repeat(41), 'should be a number'],
     ['"true" for true', { kind: 'boolean' }, 'true', 'should be true or false and is a text'],
     ['1 for true', { kind: 'boolean' }, 1, 'should be true or false and is a number'],
@@ -29,8 +31,9 @@ describe('a value that is not what the package says is an error, and never becom
     ['a time without a zone', { kind: 'time' }, '2027-03-31T09:30:00', 'with its zone'],
     ['a list for an object', object({}), [], 'should be an object and is a list'],
     ['an object for a list', { kind: 'list', of: text }, {}, 'should be a list and is an object'],
-    ['an amount as a number', { kind: 'money', currency: 'EUR' }, { amount: 5, currency: 'EUR' }, 'without "amount" and "currency" as texts'],
-    ['an amount in another currency', { kind: 'money', currency: 'EUR' }, { amount: '5', currency: 'USD' }, 'is in another currency'],
+    ['an amount of money as a number', { kind: 'money', currency: 'EUR' }, 5, 'which can lose digits'],
+    ['an amount of money as an object', { kind: 'money', currency: 'EUR' }, { amount: '5', currency: 'EUR' }, 'should be an amount in EUR and is an object'],
+    ['an amount without its currency', { kind: 'money', currency: null, currencyField: 'currency' }, '5', 'whose currency is missing'],
   ] as Array<[string, ExprType, unknown, string]>)('%s', (_, type, value, message) => {
     const result = input(type, value)
     expect(result.ok).toBe(false)
@@ -49,10 +52,16 @@ describe('a value that is not what the package says is an error, and never becom
     expect(JSON.stringify(input(decimal, 'Ada Lovelace'))).not.toContain('Lovelace')
   })
 
-  test('an amount in cents that JavaScript gets wrong is right', () => {
-    expect(input(decimal, 0.1, '${input.a} * 3 == 0.3')).toMatchObject({ ok: true, value: true })
-    expect(input(decimal, 1e-7, '${input.a} * 10000000')).toMatchObject({ ok: true, value: '1.0000000' })
-    expect(input(decimal, 5e-324, '${input.a} > 0')).toMatchObject({ ok: true, value: true })
+  test('an amount brings its currency, also from the field beside it', () => {
+    const types: ExprTypes = {
+      input: object({ a: { kind: 'money', currency: null, currencyField: 'c' }, c: text, order: object({ total: { kind: 'money', currency: null, currencyField: 'unit' }, unit: text }) }),
+    }
+    const values = (c: unknown) => ({ input: { a: '5.00', c, order: { total: '7', unit: 'EUR' } } })
+    expect(run('${input.a}', types, values('EUR'))).toEqual({ ok: true, value: '5.00', type: { kind: 'money', currency: null, currencyField: 'c' }, currency: 'EUR' })
+    expect(run('${input.a} + ${input.order.total}', types, values('EUR'))).toMatchObject({ value: '12.00', currency: 'EUR' })
+    expect(run('${input.a} < ${input.order.total}', types, values('USD'))).toMatchObject({ ok: false, problem: { code: 'wrong_currency' } })
+    expect(run('${input.a}', types, values(null))).toMatchObject({ ok: false, problem: { code: 'wrong_value' } })
+    expect(run('decimal(${input.a}) > 4.99 and ${input.c} == "EUR"', types, values('EUR'))).toMatchObject({ value: true })
   })
 })
 

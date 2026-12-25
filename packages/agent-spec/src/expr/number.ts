@@ -38,18 +38,6 @@ export function parseExact(text: string): Exact | null {
   return { num: sign ? -num : num, den: 10n ** BigInt(after.length), digits: after.length }
 }
 
-/** A number of JSON. It is read as it is written, so 0.1 is exactly 0.1. Null for NaN, infinity and what is too large to be exact in JSON. */
-export function exactOfJsonNumber(value: number): Exact | null {
-  if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER) return null
-  const text = String(value)
-  const [plain = '', exponent] = text.split('e')
-  const read = parseExact(plain)
-  if (!read || exponent === undefined) return read
-  // only a number near zero has an exponent here, because the large ones are refused above
-  const down = -Number(exponent)
-  return { num: read.num, den: read.den * 10n ** BigInt(down), digits: read.digits + down }
-}
-
 export const wholeNumber = (value: bigint | number): Exact => ({ num: BigInt(value), den: 1n, digits: 0 })
 
 const abs = (n: bigint) => (n < 0n ? -n : n)

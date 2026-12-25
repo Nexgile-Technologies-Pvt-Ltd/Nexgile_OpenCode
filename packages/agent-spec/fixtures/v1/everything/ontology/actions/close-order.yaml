@@ -9,9 +9,9 @@ call:
   query: { lang: en }
   headers: { X-Version: "3" }
   body: { status: closed }
-  is_error: "${output.error} != ''"
+  is_error: "not is_missing(${output.error})"
 input: { type: object, properties: { orderId: { type: string }, amount: { type: string, format: decimal } }, required: [orderId] }
-output: { type: object, properties: { status: { type: string } } }
+output: { type: object, properties: { status: { type: string }, error: { type: string } } }
 effect: reversible
 undo: open-order
 key: ["${input.orderId}"]

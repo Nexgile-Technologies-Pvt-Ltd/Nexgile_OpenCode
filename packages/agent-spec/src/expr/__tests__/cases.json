@@ -66,7 +66,25 @@
         "fee": {
           "type": {
             "kind": "money",
-            "currency": null
+            "currency": null,
+            "currencyField": "feeCurrency"
+          }
+        },
+        "feeCurrency": {
+          "type": {
+            "kind": "text"
+          }
+        },
+        "yen": {
+          "type": {
+            "kind": "money",
+            "currency": null,
+            "currencyField": "yenCurrency"
+          }
+        },
+        "yenCurrency": {
+          "type": {
+            "kind": "text"
           }
         },
         "invoiceDate": {
@@ -132,7 +150,7 @@
             "kind": "list",
             "of": {
               "kind": "money",
-              "currency": null
+              "currency": "EUR"
             }
           }
         },
@@ -312,26 +330,17 @@
       "country": "DE",
       "amount": "612.40",
       "total": "5000.00",
-      "tax": 0.19,
+      "tax": "0.19",
       "quantity": 3,
       "rate": "1.08345678",
       "paid": true,
-      "price": {
-        "amount": "19.99",
-        "currency": "EUR"
-      },
-      "discount": {
-        "amount": "5.00",
-        "currency": "EUR"
-      },
-      "dollars": {
-        "amount": "19.99",
-        "currency": "USD"
-      },
-      "fee": {
-        "amount": "2.50",
-        "currency": "EUR"
-      },
+      "price": "19.99",
+      "discount": "5.00",
+      "dollars": "19.99",
+      "fee": "2.50",
+      "feeCurrency": "EUR",
+      "yen": "300",
+      "yenCurrency": "JPY",
       "invoiceDate": "2027-02-01",
       "dueDate": "2027-03-03",
       "sentAt": "2027-03-27T23:30:00Z",
@@ -347,17 +356,11 @@
       "amounts": [
         "0.1",
         "0.2",
-        0.3
+        "0.3"
       ],
       "fees": [
-        {
-          "amount": "1.00",
-          "currency": "EUR"
-        },
-        {
-          "amount": "1.00",
-          "currency": "USD"
-        }
+        "1.00",
+        "2.00"
       ],
       "days": [
         "2027-05-01",
@@ -389,7 +392,7 @@
         "output": {
           "status": "open",
           "amount": "612.4",
-          "score": 0.87
+          "score": "0.87"
         }
       },
       "check-fraud": {
@@ -449,27 +452,32 @@
     {"id": "money-6", "text": "round(123456789012345678.123455, 5)", "gives": "123456789012345678.12346"},
     {"id": "money-7", "text": "123456789012345678.123456 == 123456789012345678.123457", "gives": false},
     {"id": "money-8", "text": "123456789012345678.123456 * 100", "gives": "12345678901234567812.345600"},
-    {"id": "money-9", "text": "${input.price} + ${input.discount}", "gives": {"amount": "24.99", "currency": "EUR"}},
+    {"id": "money-9", "text": "${input.price} + ${input.discount}", "gives": "24.99"},
     {"id": "money-10", "text": "${input.price} > ${input.discount}", "gives": true},
     {"id": "money-11", "text": "${input.price} == ${input.dollars}", "refused": "wrong_currency", "at": "${input.price} == ${input.dollars}"},
     {"id": "money-12", "text": "${input.price} + ${input.dollars}", "refused": "wrong_currency"},
     {"id": "money-13", "text": "${input.price} > 19.98", "gives": true},
-    {"id": "money-14", "text": "${input.price} - 20", "gives": {"amount": "-0.01", "currency": "EUR"}},
-    {"id": "money-15", "text": "${input.price} * 3", "gives": {"amount": "59.97", "currency": "EUR"}},
-    {"id": "money-16", "text": "round(${input.price} * ${input.tax}, 2)", "gives": {"amount": "3.80", "currency": "EUR"}},
+    {"id": "money-14", "text": "${input.price} - 20", "gives": "-0.01"},
+    {"id": "money-15", "text": "${input.price} * 3", "gives": "59.97"},
+    {"id": "money-16", "text": "round(${input.price} * ${input.tax}, 2)", "gives": "3.80"},
     {"id": "money-17", "text": "${input.price} / ${input.price}", "gives": "1.00"},
     {"id": "money-18", "text": "${input.price} * ${input.price}", "refused": "wrong_type"},
     {"id": "money-19", "text": "5 / ${input.price}", "refused": "wrong_type"},
     {"id": "money-20", "text": "${input.fee} < ${input.price}", "gives": true},
     {"id": "money-21", "text": "${input.fee} == ${input.dollars}", "fails": "wrong_currency", "at": "${input.fee} == ${input.dollars}"},
     {"id": "money-22", "text": "${input.fee} > 2", "refused": "wrong_currency"},
-    {"id": "money-23", "text": "${input.fee.currency} == \"EUR\" and ${input.fee.amount} > 2", "gives": true},
-    {"id": "money-24", "text": "max(${input.fees})", "fails": "wrong_currency"},
-    {"id": "money-25", "text": "max(${input.price}, ${input.discount})", "gives": {"amount": "19.99", "currency": "EUR"}},
-    {"id": "money-26", "text": "one_of(${input.price}, ${input.dollars})", "refused": "wrong_currency", "at": "${input.dollars}"},
-    {"id": "money-27", "text": "${input.price.currency} == \"USD\"", "refused": "never_equal"},
-    {"id": "money-28", "text": "contains(${input.fees}, ${input.price})", "fails": "wrong_currency"},
-    {"id": "money-29", "text": "-${input.price}", "gives": {"amount": "-19.99", "currency": "EUR"}},
+    {"id": "money-23", "text": "${input.feeCurrency} == \"EUR\" and decimal(${input.fee}) > 2", "gives": true},
+    {"id": "money-24", "text": "max(${input.fees})", "gives": "2.00"},
+    {"id": "money-25", "text": "max(${input.price}, ${input.discount})", "gives": "19.99"},
+    {"id": "money-26", "text": "max(${input.price}, ${input.yen})", "fails": "wrong_currency"},
+    {"id": "money-27", "text": "${input.fee} + ${input.yen}", "fails": "wrong_currency", "at": "${input.fee} + ${input.yen}"},
+    {"id": "money-28", "text": "${input.fee} + ${input.price}", "gives": "22.49"},
+    {"id": "money-29", "text": "one_of(${input.price}, ${input.dollars})", "refused": "wrong_currency", "at": "${input.dollars}"},
+    {"id": "money-30", "text": "${input.price.currency} == \"USD\"", "refused": "unknown_field"},
+    {"id": "money-31", "text": "contains(${input.fees}, ${input.fee})", "gives": false},
+    {"id": "money-32", "text": "contains(${input.fees}, ${input.dollars})", "refused": "wrong_currency", "at": "${input.dollars}"},
+    {"id": "money-33", "text": "one_of(${input.price}, ${input.fee}, ${input.yen})", "fails": "wrong_currency"},
+    {"id": "money-34", "text": "-${input.price}", "gives": "-19.99"},
     {"id": "round-1", "text": "round(0.125, 2)", "gives": "0.13"},
     {"id": "round-2", "text": "round(-0.125, 2)", "gives": "-0.13"},
     {"id": "round-3", "text": "round(2.5)", "gives": 3},

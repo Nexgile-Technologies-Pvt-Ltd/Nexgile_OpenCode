@@ -5,7 +5,7 @@
  *   const { expression, errors } = checkExpression('decimal(${input.amount}) > 500', { input }, { result: 'boolean' })
  *   if (expression) evaluateCondition(expression, { input: { amount: '612.40' } })   // { ok: true, value: true }
  */
-export { checkExpression } from './check.ts'
+export { checkExpression, checkTree } from './check.ts'
 export type { CheckedExpression, ExprCheck, ExprCheckOptions, ExprReference } from './check.ts'
 export { evaluate, evaluateCondition } from './evaluate.ts'
 export type { ConditionResult, ExprResult, ExprValues, StepResult } from './evaluate.ts'
@@ -13,8 +13,11 @@ export { FUNCTION_NAMES, functionOf } from './functions.ts'
 export { MAX_EXPRESSION_DEPTH, MAX_EXPRESSION_LENGTH, parseExpression } from './parse.ts'
 export type { Parsed } from './parse.ts'
 export type { ExprCode, ExprProblem } from './problem.ts'
+export { typeOfData, whyNotInto } from './schema-types.ts'
 export { decide } from './table.ts'
 export type { Decision, DecisionRow, DecisionTable } from './table.ts'
+export { checkTemplate, checkValue, evaluateTemplate, evaluateValue, writeInto } from './template.ts'
+export type { CheckedTemplate, CheckedValue, TemplateCheck, ValueCheck, ValueProblem, ValueResult } from './template.ts'
 export { writeReference } from './tree.ts'
 export type { Expr, LiteralType, Reference, Spot } from './tree.ts'
 export { sayType } from './types.ts'

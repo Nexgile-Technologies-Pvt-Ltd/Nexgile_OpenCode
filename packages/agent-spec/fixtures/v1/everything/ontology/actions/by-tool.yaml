@@ -3,14 +3,14 @@ title: By a tool
 object: order
 connection: tools
 call: { tool: close_order, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef }
-input: { type: object, properties: {} }
+input: { type: object, properties: { amount: { type: string, format: decimal } }, required: [amount] }
 effect: final
 undo: null
 key: ["${run.caseId}"]
 key_sent_as: { header: X-Request-Id }
 check: { read: one-order, expect: "true" }
 limit: { count_of: actions, max: 1, per: case, for: workflow }
-approval: { when: "${input.amount} == '1.00'", by: role:shop-lead, deadline: 1m, stand_in: role:shop-head }
+approval: { when: "${input.amount} == 1.00", by: role:shop-lead, deadline: 1m, stand_in: role:shop-head }
 state: tested
 source: { kind: code, ref: shop }
 owner: role:shop-lead

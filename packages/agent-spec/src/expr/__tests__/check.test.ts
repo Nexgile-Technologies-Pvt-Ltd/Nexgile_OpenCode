@@ -56,7 +56,7 @@ describe('checkExpression', () => {
     ['${input.zzz}', 'It has country, amount, note, limit, address, when.'],
     ['${steps.raed.output.ok}', 'Did you mean "read"?'],
     ['start_with("a", "b")', 'Did you mean starts_with?'],
-    ['${output}', 'only known in the "check" of an action'],
+    ['${output}', 'only known where a result is checked'],
     ['${item}', 'only known inside "each"'],
     ['${index}', 'only known inside "each"'],
     ['${input.country} == "GB"', 'It is one of "DE", "AT".'],

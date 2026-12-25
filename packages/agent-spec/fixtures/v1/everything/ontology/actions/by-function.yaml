@@ -3,7 +3,7 @@ title: By a function
 object: order
 connection: own
 call: { function: closeOrder, version: "3" }
-input: { type: object, properties: {} }
+input: { type: object, properties: { amount: { type: string, format: decimal } }, required: [amount] }
 effect: final
 undo: null
 key: ["${run.caseId}"]

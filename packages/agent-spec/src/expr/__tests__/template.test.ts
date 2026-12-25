@@ -1,0 +1,206 @@
+import { describe, expect, test } from 'bun:test'
+import type { DataSchema } from '../../schema/data.ts'
+import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, typeOfData, whyNotInto, writeInto } from '../index.ts'
+import type { ExprTypes, ExprValues, Json } from '../index.ts'
+
+const types: ExprTypes = {
+  input: typeOfData({
+    type: 'object',
+    properties: {
+      invoice: { type: 'string' },
+      amount: { type: 'string', format: 'decimal', currency: 'EUR' },
+      count: { type: 'integer' },
+      day: { type: 'string', format: 'date' },
+      note: { type: 'string' },
+      lines: { type: 'array', items: { type: 'object', properties: { sku: { type: 'string' } }, required: ['sku'] } },
+      kind: { type: 'string', enum: ['open', 'paid'] },
+    },
+    required: ['invoice', 'amount', 'count', 'day', 'lines', 'kind'],
+  }),
+  steps: { read: { type: { kind: 'object', fields: { text: { type: { kind: 'text' } } } }, optional: true } },
+}
+const run = { id: 'run-1', caseId: 'case-1', startedAt: '2027-03-27T23:30:00Z', timeZone: 'Europe/Berlin' }
+const values: ExprValues = { input: { invoice: 'INV-1', amount: '120.50', count: 3, day: '2027-03-31', lines: [{ sku: 'a' }], kind: 'paid' }, steps: {}, run }
+
+function template(text: string, given = values): Json | string {
+  const { template, errors } = checkTemplate(text, types)
+  if (!template) return `not valid: ${errors.map(({ code }) => code).join(', ')}`
+  const result = evaluateTemplate(template, given)
+  return result.ok ? result.value : `error: ${result.problem.code}`
+}
+
+const fill = (json: Json, into?: DataSchema, given = values) => {
+  const check = checkValue(json, types, into)
+  return check.value ? evaluateValue(check.value, given) : { errors: check.errors.map(({ code, path }) => `${code} at ${path.join('.')}`) }
+}
+
+describe('a text with references', () => {
+  test('the values are written into the text', () => {
+    expect(template('Refund for ${input.invoice}: ${input.amount} for ${input.count} things on ${input.day}.')).toBe('Refund for INV-1: 120.50 for 3 things on 2027-03-31.')
+    expect(template('Nothing to fill in.')).toBe('Nothing to fill in.')
+    expect(template('')).toBe('')
+    expect(template('${input.invoice}${input.kind}')).toBe('INV-1paid')
+    expect(template('$ {input.invoice} $5 {} }')).toBe('$ {input.invoice} $5 {} }')
+  })
+
+  test('a text that is only a reference is that value, with its type', () => {
+    expect(template('${input.count}')).toBe(3)
+    expect(template('${input.lines}')).toEqual([{ sku: 'a' }])
+    expect(checkTemplate('${input.amount}', types).type).toEqual({ kind: 'money', currency: 'EUR' })
+    // with a space it is a text
+    expect(template('${input.count} ')).toBe('3 ')
+    expect(checkTemplate(' ${input.count}', types).type).toEqual({ kind: 'text' })
+    expect(checkTemplate('${input.count}${input.kind}', types).type).toEqual({ kind: 'text' })
+  })
+
+  test('a value with "${" in it is only written, never read again', () => {
+    const given = { ...values, input: { ...(values.input as object), invoice: '${run.id} $& $1 ${steps.x.output}' } as Json }
+    expect(template('<${input.invoice}>', given)).toBe('<${run.id} $& $1 ${steps.x.output}>')
+    expect(template('${input.invoice}', given)).toBe('${run.id} $& $1 ${steps.x.output}')
+  })
+
+  test('nothing is calculated in a text', () => {
+    expect(template('${input.count + 1}')).toStartWith('not valid')
+    expect(template('${round(input.amount, 2)}')).toStartWith('not valid')
+    expect(template('${input.count')).toBe('not valid: unfinished')
+    expect(template('${}')).toStartWith('not valid')
+  })
+
+  test('the place of a mistake is the one in the whole text', () => {
+    const text = 'Refund ${input.invoice} of ${input.amuont} now'
+    const { errors, template: checked } = checkTemplate(text, types)
+    expect(checked).toBeNull()
+    expect(errors).toHaveLength(1)
+    expect(text.slice(errors[0]!.from, errors[0]!.to)).toContain('input.amuont')
+    expect(errors[0]!.message).toContain('"amount"')
+    expect(checkTemplate(text, types).references.map(({ from, to }) => text.slice(from, to))).toEqual(['${input.invoice}', '${input.amuont}'])
+  })
+
+  test('a list or an object cannot be written into a text', () => {
+    expect(template('Lines: ${input.lines}')).toBe('not valid: wrong_type')
+    expect(checkTemplate('Lines: ${input.lines}', types).errors[0]!.message).toStartWith('A list')
+  })
+
+  test('a value that is missing is an error in a text, never an empty place', () => {
+    expect(checkTemplate('Note: ${input.note}', types).warnings.map(({ code, from }) => [code, from])).toEqual([['may_be_missing', 6]])
+    expect(template('Note: ${input.note}')).toBe('error: missing')
+    expect(template('Said: ${steps.read.output.text}')).toBe('error: missing')
+    expect(template('Said: ${steps.read.output.text}', { ...values, steps: { read: { output: { text: 'yes' } } } })).toBe('Said: yes')
+    const { template: checked } = checkTemplate('Said: ${steps.read.output.text}', types)
+    const result = evaluateTemplate(checked!, values)
+    if (result.ok) throw new Error('It has to be an error.')
+    // the error names the step and its place
+    expect(result.problem.message).toContain('read')
+    expect([result.problem.from, result.problem.to]).toEqual([6, 31])
+  })
+
+  test('Arabic, Chinese and emoji stay as they are', () => {
+    expect(template('退款 ${input.invoice} استرداد 🧾')).toBe('退款 INV-1 استرداد 🧾')
+  })
+})
+
+describe('a value with references', () => {
+  const into: DataSchema = {
+    type: 'object',
+    properties: { invoice: { type: 'string', maxLength: 10 }, amount: { type: 'string', format: 'decimal', currency: 'EUR' }, count: { type: 'integer' }, note: { type: 'string' }, kind: { type: 'string', enum: ['open', 'paid', 'other'] }, tags: { type: 'array', items: { type: 'string' } } },
+    required: ['invoice'],
+  }
+
+  test('it is filled in at every depth, and names stay names', () => {
+    expect(fill({ a: { b: ['${input.count}', 'x ${input.kind}', { c: '${input.lines}' }] }, '${input.kind}': true, n: null })).toEqual({
+      ok: true,
+      value: { a: { b: [3, 'x paid', { c: [{ sku: 'a' }] }] }, '${input.kind}': true, n: null },
+    })
+  })
+
+  test('a field that is only a reference to something missing is left out', () => {
+    expect(fill({ invoice: '${input.invoice}', note: '${input.note}' }, into)).toEqual({ ok: true, value: { invoice: 'INV-1' } })
+    // where it is needed, the check says so before
+    const check = checkValue({ invoice: '${input.note}' }, types, into)
+    expect(check.errors).toEqual([])
+    expect(check.warnings.map(({ code, path }) => [code, path])).toEqual([['may_be_missing', ['invoice']]])
+    expect(check.warnings[0]!.message).toContain('"invoice" is needed here')
+  })
+
+  test('in a longer text and in a list a missing value stops', () => {
+    const inText = fill({ note: 'Note: ${input.note}' })
+    const inList = fill({ tags: ['a', '${input.note}'] })
+    expect(inText).toMatchObject({ ok: false, problem: { code: 'missing', path: ['note'] } })
+    expect(inList).toMatchObject({ ok: false, problem: { code: 'missing', path: ['tags', 1] } })
+    expect(checkValue({ tags: ['a', '${input.note}'] }, types).warnings.map(({ path }) => path)).toEqual([['tags', 1]])
+  })
+
+  test('every field is compared with the shape of the one who gets it', () => {
+    expect(fill({ invoice: '${input.invoice}', amount: '${input.amount}', count: '${input.count}', kind: '${input.kind}', tags: ['${input.day}'] }, into)).toMatchObject({ ok: true })
+    expect(fill({ invoice: 'INV-2', amount: '10.00', count: 4, kind: 'open', tags: [] }, into)).toMatchObject({ ok: true })
+    expect(fill({}, into)).toEqual({ errors: ['missing at '] })
+    expect(fill({ invoice: 'a', wrong: 1 }, into)).toEqual({ errors: ['unknown_field at wrong'] })
+    expect(fill({ invoice: 5 }, into)).toEqual({ errors: ['wrong_type at invoice'] })
+    expect(fill({ invoice: 'longer than ten' }, into)).toEqual({ errors: ['wrong_value at invoice'] })
+    expect(fill({ invoice: 'a', amount: 10 }, into)).toEqual({ errors: ['wrong_type at amount'] })
+    expect(fill({ invoice: 'a', amount: '${input.invoice}' }, into)).toEqual({ errors: ['wrong_type at amount'] })
+    expect(fill({ invoice: 'a', count: '${input.amount}' }, into)).toEqual({ errors: ['wrong_type at count'] })
+    expect(fill({ invoice: 'a', tags: 'x' }, into)).toEqual({ errors: ['wrong_type at tags'] })
+    expect(fill({ invoice: 'a', tags: '${input.lines}' }, into)).toEqual({ errors: ['wrong_type at tags'] })
+    expect(fill({ invoice: { a: 1 } }, into)).toEqual({ errors: ['wrong_type at invoice'] })
+    expect(fill({ invoice: ['a'] }, into)).toEqual({ errors: ['wrong_type at invoice'] })
+    expect(fill(['a'], into)).toEqual({ errors: ['wrong_type at '] })
+  })
+
+  test('names of the language of the program are ordinary names here', () => {
+    const evil = JSON.parse('{ "invoice": "a", "constructor": "b", "__proto__": "c" }') as Json
+    expect(fill(evil, into)).toEqual({ errors: ['unknown_field at constructor', 'unknown_field at __proto__'] })
+    const kept = fill(JSON.parse('{ "__proto__": { "x": "${input.kind}" } }') as Json) as { value: object }
+    expect(Object.keys(kept.value)).toEqual(['__proto__'])
+    expect(JSON.stringify(kept.value)).toBe('{"__proto__":{"x":"paid"}}')
+    expect(({} as { x?: string }).x).toBeUndefined()
+  })
+
+  test('the type of the whole value says which fields can be left out', () => {
+    expect(checkValue({ note: '${input.note}', count: '${input.count}', kind: 'open', nothing: null }, types).type).toEqual({
+      kind: 'object',
+      fields: { note: { type: { kind: 'text' }, optional: true }, count: { type: { kind: 'whole' } }, kind: { type: { kind: 'text', oneOf: ['open'] } }, nothing: { type: { kind: 'unknown' }, optional: true } },
+    })
+  })
+})
+
+describe('whether a type fits a shape', () => {
+  const eur: DataSchema = { type: 'string', format: 'decimal', currency: 'EUR' }
+  const either: DataSchema = { type: 'string', format: 'decimal', currency_field: 'currency' }
+
+  test('amounts', () => {
+    expect(whyNotInto({ kind: 'money', currency: 'EUR' }, eur)).toBeNull()
+    expect(whyNotInto({ kind: 'money', currency: 'USD' }, eur)).toContain('Nothing is converted')
+    expect(whyNotInto({ kind: 'money', currency: null }, eur)).toBeNull()
+    expect(whyNotInto({ kind: 'money', currency: 'USD' }, either)).toBeNull()
+    expect(whyNotInto({ kind: 'decimal' }, eur)).toBeNull()
+    expect(whyNotInto({ kind: 'whole' }, eur)).toBeNull()
+    expect(whyNotInto({ kind: 'text' }, eur)).toContain('format: decimal')
+    expect(whyNotInto({ kind: 'money', currency: 'EUR' }, { type: 'integer' })).toContain('whole number')
+  })
+
+  test('texts, days, lists and objects', () => {
+    const open: DataSchema = { type: 'string', enum: ['open', 'paid'] }
+    expect(whyNotInto({ kind: 'text', oneOf: ['open'] }, open)).toBeNull()
+    expect(whyNotInto({ kind: 'text', oneOf: ['open', 'lost'] }, open)).toContain('"lost" is not one of the possible values')
+    // a free text can be one of them: only the run knows
+    expect(whyNotInto({ kind: 'text' }, open)).toBeNull()
+    expect(whyNotInto({ kind: 'date' }, { type: 'string' })).toBeNull()
+    expect(whyNotInto({ kind: 'text' }, { type: 'string', format: 'date' })).toContain('a date')
+    expect(whyNotInto({ kind: 'boolean' }, { type: 'string' })).toContain('true or false')
+    expect(whyNotInto({ kind: 'unknown' }, { type: 'string' })).toContain('no schema says what it is')
+    const list: DataSchema = { type: 'array', items: { type: 'integer' } }
+    expect(whyNotInto({ kind: 'list', of: { kind: 'whole' } }, list)).toBeNull()
+    expect(whyNotInto({ kind: 'list', of: { kind: 'text' } }, list)).toContain('Its items do not fit')
+    const object: DataSchema = { type: 'object', properties: { a: { type: 'integer' }, b: { type: 'string' } }, required: ['a'] }
+    expect(whyNotInto({ kind: 'object', fields: { a: { type: { kind: 'whole' } } } }, object)).toBeNull()
+    expect(whyNotInto({ kind: 'object', fields: { b: { type: { kind: 'text' } } } }, object)).toContain('"a" is needed')
+    expect(whyNotInto({ kind: 'object', fields: { a: { type: { kind: 'text' } } } }, object)).toContain('"a" does not fit')
+    expect(whyNotInto({ kind: 'object', fields: { a: { type: { kind: 'whole' } }, c: { type: { kind: 'text' } } } }, object)).toContain('"c" that is not known')
+  })
+
+  test('a whole number becomes the text of an amount, at every depth', () => {
+    const schema: DataSchema = { type: 'object', properties: { lines: { type: 'array', items: { type: 'object', properties: { price: eur, count: { type: 'integer' } } } } } }
+    expect(writeInto({ lines: [{ price: 5, count: 5 }, { price: '5.10' }], other: 5 }, schema)).toEqual({ lines: [{ price: '5', count: 5 }, { price: '5.10' }], other: 5 })
+  })
+})
