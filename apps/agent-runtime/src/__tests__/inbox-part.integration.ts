@@ -93,7 +93,8 @@ test('a run asks: the email has the address of this Runtime and nothing of the r
   const mail = await mailTo('ada')
   expect(mail).toContain('From: Agents <agents@example.com>')
   expect(mail.replaceAll('=\r\n', '')).toContain(`https://tools.example.com/agents/areas/finance/inbox/${approvalId}`)
-  expect(mail).not.toContain('800')
+  // The amount, and not three signs of the random ids in the address and in the number of the message
+  expect(mail.replaceAll('=\r\n', '').replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'id')).not.toMatch(/800|refund/i)
   expect((await running.runtime.approvals.decide({ areaId: 'finance', approvalId, person: 'ada', answer: 'yes', reason: null })).kind).toBe('taken')
   const { engine, record } = running.runtime
   await until('the run ends', async () => (await engine.status(runId)) === 'done')

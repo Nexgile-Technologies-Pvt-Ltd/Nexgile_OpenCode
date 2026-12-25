@@ -34,7 +34,7 @@ test('the list: from a search to a run and back, by hand and by keyboard', async
   const rows = page.locator('main ul > li').filter({ has: page.getByRole('link') })
   await expect(rows).toHaveCount(2)
   await expect(rows.filter({ hasText: `${key}-open` }).first()).toContainText('Under way')
-  await expect(page.getByText(/^Waits for an approval by “finance lead” or “finance head” since /)).toBeVisible()
+  await expect(page.getByText(/^Waits for an approval by “finance lead” since /)).toBeVisible()
   await page.getByRole('combobox', { name: 'State' }).selectOption('Done')
   await page.getByRole('button', { name: 'Find' }).click()
   await expect(rows).toHaveCount(1)
