@@ -157,6 +157,17 @@ export async function placesOfLooks(tx: AreaTx, runId: string, attemptId: string
   return rows.map(({ number }) => number).reverse()
 }
 
+/** Where the run says that a person gave one of these approvals. */
+export async function findDecisions(tx: AreaTx, runId: string, approvalIds: readonly string[]): Promise<Array<{ number: number; approvalId: string }>> {
+  return all(
+    await sqlOf(tx)<{ number: number; approvalId: string }>`
+      select number, details->>'approvalId' as "approvalId" from run_events
+      where area_id = ${tx.area} and run_id = ${runId} and type = 'approval.decided' and details->>'result' = 'given' and jsonb_array_length(details->'people') > 0
+        and details->>'approvalId' in (select jsonb_array_elements_text(${JSON.stringify(approvalIds)}::text::jsonb))
+      order by number`,
+  )
+}
+
 /** The events of a run in their order, those after the number `after`: a long record is read page by page. */
 export async function listRunEvents(tx: AreaTx, runId: string, page: { after?: number; limit?: number } = {}): Promise<RunEventRow[]> {
   const rows = await sqlOf(tx)<RawRunEvent>`

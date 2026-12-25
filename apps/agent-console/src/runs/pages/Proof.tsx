@@ -67,7 +67,8 @@ function Result({ check, at }: { check: Check; at: string }) {
   const { t } = useTexts()
   const { problem, events, notListed, isDeleted } = check
   if (problem) {
-    const title = problem.number !== null ? 'runs.proof.badAt' : problem.code === 'run_missing' ? 'runs.proof.bad' : 'runs.proof.badList'
+    const title =
+      problem.code === 'not_decided' ? 'runs.proof.notDecided' : problem.number !== null ? 'runs.proof.badAt' : problem.code === 'run_missing' ? 'runs.proof.bad' : 'runs.proof.badList'
     return <Notice kind="bad" title={t(title, { number: problem.number ?? 0, at })}>{problem.message}</Notice>
   }
   if (isDeleted) return <Notice title={t('runs.proof.deleted', { at })} />

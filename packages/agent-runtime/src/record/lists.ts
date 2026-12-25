@@ -24,6 +24,7 @@ import {
   type Store,
 } from '../store/index.ts'
 import { BEFORE_THE_FIRST, type ChainPlace, followArea, followRun, type RecordProblem } from './chain.ts'
+import { SentActions } from './decided.ts'
 import { digestOf } from './digest.ts'
 import type { RecordSigner } from './signing.ts'
 
@@ -67,7 +68,7 @@ export interface RecordListsOptions {
 export interface SignResult {
   /** The numbers of the new lists. None, when nothing changed since the last one. */
   lists: number[]
-  /** Records that are wrong. They are on no new list, and the operator has to look at them. */
+  /** Records that are wrong, and actions without a decision. The operator has to look at them. A record that is wrong is on no new list. */
   problems: RecordProblem[]
 }
 
@@ -85,7 +86,9 @@ export class RecordLists {
       const runs: RecordListRun[] = []
       for (const end of ends) {
         // Only what was right until now is signed: a signature must not make a wrong event look true.
-        const problem = await this.checkNew(areaId, end)
+        const { problem, undecided } = await this.checkNew(areaId, end)
+        // the record tells what happened, so it is signed
+        if (undecided) problems.push(undecided)
         if (problem) {
           // another program can have signed the run and deleted its record since
           const [now] = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { runId: end.runId }), 'record.sign')
@@ -99,9 +102,12 @@ export class RecordLists {
     }
   }
 
-  private async checkNew(areaId: string, end: { runId: string; caseId: string; number: number; digest: string | null }): Promise<RecordProblem | null> {
-    const listed = await this.options.store.inArea(areaId, (tx) => lastListOfRun(tx, end.runId), 'record.sign')
-    return followRun(this.options.store, { areaId, runId: end.runId, caseId: end.caseId }, listed ?? BEFORE_THE_FIRST, end)
+  private async checkNew(areaId: string, end: { runId: string; caseId: string; number: number; digest: string | null }): Promise<{ problem: RecordProblem | null; undecided: RecordProblem | null }> {
+    const { store } = this.options
+    const listed = await store.inArea(areaId, (tx) => lastListOfRun(tx, end.runId), 'record.sign')
+    const sent = new SentActions(store, { areaId, runId: end.runId })
+    const problem = await followRun(store, { areaId, runId: end.runId, caseId: end.caseId }, listed ?? BEFORE_THE_FIRST, end, { onEvent: sent.see })
+    return { problem, undecided: problem ? null : await sent.firstUndecided() }
   }
 
   /** Makes one list. Null: there was nothing to sign. */

@@ -172,6 +172,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   placesOfReceipts: { call: (tx, ids) => store.placesOfReceipts(tx, ids.runId, ['RECEIPT']), answer: [] },
   rulesWithout: { call: (tx, ids) => store.rulesWithout(tx, ids.runId, []), answer: new Set() },
   placesOfLooks: { call: (tx, ids) => store.placesOfLooks(tx, ids.runId, 'attempt'), answer: [] },
+  findDecisions: { call: (tx, ids) => store.findDecisions(tx, ids.runId, ['approval']), answer: [] },
   isRunMarked: { call: (tx, ids) => store.isRunMarked(tx, ids.runId), answer: false },
   // the record of an area begins with its own number 1
   appendAreaEvent: { call: (tx) => store.appendAreaEvent(tx, () => ({ at, type: 'stop.set', v: 1, actor: { kind: 'system' }, details: {}, digest: 'b'.repeat(64) })).then((e) => [e?.number, e?.previousDigest]), answer: [1, null] },

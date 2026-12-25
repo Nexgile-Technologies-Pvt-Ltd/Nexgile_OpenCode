@@ -3,7 +3,7 @@
  * here: that of one run, that of an area, and the one before a list is signed.
  */
 
-import type { JsonObject } from '../contracts/index.ts'
+import type { Json } from '../contracts/index.ts'
 import { type AreaEventRow, followAreaEvents, getCaseKey, listRunEvents, type RunEventRow, type Store, StoreError } from '../store/index.ts'
 import { areaEventDigest, digestOf, jsonDigest, runEventDigest } from './digest.ts'
 import { loadPrivate, PrivatePartLost } from './private-part.ts'
@@ -21,6 +21,8 @@ export type RecordProblemCode =
   | 'bytes_lost'
   /** A signed list names another event with this number. */
   | 'not_as_listed'
+  /** An action was sent with an approval that nobody gave. The events are right: one that has to be before it was never written. */
+  | 'not_decided'
   /** A run is on a signed list and not in the area. */
   | 'run_missing'
   | 'list_missing'
@@ -104,7 +106,8 @@ const lostBytes = (err: unknown): { lost: string } => {
   throw err
 }
 
-export function followRun(store: Store, run: { areaId: string; runId: string; caseId: string }, from: ChainPlace, to: ChainPlace, listed?: ChainPlace & { list: number }): Promise<RecordProblem | null> {
+/** `onEvent` gets each event with its details, before it is compared. */
+export function followRun(store: Store, run: { areaId: string; runId: string; caseId: string }, from: ChainPlace, to: ChainPlace, { listed, onEvent }: { listed?: ChainPlace & { list: number }; onEvent?: (row: RunEventRow, details: Json) => void } = {}): Promise<RecordProblem | null> {
   const { areaId, runId, caseId } = run
   /** Large personal data may be gone when it was deleted. What the row says of it stays, and that is in the digest. */
   const checkPrivate = async (part: Uint8Array): Promise<void> => {
@@ -123,7 +126,8 @@ export function followRun(store: Store, run: { areaId: string; runId: string; ca
       page: (after) => store.inArea(areaId, (tx) => listRunEvents(tx, runId, { after, limit: PAGE }), 'record.check'),
       async digestOf(row) {
         try {
-          const details = row.details ? await store.load(areaId, row.details) : ({} as JsonObject)
+          const details = row.details ? await store.load(areaId, row.details) : {}
+          onEvent?.(row, details)
           if (row.private) await checkPrivate(row.private)
           return runEventDigest({ ...run, ...row, detailsDigest: jsonDigest(details), privateDigest: row.private ? digestOf(row.private) : null })
         } catch (err) {

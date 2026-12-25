@@ -19,6 +19,7 @@ import {
   type Store,
 } from '../store/index.ts'
 import { BEFORE_THE_FIRST, followArea, followRun, problemOf, type RecordProblem, type RecordProblemCode } from './chain.ts'
+import { SentActions } from './decided.ts'
 import { checkDeletion } from './deletion.ts'
 import { listDigest, listFile, listObject, signedText } from './lists.ts'
 import type { RecordVerifier } from './signing.ts'
@@ -101,10 +102,12 @@ async function checkRun(store: Store, areaId: string, end: RunRecordEnd, listed:
 }
 
 async function checkEvents(store: Store, run: { areaId: string; runId: string; caseId: string }, end: RunRecordEnd, listed: Awaited<ReturnType<typeof lastListOfRun>>): Promise<RecordProblem | null> {
-  const problem = await followRun(store, run, BEFORE_THE_FIRST, end, listed ?? undefined)
+  const sent = new SentActions(store, run)
+  const problem = await followRun(store, run, BEFORE_THE_FIRST, end, { ...(listed && { listed }), onEvent: sent.see })
   if (problem) return problem
   if (listed && listed.number > end.number) return problemOf(run, end.number + 1, 'missing', `it is missing. The signed list ${listed.list} names ${listed.number} events.`)
-  return end.highest > end.number ? problemOf(run, end.number + 1, 'added', 'it was added, and the run does not know it.') : null
+  if (end.highest > end.number) return problemOf(run, end.number + 1, 'added', 'it was added, and the run does not know it.')
+  return sent.firstUndecided()
 }
 
 /** What a run still says of its deleted record: the last event, which has to be the one on the newest list. */

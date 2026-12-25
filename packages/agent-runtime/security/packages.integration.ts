@@ -10,7 +10,7 @@ import { describeChanges } from '@nexgile/agent-spec/changes'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { packPackage, REPORT_PATH, STATEMENT_PATH, unpackPackage } from '@nexgile/agent-spec/release'
 import { approvalSignal } from '../src/contracts/index.ts'
-import { createRecordSigner, createRecordVerifier, RecordLists, verifyArea } from '../src/record/index.ts'
+import { createRecordSigner, createRecordVerifier, RecordLists, verifyArea, verifyRecord } from '../src/record/index.ts'
 import { StoredReleases } from '../src/releases/index.ts'
 import { type TestKey, testKey, testRelease } from '../src/releases/testing/index.ts'
 import { FolderObjects, sha256 } from '../src/store/index.ts'
@@ -196,16 +196,17 @@ test('Z1 an administrator of the database hides a payment: the changed event, th
   }
 }, 60_000)
 
-test('Z1 an administrator of the database writes that a person said yes: it is not held back, and the record has no decision of anybody for it', async () => {
+test('Z1 an administrator of the database writes that a person said yes: it is not held back, and the check of the record names the action', async () => {
   const a = await w.area()
   const run = await a.start('answer', { letter: refund('R-1', '900.00') })
   const { approvalId } = await run.waits()
   await w.sql`update approvals set state = 'given', ended_at = now(), next_at = null where id = ${approvalId}`
   await w.engine.signal({ runId: run.scope.runId, name: approvalSignal(approvalId), signalId: 'forged', value: 'given' })
-  await run.over()
+  await run.ends()
   // the page of the threat model says so in the same words. When this changes, that page has to change too
   expect(a.ledger.paid).toEqual(['R-1 900.00'])
-  const decided = (await run.events()).filter(({ type }) => type.startsWith('approval.')).map(({ type }) => type)
-  expect(decided).toEqual(['approval.asked'])
-  expect(((await w.sql`select count(*)::int as n from decisions where approval_id = ${approvalId}`) as [{ n: number }])[0].n).toBe(0)
+  const place = (await run.events()).findIndex(({ type }) => type === 'action.done') + 1
+  const problem = { code: 'not_decided', runId: run.scope.runId, number: place, message: expect.stringContaining(`sent with the approval ${approvalId}, and no event before it says that a person gave it`) }
+  expect((await verifyRecord({ store: w.t.store }, { areaId: a.id, runId: run.scope.runId })).problem).toMatchObject(problem)
+  expect((await verifyArea({ store: w.t.store }, a.id)).problems).toMatchObject([problem])
 })

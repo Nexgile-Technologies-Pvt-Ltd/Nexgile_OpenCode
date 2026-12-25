@@ -21,7 +21,7 @@ Each run has a list of events, numbered from 1 without a gap. An event has its t
 | An administrator of the database | Change every row. The check finds it |
 | Who has `encryptionKeys` as well, and can write where the copies are | Everything, and nobody finds it. Give these to different people |
 
-Once an hour, the Runtime writes a **signed list**: the number and the digest of the last event of each run that changed, and of the area. Each list names the digest of the list before it. The lists are signed with a key that is made from `encryptionKeys`, and with the setting `record.copies` each one is copied to another place. Before it signs, the Runtime checks what is new. A record that is wrong comes on no list; it stands in the log as `record_is_wrong` and among the troubles of the area.
+Once an hour, the Runtime writes a **signed list**: the number and the digest of the last event of each run that changed, and of the area. Each list names the digest of the list before it. The lists are signed with a key that is made from `encryptionKeys`, and with the setting `record.copies` each one is copied to another place. Before it signs, the Runtime checks what is new. A record that is wrong comes on no list; it stands in the log as `record_is_wrong` and among the troubles of the area. So does an action that was sent with an approval that nobody gave (`not_decided`). There the record is right and is signed: it is the yes that is missing.
 
 For `record.copies`, take a bucket or a folder that the administrators of the database cannot write to. A bucket that keeps every version (object lock) is best.
 
@@ -45,6 +45,7 @@ Run 0193…, event 17: it was changed after it was written.
 | A run that was taken away with all its events | When a signed list names the run |
 | Lists that were changed or taken away | Always for one in the middle. For the newest ones only with `record.copies`. With `--run`, see below |
 | Bytes in the object store that are gone or were changed | Always |
+| An action that was sent with an approval that nobody gave: somebody wrote the yes into the database | Always. The Runtime looks for it by itself before each signed list |
 
 **The check of one run** (`--run`, and the check of a run in the console) reads the events of this run and the newest list that names it. Of all other lists it looks at whether one is missing or was replaced, and whether each still has as many runs as it was signed with: somebody can take a run from a list and then write its events again. When a list is not as it was, the check says so for every run, because nobody can say which one was on it. It does not compute the digests of the other lists again. Only the check of the whole area does that, so let it run once a day.
 

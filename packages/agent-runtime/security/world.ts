@@ -276,11 +276,17 @@ export class Run {
     readonly scope: RunScope,
   ) {}
 
+  /** Until it is over, whatever its record says. */
+  async ends(): Promise<void> {
+    const { runId } = this.scope
+    await until(`the end of ${runId}`, async () => (await this.area.world.engine.result(runId)) !== null)
+  }
+
   /** Until it is over. Its record has to be whole then, whatever somebody tried in it. */
   async over(): Promise<RunResult> {
     const { world, id } = this.area
     const { runId } = this.scope
-    await until(`the end of ${runId}`, async () => (await world.engine.result(runId)) !== null)
+    await this.ends()
     const problem = (await verifyRecord({ store: world.t.store }, this.scope)).problem
     if (problem) throw new Error(`The record of ${runId} is not whole: ${JSON.stringify(problem)}`)
     return (await world.services.runs.resultOf(id, runId))!

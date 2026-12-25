@@ -308,6 +308,15 @@ test('the record is checked, saved as a file, and printed with everything open',
   await expect(page.getByText(/^A signed list is not as it was, so nobody can say whether the record of this run is\./)).toBeVisible()
   await expect(page.getByText(message)).toBeVisible()
   await expect(page.getByText(/from event/)).toBeHidden()
+  await page.unroute('**/check')
+
+  // a yes that somebody wrote into the database: the record is as it was, and nobody had decided
+  const paid = { type: 'action.done', v: 2, requestKey: 'pay', receipt: 'R-1', output: {}, allowedBy: ['small-refund', crypto.randomUUID()], saw: null, notes: [] }
+  const forged = await bench.tell('run', { caseKey: 'INV-forged', events: [started(), begin('pay', 'action'), paid, end('pay'), finished] })
+  await open(page, bench, forged.id)
+  await page.getByRole('button', { name: 'Check the record' }).click()
+  await expect(page.getByText(/^Event 3: an action was sent although nobody had said yes to it\./)).toBeVisible()
+  await expect(page.getByText(/is not as it was written/)).toBeHidden()
 })
 
 test('each person reads the times of their own zone, also over the change to winter time', async ({ browser, bench }) => {
