@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileMailer, inboxLink, MailDelayed, MailRefused, smtpMailer } from '../index.ts'
-import { stopsLink } from '../mail/outbox.ts'
+import { sourcesLink, stopsLink } from '../mail/outbox.ts'
 import { mailText, type Line } from '../mail/texts.ts'
 import { startMailServer, type TestMailServer } from '../testing/index.ts'
 
@@ -54,6 +54,38 @@ describe('the words', () => {
     const { subject, text } = mailText({ area, lines: [line({ about: 'stop', kind: 'asked', until: null, link: stopsLink('https://agents.example.com', 'finance') })], hasMore: false, inbox })
     expect(subject).toBe('Finance: a stop waits')
     expect(text.split('\n').slice(0, 2)).toEqual(['Runs are stopped until you decide. Let them go on, or end them.', 'https://agents.example.com/areas/finance/stops'])
+  })
+
+  test('entries of the business map: what is not used comes first, then what is used until a day, each with those who use it', () => {
+    const entry = (n: number, more: Partial<NonNullable<Line['entries']>[0]> = {}): NonNullable<Line['entries']>[0] => ({
+      title: `Entry ${n}`, entry: `rule/r${n}`, kind: 'document', state: 'stopped', until: null, changes: [{ effect: 'broken', code: 'gone', place: 'x', text: `Sentence ${n} is gone.` }], usedBy: { workflows: [], agents: [] }, ...more,
+    })
+    const named = (...titles: string[]) => titles.map(title => ({ id: title, title }))
+    const until = new Date('2027-01-18T09:00:00Z')
+    const mail = (entries: NonNullable<Line['entries']>) => mailText({ area, lines: [line({ about: 'map', kind: 'changed', until: null, link: sourcesLink('https://agents.example.com/', 'finance'), entries })], hasMore: false, inbox })
+    const { subject, text } = mail([
+      entry(1, { state: 'asked', until, usedBy: { workflows: named('A', 'B', 'C', 'D', 'E'), agents: named('X') } }),
+      entry(2, { usedBy: { workflows: [], agents: named('X') } }),
+      entry(3, { usedBy: { workflows: named('A'), agents: [] } }),
+      entry(4),
+    ])
+    expect(subject).toBe('Finance: entries of the business map need you')
+    expect(text.split('\n').slice(1, 12)).toEqual([
+      '',
+      'Not used any more:',
+      '- "Entry 2" (rule/r2): Sentence 2 is gone. Used by the agent "X".',
+      '- "Entry 3" (rule/r3): Sentence 3 is gone. Used by the workflow "A".',
+      '- "Entry 4" (rule/r4): Sentence 4 is gone.',
+      '',
+      'Used until Monday, 18 January 2027 at 10:00 CET, and not after it without your word:',
+      '- "Entry 1" (rule/r1): Sentence 1 is gone. Used by the workflows "A", "B", "C" and 2 more.',
+      '',
+      'https://agents.example.com/areas/finance/sources',
+      '',
+    ])
+    const many = (count: number) => mail(Array.from({ length: count }, (_, n) => entry(n))).text
+    expect(many(20)).not.toContain('more.')
+    expect(many(21)).toContain('\n\nAnd 1 more.\n')
   })
 
   test('the link of an entry holds its id as one part of the path', () => {

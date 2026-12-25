@@ -278,15 +278,15 @@ describe('the look itself', () => {
     expect(await world.open()).toMatchObject([{ kind: 'changed', tool: 'pay' }])
   })
 
-  test('does not take back what somebody else has said about an entry', async () => {
+  test('does not take back what a person has said about an entry', async () => {
     const reason = 'The contract ended on 31 December.'
-    await inFinance((tx) => setEntryState(tx, { package: 'refunds', entry: 'action/pay-invoice', digest: 'x', state: 'outdated', reason, by: 'watch:dates', at: world.clock.now() }))
+    await inFinance((tx) => setEntryState(tx, { package: 'refunds', entry: 'action/pay-invoice', digest: 'x', state: 'outdated', reason, by: 'cora', at: world.clock.now() }))
     world.server.tools = [FIND, PAY_NOW]
     await world.watch.round('finance', { isStart: true })
     world.server.tools = [FIND, PAY]
     await nextHour()
     expect(await world.open()).toEqual([])
-    expect(await inFinance((tx) => listEntryStates(tx, 'refunds'))).toMatchObject([{ state: 'outdated', reason, changedBy: 'watch:dates' }])
+    expect(await inFinance((tx) => listEntryStates(tx, 'refunds'))).toMatchObject([{ state: 'outdated', reason, changedBy: 'cora' }])
   })
 
   test('a new release with the new tool is used, while runs of the old one are refused at the call', async () => {

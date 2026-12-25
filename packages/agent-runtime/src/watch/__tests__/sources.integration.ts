@@ -1,0 +1,697 @@
+/** The daily look at a real database, a service and a folder of documents, with a clock that the test moves. */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { endToolChange, putToolChange, setEntryState } from '../../store/index.ts'
+import { confirmEntry, SourceWatch, type Confirmation } from '../index.ts'
+import { settleEntry } from '../states.ts'
+import { DAY, financePackage, HOUR, MINUTE, openapiOf, POLICY, sourcesWorld, withEntries, type SourcesWorld } from './sources-world.ts'
+
+let w: SourcesWorld
+beforeAll(async () => { w = await sourcesWorld() }, 60_000)
+beforeEach(() => w.reset())
+afterAll(() => w?.close())
+
+const alter = (text: string) => w.shop.admin.query(text)
+const outdated = async () => (await w.states()).filter(({ state }) => state === 'outdated').map(({ entry }) => entry)
+const NOTHING = { looked: 3, failed: 0, stopped: 0, asked: 0, freed: 0, told: 0 }
+const IDLE = { ...NOTHING, looked: 0 }
+
+describe('a look that finds nothing', () => {
+  test('changes nothing and tells nobody, and the next one comes after a day', async () => {
+    expect(await w.round()).toEqual(NOTHING)
+    expect(w.asked.toSorted()).toEqual(['/openapi.json', 'erp'])
+    w.clock.forward(DAY - 1)
+    expect(await w.round()).toEqual(IDLE)
+    w.clock.forward(1)
+    expect(await w.round()).toEqual(NOTHING)
+    expect([await w.states(), await w.findings(), await w.troubles(), await w.events(), w.mails, w.logged]).toEqual([[], [], [], [], [], []])
+  })
+  test('is what a new column, a new table, a new operation, a new field that nobody has to send and more text are', async () => {
+    await w.round()
+    await alter('alter table finance.invoices add column paid_on date; create table finance.more (id int); comment on table finance.customers is $$People$$')
+    w.openapi = openapiOf(({ paths, refund, answer }) => {
+      paths['/more'] = { get: { responses: { 200: { description: 'x' } } } }
+      refund.properties.reason = { type: 'string' }
+      answer.properties.bookedOn = { type: 'string' }
+    })
+    await w.document('refund-policy.pdf.md', `${POLICY}\n# Vouchers\n\nA voucher holds for a year.\n`)
+    w.clock.forward(DAY)
+    expect(await w.round()).toEqual(NOTHING)
+    expect([await w.findings(), await w.troubles(), w.mails]).toEqual([[], [], []])
+  })
+  test('a new version of an entry is looked at with the next round, and not after a day', async () => {
+    await w.round()
+    w.packages = [withEntries(financePackage(), { objects: { customer: { title: 'Customer', table: 'finance.customers', source: { kind: 'database', ref: 'erp' }, key: ['id'], fields: { id: { type: 'string' } } } } })]
+    w.clock.forward(MINUTE)
+    expect(await w.round()).toEqual({ ...NOTHING, looked: 1 })
+    expect(await w.round()).toEqual(IDLE)
+    // the same entry with other words: its content has another digest
+    w.packages = [withEntries(financePackage(), { objects: { invoice: { title: 'Bill' } } })]
+    expect(await w.round()).toEqual({ ...NOTHING, looked: 1 })
+    // the same content under another name
+    w.packages = w.packages.map((pkg) => ({ ...pkg, manifest: { ...pkg.manifest, name: 'returns' } }))
+    expect(await w.round()).toEqual(NOTHING)
+  })
+  test('nothing is asked after the program was told to end', async () => {
+    expect(await w.watch.round('finance', AbortSignal.abort())).toEqual(IDLE)
+    expect([w.asked, await w.looks()]).toEqual([[], []])
+  })
+  test('a query that a person wrote is asked for only at the connection of its read', async () => {
+    const asked: Record<string, string[]> = {}
+    const watch = new SourceWatch({ ...w.deps, lookAtDatabase: async (_, connection, { queries }) => { asked[connection] = queries.map(({ operation }) => String(operation.query)); return { ok: false, code: 'x', message: 'x' } } })
+    const pkg = withEntries(financePackage(), { reads: { sums: { connection: 'erp', call: { query: 'select 1 as one', limit: 1 }, source: { kind: 'database', ref: 'erp2', place: 'finance.invoices' }, input: { type: 'object', properties: {} }, output: { type: 'object', properties: {} } } } })
+    pkg.connections!.connections.erp2 = pkg.connections!.connections.erp!
+    w.packages = [pkg]
+    await watch.round('finance')
+    expect(asked).toEqual({ erp: ['select 1 as one'], erp2: [] })
+  })
+})
+
+describe('a part that is gone or of another sort stops the entry at the next look', () => {
+  test('a column with a new name: the owner reads the column, the entry and the three workflows', async () => {
+    await w.round()
+    await alter('alter table finance.invoices rename column total to amount')
+    w.clock.forward(DAY)
+    expect(await w.round()).toEqual({ ...NOTHING, stopped: 1, told: 1 })
+    expect(await w.states()).toMatchObject([{ package: 'refunds', entry: 'object/invoice', state: 'outdated', changedBy: 'watch:database', digest: w.packages[0]!.objects.invoice!.approved!.digest, changedAt: w.at(), reason: expect.stringContaining('"total"') }])
+    const [{ subject, text, to }] = w.mails as [(typeof w.mails)[0]]
+    expect([to, subject, w.mails.length]).toEqual(['cora@acme.test', 'Finance: entries of the business map need you', 1])
+    expect(text).toBe(`The sources of these entries of the business map are not as they were when the entries were approved. Say whether each one is still right, or have it changed.
+
+Not used any more:
+- "Invoice" (object/invoice): The column "total" of the table "finance.invoices" is gone. Perhaps it is "amount" now: that is new, and also "decimal". Used by the workflows "Refund a customer", "Close a month", "Answer letters".
+
+https://agents.example.com/areas/finance/sources
+
+Everything that waits for you: https://agents.example.com/areas/finance/inbox
+
+This email was sent by a program. Answers to it are not read.
+`)
+    expect(await w.troubles()).toMatchObject([{ code: 'map.stopped', about: { kind: 'database', source: 'erp' }, message: expect.stringContaining('"object/invoice" of the package "refunds" (owner: finance-head)') }])
+    expect(await w.events()).toEqual(['map.stopped {"kind":"database","source":"erp","entries":[{"entry":"object/invoice","package":"refunds"}]}'])
+    expect(w.logged).toEqual([['source_changed', { area: 'finance', kind: 'database', source: 'erp', stopped: 1, asked: 0 }]])
+    // looked at every half hour now, and nobody hears of the same thing twice
+    w.clock.forward(30 * MINUTE)
+    expect(await w.round()).toEqual({ ...NOTHING, looked: 1 })
+    expect(w.mails).toHaveLength(1)
+  })
+  test('and lets it be used again when the source is as it was', async () => {
+    await w.round()
+    await alter('alter table finance.invoices rename column total to amount')
+    w.clock.forward(DAY)
+    await w.round()
+    await alter('alter table finance.invoices rename column amount to total')
+    w.clock.forward(30 * MINUTE)
+    expect(await w.round()).toMatchObject({ looked: 1, freed: 1, stopped: 0 })
+    expect(await w.states()).toMatchObject([{ entry: 'object/invoice', state: 'approved' }])
+    expect(await w.findings()).toEqual([])
+    expect((await w.events())[0]).toStartWith('map.freed ')
+    // from now on once a day again
+    w.clock.forward(30 * MINUTE)
+    expect(await w.round()).toEqual(IDLE)
+    w.clock.forward(DAY)
+    await w.round()
+    expect(await w.states()).toMatchObject([{ state: 'approved', lookedAt: w.at(), digest: w.packages[0]!.objects.invoice!.approved!.digest }])
+  })
+  test('a column that comes back with other words is asked about, and used meanwhile', async () => {
+    await w.round()
+    await alter('alter table finance.invoices rename column total to amount')
+    w.clock.forward(DAY)
+    await w.round()
+    await alter("alter table finance.invoices rename column amount to total; comment on column finance.invoices.total is 'With tax'")
+    w.clock.forward(30 * MINUTE)
+    expect(await w.round()).toMatchObject({ asked: 1, freed: 1, told: 1 })
+    expect(await outdated()).toEqual([])
+    expect(await w.findings()).toMatchObject([{ state: 'asked', until: w.at(14 * DAY) }])
+  })
+  test('what a service does not say for a while is remembered', async () => {
+    await w.round()
+    const says = async (status: object) => {
+      w.openapi = openapiOf(({ answer }) => { answer.properties.status = status })
+      w.clock.forward(DAY)
+      return await w.round()
+    }
+    expect(await says({})).toMatchObject({ stopped: 0 })
+    expect(await says({ type: 'boolean' })).toMatchObject({ told: 1 })
+  })
+  test('a new version that is right frees the entry, and one that is wrong in the same way is told again', async () => {
+    await alter('alter table finance.invoices drop column total')
+    await w.round()
+    const { invoiceId } = financePackage().objects.invoice!.fields
+    w.packages = [withEntries(financePackage(), { objects: { invoice: { title: 'Bill' } } })]
+    expect(await w.round()).toMatchObject({ looked: 1, stopped: 0, told: 1 })
+    w.packages = [withEntries(financePackage(), { objects: { invoice: { fields: { invoiceId: invoiceId! } } } })]
+    expect(await w.round()).toMatchObject({ looked: 1, freed: 1, told: 0 })
+    expect(await w.states()).toMatchObject([{ state: 'approved', digest: w.packages[0]!.objects.invoice!.approved!.digest }])
+  })
+  const cases: Record<string, { change: () => Promise<unknown> | void; entries: string[]; says: string; kind: string }> = {
+    'a column of another type': { change: () => alter('alter table finance.invoices alter column total type text'), entries: ['object/invoice'], says: 'text', kind: 'database' },
+    'an operation that is gone': { change: () => { w.openapi = openapiOf(({ paths }) => { delete paths['/refunds']!.get }) }, entries: ['read/get-refund'], says: 'GET /refunds', kind: 'service' },
+    'a field that the service needs now': { change: () => { w.openapi = openapiOf(({ refund }) => { refund.properties.reason = { type: 'string' }; refund.required.push('reason') }) }, entries: ['action/book-refund', 'action/book-small-refund', 'action/close-month', 'action/send-letter'], says: '"reason"', kind: 'service' },
+    'a field of the answer with another type': { change: () => { w.openapi = openapiOf(({ answer }) => { answer.properties.status = { type: 'boolean' } }) }, entries: ['read/get-refund'], says: 'status', kind: 'service' },
+    'a sentence that is not there any more': { change: () => w.document('refund-policy.pdf.md', POLICY.replace('500', '250')), entries: ['rule/refund-allowed'], says: '250 EUR', kind: 'document' },
+  }
+  for (const [name, { change, entries, says, kind }] of Object.entries(cases)) {
+    test(name, async () => {
+      await w.round()
+      await change()
+      w.clock.forward(DAY)
+      expect(await w.round()).toMatchObject({ looked: 3, failed: 0, told: entries.length })
+      const found = await outdated()
+      for (const entry of entries) expect(found).toContain(entry)
+      expect(w.mails).toHaveLength(1)
+      expect(w.mails[0]!.text).toContain(says)
+      expect(new Set<string>((await w.findings()).map((one) => one.kind))).toEqual(new Set([kind]))
+    })
+  }
+  test('what is wrong at the very first look is told too', async () => {
+    await alter('alter table finance.invoices drop column total')
+    expect(await w.round()).toEqual({ ...NOTHING, stopped: 1, told: 1 })
+    expect(await outdated()).toEqual(['object/invoice'])
+  })
+})
+
+describe('a table that is gone for an hour', () => {
+  test('is looked at again after 30 minutes, before anything changes', async () => {
+    await w.round()
+    await alter('alter table finance.invoices rename to invoices_old')
+    w.clock.forward(DAY)
+    expect(await w.round()).toEqual(NOTHING)
+    expect(await w.findings()).toMatchObject([{ entry: 'object/invoice', state: 'waiting', until: w.at(30 * MINUTE) }])
+    expect([await w.states(), w.mails, await w.troubles()]).toEqual([[], [], []])
+    w.clock.forward(30 * MINUTE - 1)
+    expect(await w.round()).toEqual(IDLE)
+    await alter('alter table finance.invoices_old rename to invoices')
+    w.clock.forward(1)
+    expect(await w.round()).toEqual({ ...NOTHING, looked: 1 })
+    expect([await w.states(), await w.findings(), w.mails]).toEqual([[], [], []])
+  })
+  test('and stops the entry when it is still gone then', async () => {
+    await w.round()
+    await alter('alter table finance.invoices rename to bills')
+    w.clock.forward(DAY)
+    await w.round()
+    w.clock.forward(30 * MINUTE)
+    expect(await w.round()).toEqual({ ...NOTHING, looked: 1, stopped: 1, told: 1 })
+    expect(await outdated()).toEqual(['object/invoice'])
+    await alter('alter table finance.bills rename to invoices')
+    w.clock.forward(30 * MINUTE)
+    expect(await w.round()).toMatchObject({ freed: 1 })
+    expect(await outdated()).toEqual([])
+  })
+})
+
+describe('something else about a part is another one', () => {
+  const comment = async () => {
+    await w.round()
+    await alter("comment on column finance.invoices.total is 'With tax'")
+    w.clock.forward(DAY)
+    return await w.round()
+  }
+  test('the owner is asked, and the entry stays in use for the time that the area sets', async () => {
+    w.settings.confirmWithinDays = 3
+    expect(await comment()).toEqual({ ...NOTHING, asked: 1, told: 1 })
+    expect(await outdated()).toEqual([])
+    expect(w.mails[0]!.text).toContain('Used until Friday, 8 January 2027 at 09:00 CET, and not after it without your word:\n- "Invoice" (object/invoice): The description of the column "total"')
+    expect(w.mails[0]!.text).not.toContain('did not confirm')
+    expect(await w.troubles()).toEqual([])
+
+    w.clock.forward(3 * DAY - 1)
+    expect(await w.round()).toMatchObject({ looked: 3, stopped: 0, asked: 0, told: 0 })
+    w.clock.forward(1)
+    // the time is over: this holds before the next look, and the source is looked at again
+    expect(await w.round()).toMatchObject({ looked: 1, stopped: 1, told: 1 })
+    expect(await w.states()).toMatchObject([{ state: 'outdated', reason: expect.stringMatching(/^Its owner did not confirm it in time\. The description/) }])
+    expect(w.mails).toHaveLength(2)
+    expect(w.mails[1]!.text).toContain('Not used any more:\n- "Invoice" (object/invoice): Its owner did not confirm it in time.')
+    w.clock.forward(HOUR)
+    expect(await w.round()).toMatchObject({ stopped: 0, told: 0 })
+    expect(await outdated()).toEqual(['object/invoice'])
+  })
+  test('another change in this time is told again, and does not make the time longer', async () => {
+    await comment()
+    const until = (await w.findings())[0]!.until
+    await alter("comment on column finance.invoices.total is 'Without tax'")
+    w.clock.forward(DAY)
+    expect(await w.round()).toMatchObject({ asked: 1, told: 1 })
+    expect(await w.findings()).toMatchObject([{ state: 'asked', until }])
+    await alter('alter table finance.invoices drop column total')
+    w.clock.forward(DAY)
+    expect(await w.round()).toMatchObject({ stopped: 1, told: 1 })
+    expect(w.mails).toHaveLength(3)
+  })
+  test('a new version of the entry, made after the change, is right', async () => {
+    await comment()
+    w.packages = [withEntries(financePackage(), { objects: { invoice: { title: 'Bill, with tax' } } })]
+    expect(await w.round()).toEqual({ ...NOTHING, looked: 1 })
+    expect(await w.findings()).toEqual([])
+  })
+  test('and nothing is left when the source is as it was', async () => {
+    await comment()
+    await alter('comment on column finance.invoices.total is null')
+    w.clock.forward(DAY)
+    expect(await w.round()).toEqual(NOTHING)
+    expect(await w.findings()).toEqual([])
+  })
+})
+
+test('300 entries that change at once are one email with a list', async () => {
+  const many = Object.fromEntries(Array.from({ length: 300 }, (_, n) => [`bill-${n}`, { title: `Bill ${n}`, table: 'finance.invoices', source: { kind: 'database', ref: 'erp' }, key: ['id'], fields: { id: { type: 'string' }, total: { type: 'string', format: 'decimal' } } }]))
+  w.packages = [withEntries(financePackage(), { objects: many })]
+  await w.round()
+  await alter('alter table finance.invoices rename column total to amount')
+  w.clock.forward(DAY)
+  expect(await w.round()).toMatchObject({ stopped: 301, told: 301 })
+  expect(w.mails).toHaveLength(1)
+  const lines = w.mails[0]!.text.split('\n')
+  expect(lines.filter((line) => line.startsWith('- '))).toHaveLength(20)
+  expect(lines).toContain('And 281 more.')
+  expect(await outdated()).toHaveLength(301)
+  expect(await w.troubles()).toHaveLength(1)
+  expect(await w.events()).toHaveLength(4)
+  w.clock.forward(30 * MINUTE)
+  await w.round()
+  expect(w.mails).toHaveLength(1)
+}, 20_000)
+
+describe('the last day of an entry', () => {
+  const until = (day: string) => withEntries(financePackage(), { rules: { 'another-rule': { title: 'Summer rule', valid: { from: '2026-01-01', until: day } } } })
+  test('holds until its end in the time zone of the area', async () => {
+    w.packages = [until('2027-01-04')]
+    w.clock.at = Date.parse('2027-01-04T22:59:59Z')
+    await w.round()
+    expect(await outdated()).toEqual([])
+    w.clock.at = Date.parse('2027-01-04T23:00:00Z')
+    expect(await w.round()).toMatchObject({ stopped: 1, told: 1 })
+    expect(await w.states()).toMatchObject([{ entry: 'rule/another-rule', state: 'outdated', reason: 'Its last day was 2027-01-04.', changedBy: 'watch:dates' }])
+    expect(w.mails[0]!.text).toContain('Not used any more:\n- "Summer rule" (rule/another-rule): Its last day was 2027-01-04.')
+    expect(await w.troubles()).toMatchObject([{ code: 'map.stopped', about: { kind: 'dates' } }])
+    w.clock.forward(DAY)
+    expect(await w.round()).toMatchObject({ stopped: 0, told: 0 })
+  })
+  test('is another one in a new version, which is used at once', async () => {
+    w.packages = [until('2027-01-03')]
+    await w.round()
+    w.packages = [until('2028-12-31'), until('2027-01-03')]
+    expect(await w.round()).toMatchObject({ freed: 1 })
+    expect(await w.states()).toMatchObject([{ state: 'approved' }])
+    expect(await w.findings()).toEqual([])
+  })
+  test('is told again for a new version that is over too', async () => {
+    w.packages = [until('2027-01-03')]
+    await w.round()
+    w.packages = [withEntries(until('2027-01-03'), { rules: { 'another-rule': { title: 'Another title', valid: { from: '2026-01-01', until: '2027-01-03' } } } })]
+    expect(await w.round()).toMatchObject({ stopped: 0, told: 1 })
+  })
+})
+
+describe('a source that cannot be read is no change', () => {
+  test('and after three days its owners and the operators hear of it once', async () => {
+    await w.round()
+    w.openapi = { status: 503 }
+    w.clock.forward(DAY)
+    expect(await w.round()).toEqual({ ...NOTHING, failed: 1 })
+    expect(await w.looks()).toMatchObject([{ source: 'erp', failures: 0 }, { source: 'refund-policy.pdf' }, { source: 'ledgerly', failures: 1, why: expect.stringContaining('503'), nextAt: w.at(HOUR) }])
+    w.clock.forward(DAY)
+    await w.round()
+    w.clock.forward(DAY - 1)
+    await w.round()
+    expect([await w.states(), await w.troubles(), w.mails]).toEqual([[], [], []])
+    w.clock.forward(HOUR)
+    await w.round()
+    expect(w.mails.map(({ to }) => to).toSorted()).toEqual(['cora@acme.test', 'otto@acme.test'])
+    expect(w.mails[0]!.subject).toBe('Finance: nobody can look at a source of the business map')
+    expect(w.mails[0]!.text).toStartWith('Nobody could look at a source of the business map for days, so nobody notices when an entry that rests on it is not right any more.\nThe service "ledgerly", not seen since Monday, 4 January 2027 at 09:00 CET\nhttps://agents.example.com/areas/finance/sources\n')
+    expect(await w.troubles()).toMatchObject([{ code: 'map.no_look', about: { kind: 'service', source: 'ledgerly' }, times: 1 }])
+    w.clock.forward(2 * DAY)
+    await w.round()
+    expect(w.mails).toHaveLength(2)
+    // it answers again, and a later failure is a new one
+    w.openapi = openapiOf()
+    w.clock.forward(HOUR)
+    await w.round()
+    expect((await w.looks()).every(({ failures, messageId }) => failures === 0 && messageId === null)).toBe(true)
+    w.openapi = 'no description at all'
+    for (let day = 0; day < 4; day++) {
+      w.clock.forward(DAY)
+      await w.round()
+    }
+    expect(w.mails).toHaveLength(4)
+    expect(w.mails[3]!.text).toContain('not seen since Saturday, 9 January 2027')
+  })
+  test('nobody has written where the documents are, or the database shows nothing', async () => {
+    w.settings.documentsFolder = null
+    const watch = new SourceWatch({ ...w.deps, lookAtDatabase: async () => ({ ok: true, now: { engine: 'sqlserver', tables: [], described: new Map() }, queries: new Map() }) })
+    expect(await watch.round('finance')).toEqual({ ...NOTHING, failed: 2 })
+    expect((await w.looks()).map(({ why }) => why)).toEqual(['The account of the connection "erp" sees no table at all.', 'The settings of the area name no folder with documents.', null])
+    expect([await w.findings(), await w.states()]).toEqual([[], []])
+  })
+  test('an entry of which the source says nothing is one trouble, and its state stays', async () => {
+    await w.round()
+    await alter(`revoke select on finance.invoices from ${w.shop.reader}`)
+    w.packages = [withEntries(financePackage(), { reads: { sums: { title: 'Sums', connection: 'erp', call: { query: 'select sum(total) as total from finance.invoices', limit: 1 }, input: { type: 'object', properties: {} }, output: { type: 'object', properties: { total: { type: 'string' } } } } } })]
+    expect(await w.round()).toMatchObject({ failed: 0, stopped: 0, asked: 0 })
+    expect(await w.troubles()).toMatchObject([{ code: 'map.unclear', times: 1, message: expect.stringContaining('"read/sums" of the package "refunds"') }])
+    // a failure between two looks that both say the same is no news
+    for (const port of [1, w.shop.settings.port]) {
+      w.shop.connections.erp = { settings: { ...w.shop.settings, port: port! }, password: 'x' }
+      w.clock.forward(DAY)
+      expect(await w.round()).toMatchObject({ failed: port === 1 ? 1 : 0 })
+    }
+    expect(await w.troubles()).toMatchObject([{ times: 1 }])
+  })
+  test('nor is it one for an entry that is stopped: it stays so, and is looked at every half hour', async () => {
+    await alter('alter table finance.invoices drop column total')
+    await w.round()
+    await alter(`revoke select on finance.invoices from ${w.shop.reader}`)
+    w.clock.forward(30 * MINUTE)
+    expect(await w.round()).toMatchObject({ looked: 1, failed: 0, freed: 0 })
+    expect(await outdated()).toEqual(['object/invoice'])
+    expect((await w.looks())[0]).toMatchObject({ source: 'erp', nextAt: w.at(30 * MINUTE) })
+  })
+})
+
+describe('an email that nobody needs any more is not sent', () => {
+  test('when the source is right again before it goes out, or somebody else has the role now', async () => {
+    await alter('alter table finance.invoices drop column total')
+    expect(await w.watch.round('finance')).toMatchObject({ told: 1 })
+    await alter('alter table finance.invoices add column total numeric(12, 2) not null')
+    w.clock.forward(30 * MINUTE)
+    expect(await w.round()).toMatchObject({ freed: 1 })
+    expect(w.mails).toEqual([])
+    await alter('alter table finance.invoices drop column total')
+    w.clock.forward(DAY)
+    await w.watch.round('finance')
+    await w.sql`update area_roles set role = 'support' where person_id = 'cora'`
+    await w.round()
+    expect(w.mails).toEqual([])
+  })
+  test('but one that still waits goes out after a second look too', async () => {
+    await alter('alter table finance.invoices drop column total')
+    await w.watch.round('finance')
+    w.clock.forward(30 * MINUTE)
+    await w.round()
+    expect(w.mails).toHaveLength(1)
+  })
+  const isAway = async () => {
+    w.openapi = { status: 503 }
+    for (let day = 0; day <= 3; day++) {
+      await w.watch.round('finance')
+      w.clock.forward(DAY)
+    }
+    expect((await w.looks()).find(({ source }) => source === 'ledgerly')!.messageId).not.toBeNull()
+  }
+  test('nor one about a source that answers again', async () => {
+    await isAway()
+    w.openapi = openapiOf()
+    await w.round()
+    expect(w.mails).toEqual([])
+  })
+  test('nor one to somebody who has no role any more', async () => {
+    await isAway()
+    await w.sql`delete from area_roles where person_id = 'otto'`
+    await w.round()
+    expect(w.mails.map(({ to }) => to)).toEqual(['cora@acme.test'])
+  })
+})
+
+test('two documents that change are one email and two troubles', async () => {
+  await w.document('notes.md', 'Every refund has a letter.')
+  w.packages = [withEntries(financePackage(), { rules: { 'another-rule': { title: 'Letters', source: { kind: 'document', ref: 'notes.md', quote: 'Every refund has a letter.' } } } })]
+  expect(await w.round()).toMatchObject({ looked: 4, told: 0 })
+  await w.document('notes.md', 'Something else stands here.')
+  await w.document('refund-policy.pdf.md', 'Something else stands here.')
+  w.clock.forward(DAY)
+  expect(await w.round()).toMatchObject({ stopped: 2, told: 2 })
+  expect(w.mails).toHaveLength(1)
+  expect((await w.troubles()).map(({ about }) => about.source).toSorted()).toEqual(['notes.md', 'refund-policy.pdf'])
+})
+
+test('nobody has the role of the owner: the operators read it in their list', async () => {
+  await w.sql`delete from area_roles where role = 'finance-head'`
+  await alter('alter table finance.invoices drop column total')
+  expect(await w.round()).toMatchObject({ stopped: 1, told: 1 })
+  expect(w.mails).toEqual([])
+  expect((await w.troubles()).map(({ code }) => code).toSorted()).toEqual(['map.nobody', 'map.stopped'])
+  await w.round()
+  expect((await w.troubles()).every(({ times }) => times === 1)).toBe(true)
+})
+
+describe('which entries count', () => {
+  test('what an older release says about an entry of the active one does not', async () => {
+    const older = withEntries(financePackage(), { objects: { invoice: { table: 'finance.bills' }, customer: { title: 'Customer', table: 'finance.people', source: { kind: 'database', ref: 'erp' }, key: ['id'], fields: { id: { type: 'string' } } } } })
+    w.packages = [financePackage(), older]
+    await w.round()
+    w.clock.forward(30 * MINUTE)
+    await w.round()
+    // the open runs of the older one still use what the active one does not have any more
+    expect(await outdated()).toEqual(['object/customer'])
+  })
+  test('an entry that nobody uses any more has no state of the watch, and comes back with it', async () => {
+    await alter('alter table finance.invoices drop column total')
+    await w.round()
+    w.packages = [withEntries(financePackage(), { objects: { invoice: null } })]
+    expect(await w.round()).toMatchObject({ freed: 1 })
+    expect(await w.findings()).toEqual([])
+    expect(await w.states()).toMatchObject([{ state: 'approved', digest: financePackage().objects.invoice!.approved!.digest }])
+    w.packages = [financePackage()]
+    expect(await w.round()).toMatchObject({ stopped: 1 })
+    expect(await outdated()).toEqual(['object/invoice'])
+    // nothing is left of a source that nobody needs
+    w.packages = []
+    await w.round()
+    expect([await w.looks(), await w.findings()]).toEqual([[], []])
+  })
+  test('an area without packages asks nobody', async () => {
+    expect(await w.watch.round('sales')).toEqual(IDLE)
+    expect(w.asked).toEqual([])
+  })
+})
+
+describe('several reasons for one entry', () => {
+  const drop = async () => {
+    await alter('alter table finance.invoices drop column total')
+    await w.round()
+  }
+  const restore = async () => {
+    await alter('alter table finance.invoices add column total numeric(12, 2) not null')
+    w.clock.forward(30 * MINUTE)
+    return await w.round()
+  }
+  const inFinance = <T>(work: Parameters<typeof w.t.store.inArea<T>>[1]) => w.t.store.inArea('finance', work)
+  test('it is used again when the last of them is gone', async () => {
+    await drop()
+    const about = { package: 'refunds', entry: 'object/invoice' }
+    await inFinance(async (tx) => {
+      await putToolChange(tx, { ...about, pinnedDigest: 'a', seenDigest: 'b', kind: 'changed', connection: 'desk', tool: 'find', owner: 'finance-head', seenAt: w.clock.now() })
+      await settleEntry(tx, about, w.clock.now())
+    })
+    expect(await restore()).toMatchObject({ freed: 0 })
+    expect(await w.findings()).toEqual([])
+    expect(await w.states()).toMatchObject([{ state: 'outdated', changedBy: 'watch:tools', reason: 'The server "desk" has changed the tool "find". The owner has to confirm the new one.' }])
+    await inFinance(async (tx) => {
+      await endToolChange(tx, about)
+      expect(await settleEntry(tx, about, w.clock.now())).toBe('free')
+    })
+    expect(await outdated()).toEqual([])
+  })
+  test('what its owner is only asked about does not hold it', async () => {
+    await w.round()
+    await alter("comment on column finance.invoices.total is 'With tax'")
+    w.clock.forward(DAY)
+    await w.round()
+    const about = { package: 'refunds', entry: 'object/invoice' }
+    await inFinance(async (tx) => {
+      await putToolChange(tx, { ...about, pinnedDigest: 'a', seenDigest: null, kind: 'gone', connection: 'desk', tool: 'find', owner: 'finance-head', seenAt: w.clock.now() })
+      expect(await settleEntry(tx, about, w.clock.now())).toBe('stopped')
+      await endToolChange(tx, about)
+      expect(await settleEntry(tx, about, w.clock.now())).toBe('free')
+    })
+  })
+  test('one watch lets it go in the moment in which the other one stops it: it stays stopped', async () => {
+    const about = { package: 'refunds', entry: 'object/invoice' }
+    await inFinance(async (tx) => {
+      await putToolChange(tx, { ...about, pinnedDigest: 'a', seenDigest: 'b', kind: 'changed', connection: 'desk', tool: 'find', owner: 'finance-head', seenAt: w.clock.now() })
+      await settleEntry(tx, about, w.clock.now())
+    })
+    const [hasSettled, mayEnd] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const tools = inFinance(async (tx) => {
+      await endToolChange(tx, about)
+      await settleEntry(tx, about, w.clock.now())
+      hasSettled.resolve()
+      await mayEnd.promise
+    })
+    await hasSettled.promise
+    await alter('alter table finance.invoices drop column total')
+    const sources = w.round()
+    // it either waits for the other one, or it is done with what it could see
+    await Promise.race([sources, (async () => { while ((await w.sql`select 1 from pg_locks where locktype = 'advisory' and not granted`).length === 0) await Bun.sleep(5) })()])
+    mayEnd.resolve()
+    await Promise.all([tools, sources])
+    expect(await w.states()).toMatchObject([{ state: 'outdated', changedBy: 'watch:database' }])
+  })
+  test('its last day and its database: each of them is told, and both have to be right again', async () => {
+    w.packages = [withEntries(financePackage(), { objects: { invoice: { valid: { from: '2026-01-01', until: '2027-01-03' } } } })]
+    await drop()
+    expect((await w.findings()).map(({ kind }) => kind).toSorted()).toEqual(['database', 'dates'])
+    expect(w.mails).toHaveLength(1)
+    expect(await restore()).toMatchObject({ freed: 0 })
+    expect(await w.states()).toMatchObject([{ state: 'outdated', changedBy: 'watch:dates' }])
+    w.packages = [financePackage()]
+    expect(await w.round()).toMatchObject({ freed: 1 })
+  })
+  test('what a person has stopped stays stopped', async () => {
+    await inFinance((tx) => setEntryState(tx, { package: 'refunds', entry: 'object/invoice', digest: 'x', state: 'outdated', reason: 'We sell this part.', by: 'cora', at: w.clock.now() }))
+    await drop()
+    await restore()
+    expect(await w.states()).toMatchObject([{ state: 'outdated', reason: 'We sell this part.', changedBy: 'cora' }])
+  })
+})
+
+describe('the owner confirms', () => {
+  const read = async (): Promise<Confirmation> => {
+    const [{ package: name, entry, kind, source, seen }] = (await w.findings()) as [Awaited<ReturnType<typeof w.findings>>[0]]
+    return { package: name, entry, kind, source, seen, personId: 'cora' }
+  }
+  const confirm = (about: Confirmation) => confirmEntry(w.deps, 'finance', about)
+  const change = async (text: string) => {
+    await alter(text)
+    w.clock.forward(DAY)
+    return await w.round()
+  }
+  test('an entry that waits for a word stays in use, and nobody asks again', async () => {
+    await w.round()
+    await change("comment on column finance.invoices.total is 'With tax'")
+    expect(await confirm(await read())).toBe('confirmed')
+    expect(await w.findings()).toEqual([])
+    expect((await w.events())[0]).toBe('map.confirmed {"kind":"database","entry":"object/invoice","source":"erp","changes":[{"code":"words","place":"finance.invoices.total"}],"package":"refunds"}')
+    expect(await w.round()).toMatchObject({ looked: 1, asked: 0, told: 0 })
+    // the next change is compared with what they have confirmed
+    expect(await change("comment on column finance.invoices.total is 'Without tax'")).toMatchObject({ asked: 1 })
+    expect((await w.findings())[0]!.changes[0]!.text).toContain('With tax')
+  })
+  test('an entry that was stopped is used again at once, also with the column still gone', async () => {
+    await w.round()
+    await change('alter table finance.invoices drop column total')
+    expect(await outdated()).toEqual(['object/invoice'])
+    expect(await confirm(await read())).toBe('confirmed')
+    expect(await outdated()).toEqual([])
+    expect(await w.round()).toMatchObject({ looked: 1, stopped: 0, told: 0 })
+    expect(await change('alter table finance.invoices drop column status')).toMatchObject({ stopped: 0 })
+    // the column comes back, and from then on it counts again
+    const back = () => change('alter table finance.invoices add column total numeric(12, 2)')
+    expect(await back()).toMatchObject({ stopped: 0, asked: 0 })
+    expect(await change('alter table finance.invoices drop column total')).toMatchObject({ stopped: 1, told: 1 })
+    expect(await back()).toMatchObject({ freed: 1 })
+    expect(await change('alter table finance.invoices alter column total type text')).toMatchObject({ stopped: 1, told: 1 })
+  })
+  test('nothing, when the source has changed again since they read it', async () => {
+    await w.round()
+    await change("comment on column finance.invoices.total is 'With tax'")
+    const first = await read()
+    await change('alter table finance.invoices drop column total')
+    expect(await confirm(first)).toBe('changed_again')
+    expect(await outdated()).toEqual(['object/invoice'])
+    expect(await confirm(await read())).toBe('confirmed')
+  })
+  test('only what is theirs, now, and what still waits', async () => {
+    await w.give('ben', 'finance-lead')
+    await w.round()
+    await change("comment on column finance.invoices.total is 'With tax'")
+    const about = await read()
+    expect(await confirm({ ...about, source: 'erp2' })).toBe('not_there')
+    expect(await confirm({ ...about, kind: 'service' })).toBe('not_there')
+    for (const personId of ['ben', 'otto', 'nobody']) expect(await confirm({ ...about, personId })).toBe('not_owner')
+    await w.sql`delete from area_roles where person_id = 'cora'`
+    expect(await confirm(about)).toBe('not_owner')
+    await w.give('ben', 'finance-head')
+    // two tabs
+    expect((await Promise.all([confirm({ ...about, personId: 'ben' }), confirm({ ...about, personId: 'ben' })])).toSorted()).toEqual(['confirmed', 'not_there'])
+  })
+  test('a named person is the owner of their entries', async () => {
+    w.packages = [withEntries(financePackage(), { objects: { invoice: { owner: 'person:Ben@acme.test' } } })]
+    await w.give('ben', 'support')
+    await w.round()
+    await change("comment on column finance.invoices.total is 'With tax'")
+    expect(w.mails.map(({ to }) => to)).toEqual(['ben@acme.test'])
+    expect(await confirm(await read())).toBe('not_owner')
+    expect(await confirm({ ...(await read()), personId: 'ben' })).toBe('confirmed')
+  })
+  test('neither a last day that is over nor a table that is looked at again in a moment', async () => {
+    w.packages = [withEntries(financePackage(), { objects: { invoice: { valid: { from: '2026-01-01', until: '2027-01-03' } } } })]
+    await w.round()
+    expect(await confirm(await read())).toBe('needs_version')
+    expect(await outdated()).toEqual(['object/invoice'])
+    w.packages = [financePackage()]
+    await change('alter table finance.invoices rename to bills')
+    expect(await confirm(await read())).toBe('not_there')
+  })
+})
+
+describe('several programs on one database', () => {
+  test('look once, tell once, and see the same state', async () => {
+    const all = [w.watch, new SourceWatch(w.deps), new SourceWatch(w.deps)]
+    const together = async () => {
+      const results = await Promise.all(all.map((watch) => watch.round('finance')))
+      const sum = (key: 'looked' | 'stopped' | 'told') => results.reduce((total, one) => total + one[key], 0)
+      return { looked: sum('looked'), stopped: sum('stopped'), told: sum('told') }
+    }
+    expect(await together()).toEqual({ looked: 3, stopped: 0, told: 0 })
+    await alter('alter table finance.invoices drop column total')
+    w.packages = [withEntries(financePackage(), { rules: { 'another-rule': { valid: { from: '2026-01-01', until: '2027-01-03' } } } })]
+    w.clock.forward(DAY)
+    expect(await together()).toEqual({ looked: 3, stopped: 2, told: 2 })
+    await w.round()
+    expect(w.mails.length).toBe(1)
+    expect((await w.events()).length).toBe(2)
+  })
+  test('one that ends in the middle of a look is followed by another after 15 minutes', async () => {
+    const over = new AbortController()
+    const watch = new SourceWatch({ ...w.deps, descriptionOf: () => { over.abort(); return Promise.resolve({ ok: false, code: 'canceled', message: 'x' }) } })
+    expect(await watch.round('finance', over.signal)).toMatchObject({ failed: 0 })
+    const ledgerly = async () => (await w.looks()).find(({ source }) => source === 'ledgerly')!
+    expect(await ledgerly()).toMatchObject({ failures: 0, nextAt: w.at(15 * MINUTE) })
+    w.clock.forward(15 * MINUTE - 1)
+    await w.round()
+    expect(w.asked).not.toContain('/openapi.json')
+    w.clock.forward(1)
+    await w.round()
+    expect(w.asked).toContain('/openapi.json')
+  })
+  test('an error of one source does not hold up the others', async () => {
+    const watch = new SourceWatch({ ...w.deps, lookAtDatabase: () => Promise.reject(new RangeError('made up')) })
+    expect(await watch.round('finance')).toEqual({ ...NOTHING, failed: 1 })
+    expect((await w.looks()).find(({ source }) => source === 'erp')).toMatchObject({ why: 'The look ended with an error (RangeError).' })
+  })
+})
+
+test('2,000 entries take far less than five minutes, and ask each system once', async () => {
+  const count = (n: number, make: (n: number) => object) => Object.fromEntries(Array.from({ length: n }, (_, one) => [`many-${one}`, make(one)]))
+  const text = { type: 'string' }
+  await alter(Array.from({ length: 50 }, (_, n) => `create table finance.t${n} (id text primary key, total numeric(12, 2), status text, note text)`).join(';'))
+  await alter(`grant select on all tables in schema finance to ${w.shop.reader}`)
+  const paths = Array.from({ length: 500 }, (_, n) => n)
+  w.openapi = openapiOf((file) => { for (const n of paths) file.paths[`/things${n}/{id}`] = { ...file.paths['/invoices/{invoiceId}'], get: { ...(file.paths['/invoices/{invoiceId}']!.get as object), parameters: [{ name: 'id', in: 'path', required: true, schema: text }] } } })
+  w.packages = [withEntries(financePackage(), {
+    objects: count(1000, (n) => ({ title: `Thing ${n}`, table: `finance.t${n % 50}`, source: { kind: 'database', ref: 'erp' }, key: ['id'], fields: { id: text, total: { type: 'string', format: 'decimal' }, status: text, note: text } })),
+    reads: count(500, (n) => ({ title: `Read ${n}`, connection: 'ledgerly', call: { method: 'GET', path: `/things${n}/{id}` }, input: { type: 'object', properties: { id: text } }, output: { type: 'object', properties: { invoiceId: text, iban: text } } })),
+    rules: count(500, (n) => ({ title: `Rule ${n}`, source: { kind: 'document', ref: 'refund-policy.pdf', quote: 'A refund is paid within 14 days.' } })),
+  })]
+  const time = async () => {
+    const start = performance.now()
+    let longest = 0
+    let last = start
+    const beat = setInterval(() => { longest = Math.max(longest, performance.now() - last); last = performance.now() }, 5)
+    const result = await w.watch.round('finance')
+    clearInterval(beat)
+    return { result, seconds: (performance.now() - start) / 1000, longest }
+  }
+  const first = await time()
+  expect(first.result).toEqual(NOTHING)
+  expect(w.asked.toSorted()).toEqual(['/openapi.json', 'erp'])
+  await alter('alter table finance.t0 rename column total to amount')
+  w.clock.forward(DAY)
+  const second = await time()
+  expect(second.result).toMatchObject({ looked: 3, stopped: 20, told: 20 })
+  expect(first.seconds + second.seconds).toBeLessThan(60)
+  if (process.env.SAY_TIMES) console.log(first, second)
+}, 90_000)

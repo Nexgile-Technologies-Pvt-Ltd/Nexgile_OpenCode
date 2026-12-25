@@ -31,6 +31,14 @@ export async function setEntryState(tx: AreaTx, input: { package: string; entry:
   return rows.length > 0
 }
 
+/**
+ * Until the transaction ends, no other one works out the state of an entry from what its watches have found. Two watches that change their
+ * findings at the same moment would each see only its own, and one of them would let an entry go that the other has just stopped.
+ */
+export async function holdEntryStates(tx: AreaTx): Promise<void> {
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended(${`entry_states:${tx.area}`}, 0))`
+}
+
 /** Notes that the sources of these entries were looked at and are as they were. */
 export async function touchEntries(tx: AreaTx, packageName: string, entries: readonly string[], at: Date): Promise<void> {
   await sqlOf(tx)`

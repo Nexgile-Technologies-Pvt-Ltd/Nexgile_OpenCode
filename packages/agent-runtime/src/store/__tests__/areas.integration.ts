@@ -81,6 +81,9 @@ const GONE = 'person-who-left'
 const ACCESS = { connection: 'service-desk', personId: PERSON }
 const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
+const ERP: store.SourceName = { kind: 'database', source: 'erp' }
+const INVOICE: store.EntryName = { package: 'refunds', entry: 'object/invoice' }
+const FINDING: Parameters<typeof store.putFinding>[1] = { ...INVOICE, ...ERP, digest: 'd', title: 'Invoice', owner: 'finance-head', state: 'asked', seen: 's', changes: [], evidence: { facts: 1 }, usedBy: { workflows: [], agents: [] }, foundAt: at, until: at, isNews: true }
 const COUNT: store.EventCount = { name: 'nexgile.runs.finished', labels: { 'nexgile.result': 'done' }, value: 1, times: 1, buckets: null }
 const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
 
@@ -211,6 +214,22 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addAccessQuestion: { call: (tx) => store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' }), answer: 'refused' },
   listAccessQuestions: { call: (tx) => store.listAccessQuestions(tx, ACCESS), answer: [] },
   listAccessQuestionsOfGone: { call: (tx) => store.listAccessQuestionsOfGone(tx), answer: [] },
+  // sources.ts: the same source is another one in another area, and so is the same entry
+  holdEntryStates: { call: (tx) => store.holdEntryStates(tx), answer: undefined },
+  claimSourceLook: { call: (tx) => store.claimSourceLook(tx, { ...ERP, entries: 'one', at, leaseUntil: at }), answer: true },
+  endSourceLook: { call: (tx) => store.endSourceLook(tx, ERP, { at: new Date('2030-01-01'), nextAt: at }), answer: undefined },
+  hurrySourceLook: { call: (tx) => store.hurrySourceLook(tx, ERP, new Date('2000-01-01')), answer: undefined },
+  setLookMessage: { call: (tx) => store.setLookMessage(tx, ERP, 'mine'), answer: undefined },
+  listSourceLooks: { call: (tx) => store.listSourceLooks(tx), answer: [] },
+  deleteSourceLook: { call: (tx) => store.deleteSourceLook(tx, ERP), answer: undefined },
+  listEntryFacts: { call: (tx) => store.listEntryFacts(tx, ERP, [INVOICE]), answer: [] },
+  putEntryFacts: { call: (tx) => store.putEntryFacts(tx, ERP, [{ ...INVOICE, digest: 'mine', facts: {}, accepted: [] }], at), answer: undefined },
+  listFindings: { call: (tx) => store.listFindings(tx), answer: [] },
+  getEvidence: { call: (tx) => store.getEvidence(tx, { ...INVOICE, ...ERP }), answer: null },
+  putFinding: { call: (tx) => store.putFinding(tx, { ...FINDING, title: 'mine' }), answer: undefined },
+  stopFinding: { call: (tx) => store.stopFinding(tx, FINDING), answer: undefined },
+  tellFindings: { call: (tx) => store.tellFindings(tx, [FINDING], 'mine', at), answer: undefined },
+  deleteFinding: { call: (tx) => store.deleteFinding(tx, FINDING), answer: false },
   // stops.ts
   addStop: { call: (tx, ids) => store.addStop(tx, { id: 'mine', covers: 'run', target: ids.runId, form: 'end', reason: 'r', by: 'p', at }), answer: undefined },
   lockStops: { call: (tx) => store.lockStops(tx), answer: undefined },
@@ -426,6 +445,9 @@ beforeAll(async () => {
     await store.confirmToolChange(tx, { package: 'refunds', entry: 'refund', seenDigest: TOOL.new, by: 'p', at })
     await store.endToolLook(tx, 'service-desk', { ok: false, at })
     await store.putIdentity(tx, { ...AGENT, sponsor: PERSON, until: '2027-06-30', connections: { 'service-desk': 'desk-of-agent' }, by: 'p', at })
+    await store.claimSourceLook(tx, { ...ERP, entries: 'one', at, leaseUntil: at })
+    await store.putEntryFacts(tx, ERP, [{ ...INVOICE, digest: 'd', facts: {}, accepted: [] }], at)
+    await store.putFinding(tx, FINDING)
     await store.addStop(tx, { id: 'stop-of-sales', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'r', by: 'p', at })
     await store.addStop(tx, { id: 'over', covers: 'area', form: 'pause', reason: 'r', by: 'p', at })
     await store.putStoppedRun(tx, { runId, step: 'book', stopId: 'over', at })
@@ -494,7 +516,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['studio_days', 'identities', 'event_counts', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['studio_days', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -513,7 +535,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.findAttempt(tx, 'book-refund', 'key of sales'))?.id).toBe(ids.attemptId)
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
-      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.listEntryStates(tx, 'refunds'), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS)]
+      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS)]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
       expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(2)

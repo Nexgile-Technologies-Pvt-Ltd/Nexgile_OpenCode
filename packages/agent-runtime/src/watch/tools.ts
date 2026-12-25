@@ -12,9 +12,11 @@ import type { Clock, JsonObject } from '../contracts/index.ts'
 import { namesOf, whoOf } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addTrouble, type AreaTx, claimToolLook, confirmToolChange, endToolChange, endToolLook, getPersonInArea, listAccounts, listConfirmedTools, listEntryStates, namesOfAccount, listOpenToolChanges, putToolChange, putToolVersion, setEntryState, type Store,
+  addTrouble, claimToolLook, confirmToolChange, endToolChange, endToolLook, getPersonInArea, listAccounts, listConfirmedTools, listOpenToolChanges, namesOfAccount, putToolChange, putToolVersion, type Store,
   type ToolChangeKind, touchEntries,
 } from '../store/index.ts'
+import { settleEntry } from './states.ts'
+import { reasonOfTool } from './words.ts'
 
 /** One item of a server's list. `ReadTool` of `@nexgile/agent-spec/mcp` fits. */
 export interface SeenTool {
@@ -58,8 +60,6 @@ const LOOK_AGAIN_MS = 60_000
 /** Looks in a row without a list, until an operator is told. Later once a day. */
 const TELL_AFTER = 3
 const TELL_AGAIN_AFTER = 24
-/** Who changed the state of an entry. Only such a state is taken back by the watch. */
-const WATCH = 'watch:tools'
 
 export function toolUsesOf(pkg: AgentPackage): ToolUse[] {
   const uses: ToolUse[] = []
@@ -74,12 +74,6 @@ export function toolUsesOf(pkg: AgentPackage): ToolUse[] {
 
 type Finding = { kind: 'same' } | { kind: ToolChangeKind; digest: string | null }
 
-/** Lets an entry be used again that the watch itself has stopped. */
-async function useAgain(tx: AreaTx, packageName: string, entry: string, at: Date): Promise<void> {
-  const [state] = await listEntryStates(tx, packageName, [entry])
-  if (state?.state === 'outdated' && state.changedBy === WATCH) await setEntryState(tx, { package: packageName, entry, digest: state.digest, state: 'approved', by: WATCH, at, endsAt: state.endsAt })
-}
-
 /**
  * The owner of an entry takes the new tool. `digest` is of the text that they read: when the server has changed the tool again, nothing is
  * confirmed. Who the person is and which roles they have is read here, so a role that was taken this minute counts no more.
@@ -92,7 +86,7 @@ export async function confirmTool({ store, clock }: Pick<ToolWatchDeps, 'store' 
     if (!person?.active || !namesOf(person).includes(open.owner)) return 'not_owner'
     const at = clock.now()
     if (!(await confirmToolChange(tx, { package: about.package, entry: about.entry, seenDigest: about.digest, by: person.id, at }))) return 'changed_again'
-    await useAgain(tx, about.package, about.entry, at)
+    await settleEntry(tx, about, at)
     const { connection, tool, approvedDigest: before } = open
     await addAreaEvent(tx, clock, { type: 'tool.confirmed', v: 1, actor: { kind: 'person', id: person.id }, details: { package: about.package, entry: about.entry, connection, tool, before, after: about.digest } })
     return 'confirmed'
@@ -107,13 +101,6 @@ function findingOf(tool: string, accepted: ReadonlySet<string>, seen: readonly S
   if (found.some(({ digest }) => digest !== first.digest)) return { kind: 'twice', digest: null }
   if (first.digest === null || first.problem !== null) return { kind: 'unusable', digest: null }
   return accepted.has(first.digest) ? { kind: 'same' } : { kind: 'changed', digest: first.digest }
-}
-
-const REASONS: Record<ToolChangeKind, (tool: string, connection: string) => string> = {
-  changed: (tool, connection) => `The server "${connection}" has changed the tool "${tool}". The owner has to confirm the new one.`,
-  gone: (tool, connection) => `The server "${connection}" does not offer the tool "${tool}" any more.`,
-  twice: (tool, connection) => `The server "${connection}" offers two different tools with the name "${tool}".`,
-  unusable: (tool, connection) => `The server "${connection}" has changed the tool "${tool}", and the new one cannot be used here.`,
 }
 
 export class ToolWatch {
@@ -208,21 +195,19 @@ export class ToolWatch {
         const [finding] = findings as [Finding]
         if (finding.kind === 'same' || findings.some(({ kind }) => kind === 'same')) {
           right.set(use.package, [...(right.get(use.package) ?? []), use.entry])
-          if (await endToolChange(tx, use)) await useAgain(tx, use.package, use.entry, at)
+          if (await endToolChange(tx, use)) await settleEntry(tx, use, at)
           continue
         }
         const isNew = await putToolChange(tx, { package: use.package, entry: use.entry, pinnedDigest: use.digest, seenDigest: finding.digest, kind: finding.kind, connection, tool: use.tool, owner: use.owner, seenAt: at })
         if (!isNew) continue
         found.push({ use, kind: finding.kind })
-        const [state] = await listEntryStates(tx, use.package, [use.entry])
-        // somebody else's reason stays: the watch would take it back too early
-        if (state?.state !== 'outdated' || state.changedBy === WATCH) await setEntryState(tx, { package: use.package, entry: use.entry, digest: use.entryDigest, state: 'outdated', reason: REASONS[finding.kind](use.tool, connection), by: WATCH, at, endsAt: state?.endsAt })
+        await settleEntry(tx, { package: use.package, entry: use.entry, digest: use.entryDigest }, at)
       }
       for (const [name, entries] of right) await touchEntries(tx, name, entries, at)
       for (const [tool, all] of Map.groupBy(found, ({ use }) => use.tool)) {
         const [{ kind }] = all as [(typeof all)[0]]
         const who = all.map(({ use }) => `"${use.entry}" of the package "${use.package}" (owner: ${use.owner})`).join(', ')
-        await addTrouble(tx, { code: 'tools.changed', about: { connection, tool }, message: `${REASONS[kind](tool, connection)} Not used until then: ${who}.`, at })
+        await addTrouble(tx, { code: 'tools.changed', about: { connection, tool }, message: `${reasonOfTool({ kind, tool, connection })} Not used until then: ${who}.`, at })
       }
       return found
     }, 'tools.note')

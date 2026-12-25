@@ -205,7 +205,8 @@ describe('emails', () => {
     expect(mails[0]).toMatchObject({ to: 'ada@acme.test', subject: 'Finance: an approval waits' })
     expect(mails[0]!.text).toContain(`An approval waits for you.\nUntil `)
     expect(mails[0]!.text).toContain(`\nhttps://agents.example.com/areas/finance/inbox/${id}\n`)
-    for (const secret of ['800', 'EUR', 'INV-4711', 'refund', 'Sam', 'Ada', 'case-1']) expect(`${mails[0]!.subject}\n${mails[0]!.text}`).not.toContain(secret)
+    // the id in the link is made by chance and can have an 800 in it
+    for (const secret of ['800', 'EUR', 'INV-4711', 'refund', 'Sam', 'Ada', 'case-1']) expect(`${mails[0]!.subject}\n${mails[0]!.text.replaceAll(id, '')}`).not.toContain(secret)
   })
 
   test('who said yes hears it when nothing came of it: each of two people, once, and nobody else', async () => {

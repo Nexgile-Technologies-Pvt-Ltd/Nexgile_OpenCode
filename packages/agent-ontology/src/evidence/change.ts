@@ -114,6 +114,23 @@ export function changesFor(before: Facts | null, now: Evidence): Change[] {
   return changes.slice(0, MOST_CHANGES)
 }
 
+/**
+ * The facts to compare with from now on, after a look that found no change, or null when they are those of before. What it saw for the first
+ * time, such as a column that came back, counts as right as it is now. New names beside a part are known from now on, so that they are not
+ * taken for the new name of something that goes away later. What was known once stays known, also when the source does not say it today.
+ */
+export function withNew(before: Facts, now: Facts): Facts | null {
+  const next = { ...before }
+  let isOther = false
+  for (const [place, fact] of Object.entries(now)) {
+    const was = next[place]
+    if (was && JSON.stringify(was.names) === JSON.stringify(fact.names)) continue
+    next[place] = was ? { ...was, names: { ...was.names, ...fact.names } } : fact
+    isOther ||= JSON.stringify(next[place]) !== JSON.stringify(was)
+  }
+  return isOther ? next : null
+}
+
 function changesOf(place: string, was: Fact, is: Fact): Change[] {
   if (was.sort === NEEDS) {
     const added = Object.keys(is.names ?? {}).filter((name) => !Object.hasOwn(was.names ?? {}, name))

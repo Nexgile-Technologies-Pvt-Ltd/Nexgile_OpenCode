@@ -127,6 +127,6 @@ A mistake never holds a value from the database or a password. A table that has 
 
 ## The look at the tables themselves
 
-Entries of the business map rest on tables, columns and queries. Once a day the Runtime asks the database whether they are still as they were. It does so with the account of the connection, over one of its connections, and reads only the catalogue: which tables there are, and the columns of those that an entry needs. For a query that a person wrote, the database says which columns would come out, and does not run it.
+Entries of the business map rest on tables, columns and queries. Once a day the Runtime asks the database whether they are still as they were ([map-watch.md](map-watch.md)). It does so with the account of the connection, over one of its connections, and reads only the catalogue: which tables there are, and the columns of those that an entry needs. For a query that a person wrote, the database says which columns would come out, and does not run it.
 
-An account sees only what it may read. When a grant is taken away, the Runtime cannot tell this from a column that is gone, and the entries that need it are stopped.
+When a grant is taken away on PostgreSQL, the Runtime sees that the table is still there, and an operator reads that nobody can tell whether its entries are right. SQL Server hides a table that the account may not read, so there it counts as gone, and its entries are stopped.

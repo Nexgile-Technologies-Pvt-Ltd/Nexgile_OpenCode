@@ -1,0 +1,68 @@
+# The watch over the business map
+
+A column gets a new name, a limit in a procedure is raised, and an agent goes on with the old map. Nothing breaks, so nobody notices. The Runtime therefore looks at the sources of the approved entries once a day. What is not true any more is not used until its owner has said something. The code is in `packages/agent-runtime/src/watch`, and the comparison is in `packages/agent-ontology/src/evidence`. No model takes part.
+
+The tools of MCP servers have a watch of their own, once an hour: [mcp.md](mcp.md).
+
+## What is looked at
+
+The entries of the active releases, and of older releases as long as a run of theirs is open. When both have an entry, the active one counts.
+
+| Source | What is asked | What an entry needs of it |
+| --- | --- | --- |
+| A database (`sql`) | Its catalogue, with the account of the connection. No row is read ([databases.md](databases.md#the-look-at-the-tables-themselves)) | The tables and columns of an object, a link or a read, and that a query that a person wrote still fits |
+| A service (`http`) | Its OpenAPI file, at the `openapi` of the connection ([http.md](http.md)) | The operation of a read or an action, the fields that the entry sends, and those that it takes from the answer |
+| A document | Its text in the folder for documents | The sentence or the row that a rule quotes |
+| The entry itself | `valid.until` | The entry holds until the end of this day in the time zone of the area |
+
+Each source is asked once for all entries that rest on it. 2,000 entries take less than a second of work.
+
+## What a change means
+
+| What was found | What happens |
+| --- | --- |
+| Something new: a column, a table, an operation, a paragraph | Nothing, and nobody is told |
+| Something that the entry needs is **gone or of another sort**: a column is gone, a number is a text, a service needs a field that is not sent, a sentence is not there | The entry is `outdated` at once. The gateway refuses each read and each action that uses it, in all runs of the area, also in one that waits for an approval |
+| **A whole table** is gone | A second look after 30 minutes, because a deployment can take a table away. When it is still gone then, the entry is `outdated` |
+| **Something else** about it has changed: a description, a list of values, a limit, the words around a sentence | The owner is asked. The entry stays in use for `confirm_within_days` (14 without a setting), and is `outdated` after that |
+| The last day of the entry is over | The entry is `outdated` until a new version names a later day |
+| The source **cannot be read** | Nothing changes. It is tried again after an hour. After three days, the owners of its entries and the operators are told once |
+
+While an entry is stopped, its source is looked at every 30 minutes. When it is as it was, the entry is used again without a word from anybody.
+
+The state lies in the database of the Runtime (`entry_states`) and is read at each request, so it holds at once for all programs of the Runtime. Several programs share the work: one of them looks at a source, and what it found holds for all.
+
+## Who is told
+
+- **The owner** of the entry gets an email: everything that a round has found is in one, with at most 20 entries. It names the entry, what has changed, and the workflows that use it. It names tables, columns and sentences of the company, but never a value of a case.
+- **Operators** see one trouble for each source with stopped entries (`map.stopped`), for a source that nobody can look at (`map.no_look`), for entries of which a source says nothing (`map.unclear`), and for an owner whom nobody is (`map.nobody`).
+- **The record of the area** has `map.stopped`, `map.asked`, `map.freed` and `map.confirmed`, with the entries.
+
+## What the owner does
+
+The owner reads what has changed and has two ways:
+
+1. **The entry is still right.** They confirm it, and from then on the source is compared with what it is now. A confirmation is for exactly the changes that the person has read. When the source has changed once more, nothing is confirmed.
+2. **The entry is wrong.** A new version of the package has the right one. When it becomes active, the watch looks at it with the next round.
+
+Only who has the role of the owner at that moment can confirm. A last day that is over cannot be confirmed: that is for a new version.
+
+## The folder for documents
+
+A rule names its document, such as `refund-policy.pdf`, and quotes a sentence. The Runtime reads only text. So the folder holds the text beside or instead of the document:
+
+| The rule names | The folder has |
+| --- | --- |
+| `refund-policy.pdf` | `refund-policy.pdf.md`, `refund-policy.pdf.txt` or `refund-policy.pdf.markdown` |
+| `notes.md` | `notes.md` |
+| `finance/limits.docx` | `finance/limits.docx.md` |
+
+- Whoever changes a document changes its text too, by hand or with a job. When the document is newer than its text, the look fails with this reason, and the entry stays as it is.
+- An empty folder, one that is not there, a file that is no UTF-8 text and one of more than 20 MB are failures of the look, and not a change of the document.
+- When the folder has other files but neither this document nor its text, the document counts as gone.
+- A name or a link that leads out of the folder is not followed.
+
+## Limits
+
+- While runs of an older release are open, an entry that the older and the active release have is judged by the active one. When the active one is right again with a new version, those runs can use their older version of the entry too.
+- What a service does not write into its OpenAPI file, and a new meaning of a column with the same name, nobody can see.
