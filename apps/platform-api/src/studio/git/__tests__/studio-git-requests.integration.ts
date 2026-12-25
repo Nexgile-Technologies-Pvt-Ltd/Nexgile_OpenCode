@@ -5,8 +5,9 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { StudioFileInput } from '@nexgile/platform-client'
-import { SYNC_JOB } from '../links.ts'
-import { gitWorld, REPO, type GitWorld } from './git-world.ts'
+import { LEASE_SECONDS, SYNC_JOB } from '../links.ts'
+import { syncProject } from '../sync.ts'
+import { gitWorld, hostWith, REPO, type GitWorld } from './git-world.ts'
 
 setDefaultTimeout(120_000)
 let g: GitWorld
@@ -121,6 +122,142 @@ describe('versions go into a pull request', () => {
     await g.work()
     await inStep(3)
     expect((await g.versions(id)).length).toBe(3)
+  })
+
+  test('what a reviewer pushed just before the merge is a version, also when it says what Git says', async () => {
+    const { number } = await start()
+    await dev(`pulls/${REPO}/${number}/merge`)
+    await g.work()
+    await g.save(id, [file('agents/mine.yaml', 'id: mine\n')])
+    await g.work()
+    const { number: next } = (await g.connection(id)).request!
+    // Git says "model: main", and Studio takes that back
+    await g.push({ [`${folder}/${A}`]: agent('One', 'model: main\n') }, { message: 'Main' })
+    await g.work()
+    await g.save(id, [file(A, agent('One'))], { message: 'Without a model' })
+    await g.work()
+    // a reviewer wants it all the same, and merges before Studio has heard of it
+    await g.push({ [`${folder}/${A}`]: agent('One', 'model: main\n') }, { branch: pull(next).head, message: 'With a model', told: false })
+    await dev(`pulls/${REPO}/${next}/merge`)
+    await g.work()
+    expect((await g.versions(id)).slice(0, 2)).toMatchObject([{ version: 5, madeBy: 'git', message: 'With a model' }, { version: 4, message: 'Without a model' }])
+    await inStep(5)
+    expect((await g.files(id))[A]).toBe(agent('One', 'model: main\n'))
+  })
+
+  test('a merge between the look at the request and the look at the branch is a merge, and no change of somebody else', async () => {
+    const { number: first } = await start()
+    await dev(`pulls/${REPO}/${first}/merge`)
+    await g.work()
+    await g.save(id, [file(A, agent('Two'))])
+    await g.work()
+    const { number } = (await g.connection(id)).request!
+    await g.save(id, [file(A, agent('One'))], { message: 'As it was' })
+    const real = g.env.host
+    let isMerged = false
+    g.env.host = (...of) => hostWith(real(...of), async (when, name) => {
+      if (when !== 'after' || name !== 'readPullRequest' || isMerged) return
+      isMerged = true
+      await dev(`pulls/${REPO}/${number}/merge`)
+    })
+    await g.work()
+    g.env.host = real
+    // the merge brought version 2, which Studio wrote itself: nobody changed the title once more after version 3
+    const { problem, request } = await g.connection(id)
+    expect([isMerged, problem, request!.number > number, request!.version, inGit()]).toEqual([true, null, true, 3, { [A]: agent('Two') }])
+    expect((await g.versions(id))[0]).toMatchObject({ version: 3, message: 'As it was' })
+    expect(await g.files(id)).toEqual({ [A]: agent('One') })
+  })
+
+  test('a job that stood still for longer than it may hold the project changes nothing any more', async () => {
+    const { number } = await start()
+    await dev(`pulls/${REPO}/${number}/merge`)
+    await g.work()
+    await g.push({ [`${folder}/${A}`]: agent('Two') }, { message: 'Two', told: false })
+    const look = async (): Promise<void> => expect((await g.w.call(g.c.members.A.editor, 'POST', `/api/v1/orgs/${g.A}/studio/projects/${id}/git/look`)).status).toBe(200)
+    await look()
+    let standsStill!: () => void
+    let goOn!: () => void
+    const stands = new Promise<void>((resolve) => { standsStill = resolve })
+    const woken = new Promise<void>((resolve) => { goOn = resolve })
+    const job = syncProject({ ...g.env, host: (...of) => hostWith(g.env.host(...of), async (when, name) => {
+      if (when !== 'after' || name !== 'readBlob') return
+      standsStill()
+      await woken
+    }) }, g.A, id)
+    await stands
+    // the others do not wait for it: they take the push over, and the next one that takes it back
+    g.w.clock.now += (LEASE_SECONDS + 1) * 1000
+    await look()
+    await g.work()
+    await g.push({ [`${folder}/${A}`]: agent('One') }, { message: 'One again' })
+    await g.work()
+    goOn()
+    await job
+    await g.work()
+    expect((await g.versions(id)).map(({ message }) => message)).toEqual(['One again', 'Two', ''])
+    await inStep(3)
+  })
+
+  test('whoever takes the merge back in Git before Studio has seen it changes something', async () => {
+    const { number } = await start()
+    await dev(`pulls/${REPO}/${number}/merge`)
+    await g.work()
+    await g.save(id, [file('agents/b.yaml', 'id: b\n'), file(A, agent('Two'))])
+    await g.work()
+    const { number: next } = (await g.connection(id)).request!
+    await dev(`pulls/${REPO}/${next}/merge`)
+    await g.push({ [`${folder}/agents/b.yaml`]: null }, { message: 'Not this one' })
+    await g.work()
+    expect((await g.versions(id))[0]).toMatchObject({ version: 3, madeBy: 'git', message: 'Not this one' })
+    expect(await g.files(id)).toEqual({ [A]: agent('Two') })
+    await inStep(3)
+  })
+
+  test('a merge that a forced push took away again is none, and the versions come with another request', async () => {
+    const { number } = await start()
+    await dev(`pulls/${REPO}/${number}/merge`)
+    await g.work()
+    const before = g.head()
+    await g.save(id, [file(A, agent('Two'))])
+    await g.work()
+    const { number: next } = (await g.connection(id)).request!
+    await dev(`pulls/${REPO}/${next}/merge`)
+    await g.push({ 'elsewhere.md': `${n}\n` }, { onto: before, message: 'Without the merge' })
+    await g.work()
+    const { request, state } = await g.connection(id)
+    expect([state, request!.number > next, request!.version]).toEqual(['waiting', true, 2])
+    expect([(await g.versions(id)).length, inGit()]).toEqual([2, { [A]: agent('One') }])
+    await dev(`pulls/${REPO}/${request!.number}/merge`)
+    await g.work()
+    await inStep(2)
+  })
+
+  test('Studio that was taken after a forced push stays taken when an open request is merged', async () => {
+    const { number } = await start()
+    await dev(`pulls/${REPO}/${number}/merge`)
+    await g.work()
+    const before = g.head()
+    await g.save(id, [file(A, agent('One', 'model: main\n'))])
+    await g.work()
+    const { number: next } = (await g.connection(id)).request!
+    await g.push({ [`${folder}/agents/b.yaml`]: 'id: b\n' }, { message: 'Another file' })
+    await g.work()
+    expect((await g.connection(id)).request!.version).toBe(3)
+    await g.push({ [`${folder}/agents/c.yaml`]: 'id: c\n' }, { onto: before, message: 'Other files' })
+    await g.work()
+    expect((await g.connection(id)).problem).toMatchObject({ code: 'history_rewritten' })
+    await g.decide(id, { take: 'studio' })
+    await g.work()
+    await dev(`pulls/${REPO}/${next}/merge`)
+    expect(Object.keys(inGit()).sort()).toEqual([A, 'agents/b.yaml', 'agents/c.yaml'])
+    await g.work()
+    const { request } = await g.connection(id)
+    expect([(await g.versions(id)).length, request!.number > next]).toEqual([3, true])
+    await dev(`pulls/${REPO}/${request!.number}/merge`)
+    await g.work()
+    await inStep(3)
+    expect(Object.keys(inGit()).sort()).toEqual([A, 'agents/b.yaml'])
   })
 
   test('one that is closed asks what goes on: another one from Studio, or the files of Git', async () => {

@@ -19,7 +19,7 @@ import { SERVER_PERMISSIONS, serverAccount } from '../../modules/git/bitbucket/s
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { fetchObjects, type GitObjectRead } from './git-fetch.ts'
 import { commitOn, pushCommit, type GitPerson, type PushAnswer } from './git-push.ts'
-import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type HostChangeText, type NewGitCommit, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import {
   ANSWER_MAX_BYTES,
   BITBUCKET_DESCRIPTION_MAX,
@@ -253,9 +253,9 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     return wholeSha(pr.head)
   }
 
-  async readPullRequest(_repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null> {
+  async readPullRequest(_repo: RepoRef, number: number): Promise<PullRequestState | null> {
     const pr = await this.pullRequest(number)
-    return pr && { state: pr.state, branch: pr.sourceBranch, mergeCommitSha: wholeSha(pr.mergeCommit) }
+    return pr && { state: pr.state, branch: pr.sourceBranch, headSha: await this.headOf(pr), mergeCommitSha: wholeSha(pr.mergeCommit) }
   }
 
   async pullRequestsOf(_repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]> {

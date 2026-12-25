@@ -11,13 +11,14 @@
 import type { TextFiles } from '@nexgile/agent-spec/merge'
 import { secretPlaces } from '@nexgile/agent-spec/secrets'
 import { STUDIO_GIT_LIMITS, STUDIO_PROJECT_LIMITS as L, type StudioGitProblemCode } from '@nexgile/platform-client'
-import { blobUpTo, GitHostBranchMovedError, type GitHostClient, type RepoRef } from '../../specs/repo-sync/git-host.ts'
+import { blobUpTo, GitHostBranchMovedError, type GitHostClient, type PullRequestState, type RepoRef } from '../../specs/repo-sync/git-host.ts'
 import { saveVersion, type Change, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { keepVersions } from '../projects/sittings.ts'
 import { findProject, findVersion, findVersions, versionNumbers } from '../projects/store.ts'
+import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import { ATTRIBUTES_FILE, ATTRIBUTES_TEXT, changedBlobs, folderOf, inFolder, sentenceOf, textOf, withLineEndsOf, type Folder } from './folder.ts'
-import { keepRead, keepStep, keepWritten, type Decision, type LinkRow, type Place, type RequestPlace } from './links.ts'
+import { keepRead, keepStep, keepWritten, versionAt, type Decision, type LinkRow, type Place, type RequestPlace } from './links.ts'
 import { OutOfStep, PASSING, problemOfHost, problemOfSave, type ProblemFacts } from './problems.ts'
 import { branchName, commitText, requestText, versionOfCommit } from './texts.ts'
 import { VersionFiles, type InOrg } from './versions.ts'
@@ -75,8 +76,13 @@ export class Round {
     this.newest = (await this.o.inOrg((tx) => findProject(tx, this.o.link.projectId)))!.version
     const merged = await this.followRequest()
     const head = await this.headOf(this.o.link.branch)
+    // merged between the two looks: from the branch alone, what Studio wrote itself would be a change of somebody else
+    if (!merged && this.request?.open && head.commitSha !== this.place.commit && (await this.followRequest())) throw new GitHostBranchMovedError(this.o.link.branch)
     if (this.place.commit === null) await this.begin(head)
-    else await this.takeTarget(head, merged)
+    else {
+      if (merged) await this.takeMerge(merged, head)
+      await this.takeTarget(head)
+    }
     if (this.request?.open) await this.takeRequest(this.request)
     await this.write()
   }
@@ -105,16 +111,33 @@ export class Round {
     return earlier === head || !host.mergeBaseOf || (await host.mergeBaseOf(ref, earlier, head)) === earlier
   }
 
-  /** The pull request as it is now; true when it was merged since the last look. */
-  private async followRequest(): Promise<boolean> {
+  /** The pull request as it is now, when it was merged since the last look. */
+  private async followRequest(): Promise<PullRequestState | null> {
     const { request } = this
-    if (!request?.number) return false
+    if (!request?.number) return null
     const { host, ref } = this.o
     const now = await host.readPullRequest?.(ref, request.number)
-    if (now?.state === 'merged') return true
+    if (now?.state === 'merged') return now
     const open = now?.state === 'open'
     if (open !== request.open) await this.keep({ request: { ...request, open } })
-    return false
+    return null
+  }
+
+  /**
+   * What the merge brought in, `commit` being the last one of the branch then. A reviewer can have pushed it just before, and this service
+   * can have written more to the branch just after, which is in nobody's folder.
+   */
+  private async asMerged(request: RequestPlace, commit: string | null): Promise<RequestPlace> {
+    const { host, ref, link, inOrg } = this.o
+    const head = commit === null || commit === request.commit ? null : await host.getCommit(ref, commit)
+    if (commit === null || !head) return request
+    if (!(await this.holds(commit, request.commit))) {
+      await this.take(request, request.commit, { commitSha: commit, treeSha: head.treeSha }, (at) => ({ request: { ...request, ...(at as At) } }), false)
+      return this.request!
+    }
+    const found = await inOrg((tx) => versionAt(tx, link.projectId, commit))
+    if (found && !found.read) return { ...request, version: found.version, commit, together: null }
+    return { ...request, version: found ? found.version - 1 : this.place.version, commit, together: request.version }
   }
 
   // ── from Git to Studio ─────────────────────────────────────────────────────
@@ -136,14 +159,29 @@ export class Round {
     await this.takeWhole(folder, head, (place) => ({ place }))
   }
 
-  private async takeTarget(head: Head, merged: boolean): Promise<void> {
-    const { place, request } = this
+  private async takeTarget(head: Head): Promise<void> {
+    const place = this.place as At
+    if (head.commitSha !== place.commit) await this.take(place, place.commit, head, (at) => ({ place: at }), true)
+  }
+
+  /** What the merge of the pull request made of the folder. What others did after it is taken over next, as any push. */
+  private async takeMerge({ headSha, mergeCommitSha }: PullRequestState, head: Head): Promise<void> {
+    const place = this.place as At
+    const merged = await this.asMerged(this.request!, headSha)
     // the state that somebody looked at in Git and agreed to
-    if (merged && request) await this.o.inOrg((tx) => keepVersions(tx, this.o.link.projectId, [request.version], 'pull_request'))
-    // Git's folder holds now what the pull request had, and maybe more: the reviewers changed it, or others did beside it.
-    const from = merged && request && (request.version > place.version || request.together !== null) ? request : place
-    if (head.commitSha !== place.commit) await this.take(from as At, place.commit!, head, (at) => ({ place: at, ...(merged && { request: null }) }), true)
-    else if (merged) await this.keep({ request: null })
+    await this.o.inOrg((tx) => keepVersions(tx, this.o.link.projectId, [merged.version], 'pull_request'))
+    const at = await this.commitIn(head, mergeCommitSha ?? head.commitSha)
+    // A forced push took the merge away, or the branch was taken over with it already.
+    if (!at || (await this.holds(at.commitSha, place.commit))) return this.keep({ request: null })
+    // The folder holds what the pull request had, and maybe more: others changed it beside the request.
+    const isAhead = merged.version > place.version || merged.together !== null
+    await this.take(isAhead ? merged : place, place.commit, at, (to) => ({ place: to, request: null }), true, isAhead ? place : null)
+  }
+
+  private async commitIn(head: Head, commitSha: string): Promise<Head | null> {
+    if (commitSha === head.commitSha) return head
+    const commit = await this.o.host.getCommit(this.o.ref, commitSha)
+    return commit && (await this.holds(commitSha, head.commitSha)) ? { commitSha, treeSha: commit.treeSha } : null
   }
 
   /** What reviewers pushed onto the branch of the pull request. */
@@ -153,8 +191,8 @@ export class Round {
     else if (head && head.commitSha !== request.commit) await this.take(request, request.commit, head, (at) => ({ request: { ...request, ...(at as At) } }), false)
   }
 
-  /** What changed in the folder between `from` and `head` becomes a version. */
-  private async take(from: At, earlier: string, head: Head, to: (place: Place) => Kept, target: boolean): Promise<void> {
+  /** What changed in the folder between `from` and `head` becomes a version. `beside`: where the target stood when `from` was merged into it. */
+  private async take(from: At, earlier: string, head: Head, to: (place: Place) => Kept, target: boolean, beside: At | null = null): Promise<void> {
     const commit = head.commitSha
     const folder = await this.folderAt(head.treeSha)
     if (target) this.others = { total: folder.others.length, names: folder.others.slice(0, STUDIO_GIT_LIMITS.names) }
@@ -173,19 +211,38 @@ export class Round {
       return this.takeWhole(folder, head, to)
     }
 
-    const { changed, gone } = changedBlobs(before, now)
-    let texts = await this.textsOf(folder, changed, commit)
-    const apart = from.together !== null || from.version !== this.newest
+    const { changed, gone: missing } = changedBlobs(before, now)
+    let [texts, gone] = [await this.textsOf(folder, changed, commit), missing]
+    let exact = from.together === null
     let old: TextFiles | undefined
-    if (apart) {
+    if (beside || !exact || from.version !== this.newest) {
       // The ends of lines are no change of a place that both changed.
-      const theirs = await this.versions.texts(this.newest, [...texts.keys(), ...gone])
+      const paths = [...changed, ...gone]
+      const theirs = await this.versions.texts(this.newest, paths)
       const adapted = (files: TextFiles): Map<string, string> => new Map([...files].map(([path, text]) => [path, withLineEndsOf(text, theirs.get(path) ?? text)]))
+      const textsAt = async (at: At, blobs: Blobs) => adapted(at.together === null ? await this.versions.texts(at.version, paths) : await this.readBlobs(blobs, paths))
       texts = adapted(texts)
-      old = adapted(from.together === null ? await this.versions.texts(from.version, [...changed, ...gone]) : await this.readBlobs(before, [...changed, ...gone]))
+      old = await textsAt(from, before)
+      if (beside) {
+        const really = await this.changedBeside(await textsAt(beside, await this.heldAt(beside)), old, texts)
+        exact &&= same(really, texts)
+        gone = [...old.keys()].filter((path) => !really.has(path))
+        texts = new Map([...really].filter(([path, text]) => old!.get(path) !== text))
+        // nobody changed anything: one commit brings back what the merge took away
+        if (texts.size + gone.length === 0) return this.keep(to(this.over(from.version, commit)))
+      }
     }
-    const exact = from.together === null
     await this.save({ base: Math.max(1, from.version), files: texts, deleted: gone, before: old }, head, (version, joined) => to(exact && !joined ? { version, commit, together: null } : this.over(from.version, commit, version)))
+  }
+
+  /**
+   * The files of a merge without what is no change in it. The host joins the branch of the request with the target from the state at which the
+   * branch began. So when Studio took something over from the target since (`beside`) and somebody changed it back there (`branch`), the host
+   * sees no change on the branch, and the merge has the target's words again, although nobody wrote them a second time.
+   */
+  private async changedBeside(beside: TextFiles, branch: TextFiles, merge: TextFiles): Promise<TextFiles> {
+    const joined = await packageReading().join(beside, branch, merge, 'mine')
+    return joined.kind === 'joined' ? joined.files : merge
   }
 
   /** The newest version gets the files that Git has, whatever Studio had. */

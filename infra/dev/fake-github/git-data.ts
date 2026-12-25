@@ -48,11 +48,21 @@ interface Ran {
   stderr: string
 }
 
+/** What Git said about objects named by their full ids: they never change, and a process for each question makes a long test slow. */
+const answers = new Map<string, Ran>()
+const ANSWER_MAX_BYTES = 64 * 1024
+const isLasting = (args: readonly string[]): boolean => args.slice(1).every((arg) => /^(-|(commit|blob|tree|[0-9a-f]{40}(\.\.[0-9a-f]{40})?)$)/.test(arg)) && args.some((arg) => SHA.test(arg.slice(-40)))
+
 /** Git with bytes in and out (a blob need not be text). */
 function gitBytes(dir: string, args: string[], opts: { input?: Uint8Array | string; env?: Record<string, string> } = {}): Ran {
+  const key = opts.input === undefined && !opts.env && isLasting(args) ? `${dir} ${args.join(' ')}` : null
+  const known = key && answers.get(key)
+  if (known) return known
   const r = spawnSync('git', args, { cwd: dir, env: gitEnv(opts.env), input: opts.input, maxBuffer: 256 * 1024 * 1024 })
   if (r.error) throw r.error
-  return { code: r.status ?? 1, stdout: r.stdout ?? Buffer.alloc(0), stderr: (r.stderr ?? Buffer.alloc(0)).toString('utf8') }
+  const ran = { code: r.status ?? 1, stdout: r.stdout ?? Buffer.alloc(0), stderr: (r.stderr ?? Buffer.alloc(0)).toString('utf8') }
+  if (key && ran.code === 0 && ran.stdout.length <= ANSWER_MAX_BYTES) answers.set(key, ran)
+  return ran
 }
 
 function ok(dir: string, args: string[], opts: Parameters<typeof gitBytes>[2] = {}): string {

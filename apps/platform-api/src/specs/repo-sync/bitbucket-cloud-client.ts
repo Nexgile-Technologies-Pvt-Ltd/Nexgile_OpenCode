@@ -23,7 +23,7 @@ import { objectOf, scopesOf } from '../../modules/git/bitbucket/api.ts'
 import { cloudNameOf } from '../../modules/git/bitbucket/names.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { patchesOf } from './diff-text.ts'
-import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type GitFileChange, type HostChangeText, type NewGitCommit, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type GitFileChange, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import {
   ANSWER_MAX_BYTES,
   BITBUCKET_DESCRIPTION_MAX,
@@ -244,9 +244,9 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     return pr.head === null ? null : (wholeSha(pr.head) ?? (await this.commitNamed(pr.head)))
   }
 
-  async readPullRequest(_repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null> {
+  async readPullRequest(_repo: RepoRef, number: number): Promise<PullRequestState | null> {
     const pr = await this.pullRequest(number)
-    return pr && { state: pr.state, branch: pr.sourceBranch, mergeCommitSha: pr.mergeCommit === null ? null : (wholeSha(pr.mergeCommit) ?? (await this.commitNamed(pr.mergeCommit))) }
+    return pr && { state: pr.state, branch: pr.sourceBranch, headSha: await this.headOf(pr), mergeCommitSha: pr.mergeCommit === null ? null : (wholeSha(pr.mergeCommit) ?? (await this.commitNamed(pr.mergeCommit))) }
   }
 
   async pullRequestsOf(_repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]> {

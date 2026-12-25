@@ -83,6 +83,15 @@ export interface NewGitCommit {
   roots?: readonly string[]
 }
 
+/** What became of a pull request. */
+export interface PullRequestState {
+  state: 'open' | 'closed' | 'merged'
+  branch: string
+  /** The newest commit of its branch; of a merged one, the commit that was merged, whatever came to the branch later. */
+  headSha: string | null
+  mergeCommitSha: string | null
+}
+
 /** STU-11: what a commit says, and the name its author gave: Git takes any name, so it proves nobody. */
 export interface GitCommitText {
   message: string
@@ -197,7 +206,7 @@ export interface GitHostClient {
   /** Refuses before anything is written when the credential cannot write (a GitLab token without the `api` scope). */
   assertCanWrite?(repo: RepoRef): Promise<void>
   /** A pull request's state; null when there is none. */
-  readPullRequest?(repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null>
+  readPullRequest?(repo: RepoRef, number: number): Promise<PullRequestState | null>
   /**
    * BRN-3.2: the files changed from the merge base of `base` and `head` to `head` (renames with their old path), at
    * most GitHub's 300 or the others' 3,000 (`truncated`: more may have changed); null when either commit is not there (a
@@ -585,12 +594,12 @@ export class GitHubHostClient implements GitHostClient {
     return { number: made.number, url: String(made.html_url ?? '') }
   }
 
-  async readPullRequest(repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null> {
+  async readPullRequest(repo: RepoRef, number: number): Promise<PullRequestState | null> {
     try {
-      const pr = await this.call<{ state?: unknown; merged?: unknown; merge_commit_sha?: unknown; head?: { ref?: unknown } | null }>(repo, { endpoint: 'pulls.get', path: `/pulls/${number}` })
+      const pr = await this.call<{ state?: unknown; merged?: unknown; merge_commit_sha?: unknown; head?: { ref?: unknown; sha?: unknown } | null }>(repo, { endpoint: 'pulls.get', path: `/pulls/${number}` })
       if ((pr.state !== 'open' && pr.state !== 'closed') || typeof pr.head?.ref !== 'string') throw new GitHubRequestError('pulls.get', 200, 'the pull request has no state or branch', false)
       // an open one has a commit there too: the one with which GitHub tried the merge
-      return { state: pr.merged === true ? 'merged' : pr.state, branch: pr.head.ref, mergeCommitSha: pr.merged === true ? (commitIds([pr.merge_commit_sha])[0] ?? null) : null }
+      return { state: pr.merged === true ? 'merged' : pr.state, branch: pr.head.ref, headSha: commitIds([pr.head.sha])[0] ?? null, mergeCommitSha: pr.merged === true ? (commitIds([pr.merge_commit_sha])[0] ?? null) : null }
     } catch (err) {
       if (err instanceof GitHubNotFoundError) return null
       throw err

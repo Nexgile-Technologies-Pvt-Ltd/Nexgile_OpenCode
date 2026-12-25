@@ -42,7 +42,7 @@ import { AzureSignInError } from '../../modules/git/azure-devops/entra.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { HostUnavailableError } from '../../modules/git/gitlab.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type GitFileAt, type GitCommitText, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type GitFileAt, type GitCommitText, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { outermost, rootsOf } from './gitlab-host-client.ts'
 import { TreeParts } from './tree-parts.ts'
 import { unifiedDiff } from './unified-diff.ts'
@@ -655,9 +655,9 @@ export class AzureDevOpsHostClient implements GitHostClient {
     this.ok('pull_requests.update', await this.send('pull_requests.update', `/pullrequests/${number}`, { method: 'PATCH', json: { description: description(body) } }))
   }
 
-  async readPullRequest(_repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null> {
+  async readPullRequest(_repo: RepoRef, number: number): Promise<PullRequestState | null> {
     const pr = await this.pullRequest(number)
-    return pr ? { state: pr.state, branch: pr.sourceBranch, mergeCommitSha: pr.mergeCommitSha } : null
+    return pr ? { state: pr.state, branch: pr.sourceBranch, headSha: pr.sha, mergeCommitSha: pr.mergeCommitSha } : null
   }
 
   async pullRequestsOf(_repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]> {

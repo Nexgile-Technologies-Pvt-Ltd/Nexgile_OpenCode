@@ -16,6 +16,7 @@ import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgConte
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { runWebhookJob, WEBHOOK_JOB } from '../../../modules/git/github/webhooks.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
+import type { GitHostClient } from '../../../specs/repo-sync/git-host.ts'
 import { registerStudioGitJobs, SWEEP_JOB } from '../jobs.ts'
 import { SYNC_JOB } from '../links.ts'
 import { registerStudioGitPushes } from '../pushes.ts'
@@ -72,6 +73,21 @@ export interface GitWorld {
   lines: string[]
   close(): Promise<void>
 }
+
+/** A host at whose calls something happens before the call is there, or before its answer is back. */
+export const hostWith = (host: GitHostClient, happens: (when: 'before' | 'after', name: string) => Promise<void>): GitHostClient =>
+  new Proxy(host, {
+    get(target, name) {
+      const value = Reflect.get(target, name, target) as unknown
+      if (typeof value !== 'function') return value
+      return async (...args: unknown[]) => {
+        await happens('before', String(name))
+        const answer = await (value as (...all: unknown[]) => Promise<unknown>).apply(target, args)
+        await happens('after', String(name))
+        return answer
+      }
+    },
+  })
 
 export async function gitWorld(tag: string): Promise<GitWorld> {
   let w: OrgsWorld

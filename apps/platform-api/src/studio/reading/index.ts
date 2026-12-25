@@ -32,7 +32,7 @@ export interface PackageReading {
   /** What each of these files says, in the order in which they came: null for one that nobody can read, or that takes too long. */
   values(files: ReadonlyArray<{ path: string; content: string }>): Promise<unknown[]>
   /** `joinPackages`. Files that take too long to join are places that a person has to decide. */
-  join(base: TextFiles, theirs: TextFiles, mine: TextFiles): Promise<JoinedPackage>
+  join(base: TextFiles, theirs: TextFiles, mine: TextFiles, prefer?: 'mine' | 'theirs'): Promise<JoinedPackage>
   /** What is different between two versions, or null when the packages are too large for it. */
   compare(task: ComparisonTask): Promise<Compared | null>
   /** One archive with all files, without a signature. */
@@ -93,8 +93,8 @@ export function createPackageReading(options: ReadingOptions = {}): PackageReadi
       for (const part of partsOf(files)) values.push(...((await run({ task: 'values', files: part }, size(part))) ?? part.map(() => null)))
       return values
     },
-    async join(base, theirs, mine) {
-      const task = { task: 'join' as const, base: [...base], theirs: [...theirs], mine: [...mine] }
+    async join(base, theirs, mine, prefer) {
+      const task = { task: 'join' as const, base: [...base], theirs: [...theirs], mine: [...mine], ...(prefer && { prefer }) }
       const joined = await run(task, size(task.base) + size(task.theirs) + size(task.mine))
       return joined ?? { kind: 'conflict', conflicts: [...new Set([...theirs.keys(), ...mine.keys()])].sort().map((file): Conflict => ({ file, path: [], what: 'file' })) }
     },

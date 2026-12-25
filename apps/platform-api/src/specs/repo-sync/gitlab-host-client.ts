@@ -61,7 +61,7 @@ import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { relayProblemOf } from '../../modules/git/relay-connection.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
-import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type ChangedTreeFile, type GitFileAt, type GitCommitText, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type RepoRef, type TreePage } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type ChangedTreeFile, type GitFileAt, type GitCommitText, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef, type TreePage } from './git-host.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
@@ -729,9 +729,9 @@ export class GitLabHostClient implements GitHostClient {
     await this.call({ op: 'merge_requests.update', method: 'PUT', path: `/merge_requests/${number}`, json: { description: body } })
   }
 
-  async readPullRequest(_repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null> {
+  async readPullRequest(_repo: RepoRef, number: number): Promise<PullRequestState | null> {
     const mr = await this.mergeRequest(number)
-    return mr ? { state: mr.state === 'merged' ? 'merged' : mr.state === 'closed' ? 'closed' : 'open', branch: mr.branch, mergeCommitSha: mr.mergeCommitSha } : null
+    return mr ? { state: mr.state === 'merged' ? 'merged' : mr.state === 'closed' ? 'closed' : 'open', branch: mr.branch, headSha: mr.headSha, mergeCommitSha: mr.mergeCommitSha } : null
   }
 
   /** `GET /merge_requests/:iid` (the daily follow-up of exports without a webhook); null when there is none. */
@@ -743,7 +743,7 @@ export class GitLabHostClient implements GitHostClient {
     if (!mr) return null
     const state = mr.state === 'opened' || mr.state === 'closed' || mr.state === 'merged' || mr.state === 'locked' ? mr.state : null
     if (!state || typeof mr.source_branch !== 'string') throw new GitLabHostRequestError('merge_requests.get', 200, 'GitLab gave the merge request no state or branch.', false)
-    return { state, branch: mr.source_branch, mergeCommitSha: state === 'merged' ? mergedAs(mr) : null }
+    return { state, branch: mr.source_branch, headSha: typeof mr.sha === 'string' && SHA.test(mr.sha) ? mr.sha : null, mergeCommitSha: state === 'merged' ? mergedAs(mr) : null }
   }
 
   // ── SYNC-6: drift checks on merge requests ──────────────────────────────
@@ -910,6 +910,8 @@ export function driftMergeRequestOf(mr: Record<string, unknown>): GitLabDriftMer
 export interface GitLabMergeRequestState {
   state: 'opened' | 'closed' | 'merged' | 'locked'
   branch: string
+  /** The newest commit of the source branch; of a merged one, the commit that was merged. */
+  headSha: string | null
   /** The commit the target branch holds the merge request as: the merge commit, the squash commit, or (fast-forward) its head. */
   mergeCommitSha: string | null
 }

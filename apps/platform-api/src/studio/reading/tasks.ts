@@ -13,7 +13,7 @@ export type ReadingTask =
   /** What each of these files says; null for one that nobody can read. */
   | { task: 'values'; files: Texts }
   /** Two changes of the same files in one. */
-  | { task: 'join'; base: Texts; theirs: Texts; mine: Texts }
+  | { task: 'join'; base: Texts; theirs: Texts; mine: Texts; prefer?: 'mine' | 'theirs' }
   /** What is different between two versions (STU-7). */
   | ({ task: 'compare' } & ComparisonTask)
   /** One archive with all files, without a signature (STU-12). Null when the package cannot be packed. */
@@ -43,7 +43,7 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
     case 'values':
       return task.files.map(([path, content]) => valueOfFile(path, encoder.encode(content)) ?? null)
     case 'join':
-      return joinPackages(new Map(task.base), new Map(task.theirs), new Map(task.mine))
+      return joinPackages(new Map(task.base), new Map(task.theirs), new Map(task.mine), task.prefer)
     case 'compare':
       return compareVersions(task)
     case 'pack': {

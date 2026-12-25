@@ -25,7 +25,7 @@ import { relayProblemOf } from '../../modules/git/relay-connection.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
 import { entriesOf, fetchObjects, GitFetchError, lsRefs, newestFirst, PACK_MAX_BYTES, parentsOfCommit, pathsBetween, treeOfCommit, wordsOfCommit, type GitObjectRead, type GitRemote } from './git-fetch.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import { commitTextOf, type GitCommitText, type GitFileAt, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type RepoRef } from './git-host.ts'
+import { commitTextOf, type GitCommitText, type GitFileAt, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { outermost } from './gitlab-host-client.ts'
 import { TreeParts } from './tree-parts.ts'
 
@@ -556,7 +556,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
   abstract findOpenPullRequest(repo: RepoRef, head: string, base: string): Promise<{ number: number; url: string } | null>
   abstract openPullRequest(repo: RepoRef, pr: PullRequestText): Promise<{ number: number; url: string }>
   abstract updatePullRequestBody(repo: RepoRef, number: number, body: string): Promise<void>
-  abstract readPullRequest(repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null>
+  abstract readPullRequest(repo: RepoRef, number: number): Promise<PullRequestState | null>
   abstract pullRequestsOf(repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]>
   abstract readIssue(repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null>
 

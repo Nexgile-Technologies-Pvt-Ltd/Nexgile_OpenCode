@@ -92,6 +92,14 @@ in its version or in its commit.
 
 A pull request that conflicts with its branch is solved at the host, or by closing it: Studio opens another one from the newest state.
 
+A merge is made by the host, and it can leave out what Studio wrote last. Studio keeps its words then, and the next pull request brings them:
+
+- Somebody saves at the moment of the merge, and the commit gets to the branch when the request is merged already. What counts as merged is the
+  last commit that the host names (`headSha`), not the last one of the branch.
+- Studio took a change over from the branch while the request was open, and somebody took it back in Studio. The request says at that place what
+  it said when it began, so the host sees no change there and the merge has Git's words again. Nobody wrote them a second time, so they are no
+  change. What a reviewer pushed before the merge, and what others change after it, is one.
+
 A renamed repository keeps its connection, because it is known by its id. A project in the bin is left alone and goes on when it comes back;
 somebody else can connect its folder meanwhile. Disconnecting ends it on both sides and leaves the files as they are.
 

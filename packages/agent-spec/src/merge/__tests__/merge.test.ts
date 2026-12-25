@@ -87,6 +87,15 @@ describe('files', () => {
     expect(joinPackages(base, one, two)).toEqual({ kind: 'conflict', conflicts: [{ file: 'agents/n.yaml', path: [], what: 'file' }] })
   })
 
+  test('with a side that counts there is no conflict: its words stand where both changed the same, and both changes everywhere else', () => {
+    const start = files({ 'agents/a.yaml': 'id: a\ntitle: A\nmodel: main\n', 'agents/b.yaml': 'id: b\n', 'agents/c.yaml': 'id: c\n', 'notes.txt': 'a\n', 'x.yaml': 'id: x\n' })
+    const theirs = files({ 'agents/a.yaml': 'id: a\ntitle: Theirs\nmodel: other\n', 'agents/b.yaml': 'id: b\ntitle: B\n', 'agents/n.yaml': 'id: n\n', 'notes.txt': 'theirs\n', 'x.yaml': '{ theirs' })
+    const mine = files({ 'agents/a.yaml': 'id: a\ntitle: Mine\nmodel: main\n', 'agents/c.yaml': 'id: c\ntitle: C\n', 'agents/n.yaml': 'id: n\ntitle: N\n', 'notes.txt': 'mine\n', 'x.yaml': '{ mine' })
+    expect(joinPackages(start, theirs, mine).kind).toBe('conflict')
+    expect(joinPackages(start, theirs, mine, 'mine')).toMatchObject({ kind: 'joined', files: files({ 'agents/a.yaml': 'id: a\ntitle: Mine\nmodel: other\n', 'agents/c.yaml': 'id: c\ntitle: C\n', 'agents/n.yaml': 'id: n\ntitle: N\n', 'notes.txt': 'mine\n', 'x.yaml': '{ mine' }) })
+    expect(joinPackages(start, theirs, mine, 'theirs')).toMatchObject({ kind: 'joined', files: files({ 'agents/a.yaml': 'id: a\ntitle: Theirs\nmodel: other\n', 'agents/b.yaml': 'id: b\ntitle: B\n', 'agents/n.yaml': 'id: n\n', 'notes.txt': 'theirs\n', 'x.yaml': '{ theirs' }) })
+  })
+
   test('a file of an unknown kind is one piece', () => {
     expect(joinTexts('notes.txt', 'a\n\nb\n', 'a1\n\nb\n', 'a\n\nb1\n')).toEqual({ places: [{ path: [], what: 'file' }] })
   })

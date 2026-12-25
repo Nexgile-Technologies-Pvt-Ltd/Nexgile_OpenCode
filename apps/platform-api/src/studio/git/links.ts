@@ -208,6 +208,17 @@ export async function keepWritten(tx: OrgTx, projectId: string, version: number,
     on conflict (org_id, project_id, version) do update set within = excluded.within, written_commit = null`
 }
 
+/**
+ * The version that came from this commit (`read`) or went into it. After a commit that was read, Studio's own part of the version can still
+ * be on its way.
+ */
+export async function versionAt(tx: OrgTx, projectId: string, commit: string): Promise<{ version: number; read: boolean } | null> {
+  const [row] = await tx.named('studio.git.version_at')<{ version: number; read: boolean }>`
+    select version, written_commit is distinct from ${commit} as read from studio_git_commits
+    where org_id = ${tx.orgId} and project_id = ${projectId} and (written_commit = ${commit} or read_commit = ${commit}) order by read, version desc limit 1`
+  return row ?? null
+}
+
 /** The newest versions, the newest first, with their commits. */
 export function commitsOf(tx: OrgTx, projectId: string, limit: number): Promise<CommitRow[]> {
   return tx.named('studio.git.commits')<CommitRow>`

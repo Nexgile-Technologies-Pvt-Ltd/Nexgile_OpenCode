@@ -381,12 +381,16 @@ describe('pull requests', () => {
 
   test('its state: open, from another repository, merged with the whole id of its commit, declined, not there', async () => {
     const s = await world()
-    s.repository.write('work/one', { 'src/one.ts': 'one\n' })
+    const head = s.repository.write('work/one', { 'src/one.ts': 'one\n' })
     const pr = s.repository.pullRequest({ source: 'work/one', title: 'One', description: 'Text' })
     expect(await s.host.pullRequest(pr.id)).toMatchObject({ number: pr.id, state: 'open', draft: false, fork: false, title: 'One', description: 'Text', sourceBranch: 'work/one', targetBranch: 'main', head: s.git.head('work/one')!.slice(0, 12), author: { login: 'ada' }, mergedAt: null, mergeCommit: null })
-    expect(await s.host.readPullRequest(s.ref, pr.id)).toEqual({ state: 'open', branch: 'work/one', mergeCommitSha: null })
+    expect(await s.host.readPullRequest(s.ref, pr.id)).toEqual({ state: 'open', branch: 'work/one', headSha: head, mergeCommitSha: null })
     expect(s.repository.merge(pr.id, { squash: true })).toBe(true)
-    expect(await s.host.readPullRequest(s.ref, pr.id)).toEqual({ state: 'merged', branch: 'work/one', mergeCommitSha: s.git.head('main') })
+    const end = { state: 'merged' as const, branch: 'work/one', headSha: head, mergeCommitSha: s.git.head('main') }
+    expect(await s.host.readPullRequest(s.ref, pr.id)).toEqual(end)
+    // what comes to the branch later was not merged
+    s.repository.write('work/one', { 'src/one.ts': 'later\n' })
+    expect(await s.host.readPullRequest(s.ref, pr.id)).toEqual(end)
     expect((await s.host.pullRequest(pr.id))!.mergedAt).toBeInstanceOf(Date)
     s.repository.write('work/two', { 'two.ts': '2\n' })
     const fork = s.repository.pullRequest({ source: 'work/two', draft: true, fork: 'someone/order-service' })

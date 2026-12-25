@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { StudioFileInput } from '@nexgile/platform-client'
 import { azureUnderTest, bitbucketServerUnderTest, bitbucketUnderTest, gitlabUnderTest, type HostUnderTest } from '../../../../test/helpers/host-clients.ts'
-import { gitWorld, type GitWorld } from './git-world.ts'
+import { gitWorld, hostWith, type GitWorld } from './git-world.ts'
 
 setDefaultTimeout(120_000)
 let g: GitWorld
@@ -63,6 +63,8 @@ for (const [name, start] of Object.entries(HOSTS)) {
       await under?.h.stop()
     })
     const look = async (id: string) => {
+      // a person asks for a look a few times a minute at most
+      g.w.clock.now += 10_000
       expect((await g.w.call(g.c.members.A.editor, 'POST', `/api/v1/orgs/${g.A}/studio/projects/${id}/git/look`)).status).toBe(200)
       await g.work()
       return g.connection(id)
@@ -140,6 +142,45 @@ for (const [name, start] of Object.entries(HOSTS)) {
       await g.work()
       expect((await g.connection(id)).request!.number).toBeGreaterThan(three.number)
       expect(git.head('main')).not.toBeNull()
+    })
+
+    test('what somebody saves at the moment of the merge stays, and so does what Studio took back from Git', async () => {
+      const id = await g.project([file(FLOW, flow('Read it', 'Pay it'))], 'At the merge')
+      await g.connect(id, { repositoryId, folder: 'at-the-merge', mode: 'pull_request' })
+      await g.work()
+      const request = async () => (await g.connection(id)).request!
+      const one = await request()
+      // the job has looked at the request already, and writes the next version to its branch when somebody merges it
+      await g.save(id, [file(FLOW, flow('Read the letter', 'Pay it'))], { message: 'Just after the merge' })
+      let isMerged = false
+      g.env.host = () => hostWith(under.h.host, async (when, name) => {
+        if (when !== 'before' || name !== 'createCommit' || isMerged) return
+        isMerged = true
+        await under.merge(one.number)
+      })
+      await g.work()
+      g.env.host = () => under.h.host
+      expect([isMerged, files(inGit('at-the-merge'))[FLOW]]).toEqual([true, flow('Read it', 'Pay it')])
+      await look(id)
+      expect([(await g.versions(id)).length, (await g.files(id))[FLOW]]).toEqual([2, flow('Read the letter', 'Pay it')])
+      const two = await request()
+      expect([two.number > one.number, two.version]).toEqual([true, 2])
+
+      // Git changes the other step, Studio gets it and takes it back: then the branch of the request says what it said when it began
+      under.h.git.write('main', { [`at-the-merge/${FLOW}`]: flow('Read it', 'Book it') })
+      await look(id)
+      expect((await g.files(id))[FLOW]).toBe(flow('Read the letter', 'Book it'))
+      await g.save(id, [file(FLOW, flow('Read the letter', 'Pay it'))], { message: 'Not booked' })
+      await g.work()
+      await under.merge((await request()).number)
+      expect(files(inGit('at-the-merge'))[FLOW]).toBe(flow('Read the letter', 'Book it'))
+      await look(id)
+      expect([(await g.versions(id)).length, (await g.files(id))[FLOW]]).toEqual([4, flow('Read the letter', 'Pay it')])
+      const three = await request()
+      expect([three.number > two.number, three.version]).toEqual([true, 4])
+      await under.merge(three.number)
+      expect(await look(id)).toMatchObject({ state: 'in_step', version: 4, request: null })
+      expect(files(inGit('at-the-merge'))).toEqual(await g.files(id))
     })
   })
 }

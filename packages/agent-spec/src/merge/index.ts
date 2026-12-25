@@ -30,30 +30,34 @@ export type JoinedPackage =
     }
   | { kind: 'conflict'; conflicts: Conflict[] }
 
-export function joinPackages(base: TextFiles, theirs: TextFiles, mine: TextFiles): JoinedPackage {
+/** With `prefer` there is no conflict: where both changed the same, this side counts. */
+export function joinPackages(base: TextFiles, theirs: TextFiles, mine: TextFiles, prefer?: Side): JoinedPackage {
   const files = new Map<string, string>()
   const both: string[] = []
   const conflicts: Conflict[] = []
   for (const file of [...new Set([...base.keys(), ...theirs.keys(), ...mine.keys()])].sort()) {
     const [b, t, m] = [base.get(file), theirs.get(file), mine.get(file)]
+    const preferred = prefer === 'mine' ? m : t
     let text: string | undefined
     if (m === b || m === t) text = t
     else if (t === b) text = m
+    else if (prefer && (b === undefined || t === undefined || m === undefined)) text = preferred
     else if (t === undefined || m === undefined) conflicts.push({ file, path: [], what: t === undefined ? 'deleted_by_them' : 'deleted_by_me' })
     else if (b === undefined) conflicts.push({ file, path: [], what: 'file' })
     else {
-      const joined = joinTexts(file, b, t, m)
+      const joined = joinTexts(file, b, t, m, prefer)
       if ('text' in joined) {
         text = joined.text
         both.push(file)
-      } else conflicts.push(...joined.places.map(place => ({ file, ...place })))
+      } else if (prefer) text = preferred
+      else conflicts.push(...joined.places.map(place => ({ file, ...place })))
     }
     if (text !== undefined) files.set(file, text)
   }
   return conflicts.length > 0 ? { kind: 'conflict', conflicts } : { kind: 'joined', files, both }
 }
 
-/** Two changes of one file, by its kind. A file of a kind that this package does not know is one piece. `prefer` is for `joinOrAsk`. */
+/** Two changes of one file, by its kind. A file of a kind that this package does not know is one piece. With `prefer`, only a file that cannot be read has places. */
 export function joinTexts(file: string, base: string, theirs: string, mine: string, prefer?: Side): JoinedText {
   if (/\.ya?ml$/i.test(file)) return joinYaml(base, theirs, mine, prefer)
   if (/\.cedar$/i.test(file)) return joinPieces(statements, statementName, base, theirs, mine, prefer)
