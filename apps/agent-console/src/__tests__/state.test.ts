@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { ApiError, Unreachable, type Client } from '../api/client.ts'
 import { Address, areaPath, placeOf } from '../state/address.ts'
 import { Answers } from '../state/answers.ts'
@@ -29,16 +29,23 @@ describe('the connection', () => {
     connection.close()
   })
   test('the waits get longer, up to the longest, and are short again after an answer', async () => {
-    const at: number[] = []
-    const connection: Connection = new Connection({ build: '', firstMs: 8, longestMs: 32, probe: async () => (at.push(performance.now()), connection.heard(AWAY)) })
-    const began = performance.now()
-    connection.heard(AWAY)
-    await sleep(170)
-    connection.close()
-    const waits = at.map((one, i) => one - (at[i - 1] ?? began))
-    expect(waits.length).toBeGreaterThanOrEqual(4)
-    expect(waits.length).toBeLessThanOrEqual(8)
-    expect(waits[3]!).toBeGreaterThan(waits[0]!)
+    const waits: number[] = []
+    // the time that it asks for, and not the time that a busy machine takes
+    const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms: number) => {
+      waits.push(ms)
+      if (waits.length < 6) queueMicrotask(run)
+      return waits.length
+    }) as unknown as typeof setTimeout)
+    try {
+      const connection: Connection = new Connection({ build: '', firstMs: 8, longestMs: 32, probe: async () => (waits.length === 5 && connection.heard(WELL), connection.heard(AWAY)) })
+      connection.heard(AWAY)
+      for (let i = 0; i < 100; i++) await Promise.resolve()
+      connection.close()
+    } finally {
+      timer.mockRestore()
+    }
+    // each is up to a quarter shorter or longer, so that not all pages ask at once
+    expect(waits.map((ms) => [8, 16, 32].find((wait) => ms >= wait * 0.75 && ms <= wait * 1.25))).toEqual([8, 16, 32, 32, 32, 8])
   })
   test('a session that is over stays known while the Runtime is away, and goes on after a sign-in', () => {
     let backs = 0
