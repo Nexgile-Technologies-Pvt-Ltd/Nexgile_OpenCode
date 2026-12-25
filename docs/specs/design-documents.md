@@ -195,13 +195,14 @@ picked; none while no repository is connected) and has an **export path**, the f
 `<steering folder>/design-<name>.md` unless another is given, such as `docs/architecture/overview.md`.
 
 An export path must be a relative path of at most 400 characters naming a `.md` file, without `..`, `.` or empty
-folders, a backslash or a control character, a `.git` folder, and not under `.github/` or the repository's specs
-folder (that is where specs go). Any other path is refused when the document is made or changed
-(`path_not_allowed`, naming the path and the reason), so an export never meets it.
+folders, a backslash or a control character, a `.git` folder, and not under `.github/`, the repository's specs folder
+(that is where specs go) or the folders of the features and the skills. Any other path is refused when the document is
+made or changed (`path_not_allowed`, naming the path and the reason), so an export never meets it.
 
 Two documents cannot write the same file: an export path is unique among the system design documents of a repository
 (a document of no repository is exported to every repository, so it clashes with all of them), and cannot be the file
-of a product or steering document (`export_path_taken`). A deleted document keeps its path for 30 days.
+of a product or steering document (`export_path_taken`). Capitals do not count, as Windows and macOS check out
+`docs/API.md` and `docs/api.md` as one file. A deleted document keeps its path for 30 days.
 
 Once a document has been exported, its export path, repository and name are fixed: the repository has the file, and
 a later import finds the document by it (`export_path_locked`, `name_locked`). Its title, scope and text can change.

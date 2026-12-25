@@ -180,6 +180,12 @@ describe('creating a system design document', () => {
     expect((await design(m.projectId, { name: 'tech', exportPath: '.nexgile/steering/tech.md' })).body.error.code).toBe('export_path_taken')
     const named = await create(P.editor, m.projectId, { kind: 'steering', name: 'design-billing', title: 'Clash' })
     expect({ status: named.status, code: named.body.error.code }).toEqual({ status: 409, code: 'name_taken' })
+    // capitals make no second file: Windows and macOS check both out as one
+    expect((await design(m.projectId, { name: 'tech', exportPath: '.nexgile/Steering/TECH.md' })).body.error.code).toBe('export_path_taken')
+    expect((await design(m.projectId, { name: 'api', exportPath: 'docs/API.md' })).status).toBe(201)
+    expect((await design(m.projectId, { name: 'api-two', exportPath: 'docs/api.md' })).body.error.code).toBe('export_path_taken')
+    expect((await design(m.projectId, { name: 'notes', exportPath: '.nexgile/steering/Notes.md' })).status).toBe(201)
+    expect((await create(P.editor, m.projectId, { kind: 'product', name: 'notes', title: 'Notes' })).body.error).toMatchObject({ code: 'name_taken', details: { by: 'system_design' } })
     // a deleted one keeps its path for its 30 days
     const gone = await design(m.projectId, { name: 'gone', exportPath: 'docs/gone.md' })
     expect((await w.call(P.owner, 'DELETE', doc(gone.body.id))).status).toBe(204)

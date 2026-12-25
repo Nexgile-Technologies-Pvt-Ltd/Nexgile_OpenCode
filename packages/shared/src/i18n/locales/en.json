@@ -13858,7 +13858,7 @@
   "specs.designDocs.errors.exportPathLocked": "This document has been exported, so its file in the repository cannot change.",
   "specs.designDocs.errors.exportPathTaken": "Another document is already exported to this file in the repository. Choose another export path.",
   "specs.designDocs.errors.nameTaken": "Another design document has this name, or had it until it was deleted in the last 30 days. Choose another name.",
-  "specs.designDocs.errors.pathNotAllowed": "This file can't be used. Name a .md file inside the repository, such as docs/architecture/overview.md. It can't be in .github or in the folder of the specs.",
+  "specs.designDocs.errors.pathNotAllowed": "This file can't be used. Name a .md file inside the repository, such as docs/architecture/overview.md. It can't be in .github or in the folders of the specs, the features and the skills.",
   "specs.designDocs.feature.addAffects": "Add to Affects",
   "specs.designDocs.feature.addLowLevel": "Add low-level sections",
   "specs.designDocs.feature.affectsHint": "Lists the system design documents this feature changes, in its Affects section.",

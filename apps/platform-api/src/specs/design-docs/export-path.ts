@@ -4,11 +4,12 @@
  *
  * - SPC-13's safe path rules (`unsafePathReason`: at most 400 characters, relative, no `..`, `.` or empty segment, no
  *   backslash or control character, no `.git` segment, not under `.github/`), a name ending in `.md`, and not under
- *   the repository's specs folder (that is where spec documents go). Otherwise 422 `path_not_allowed` naming the path
- *   and the reason.
+ *   the repository's specs folder nor the folders of the features and the skills (that is where those documents go: two
+ *   would write one file). Otherwise 422 `path_not_allowed` naming the path and the reason.
  * - Unique per repository: another system design document (deleted ones too, for the 30 days they can come back)
  *   with the same path in the same repository, or one without a repository (which every export takes), or a product
- *   or steering document whose file (`<steering_root>/<name>.md`) is that path, is 409 `export_path_taken`.
+ *   or steering document whose file (`<steering_root>/<name>.md`) is that path, is 409 `export_path_taken`. Capitals do
+ *   not count: on Windows and macOS `docs/API.md` and `docs/api.md` are one file.
  *
  * The repository is one connected to the project (404 otherwise, another organisation's included); without one the
  * default roots (`.nexgile/specs`, `.nexgile/steering`) apply.
@@ -17,9 +18,9 @@ import type { OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
-import { featureFilePath } from '@nexgile/spec-model/features'
+import { FEATURES_ROOT, featureFilePath } from '@nexgile/spec-model/features'
 import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
-import { skillFilePath } from '@nexgile/spec-model/skills'
+import { SKILLS_ROOT, skillFilePath } from '@nexgile/spec-model/skills'
 import { importsLastSql } from './link-repository.ts'
 import { ApiError } from '../../http/errors.ts'
 import { unsafePathReason } from '../repo-sync/paths.ts'
@@ -57,7 +58,10 @@ export function designExportPathProblem(path: string, roots: Pick<DesignRoots, '
   const unsafe = unsafePathReason(path)
   if (unsafe) return unsafe
   if (!path.endsWith('.md') || path.split('/').at(-1) === '.md') return 'does not name a .md file'
-  if (path.startsWith(`${roots.specsRoot}/`)) return 'is under the specs folder'
+  const under = (root: string) => path.toLowerCase().startsWith(`${root.toLowerCase()}/`)
+  if (under(roots.specsRoot)) return 'is under the specs folder'
+  if (under(FEATURES_ROOT)) return 'is under the folder of the features'
+  if (under(SKILLS_ROOT)) return 'is under the folder of the skills'
   return null
 }
 
@@ -102,9 +106,9 @@ export async function exportPathTaken(tx: OrgTx, projectId: string, roots: Desig
       and (${exceptId}::uuid is null or d.id <> ${exceptId}::uuid)
       and (
         (d.kind = 'system_design'
-          and coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md') = ${path}
+          and lower(coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md')) = lower(${path})
           and (d.repository_id is null or ${roots.repositoryId}::uuid is null or d.repository_id = ${roots.repositoryId}::uuid))
-        or (d.kind in ('product', 'steering') and ${roots.steeringRoot} || '/' || d.name || '.md' = ${path})
+        or (d.kind in ('product', 'steering') and lower(${roots.steeringRoot} || '/' || d.name || '.md') = lower(${path}))
       )
     limit 1`
   return rows.length > 0
