@@ -136,6 +136,13 @@ def why_no_answer(error: BaseException) -> str:
                     words = "its certificate does not hold yet. Is the clock of this machine right?"
                 case 62:
                     words = "its certificate is for another name"
+                case code if 80 <= code <= 94:
+                    # the authorities of many companies are older than these rules, and Node.js and curl do not look at them
+                    words = (
+                        f"its certificate is not in order: {error.verify_message}. "
+                        "Python looks at this from 3.13 on. If the authority is the one of your company, it needs a new certificate, "
+                        "or the worker Python 3.12"
+                    )
                 case _:
                     words = f"its certificate is not in order: {error.verify_message}"
         case ssl.SSLError():

@@ -252,7 +252,7 @@ asyncio.run(main())
 ### Run it
 
 - At SIGTERM and Ctrl+C the program ends with `SystemExit` after its functions have ended, so `finally` and `with` around it still run. The exit code is 143 or 130, and 1 when the worker cannot go on.
-- Behind a proxy it uses `HTTPS_PROXY` and `NO_PROXY`, and on Windows and macOS also the proxy of the system. When your company has its own authority for certificates, set `SSL_CERT_FILE` to its PEM file.
+- Behind a proxy it uses `HTTPS_PROXY` and `NO_PROXY`, and on Windows and macOS also the proxy of the system. When your company has its own authority for certificates, set `SSL_CERT_FILE` to its PEM file. From 3.13 on, Python refuses an authority whose certificate leaves something out, such as its key usage. The log of the worker then says what is missing: ask for a new certificate, or take Python 3.12.
 - `call.log.info("Asked the tariff", tariff=7)` writes the line with the run and the step. `print` and `logging` do not, and do not take the secrets out.
 - A function can be tried without a worker: `compute_tax.run({"amount": Decimal("120.00"), "country": "AT"}, Call(key="test"))`.
 

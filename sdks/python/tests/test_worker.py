@@ -12,6 +12,7 @@ import json
 import os
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -583,6 +584,23 @@ def test_why_nothing_answered_has_no_address_and_no_login() -> None:
         "the proxy refused the connection with the status 407"
     )
     assert why_no_answer(OSError("http://ada:secret@proxy")) == "the connection failed (OSError)"
+
+
+def test_a_certificate_that_only_newer_versions_of_python_refuse_says_so() -> None:
+    def why(code: int, message: str) -> str:
+        error = ssl.SSLCertVerificationError(1, "certificate verify failed")
+        error.verify_code, error.verify_message = code, message
+        return why_no_answer(error)
+
+    assert why(92, "CA cert does not include key usage extension") == (
+        "its certificate is not in order: CA cert does not include key usage extension. Python looks at this from 3.13 on. If the authority "
+        "is the one of your company, it needs a new certificate, or the worker Python 3.12 (SSLCertVerificationError)"
+    )
+    assert (
+        why(7, "certificate signature failure")
+        == "its certificate is not in order: certificate signature failure (SSLCertVerificationError)"
+    )
+    assert "SSL_CERT_FILE" in why(19, "self-signed certificate in certificate chain")
 
 
 # --- The log ------------------------------------------------------------------------------------------------------------------------------
