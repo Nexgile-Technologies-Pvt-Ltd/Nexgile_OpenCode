@@ -103,12 +103,12 @@ describe('the command that checks a folder', () => {
       writeFileSync(file, text.replace('decimal(${input.amount}) > 500', '${input.amount} > \\"500\\"'))
       const wrong = check(folder)
       expect(wrong.exitCode).toBe(1)
-      expect(wrong.stderr.toString()).toStartWith('ontology/actions/book-refund.yaml approval.when: ')
+      expect(wrong.stderr.toString()).toStartWith('ontology/actions/book-refund.yaml:23:19 approval.when: ')
       expect(wrong.stderr.toString()).toEndWith('\n1 problem.\n')
       writeFileSync(file, text.replace('required: [invoiceId, amount]', 'required: [invoiceId]'))
       const warned = check(folder)
       expect(warned.exitCode).toBe(0)
-      expect(warned.stderr.toString()).toContain('Warning: ontology/actions/book-refund.yaml approval.when: ${input.amount} may be missing')
+      expect(warned.stderr.toString()).toContain('Warning: ontology/actions/book-refund.yaml:23:19 approval.when: ${input.amount} may be missing')
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }

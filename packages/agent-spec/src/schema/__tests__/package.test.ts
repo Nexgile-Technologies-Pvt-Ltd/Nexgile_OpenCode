@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import { readFolder } from '../../../scripts/check-folder.ts'
+import { filesOf } from '../../../scripts/check-folder.ts'
+import { readPackage } from '../../files/index.ts'
 import { PACKAGE_LIMITS as L, PACKAGE_PARTS, PART_NAMES, emptyPackage, filePath, partOfPath, readPackageParts, readPart, type AgentPackage, type PartName } from '../index.ts'
 import { bookRefund, smallestAgent, smallestWorkflow } from './examples.ts'
 import { fixture, fixtureNames } from './fixtures.ts'
@@ -24,8 +25,7 @@ describe('the example packages', () => {
     const root = resolve(import.meta.dir, '../../../../agent-runtime/examples')
     for (const name of existsSync(root) ? readdirSync(root) : []) {
       if (!existsSync(join(root, name, 'agent-package.yaml'))) continue
-      const { value, unreadable } = readFolder(join(root, name))
-      expect([name, unreadable, problemsOf(value)]).toEqual([name, [], []])
+      expect([name, readPackage(filesOf(join(root, name))).problems]).toEqual([name, []])
     }
   })
 

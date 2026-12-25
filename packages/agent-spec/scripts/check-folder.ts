@@ -9,58 +9,25 @@
  * `nexgile-agents check` (ADK-2).
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
-import { parseDocument } from 'yaml'
+import { join, resolve } from 'node:path'
+import { placeIn, readPackage, type FileProblem } from '../src/files/index.ts'
 import { checkExpressions } from '../src/places/index.ts'
-import { PACKAGE_PARTS, emptyPackage, partOfPath, pathText, readPackageParts, type AgentPackage, type Manifest } from '../src/schema/index.ts'
+import { pathText } from '../src/schema/index.ts'
 
-export function filesIn(folder: string): string[] {
-  return readdirSync(folder)
-    .filter((name) => !name.startsWith('.'))
-    .flatMap((name) => {
-      const path = join(folder, name)
-      return statSync(path).isDirectory() ? filesIn(path) : [path]
-    })
-    .sort()
-}
-
-function yaml(text: string): unknown {
-  const document = parseDocument(text)
-  if (document.errors.length > 0) throw new Error(document.errors[0]!.message.split('\n')[0])
-  return document.toJS()
-}
-
-/** The package in a folder, and what cannot be read at all. */
-export function readFolder(folder: string): { value: AgentPackage; unreadable: string[] } {
-  const value = emptyPackage(undefined as unknown as Manifest) as unknown as Record<string, unknown>
-  const unreadable: string[] = []
-  for (const file of filesIn(folder)) {
-    const path = relative(folder, file).replaceAll('\\', '/')
-    const place = partOfPath(path)
-    if (!place) {
-      const possible = Object.values(PACKAGE_PARTS).map(({ before, after }) => (after === undefined ? before : `${before}<id>${after}`))
-      unreadable.push(`${path}: no file of a package has this name.${unreadable.some((line) => line.includes('Possible are')) ? '' : ` Possible are ${possible.join(', ')}.`}`)
-      continue
-    }
-    const text = readFileSync(file, 'utf8')
-    let content: unknown = text
-    try {
-      const { format } = PACKAGE_PARTS[place.part]
-      if (format === 'yaml') content = yaml(text)
-      if (format === 'markdown') {
-        const head = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text)
-        if (!head) throw new Error('it begins with a head between two lines of "---", with "name" and "description"')
-        content = { ...(yaml(head[1]!) as object), body: head[2] }
-      }
-    } catch (error) {
-      unreadable.push(`${path}: ${error instanceof Error ? error.message : String(error)}`)
-      continue
-    }
-    if (place.id === undefined) value[place.part] = content
-    else (value[place.part] as Record<string, unknown>)[place.id] = content
+/** The files of a folder by their paths. Names that begin with a dot (`.git`) are no part of a package, and a link is not followed. */
+export function filesOf(folder: string, before = ''): Map<string, Uint8Array> {
+  const files = new Map<string, Uint8Array>()
+  for (const entry of readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    if (entry.name.startsWith('.')) continue
+    const path = join(folder, entry.name)
+    if (entry.isDirectory()) for (const [name, bytes] of filesOf(path, `${before}${entry.name}/`)) files.set(name, bytes)
+    else if (entry.isFile()) files.set(`${before}${entry.name}`, new Uint8Array(readFileSync(path)))
+    else throw new Error(`${before}${entry.name} is a link or no file. A package holds files only.`)
   }
-  return { value: value as unknown as AgentPackage, unreadable }
+  return files
 }
+
+const line = ({ file, line, column, path, message }: FileProblem) => `${file}${line === undefined ? '' : `:${line}:${column}`}${path.length > 0 ? ` ${pathText(path)}` : ''}${file === '' ? '' : ': '}${message}`
 
 if (import.meta.main) {
   const folder = process.argv[2]
@@ -68,16 +35,21 @@ if (import.meta.main) {
     console.error('Use: bun packages/agent-spec/scripts/check-folder.ts <folder with agent-package.yaml>')
     process.exit(2)
   }
-  const { value, unreadable } = readFolder(resolve(folder))
-  const result = readPackageParts(value)
-  const line = ({ file, path, message }: { file: string; path: (string | number)[]; message: string }) => `${file}${path.length > 0 ? ` ${pathText(path)}` : ''}: ${message}`
-  const inExpressions = result.ok ? checkExpressions(result.value) : []
-  const problems = [...unreadable, ...(result.ok ? [] : result.problems).map(line), ...inExpressions.filter(({ severity }) => severity === 'error').map(line)]
+  let files: Map<string, Uint8Array>
+  try {
+    files = filesOf(resolve(folder))
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exit(1)
+  }
+  const read = readPackage(files)
+  const inExpressions = read.ok ? checkExpressions(read.package.model).map((problem) => ({ ...problem, code: 'wrong_value' as const, ...placeIn(files, { ...problem, code: 'wrong_value' }) })) : []
+  const problems: FileProblem[] = [...read.problems, ...inExpressions.filter(({ severity }) => severity === 'error')]
   for (const warning of inExpressions.filter(({ severity }) => severity === 'warning')) console.error(`Warning: ${line(warning)}`)
-  for (const problem of problems) console.error(problem)
+  for (const problem of problems) console.error(line(problem))
   if (problems.length > 0) {
     console.error(`\n${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}.`)
     process.exit(1)
   }
-  console.log(`${filesIn(resolve(folder)).length} files, all valid.`)
+  console.log(`${files.size} files, all valid.`)
 }

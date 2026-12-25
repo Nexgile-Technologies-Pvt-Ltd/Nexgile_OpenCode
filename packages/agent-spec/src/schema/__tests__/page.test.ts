@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { parse } from 'yaml'
 import type { z } from 'zod'
-import { readFolder } from '../../../scripts/check-folder.ts'
+import { filesOf } from '../../../scripts/check-folder.ts'
 import { readPage, writtenPage } from '../../../scripts/format-page.ts'
 import { jsonSchemaFiles } from '../../../scripts/json-schema.ts'
+import { readPackage } from '../../files/index.ts'
 import { parseExpression } from '../../expr/index.ts'
-import { ApprovalSchema, DataSchemaSchema, LimitSchema, PACKAGE_PARTS, RuleSchema, StepsSchema, partOfPath, readPackageParts, readPart } from '../index.ts'
+import { ApprovalSchema, DataSchemaSchema, LimitSchema, PACKAGE_PARTS, RuleSchema, StepsSchema, partOfPath, readPart } from '../index.ts'
 import { fixture, fixtureNames } from './fixtures.ts'
 import { valid } from './helpers.ts'
 
@@ -83,9 +84,7 @@ describe('docs/agents/package-format.md', () => {
         mkdirSync(dirname(join(folder, path)), { recursive: true })
         writeFileSync(join(folder, path), text)
       }
-      const { value, unreadable } = readFolder(folder)
-      expect(unreadable).toEqual([])
-      expect(readPackageParts(value).ok).toBeTrue()
+      expect(readPackage(filesOf(folder)).problems).toEqual([])
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }

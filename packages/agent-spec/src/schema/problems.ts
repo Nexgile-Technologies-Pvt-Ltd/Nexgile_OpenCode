@@ -17,6 +17,9 @@ export interface Problem {
   message: string
 }
 
+/** The most problems that `readPart` names for one value. Nobody reads more, and a file of nonsense must not take a minute. */
+export const MOST_PROBLEMS = 100
+
 export type PartResult<T> = { ok: true; value: T } | { ok: false; problems: Problem[] }
 
 /** Words that people bring from other formats, and what to write here. */
@@ -103,7 +106,7 @@ const sentence: z.core.$ZodErrorMap = (issue) => {
     case 'unrecognized_keys': {
       const known = Object.keys((issue.inst as unknown as { _zod: { def: { shape?: object } } } | undefined)?._zod.def.shape ?? {})
       // One line for each field: `collect` makes one problem of each.
-      return issue.keys.map((name) => unknownFieldSentence(name, known)).join('\n')
+      return issue.keys.slice(0, MOST_PROBLEMS).map((name) => unknownFieldSentence(name, known)).join('\n')
     }
     case 'invalid_value':
       return issue.values.length === 1 ? `Write ${quoted(issue.values)} here, not ${describeInput(input)}.` : `Write one of ${quoted(issue.values)}, not ${describeInput(input)}.`
@@ -150,6 +153,7 @@ function valueAt(root: unknown, path: readonly PropertyKey[]): unknown {
 
 function collect(issues: readonly Issue[], root: unknown, before: ProblemPath, into: Problem[]): void {
   for (const issue of issues) {
+    if (into.length >= MOST_PROBLEMS) return
     const path = [...before, ...(issue.path as ProblemPath)]
     if (issue.code === 'invalid_union') {
       const best = [...issue.errors].map((errors) => ({ errors, distance: distance(errors) })).sort((a, b) => a.distance - b.distance)[0]
@@ -165,7 +169,7 @@ function collect(issues: readonly Issue[], root: unknown, before: ProblemPath, i
     if (issue.code === 'unrecognized_keys') {
       // One problem for each field, so that each has its own place.
       const sentences = issue.message.split('\n')
-      issue.keys.forEach((key, index) => into.push({ path: [...path, key], code: 'unknown_field', message: sentences[index] ?? issue.message }))
+      issue.keys.slice(0, MOST_PROBLEMS).forEach((key, index) => into.push({ path: [...path, key], code: 'unknown_field', message: sentences[index] ?? issue.message }))
       continue
     }
     const missing = path.length > 0 && valueAt(root, path) === undefined && issue.code !== 'custom'
@@ -205,7 +209,7 @@ export function readPart<T>(schema: z.ZodType<T>, value: unknown): PartResult<T>
   if (result.success) return { ok: true, value: value as T }
   const problems: Problem[] = []
   collect(result.error.issues, value, [], problems)
-  return { ok: false, problems }
+  return { ok: false, problems: problems.slice(0, MOST_PROBLEMS) }
 }
 
 /** `limit.max` or `steps[2].on_failure`, for a message. */
