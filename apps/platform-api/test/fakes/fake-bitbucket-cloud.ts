@@ -476,9 +476,11 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
 
   function upload(request: SourceRequest, r: Repository, token: Held): SourceAnswer {
     const field: Record<string, string> = {}
-    const files: Record<string, FileContent> = {}
+    const files: Record<string, FileContent | null> = {}
+    const named: string[] = []
     for (const part of formParts(request.headers['content-type'] ?? '', request.body)) {
-      if (part.fileName === null) field[part.name] = part.content.toString()
+      if (part.name === 'files') named.push(part.content.toString().replace(/^\/+/, ''))
+      else if (part.fileName === null) field[part.name] = part.content.toString()
       else files[part.name.replace(/^\/+/, '')] = part.attributes === 'executable' ? { executable: part.content.toString() } : part.content
     }
     const branch = field.branch ?? r.mainBranch ?? 'main'
@@ -486,6 +488,12 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     const head = r.git.head(branch)
     const parent = field.parents ?? head ?? (r.mainBranch ? r.git.head(r.mainBranch) : null)
     if (head && parent !== head) return error(409, 'The parent is not the head of the branch.')
+    // a file that `files` names and that has no field of its own is deleted
+    for (const path of named) {
+      if (path in files) continue
+      if (!parent || !r.git.entry(parent, path)) return error(400, `File not found: ${path}`)
+      files[path] = null
+    }
     const sha = r.git.write(branch, files, { message: field.message, parent, at: new Date(now()), author: { name: token.account.displayName, email: `${token.account.uuid.slice(1, -1)}@bots.bitbucket.org` } })
     if (!sha) return error(409, 'The parent is not the head of the branch.')
     r.updatedAt = now()

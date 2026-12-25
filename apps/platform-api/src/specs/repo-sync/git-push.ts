@@ -32,7 +32,8 @@ interface Folder {
   /** Its tree at the parent; null for a new one. */
   tree: string | null
   entries: Map<string, RawTreeEntry>
-  files: Map<string, Uint8Array>
+  /** The files that are put into it; null for one that goes. */
+  files: Map<string, Uint8Array | null>
   below: Map<string, Folder>
 }
 
@@ -41,7 +42,7 @@ const folder = (): Folder => ({ tree: null, entries: new Map(), files: new Map()
 const bytesOf = (name: string) => Buffer.from(name).toString('latin1')
 
 /** The folders on the way to the files, with the files in them. */
-function foldersOf(files: readonly GitFileChange[]): Folder {
+function foldersOf(files: ReadonlyArray<{ path: string; content: GitFileChange['content'] | null }>): Folder {
   const root = folder()
   for (const { path, content } of files) {
     const parts = path.split('/')
@@ -57,9 +58,18 @@ function foldersOf(files: readonly GitFileChange[]): Folder {
   return root
 }
 
-function writeTree(objects: GitObjects, f: Folder): string {
-  for (const [name, content] of f.files) f.entries.set(name, { name, mode: f.entries.get(name)?.mode === PROGRAM ? PROGRAM : PLAIN, sha: objects.add('blob', content) })
-  for (const [name, below] of f.below) f.entries.set(name, { name, mode: FOLDER, sha: writeTree(objects, below) })
+/** The tree of a folder; null for one with nothing in it, which Git does not have. */
+function writeTree(objects: GitObjects, f: Folder): string | null {
+  for (const [name, content] of f.files) {
+    if (content === null) f.entries.delete(name)
+    else f.entries.set(name, { name, mode: f.entries.get(name)?.mode === PROGRAM ? PROGRAM : PLAIN, sha: objects.add('blob', content) })
+  }
+  for (const [name, below] of f.below) {
+    const sha = writeTree(objects, below)
+    if (sha === null) f.entries.delete(name)
+    else f.entries.set(name, { name, mode: FOLDER, sha })
+  }
+  if (f.entries.size === 0) return null
   return objects.add('tree', treeObject([...f.entries.values()]))
 }
 
@@ -71,10 +81,10 @@ const personOf = ({ name, email }: GitPerson) => `${name.replace(/[<>\r\n\0]/g, 
  * level in one call.
  */
 export async function commitOn(
-  c: { parent: string; baseTree: string; files: readonly GitFileChange[]; message: string; by: GitPerson; at: Date },
+  c: { parent: string; baseTree: string; files: readonly GitFileChange[]; deleted?: readonly string[]; message: string; by: GitPerson; at: Date },
   read: (trees: string[]) => Promise<ReadonlyMap<string, GitObjectRead>>,
 ): Promise<{ sha: string; objects: GitObject[] }> {
-  const root = foldersOf(c.files)
+  const root = foldersOf([...c.files, ...(c.deleted ?? []).map((path) => ({ path, content: null }))])
   root.tree = c.baseTree
   for (let level = [root]; level.length > 0; level = level.flatMap((f) => [...f.below.values()])) {
     const wanted = [...new Set(level.flatMap((f) => f.tree ?? []))]
@@ -92,7 +102,7 @@ export async function commitOn(
     }
   }
   const objects = new GitObjects()
-  const tree = writeTree(objects, root)
+  const tree = writeTree(objects, root) ?? objects.add('tree', new Uint8Array())
   const who = `${personOf(c.by)} ${Math.floor(c.at.getTime() / 1000)} +0000`
   const sha = objects.add('commit', Buffer.from(`tree ${tree}\nparent ${c.parent}\nauthor ${who}\ncommitter ${who}\n\n${c.message.trim()}\n`))
   return { sha, objects: [...objects.made.values()] }

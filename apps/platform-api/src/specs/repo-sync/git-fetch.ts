@@ -365,6 +365,13 @@ export function parentsOfCommit(content: Uint8Array): string[] {
   return [...(end < 0 ? text : text.slice(0, end)).matchAll(/^parent ([0-9a-f]{40})$/gm)].map((m) => m[1]!)
 }
 
+/** Who wrote a commit and what it says, from its content. */
+export function wordsOfCommit(content: Uint8Array): { message: string; author: string | null } {
+  const text = utf8.decode(content)
+  const end = text.indexOf('\n\n')
+  return { message: end < 0 ? '' : text.slice(end + 2), author: /^author (.*?) ?<[^>\n]*> \d+ [+-]\d{4}$/m.exec(end < 0 ? text : text.slice(0, end))?.[1] ?? null }
+}
+
 /** When a commit's content says that it was made. */
 function timeOfCommit(content: Uint8Array): Date {
   const seconds = /^committer .*> (\d+) [+-]\d{4}$/m.exec(utf8.decode(content))?.[1]

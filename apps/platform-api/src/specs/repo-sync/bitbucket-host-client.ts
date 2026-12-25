@@ -23,9 +23,9 @@ import type { CommitChanges, ComparedFileChanges } from '../../modules/git/githu
 import { HostUnavailableError, type FetchRules } from '../../modules/git/gitlab.ts'
 import { relayProblemOf } from '../../modules/git/relay-connection.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
-import { entriesOf, fetchObjects, GitFetchError, lsRefs, newestFirst, PACK_MAX_BYTES, parentsOfCommit, pathsBetween, treeOfCommit, type GitObjectRead, type GitRemote } from './git-fetch.ts'
+import { entriesOf, fetchObjects, GitFetchError, lsRefs, newestFirst, PACK_MAX_BYTES, parentsOfCommit, pathsBetween, treeOfCommit, wordsOfCommit, type GitObjectRead, type GitRemote } from './git-fetch.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import type { GitFileAt, GitFileChange, GitHostClient, GitTreeEntry, HistoryPage, HostChangeText, RepoRef } from './git-host.ts'
+import { commitTextOf, type GitCommitText, type GitFileAt, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type RepoRef } from './git-host.ts'
 import { outermost } from './gitlab-host-client.ts'
 import { TreeParts } from './tree-parts.ts'
 
@@ -202,7 +202,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
   private readonly maxTreeBytes: number
   private readonly maxEntries: number
   /** The tree and the parents of a commit, and the entries of a folder by its tree: they never change. */
-  private readonly commits = new Kept<{ treeSha: string; parents: string[] }>()
+  private readonly commits = new Kept<{ treeSha: string; parents: string[]; text: GitCommitText }>()
   private readonly folders = new Kept<GitTreeEntry[]>()
 
   constructor(
@@ -363,7 +363,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
   }
 
   /** Null when the repository has no such commit. */
-  private async commit(commitSha: string): Promise<{ treeSha: string; parents: string[] } | null> {
+  private async commit(commitSha: string): Promise<{ treeSha: string; parents: string[]; text: GitCommitText } | null> {
     let known = this.commits.get(commitSha)
     if (!known) {
       const objects = await this.git('git.commit', (remote) => fetchObjects(remote, [commitSha], { filter: 'tree:0', maxBytes: ANSWER_MAX_BYTES }), { missing: () => new Map<string, GitObjectRead>() })
@@ -371,8 +371,9 @@ export abstract class BitbucketHostClient implements GitHostClient {
       // an id of something else, such as a file
       if (commit?.type !== 'commit') return null
       const tree = treeOfCommit(commit.content)
+      const words = wordsOfCommit(commit.content)
       if (!tree) throw new BitbucketHostRequestError('git.commit', 200, 'Bitbucket gave the commit no tree.', false)
-      this.commits.set(commitSha, (known = { treeSha: tree, parents: parentsOfCommit(commit.content) }))
+      this.commits.set(commitSha, (known = { treeSha: tree, parents: parentsOfCommit(commit.content), text: commitTextOf(words.message, words.author) }))
     }
     return known
   }
@@ -385,6 +386,11 @@ export abstract class BitbucketHostClient implements GitHostClient {
   async parentsOf(_repo: RepoRef, commitSha: string): Promise<string[] | null> {
     if (!isSha(commitSha)) throw new TypeError('parentsOf takes a commit id')
     return (await this.commit(commitSha))?.parents.slice() ?? null
+  }
+
+  async textOfCommit(_repo: RepoRef, commitSha: string): Promise<GitCommitText | null> {
+    if (!isSha(commitSha)) throw new TypeError('textOfCommit takes a commit id')
+    return (await this.commit(commitSha))?.text ?? null
   }
 
   /** Git gives a history in one answer: there is one page. */
@@ -539,7 +545,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
 
   abstract lastChangeOf(repo: RepoRef, ref: string, path: string): Promise<Date | null>
   abstract assertCanWrite(repo: RepoRef): Promise<void>
-  abstract createCommit(repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string; branch?: string; roots?: readonly string[] }): Promise<{ commitSha: string }>
+  abstract createCommit(repo: RepoRef, c: NewGitCommit): Promise<{ commitSha: string }>
   abstract createBranch(repo: RepoRef, branch: string, commitSha: string): Promise<void>
 
   async updateBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<'updated' | 'not_fast_forward'> {

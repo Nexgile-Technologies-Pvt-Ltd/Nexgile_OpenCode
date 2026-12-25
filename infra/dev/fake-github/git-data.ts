@@ -9,7 +9,7 @@
  * | `GET …/git/blobs/:sha` | the blob, base64 |
  * | `GET …/contents/:path[?ref=]` | RUL-1: a file at a branch or commit: `sha`, `size` and its content in base64 (over 1 MB `encoding: "none"` and no content, as GitHub's `object` type answers); a folder is `type: "dir"`; 404 for a path or commit that is not there |
  * | `POST …/git/blobs` `{ content, encoding? }` | 201 `{ sha }` |
- * | `POST …/git/trees` `{ base_tree?, tree: [{ path, mode, type, sha \| content }] }` | 201 the new tree (`sha: null` removes a path) |
+ * | `POST …/git/trees` `{ base_tree?, tree: [{ path, mode, type, sha \| content }] }` | 201 the new tree (`sha: null` removes a path; 422 for one that the base does not have) |
  * | `GET …/git/commits/:sha` | the commit, with its tree and parents |
  * | `GET …/git/ref/tags/:tag` | RPO-10: the tag's reference: at a commit, or at the tag object of an annotated one |
  * | `GET …/git/tags/:sha` | RPO-10: a tag object, with what it points at |
@@ -279,6 +279,8 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
         if (pathProblem(e.path)) return invalid('Invalid tree info', [{ resource: 'Tree', field: 'path', code: 'invalid' }])
         const path = e.path as string
         if (e.sha === null) {
+          // GitHub takes away only what the base has
+          if (base === null || !gitBytes(dir, ['ls-tree', base, '--', path]).stdout.length) return invalid('GitRPC::BadObjectState')
           lines.push(`0 ${'0'.repeat(40)}\t${path}`)
           continue
         }

@@ -23,7 +23,7 @@ import { objectOf, scopesOf } from '../../modules/git/bitbucket/api.ts'
 import { cloudNameOf, cloudRepositoryAddress } from '../../modules/git/bitbucket/cloud.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { patchesOf } from './diff-text.ts'
-import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type GitFileChange, type HostChangeText, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type GitFileChange, type HostChangeText, type NewGitCommit, type RepoRef } from './git-host.ts'
 import {
   ANSWER_MAX_BYTES,
   BITBUCKET_DESCRIPTION_MAX,
@@ -169,7 +169,7 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
 
   async createCommit(
     repo: RepoRef,
-    c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string; branch?: string; roots?: readonly string[] },
+    c: NewGitCommit,
   ): Promise<{ commitSha: string }> {
     const { branch } = c
     if (!branch) throw new BitbucketHostRequestError('src.create', null, 'A commit in Bitbucket needs the branch it goes on.', false)
@@ -178,7 +178,7 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     // a file that may be run stays one: Bitbucket makes a plain file of what is sent without saying so
     const listing = await this.readTreeListing(repo, c.baseTreeSha, c.roots && c.roots.length > 0 ? c.roots : rootsOf(c.files.map((f) => f.path)))
     const programs = new Set(listing.entries.filter((e) => e.mode === '100755').map((e) => e.path))
-    const form = commitForm({ message: c.message, branch, parents: c.parentSha }, c.files.map((f) => ({ ...f, executable: programs.has(f.path) })))
+    const form = commitForm({ message: c.message, branch, parents: c.parentSha }, c.files.map((f) => ({ ...f, executable: programs.has(f.path) })), c.deleted)
     const res = await this.send('src.create', '/src', { method: 'POST', body: form, timeoutMs: COMMIT_TIMEOUT_MS, scope: CLOUD_SCOPES.write })
     if (res.status === 409) throw new GitHostBranchMovedError(branch)
     this.ok('src.create', res)
@@ -362,13 +362,15 @@ export function pullRequestOf(v: Record<string, unknown>): BitbucketPullRequest 
  * a word of Bitbucket's own (`x-attributes`) beside its name. A path starts with `/`, so that a file called `message` is
  * not taken for the commit's message.
  */
-export function commitForm(fields: Readonly<Record<string, string>>, files: ReadonlyArray<GitFileChange & { executable?: boolean }>): { type: string; bytes: Uint8Array } {
+export function commitForm(fields: Readonly<Record<string, string>>, files: ReadonlyArray<GitFileChange & { executable?: boolean }>, deleted: readonly string[] = []): { type: string; bytes: Uint8Array } {
   const boundary = `nexgile-${crypto.randomUUID()}`
   // as browsers write a name with these characters
   const name = (value: string) => value.replace(/"/g, '%22').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
   const parts: Uint8Array[] = []
   const add = (head: string, content: Uint8Array) => parts.push(Buffer.from(`--${boundary}\r\n${head}\r\n\r\n`), content, Buffer.from('\r\n'))
   for (const [field, value] of Object.entries(fields)) add(`Content-Disposition: form-data; name="${field}"`, Buffer.from(value))
+  // a path that is named without a content of its own is taken away
+  for (const path of deleted) add('Content-Disposition: form-data; name="files"', Buffer.from(`/${path}`))
   for (const f of files) {
     const file = f.path.split('/').at(-1)!
     add(`Content-Disposition: form-data; name="/${name(f.path)}"; filename="${name(file)}"${f.executable ? '; x-attributes="executable"' : ''}\r\nContent-Type: application/octet-stream`, typeof f.content === 'string' ? Buffer.from(f.content) : f.content)

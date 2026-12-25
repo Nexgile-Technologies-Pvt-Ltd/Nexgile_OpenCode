@@ -42,7 +42,7 @@ import { AzureSignInError } from '../../modules/git/azure-devops/entra.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { HostUnavailableError } from '../../modules/git/gitlab.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import { CHANGE_COMMENTS_MAX, changeText, commitIds, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type GitFileAt, type GitCommitText, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type RepoRef } from './git-host.ts'
 import { outermost, rootsOf } from './gitlab-host-client.ts'
 import { TreeParts } from './tree-parts.ts'
 import { unifiedDiff } from './unified-diff.ts'
@@ -544,6 +544,12 @@ export class AzureDevOpsHostClient implements GitHostClient {
     return Array.isArray(c?.parents) ? commitIds(c.parents) : null
   }
 
+  async textOfCommit(_repo: RepoRef, commitSha: string): Promise<GitCommitText | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('textOfCommit takes a commit id')
+    const c = await this.find('commits.get', `/commits/${commitSha}?changeCount=0`)
+    return c && commitTextOf(c.comment, obj(c.author).name)
+  }
+
   async mergeBaseOf(_repo: RepoRef, a: string, b: string): Promise<string | null> {
     if (!SHA.test(a) || !SHA.test(b)) throw new TypeError('mergeBaseOf takes two commit ids')
     const page = await this.find('diffs.commits', `/diffs/commits?diffCommonCommit=true&$top=1&baseVersion=${a}&baseVersionType=commit&targetVersion=${b}&targetVersionType=commit`, { timeoutMs: LONG_TIMEOUT_MS })
@@ -569,7 +575,7 @@ export class AzureDevOpsHostClient implements GitHostClient {
 
   async createCommit(
     repo: RepoRef,
-    c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string; branch?: string; roots?: readonly string[] },
+    c: NewGitCommit,
   ): Promise<{ commitSha: string }> {
     const { branch } = c
     if (!branch) throw new AzureHostRequestError('pushes.create', null, 'A commit in Azure DevOps needs the branch it goes on.', false)
@@ -578,11 +584,12 @@ export class AzureDevOpsHostClient implements GitHostClient {
     // add or edit: what is a file at the parent
     const listing = await this.readTreeListing(repo, c.baseTreeSha, c.roots && c.roots.length > 0 ? c.roots : rootsOf(c.files.map((f) => f.path)))
     const there = new Set(listing.entries.filter((e) => e.type === 'blob').map((e) => e.path))
-    const changes = []
+    const changes: Array<{ changeType: 'add' | 'edit' | 'delete'; item: { path: string }; newContent?: { content: string; contentType: string } }> = []
     for (const f of c.files) {
       const exists = there.has(f.path) || (listing.truncated && (await this.item(c.parentSha, f.path))?.type === 'blob')
       changes.push({ changeType: exists ? 'edit' : 'add', item: { path: `/${f.path}` }, newContent: { content: Buffer.from(f.content).toString('base64'), contentType: 'base64encoded' } })
     }
+    for (const path of c.deleted ?? []) changes.push({ changeType: 'delete', item: { path: `/${path}` } })
     const res = await this.send('pushes.create', '/pushes', {
       method: 'POST',
       json: { refUpdates: [{ name: `${HEADS}${branch}`, oldObjectId: c.parentSha }], commits: [{ comment: c.message, changes }] },

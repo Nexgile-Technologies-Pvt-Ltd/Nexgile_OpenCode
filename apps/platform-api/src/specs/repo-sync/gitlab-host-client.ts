@@ -61,7 +61,7 @@ import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { relayProblemOf } from '../../modules/git/relay-connection.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
-import { CHANGE_COMMENTS_MAX, changeText, commitIds, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type ChangedTreeFile, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type RepoRef, type TreePage } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type ChangedTreeFile, type GitFileAt, type GitCommitText, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type RepoRef, type TreePage } from './git-host.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
@@ -522,6 +522,12 @@ export class GitLabHostClient implements GitHostClient {
     return Array.isArray(c?.parent_ids) ? commitIds(c.parent_ids) : null
   }
 
+  async textOfCommit(_repo: RepoRef, commitSha: string): Promise<GitCommitText | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('textOfCommit takes a commit id')
+    const c = await this.call<{ message?: unknown; author_name?: unknown }>({ op: 'commits.get', path: `/repository/commits/${commitSha}` }, 'null')
+    return c && commitTextOf(c.message, c.author_name)
+  }
+
   async mergeBaseOf(_repo: RepoRef, a: string, b: string): Promise<string | null> {
     if (!SHA.test(a) || !SHA.test(b)) throw new TypeError('mergeBaseOf takes two commit ids')
     try {
@@ -632,7 +638,7 @@ export class GitLabHostClient implements GitHostClient {
 
   async createCommit(
     repo: RepoRef,
-    c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string; branch?: string; roots?: readonly string[] },
+    c: NewGitCommit,
   ): Promise<{ commitSha: string }> {
     const branch = c.branch
     if (!branch) throw new GitLabHostRequestError('commits.create', null, 'A GitLab commit needs the branch it goes on.', false)
@@ -653,6 +659,7 @@ export class GitLabHostClient implements GitHostClient {
         encoding: text ? 'text' : 'base64',
       })
     }
+    for (const path of c.deleted ?? []) actions.push({ action: 'delete', file_path: path })
     const made = await this.call<{ id?: unknown; parent_ids?: unknown }>({
       op: 'commits.create',
       method: 'POST',

@@ -183,7 +183,7 @@ export function answerGit(c: GitContext, who: GitCaller, request: SourceRequest,
 
   const commitJson = (info: CommitInfo) => {
     const when = at(info.committer.date)
-    return { commitId: info.sha, treeId: info.tree, author: { name: 'A Person', email: 'person@example.test', date: when }, committer: { name: 'A Person', email: 'person@example.test', date: when }, comment: info.message, parents: info.parents, url: `${c.url}/commits/${info.sha}`, remoteUrl: `${c.url}/commit/${info.sha}` }
+    return { commitId: info.sha, treeId: info.tree, author: { name: info.author.name, email: info.author.email, date: at(info.author.date) }, committer: { name: 'A Person', email: 'person@example.test', date: when }, comment: info.message, parents: info.parents, url: `${c.url}/commits/${info.sha}`, remoteUrl: `${c.url}/commit/${info.sha}` }
   }
   const versionOf = (prefix: string): string | null => {
     const version = query.get(`${prefix}version`) ?? query.get(`${prefix}Version`) ?? ''

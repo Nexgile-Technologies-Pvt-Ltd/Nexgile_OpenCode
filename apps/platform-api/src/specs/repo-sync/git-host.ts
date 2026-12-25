@@ -70,6 +70,32 @@ export interface GitFileChange {
   content: string | Uint8Array
 }
 
+/** One commit to make. */
+export interface NewGitCommit {
+  parentSha: string
+  baseTreeSha: string
+  /** New and changed files. */
+  files: GitFileChange[]
+  /** STU-11: files that go. Each of them is there at the parent: most hosts refuse a commit that takes away what is not there. */
+  deleted?: readonly string[]
+  message: string
+  branch?: string
+  roots?: readonly string[]
+}
+
+/** STU-11: what a commit says, and the name its author gave: Git takes any name, so it proves nobody. */
+export interface GitCommitText {
+  message: string
+  author: string | null
+}
+/** Characters of a commit's text that are read. */
+const COMMIT_TEXT_CHARS = 10_000
+const COMMIT_AUTHOR_CHARS = 200
+export const commitTextOf = (message: unknown, author: unknown): GitCommitText => ({
+  message: typeof message === 'string' ? message.slice(0, COMMIT_TEXT_CHARS).toWellFormed().trimEnd() : '',
+  author: typeof author === 'string' && author.trim() !== '' ? author.trim().slice(0, COMMIT_AUTHOR_CHARS).toWellFormed() : null,
+})
+
 /** RUL-1: a file of a commit. */
 export interface GitFileAt {
   /** Its Git blob; null when it was too large to be read. */
@@ -161,10 +187,7 @@ export interface GitHostClient {
    * onto the branch (a new one from `parentSha`, or one whose head is still `parentSha`: `GitHostBranchMovedError`
    * otherwise). `roots` are the folders the files are under.
    */
-  createCommit(
-    repo: RepoRef,
-    c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string; branch?: string; roots?: readonly string[] },
-  ): Promise<{ commitSha: string }>
+  createCommit(repo: RepoRef, c: NewGitCommit): Promise<{ commitSha: string }>
   createBranch(repo: RepoRef, branch: string, commitSha: string): Promise<void>
   /** Moves the branch without force: a branch that moved meanwhile is not overwritten. */
   updateBranch(repo: RepoRef, branch: string, commitSha: string): Promise<'updated' | 'not_fast_forward'>
@@ -184,6 +207,8 @@ export interface GitHostClient {
   compareCommits?(repo: RepoRef, base: string, head: string, opts?: { diffs?: number }): Promise<CommitChanges | null>
   /** RPO-14: the commits a commit came after, the first one first (none for a branch's first commit); null when it is not there. */
   parentsOf?(repo: RepoRef, commitSha: string): Promise<string[] | null>
+  /** STU-11: what a commit says and who wrote it; null when it is not there. */
+  textOfCommit?(repo: RepoRef, commitSha: string): Promise<GitCommitText | null>
   /** RPO-14: the last commit that both have; null when they have none, or when either is not there. */
   mergeBaseOf?(repo: RepoRef, a: string, b: string): Promise<string | null>
   /**
@@ -492,9 +517,20 @@ export class GitHubHostClient implements GitHostClient {
     return { sha: f.sha, bytes: await this.readBlob(repo, f.sha) }
   }
 
-  async createCommit(repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string }): Promise<{ commitSha: string }> {
+  async textOfCommit(repo: RepoRef, commitSha: string): Promise<GitCommitText | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('textOfCommit takes a commit id')
+    try {
+      const c = await this.call<{ message?: unknown; author?: { name?: unknown } | null }>(repo, { endpoint: 'git.commit', path: `/git/commits/${commitSha}` })
+      return commitTextOf(c.message, c.author?.name)
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+  }
+
+  async createCommit(repo: RepoRef, c: NewGitCommit): Promise<{ commitSha: string }> {
     // Text up to 256 KB goes inline in the tree (one call for most exports); larger or binary content as a blob first.
-    const entries: Array<{ path: string; mode: string; type: 'blob'; sha: string } | { path: string; mode: string; type: 'blob'; content: string }> = []
+    const entries: Array<{ path: string; mode: string; type: 'blob'; sha: string | null } | { path: string; mode: string; type: 'blob'; content: string }> = []
     for (const f of c.files) {
       if (typeof f.content === 'string' && Buffer.byteLength(f.content, 'utf8') <= INLINE_TREE_BYTES) {
         entries.push({ path: f.path, mode: '100644', type: 'blob', content: f.content })
@@ -505,6 +541,8 @@ export class GitHubHostClient implements GitHostClient {
       if (typeof blob.sha !== 'string') throw new GitHubRequestError('git.blob.create', 201, 'GitHub gave no blob sha', false)
       entries.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha })
     }
+    // GitHub takes away what has no blob in the new tree
+    for (const path of c.deleted ?? []) entries.push({ path, mode: '100644', type: 'blob', sha: null })
     const tree = await this.call<{ sha?: unknown }>(repo, { endpoint: 'git.tree.create', method: 'POST', path: '/git/trees', json: { base_tree: c.baseTreeSha, tree: entries } })
     if (typeof tree.sha !== 'string') throw new GitHubRequestError('git.tree.create', 201, 'GitHub gave no tree sha', false)
     const commit = await this.call<{ sha?: unknown }>(repo, { endpoint: 'git.commit.create', method: 'POST', path: '/git/commits', json: { message: c.message, tree: tree.sha, parents: [c.parentSha] } })

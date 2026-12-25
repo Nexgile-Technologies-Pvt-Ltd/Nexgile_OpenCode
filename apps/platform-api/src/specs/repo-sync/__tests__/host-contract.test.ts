@@ -241,6 +241,36 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucket
       expect(h.git.head(name)).toBe(two)
     })
 
+    test('STU-11: a commit takes files away beside new and changed ones, and a folder without a file goes', async () => {
+      const { name, sha } = branch({ 'pack/one.yaml': 'one\n', 'pack/two.yaml': 'two\n', 'pack/deep/er/three.yaml': 'three\n', 'pack/run': { executable: 'run\n' }, 'packs/one.yaml': 'beside\n' })
+      const parent = await h.host.getCommit(h.ref, sha)
+      const make = async (from: string, tree: string, c: { files: GitFileChange[]; deleted: string[] }) => {
+        const made = await h.host.createCommit(h.ref, { parentSha: from, baseTreeSha: tree, ...c, message: 'Version 2', branch: name, roots: ['pack'] })
+        expect(await h.host.updateBranch(h.ref, name, made.commitSha)).toBe('updated')
+        return made.commitSha
+      }
+      const one = await make(sha, parent!.treeSha, { files: [{ path: 'pack/one.yaml', content: 'one 2\n' }, { path: 'pack/deep/four.yaml', content: 'four\n' }], deleted: ['pack/two.yaml', 'pack/deep/er/three.yaml', ODD] })
+      expect(h.git.head(name)).toBe(one)
+      expect(h.git.commit(one)!.parents).toEqual([sha])
+      expect(h.git.changes(sha, one).map((c) => [c.status, c.path]).sort()).toEqual([['A', 'pack/deep/four.yaml'], ['D', ODD], ['D', 'pack/deep/er/three.yaml'], ['D', 'pack/two.yaml'], ['M', 'pack/one.yaml']].sort())
+      const { treeSha } = (await h.host.getCommit(h.ref, one))!
+      const after = await h.host.readTreeListing(h.ref, treeSha, ['pack', 'docs'])
+      expect(pathsOf(after.entries.filter((e) => e.path.startsWith('pack/') || e.path.startsWith('docs')))).toEqual(['pack/deep', 'pack/deep/four.yaml', 'pack/one.yaml', 'pack/run'])
+      // only taking away, down to the last file: the folder is gone, and what is beside it is there
+      const two = await make(one, treeSha, { files: [], deleted: ['pack/one.yaml', 'pack/run', 'pack/deep/four.yaml'] })
+      expect(h.git.entry(two, 'pack')).toBeNull()
+      expect(h.git.entry(two, 'packs/one.yaml')).not.toBeNull()
+      expect(h.git.changes(one, two).map((c) => c.status)).toEqual(['D', 'D', 'D'])
+    })
+
+    test('STU-11: what a commit says and who wrote it', async () => {
+      const { name } = branch()
+      const sha = h.git.write(name, { 'a.md': 'a\n' }, { message: 'Rückgaben up to 200\n\nauthor nobody <x> 1 +0000\nSecond line', author: { name: 'Zoë Ö. Person', email: 'zoe@example.test' } })!
+      expect(await h.host.textOfCommit!(h.ref, sha)).toEqual({ message: 'Rückgaben up to 200\n\nauthor nobody <x> 1 +0000\nSecond line', author: 'Zoë Ö. Person' })
+      expect(await h.host.textOfCommit!(h.ref, NOWHERE)).toBeNull()
+      expect(() => h.host.textOfCommit!(h.ref, 'main')).toThrow()
+    })
+
     test('a branch that moved is not overwritten, and one that somebody made meanwhile is not taken', async () => {
       const mine = branch()
       const theirs = h.git.write(mine.name, { 'theirs.md': 'theirs\n' })

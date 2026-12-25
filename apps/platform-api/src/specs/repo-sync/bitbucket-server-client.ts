@@ -19,7 +19,7 @@ import { SERVER_PERMISSIONS, serverAccount } from '../../modules/git/bitbucket/s
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { fetchObjects, type GitObjectRead } from './git-fetch.ts'
 import { commitOn, pushCommit, type GitPerson, type PushAnswer } from './git-push.ts'
-import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type GitFileChange, type HostChangeText, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type HostChangeText, type NewGitCommit, type RepoRef } from './git-host.ts'
 import {
   ANSWER_MAX_BYTES,
   BITBUCKET_DESCRIPTION_MAX,
@@ -158,13 +158,13 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
 
   async createCommit(
     _repo: RepoRef,
-    c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string; branch?: string; roots?: readonly string[] },
+    c: NewGitCommit,
   ): Promise<{ commitSha: string }> {
     const { branch } = c
     if (!branch) throw new BitbucketHostRequestError('git.push', null, 'A commit in Bitbucket needs the branch it goes on.', false)
     const current = await this.branchHead(branch)
     if (current && current !== c.parentSha) throw new GitHostBranchMovedError(branch)
-    const made = await commitOn({ parent: c.parentSha, baseTree: c.baseTreeSha, files: c.files, message: c.message, by: await this.author(), at: new Date() }, (trees) =>
+    const made = await commitOn({ parent: c.parentSha, baseTree: c.baseTreeSha, files: c.files, deleted: c.deleted ?? [], message: c.message, by: await this.author(), at: new Date() }, (trees) =>
       this.git('git.tree', (remote) => fetchObjects(remote, trees, { filter: 'tree:0', maxBytes: ANSWER_MAX_BYTES })),
     )
     let answer: PushAnswer
