@@ -310,7 +310,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
         // else Bun lets a second program listen at the same port, and each gets a part of the requests
         reusePort: false,
         development: false,
-        idleTimeout: 60,
+        // Longer than what stands in front keeps a connection that nobody uses: 60 seconds at nginx and the load balancer of Amazon, 90 at
+        // Traefik. Else the Runtime closes one while the next request is on its way, and that request is lost (#1551)
+        idleTimeout: 120,
         async fetch(request) {
           running++
           try {
