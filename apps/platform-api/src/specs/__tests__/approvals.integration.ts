@@ -312,6 +312,22 @@ describe('approve', () => {
     expect(await starters(imported)).toEqual([undefined, true, undefined])
   })
 
+  test('a Quick spec, which has no current document, names the first one that nobody wrote, and none while suggestions wait before it', async () => {
+    const next = async (spec: Spec) => (await approvals(P.commenter, spec)).nextToWrite
+    expect(await next(await newSpec('quick'))).toBe('requirements')
+    // a flow has its current document instead
+    expect(await next(await newSpec())).toBeUndefined()
+    const written = await newSpec('quick', { requirements: '# Codes\n\n1. WHEN a code is typed, THE shop SHALL take it off within 15 minutes.\n' })
+    expect(await next(written)).toBe('design')
+    const made = await w.call(P.commenter, 'POST', `/api/v1/orgs/${A}/documents/${written.docs.requirements as string}/suggestions`, { kind: 'replace', anchor: { quote: { exact: '15 minutes' } }, text: '30 minutes' })
+    expect(made.status).toBe(201)
+    expect(await next(written)).toBeUndefined()
+    expect((await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/suggestions/${made.body.id}/reject`, {})).status).toBe(200)
+    expect(await next(written)).toBe('design')
+    const all = await newSpec('quick', { requirements: '# Codes\n\n1. A code is taken off.\n', design: '# Design\n\nOne table holds the codes.\n', tasks: '# Tasks\n\n- [ ] 1. Make the table\n' })
+    expect(await next(all)).toBeUndefined()
+  })
+
   test('required 2: the first approval is 1 of 2 and does not lock, the same person cannot approve twice, the second locks (AC3, C4, C16)', async () => {
     const spec = await newSpec()
     const reqId = spec.docs.requirements as string

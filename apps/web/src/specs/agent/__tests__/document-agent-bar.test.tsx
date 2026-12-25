@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { render, textOf } from '../../__tests__/fixtures'
-import { DocumentAgentBarView } from '../DocumentAgentBar'
+import { DocumentAgentBarView, notWritten } from '../DocumentAgentBar'
 
 const noop = () => {}
 const view = (o: { emptyFile?: string | null; draftWaits?: boolean; jobStatus?: string | null }) => render(<DocumentAgentBarView emptyFile={o.emptyFile ?? null} draftWaits={o.draftWaits} jobStatus={o.jobStatus ?? null} onDraft={noop} onShowJob={noop} />)
@@ -36,5 +36,18 @@ describe('the bar above a document', () => {
 
   test('a written document without a job has no bar', () => {
     expect(textOf(view({}))).toBe('')
+  })
+
+  test('it stands on the current document of a flow, and in a Quick spec on the first one that nobody wrote', () => {
+    const phase = (o: Record<string, unknown>) => ({ documentId: 'r', state: 'current', starter: true, pendingSuggestions: 0, ...o }) as never
+    const requirements = { documentId: 'r', kind: 'requirements' }
+    const design = { documentId: 'd', kind: 'design' }
+    const flow = { phases: [phase({}), phase({ documentId: 'd', state: 'waiting', starter: undefined })] }
+    expect([requirements, design].map((doc) => notWritten(flow, doc))).toEqual([true, false])
+    expect(notWritten({ phases: [phase({ starter: false })] }, requirements)).toBe(false)
+    expect(notWritten({ phases: [phase({ pendingSuggestions: 1 })] }, requirements)).toBe(false)
+    // a Quick spec has no phases: the server names the document
+    expect([requirements, design].map((doc) => notWritten({ phases: [], nextToWrite: 'design' }, doc))).toEqual([false, true])
+    expect([requirements, design].map((doc) => notWritten({ phases: [] }, doc))).toEqual([false, false])
   })
 })

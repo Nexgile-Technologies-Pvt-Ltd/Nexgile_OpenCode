@@ -166,6 +166,12 @@ The project's **Work items** tab (`/o/<organisation>/specs/<project key>/items`)
 title, status, assignee and more as a table, a board or a roadmap, with filters, groups and saved views
 ([work-item-views.md](work-item-views.md)). The list updates by itself when items change.
 
+**New item** beside the views writes one down by hand: work that is in no task list, and that no test, feedback or ticket
+brought. Editors, Admins and Owners of the project see it. A title is enough. **Feature** says where it belongs: with none it
+goes into the project's backlog; an item of a feature that has a `tasks.md` gets its line there, as [below the others](#items-and-tasksmd).
+Type, priority, assignee and what it is for are optional: the type is Bug for the feature of a bug fix and Feature
+otherwise, and without a purpose the item starts from the project's work item [template](templates.md). **Create item** opens its page.
+
 The item page (`/o/<organisation>/specs/<project key>/items/<key>`) shows every field, sub-tasks, Waits for and Blocks,
 the description, the linked criteria, links, the discussion and the history. Viewers and Commenters read it;
 Commenters, Editors, Admins and Owners comment; Editors, Admins and Owners change it; Admins and Owners delete an item

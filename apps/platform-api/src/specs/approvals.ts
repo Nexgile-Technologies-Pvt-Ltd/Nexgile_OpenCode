@@ -1862,6 +1862,21 @@ async function stillStarter(tx: OrgTx, specId: string, phase: string): Promise<b
   return doc !== undefined && isStarterText(tx, phase as SpecDocKind, doc)
 }
 
+/** The documents of a spec in the order they are written, where no flow orders them (a Quick spec). */
+const WRITING_ORDER: readonly SpecPhase[] = ['requirements', 'bugfix', 'design', 'tasks']
+
+/** The first document of a Quick spec that nobody wrote. Null too while suggestions wait in it or in one before it: somebody reads those first. */
+async function firstUnwritten(tx: OrgTx, specId: string, docs: ReadonlyArray<{ id: string; kind: string; revision: number }>, suggested: (documentId: string) => boolean): Promise<SpecPhase | null> {
+  for (const phase of WRITING_ORDER) {
+    const doc = docs.find((d) => d.kind === phase)
+    if (!doc) continue
+    if (suggested(doc.id)) return null
+    // an edited document is a written one, so its text is not read
+    if (doc.revision === 1 && (await stillStarter(tx, specId, phase))) return phase
+  }
+  return null
+}
+
 /** The spec's approvals for the workflow bar and the Approvals panel (the caller's transaction); `openPoints`: with the open points that concern it; `coverage`: with the requirements without a source; `deputies`: the moment at which who stands in for whom counts. */
 export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string, { sources = false, coverage = false, openPoints = false, deputies = null }: { sources?: boolean; coverage?: boolean; openPoints?: boolean; deputies?: DeputiesAt } = {}): Promise<SpecApprovals> {
   const spec = await lockSpec(tx, specId, { forUpdate: false })
@@ -1891,6 +1906,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
       (select count(*)::int from spec_comment_threads c where c.org_id = d.org_id and c.document_id = d.id and c.status = 'open') as comments
     from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.deleted_at is null`
   const starter = gated && cur ? await stillStarter(tx, specId, cur) : false
+  const nextToWrite = gated ? null : await firstUnwritten(tx, specId, docs, (id) => (counts.find((c) => c.documentId === id)?.suggestions ?? 0) > 0)
   // REG-3: what rests on a draft or a replaced file
   const restsOn = sources ? await draftSourcesOf(tx, actor, docs.map((d) => d.id)) : new Map<string, RestsOn>()
   // TRC-2: what changed since somebody looked
@@ -2011,6 +2027,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     ...(points ? { openPoints: { count: points.n, items: points.items } } : {}),
     ...(assumptions ? { assumptions: { count: assumptions.n, items: assumptions.items } } : {}),
     phases,
+    ...(nextToWrite ? { nextToWrite } : {}),
     mayManagePolicy: managesPolicy,
     mayRequestReview: !!role && ROLE_RANK[role] >= ROLE_RANK.editor,
     approverCount: approvers.length,

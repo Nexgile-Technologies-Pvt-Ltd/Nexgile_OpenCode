@@ -2,7 +2,8 @@
  * The bar above a spec's document that says what the agent can do or is doing with it:
  *
  * - The document waiting for approval still holds the template it started with: it says so and offers **Draft with
- *   agent**, the toolbar's action of that name. It goes once the document is written, by the agent or by hand.
+ *   agent**, the toolbar's action of that name. It goes once the document is written, by the agent or by hand. In a
+ *   Quick spec, where nothing waits for approval, it stands on the first document that nobody wrote.
  * - The agent wrote that document, and its text rests on restricted sources and waits for this person (TRC-9): it says
  *   that and leads to it, so that nobody has a draft written twice.
  * - The agent has a job on the document, and the page is narrow: the job's status with **Show the job**. On a wide page
@@ -10,6 +11,7 @@
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { SpecApprovals } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useSpecApprovals } from '../approvals/store'
@@ -62,14 +64,20 @@ export function DocumentAgentBarView({ emptyFile, draftWaits = false, jobStatus,
   )
 }
 
+/** Whether this is the document to write now: the current phase's, or a Quick spec's next one, with nothing of its own and no suggestion in it. */
+export function notWritten(approvals: Pick<SpecApprovals, 'phases' | 'nextToWrite'>, doc: { documentId: string; kind: string }): boolean {
+  if (approvals.nextToWrite !== undefined) return approvals.nextToWrite === doc.kind
+  const phase = approvals.phases.find(p => p.documentId === doc.documentId)
+  return phase?.state === 'current' && phase.starter === true && phase.pendingSuggestions === 0
+}
+
 export function DocumentAgentBar({ ctx, client, onDraft, onShowJob }: { ctx: SpecDocumentContext; client: SpecsClient; onDraft(): void; onShowJob(): void }) {
   const { t } = useTranslation()
   const { orgId, projectId, documentId, editor } = ctx
   const { state: approvals, reload } = useSpecApprovals(client, orgId, ctx.specId)
   const store = useMemo(() => agentJobStoreFor(client, { orgId, projectId, documentId }), [client, documentId, orgId, projectId])
   const { job, composing } = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
-  const phase = approvals?.status === 'ready' ? approvals.value.phases.find(p => p.documentId === documentId) : undefined
-  const starter = phase?.state === 'current' && phase.starter === true && phase.pendingSuggestions === 0
+  const starter = approvals?.status === 'ready' && notWritten(approvals.value, { documentId, kind: ctx.kind })
 
   // typing makes the document a written one, but no project event says so: hide at once, and read the step again
   const [typed, setTyped] = useState(false)

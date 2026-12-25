@@ -411,6 +411,11 @@ export const SpecApprovals = z.strictObject({
   currentPhase: SpecPhaseSchema.nullable(),
   phases: z.array(SpecPhaseStatus).max(4),
   /**
+   * A Quick spec only, which has no current phase: the first of its documents that nobody wrote yet, as `starter` says it
+   * of a phase. Absent when they are all written, and while suggestions wait in that document or in one before it.
+   */
+  nextToWrite: SpecPhaseSchema.optional(),
+  /**
    * RPL-2: how the spec's latest rehearsal stands against the checks its requirements name now, which the policy may ask
    * for before the last approval: `none` entered, `failed`, `held`, or `no_checks` named. Null for a spec that moves no data.
    */

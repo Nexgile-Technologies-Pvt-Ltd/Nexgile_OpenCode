@@ -3,6 +3,7 @@
  * and `/items/roadmap` (steps 4 and 5): the table, board or roadmap with its views, filters, edits and live updates
  * (`ViewsWorkspace`). The people of the project (assignee choices), its phases (read again when one changes: the
  * roadmap's lanes and bands, the board's phase columns) and its specs (the Spec column, spec swimlanes) are read here.
+ * **New item** (`items/NewWorkItem.tsx`) writes one down by hand, beside the views.
  * IMP-5: **Urgent fix** and the way to the project's urgent fixes, beside the views.
  * SGN-5: the way to the project's requests to and from other projects, there too.
  */
@@ -13,6 +14,7 @@ import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
+import { NewWorkItemButton } from '../items/NewWorkItem'
 import { useProjectStatuses } from '../items/use-statuses'
 import { usePhases } from './use-phases'
 import type { TableLookups } from './cells'
@@ -36,7 +38,7 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items">
       {/* Only the view reads its initial filters and subscriptions from the new address. */}
-      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} headerActions={onPartsOnly(project) ? null : <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>} />
+      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} headerActions={onPartsOnly(project) ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} /><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>} />
     </ProjectFrame>
   )
 }

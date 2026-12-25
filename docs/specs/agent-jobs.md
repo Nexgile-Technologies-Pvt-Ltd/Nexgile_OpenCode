@@ -15,6 +15,8 @@ or status proposals that a person accepts or rejects. The editor side is
 | **Refine with agent** | the document's toolbar | Opens a box in the **Agent** tab for what to change ("add error cases for an expired session"). The instruction is optional: without one the agent improves the document as it sees fit. |
 | **Ask agent** | the menu beside selected text | The same box, for the selected passage only (at most 2,000 characters). Words that wait there as a suggestion are not part of it: the agent reads the document as it stands. Only changes that touch the passage become suggestions; any other change the agent makes is counted as skipped. |
 
+- The bar stands on the document that waits for approval. A Quick Spec has none, so there it stands on the first document
+  that nobody wrote, once no suggestion waits in the ones before it.
 - The buttons show to the project's Editors, Admins and Owners while they are editing or suggesting. Commenters,
   Viewers and anyone in **Viewing** mode do not see them, and the server refuses their requests (403).
 - The box of Draft and Refine has **Use these sources** (GRN-6): pick up to 20 knowledge files, documents or work

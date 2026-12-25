@@ -47,6 +47,15 @@ const LIMIT_WORDS: Readonly<Record<string, SpecsProblem>> = {
   labels_per_project: { key: 'specs.workItems.errors.limitLabels', values: { max: WORK_ITEM_LIMITS.labelsPerProject } },
 }
 
+/**
+ * A purpose, or what is out of scope, that is refused for its length. The same fields are refused for a control
+ * character too, which only the issue's own words tell apart (the schema's limit of characters, and of bytes).
+ */
+function sectionTooLong(error: unknown): boolean {
+  const details = (error as { details?: unknown } | null)?.details
+  return Array.isArray(details) && details.some((issue: { path?: unknown; message?: unknown } | null) => /\.(?:purpose|outOfScope)$/.test(String(issue?.path)) && /at most|<=/.test(String(issue?.message)))
+}
+
 export interface WorkItemProblem extends SpecsProblem {
   /** 409 `version_conflict`: the page offers "Reload and apply my change again". */
   conflict?: boolean
@@ -83,6 +92,7 @@ export function workItemProblem(error: unknown): WorkItemProblem {
   if (code === 'validation_failed') {
     const field = invalidPaths(error).flatMap((path) => path.split('.')).find((part) => Object.hasOwn(FIELD_WORDS, part))
     if (field) return FIELD_WORDS[field]!
+    if (sectionTooLong(error)) return { key: 'specs.workItems.errors.section', values: { size: WORK_ITEM_LIMITS.sectionBytes / 1024 } }
   }
   return specsProblem(error)
 }
