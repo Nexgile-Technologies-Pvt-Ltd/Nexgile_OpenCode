@@ -185,6 +185,28 @@ describe('meanwhile', () => {
     await stop(id, next.id)
   })
 
+  test('somebody tries the draft in the same Runtime: a try is no run of the tests, and keeps nobody from starting them', async () => {
+    const id = await r.approved()
+    const run = await start(id)
+    r.m.w.clock.now += 1000
+    runtime.takes = ['releases', 'tests', 'try']
+    try {
+      await runtime.news()
+      const { version } = await r.files(id)
+      const tried = await r.call(A.editor, 'POST', id, '/tries', { version, ...PLACE(), start: { kind: 'workflow', id: 'refund' }, models: [null], input: { letterId: 'letter-1', customerId: 'cus-1', letter: 'It is broken.' } })
+      expect([tried.status, tried.body.error]).toEqual([201, undefined])
+      const { id: tryId } = tried.body.tries[0]
+      expect((await last(id)).id).toBe(run.id)
+      expect(await r.refused(r.call(A.editor, 'POST', id, `/test-runs/${tryId}/stop`))).toMatchObject({ status: 404 })
+      await stop(id, run.id)
+      expect((await start(id)).state).toBe('waiting')
+      expect((await r.call(A.editor, 'POST', id, `/tries/${tryId}/stop`)).status).toBe(200)
+      await stop(id, (await last(id)).id)
+    } finally {
+      runtime.takes = ['releases', 'tests']
+    }
+  })
+
   test('two people start them at the same moment: one run', async () => {
     const id = await r.approved()
     const answers = await Promise.all([startIt(id), startIt(id, {}, A.admin)])
@@ -232,7 +254,9 @@ describe('there is no report, and the page says why', () => {
     const other = await connected('Another machine')
     await start(id, { runtimeId: other.id })
     expect((await r.m.w.call(A.owner, 'POST', `/api/v1/orgs/${r.m.c.orgA.id}/studio/runtimes/${other.id}/take-back`)).status).toBe(200)
-    expect(await last(id)).toMatchObject({ state: 'failed', message: 'The Runtime was disconnected before the tests were over.' })
+    const page = await r.page(id)
+    expect(page.tests.last).toMatchObject({ state: 'failed', message: 'The Runtime was disconnected before the tests were over.' })
+    expect(page.tests.places.map(({ name }) => name)).not.toContain('Another machine')
   })
 })
 
