@@ -1,4 +1,6 @@
 /** Traces, numbers and records to the customer's own systems (CNS-5), docs/agents/telemetry.md. */
+export { type DecisionInput, DecisionReader, type DecisionRecord } from './decision.ts'
+export { DECISION_PAGE_POLICY, type DecisionLanguage, decisionPage, type DecisionPageOptions } from './decision-page.ts'
 export { Follower, type FollowerOptions, type Receiver } from './follow.ts'
 export { NotSent, post, type Post, type Target } from './post.ts'
 export { type LogLine, LogSender } from './logs.ts'

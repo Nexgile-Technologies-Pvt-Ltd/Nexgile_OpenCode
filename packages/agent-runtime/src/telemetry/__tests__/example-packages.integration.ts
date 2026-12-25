@@ -14,7 +14,7 @@ import { workflowFile } from '../../interpreter/__tests__/made-up.ts'
 import { addObservation, getObservations, putReceivers, sha256, type Store } from '../../store/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
 import { ScriptedModel, type ScriptedAnswer } from '../../testing/index.ts'
-import { eventCounter, Follower, LogSender, MetricsSender, traces, type Receiver } from '../index.ts'
+import { DecisionReader, decisionPage, type DecisionRecord, eventCounter, Follower, LogSender, MetricsSender, traces, type Receiver } from '../index.ts'
 import { startReceiver, type TestReceiver } from '../testing/index.ts'
 
 const FIXTURES = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1')
@@ -150,6 +150,13 @@ async function accompany(runIds: string[], options: { says?: 'no'; cancel?: true
   for (const runId of runIds) await w.over(runId)
 }
 
+async function decisionOf(pkg: AgentPackage, runId: string): Promise<DecisionRecord> {
+  const reader = new DecisionReader(pkg, pkg.workflows.refund!)
+  for (const event of await w.record.read({ areaId: 'finance', runId, after: 0, limit: 500 })) reader.add(event)
+  const now = w.clock.now()
+  return reader.result({ areaId: 'finance', runId, caseKey: 'x', isTest: false, package: { name: 'refunds', version: '1.0.0', digest: 'x' }, startedAt: now, endedAt: now })
+}
+
 /** Sends all that there is to the collector. */
 async function send(): Promise<void> {
   const { store } = w.t
@@ -225,6 +232,16 @@ describe('the example packages', () => {
     const canceled = await start(packages.everything, 'everything', { orderId: 'D' })
     await accompany([canceled], { cancel: true })
     expect((await w.row(canceled)).state).toBe('canceled')
+
+    // what the real records of these runs say to the customer
+    const booked = await decisionOf(packages.refund, runs[0]!)
+    expect(booked).toMatchObject({ decision: { result: 'booked', words: 'You get 600.00 euros back.' }, decidedBy: 'person', aPersonTookPart: true, people: ['hugo'], ai: [{ title: 'Read the letter', times: 1 }] })
+    expect(booked.reasons.map(({ kind }) => kind)).toEqual(['rule', 'approval'])
+    const no = await decisionOf(packages.refund, refused)
+    expect(no).toMatchObject({ decision: null, decidedBy: 'person', reasons: [{ kind: 'rule' }, { kind: 'approval', result: 'refused', words: MARKS['reason of a no'] }] })
+    expect(decisionPage(no, { language: 'en', names: {}, reviewers: [] })).toContain('was asked and said no')
+    expect((await decisionOf(packages.refund, failed)).reasons).toMatchObject([{ kind: 'rule' }, { kind: 'approval' }, { kind: 'action', result: 'refused' }])
+
     logs.add({ at: w.clock.now(), level: 'info', event: 'stopped', fields: {} })
     await send()
 
