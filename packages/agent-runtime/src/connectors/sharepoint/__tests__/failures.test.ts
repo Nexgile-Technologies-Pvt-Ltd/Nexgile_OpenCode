@@ -1,6 +1,8 @@
 /** What the connector says when Microsoft does not answer as it should (KDL-2): too many calls, a sign-in that ended, one file that fails. */
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import type { ToolOutcome } from '../../../contracts/index.ts'
 import { CallFailure, NO_PERSON_ACCESS } from '../../failure.ts'
+import type { SharePointConnectorOptions } from '../connector.ts'
 import { callOf, closeDocuments, GRAPH, partsOf, settingsFor, titlesOf, World } from './world.ts'
 
 let w: World
@@ -12,6 +14,26 @@ afterEach(() => w.docs.server.clearFaults())
 afterAll(closeDocuments)
 
 const searches = (asked: readonly string[]) => asked.filter((line) => line.endsWith('/search/query')).length
+
+/** Of two documents the first is read to its end. Then Microsoft gives this answer for the text of the second. */
+async function afterOneDocument(answer: () => Promise<Response>, options: Partial<SharePointConnectorOptions> = {}): Promise<ToolOutcome> {
+  const second = w.library.addFile('More lamps.txt', 'The lantern is red.')
+  const isRead = Promise.withResolvers<void>()
+  let looks = 0
+  const outcome = await w.connector({
+    ...options,
+    fetch: async (address, init) => {
+      const url = String(address)
+      if (url.includes(`/items/${second}/content`)) return isRead.promise.then(answer)
+      const response = await w.fetch(address, init)
+      // the last look at the first one: a moment later nothing of it is on the way any more
+      if (/\/items\/[^/]+\?/.test(url) && !url.includes(second) && ++looks === 2) setTimeout(isRead.resolve, 20)
+      return response
+    },
+  }).read(callOf('lantern'))
+  expect(looks).toBe(2)
+  return outcome
+}
 
 describe('too many calls (429)', () => {
   test('with a short "Retry-After" the connector waits that long and gets its answer', async () => {
@@ -40,9 +62,7 @@ describe('too many calls (429)', () => {
   })
 
   test('with a long one in the middle of the reading ends the call, too: half an answer would look like a whole one', async () => {
-    w.library.addFile('More lamps.txt', 'The lantern is red.')
-    w.docs.server.fail({ path: '/content', times: Infinity }, { kind: 'status', status: 429, retryAfter: 120 })
-    expect(await w.ask('lantern')).toMatchObject({ code: 'too_many_calls' })
+    expect(await afterOneDocument(() => Promise.resolve(new Response('{}', { status: 429, headers: { 'retry-after': '120' } })))).toMatchObject({ code: 'too_many_calls' })
   })
 
   test('and the connector names itself, as Microsoft asks of a program', async () => {
@@ -78,12 +98,8 @@ describe('the sign-in of the person', () => {
   })
 
   test('that ends in the middle of the reading ends the call in the same way', async () => {
-    let calls = 0
-    const connector = w.connector({
-      connectionOf: async () => ({ settings: w.settings, secret: w.tokens.get('mia')!, renew: () => Promise.reject(new CallFailure('not_sent', NO_PERSON_ACCESS, 'Connect again.')) }),
-      fetch: (address, init) => (++calls > 1 ? Promise.resolve(new Response('{}', { status: 401 })) : w.fetch(address, init)),
-    })
-    expect(await connector.read(callOf('lantern'))).toMatchObject({ code: NO_PERSON_ACCESS })
+    const again = { connectionOf: async () => ({ settings: w.settings, secret: w.tokens.get('mia')!, renew: () => Promise.reject(new CallFailure('not_sent', NO_PERSON_ACCESS, 'Connect again.')) }) }
+    expect(await afterOneDocument(() => Promise.resolve(new Response('{}', { status: 401 })), again)).toMatchObject({ code: NO_PERSON_ACCESS })
   })
 
   test('is told to Microsoft Graph and to nobody else, and stands in no answer', async () => {
@@ -106,7 +122,7 @@ describe('one document that fails', () => {
     w.docs.server.fail({ path: `/items/${id}/content`, times: Infinity }, { kind: 'status', status: 500 })
     const outcome = await w.ask('lantern')
     expect(titlesOf(outcome)).toEqual(['Lamps.txt'])
-    expect(outcome).toMatchObject({ notes: [expect.stringMatching(/^One more document was found and could not be read\. .*HTTP 500/)] })
+    expect(outcome).toMatchObject({ notes: ['One more document was found, and it was not given out (server_error). Another try may bring it.'] })
   })
 
   test('when all of them fail, the call fails: no answer looks like "there is nothing"', async () => {

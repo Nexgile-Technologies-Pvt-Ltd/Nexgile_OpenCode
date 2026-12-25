@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import type { ToolOutcome } from '../../../contracts/index.ts'
-import { hasOpenssl, openCompany, type Company } from '../../../http/__tests__/company.ts'
+import { hasOpenssl, openCompany, type Company } from '../../../testing/index.ts'
 import { closedPort } from './world.ts'
 
 const PASSWORD = 'p@ss:MARKER-91/word'

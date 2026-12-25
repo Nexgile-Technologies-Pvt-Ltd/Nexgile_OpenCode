@@ -3,6 +3,7 @@
  * may import this folder.
  */
 export * from './cases.ts'
+export * from './company-network.ts'
 export * from './connector-tests.ts'
 export * from './engine-tests.ts'
 export * from './gateway-tests.ts'

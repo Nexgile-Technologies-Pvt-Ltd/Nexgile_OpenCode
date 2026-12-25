@@ -1187,7 +1187,7 @@ the system shows now, and compares.
 
 <!-- end -->
 
-**`sharepoint`**, for reads:
+**`sharepoint`**, for reads ([sharepoint.md](sharepoint.md#what-a-package-writes)):
 
 <!-- fields: search-call -->
 

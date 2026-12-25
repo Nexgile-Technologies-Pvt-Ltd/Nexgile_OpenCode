@@ -74,7 +74,8 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
     return {
       documents,
       notes: [
-        ...failures.map(({ message }) => `One more document was found and could not be read. ${message}`),
+        // its message can hold words of Microsoft, and an agent takes a note for ours
+        ...failures.map(({ code }) => `One more document was found, and it was not given out (${code}). Another try may bring it.`),
         ...(lateOnes > 0 ? [`${lateOnes === 1 ? 'One more document was' : `${lateOnes} more documents were`} found, and the time did not suffice to read ${lateOnes === 1 ? 'it' : 'them'}.`] : []),
       ],
     }

@@ -7,6 +7,7 @@ import type { Document } from './read.ts'
 export interface Found {
   output: Json
   more: boolean
+  /** An agent takes them for our own words, so no title of a document stands here: anybody can give a file any name. */
   notes: string[]
 }
 
@@ -44,15 +45,19 @@ export function answerOf(question: string, documents: readonly Document[], most:
     const notes = isFirst ? of.notes.map((note) => `[Note: ${note}]\n`).join('') : ''
     return { of, alsoAt: of.alsoAt, place, text: notes + text, isRead: true }
   })
-  entries.push(...shown.map((of): Entry => ({ of, alsoAt: [], place: '', text: `This document was found, and its text could not be read. ${of.unread} Do not guess what it says: name it, so that a person can open it.`, isRead: false })))
-
   const left = unread.slice(shown.length)
+  entries.push(...shown.map((of, i): Entry => {
+    // the last one names those for which there is no room
+    const others = i === shown.length - 1 && left.length > 0 ? ` The same holds for: ${left.map(({ title, address, unread }) => `"${title}" (${address}): ${unread}`).join(' ')}` : ''
+    return { of, alsoAt: [], place: '', text: `This document was found, and its text could not be read. ${of.unread} Do not guess what it says: name it, so that a person can open it.${others}`, isRead: false }
+  }))
+
   return {
     output: entries.map(wantsText(schema) ? textOf : fieldsOf),
     more: more || left.length > 0,
     notes: [
       ...(unread.length > 0 ? [`${unread.length === 1 ? 'One document was' : `${unread.length} documents were`} found whose text could not be read.`] : []),
-      ...left.map((document) => `Not read: "${document.title}" (${document.address}). ${'unread' in document ? document.unread : ''}`),
+      ...(left.length > 0 && shown.length === 0 ? ['The answer does not name them, because it has room for one part only.'] : []),
     ],
   }
 }

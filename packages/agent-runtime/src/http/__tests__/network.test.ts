@@ -1,6 +1,6 @@
 /**
  * The way outside: a proxy that asks for a login and opens TLS with the certificate of the customer's own authority, as
- * many companies have one (`company.ts`). Each call runs in a process of its own (`call-through-proxy.ts`).
+ * many companies have one (`testing/company-network.ts`). Each call runs in a process of its own (`call-through-proxy.ts`).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ import tls from 'node:tls'
 import { madeUpEnv, KINDS } from '../../models/__tests__/setup.ts'
 import { startVendors, type MadeUpVendors } from '../../testing/vendors.ts'
 import { networkSettings, NetworkProblem, openNetwork } from '../index.ts'
-import { hasOpenssl, openCompany, type Company } from './company.ts'
+import { hasOpenssl, openCompany, type Company } from '../../testing/index.ts'
 
 const PASSWORD = 'p@ss:MARKER-7d2/word'
 const LOGIN = `runtime:${PASSWORD}`
