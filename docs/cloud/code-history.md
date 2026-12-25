@@ -53,6 +53,10 @@ commit touched, and it ends where the lines were cut from another file.
   the lines "came in", with what they took the place of.
 - **Merges.** The search follows the side the lines came from. A merge that changed them itself is listed.
   Merges that only joined other work are passed by: a repository of many people has thousands of them.
+- **Joined repositories.** Many services in one repository were often repositories of their own, put into a folder each with
+  their whole history (`git subtree add`, and a `pull` for each later merge). Git's history of `orca/src/Queue.kt` ends at that
+  merge, because the commits before it speak of `src/Queue.kt`. The search goes on there: on the side of a merge that has the
+  file without the first folders of its path, when at least half of the two files is the same.
 - **Put back.** Lines that a commit deleted with their file and a later one brought back go on before the deletion.
 - **Not committed.** Lines are counted as the file has them in the checkout; new lines have no history yet.
 

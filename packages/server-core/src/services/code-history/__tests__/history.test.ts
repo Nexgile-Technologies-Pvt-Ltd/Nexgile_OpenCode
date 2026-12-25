@@ -108,6 +108,57 @@ describe('codeHistory', () => {
     expect(texts(await found(FILE, 2))).toEqual(['Pay within 37 days', 'Add terms'])
   })
 
+  describe('a repository that was joined as a folder', () => {
+    /** `git subtree add` and `pull` without the command, which a small Git leaves out: a merge that puts the other side into a folder. */
+    const join_ = (message: string, folder: string, side: string) => {
+      repo.git('merge', '-q', '--no-ff', '--no-commit', '-s', 'ours', '--allow-unrelated-histories', side)
+      if (existsSync(join(repo.path, folder))) repo.git('rm', '-q', '-r', folder)
+      repo.git('read-tree', `--prefix=${folder}/`, '-u', side)
+      return repo.commit(message)
+    }
+    const old = 'core/src/terms.ts'
+    beforeEach(() => {
+      repo.commit('Billing begins', { [old]: terms(30), 'README.md': 'Billing\n' })
+      repo.commit('PAY-1204: Pay within 37 days', { [old]: terms(37) })
+      repo.git('branch', 'billing')
+      repo.git('checkout', '-q', '--orphan', 'all')
+      repo.git('rm', '-q', '-r', '-f', '.')
+      repo.commit('One repository for all', { 'README.md': 'All\n' })
+    })
+
+    it('goes on in its own history, where the file has no such folder', async () => {
+      const joined = join_('Add billing/', 'billing', 'billing')
+      repo.commit('Later', { [`billing/${old}`]: `// later\n${terms(37)}` })
+      const history = await found(`billing/${old}`, 3)
+      expect(texts(history)).toEqual(['PAY-1204: Pay within 37 days', 'Billing begins'])
+      expect(history.changes.map(change => change.after.file)).toEqual([old, old])
+      expect(history).toMatchObject({ end: 'first', passedOver: [{ commit: joined, why: 'moved' }] })
+    })
+
+    it('names the commit of the other repository that a later merge brought, not the merge', async () => {
+      join_('Add billing/', 'billing', 'billing')
+      repo.git('checkout', '-q', '-f', 'billing')
+      repo.commit('PAY-1300: Pay within 45 days', { [old]: terms(45) })
+      repo.git('checkout', '-q', '-f', 'all')
+      join_('Merge billing again', 'billing', 'billing')
+      expect(texts(await found(`billing/${old}`, 2))).toEqual(['PAY-1300: Pay within 45 days', 'PAY-1204: Pay within 37 days', 'Billing begins'])
+    })
+
+    it('does not take another file of the same name for it, and ends where the agent may not read', async () => {
+      join_('Add billing/', 'billing', 'billing')
+      repo.git('checkout', '-q', '-b', 'docs')
+      repo.commit('A page', { 'docs/README.md': 'How we bill\nBilling\nin three steps\nand no more\n' })
+      repo.git('checkout', '-q', 'all')
+      repo.commit('Something else', { 'x.txt': 'x\n' })
+      repo.git('merge', '-q', '--no-ff', '--no-commit', 'docs')
+      const merge = repo.commit('Merge the page', { 'docs/README.md': 'How we bill\nBilling\nin four steps\nand no more\n' })
+      const history = await found('docs/README.md', 3)
+      expect(texts(history)).toEqual(['Merge the page', 'A page'])
+      expect(history.changes[0]!.commit).toBe(merge)
+      expect(await found(`billing/${old}`, 2, 2, { mayRead: path => path !== old })).toMatchObject({ changes: [], end: 'hidden' })
+    })
+  })
+
   /** Commits on top of `main`, written in one go: thousands of them take a second. */
   const pour = (commands: string[]) => {
     const run = spawnSync('git', ['fast-import', '--quiet', '--force'], { cwd: repo.path, input: `${commands.join('\n')}\n`, encoding: 'utf8' })

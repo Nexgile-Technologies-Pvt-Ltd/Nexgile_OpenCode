@@ -3,14 +3,15 @@
  *
  * `git log -L` answers this too, but it does not know a commit that only formatted the lines, and it stops where they came
  * from another file. So Git only says which commits changed the file, and `linesBefore` follows the lines from version to
- * version: past commits that only moved or formatted them, through a file's old names, and into the file they were cut from.
+ * version: past commits that only moved or formatted them, through a file's old names, into the file they were cut from, and
+ * into a repository that was joined to this one as a folder.
  */
 import { posix } from 'node:path'
 import { codeSigns, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { isIndexableFileName } from '@nexgile/shared/codebase-index/file-rules'
 import { git } from './git.ts'
 import { CODE_HISTORY_LIMITS } from './limits.ts'
-import { fileVersion, linesBefore, type FileVersion } from './lines.ts'
+import { fileVersion, linesBefore, type FileVersion, type LinesBefore } from './lines.ts'
 import { Stopped, Versions, type FileCommit } from './versions.ts'
 
 export interface LinesAt extends CodeRange {
@@ -169,6 +170,7 @@ async function walk(versions: Versions, start: Walk): Promise<CodeHistoryEnd> {
   for (;;) {
     const commits = await versions.commitsOf(commit, file)
     const blobs = [...commits.values()].flatMap(one => one.blob ?? [])
+    let merges: ReadonlyMap<string, readonly string[]> | null = null
     let at: FileCommit | undefined = commits.values().next().value
     let next: Place | null = null
     while (at) {
@@ -189,6 +191,16 @@ async function walk(versions: Versions, start: Walk): Promise<CodeHistoryEnd> {
       }
       // Of a merge's sides, the one the lines are from
       const step = steps.sort((a, b) => NEAREST[a.was.state] - NEAREST[b.was.state])[0]
+      if (step?.was.state !== 'same') {
+        merges ??= await versions.mergesOf(commits.keys())
+        const side = await fromJoinedRepository(versions, start, { commit: at.commit, file, range, version }, merges.get(at.commit) ?? [], step?.was.state ?? 'new')
+        if (side === 'hidden') return side
+        if (side) {
+          start.found.push({ commit: at.commit, how: start.ignored.has(at.commit) ? 'ignored' : side.changed ? 'changed' : 'moved', before: { file: side.file, ...side.range, version: side.version }, after })
+          next = side
+          break
+        }
+      }
       if (step && step.was.state !== 'new') {
         const { state, range: was } = step.was
         // At another line only because others came or went above them: that is no move of these lines
@@ -222,6 +234,32 @@ async function walk(versions: Versions, start: Walk): Promise<CodeHistoryEnd> {
     if (!next) return 'first'
     ;({ commit, file, range, version } = next)
   }
+}
+
+/**
+ * Where a merge took lines from when one of its sides has the file without the folders in front of it: a repository that
+ * was put into a folder of this one (`git subtree add`), and each later merge of it (`git subtree pull`). Git's history of
+ * the file ends there, though all of the other repository's commits are in this one. `known`: how near the sides are that
+ * have the file under its own name.
+ */
+async function fromJoinedRepository(versions: Versions, { mayRead }: Walk, { commit, file, range, version }: Place, sides: readonly string[], known: LinesBefore['state']): Promise<(Place & { changed: boolean }) | 'hidden' | null> {
+  const folders = file.split('/')
+  if (sides.length < 2 || folders.length < 2) return null
+  // The longest first: the fewest folders in front
+  const names = folders.slice(1).map((_, at) => folders.slice(at + 1).join('/'))
+  let best: (Place & { state: LinesBefore['state'] }) | null = null
+  for (const side of sides) {
+    const there = await versions.filesAt(side, [file, ...names])
+    const name = there.has(file) ? undefined : names.find(one => there.has(one))
+    if (!name) continue
+    const other = await versions.version(there.get(name)!)
+    // Another file of the same name: every repository has a README
+    if (typeof other !== 'object' || alikeFiles(version, other) < 0.5) continue
+    const was = linesBefore(version, other, range)
+    if (was.state !== 'new' && NEAREST[was.state] < NEAREST[best?.state ?? known]) best = { commit: side, file: name, range: was.range, version: other, state: was.state }
+  }
+  if (!best) return null
+  return mayRead(best.file) ? { ...best, changed: best.state === 'changed' } : 'hidden'
 }
 
 /** Letters and digits that lines need to be looked for elsewhere, and from which on a part of a line, or a copy, will do. */

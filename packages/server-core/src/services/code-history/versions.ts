@@ -175,6 +175,21 @@ export class Versions {
     return { parent, files }
   }
 
+  /** Those of `commits` that are merges, each with all its parents, also those that Git's simplified history leaves out. */
+  async mergesOf(commits: Iterable<string>): Promise<Map<string, string[]>> {
+    const out = await this.text(['rev-list', '--no-walk=unsorted', '--min-parents=2', '--parents', '--stdin'], lines([...commits]))
+    return new Map((out ?? '').split('\n').filter(Boolean).map(line => line.split(' ')).map(([commit, ...parents]) => [commit!, parents] as const))
+  }
+
+  /** The files with these names at a commit: their contents by their names. Folders, links and submodules are left out. */
+  async filesAt(commit: string, names: readonly string[]): Promise<Map<string, string>> {
+    const out = await this.text(['ls-tree', '-z', commit, '--', ...names])
+    return new Map((out ?? '').split('\0').flatMap(entry => {
+      const [, blob, name] = /^100\d{3} blob ([0-9a-f]+)\t(.+)$/s.exec(entry) ?? []
+      return blob && name ? [[name, blob] as const] : []
+    }))
+  }
+
   async parentsOf(commit: string): Promise<string[]> {
     return (await this.text(['rev-list', '--parents', '--max-count=1', commit]))?.trim().split(' ').slice(1) ?? []
   }
