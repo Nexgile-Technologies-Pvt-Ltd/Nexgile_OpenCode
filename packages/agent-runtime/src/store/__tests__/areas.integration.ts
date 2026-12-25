@@ -450,6 +450,13 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteDoorKey: { call: (tx, ids) => store.noteDoorKey(tx, ids.runId, 'key-of-nobody'), answer: undefined },
   listDoorOfRuns: { call: (tx, ids) => store.listDoorOfRuns(tx, [ids.runId]), answer: [] },
   countDoorUse: { call: (tx) => store.countDoorUse(tx, { now: at, since: new Date(0) }), answer: [] },
+  // try-worlds.ts
+  listTryWorlds: { call: (tx, ids) => store.listTryWorlds(tx, ids.caseId), answer: [] },
+  getTryWorld: { call: (tx, ids) => store.getTryWorld(tx, ids.caseId, 'shop'), answer: null },
+  addTryWorld: { call: (tx, ids) => store.addTryWorld(tx, { caseId: ids.caseId, place: 'shop', id: 'mine', urls: {}, at }), answer: 'refused' },
+  shareTryWorlds: { call: (tx, ids) => store.shareTryWorlds(tx, { from: ids.caseId, to: 'mine' }), answer: undefined },
+  listUnusedTryWorlds: { call: (tx) => store.listUnusedTryWorlds(tx, new Date('2030-01-01')), answer: [] },
+  endTryWorld: { call: (tx) => store.endTryWorld(tx, { place: 'shop', id: 'world-of-sales', at }), answer: undefined },
   // agents.ts
   sumCosts: { call: (tx) => store.sumCosts(tx, { from: '2026-12-01', to: '2026-12-31', timeZone: 'Europe/Berlin' }), answer: { total: { costUsd: '0', calls: 0, callsWithoutPrice: 0, runs: 0, tokensIn: 0, tokensOut: 0 }, days: [], agents: [], workflows: [], models: [] } },
   countOpenRunsOfWorkflows: { call: (tx) => store.countOpenRunsOfWorkflows(tx), answer: [] },
@@ -515,6 +522,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listWaiting: { call: (tx) => store.listWaiting(tx, 'waiting', { connection: 'prices', functions: [TAX], now: at, after: null, limit: 10 }), answer: [] },
   inputOfCall: { call: (tx) => store.inputOfCall(tx, 'open-call'), answer: null },
   // the ids are true, and the area is another one
+  listOpenCalls: { call: (tx) => store.listOpenCalls(tx), answer: [] },
   giveCall: { call: (tx) => store.giveCall(tx, 'open-call', { ticket: 't', keyId: WORKER_KEY, worker: 'w', at }), answer: null },
   keepCallSecrets: { call: (tx) => store.keepCallSecrets(tx, { id: 'given-call', ticket: 'ticket' }, SEALED), answer: false },
   secretsOfCall: { call: (tx) => store.secretsOfCall(tx, TICKET), answer: null },
@@ -580,6 +588,7 @@ beforeAll(async () => {
     await store.addEventCounts(tx, [COUNT])
     await store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'done', costUsd: '1' }])
     const theirCase = (await store.getRun(tx, runId))!.caseId
+    await store.addTryWorld(tx, { caseId: theirCase, place: 'shop', id: 'world-of-sales', urls: {}, at })
     await store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: 'try', caseId: 'try-of-sales', runId, until: new Date(0), at })
     await store.putRight(tx, theirCase, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
     await store.holdBudget(tx, { runId, key: 'case' }, at)
