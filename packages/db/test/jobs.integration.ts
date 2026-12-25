@@ -89,6 +89,23 @@ describe('claiming', () => {
     expect(await queue.claim('w', ['test.other'], 0, 60)).toEqual([])
   })
 
+  test('one claim gives its jobs in the order they are due, and those due at one moment in the order they were queued', async () => {
+    // a table with many jobs is read by a hash join, which gives the rows in the order of the table
+    const name = new URL(t.url).pathname.slice(1)
+    await t.admin.unsafe(`alter database "${name}" set enable_nestloop = off`)
+    const queue = createJobQueue(await anotherDb())
+    const at = Date.now() - 60_000
+    // queued last, due first: neither the order of the rows nor of the ids is the answer
+    const later: string[] = []
+    for (let i = 0; i < 30; i++) later.unshift(await queue.enqueue({ kind: 'test.order', payload: {}, runAt: new Date(at - i * 1_000) }))
+    const together: string[] = []
+    for (let i = 0; i < 30; i++) together.push(await queue.enqueue({ kind: 'test.order', payload: {}, runAt: new Date(at + 1_000) }))
+    const first = await queue.claim('w', ['test.order'], 40, 60)
+    expect(first.map((job) => job.id)).toEqual([...later, ...together.slice(0, 10)])
+    expect((await queue.claim('w', ['test.order'], 40, 60)).map((job) => job.id)).toEqual(together.slice(10))
+    await t.admin.unsafe(`alter database "${name}" reset enable_nestloop`)
+  })
+
   test('a job whose lock expired (its worker died) is claimed again with the next attempt', async () => {
     const queue = createJobQueue(t.db)
     const other = createJobQueue(await anotherDb())

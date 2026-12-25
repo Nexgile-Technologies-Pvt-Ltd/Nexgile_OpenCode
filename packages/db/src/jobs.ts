@@ -156,11 +156,13 @@ export function createJobQueue(db: Db): JobQueue {
                 and ((status in ('queued', 'failed') and run_at <= now()) or (status = 'running' and locked_until < now()))
               order by run_at, id
               limit ${limit}
-              for update skip locked)
-            update jobs j set status = 'running', attempts = j.attempts + 1, locked_by = ${workerId},
-              locked_until = now() + make_interval(secs => ${lockSeconds})
-            from picked where j.id = picked.id
-            returning j.id, j.org_id, j.kind, j.payload, j.attempts, j.max_attempts`
+              for update skip locked),
+            claimed as (
+              update jobs j set status = 'running', attempts = j.attempts + 1, locked_by = ${workerId},
+                locked_until = now() + make_interval(secs => ${lockSeconds})
+              from picked where j.id = picked.id
+              returning j.id, j.org_id, j.kind, j.payload, j.attempts, j.max_attempts, j.run_at)
+            select * from claimed order by run_at, id`
           return rows.map((r) => ({
             id: r.id as string,
             orgId: (r.org_id as string | null) ?? null,
