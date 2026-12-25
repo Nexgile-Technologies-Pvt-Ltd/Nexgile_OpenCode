@@ -138,11 +138,17 @@ test(`the same output, messages and record, whether or not the process is killed
   // Each read is an observation of its own. One that the process did not live to save is done again, and the record has both
   const isSecondRead = (event: RunEvent, at: number, all: RunEvent[]): boolean =>
     event.type === 'action.done' && event.requestKey === 'read-letter/tool-1' && all.findIndex((other) => other.type === event.type && other.requestKey === event.requestKey) < at
-  const story = (events: RunEvent[]): string[] => events.filter((event, at, all) => !isSecondRead(event, at, all)).map(({ type }) => type)
+  // What one answer of the model asks for goes on side by side, so either can be written first. Here the rule stands before the others of its turn
+  const story = (events: RunEvent[]): string[] => {
+    let turn = 0
+    const place = (type: string): number => (type === 'model.called' ? 0 : type === 'rule.decided' ? 1 : 2)
+    return events.filter((event, at, all) => !isSecondRead(event, at, all)).map(({ type }) => ({ type, turn: type === 'model.called' ? ++turn : turn }))
+      .sort((a, b) => a.turn - b.turn || place(a.type) - place(b.type)).map(({ type }) => type)
+  }
   expect(story(never!.events)).toEqual([
     'content.checked', 'model.called', 'rule.decided', 'action.asked', 'action.done',
     'model.called', 'action.asked', 'action.refused',
-    'model.called', 'question.asked', 'question.answered', 'rule.decided',
+    'model.called', 'rule.decided', 'question.asked', 'question.answered',
     'model.called', 'action.asked', 'approval.asked', 'approval.said', 'approval.decided', 'action.done',
     'model.called', 'model.called',
   ])

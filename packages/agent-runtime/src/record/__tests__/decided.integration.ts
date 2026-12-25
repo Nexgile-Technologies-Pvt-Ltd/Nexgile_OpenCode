@@ -292,4 +292,11 @@ describe('what the events of an approval say', () => {
       const problem = await checked(scope)
       expect(problem?.message ?? null).toBe(missing && `Run ${scope.runId}, event ${events.indexOf(done) + 1}: the action was sent with the approval ${id}, and no event before it says that ${missing}.`)
     })
+
+  test('of two actions in one run, the one is named whose own approval nobody gave', async () => {
+    const scope = await w.newRun()
+    const events: RunEvent[] = [askedFor(3, 1), said('ben'), decided(2, ['ben']), done, askedFor(3, 1, other), { ...done, requestKey: 'pay/2', receipt: 'R-2', allowedBy: [other] } as RunEvent]
+    for (const [at, event] of events.entries()) await w.record.append({ scope, eventKey: `made-up:${at}`, actor: { kind: 'system' }, event })
+    expect(await checked(scope)).toMatchObject({ code: 'not_decided', number: 6, message: expect.stringContaining(`with the approval ${other}, and no event before it says that a person gave it`) })
+  })
 })
