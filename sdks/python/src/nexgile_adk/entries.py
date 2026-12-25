@@ -246,7 +246,9 @@ def read(
     used = Used()
     value = {
         **_head(id, "a read", title, description),
-        **written(object=used.id(object), connection=used.id(connection), call=call.value, use=use, input=shape_of(input), output=shape_of(output)),
+        **written(
+            object=used.id(object), connection=used.id(connection), call=call.value, use=use, input=shape_of(input), output=shape_of(output)
+        ),
         **_rest(state, source, owner, valid_from, valid_until, approved),
     }
     return Read(id, value, place_of_caller(), tuple(used.parts))
