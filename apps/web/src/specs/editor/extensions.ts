@@ -57,7 +57,7 @@ import { createSourceBlockView } from './nodes/SourceBlockView'
 import { frontMatterGuardPlugin } from '../product-docs/front-matter-guard'
 import { coalescedAwareness, type CaretAwareness } from './presence'
 import { caretLabelColours, pasteByteLimit, pasteRefusal } from './status'
-import { addTypedDetail, cycleTaskState, dropTypedTaskStart, duplicateTasks, enterInTask, indentTask, startTaskAt, taskLineAtSelection, useNextFreeId } from './task-ids'
+import { addTypedDetail, cycleTaskState, dropTypedTaskStart, duplicateTasks, enterInListLine, enterInTask, indentTask, startTaskAt, taskLineAtSelection, useNextFreeId } from './task-ids'
 import { checkDecorationsPlugin } from '../checks/CheckDecorations'
 import { criterionNumbersPlugin } from '../checks/criterion-numbers'
 import { insertEarsSlashPlugin } from '../checks/InsertEarsMenu'
@@ -201,7 +201,7 @@ const SpecTaskKeys = Extension.create({
   addKeyboardShortcuts() {
     const editable = () => this.editor.isEditable
     return {
-      Enter: ({ editor }) => editable() && (startMetaEdit(editor.view) || enterInTask(editor.state, editor.view.dispatch)),
+      Enter: ({ editor }) => editable() && (startMetaEdit(editor.view) || enterInTask(editor.state, editor.view.dispatch) || enterInListLine(editor.state, editor.view.dispatch)),
       Tab: ({ editor }) => editable() && indentTask(editor.state, editor.view.dispatch, 1),
       'Shift-Tab': ({ editor }) => editable() && indentTask(editor.state, editor.view.dispatch, -1),
       'Mod-Enter': ({ editor }) => {

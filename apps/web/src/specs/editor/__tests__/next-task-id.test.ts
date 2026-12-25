@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { parseSpecMarkdown, readSpecTasks, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
 import { markdownSlice, pasteTransaction } from '../smart-paste'
-import { addTypedDetail, cycleTaskState, dropTypedTaskStart, duplicateTasks, enterInTask, indentTask, nextTaskState, startTaskAt, useNextFreeId } from '../task-ids'
+import { addTypedDetail, cycleTaskState, dropTypedTaskStart, duplicateTasks, enterInListLine, enterInTask, indentTask, nextTaskState, startTaskAt, useNextFreeId } from '../task-ids'
 
 const PLAN = [
   '# Implementation Plan',
@@ -201,6 +201,83 @@ describe('Enter in a task line', () => {
     const state = stateOf(PLAN)
     const heading = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 3)))
     expect(run(heading, enterInTask).taken).toBe(false)
+  })
+})
+
+describe('Enter in a list line between tasks and meta lines', () => {
+  const TARGETS = [
+    '# Requirements Document: Answers',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN asked THEN THE assistant SHALL be right in 95 of 100 cases',
+    '',
+    '   _Quality target: Right answers_',
+    '',
+    '2. WHEN asked THEN THE assistant SHALL answer in 2 seconds',
+    '',
+    '   _Quality target: Time of an answer_',
+    '',
+    '3. THE assistant SHALL say that it is AI',
+    '',
+    '## Behaviour and rules',
+    '',
+  ].join('\n')
+
+  /** The state with the cursor right after `words`, which stand once in the document. */
+  function after(markdown: string, words: string, kind: 'requirements' | 'tasks' = 'requirements'): EditorState {
+    const schema = specSchema(kind)
+    const state = EditorState.create({ schema, doc: schema.nodeFromJSON(parseSpecMarkdown(markdown, kind).doc) })
+    let pos = -1
+    state.doc.descendants((node, at) => {
+      if (node.isText && node.text!.includes(words)) pos = at + node.text!.indexOf(words) + words.length
+    })
+    return state.apply(state.tr.setSelection(TextSelection.create(state.doc, pos)))
+  }
+  const type = (state: EditorState, text: string) => state.apply(state.tr.insertText(text))
+  const same = (state: EditorState, kind: 'requirements' | 'tasks' = 'requirements') => serializeSpecDoc(specSchema(kind).nodeFromJSON(parseSpecMarkdown(markdownOf(state), kind).doc))
+
+  test('at the end of a quality target: the next criterion after its meta line, never a task, and the numbers after it move up', () => {
+    const { state, taken } = run(after(TARGETS, 'in 2 seconds'), enterInListLine)
+    expect(taken).toBe(true)
+    const typed = type(state, 'WHEN asked about prices THEN THE assistant SHALL name none')
+    expect(markdownOf(typed)).toBe(TARGETS.replace('3. THE assistant', '3. WHEN asked about prices THEN THE assistant SHALL name none\n\n4. THE assistant'))
+    expect(same(typed)).toBe(markdownOf(typed))
+  })
+
+  test('in the middle of a criterion the rest of it moves on, and its meta line stays', () => {
+    const { state } = run(after(TARGETS, 'WHEN asked THEN THE assistant SHALL be'), enterInListLine)
+    expect(changedLines(TARGETS, markdownOf(state))).toEqual({
+      removed: ['1. WHEN asked THEN THE assistant SHALL be right in 95 of 100 cases', '2. WHEN asked THEN THE assistant SHALL answer in 2 seconds', '3. THE assistant SHALL say that it is AI'],
+      added: ['1. WHEN asked THEN THE assistant SHALL be', '2. right in 95 of 100 cases', '3. WHEN asked THEN THE assistant SHALL answer in 2 seconds', '4. THE assistant SHALL say that it is AI'],
+    })
+  })
+
+  test('at the end of the list a new line opens, and Enter in that empty line ends the list', () => {
+    const opened = run(after(TARGETS, 'that it is AI'), enterInListLine).state
+    expect(markdownOf(type(opened, 'x'))).toBe(TARGETS.replace('that it is AI', 'that it is AI\n\n4. x'))
+    const left = run(opened, enterInListLine).state
+    expect(left.selection.$from.parent.type.name).toBe('paragraph')
+    expect(markdownOf(type(left, 'Not a criterion.'))).toBe(TARGETS.replace('that it is AI', 'that it is AI\n\nNot a criterion.'))
+  })
+
+  test('a selection inside the line is replaced', () => {
+    const state = after(TARGETS, 'in 2 seconds')
+    const { from } = state.selection
+    const marked = state.apply(state.tr.setSelection(TextSelection.create(state.doc, from - 'in 2 seconds'.length, from)))
+    expect(markdownOf(type(run(marked, enterInListLine).state, 'y'))).toBe(TARGETS.replace(' in 2 seconds', '').replace('3. THE', '3. y\n\n4. THE'))
+  })
+
+  test('a step of a task gets another step below it, and no task', () => {
+    const steps = ['- [ ] 1. Set up the project', '  - Create the folder', '  - _Requirements: 1.1_', '', '- [ ] 2. Build the toggle', ''].join('\n')
+    const { state } = run(after(steps, 'Create the folder', 'tasks'), enterInListLine)
+    expect(markdownOf(type(state, 'Write the test'))).toBe(steps.replace('folder\n', 'folder\n  - Write the test\n'))
+    expect(readSpecTasks(state.doc)).toHaveLength(2)
+  })
+
+  test('anywhere else it is not taken', () => {
+    expect(run(after(TARGETS, 'Requirements Document'), enterInListLine).taken).toBe(false)
+    expect(run(at(stateOf(PLAN), '2.2'), enterInListLine).taken).toBe(false)
   })
 })
 

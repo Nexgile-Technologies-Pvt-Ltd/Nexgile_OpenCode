@@ -614,6 +614,74 @@ function insertLines(tr: Transaction, listPos: number, list: ProseMirrorNode, af
   return at
 }
 
+const ORDERED_MARKER = /^(\d{1,9})([.)])$/
+
+/** Whether a blank line is written after a line of a task list. */
+const blankAfter = (line: ProseMirrorNode): boolean => typeof line.attrs.gap === 'string' && countNewlines(line.attrs.gap) > 1
+
+/**
+ * Enter in a list line of a task list (a step of a task, or a criterion of a list that holds meta lines, such as quality
+ * targets): the text from `offset` on goes to a new line of the same kind, which stands after the meta lines that belong
+ * to the line (those indented deeper). A numbered line gives the next number, and the numbers that go on from it at its
+ * level move up by one. Lines with a blank line between them stay so. Returns the position of the new line, or null when
+ * no list line of a task list stands at `pos`.
+ */
+export function splitListLine(tr: Transaction, pos: number, offset: number): number | null {
+  const $line = tr.doc.resolve(pos)
+  const list = $line.parent
+  const line = list.maybeChild($line.index())
+  if (list.type.name !== N.specTaskList || line?.type.name !== N.specListLine || $line.nodeAfter !== line) return null
+  const listPos = $line.before()
+  const index = $line.index()
+  const depth = leadingWhitespaceOf(line).length
+  const isSibling = (other: ProseMirrorNode | null): boolean => other?.type.name === N.specListLine && leadingWhitespaceOf(other).length === depth
+  let last = index
+  while (last + 1 < list.childCount && list.child(last + 1).type.name === N.specMetaLine && leadingWhitespaceOf(list.child(last + 1)).length > depth) last++
+
+  const marker = typeof line.attrs.marker === 'string' ? line.attrs.marker : ''
+  const next = marker ? nextMarker(marker) : ''
+  // the lines that go on counting from this one
+  const ordered = ORDERED_MARKER.exec(marker)
+  if (ordered) {
+    let number = Number(ordered[1]) + 1
+    let at = listPos + 1
+    list.forEach((other, offsetOf, i) => {
+      if (i > last && number > 0) {
+        const found = isSibling(other) ? ORDERED_MARKER.exec(String(other.attrs.marker)) : null
+        if (found && Number(found[1]) === number && found[2] === ordered[2]) {
+          at = listPos + 1 + offsetOf
+          tr.setNodeAttribute(at, 'marker', nextMarker(other.attrs.marker))
+          number++
+        } else if (isSibling(other) || leadingWhitespaceOf(other).length < depth) number = 0
+      }
+    })
+  }
+
+  const above = list.maybeChild(index - 1)
+  const below = list.maybeChild(last + 1)
+  const isLoose = below ? isSibling(below) && blankAfter(list.child(last)) : last > index ? blankAfter(line) : above !== null && blankAfter(above)
+  const moved = line.content.cut(offset)
+  if (moved.size > 0) tr.delete(pos + 1 + offset, pos + 1 + line.content.size)
+  const at = insertLines(tr, listPos, tr.doc.nodeAt(listPos)!, last, [line.type.create({ marker: next, indent: line.attrs.indent }, moved)])
+  if (isLoose) {
+    const eol = eolOf(tr.doc)
+    const before = tr.doc.resolve(at).nodeBefore!
+    tr.setNodeAttribute(at - before.nodeSize, 'gap', eol + eol)
+  }
+  return at
+}
+
+/** Take a line out of its task list; the paragraph that takes the place of an empty last one stands after the list. Returns the paragraph's position. */
+export function leaveList(tr: Transaction, pos: number): number {
+  const $line = tr.doc.resolve(pos)
+  const listPos = $line.before()
+  const paragraph = tr.doc.type.schema.nodes[N.paragraph]!.create()
+  const isOnly = $line.parent.childCount === 1
+  tr.insert($line.after(), paragraph)
+  removeLines(tr, listPos, [pos])
+  return isOnly ? listPos : listPos + tr.doc.nodeAt(listPos)!.nodeSize
+}
+
 /**
  * A meta line right after fenced code at the margin, where the grammar's `specTaskMetaEdit` writes it
  * when the code ends a task's own block: the first line of the task list that starts on the next

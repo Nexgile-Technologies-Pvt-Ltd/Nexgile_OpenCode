@@ -9,6 +9,8 @@
  *   (`addTypedDetail`).
  * - Enter in a task line opens a sibling with the next free id at that level (`insertTask`); the text after the
  *   cursor moves into it. No other task is renumbered.
+ * - Enter in a list line between tasks and meta lines (a step, a quality target) opens the next line of that list
+ *   (`enterInListLine`); in an empty last one it ends the list.
  * - Tab makes a task the last sub-task of the task before it, Shift+Tab makes the last sub-task of a task its next
  *   sibling; either gives it the next free id at its new level and moves the lines it owns (meta and detail lines)
  *   with it. A task with sub-tasks, or one that is not the last sub-task, keeps its place (nothing would be
@@ -23,7 +25,7 @@
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
-import { N, insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type SpecTaskNode, type TaskStateChar } from '@nexgile/spec-editor'
+import { N, insertTask, leaveList, readSpecTasks, removeTask, setTaskMeta, setTaskState, splitListLine, type SpecTaskNode, type TaskStateChar } from '@nexgile/spec-editor'
 import { taskLineIndent } from '@nexgile/spec-editor/serialize'
 
 type Dispatch = ((tr: Transaction) => void) | undefined
@@ -92,6 +94,25 @@ export function enterInTask(state: EditorState, dispatch: Dispatch): boolean {
   const start = inserted.pos + 1
   if (moved.size > 0) tr.insert(start, moved)
   tr.setSelection(TextSelection.create(tr.doc, start))
+  dispatch(tr.scrollIntoView())
+  return true
+}
+
+/**
+ * Enter in a list line of a task list: the next line of the same list with the text that was after the cursor, never a
+ * task. An empty last line becomes a paragraph after the list, as in any other list. False outside such a line.
+ */
+export function enterInListLine(state: EditorState, dispatch: Dispatch): boolean {
+  const { $from, $to, from, empty } = state.selection
+  if ($from.parent.type.name !== N.specListLine || $from.node(-1).type.name !== N.specTaskList || $from.parent !== $to.parent) return false
+  if (!dispatch) return true
+  const tr = state.tr
+  if (!empty) tr.deleteSelection()
+  const pos = $from.before()
+  const isLast = $from.index(-1) === $from.node(-1).childCount - 1
+  const place = isLast && tr.doc.nodeAt(pos)!.content.size === 0 ? leaveList(tr, pos) : splitListLine(tr, pos, from - pos - 1)
+  if (place === null) return false
+  tr.setSelection(TextSelection.create(tr.doc, place + 1))
   dispatch(tr.scrollIntoView())
   return true
 }

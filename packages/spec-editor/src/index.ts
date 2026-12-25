@@ -28,7 +28,7 @@ export { specEditorExtensions, specSchema } from './schema.ts'
 export { parseSpecMarkdown, roundTrip, serializeSpecDoc, serializeSpecDocWithLines, specDocMetaOf, splitSpecBlocks, type SpecDocMeta } from './codec.ts'
 export { isSourceDoc, lineChanges, sourceBlockText, sourceLines, type TextChange } from './source-text.ts'
 export { SpecSerializeError } from './serialize.ts'
-export { insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type NewSpecTask, type SpecTaskNode } from './tasks.ts'
+export { insertTask, leaveList, readSpecTasks, removeTask, setTaskMeta, setTaskState, splitListLine, type NewSpecTask, type SpecTaskNode } from './tasks.ts'
 export { MAX_NESTING } from './blocks.ts'
 export { blocksOfPastedMarkdown } from './paste.ts'
 export {
