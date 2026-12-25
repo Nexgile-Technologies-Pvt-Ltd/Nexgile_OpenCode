@@ -348,6 +348,13 @@ describe('tables and pictures', () => {
     expect(made.stored.match(/\/Subtype \/Image/g)).toHaveLength(2)
     expect(made.text).toContain('[Picture: Far away]')
   })
+
+  test('a picture in a heading is in the text once, and in the contents by its words', async () => {
+    const pixel = (await pictureOf(PIXEL))!
+    const made = await pdf('# Orders ![订单截图](/a.png) today\n\nText.', { pictures: new Map([['/a.png', { ...pixel, width: 9000, height: 4500 }]]) })
+    expect(of(made, 'Figure').map((e) => e.alt)).toEqual(['订单截图'])
+    expect(made.pages[0]!.text).toMatch(/Orders\s*订单截图\s*today/)
+  })
 })
 
 describe('comments and suggestions', () => {

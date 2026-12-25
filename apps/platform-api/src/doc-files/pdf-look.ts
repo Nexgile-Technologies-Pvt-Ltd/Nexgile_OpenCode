@@ -143,6 +143,11 @@ export function lookSource(look: PdfLook, eastAsian: 'ja' | 'ko' | 'zh' | null =
   set raw(theme: none)
   show title: set text(size: 24pt, fill: rgb("#${look.headingColour}"))
   show outline: set heading(supplement: "1")
+  // a picture in a heading stands in the text; the contents have its words, as Word's do
+  show outline: it => {
+    show image: picture => picture.alt
+    it
+  }
   // Typst's own entry puts signs for the direction around the words of a file from right to left, and a reader then
   // finds them in every word of the file that ends in the same letter
   show outline.entry: it => if dir == rtl {
