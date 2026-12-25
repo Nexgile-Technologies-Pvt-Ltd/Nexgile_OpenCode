@@ -25,6 +25,8 @@ export interface SharePointConnectorOptions extends HttpWayOptions {
 
 /** So many documents are read for one question. The search puts the best ones first. */
 const MOST_DOCUMENTS = 10
+/** For a decision, a document with a new version gives nothing, and the next one takes its place. But not without end. */
+const MOST_LOOKS = 30
 /** Some hits are folders, or lie in a site below a named one. */
 const SEARCH_SIZE = 25
 /** The most that Microsoft gives at once: an approved page can stand behind a hundred old ones. */
@@ -110,24 +112,39 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
           return { ...result, output: fitted(schema, found.output, system.name), more: found.more || more, notes: [...found.notes, ...notes], documents: documents.map((one) => foundOf(one, why(one))) }
         }
 
-        const { approved, others } = sorted(hits, call.onlyPages, sites)
-        const first = approved.slice(0, MOST_DOCUMENTS)
-        const { documents } = await readAll(first, { ...reading(), isNeeded: true })
-        const holds = documents.filter((one) => call.onlyPages!.some(({ page, version }) => page === one.page && version === one.version && version !== UNKNOWN) && !one.isDraft)
-        const found = answerOf(question, holds, limit, schema, { isForDecision: true })
+        const versions = new Map(call.onlyPages.map(({ page, version }) => [page, version]))
+        const isUsable = (one: Document) => !one.isDraft && one.version !== UNKNOWN && versions.get(one.page) === one.version
+        const approved = hits.filter((hit) => versions.has(numberOf(hit, sites)))
+        const documents: Document[] = []
+        let looked = 0
+        for (let room = MOST_DOCUMENTS; room > 0 && looked < Math.min(approved.length, MOST_LOOKS); room = MOST_DOCUMENTS - documents.filter(isUsable).length) {
+          documents.push(...(await readAll(approved.slice(looked, looked + room), { ...reading(), isNeeded: true })).documents)
+          looked += room
+        }
+        const usable = documents.filter(isUsable)
+        const found = answerOf(question, usable, limit, schema, { isForDecision: true })
+        // one that has every word can say something else, so whoever decides has to know that it was not read
+        const unread = approved.slice(looked).filter((hit) => hit.hasEveryWord)
+        const waiting = await readAll(unread.slice(0, MOST_DOCUMENTS), { ...reading(), withText: false, isNeeded: true })
         // a name of the others is good to have, and no more
-        const named = await readAll([...approved.slice(MOST_DOCUMENTS), ...others].slice(0, MOST_DOCUMENTS), { ...reading(), withText: false }).catch((error: unknown) => {
+        const taken = new Set([...approved.slice(0, looked), ...unread])
+        const others = hits.filter((hit) => !taken.has(hit)).slice(0, MOST_DOCUMENTS)
+        const named = await readAll(others, { ...reading(), withText: false }).catch((error: unknown) => {
           if (error instanceof CallFailure && !ENDS_THE_CALL.includes(error.code)) return { documents: [], notes: [] }
           throw error
         })
         const why = (one: Document): LeftOut | null => {
           if (one.isDraft) return 'draft'
-          if (!holds.includes(one)) return approved.some((hit) => numberOf(hit, sites) === one.page) && documents.includes(one) ? 'other_version' : 'not_approved'
+          if (!isUsable(one)) return versions.has(one.page) ? 'other_version' : 'not_approved'
           return 'unread' in one ? 'not_read' : found.shown.has(one) ? null : 'no_room'
         }
         return {
-          ...result, output: fitted(schema, found.output, system.name), more: found.more || more || approved.length > first.length, notes: found.notes,
-          documents: [...documents.map((one) => foundOf(one, why(one), holds.includes(one) && 'parts' in one ? bestParts(question, one) : [])), ...named.documents.map((one) => foundOf(one, why(one)))],
+          ...result, output: fitted(schema, found.output, system.name), more: found.more || more || approved.length > looked, notes: found.notes,
+          documents: [
+            ...documents.map((one) => foundOf(one, why(one), isUsable(one) && 'parts' in one ? bestParts(question, one) : [])),
+            // one that could be used and has only some of the words fits less than those that were read: `more` says that there are such
+            ...[...waiting.documents, ...named.documents.filter((one) => !isUsable(one))].map((one) => foundOf(one, why(one))),
+          ],
         }
       }, outer)
     },
@@ -150,13 +167,6 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
 
 const foundOf = ({ page, title, address, version, changedAt }: Document, why: LeftOut | null, parts: FoundDocument['parts'] = []): FoundDocument => ({ page, title, address, version, changedAt, why, parts })
 
-/** Those that somebody has approved, in any version, and the others. */
-function sorted(hits: readonly Hit[], onlyPages: readonly ApprovedVersion[], sites: Sites): { approved: Hit[]; others: Hit[] } {
-  const pages = new Set(onlyPages.map(({ page }) => page))
-  const { approved = [], others = [] } = Object.groupBy(hits, (hit) => (pages.has(numberOf(hit, sites)) ? 'approved' : 'others'))
-  return { approved, others }
-}
-
 function operationOf(operation: JsonObject): { search: string; limit: number } {
   const result = SearchReadCallSchema.safeParse(operation)
   if (!result.success) throw new TypeError(`The operation is no search in documents: ${result.error.issues[0]!.path.join('.')} ${result.error.issues[0]!.message}`)
@@ -172,8 +182,8 @@ function questionOf(search: string, input: JsonObject): string {
 /**
  * First the documents that have every word, then those that have some of them, until there are `enough`. `more`: others have every word, too.
  */
-async function searched(graph: Graph, words: readonly string[], sites: Sites, { size, enough }: { size: number; enough: number }): Promise<{ hits: Hit[]; more: boolean }> {
-  const found = new Map<string, Hit>()
+async function searched(graph: Graph, words: readonly string[], sites: Sites, { size, enough }: { size: number; enough: number }): Promise<{ hits: Array<Hit & { hasEveryWord: boolean }>; more: boolean }> {
+  const found = new Map<string, Hit & { hasEveryWord: boolean }>()
   let more = false
   for (const how of ['all', 'any'] as const) {
     if (how === 'any' && (words.length === 1 || found.size >= enough)) break
@@ -181,7 +191,7 @@ async function searched(graph: Graph, words: readonly string[], sites: Sites, { 
     if (how === 'all') more = answer.more
     for (const hit of answer.hits) {
       const key = JSON.stringify([hit.driveId, hit.id])
-      if (sites.mayHold(hit.address) && !found.has(key)) found.set(key, hit)
+      if (sites.mayHold(hit.address) && !found.has(key)) found.set(key, { ...hit, hasEveryWord: how === 'all' })
     }
     if (how === 'all') more ||= found.size > enough
   }

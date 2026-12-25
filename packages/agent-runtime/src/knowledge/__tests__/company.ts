@@ -35,8 +35,8 @@ export interface Company extends GatewayWorld {
   calls: ToolCall[]
   open(): Promise<void>
   find(scope: RunScope, more?: Partial<Omit<ActionRequest, 'input'>> & { question?: string; use?: 'explain' | 'decide' }): Promise<ActionResult>
-  /** Approves a page of the handbook as it is now, by its title. */
-  approve(title: string, more?: Partial<ApprovedPageRow>): Promise<ApprovedPageRow>
+  /** Approves a page of the handbook as it is now, by its title. `find`: words that it has. */
+  approve(title: string, more?: Partial<ApprovedPageRow> & { find?: string }): Promise<ApprovedPageRow>
 }
 
 let count = 0
@@ -67,8 +67,8 @@ export async function company(): Promise<Company> {
   }
   w.find = (scope, { question = 'lantern', use = 'decide', ...more } = {}) =>
     w.gateway.act({ scope, requestKey: `find/${++count}`, tool: { kind: 'read', id: use === 'decide' ? 'find-rules' : 'ask-handbook' }, input: { question }, agentId: 'refund-agent', forPerson: 'ada', observationIds: [], about: {}, ...more })
-  w.approve = async (title, more = {}) => {
-    const seen = await w.handbook.connector().read({ areaId: 'support', connection: 'handbook', operation: { search: 'lantern', limit: 1 }, input: {} as JsonObject, outputSchema: null, forPerson: 'mia', attemptId: null, key: null, expectVersion: null, timeoutMs: 30_000, onlyPages: [] })
+  w.approve = async (title, { find = 'lantern', ...more } = {}) => {
+    const seen = await w.handbook.connector().read({ areaId: 'support', connection: 'handbook', operation: { search: find, limit: 1 }, input: {} as JsonObject, outputSchema: null, forPerson: 'mia', attemptId: null, key: null, expectVersion: null, timeoutMs: 30_000, onlyPages: [] })
     const page = seen.kind === 'done' ? seen.documents!.find((one) => one.title === title) : undefined
     if (!page) throw new Error(`Nobody finds "${title}": ${JSON.stringify(seen)}`)
     const row = {

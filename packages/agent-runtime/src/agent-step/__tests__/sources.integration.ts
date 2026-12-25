@@ -3,23 +3,20 @@
  * questions to the owners and what they said before, on PostgreSQL. Only the model, Microsoft and the engine are made up.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { jsonSchemaOf, type ObjectData } from '@nexgile/agent-spec/schema'
+import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { closeDocuments } from '../../connectors/sharepoint/__tests__/world.ts'
-import type { Json, ModelAnswer, ModelClient, ModelRequest, RunEvent, RunScope } from '../../contracts/index.ts'
+import type { Json, ModelAnswer, ModelClient, ModelRequest } from '../../contracts/index.ts'
 import { type Company, company } from '../../knowledge/__tests__/company.ts'
-import { StoredSourceAnswers } from '../../knowledge/index.ts'
-import { InboxClockwork, PostgresQuestions } from '../../people/index.ts'
+import { InboxClockwork } from '../../people/index.ts'
 import { listSourceAnswers } from '../../store/index.ts'
-import { StoredBudgets, StoredRights } from '../../teams/index.ts'
-import { until } from '../../testing/cases.ts'
-import { ManualClock, MemoryEngine, MemoryRules } from '../../testing/index.ts'
-import { type AgentStepRequest, runAgentStep } from '../index.ts'
-import { book } from '../../gateway/__tests__/world.ts'
-import { calls, PlayedStops, says, stepRequest } from './support.ts'
+import { Decisions } from './deciding.ts'
+import { calls, says } from './support.ts'
 
 let w: Company
+let decisions: Decisions
 beforeAll(async () => {
   w = await company()
+  decisions = new Decisions(w)
 })
 afterAll(async () => {
   await w.drop()
@@ -31,7 +28,6 @@ beforeEach(async () => {
 })
 
 const OUTPUT: ObjectData = { type: 'object', required: ['days'], properties: { days: { type: 'integer', title: 'Days' } } }
-const tool = { ref: { kind: 'read' as const, id: 'find-rules' }, name: 'find-rules', description: 'Searches.', input: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'], additionalProperties: false }, documents: { use: 'decide' as const, connection: 'handbook' } }
 
 /** Says at first what it wants, and then what it is told. A reader gives the number of days that stands in its document, and is asked by nobody else. */
 class Model implements ModelClient {
@@ -53,71 +49,11 @@ class Model implements ModelClient {
   }
 }
 
-interface Run {
-  scope: RunScope
-  model: Model
-  /** Starts the program again, with nothing but what was kept. */
-  again(): void
-  end(): Promise<string>
-  /** The next step of the workflow books something that needs no person by itself. What comes of it, and how often it was booked. */
-  thenBooks(): Promise<[string, number]>
-  events(): Promise<RunEvent[]>
-  question(): Promise<{ id: string; state: string } | null>
-}
-
-async function decide({ first = 30, input = {}, output = OUTPUT }: { first?: number; input?: Json; output?: ObjectData } = {}): Promise<Run> {
-  const { store } = w.people.t
-  const scope = await w.newRun()
+async function decide({ first = 30, input = {}, output = OUTPUT }: { first?: number; input?: Json; output?: ObjectData } = {}) {
   const model = new Model(first, output === OUTPUT)
-  const start = (kept?: MemoryEngine) => {
-    const engine = new MemoryEngine({ clock: kept?.clock ?? new ManualClock(w.people.clock.now()), ...(kept && { store: kept.store }) })
-    // one program answers for all runs, as `answer` tells every run that waits
-    const questions = new PostgresQuestions({ ...w.people.deps, engine: { signal: async (signal: Parameters<MemoryEngine['signal']>[0]) => { for (const one of engines) if (one.store.runs.has(signal.runId)) return one.signal(signal); throw new Error('no such run') } } as never })
-    const request: AgentStepRequest = { ...stepRequest({ tools: [tool], output, outputSchema: jsonSchemaOf(output) }), scope, forPerson: 'ada', input, about: input as never, observationIds: [] }
-    engine.register('step', async (ctx) =>
-      JSON.parse(JSON.stringify(await runAgentStep(request, { ctx, models: model, gateway: w.gateway, record: w.record, stops: new PlayedStops(), content: w.parts.content, questions, rules: new MemoryRules(w.people.clock), rights: new StoredRights({ store, clock: w.people.clock }), budgets: new StoredBudgets({ store, clock: w.people.clock }), sources: new StoredSourceAnswers({ store, clock: w.people.clock }) }))) as Json)
-    asks = questions
-    return engine
-  }
-  let engine = start()
-  engines.push(engine)
-  await engine.start({ runId: scope.runId, program: 'step', input: null })
-  return {
-    scope, model,
-    again() {
-      engine.stop()
-      engines.splice(engines.indexOf(engine), 1)
-      engine = start(engine)
-      engines.push(engine)
-    },
-    async end() {
-      await until('the run ends', () => engine.store.runs.get(scope.runId)?.end != null)
-      const { output, reason } = engine.store.runs.get(scope.runId)!.end!
-      const said = output as { kind: string; output?: Json; code?: string; message?: string } | null
-      return said === null ? `${reason}` : said.kind === 'done' ? JSON.stringify(said.output) : `${said.code}: ${said.message}`
-    },
-    async thenBooks() {
-      const { observationIds } = engine.store.runs.get(scope.runId)!.end!.output as { observationIds: string[] }
-      w.finance.writes.length = 0
-      const result = await w.gateway.act(book(scope, { tool: { kind: 'action', id: 'book-small-refund' }, agentId: null, observationIds }))
-      return ['code' in result ? `${result.kind} ${result.code}` : result.kind, w.finance.writes.length]
-    },
-    events: async () => (await w.events(scope.runId)).filter(({ type }) => type === 'sources.compared'),
-    question: async () => ((await w.people.sql`select id, state from questions where run_id = ${scope.runId}`) as Array<{ id: string; state: string }>)[0] ?? null,
-  }
+  return { ...(await decisions.decide({ model, output, input })), model }
 }
-const engines: MemoryEngine[] = []
-let asks: PostgresQuestions
-const questionOf = async (run: Run) => {
-  await until('the question is there', async () => (await run.question()) !== null)
-  return (await run.question())!.id
-}
-/** `right`: the title of a page. Which one is A depends on the numbers that SharePoint gives them. */
-async function answer(questionId: string, person: string, right: string) {
-  const { request } = (await asks.get('finance', questionId))!
-  const letter = Object.entries(request.details!.right!.options!).find(([, words]) => words.endsWith(right))![0]
-  return asks.answer({ areaId: 'finance', questionId, person, answer: { right: letter } })
-}
+const answer = (questionId: string, person: string, right: string) => decisions.answer(questionId, person, right)
 const add = (name: string, days: number) => w.handbook.library.addFile(name, `A lantern comes back within ${days} days.`)
 
 test('an old page that nobody has approved never gets into the answer, and the record names it with the reason', async () => {
@@ -136,6 +72,14 @@ test('without an approved page the end is "I do not know"', async () => {
   const run = await decide()
   expect(await run.end()).toBe('not_known: I do not know. No approved document says anything about it. One document was found that may not be used: nobody has approved it for decisions.')
   expect(run.model.read).toEqual([])
+})
+
+test('more approved pages than can be read: one of them may say something else, so nobody decides without it', async () => {
+  for (let number = 1; number <= 11; number++) add(`Rules ${number}.txt`, number === 11 ? 30 : 14)
+  for (let number = 1; number <= 11; number++) await w.approve(`Rules ${number}.txt`, { find: `Rules ${number}` })
+  const run = await decide()
+  expect(await run.end()).toBe('not_known: I do not know. More approved documents were found than can be read, so nobody knows whether they agree.')
+  expect(await run.agentBooks()).toEqual(['waiting', 0])
 })
 
 test('an answer of free text can be compared with nothing, so what is done with it waits for a person', async () => {
@@ -167,7 +111,7 @@ describe('two approved pages that disagree', () => {
 
   test('both owners are asked, one is away and the other one answers, and nobody is asked again while both stay as they are', async () => {
     const run = await decide()
-    const id = await questionOf(run)
+    const id = await run.asked()
     // Ada, Ben and Sam own one of them, and Cora the other one: all of them hear of it at once, and Otto does not
     await new InboxClockwork({ ...w.people.deps, clock: { now: w.people.clock.now, waitUntil: async () => {} } }, { mail: null }).round()
     expect(new Set((await w.people.notices(id)).map((notice) => notice.split(' ')[1]!))).toEqual(new Set(['ada', 'ben', 'sam', 'cora']))
@@ -184,7 +128,7 @@ describe('two approved pages that disagree', () => {
     w.handbook.library.change('A.txt', 'A lantern comes back within 15 days.')
     await w.approve('A.txt', { owner: 'finance-lead' })
     const changed = await decide()
-    const again = await questionOf(changed)
+    const again = await changed.asked()
     expect((await answer(again, 'ada', 'A.txt')).kind).toBe('taken')
     expect(await changed.end()).toBe('{"days":15}')
     expect(await w.people.t.store.inArea('finance', (tx) => listSourceAnswers(tx))).toMatchObject([{ field: 'days', agent: 'refund-agent', person: 'ada', right: expect.any(String) }])
@@ -192,7 +136,7 @@ describe('two approved pages that disagree', () => {
 
   test('three runs that wait with the same question need one answer', async () => {
     const runs = await Promise.all([decide(), decide(), decide()])
-    const ids = await Promise.all(runs.map(questionOf))
+    const ids = await Promise.all(runs.map((run) => run.asked()))
     expect(new Set(ids).size).toBe(3)
     expect((await answer(ids[1]!, 'cora', 'A.txt')).kind).toBe('taken')
     expect(await Promise.all(runs.map((run) => run.end()))).toEqual(Array(3).fill('{"days":14}'))

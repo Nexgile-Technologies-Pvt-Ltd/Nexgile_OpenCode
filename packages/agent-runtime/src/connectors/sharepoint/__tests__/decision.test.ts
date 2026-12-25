@@ -94,6 +94,41 @@ describe('a search for a decision', () => {
     expect(found(outcome)).toHaveLength(11)
   })
 
+  describe('more approved pages than can be read', () => {
+    const nameOf = (number: number) => `Rules ${String(number).padStart(2, '0')}.txt`
+    /** So many pages that are approved as they are now. */
+    async function approved(count: number): Promise<Record<string, ApprovedVersion>> {
+      const names = Array.from({ length: count }, (_, number) => nameOf(number))
+      for (const [number, name] of names.entries()) w.library.addFile(name, `A lantern comes back within ${30 + number} days.`)
+      return Object.fromEntries(await Promise.all(names.map(async (name) => [name, found(await decide([], { question: name })).find(({ title }) => title === name)!] as const)))
+    }
+
+    test('those with every word are told without a text, and never as if nobody had approved them', async () => {
+      const outcome = await decide(Object.values(await approved(12)))
+      expect(new Set(partsOf(outcome).map(({ title }) => title)).size).toBe(10)
+      expect(found(outcome).map(({ why: reason, parts }) => [reason, parts.length]).sort()).toEqual([...Array(10).fill([null, 1]), ...Array(2).fill(['no_room', 0])])
+      expect(outcome).toMatchObject({ more: true })
+    })
+
+    test('those with some of the words fit less: the answer says that there is more', async () => {
+      const pages = Object.values(await approved(12))
+      w.library.addFile('Best.txt', 'A broken lantern comes back within 5 days.')
+      const [best] = found(await decide([], { question: 'broken lantern' }))
+      const outcome = await decide([...pages, best!], { question: 'broken lantern' })
+      expect(titlesOf(outcome)).toContain('Best.txt')
+      expect([found(outcome).length, new Set(Object.values(why(outcome)))]).toEqual([10, new Set([null])])
+      expect(outcome).toMatchObject({ more: true })
+    })
+
+    test('one with a new version gives its place to the next one', async () => {
+      const pages = await approved(12)
+      for (let number = 0; number < 11; number++) w.library.change(nameOf(number), 'A lantern comes back within 30 days or later.')
+      const outcome = await decide(Object.values(pages))
+      expect(titlesOf(outcome)).toEqual(['Rules 11.txt'])
+      expect(why(outcome)).toEqual(Object.fromEntries(Object.keys(pages).map((title) => [title, title === 'Rules 11.txt' ? null : 'other_version'])))
+    })
+  })
+
   test('when one approved page cannot be read now, there is no answer: it may say something else', async () => {
     w.library.addFile('Rules.txt', 'A lantern comes back within 30 days.')
     w.library.addFile('More rules.txt', 'A lantern never comes back.')
