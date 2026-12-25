@@ -43,10 +43,12 @@ export interface ColumnDescription {
   maxLength?: number
   /** For `integer`: it can hold more digits than a JSON number, 8 bytes and more. */
   big?: boolean
+  /** For `decimal`: the digits behind the point, when there are more of them than an amount of a package can have. */
+  digits?: number
   /** The database counts it up by itself, so its values say nothing: 1, 2, 3 are in every such column. */
   counted?: boolean
   comment?: string
-  /** The only values that the database allows: an enum or a check. They are a part of the description, not values of rows. */
+  /** The only values that the database allows: an enum or a check. They are a part of the description, not values of rows. For `list`: of one item. */
   choices?: string[]
   /** For `list`: what one item is. */
   items?: ColumnKind
@@ -164,6 +166,10 @@ export class ConnectionLost extends Error {
 }
 
 /** `finance.invoices`: the place of a table as it stands in the source of an entry. */
+/** An amount of a package has at most six digits behind the point. */
+const MOST_DIGITS = 6
+export const digitsOf = (kind: ColumnKind, scale: number | null): { digits?: number } => (kind === 'decimal' && scale !== null && scale > MOST_DIGITS ? { digits: scale } : {})
+
 export const placeOf = (table: TableName): string => `${table.schema}.${table.name}`
 /** A name that no other pair of names can make, also when a name has a point in it. */
 export const tableKey = (table: TableName): string => JSON.stringify([table.schema, table.name])

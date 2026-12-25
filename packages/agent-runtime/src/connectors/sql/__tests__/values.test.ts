@@ -5,7 +5,7 @@ import type { RawAnswer } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { shapeRows } from '../rows.ts'
 import { outputSchemaOf } from '../../output.ts'
-import { exactJson, numberText, timeForColumn, toJson, type ColumnKind } from '../values.ts'
+import { exactJson, numberText, rounded, timeForColumn, toJson, type ColumnKind } from '../values.ts'
 
 const UTC = { name: 'UTC' }
 const value = (text: string, kind: ColumnKind, zone = 'UTC') => {
@@ -70,6 +70,27 @@ describe('one value', () => {
     expect(exactJson('[1, -0, 1.0, 12.30, 1e3, 1E-7, 9007199254740993, 1e400, "1.0", null, true]')).toEqual([1, -0, '1.0', '12.30', '1000', '0.0000001', '9007199254740993', '1e400', '1.0', null, true])
   })
 
+  test('an amount with a sign of money, and a text with spaces behind it', () => {
+    for (const [text, read] of [['$1,234,567.50', '1234567.50'], ['-$3.00', '-3.00'], ['$0.00', '0.00']] as const) expect(value(text, 'money')).toBe(read)
+    expect(value('{$1.50,"$1,234.50"}', { list: 'money' })).toEqual(['1.50', '1234.50'])
+    // the spaces are what the database fills up with. A line that ends the value belongs to it
+    expect(['a   ', ' a ', 'a\n  ', '   '].map((text) => value(text, 'padded'))).toEqual(['a', ' a', 'a\n', ''])
+  })
+
+  test('JSON as a text is what the database writes, and a text in it loses only its quotes', () => {
+    for (const [text, read] of [['{"a":  1.10}', '{"a":  1.10}'], ['[]', '[]'], ['true', 'true'], ['12345678901234567890', '12345678901234567890'], ['"x \\"y\\" 🧾"', 'x "y" 🧾'], ['""', ''], ['null', null]] as const) expect(value(text, 'json_text')).toBe(read)
+  })
+
+  test('a measured number is rounded only when an amount cannot hold it', () => {
+    const numbers = [['0.30000000000000004', '0.3'], ['3.3333333333333335', '3.333333'], ['-2.9999999999', '-3'], ['0.0000006', '0.000001'], ['-0.0000001', '0'], ['100.0000001', '100'], ['10.1234567', '10.123457'], ['123456789012.1234567', '123456789012.123459']] as const
+    for (const [text, short] of numbers) expect({ text, short: rounded(text) }).toEqual({ text, short })
+    for (const text of ['12.5', '0.000001', '-7', '100000000000000000000', '1e+300', '1.500000']) expect({ text, short: rounded(text) }).toEqual({ text, short: null })
+  })
+
+  test('24:00 is no time of a clock, and stays as a text', () => {
+    expect([value('24:00:00', 'clock'), value('23:59:59.999999', 'clock'), value('24:00:00', 'time')]).toEqual([{ lost: 'no_time' }, '23:59:59.999999', '24:00:00'])
+  })
+
   test('a list that cannot be read is said', () => {
     expect(value('{1,2,NULL}', { list: 'integer' })).toEqual([1, 2, null])
     expect(value('{NaN}', { list: 'decimal' })).toEqual({ lost: 'no_number' })
@@ -128,6 +149,44 @@ describe('rows', () => {
   test('what is lost is said once for a column, with the number of rows', () => {
     const raw = answer([['x', 'decimal']], ['NaN'], ['1.5'], ['NaN'], ['NaN'])
     expect(shape(raw, null)).toEqual({ output: [{ x: null }, { x: '1.5' }, { x: null }, { x: null }], notes: ['In 3 rows "x" is no number (NaN or infinity). It is left out there.'] })
+  })
+
+  test('a JSON column is a text, a group or a list, as the package says', () => {
+    const raw = answer([['x', 'json']], ['{"a": 1.50}'])
+    const x = (schema: JsonObject) => (shape(raw, list({ x: schema })).output as [{ x: Json }])[0].x
+    expect(x(text)).toBe('{"a": 1.50}')
+    expect(x({ type: 'object', properties: { a: { type: 'string', format: 'decimal' } } })).toEqual({ a: '1.50' })
+    expect(shape(answer([['x', { list: 'json' }]], ['{"{\\"a\\": 1}",NULL}']), list({ x: { type: 'array', items: { ...text, nullable: true } } })).output).toEqual([{ x: ['{"a": 1}', null] }])
+    // null of JSON is no value, like null of the column
+    expect(shape(answer([['x', 'json']], ['null']), list({ x: text })).output).toEqual([{}])
+  })
+
+  test('24:00 is left out where the package wants a time, and stays where it wants a text', () => {
+    const raw = answer([['x', 'time'], ['y', { list: 'time' }]], ['24:00:00', '{08:00:00,24:00:00}'])
+    const time = { type: 'string', format: 'time' }
+    expect(shape(raw, list({ x: text, y: { type: 'array', items: text } }))).toEqual({ output: [{ x: '24:00:00', y: ['08:00:00', '24:00:00'] }], notes: [] })
+    expect(shape(raw, list({ x: time, y: { type: 'array', items: time } }))).toEqual({ output: [{}], notes: [expect.stringContaining('In one row "x" is 24:00'), expect.stringContaining('In one row "y" is 24:00')] })
+  })
+
+  test('a measured number is rounded for an amount alone, and each column says it once', () => {
+    const raw = answer([['x', 'float'], ['y', 'decimal'], ['z', { list: 'float' }]], ['0.30000000000000004', '1.5', '{1.23456789,2}'], ['0.1', '2', '{1}'], ['3.33333333', '3', '{}'])
+    const amount = { type: 'string', format: 'decimal' }
+    expect(shape(raw, list({ x: amount, y: amount, z: { type: 'array', items: amount } }))).toEqual({
+      output: [{ x: '0.3', y: '1.5', z: ['1.234568', '2'] }, { x: '0.1', y: '2', z: ['1'] }, { x: '3.333333', y: '3', z: [] }],
+      notes: [expect.stringMatching(/^In 2 rows "x" has more digits .* it is rounded to six\.$/), expect.stringMatching(/^In one row "z" /)],
+    })
+    expect(shape(raw, list({ x: text, z: { type: 'array', items: text } }))).toEqual({ output: [{ x: '0.30000000000000004', z: ['1.23456789', '2'] }, { x: '0.1', z: ['1'] }, { x: '3.33333333', z: [] }], notes: [] })
+    // an exact number is never rounded
+    expect(codeOf(() => shape(answer([['y', 'decimal']], ['1.23456789']), list({ y: amount })))).toBe('bad_answer: The answer does not fit the output of this read, at [0].y: This number has more digits than an amount can have, which are at most 18 before the point and 6 behind it. Round it in a query, or leave "format: decimal" out: then it is a text with every digit.')
+  })
+
+  test('a number with too many digits says what helps, and every other problem keeps its words', () => {
+    const said = (kind: ColumnKind, value: string, schema: JsonObject) => codeOf(() => shape(answer([['n', kind]], [value]), list({ n: schema }))).replace(/^.*at \[0\]\.n: /, '')
+    expect(said('integer', '9007199254740993', { type: 'integer' })).toStartWith('This whole number has more digits than JSON can hold.')
+    expect(said('integer', '9007199254740993', { type: 'boolean' })).toBe('Here has to be true or false, not a text.')
+    for (const number of ['5.5', '1.23456789']) expect(said('decimal', number, { type: 'integer' })).toBe('Here has to be a whole number, not a text.')
+    expect(said('decimal', '5.5', { type: 'string', format: 'decimal', maximum: '5' })).toBe('This is more than 5.')
+    expect(said('text', 'x', { type: 'string', format: 'decimal' })).toStartWith('Write a decimal number')
   })
 
   test('nothing in a message is a value of the database', () => {

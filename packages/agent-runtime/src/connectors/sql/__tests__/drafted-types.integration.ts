@@ -1,0 +1,140 @@
+/**
+ * Each type of a column on a real PostgreSQL: the business map is drafted from the table, and an agent reads the table with exactly the
+ * shape that the draft gives. One value that does not fit would refuse the whole read (#1546).
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { shapeOf } from '@nexgile/agent-ontology/from-sql'
+import type { Json, JsonObject } from '../../../contracts/index.ts'
+import { openDatabase, type OpenedDatabase } from '../../../sql-reader/index.ts'
+import { startProxy } from './proxy.ts'
+import { SECRET, callOf, openShop, rows, type Shop } from './world.ts'
+
+let shop: Shop
+let opened: OpenedDatabase
+let tables = 0
+beforeAll(async () => {
+  shop = await openShop()
+  await shop.admin.query(`
+    create extension if not exists citext; create type shop.mood as enum ('ok', 'very bad', 'a,b "c"'); create domain shop.amount as numeric(10, 2) check (value >= 0);
+    create domain shop.code as citext; create domain shop.short_code as shop.code; create domain shop.codes as text[]; create domain shop.feeling as shop.mood; create domain shop.flag as boolean`)
+  const url = new URL(process.env.TEST_DATABASE_URL!)
+  url.pathname = `/${shop.settings.database}`
+  opened = openDatabase({ url: url.href, name: 'types' })!
+})
+afterAll(async () => {
+  await opened?.close()
+  await shop?.close()
+})
+
+/** The shape of the draft, and the value and the notes of the read for each written value. */
+async function drafted(type: string, written: string[]): Promise<{ shape: JsonObject | null; read: Json[]; notes: string[] }> {
+  const name = `types_${++tables}`
+  await shop.admin.query(`create table shop.${name} (id int primary key, v ${type}); grant select on shop.${name} to ${shop.reader}`)
+  for (const [index, value] of written.entries()) await shop.admin.query(`insert into shop.${name} values ($1, $2)`, [index, value])
+  const { tables: [table] } = await opened.reader.describe([{ schema: 'shop', name }])
+  const shape = shapeOf(table!.columns.find((column) => column.name === 'v')!) as JsonObject | null
+  const operation = { table: `shop.${name}`, columns: { id: 'id', v: 'v' }, order: [{ column: 'id', direction: 'up' }], limit: 100 }
+  const outcome = await shop.connector.read(callOf(operation, {}, { outputSchema: shape === null ? null : rows({ id: { type: 'integer' }, v: shape }) }))
+  if (outcome.kind !== 'done') throw new Error(`${type}: ${outcome.code}: ${outcome.message}`)
+  return { shape, read: (outcome.output as JsonObject[]).map(({ v }) => v ?? null), notes: outcome.notes }
+}
+
+const text = { type: 'string', nullable: true }
+const amount = { type: 'string', format: 'decimal', nullable: true }
+const whole = { type: 'integer', nullable: true }
+const list = (items: JsonObject): JsonObject => ({ type: 'array', items: { ...items, nullable: undefined as never }, nullable: true })
+
+/** `written` as an administrator writes it, and `read` as the agent gets it. */
+const TYPES: Array<[type: string, shape: JsonObject | null, values: Record<string, Json>]> = [
+  ['smallint', whole, { '32767': 32767 }],
+  ['bigint', whole, { '-5': -5, '9007199254740991': 9007199254740991 }],
+  ['numeric', amount, { '1.50': '1.50', '-0.000001': '-0.000001', '3.10000000000': '3.100000' }],
+  ['numeric(10,2)', amount, { '1.5': '1.50' }],
+  ['numeric(12,0)', whole, { '7': 7 }],
+  ['numeric(5,-2)', whole, { '12345': 12300 }],
+  ['numeric(10,6)', amount, { '48.137107': '48.137107' }],
+  ['money', amount, { '1234567.5': '1234567.50', '-3': '-3.00', '0': '0.00' }],
+  ['boolean', { type: 'boolean', nullable: true }, { t: true, f: false }],
+  ['char(5)', { ...text, maxLength: 5 }, { ab: 'ab', ' a': ' a' }],
+  ['varchar(5)', { ...text, maxLength: 5 }, { 'ab ': 'ab ' }],
+  ['citext', text, { Ab: 'Ab' }],
+  ['date', { ...text, format: 'date' }, { '2027-03-31': '2027-03-31' }],
+  ['time', { ...text, format: 'time' }, { '14:00': '14:00:00', '14:00:00.5': '14:00:00.5' }],
+  ['timetz', text, { '14:00+02': '14:00:00+02' }],
+  ['timestamptz', { ...text, format: 'date-time' }, { '2027-03-31 14:00+02': '2027-03-31T12:00:00Z' }],
+  ['uuid', text, { '7c9e6679-7425-40de-944b-e07fc1f90ae7': '7c9e6679-7425-40de-944b-e07fc1f90ae7' }],
+  ['json', text, { '{"a":  1.10}': '{"a":  1.10}', '[]': '[]', '"x \\"y\\""': 'x "y"', '12345678901234567890': '12345678901234567890', true: 'true', null: null }],
+  ['jsonb', text, { '{"b": {"c": [1, 2.50]}, "a": null}': '{"a": null, "b": {"c": [1, 2.50]}}' }],
+  ['shop.mood', { ...text, enum: ['ok', 'very bad', 'a,b "c"'] }, { 'very bad': 'very bad' }],
+  ['shop.feeling', { ...text, enum: ['ok', 'very bad', 'a,b "c"'] }, { ok: 'ok' }],
+  ['shop.amount', amount, { '12.5': '12.50' }],
+  ['shop.short_code', text, { Ab: 'Ab' }],
+  ['text[]', list(text), { '{a,"b c"}': ['a', 'b c'], '{}': [] }],
+  ['int[]', list(whole), { '[0:1]={1,2}': [1, 2] }],
+  ['float8[]', list(amount), { '{1.5,2}': ['1.5', '2'] }],
+  ['money[]', list(amount), { '{1.5,"1,234.50"}': ['1.50', '1234.50'] }],
+  ['char(3)[]', list(text), { '{a,"b c"}': ['a', 'b c'] }],
+  ['jsonb[]', list(text), { '{"{\\"a\\": 1}","[]"}': ['{"a": 1}', '[]'] }],
+  ['timetz[]', list(text), { '{14:00+02}': ['14:00:00+02'] }],
+  ['timestamptz[]', list({ ...text, format: 'date-time' }), { '{2027-01-01 10:00+01}': ['2027-01-01T09:00:00Z'] }],
+  ['name[]', list(text), { '{a}': ['a'] }],
+  // types that somebody made have another number in each database
+  ['citext[]', list(text), { '{Ab,"NULL"}': ['Ab', 'NULL'] }],
+  ['shop.mood[]', list({ ...text, enum: ['ok', 'very bad', 'a,b "c"'] }), { '{ok,"a,b \\"c\\""}': ['ok', 'a,b "c"'], '{}': [] }],
+  ['shop.feeling[]', list({ ...text, enum: ['ok', 'very bad', 'a,b "c"'] }), { '{ok}': ['ok'] }],
+  ['shop.amount[]', list(amount), { '{12.5}': ['12.50'] }],
+  ['shop.flag[]', list({ type: 'boolean' }), { '{t,f}': [true, false] }],
+  ['shop.codes', list(text), { '{a,b}': ['a', 'b'] }],
+  // no shape: the draft leaves the column out and says so
+  ['bytea', null, {}],
+  ['point', null, { '(1,2)': '(1,2)' }],
+]
+
+describe('a table of a type, drafted and then read with the shape of the draft', () => {
+  test.each(TYPES)('%s', async (type, shape, values) => {
+    const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
+    const result = await drafted(type, Object.keys(values))
+    expect(plain(result.shape)).toEqual(plain(shape))
+    const wanted = Object.values(values)
+    expect(result).toMatchObject({ read: wanted, notes: [] })
+  })
+
+  test('a measured number is rounded to the digits of an amount, and the answer says it', async () => {
+    const { shape, read, notes } = await drafted('float8', ['0.30000000000000004', '3.3333333333333335', '-0.0000001', '12.5', '19.99'])
+    expect(shape).toEqual(amount)
+    expect(read).toEqual(['0.3', '3.333333', '0', '12.5', '19.99'])
+    expect(notes).toEqual(['In 3 rows "v" has more digits behind the point than an amount can have. The database does not keep it exactly, and it is rounded to six.'])
+    expect(await drafted('real[]', ['{1.1,3.3333333}'])).toMatchObject({ read: [['1.1', '3.333333']], notes: [expect.stringContaining('In one row "v"')] })
+  })
+
+  test('an exact number with more digits is a text with each of them, and is never rounded', async () => {
+    expect(await drafted('numeric(10,7)', ['48.1371079', '-0.0000001'])).toEqual({ shape: { ...text, description: 'A number with up to 7 digits behind the point.' }, read: ['48.1371079', '-0.0000001'], notes: [] })
+    // nobody knows it before when the column has no limit. The message says what helps
+    await expect(drafted('numeric', ['1', '3.3333333333'])).rejects.toThrow('at [1].v: This number has more digits than an amount can have, which are at most 18 before the point and 6 behind it. Round it in a query, or leave "format: decimal" out')
+    await expect(drafted('bigint', ['9007199254740993'])).rejects.toThrow('at [0].v: This whole number has more digits than JSON can hold. Make the field a text')
+  })
+
+  test('24:00, a day that is none and a number that is none are left out with a note', async () => {
+    expect(await drafted('time', ['08:00', '24:00'])).toMatchObject({ read: ['08:00:00', null], notes: ['In one row "v" is 24:00, the end of a day, which is no time of a clock. It is left out there.'] })
+    expect(await drafted('time[]', ['{08:00,24:00}'])).toMatchObject({ read: [null], notes: [expect.stringContaining('24:00')] })
+    expect(await drafted('date', ['infinity'])).toMatchObject({ read: [null], notes: [expect.stringContaining('no day')] })
+    expect(await drafted('float8', ['NaN'])).toMatchObject({ read: [null], notes: [expect.stringContaining('no number')] })
+  })
+
+  test('a connection asks once for the types that somebody made, however often it reads them', async () => {
+    const name = `types_${++tables}`
+    await shop.admin.query(`create table shop.${name} (a shop.mood[], b citext, c text[]); insert into shop.${name} select '{ok}', 'B', '{c}' from generate_series(1, 450); grant select on shop.${name} to ${shop.reader}`)
+    const proxy = await startProxy({ host: shop.settings.host, port: shop.settings.port! }, Buffer.from('recursive item'))
+    shop.connections.watched = { settings: { ...shop.settings, host: '127.0.0.1', port: proxy.port }, password: SECRET }
+    try {
+      for (let time = 0; time < 3; time++) {
+        const outcome = await shop.connector.read(callOf({ table: `shop.${name}`, columns: { a: 'a', b: 'b', c: 'c' }, limit: 1000 }, {}, { connection: 'watched', outputSchema: null }))
+        expect(outcome).toMatchObject({ kind: 'done' })
+        expect(((outcome as { output: Json[] }).output)).toEqual(Array.from({ length: 450 }, () => ({ a: ['ok'], b: 'B', c: ['c'] })))
+      }
+      expect(proxy.reads()).toBe(1)
+    } finally {
+      await proxy.close()
+    }
+  })
+})

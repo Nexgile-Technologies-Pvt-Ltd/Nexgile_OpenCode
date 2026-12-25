@@ -1,7 +1,9 @@
 /** What the connector for databases does on a real SQL Server: `bun run test:sqlserver`. The same questions as in `read.integration.ts`. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { databaseEvidence, type DatabaseNeed } from '@nexgile/agent-ontology/evidence'
+import { shapeOf } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
+import { openDatabase } from '../../../sql-reader/index.ts'
 import { connectorTests } from '../../../testing/index.ts'
 import { startSqlServer, type TestSqlServer } from '../../../testing/sqlserver.ts'
 import { createSqlConnector, type DatabaseLook } from '../index.ts'
@@ -274,6 +276,35 @@ describe('SQL Server', () => {
       expect(await only('cast(0.1 as float) as a, cast(1e20 as float) as b, cast(1e-7 as float) as c, cast(3 as real) as d')).toEqual({ a: '0.1', b: '100000000000000000000', c: '0.0000001', d: '3' })
       expect(await only('cast(5 as int) as a, cast(5 as decimal(9, 2)) as b, 4711 as c', { a: amount, b: { type: 'integer' }, c: text })).toEqual({ a: '5', b: 5, c: '4711' })
     })
+
+    test('each type, drafted into the map and then read with the shape of the draft', async () => {
+      const opened = openDatabase({ url: server.urlOf(shop.settings.database!, { user: shop.reader, password: shop.secret }), name: 'types' })!
+      const shapes: Record<string, unknown> = {}
+      const said: Record<string, unknown> = {}
+      const types: Record<string, string[]> = {
+        bigint: ['-5'], 'decimal(10,2)': ['1.5'], 'decimal(12,0)': ['7'], 'decimal(12,8)': ['1.23456789', '1.5'], money: ['1234.5', '-3'], float: ['0.1', '3.3333333333333335'], real: ['1.1', '3.3333333'], bit: ['1'], 'char(5)': ['ab'], 'nvarchar(max)': ['x'], xml: ['<a/>'],
+        date: ['2027-03-31'], time: ['14:00', '14:00:00.1234567'], datetimeoffset: ['2027-03-31T14:00:00+02:00'], uniqueidentifier: ['7c9e6679-7425-40de-944b-e07fc1f90ae7'],
+      }
+      try {
+        for (const [index, [type, values]] of Object.entries(types).entries()) {
+          await shop.run(`create table shop.types_${index} (id int primary key, v ${type}); insert into shop.types_${index} values ${values.map((value, at) => `(${at}, '${value}')`).join(', ')}; grant select on shop.types_${index} to ${shop.reader}`)
+          const { tables: [described] } = await opened.reader.describe([{ schema: 'shop', name: `types_${index}` }])
+          const shape = shapeOf(described!.columns.find(({ name }) => name === 'v')!) as unknown as JsonObject
+          const outcome = await read({ table: `shop.types_${index}`, columns: { v: 'v' }, order: [{ column: 'id', direction: 'up' }], limit: 10 }, {}, { outputSchema: rows({ v: shape }) })
+          shapes[type] = shape.format ?? shape.type
+          said[type] = outcome.kind === 'done' ? [...(outcome.output as { v: unknown }[]).map(({ v }) => v), ...outcome.notes] : outcome.message
+        }
+      } finally {
+        await opened.close()
+      }
+      expect(said).toEqual({
+        bigint: [-5], 'decimal(10,2)': ['1.50'], 'decimal(12,0)': [7], 'decimal(12,8)': ['1.23456789', '1.500000'], money: ['1234.5000', '-3.0000'], float: ['0.1', '3.333333', expect.stringContaining('rounded to six')], real: ['1.1', '3.333333', expect.stringContaining('rounded to six')], bit: [true], 'char(5)': ['ab'], 'nvarchar(max)': ['x'], xml: ['<a/>'],
+        date: ['2027-03-31'], time: ['14:00:00', '14:00:00.1234567'], datetimeoffset: ['2027-03-31T12:00:00Z'], uniqueidentifier: ['7C9E6679-7425-40DE-944B-E07FC1F90AE7'],
+      })
+      expect(shapes).toEqual({
+        bigint: 'integer', 'decimal(10,2)': 'decimal', 'decimal(12,0)': 'integer', 'decimal(12,8)': 'string', money: 'decimal', float: 'decimal', real: 'decimal', bit: 'boolean', 'char(5)': 'string', 'nvarchar(max)': 'string', xml: 'string', date: 'date', time: 'time', datetimeoffset: 'date-time', uniqueidentifier: 'string',
+      })
+    }, 30_000)
 
     test('times have a zone, and days have none', async () => {
       expect(await only("cast('2027-03-28T03:30:00.1234567+02:00' as datetimeoffset) as a, cast('0001-01-01' as date) as b, cast('1899-12-31' as date) as c, cast('14:30' as time) as d, cast('9999-12-31' as date) as e, cast(null as date) as f")).toEqual({ a: '2027-03-28T01:30:00.1234567Z', b: '0001-01-01', c: '1899-12-31', d: '14:30:00', e: '9999-12-31', f: null })

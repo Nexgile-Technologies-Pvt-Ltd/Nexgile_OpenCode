@@ -119,8 +119,11 @@ The first one says what the account may do. The others read the way an agent rea
 
 - Each answer has the time when it was read.
 - Amounts and numbers with a point are texts with every digit, such as `"5000.01"`. Whole numbers are numbers as long as JSON holds them exactly.
+- An amount (`format: decimal`) has at most six digits behind the point. An exact number with more of them, such as a coordinate, is never rounded: leave the format out, and the field is a text with every digit, or round it in a query. A column with measured numbers (`double precision`, `real`, `float`) is never exact. There the amount is rounded to six digits, and a note says so.
+- A column with JSON is what the output names: a group or a list with its fields, or, for `type: string`, the JSON as the database writes it.
+- A list of PostgreSQL is a list, also of choices (an enum) and of other types that somebody made. If it can hold empty places, say `nullable: true` for its items.
 - Times have a zone. The database keeps some without one: then the zone of the connection is taken, and an hour that comes twice in a year is said in a note.
-- What JSON cannot hold, such as `NaN`, `infinity` or a file, is left out with a note. It never becomes a zero.
+- What JSON cannot hold, such as `NaN`, `infinity` or a file, is left out with a note, and so is 24:00 where the output wants a time. It never becomes a zero.
 - No rows is an answer ("nothing was found") and no mistake. A read of one row then gives no value, and a workflow asks for that with [`is_missing`](expressions.md): `is_missing(${steps.order.output.orderId})`.
 - A database that is a copy says how far it is behind, when it knows it. For other copies the package says it with `behind: 10m`.
 

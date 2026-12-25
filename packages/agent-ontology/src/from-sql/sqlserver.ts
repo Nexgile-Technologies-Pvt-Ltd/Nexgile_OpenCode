@@ -1,6 +1,6 @@
 /** Reads what a SQL Server database says about itself, from version 2016 on. The same answers as `postgres.ts`, from other catalogues. */
 import { SqlFailed, asNumber, asText, orNull, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
-import { placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
+import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 
 const KINDS: Record<string, ColumnKind> = {
@@ -269,6 +269,7 @@ function columnFrom(row: Record<string, unknown>, choices: string[] | undefined)
     nullable: row.nullable !== false,
     ...(kind === 'text' && length !== null ? { maxLength: length } : {}),
     ...(base === 'bigint' || (kind === 'integer' && ['decimal', 'numeric'].includes(base)) ? { big: true } : {}),
+    ...(base === 'decimal' || base === 'numeric' ? digitsOf(kind, scale) : {}),
     ...(row.counted === true || /^\(*next value for/i.test(String(row.filled ?? '')) ? { counted: true } : {}),
     ...(comment ? { comment } : {}),
     ...(choices && choices.length > 0 ? { choices } : {}),

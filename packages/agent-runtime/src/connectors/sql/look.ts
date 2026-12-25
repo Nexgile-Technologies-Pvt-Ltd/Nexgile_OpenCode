@@ -21,7 +21,7 @@ export type DatabaseLook = { ok: true; now: DatabaseNow; queries: ReadonlyMap<st
 
 /** In the words of `sortOf` in `@nexgile/agent-ontology/evidence`. */
 const SORTS: Record<SimpleKind, string> = {
-  text: 'text', integer: 'whole number', decimal: 'decimal', float: 'number', boolean: 'true or false', date: 'date', time: 'time', moment: 'date-time', local_moment: 'date-time without a zone', json: 'json', binary: 'binary',
+  text: 'text', padded: 'text', integer: 'whole number', decimal: 'decimal', money: 'decimal', float: 'number', boolean: 'true or false', date: 'date', time: 'time', clock: 'time', moment: 'date-time', local_moment: 'date-time without a zone', json: 'json', json_text: 'json', binary: 'binary',
 }
 const sortOf = (kind: ColumnKind): string => (typeof kind === 'object' ? `list of ${SORTS[kind.list]}` : SORTS[kind])
 

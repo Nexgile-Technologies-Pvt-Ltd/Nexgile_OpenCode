@@ -88,16 +88,20 @@ export function postgresText(question: Question, limit: number): { text: string;
 /** A list as one value: `{"a","b"}`. */
 const listText = (items: readonly Scalar[]): string => `{${items.map((item) => `"${String(item).replace(/["\\]/g, '\\$&')}"`).join(',')}}`
 
-/** The types of PostgreSQL by their number, which is the same in every database. Everything else is a text, as the database writes it. */
+/** The types of PostgreSQL by their number, which is the same in every database. */
 const KINDS: Record<number, SimpleKind> = {
-  16: 'boolean', 17: 'binary', 20: 'integer', 21: 'integer', 23: 'integer', 26: 'integer', 114: 'json', 700: 'float', 701: 'float', 1042: 'text', 1082: 'date', 1083: 'time', 1114: 'local_moment', 1184: 'moment', 1700: 'decimal', 3802: 'json',
+  16: 'boolean', 17: 'binary', 20: 'integer', 21: 'integer', 23: 'integer', 26: 'integer', 114: 'json', 700: 'float', 701: 'float', 790: 'money', 1042: 'padded', 1082: 'date', 1083: 'time', 1114: 'local_moment', 1184: 'moment', 1700: 'decimal', 3802: 'json',
 }
 const LISTS: Record<number, SimpleKind> = {
-  199: 'json', 1000: 'boolean', 1001: 'binary', 1005: 'integer', 1007: 'integer', 1009: 'text', 1014: 'text', 1015: 'text', 1016: 'integer', 1021: 'float', 1022: 'float', 1115: 'local_moment', 1182: 'date', 1183: 'time', 1185: 'moment', 1231: 'decimal', 2951: 'text', 3807: 'json',
+  199: 'json', 1000: 'boolean', 1001: 'binary', 1005: 'integer', 1007: 'integer', 1009: 'text', 1014: 'padded', 1015: 'text', 1016: 'integer', 1021: 'float', 1022: 'float', 1115: 'local_moment', 1182: 'date', 1183: 'time', 1185: 'moment', 1231: 'decimal', 2951: 'text', 3807: 'json',
 }
-const kindOf = (type: number): ColumnKind => (LISTS[type] ? { list: LISTS[type] } : (KINDS[type] ?? 'text'))
-/** `character(5)`: the spaces at its end are no part of the value. */
-const PADDED = 1042
+const kindOf = (type: number): ColumnKind | undefined => (LISTS[type] ? { list: LISTS[type] } : KINDS[type])
+/** Types that have another number in each database, because somebody made them: which of them are lists, and of what. A domain is the type behind it. */
+const OWN_LISTS = `
+  with recursive item(list, type, behind) as (
+    select t.oid, e.oid, e.typbasetype from pg_type t join pg_type e on e.oid = t.typelem where t.oid = any($1::oid[]) and t.typcategory = 'A'
+    union all select i.list, b.oid, b.typbasetype from item i join pg_type b on b.oid = i.behind
+  ) select list::text, type::text from item where behind = 0`
 
 /** The longest time until a database has let the account in. */
 const CONNECT_MS = 5_000
@@ -151,6 +155,7 @@ class PostgresSession implements Session {
   usable = true
   /** The number of this session at the server, to end its work from another one. */
   private pid: string | null = null
+  private readonly ownKinds = new Map<number, ColumnKind>()
 
   constructor(
     private readonly settings: SqlSettings,
@@ -187,11 +192,10 @@ class PostgresSession implements Session {
       let bytes = 0
       for (let isMore = true; isMore && rows.length <= limit; ) {
         const batch = await this.query(`fetch ${Math.min(BATCH_ROWS, limit + 1 - rows.length)} from nexgile_read`)
-        columns = batch.fields.map(({ name, dataTypeID }) => ({ name, kind: kindOf(dataTypeID) }))
-        const padded = batch.fields.map(({ dataTypeID }) => dataTypeID === PADDED)
+        columns = await this.columnsOf(batch.fields)
         for (const row of batch.rows) {
           bytes += row.reduce((sum, cell) => sum + (cell?.length ?? 0), 0)
-          rows.push(row.map((cell, index) => (cell !== null && padded[index] ? cell.trimEnd() : cell)))
+          rows.push(row)
         }
         if (bytes > MAX_ANSWER_BYTES) throw new SqlFailure('refused', 'too_large', `The answer has more than ${MAX_ANSWER_BYTES / 1024 / 1024} MB. Read fewer rows or fewer columns.`)
         isMore = batch.rows.length > 0
@@ -233,8 +237,18 @@ class PostgresSession implements Session {
       await this.run(`declare nexgile_look no scroll cursor for ${text}\n`, values)
       // no row is asked for, so none is read
       const { fields } = await this.query('fetch 0 from nexgile_look')
-      return fields.map(({ name, dataTypeID }) => ({ name, kind: kindOf(dataTypeID) }))
+      return await this.columnsOf(fields)
     })
+  }
+
+  /** Whatever is no list and has no number of its own is a text, as the database writes it. Each type is asked for once. */
+  private async columnsOf(fields: ReadonlyArray<{ name: string; dataTypeID: number }>): Promise<Column[]> {
+    const unknown = [...new Set(fields.map(({ dataTypeID }) => dataTypeID))].filter((type) => kindOf(type) === undefined && !this.ownKinds.has(type))
+    if (unknown.length > 0) {
+      const lists = new Map((await this.run(OWN_LISTS, [`{${unknown.join(',')}}`])).map(([list, type]) => [Number(list), Number(type)]))
+      for (const type of unknown) this.ownKinds.set(type, lists.has(type) ? { list: KINDS[lists.get(type)!] ?? 'text' } : 'text')
+    }
+    return fields.map(({ name, dataTypeID }) => ({ name, kind: kindOf(dataTypeID) ?? this.ownKinds.get(dataTypeID)! }))
   }
 
   /**

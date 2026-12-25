@@ -27,7 +27,8 @@ export function shapeOf(column: ColumnDescription): DataSchema | null {
       const choices = column.choices?.map(Number)
       return { type: 'integer', ...(choices && choices.length > 0 && choices.length <= PACKAGE_LIMITS.choices && choices.every(Number.isSafeInteger) ? { enum: choices } : {}), ...nullable }
     }
-    case 'decimal': return text({ format: 'decimal' })
+    // with more digits than an amount can have it is a text, so that a read loses none of them
+    case 'decimal': return text(column.digits === undefined ? { format: 'decimal' } : { description: `A number with up to ${column.digits} digits behind the point.` })
     case 'boolean': return { type: 'boolean', ...nullable }
     case 'date': return text({ format: 'date' })
     case 'moment': return text({ format: 'date-time' })
@@ -35,7 +36,7 @@ export function shapeOf(column: ColumnDescription): DataSchema | null {
     case 'uuid':
     case 'json': return text()
     case 'list': {
-      const items = column.items === undefined || column.items === 'list' ? null : shapeOf({ name: '', kind: column.items, type: '', nullable: false })
+      const items = column.items === undefined || column.items === 'list' ? null : shapeOf({ name: '', kind: column.items, type: '', nullable: false, ...(column.choices ? { choices: column.choices } : {}) })
       return items === null ? null : { type: 'array', items, ...nullable }
     }
     case 'binary':

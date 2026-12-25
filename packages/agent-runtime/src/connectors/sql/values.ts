@@ -4,11 +4,11 @@
  */
 import type { Json } from '../../contracts/index.ts'
 
-export type SimpleKind = 'text' | 'integer' | 'decimal' | 'float' | 'boolean' | 'date' | 'time' | 'moment' | 'local_moment' | 'json' | 'binary'
+export type SimpleKind = 'text' | 'padded' | 'integer' | 'decimal' | 'money' | 'float' | 'boolean' | 'date' | 'time' | 'clock' | 'moment' | 'local_moment' | 'json' | 'json_text' | 'binary'
 export type ColumnKind = SimpleKind | { list: SimpleKind }
 
 /** Why a value is left out. */
-export type Lost = 'file' | 'no_number' | 'no_day' | 'unreadable'
+export type Lost = 'file' | 'no_number' | 'no_day' | 'no_time' | 'unreadable'
 export type Read = { value: Json } | { lost: Lost }
 
 export interface Zone {
@@ -27,15 +27,21 @@ export function toJson(text: string, kind: ColumnKind, zone: Zone): Read {
   if (typeof kind === 'object') return list(text, kind.list, zone)
   switch (kind) {
     case 'text': return { value: text }
+    // `character(5)`: the spaces at its end are no part of the value
+    case 'padded': return { value: text.replace(/ +$/, '') }
     case 'boolean': return { value: text === 't' || text === 'true' || text === '1' }
     case 'integer': return { value: wholeOrText(text) }
     case 'decimal': return DECIMAL.test(text) ? { value: shortened(text) } : { lost: 'no_number' }
+    // `-$1,234.50`, as PostgreSQL writes it with the sign of the plain locale
+    case 'money': return toJson(text.replace(/[$,]/g, ''), 'decimal', zone)
     case 'float': return float(text)
     case 'date': return DAY.test(text) && !text.startsWith('0000') ? { value: text } : { lost: 'no_day' }
     case 'time': return { value: text }
+    case 'clock': return text.startsWith('24') ? { lost: 'no_time' } : { value: text }
     case 'moment':
     case 'local_moment': return moment(text, zone)
     case 'json': return { value: exactJson(text) }
+    case 'json_text': return { value: jsonText(text) }
     case 'binary': return { lost: 'file' }
   }
 }
@@ -153,6 +159,25 @@ export function exactJson(text: string): Json {
     const read = float(source)
     return 'value' in read ? read.value : source
   }) as (key: string, value: unknown) => unknown) as Json
+}
+
+/** JSON for a package that wants a text: a text of it without its quotes, and everything else as the database writes it. */
+function jsonText(text: string): string | null {
+  const value: unknown = JSON.parse(text)
+  return typeof value === 'string' || value === null ? value : text
+}
+
+/** The most digits behind the point that an amount of a package has. */
+const DIGITS = 6
+
+/**
+ * A number of a float column as an amount: `0.30000000000000004` is `0.3`. Such a column is never exact, and its last digits come from the
+ * arithmetic of the machine. Null when nothing has to be rounded.
+ */
+export function rounded(text: string): string | null {
+  if (!((/\.(\d+)$/.exec(text)?.[1]?.length ?? 0) > DIGITS)) return null
+  const short = Number(text).toFixed(DIGITS).replace(/\.?0+$/, '')
+  return short === '-0' ? '0' : short
 }
 
 /** A list as PostgreSQL writes it: `{a,"b c",NULL,{d}}`. */

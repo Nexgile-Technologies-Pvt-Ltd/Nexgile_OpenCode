@@ -1,16 +1,16 @@
 /** Reads what a PostgreSQL database says about itself, from version 13 on. */
 import { SqlFailed, asList, asNumber, asText, orNull, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
-import { placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
+import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 
 const KINDS: Record<string, ColumnKind> = {
   text: 'text', varchar: 'text', bpchar: 'text', name: 'text', citext: 'text', xml: 'text',
   int2: 'integer', int4: 'integer', int8: 'integer', numeric: 'decimal', float4: 'decimal', float8: 'decimal', money: 'decimal',
-  bool: 'boolean', date: 'date', timestamp: 'moment', timestamptz: 'moment', time: 'time', timetz: 'time', uuid: 'uuid', json: 'json', jsonb: 'json', bytea: 'binary',
+  bool: 'boolean', date: 'date', timestamp: 'moment', timestamptz: 'moment', time: 'time', timetz: 'text', uuid: 'uuid', json: 'json', jsonb: 'json', bytea: 'binary',
 }
 
 export function kindOfType(type: string, scale: number | null = null): ColumnKind {
-  return type === 'numeric' && scale === 0 ? 'integer' : (KINDS[type] ?? 'other')
+  return type === 'numeric' && scale !== null && scale <= 0 ? 'integer' : (KINDS[type] ?? 'other')
 }
 
 /** A name as it is written in a query. */
@@ -125,10 +125,10 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
       const columns = await connection.query(
         `select c.oid::text as id, a.attname::text as name, format_type(a.atttypid, a.atttypmod) as type, not a.attnotnull as nullable, col_description(c.oid, a.attnum) as comment,
           (a.attidentity <> '' or coalesce(pg_get_expr(d.adbin, d.adrelid), '') like 'nextval(%') as counted,
-          b.typname::text as base, b.typtype::text as sort, e.typname::text as item, b.typcategory::text as category,
+          b.typname::text as base, b.typtype::text as sort, e.typname::text as item, e.typtype::text as item_sort, b.typcategory::text as category,
           case when b.typname in ('varchar', 'bpchar') and m.mod > 4 then m.mod - 4 end as max_length,
-          case when b.typname = 'numeric' and m.mod > 4 then (m.mod - 4) & 65535 end as scale,
-          case when b.typtype = 'e' then (select json_agg(l.enumlabel order by l.enumsortorder) from pg_enum l where l.enumtypid = b.oid) end as labels
+          case when b.typname = 'numeric' and m.mod > 4 then (((m.mod - 4) & 2047) # 1024) - 1024 end as scale,
+          case when 'e' in (b.typtype, e.typtype) then (select json_agg(l.enumlabel order by l.enumsortorder) from pg_enum l where l.enumtypid = coalesce(e.oid, b.oid)) end as labels
         ${WANTED}
         join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
         join pg_type t on t.oid = a.atttypid
@@ -136,7 +136,8 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
         left join pg_type t2 on t1.typtype = 'd' and t2.oid = t1.typbasetype
         join pg_type b on b.oid = coalesce(t2.oid, t1.oid, t.oid)
         cross join lateral (select case when t.typtype = 'd' then (case when t1.typtype = 'd' then t1.typtypmod else t.typtypmod end) else a.atttypmod end as mod) m
-        left join pg_type e on b.typcategory = 'A' and e.oid = b.typelem
+        left join pg_type e0 on b.typcategory = 'A' and e0.oid = b.typelem
+        left join pg_type e on e.oid = case when e0.typtype = 'd' then e0.typbasetype else e0.oid end
         left join pg_attrdef d on d.adrelid = c.oid and d.adnum = a.attnum
         order by c.oid, a.attnum`,
         chosen,
@@ -253,9 +254,10 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
 
 function columnFrom(row: Record<string, unknown>, inCheck: string[] | undefined): ColumnDescription {
   const list = row.category === 'A'
-  const kind: ColumnKind = list ? 'list' : row.sort === 'e' ? 'text' : kindOfType(String(row.base), row.scale === null ? null : asNumber(row.scale))
+  const scale = row.scale === null ? null : asNumber(row.scale)
+  const kind: ColumnKind = list ? 'list' : row.sort === 'e' ? 'text' : kindOfType(String(row.base), scale)
   const comment = asText(row.comment)
-  const choices = row.sort === 'e' ? asList(row.labels) : inCheck
+  const choices = row.sort === 'e' || row.item_sort === 'e' ? asList(row.labels) : inCheck
   return {
     name: String(row.name),
     kind,
@@ -263,10 +265,11 @@ function columnFrom(row: Record<string, unknown>, inCheck: string[] | undefined)
     nullable: row.nullable !== false,
     ...(row.max_length === null || row.max_length === undefined ? {} : { maxLength: asNumber(row.max_length) }),
     ...(row.base === 'int8' || (kind === 'integer' && row.base === 'numeric') ? { big: true } : {}),
+    ...digitsOf(kind, scale),
     ...(row.counted === true ? { counted: true } : {}),
     ...(comment ? { comment } : {}),
     ...(choices && choices.length > 0 ? { choices } : {}),
-    ...(list ? { items: kindOfType(String(row.item)) } : {}),
+    ...(list ? { items: row.item_sort === 'e' ? 'text' : kindOfType(String(row.item)) } : {}),
   }
 }
 

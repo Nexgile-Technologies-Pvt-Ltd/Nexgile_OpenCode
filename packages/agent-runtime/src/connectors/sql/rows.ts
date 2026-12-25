@@ -1,10 +1,10 @@
 /** From the rows of a database to the output of a read, as its schema names it. */
-import { fitData, pathText, type DataSchema } from '@nexgile/agent-spec/schema'
+import { decimalProblem, fitData, pathText, type DataSchema } from '@nexgile/agent-spec/schema'
 import type { Json } from '../../contracts/index.ts'
 import { NOTHING_FOUND } from '../output.ts'
 import type { RawAnswer } from './driver.ts'
 import { SqlFailure } from './failure.ts'
-import { toJson, type ColumnKind, type Lost } from './values.ts'
+import { numberText, rounded, toJson, type ColumnKind, type Lost, type SimpleKind } from './values.ts'
 
 export interface Shaped {
   output: Json
@@ -15,6 +15,7 @@ const LOST: Record<Lost, (column: string, rows: string) => string> = {
   file: (column) => `The column "${column}" holds files and is left out.`,
   no_number: (column, rows) => `In ${rows} "${column}" is no number (NaN or infinity). It is left out there.`,
   no_day: (column, rows) => `In ${rows} "${column}" is no day between the years 1 and 9999 ("infinity", for example). It is left out there.`,
+  no_time: (column, rows) => `In ${rows} "${column}" is 24:00, the end of a day, which is no time of a clock. It is left out there.`,
   unreadable: (column, rows) => `In ${rows} "${column}" could not be read. It is left out there.`,
 }
 
@@ -40,13 +41,25 @@ export function shapeRows({ columns, rows }: RawAnswer, schema: DataSchema | nul
   }
 
   const lost = new Map<string, { why: Lost; column: string; rows: number }>()
+  const short = new Map<string, number>()
   let unclear = 0
   const read = (text: string | null, kind: ColumnKind, column: string, data: DataSchema | undefined): Json | undefined => {
     if (text === null) return data && data.nullable !== true ? undefined : null
     // a day that the database keeps with a time of day, as SQL Server's old type does
     if (kind === 'local_moment' && data?.type === 'string' && data.format === 'date' && MIDNIGHT.test(text)) return text.slice(0, 10)
-    const result = toJson(text, kind, { name: zone.name, onUnclear: () => unclear++ })
-    if ('value' in result) return data ? asWanted(result.value, data) : result.value
+    const result = toJson(text, data ? formOf(kind, data) : kind, { name: zone.name, onUnclear: () => unclear++ })
+    if ('value' in result) {
+      if (!data || result.value === null) return data && data.nullable !== true ? undefined : result.value
+      const isFloat = (typeof kind === 'object' ? kind.list : kind) === 'float'
+      let isShorter = false
+      const value = asWanted(result.value, data, (number) => {
+        const less = isFloat ? rounded(number) : null
+        isShorter ||= less !== null
+        return less ?? number
+      })
+      if (isShorter) short.set(column, (short.get(column) ?? 0) + 1)
+      return value
+    }
     const key = `${result.lost} ${column}`
     lost.set(key, { why: result.lost, column, rows: (lost.get(key)?.rows ?? 0) + 1 })
     return data && data.nullable !== true ? undefined : null
@@ -64,6 +77,7 @@ export function shapeRows({ columns, rows }: RawAnswer, schema: DataSchema | nul
   })
 
   const notes = [...lost.values()].map(({ why, column, rows: count }) => LOST[why](column, count === 1 ? 'one row' : `${count} rows`))
+  for (const [column, count] of short) notes.push(`In ${count === 1 ? 'one row' : `${count} rows`} "${column}" has more digits behind the point than an amount can have. The database does not keep it exactly, and it is rounded to six.`)
   if (unclear > 0) notes.push(`${unclear === 1 ? 'One time falls' : `${unclear} times fall`} into a night when the clock changes, and the database does not say on which side. The earlier one is taken.`)
   if (!zone.isGiven && wanted.some(({ kind }) => kind === 'local_moment') && rows.length > 0) notes.push('The database keeps times without a zone, and the connection does not say which one is meant. They are taken as UTC.')
 
@@ -72,22 +86,45 @@ export function shapeRows({ columns, rows }: RawAnswer, schema: DataSchema | nul
   if (schema.type !== 'array' && result.length === 0) return { output: null, notes: [...notes, NOTHING_FOUND] }
   const fitted = fitData(schema, schema.type === 'array' ? result : result[0])
   if (fitted.ok) return { output: fitted.value, notes }
-  const [problem] = fitted.problems
-  throw new SqlFailure('refused', 'bad_answer', `The answer does not fit the output of this read${problem!.path.length > 0 ? `, at ${pathText(problem!.path)}` : ''}: ${problem!.message}${notes.length > 0 ? ` ${notes[0]}` : ''}`)
+  const problem = fitted.problems[0]!
+  const value = problem.path.reduce<unknown>((inside, key) => (inside as Record<string | number, unknown> | undefined)?.[key], schema.type === 'array' ? result : result[0])
+  const message = whatHelps(value, problem.message)
+  throw new SqlFailure('refused', 'bad_answer', `The answer does not fit the output of this read${problem.path.length > 0 ? `, at ${pathText(problem.path)}` : ''}: ${message}${notes.length > 0 ? ` ${notes[0]}` : ''}`)
 }
 
-/** Databases keep numbers of invoices as numbers, and whole numbers with a point. The value stays the same; only its form is the wanted one. */
-function asWanted(value: Json, schema: DataSchema): Json {
+/** A number that is right and has too many digits: what the package can say instead. Every other problem keeps its words. */
+function whatHelps(value: unknown, message: string): string {
+  if (typeof value !== 'string' || numberText(value) === null) return message
+  if (message === decimalProblem(value)) return 'This number has more digits than an amount can have, which are at most 18 before the point and 6 behind it. Round it in a query, or leave "format: decimal" out: then it is a text with every digit.'
+  return /^-?\d{16,}$/.test(value) && message.includes('a whole number') ? 'This whole number has more digits than JSON can hold. Make the field a text ("type: string"): then it comes with every digit.' : message
+}
+
+/** How a value is read for the form that the package wants: a JSON column can also be a text, and a time of a clock is never 24:00. */
+function formOf(kind: ColumnKind, wanted: DataSchema): ColumnKind {
+  if (typeof kind === 'object') return wanted.type === 'array' ? { list: simpleFormOf(kind.list, wanted.items) } : kind
+  return simpleFormOf(kind, wanted)
+}
+function simpleFormOf(kind: SimpleKind, wanted: DataSchema): SimpleKind {
+  if (wanted.type !== 'string') return kind
+  return kind === 'json' ? 'json_text' : kind === 'time' && wanted.format === 'time' ? 'clock' : kind
+}
+
+/**
+ * Databases keep numbers of invoices as numbers, and whole numbers with a point. The value stays the same; only its form is the wanted one.
+ * `amount` is asked for each amount, which can have six digits behind the point.
+ */
+function asWanted(value: Json, schema: DataSchema, amount: (text: string) => string): Json {
   switch (schema.type) {
     case 'string':
+      if (schema.format === 'decimal' && typeof value === 'string') return amount(value)
       return typeof value === 'number' ? String(value) : value
     case 'integer':
       return typeof value === 'string' && /^-?\d{1,16}(\.0+)?$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : value
     case 'array':
-      return Array.isArray(value) ? value.map((item) => asWanted(item, schema.items)) : value
+      return Array.isArray(value) ? value.map((item) => asWanted(item, schema.items, amount)) : value
     case 'object':
       if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
-      return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, item !== null && Object.hasOwn(schema.properties, name) ? asWanted(item, schema.properties[name]!) : item]))
+      return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, item !== null && Object.hasOwn(schema.properties, name) ? asWanted(item, schema.properties[name]!, amount) : item]))
     default:
       return value
   }
