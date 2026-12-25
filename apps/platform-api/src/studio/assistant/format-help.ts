@@ -21,7 +21,7 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   reads: { about: 'reads and rules, with decision tables', headings: ['Reads', 'Rules'] },
   actions: { about: 'actions: key, check, limit and approval', headings: ['Actions'] },
   calls: { about: 'the calls of reads and actions, connections, models and policies', headings: ['Calls', 'Connections and models', 'Policies'] },
-  tests: { about: 'tests of a package, and the limits of the format', headings: ['Tests', 'Limits of the format'] },
+  tests: { about: 'tests of a package, with their documents, and the limits of the format', headings: ['Tests', 'The documents of a test', 'Limits of the format'] },
   expressions: { about: 'signs and functions, money, days, missing values and what a step knows', page: 'expressions', headings: ['Values from the case', 'Values that you write', 'Signs', 'Functions', 'Types do not change by themselves', 'Money', 'A value that is missing', 'Days', 'Texts with values', 'Decision tables', 'What a step knows', 'Limits'] },
 }
 
