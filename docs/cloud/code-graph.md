@@ -140,12 +140,18 @@ schema is one. All these links are made anew with each build. `LINKS_VERSION` in
 links than before: every graph is then built again once.
 
 **SQL in strings.** Of a program the engine reads only the SQL that is given to a database call as it stands.
-`host/sql-strings.cjs` reads the strings of Java, Kotlin, C#, Go, Python, TypeScript and JavaScript files at the end of each build, in
+`host/sql-strings.cjs` reads the strings of Java, Kotlin, Groovy, C#, Go, Python, TypeScript and JavaScript files at the end of each build, in
 the same way: constants (`"INSERT INTO orders (" + COLUMNS + ")"`), text blocks and what `append` puts together, with a constant of the
-same file in its place. The link goes from the constant or the routine that holds the string. In Java, Kotlin and C# the code that names
+same file in its place. The link goes from the constant or the routine that holds the string. In Java, Kotlin, Groovy and C# the code that names
 such a constant by its class (`OrderQueries.INSERT`) is linked to it too, since the engine links a constant only within its file. A
 statement counts for every table; a part of one only for a table that a script of the repository makes and whose name is no plain
 word, so that a sentence is no use of a table `list`. A name with a value in it (`"orders_" + year`) is left out.
+
+**Tables and queries without SQL.** `host/changelogs.cjs` reads the changelogs of Liquibase in YAML and XML and writes each table with
+its columns into the graph, as the engine writes those of a `CREATE TABLE`: everything that knows a table of a script knows these too.
+`host/query-builders.cjs` reads the calls of jOOQ in Java, Kotlin and Groovy, and the `SimpleJdbcInsert` of Spring:
+`insertInto(table("orders"))` changes the table, `from(ORDERS)` reads it. Both do it at the end of each build
+([what is found and what is not](../specs/code-uses.md)).
 
 ### Endings the engine does not know
 

@@ -18,18 +18,20 @@
 const { MAX_FILES, near, readFile, tableFinder, tablesOf } = require('./mappers.cjs')
 
 const PROVENANCE = 'sql-string'
-const OPEN_COLUMN = -1
+/** The column of the open references that a build writes itself, by who writes them: no place in a file has such a one. */
+const OPEN_COLUMNS = { sqlStrings: -1, queryBuilder: -2 }
+const OPEN_COLUMN = OPEN_COLUMNS.sqlStrings
 /** Languages, the quotes of their strings, and what their comments start with. */
 const JAVA = { strings: ['"""', '"'], comments: '//' }
 const SCRIPT = { strings: ['`', '"', "'"], comments: '//' }
-const LANGUAGES = { java: JAVA, kotlin: JAVA, csharp: { ...JAVA, strings: ['"""', '@"', '"'] }, go: { strings: ['`', '"'], comments: '//' }, typescript: SCRIPT, tsx: SCRIPT, javascript: SCRIPT, jsx: SCRIPT, python: { strings: ['"""', "'''", '"', "'"], comments: '#' } }
+const LANGUAGES = { java: JAVA, kotlin: JAVA, groovy: { strings: ['"""', "'''", '"', "'"], comments: '//' }, csharp: { ...JAVA, strings: ['"""', '@"', '"'] }, go: { strings: ['`', '"'], comments: '//' }, typescript: SCRIPT, tsx: SCRIPT, javascript: SCRIPT, jsx: SCRIPT, python: { strings: ['"""', "'''", '"', "'"], comments: '#' } }
 const MAX_BYTES = 1024 * 1024
 /** How long a text may get, and how many strings it may be made of. */
 const MAX_TEXT = 256 * 1024
 const MAX_PARTS = 2_000
 
 /** Languages in which a constant of another class is said with the class's name, and how many of those names are kept. */
-const WITH_CLASS = new Set(['java', 'kotlin', 'csharp'])
+const WITH_CLASS = new Set(['java', 'kotlin', 'groovy', 'csharp'])
 const MAX_NAMED = 500_000
 
 const STRING = {
@@ -165,14 +167,19 @@ function namesOf(text, file) {
       })))
 }
 
+/** Finds the id of the routine or constant that holds a line of a file. */
+function holderFinder(db) {
+  // A class made on the line is behind the string: `jdbc.update(INSERT, new Setter() {`
+  const holderAt = db.prepare(`SELECT id FROM nodes WHERE file_path = ? AND start_line <= ? AND end_line >= ? AND NOT (kind = 'class' AND start_line = ?)
+    AND kind NOT IN ('import', 'export', 'namespace', 'package', 'module', 'parameter', 'section') ORDER BY end_line - start_line, start_line DESC LIMIT 1`)
+  return (file, line) => holderAt.get(file, line, line, line)?.id
+}
+
 /** Writes the links of the SQL in strings into `db`, the graph of the project at `root`; `engine` is `linkMappers`'. */
 function linkSqlStrings(db, root, engine) {
   const languages = Object.keys(LANGUAGES)
   const files = db.prepare(`SELECT DISTINCT file_path AS file, language FROM nodes WHERE kind = 'file' AND language IN (${languages.map(() => '?').join(',')}) ORDER BY file_path LIMIT ?`).all(...languages, MAX_FILES)
-  // A class made on the line is behind the string: `jdbc.update(INSERT, new Setter() {`
-  const holderAt = db.prepare(`SELECT id FROM nodes WHERE file_path = ? AND start_line <= ? AND end_line >= ? AND NOT (kind = 'class' AND start_line = ?)
-    AND kind NOT IN ('import', 'export', 'namespace', 'package', 'module', 'parameter', 'section') ORDER BY end_line - start_line, start_line DESC LIMIT 1`)
-  const holderOf = (file, line) => holderAt.get(file, line, line, line)?.id
+  const holderOf = holderFinder(db)
   const isLinked = db.prepare('SELECT 1 FROM edges WHERE source = ? AND target = ? AND kind = ? AND provenance IS NOT ? LIMIT 1')
   const link = db.prepare(`INSERT OR IGNORE INTO edges (source, target, kind, line, col, provenance) VALUES (?, ?, ?, ?, 0, '${PROVENANCE}')`)
   const leaveOpen = db.prepare(`INSERT INTO unresolved_refs (from_node_id, reference_name, reference_kind, line, col, file_path, language, status, name_tail) VALUES (?, ?, ?, ?, ${OPEN_COLUMN}, ?, ?, 'failed', ?)`)
@@ -222,4 +229,4 @@ function linkSqlStrings(db, root, engine) {
   }
 }
 
-module.exports = { linkSqlStrings }
+module.exports = { OPEN_COLUMNS, constantsOf, holderFinder, linkSqlStrings, stringsOf }

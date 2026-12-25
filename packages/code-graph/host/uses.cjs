@@ -40,6 +40,7 @@ const { tableNameOf } = require('./entities.cjs')
 const { entityFramework } = require('./entity-framework.cjs')
 const { messages } = require('./messages.cjs')
 const { openCalls } = require('./open-calls.cjs')
+const { OPEN_COLUMNS } = require('./sql-strings.cjs')
 
 /** How a use is said. Any other link is `uses`: it names the thing, extends it, returns it, imports it. */
 const HOW = { writes: 'writes', publishes_to: 'writes', reads: 'reads', consumes_from: 'reads', calls: 'calls', instantiates: 'calls', executes: 'runs' }
@@ -209,7 +210,7 @@ function reader({ graph, db }, view, hiddenFiles) {
   }
 
   const refsNamed = tail => db.prepare(`SELECT from_node_id AS source, reference_kind AS kind, reference_name AS name, line, language FROM unresolved_refs
-    WHERE status = 'failed' AND name_tail IN (?, ?, ?) AND reference_kind IN (${UNDECLARED.map(() => '?').join(',')}) ORDER BY file_path, line LIMIT 20000`)
+    WHERE status = 'failed' AND name_tail IN (?, ?, ?) AND (reference_kind IN (${UNDECLARED.map(() => '?').join(',')}) OR (reference_kind = 'references' AND col = ${OPEN_COLUMNS.queryBuilder})) ORDER BY file_path, line LIMIT 20000`)
     .all(tail, lower(tail), tail.toUpperCase(), ...UNDECLARED).map(ref => ({ ...ref, name: withoutKind(withoutCount(ref.name)) }))
 
   // -------------------------------------------------------------------------------------------------------------

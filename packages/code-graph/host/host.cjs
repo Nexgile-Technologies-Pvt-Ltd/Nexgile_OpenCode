@@ -36,7 +36,9 @@ const { randomBytes } = require('node:crypto')
 const { Worker, isMainThread, workerData } = require('node:worker_threads')
 const { flagsOf } = require('./flags.cjs')
 const { jobsOf } = require('./jobs.cjs')
+const { declareTables } = require('./changelogs.cjs')
 const { linkMappers } = require('./mappers.cjs')
+const { linkQueryBuilders } = require('./query-builders.cjs')
 const { linkSqlStrings } = require('./sql-strings.cjs')
 const { fromText, openCalls, toText } = require('./open-calls.cjs')
 const { findPackageSources } = require('./packages.cjs')
@@ -310,7 +312,7 @@ function tellEndings(folder, endings) {
   }
 }
 
-/** Adds what the engine has no links for (`mappers.cjs`, `sql-strings.cjs`) and answers how many links the graph has then. */
+/** Adds what the engine has no links for (`changelogs.cjs`, `mappers.cjs`, `sql-strings.cjs`, `query-builders.cjs`) and answers how many links the graph has then. */
 function addLinks(file, root, folder) {
   const { DatabaseSync } = require('node:sqlite')
   const part = name => require(path.join(folder, 'dist', 'extraction', name))
@@ -321,8 +323,10 @@ function addLinks(file, root, folder) {
       scanSqlBatchStatement: part('cobol-sql.js').scanSqlBatchStatement,
       stripXmlComments: part('mybatis-extractor.js').MyBatisExtractor.stripXmlComments,
     }
+    declareTables(db, root, engine)
     linkMappers(db, root, engine)
     linkSqlStrings(db, root, engine)
+    linkQueryBuilders(db, root)
     return Number(db.prepare('SELECT count(*) AS links FROM edges').get().links)
   } finally {
     db.close()

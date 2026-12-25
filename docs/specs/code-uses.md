@@ -62,9 +62,15 @@ listed as code that changes or reads the table, at the line that names it, and t
 through it. A fragment (`<include>`) counts for the statement that includes it, for a column too, and so does every branch of
 an `<if>`. A table's name that is only known when the program runs (`order_${year}`) is not found.
 
-A program that keeps its SQL in **strings** (Java, Kotlin, C#, Go, Python, TypeScript and JavaScript) is read in the same way: a constant
+A program that keeps its SQL in **strings** (Java, Kotlin, Groovy, C#, Go, Python, TypeScript and JavaScript) is read in the same way: a constant
 such as `"INSERT INTO orders (" + COLUMNS + ")"`, a text block, or lines that `append` puts together. The constant or the routine that
 holds the string changes or reads the table, and the code that runs the constant follows as a use through it.
+
+**Liquibase** and **jOOQ** need no SQL at all. A table that a changelog in YAML or XML makes (`createTable`) is a table of the project
+with its columns, declared at that line; a column that a later change adds (`addColumn`) is one of them. The calls of jOOQ in Java, Kotlin
+and Groovy say who reads and who changes a table: `insertInto(table("orders"))`, `from(table(name("shop", "orders")))`, a value that holds
+one (`val orders = table("orders")`), and the classes that jOOQ makes of the database (`Tables.ORDERS`, or `ORDERS` imported from there).
+So does the `SimpleJdbcInsert` of Spring (`withTableName("orders")`). A property that only gives the table of a type names it in another way.
 
 What a **Protobuf** file declares is used through the code that is made of it, in each language another. Type the name of a
 message, an enumeration, one of its values (`net.Subscription.State.ACTIVE`, or `Subscription.ACTIVE` as Python and C++ write it), a
@@ -128,6 +134,8 @@ large repository takes longer; the page says how many files are read.
 
 - A table whose name a program puts together while it runs (`"orders_" + year`), and SQL in the strings of other languages than those
   above. So of a table without uses the page says that none were found, not that there are none.
+- A changelog of Liquibase in JSON, a table's name in it that is a property (`${prefix}orders`), and that a later change renamed or dropped
+  a table.
 - A class whose table only its name or a configuration in code says (`ToTable("orders")`).
 - A word inside a text, such as the name of a header or of an event, and a file of settings, such as `things.conf`.
   [Ask the agent](ask-the-agent.md) for those: it searches the text of the files.
