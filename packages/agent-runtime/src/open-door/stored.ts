@@ -6,6 +6,7 @@
  * run work for it as for every run.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { HidesInName } from '../content-checks/index.ts'
 import type { ActionGateway, Approvals, Clock, RunScope } from '../contracts/index.ts'
 import { CannotRun, checkedWorkflow, type Journal } from '../interpreter/index.ts'
 import { dayOf, keyedDigests } from '../ledger/index.ts'
@@ -27,6 +28,7 @@ export interface StoredDoorOptions {
   journal: Pick<Journal, 'runBegins' | 'runEnds'>
   releases: { load(areaId: string, digest: string): Promise<AgentPackage | null> }
   keys: RuntimeKeys
+  hidesInName: HidesInName
   clock: Pick<Clock, 'now'>
 }
 
@@ -42,7 +44,7 @@ export interface StoredDoor {
 }
 
 export function createStoredDoor(options: StoredDoorOptions): StoredDoor {
-  const { store, gateway, approvals, releases, keys, clock } = options
+  const { store, gateway, approvals, releases, keys, hidesInName, clock } = options
   const digests = keyedDigests(keys, 'requests of outside agents: digest')
   const runs = new StoredDoorRuns(options)
 
@@ -76,7 +78,7 @@ export function createStoredDoor(options: StoredDoorOptions): StoredDoor {
   }
 
   return {
-    door: new OpenDoor({ gateway, release, runs, waiting, keyed, clock }),
+    door: new OpenDoor({ gateway, release, runs, waiting, keyed, hidesInName, clock }),
     endOverdue: async (areaId) => {
       const overdue = await store.inArea(areaId, (tx) => listOverdueDoorRuns(tx, clock.now()), 'door.overdue')
       for (const { runId } of overdue) await runs.end(areaId, runId, 'overdue')

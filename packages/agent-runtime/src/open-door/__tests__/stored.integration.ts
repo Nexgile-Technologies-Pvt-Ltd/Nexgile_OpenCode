@@ -3,6 +3,7 @@
  * PostgreSQL. The business system is the made-up finance system of the gateway's own tests.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { type ContentPolicy, DEFAULT_CONTENT_POLICY, hidesInNames } from '../../content-checks/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
 import { gatewayWorld, STOP, type GatewayWorld } from '../../gateway/__tests__/world.ts'
 import { refundsPackage } from '../../gateway/__tests__/package.ts'
@@ -12,7 +13,7 @@ import { verifyRecord, type RuntimeKeys } from '../../record/index.ts'
 import { StoredJournal } from '../../runs/index.ts'
 import { activateRelease, addAccessKey, addObservation, deactivateRelease, listSeenByRun, openDoorRun, setReleaseState, sha256 } from '../../store/index.ts'
 import { addTestRelease, addTestRun } from '../../store/testing/index.ts'
-import { MAY_HAVE_HAPPENED, NEEDS_CASE, type DoorAnswer, type OpenDoor, type OutsideAgent } from '../door.ts'
+import { HIDDEN_IN_CASE, MAY_HAVE_HAPPENED, NEEDS_CASE, type DoorAnswer, type OpenDoor, type OutsideAgent } from '../door.ts'
 import { createStoredDoor, MOST_SEEN, type StoredDoor } from '../stored.ts'
 
 const RELEASE_ID = 'finance-refunds-1.0.0'
@@ -28,6 +29,8 @@ let stored: StoredDoor
 let door: OpenDoor
 let journal: StoredJournal
 let count = 0
+let policy: ContentPolicy
+const hidesInName = hidesInNames(() => policy)
 /** An invoice and a case that no other test has. */
 const fresh = (): { invoiceId: string; caseId: string } => ({ invoiceId: `door-inv-${++count}`, caseId: `door case ${count}` })
 const refund = (invoiceId: string, amount: string): JsonObject => ({ invoiceId, amount })
@@ -65,6 +68,7 @@ afterAll(() => w.drop())
 beforeEach(async () => {
   Object.assign(w, { stop: () => null, package: refundsPackage() })
   Object.assign(w.finance, { next: [], readsFail: null, words: {}, version: null, onWrite: () => {} })
+  policy = DEFAULT_CONTENT_POLICY
   w.broken.clear()
   // each test has its own day, and so its own limit
   w.people.clock.forward(24 * 3_600_000)
@@ -76,7 +80,7 @@ beforeEach(async () => {
 
 /** The door in front of the gateway as it is now. Again after `w.restart()`, which makes a new gateway. */
 function openDoor(keys: RuntimeKeys = w.keys): void {
-  stored = createStoredDoor({ store: w.people.t.store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load: async () => w.package }, keys, clock: w.people.clock })
+  stored = createStoredDoor({ store: w.people.t.store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load: async () => w.package }, keys, hidesInName, clock: w.people.clock })
   door = stored.door
 }
 
@@ -353,6 +357,40 @@ describe('a case', () => {
     expect(await door.call(SECOND, { tool: 'book-refund', input: refund(`${invoiceId}-b`, '10.00'), caseId: ways[2]! })).toMatchObject({ state: 'refused', code: 'case_taken' })
 
     expect(await door.closeCase(CLERK, ways[3]!)).toEqual({ state: 'done', output: null, receipt: ways[3]! })
+    expect((await doorRuns(caseId)).map(({ state }) => state)).toEqual(['done'])
+  })
+
+  test('an id that holds what the area hides is refused before anything is written, because lists show it; a number that is no account goes through', async () => {
+    const written = async () => JSON.stringify([await doorRuns(), [...(await w.people.sql`select count(*)::int as n from hidden_values`)]])
+    const before = await written()
+    for (const caseId of ['refund DE89 3704 0044 0532 0130 00', 'DE89370400440532013000', 'card 4111-1111-1111-1111', '\uff14111 1111 1111 1111']) {
+      const { invoiceId } = fresh()
+      for (const call of [{ tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId }, { tool: 'get-invoice', input: { invoiceId }, caseId }]) {
+        expect(await door.call(CLERK, call)).toEqual({ state: 'refused', code: 'bad_input', message: HIDDEN_IN_CASE })
+      }
+      expect(await door.closeCase(CLERK, caseId)).toMatchObject({ state: 'refused', code: 'not_valid' })
+    }
+    expect(HIDDEN_IN_CASE).not.toMatch(/\d/)
+    expect(w.finance.writes).toEqual([])
+    expect(await written()).toBe(before)
+    // the same length, and other check digits
+    for (const caseId of ['refund DE88 3704 0044 0532 0130 00', 'order 4111 1111 1111 1112']) {
+      expect((await door.call(CLERK, { tool: 'book-refund', input: refund(fresh().invoiceId, '10.00'), caseId })).state).toBe('done')
+      expect(await doorRuns(caseId)).toHaveLength(1)
+    }
+  })
+
+  test('an area that hides email addresses from today on: the case that is open under one goes on, and the next one is refused', async () => {
+    const { invoiceId } = fresh()
+    const caseId = `letter ${count} of bo@acme.test`
+    const book = () => door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId })
+    const first = await book()
+    expect(first.state).toBe('done')
+    policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, email: 'refuse' } } }
+    expect(await book()).toEqual(first)
+    expect((await door.closeCase(CLERK, caseId)).state).toBe('done')
+    expect(await book()).toEqual({ state: 'refused', code: 'bad_input', message: HIDDEN_IN_CASE })
+    expect(w.finance.writes).toHaveLength(1)
     expect((await doorRuns(caseId)).map(({ state }) => state)).toEqual(['done'])
   })
 
@@ -734,7 +772,7 @@ describe('what the second look at slice 2 found (#1473)', () => {
     const serve = (): void => {
       parts.packages = { load }
       w.restart()
-      stored = createStoredDoor({ store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load }, keys: w.keys, clock: w.people.clock })
+      stored = createStoredDoor({ store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load }, keys: w.keys, hidesInName, clock: w.people.clock })
       door = stored.door
     }
     const fieldsOf = async (caseId: string | null): Promise<string[]> => Object.keys(((await door.tools(CLERK, caseId)).find(({ name }) => name === 'book-refund')!.input as { properties: object }).properties)
@@ -815,7 +853,7 @@ describe('what the active release takes away while an approval waits (#1497)', (
     const kept = parts.packages
     parts.packages = { load }
     w.restart()
-    stored = createStoredDoor({ store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load }, keys: w.keys, clock: w.people.clock })
+    stored = createStoredDoor({ store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load }, keys: w.keys, hidesInName, clock: w.people.clock })
     door = stored.door
     let active: string | null = RELEASE_ID
     const activate = async (which: 'older' | 'newer' | null): Promise<void> => {

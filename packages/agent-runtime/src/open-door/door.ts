@@ -10,6 +10,7 @@
 import { parseExpression } from '@nexgile/agent-spec/expr'
 import { jsonSchemaOf, whyNotInUse, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import { toolNames } from '../agent-step/index.ts'
+import type { HidesInName } from '../content-checks/index.ts'
 import type { ActionGateway, ActionResult, ApprovalState, Clock, Json, JsonObject, RunScope, ToolRef } from '../contracts/index.ts'
 import { inputDigest, spelled } from '../ledger/key.ts'
 
@@ -105,6 +106,8 @@ export interface DoorParts {
    * key of the Runtime, or from a version that had none for this.
    */
   keyed(digest: string): readonly [string, ...string[]]
+  /** Whether the area hides something that stands in the id of a case. */
+  hidesInName: HidesInName
   clock: Pick<Clock, 'now'>
 }
 
@@ -153,6 +156,9 @@ const notNamed = (tool: string): DoorAnswer => ({ state: 'refused', code: 'not_n
 /** For an action that is done once for each case, when the call names none. The program around the agent has to change, not the agent. */
 export const NEEDS_CASE = 'This is done once for each case, and this call names no case. This call did nothing. The program that calls these tools has to send the id of the case with each request.'
 
+/** For the id of a case in which the area would hide something: lists show it to people who may not see values. */
+export const HIDDEN_IN_CASE = 'The id of this case holds something that the rules of this area hide, such as the number of an account, and everybody who sees the list of cases could read it. This call did nothing. The program that calls these tools has to name the case in another way, such as with the number of the letter.'
+
 /**
  * What is added to the words of the gateway when it could not check. Its own words say that nothing was done now, and an agent that asked
  * before must not read that as "it did not happen".
@@ -195,6 +201,11 @@ export class OpenDoor {
     return { active, own: (await this.parts.release(agent, ofCase)) ?? active }
   }
 
+  /** A case that is open under such an id goes on: it began before the area hid this, or before anybody looked. */
+  private async isNewWithHidden(agent: OutsideAgent, caseId: string): Promise<boolean> {
+    return (await this.parts.hidesInName(agent.areaId, caseId)) && (await this.parts.runs.releaseOf(agent, spelled(caseId))) === null
+  }
+
   /**
    * One call of a tool. `caseId` null: the call is a case of its own.
    *
@@ -211,6 +222,7 @@ export class OpenDoor {
     if (call.caseId !== null && !isCaseId(call.caseId)) return { state: 'refused', code: 'bad_input', message: `The id of a case is one line of at most ${MOST_CASE_ID} characters.` }
     // before a run begins: a call without a case would be a case of its own, and a second call a second case with a second key
     if (call.caseId === null && known.needsCase) return { state: 'refused', code: 'bad_input', message: NEEDS_CASE }
+    if (call.caseId !== null && (await this.isNewWithHidden(agent, call.caseId))) return { state: 'refused', code: 'bad_input', message: HIDDEN_IN_CASE }
     const run = await this.parts.runs.open(agent, releases.active, call.caseId === null ? null : spelled(call.caseId))
     if (!run) return { state: 'refused', code: 'case_taken', message: 'Somebody else works on the case with this id. Take another id for yours.' }
     // The gateway checks by the release of the run that the call got. That is the one looked at above, unless the run began or ended in between

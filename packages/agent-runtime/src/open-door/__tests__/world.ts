@@ -146,7 +146,7 @@ export function world(): World {
     const approval = gateway.approvals.find((one) => one.approvalId === approvalId && one.request.scope.areaId === areaId)
     return approval ? { state: approval.state, scope: approval.request.scope, requestKey: approval.request.requestKey, actionId: approval.request.tool.id, input: approval.request.input, observationIds: approval.request.observationIds } : null
   }
-  const door = new OpenDoor({ gateway, runs, waiting, keyed, clock, release: async (agent, digest) => {
+  const door = new OpenDoor({ gateway, runs, waiting, keyed, hidesInName: async () => false, clock, release: async (agent, digest) => {
     if (!w.hasDoor || agent.areaId !== 'finance' || agent.package !== 'refund-clerk') return null
     const pkg = digest === undefined || digest === w.digest ? w.pkg : older.get(digest)
     return pkg ? { id: `release-${digest ?? w.digest}`, digest: digest ?? w.digest, pkg, today: '2027-01-04' } : null

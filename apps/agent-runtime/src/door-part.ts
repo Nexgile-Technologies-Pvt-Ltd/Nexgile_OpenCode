@@ -4,6 +4,7 @@
  * often: each access key has so many requests in a minute as the settings of its area say.
  */
 import { pause } from '@nexgile/agent-runtime/clock'
+import type { HidesInName } from '@nexgile/agent-runtime/content-checks'
 import type { ActionGateway, Clock } from '@nexgile/agent-runtime/contracts'
 import { createDoorHandler, createStoredDoor, type DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { PostgresApprovals } from '@nexgile/agent-runtime/people'
@@ -27,6 +28,7 @@ export interface DoorBase {
   gateway: ActionGateway
   approvals: PostgresApprovals
   releases: Pick<StoredReleases, 'load'>
+  hidesInName: HidesInName
   clock: Clock
   log: Log
 }
@@ -37,9 +39,9 @@ export interface DoorInProgram {
   part: Part
 }
 
-export function createDoor({ settings, store, record, gateway, approvals, releases, clock, log }: DoorBase): DoorInProgram {
+export function createDoor({ settings, store, record, gateway, approvals, releases, hidesInName, clock, log }: DoorBase): DoorInProgram {
   const journal = new StoredJournal({ store, record, clock })
-  const stored = createStoredDoor({ store, gateway, approvals, journal, releases, keys: settings.encryptionKeys, clock })
+  const stored = createStoredDoor({ store, gateway, approvals, journal, releases, keys: settings.encryptionKeys, hidesInName, clock })
   // the words of an error can hold what a request said: the log gets its name and its words as every other error of the program
   const handler = createDoorHandler(stored.door, { version: VERSION, onError: (err) => log.warn('door_error', errorWords(err)) })
   const limit = new DoorLimit(clock)
