@@ -4,6 +4,7 @@ import { askedIn, mayDecide, stepDue, whoOf } from '@nexgile/agent-runtime/peopl
 import { connectionAskedFor, getApproval, getPersonInArea, getQuestion, getRunFacts, listQuestionFiles, listRuns, namesOfIds, type PersonInArea, type QuestionRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
+import { othersDataOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { seesAll } from './sight.ts'
@@ -14,8 +15,12 @@ export const QuestionFileView = File
 export const QuestionView = z.object({
   id: Id,
   state: z.enum(['open', 'answered', 'over', 'withdrawn']),
-  /** `no_right`: the person asked it back, or answered it once, and has not the role that it waits for. */
-  values: z.enum(['shown', 'not_yet', 'no_right', 'deleted']),
+  /**
+   * - `no_right`: the person asked it back, or answered it once, and has not the role that it waits for
+   * - `other_person`: which of two approved documents is right. Its text has a passage of both, which were read with the access of somebody
+   *   else, and no package has decided that an operator reads them. The title is there
+   */
+  values: z.enum(['shown', 'not_yet', 'no_right', 'deleted', 'other_person']),
   title: z.string(),
   text: z.string(),
   /** An object of a package (`docs/agents/packages.md`): each field with its kind, its title and its limits. */
@@ -79,12 +84,16 @@ export async function questionView(runtime: Runtime, area: string, personId: str
   const may = mayAnswer(row, person)
   const right = seesAll(person) || may.may ? 'shown' : may.why === 'not_yet' ? 'not_yet' : row.about?.askedBy === personId ? 'shown' : row.answeredBy?.id === personId ? 'no_right' : null
   if (right === null) return null
-  const values = found.valuesDeleted ? 'deleted' : right
+  const asked = right === 'shown' && !found.valuesDeleted ? await askedIn({ store }, area, row) : null
+  // the only question that is the same in other runs is the one about two sources, and the Runtime itself writes it
+  const isAuditor = person.active && person.roles.includes('auditor')
+  const isOthers = asked?.same !== undefined && !may.may && (await othersDataOf(runtime, area, row.runId, { person: personId, isAuditor })).isThere
+  const values = found.valuesDeleted ? 'deleted' : isOthers ? 'other_person' : right
   const shows = values === 'shown'
-  const request = shows ? await askedIn({ store }, area, row) : null
+  const request = shows ? asked : null
   const isOpen = row.state === 'open'
   return {
-    id, state: row.state, values, title: shows ? row.title : '', text: request?.text ?? '', form: request?.form ?? {}, details: request?.details ?? {},
+    id, state: row.state, values, title: shows || isOthers ? row.title : '', text: request?.text ?? '', form: request?.form ?? {}, details: request?.details ?? {},
     answer: shows && row.answer ? ((await store.load(area, row.answer)) satisfies Json) : null, answeredBy: row.answeredBy?.name ?? null,
     files: shows ? found.files.filter((file) => file.personId === (isOpen ? personId : row.answeredBy?.id)).map(({ id, field, name, type, size, addedAt }) => ({ id, field, name, type, size, addedAt })) : [],
     role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, to: (row.toPeople ?? []).map((one) => names[one] ?? one),

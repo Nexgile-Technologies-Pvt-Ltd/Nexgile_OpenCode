@@ -168,14 +168,22 @@ export class PageDesk {
     )
   }
 
-  /** What people have said about two sources that disagree, the newest first: those of the person, or all of them. */
-  answers(areaId: string, personId: string): Promise<SourceAnswerRow[]> {
+  /**
+   * What people have said about two sources that disagree, the newest first: those of the person, or all of them. `showsPassages`: a document
+   * was read with the account of somebody, so its words are for the owners of one of the two, who were asked with them, and for auditors.
+   */
+  answers(areaId: string, personId: string): Promise<Array<SourceAnswerRow & { showsPassages: boolean }>> {
     return this.parts.store.inArea(
       areaId,
       async (tx) => {
         const roles = await this.rolesOf(tx, personId)
         const seesAll = roles.some((role) => SEE_ALL_PAGES.includes(role))
-        return (await listSourceAnswers(tx)).filter(({ said }) => seesAll || said.some(({ owner }) => roles.includes(owner.replace(/^role:/, ''))))
+        return (await listSourceAnswers(tx)).flatMap((row) => {
+          const isTheirs = row.said.some(({ owner }) => roles.includes(owner.replace(/^role:/, '')))
+          // a rule of the business map has no address, and everybody reads the package
+          const showsPassages = isTheirs || roles.includes('auditor') || row.said.every(({ address }) => address === null)
+          return isTheirs || seesAll ? [{ ...row, showsPassages }] : []
+        })
       },
       'desk.answers',
     )

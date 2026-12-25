@@ -12896,7 +12896,7 @@
     "/api/v1/areas/{area}/pages/answers": {
       "get": {
         "operationId": "pages.answers",
-        "summary": "What owners have said when two approved sources disagreed, the newest first, each with a draft of a rule for the business map. For the owners of one of the two sources, and for those who see every page.",
+        "summary": "What owners have said when two approved sources disagreed, the newest first, each with a draft of a rule for the business map. For the owners of one of the two sources and for auditors. Whoever else sees every page gets it without the words of the documents.",
         "description": "Needs a role in the area, also one that only a package names. Not with an access key.",
         "parameters": [
           {
@@ -12930,6 +12930,13 @@
                           "field": {
                             "type": "string"
                           },
+                          "values": {
+                            "type": "string",
+                            "enum": [
+                              "shown",
+                              "other_person"
+                            ]
+                          },
                           "said": {
                             "type": "array",
                             "prefixItems": [
@@ -12949,7 +12956,10 @@
                                     "type": "string"
                                   },
                                   "quote": {
-                                    "type": "string"
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -12976,7 +12986,10 @@
                                     "type": "string"
                                   },
                                   "quote": {
-                                    "type": "string"
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -13068,6 +13081,7 @@
                           "package",
                           "agent",
                           "field",
+                          "values",
                           "said",
                           "right",
                           "note",
@@ -23965,7 +23979,8 @@
                         "shown",
                         "not_yet",
                         "no_right",
-                        "deleted"
+                        "deleted",
+                        "other_person"
                       ]
                     },
                     "title": {
@@ -24535,7 +24550,8 @@
                             "shown",
                             "not_yet",
                             "no_right",
-                            "deleted"
+                            "deleted",
+                            "other_person"
                           ]
                         },
                         "title": {

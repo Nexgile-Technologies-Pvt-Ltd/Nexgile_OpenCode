@@ -7,14 +7,15 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
-import { hasOpenssl, openCompany, type Company } from '@nexgile/agent-runtime/testing'
+import { hasOpenssl } from '@nexgile/agent-runtime/testing'
 import { createTestDatabase, type TestDatabase } from '@nexgile/db/src/testing.ts'
 import pg from 'pg'
 import { DEV_SERVICELY, startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
-import { DEV_SHAREPOINT, startFakeDocuments, type FakeDocuments } from '../../../../infra/dev/fake-documents.ts'
+import type { FakeDocuments } from '../../../../infra/dev/fake-documents.ts'
 import { dataIn, startScriptedModel, type ScriptedModelServer, type ToolCall } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
+import { type MadeUpMicrosoft, openMicrosoft } from './made-up-microsoft.ts'
 import { activate } from './orders.ts'
 import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -22,8 +23,6 @@ import { until } from './test-runs.ts'
 setDefaultTimeout(60_000)
 
 const AREA = '/api/v1/areas/finance'
-const MICROSOFT = 'https://login.microsoftonline.com/fabrikam.onmicrosoft.test/oauth2/v2.0'
-const { clientId, secret } = DEV_SHAREPOINT.forPeople
 const { oauth, users: deskUsers } = DEV_SERVICELY
 
 const entry = (kind: string, ref: string) => `state: approved
@@ -169,14 +168,12 @@ ${entry('service', 'desk')}`,
   'tests/comes-back.yaml': 'id: comes-back\ntitle: Somebody asks\nworkflow: claim\ninput: { case: A-1, claimNo: C1 }\nmust: true\nexpect: { result: taken }\n',
 }
 
-const PROXY_LOGIN = 'runtime:made-up-word'
 const PASSWORD = `pw-${randomBytes(9).toString('hex')}`
 /** At Microsoft and at the desk. */
 const accounts = { mia: ['member@acme.test', 'mia.member'], victor: ['viewer@acme.test', 'victor.viewer'] } as const
 
+let microsoft: MadeUpMicrosoft
 let docs: FakeDocuments
-let company: Company
-let door: Bun.Server<undefined>
 let business: FakeBusiness
 let model: ScriptedModelServer
 let warehouse: TestDatabase
@@ -197,7 +194,8 @@ const listIn = <T>(answer: string): T[] => dataIn(answer) as unknown as T[]
 
 beforeAll(async () => {
   if (!hasOpenssl) return
-  ;[docs, business, warehouse] = await Promise.all([startFakeDocuments({ port: 0 }), startFakeBusiness({ port: 0 }), createTestDatabase({ migrate: false, report: false })])
+  ;[microsoft, business, warehouse] = await Promise.all([openMicrosoft(), startFakeBusiness({ port: 0 }), createTestDatabase({ migrate: false, report: false })])
+  docs = microsoft.docs
   library = docs.graph.site('/sites/procedures', 'Procedures').library('Documents')
   library.permissions('', [{ everyoneExceptExternal: true }])
 
@@ -228,23 +226,9 @@ beforeAll(async () => {
     return { says: { accepted, ticket: ticket?.id ?? 'none', reason: `${claim?.amount ?? 'nothing'} of ${limits.join(' and ') || 'nothing'}` } }
   }
 
-  company = (await openCompany({ names: ['graph.microsoft.com', 'login.microsoftonline.com', 'fabrikam.sharepoint.com'], login: PROXY_LOGIN }))!
-  door = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    tls: company.server,
-    async fetch(request) {
-      const { host, pathname, search } = new URL(request.url)
-      const body = await request.arrayBuffer()
-      return docs.server.ask(`https://${host}${pathname}${search}`, { method: request.method, headers: request.headers, ...(body.byteLength > 0 ? { body } : {}) })
-    },
-  })
-  company.leadTo(door.port!)
-
   const at = new URL(warehouse.url)
   // the made-up desk sends people back to this machine only
-  t = await createInstallation((text) => `${text}network: { proxy: "${company.address}", proxyLogin: { env: PROXY_LOGIN }, noProxy: [127.0.0.1], certificates: [${company.dir}/ca.pem] }
-models:
+  t = await createInstallation((text) => `${text}${microsoft.network}models:
   exchangeRates: { EUR: "1.10" }
   connections:
     own: { kind: openai-compatible, address: "${model.url}", key: none }
@@ -255,13 +239,7 @@ models:
         kind: sql
         settings: { system: postgresql, host: ${at.hostname}, port: ${at.port}, database: ${warehouse.name}, user: ${reader}, tls: "off", person_setting: app.person }
         secret: { env: WAREHOUSE_PASSWORD }
-      handbook:
-        kind: sharepoint
-        settings:
-          sites: ["https://fabrikam.sharepoint.com/sites/procedures"]
-          sign_in: { person: { authorize_url: "${MICROSOFT}/authorize", token_url: "${MICROSOFT}/token", client_id: ${clientId}, scope: offline_access Sites.Read.All, client_in: body } }
-        secret: { env: HANDBOOK_CLIENT }
-      desk: { kind: servicenow, settings: { url: "${business.urls.servicely}", sign_in: { basic: { user: svc.agents } } }, secret: { env: DESK_PASSWORD } }
+${microsoft.connection('handbook', ['https://fabrikam.sharepoint.com/sites/procedures'])}      desk: { kind: servicenow, settings: { url: "${business.urls.servicely}", sign_in: { basic: { user: svc.agents } } }, secret: { env: DESK_PASSWORD } }
       warehouse-of-agent:
         kind: sql
         settings: { system: postgresql, host: ${at.hostname}, port: ${at.port}, database: ${warehouse.name}, user: ${clerk}, tls: "off" }
@@ -274,7 +252,7 @@ models:
       administrator: { people: [owner@acme.test] }
 `))
   // the proxy is a setting of the whole process, and this file has one of its own
-  Object.assign(process.env, t.env, { HANDBOOK_CLIENT: secret, PROXY_LOGIN, WAREHOUSE_PASSWORD: PASSWORD, DESK_PASSWORD: deskUsers['svc.agents'].password, DESK_CLIENT: oauth.clientSecret })
+  Object.assign(process.env, t.env, microsoft.env, { WAREHOUSE_PASSWORD: PASSWORD, DESK_PASSWORD: deskUsers['svc.agents'].password, DESK_CLIENT: oauth.clientSecret })
   program = await t.start({ fetch: quietSignInService, env: process.env as Record<string, string> })
   await activate(program, files)
   const olivia = await addPerson(program, 'Olivia', { finance: ['administrator'] })
@@ -290,8 +268,7 @@ models:
 })
 afterAll(async () => {
   await t?.drop()
-  await Promise.all([door?.stop(true), model?.stop(), business?.stop(), docs?.server.stop()])
-  company?.close()
+  await Promise.all([model?.stop(), business?.stop(), microsoft?.close()])
   await admin?.query([reader, clerk].map((role) => `drop owned by ${role}; drop role ${role}`).join('; '))
   await admin?.end()
   await warehouse?.drop()

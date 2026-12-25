@@ -5,10 +5,12 @@
  */
 import { startWorker, type RunningWorker } from '@nexgile/adk/worker'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { hasOpenssl } from '@nexgile/agent-runtime/testing'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
-import { FUNCTIONS, MadeUpValues, type Marks, WORKFLOWS } from './made-up-values.ts'
+import { type MadeUpMicrosoft, openMicrosoft } from './made-up-microsoft.ts'
+import { ACCOUNTS, FUNCTIONS, MadeUpValues, type Marks, SITE, WORKFLOWS } from './made-up-values.ts'
 import { activate } from './orders.ts'
 import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
 
@@ -21,16 +23,20 @@ let t: TestInstallation
 let program: Program
 let values: MadeUpValues
 let worker: RunningWorker
+let microsoft: MadeUpMicrosoft
 type Name = 'mia' | 'otto' | 'olga' | 'max' | 'lea' | 'rita' | 'ada' | 'key of an operator' | 'key of an auditor' | 'key of a builder'
 const who = {} as Record<Name, TestCaller>
 
 beforeAll(async () => {
-  values = new MadeUpValues(SEED)
+  if (!hasOpenssl) return
+  microsoft = await openMicrosoft()
+  values = new MadeUpValues(SEED, microsoft)
   const { url } = values
   t = await createInstallation((text) => `${text.replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
       mine: { kind: http, settings: { url: "${url}", sign_in: { person: { authorize_url: "${url}/authorize", token_url: "${url}/token", client_id: agents, client_in: body } } }, secret: { env: CLIENT } }
       ours: { kind: http, settings: { url: "${url}", sign_in: bearer }, secret: { env: ACCOUNT } }
       far: { kind: worker }
+${microsoft.connection('books', [SITE])}    pageOwners: [shop-lead]
     roles:
       administrator: { people: [owner@acme.test] }
 `)}models:
@@ -38,13 +44,14 @@ beforeAll(async () => {
   connections: { own: { kind: openai-compatible, address: "${url}/v1", key: none } }
   areas:
     finance: { main: { connection: own, model: made-up, prices: { input: "1.00", output: "1.00" } } }
-network: { noProxy: [127.0.0.1] }
-`)
-  program = await t.start({ fetch: (address, init) => (address.startsWith(url) ? fetch(address, init) : quietSignInService(address, init)), env: { ...t.env, CLIENT: 'made-up', ACCOUNT: 'token-ours' } })
+${microsoft.network}`)
+  // the proxy is a setting of the whole process, and this file has one of its own
+  Object.assign(process.env, t.env, microsoft.env, { CLIENT: 'made-up', ACCOUNT: 'token-ours' })
+  program = await t.start({ fetch: (address, init) => (address.startsWith(url) ? fetch(address, init) : quietSignInService(address, init)), env: process.env as Record<string, string> })
   await activate(program, values.files())
   const admin = await addPerson(program, 'Olivia', { finance: ['administrator'] })
   const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-  for (const one of [...[...values.workflows.keys()].map((id) => `workflow/orders/${id}`), 'agent/orders/clerk', 'agent/orders/looker']) expect((await call(program, admin, 'PUT', `${AREA}/identities/${one}`, { sponsor: admin.id, until, connections: { mine: 'mine', ours: 'ours', far: 'far' } })).status).toBe(200)
+  for (const one of [...[...values.workflows.keys()].map((id) => `workflow/orders/${id}`), 'agent/orders/clerk', 'agent/orders/looker', 'agent/orders/decider']) expect((await call(program, admin, 'PUT', `${AREA}/identities/${one}`, { sponsor: admin.id, until, connections: { mine: 'mine', ours: 'ours', far: 'far', books: 'books' } })).status).toBe(200)
 
   who.mia = await addPerson(program, 'Mia', { finance: ['builder', 'staff'] }) // starts runs, and has no role for values
   who.otto = await addPerson(program, 'Otto', { finance: ['operator', 'staff'] }) // starts runs, and is an operator
@@ -55,6 +62,8 @@ network: { noProxy: [127.0.0.1] }
   who.ada = await addPerson(program, 'Ada', { finance: ['auditor'] })
   for (const role of ['operator', 'auditor', 'builder'] as const) who[`key of ${role === 'builder' ? 'a' : 'an'} ${role}` as Name] = await addKey(program, 'finance', role)
   for (const name of ['mia', 'otto'] as const) await connect(name)
+  for (const name of ['mia', 'otto', 'lea'] as const) await microsoft.connect(program, who[name], 'books', ACCOUNTS[name])
+  await approvePages()
   const { headers } = await addKey(program, 'finance', 'worker', { worker: { connection: 'far', functions: FUNCTIONS } })
   worker = startWorker({ address: program.url, key: headers.authorization!.slice(7), connection: 'far', functions: values.functions(), atOnce: 10, log: () => {}, stopsAtSignals: false })
 })
@@ -62,6 +71,7 @@ afterAll(async () => {
   await worker?.stop()
   await t?.drop()
   await values?.stop()
+  await microsoft?.close()
 })
 
 const get = (name: Name, path: string) => call(program, who[name], 'GET', `${AREA}${path}`)
@@ -75,6 +85,19 @@ async function connect(name: 'mia' | 'otto'): Promise<void> {
   expect([done.status, String(done.body).includes('Your account is connected')]).toEqual([200, true])
 }
 
+/** Lea approves every document that she can read, for a decision. */
+async function approvePages(): Promise<number> {
+  const { status, body } = await call(program, who.lea, 'POST', `${AREA}/pages/find`, { connection: 'books', question: 'handbook' })
+  if (status !== 200) throw new Error(`${status} ${JSON.stringify(body)}`)
+  for (const { page, version } of body.documents) {
+    const { status, body } = await call(program, who.lea, 'PUT', `${AREA}/pages`, { connection: 'books', page, version, owner: 'shop-lead', from: '2026-01-01', until: '2099-12-31', holdsFor: {}, note: values.mark('said-lea') })
+    if (status >= 300) throw new Error(`${status} ${JSON.stringify(body)}`)
+  }
+  return body.documents.length
+}
+
+/** How often two documents have disagreed. Each person has three, so two answers are enough for a decision, unless none is right. */
+let disagreed = 0
 /** Everything that waits for these people is answered, an operator says of some lost actions what became of them, and whoever waits for an event gets one. */
 async function answerAll(): Promise<number> {
   const { status, body } = await call(program, who.olga, 'POST', `${AREA}/events`, { event: 'something-came', key: 'all', value: { text: values.mark('came-') } })
@@ -84,7 +107,10 @@ async function answerAll(): Promise<number> {
     const { body } = await get(name, '/inbox')
     for (const { kind, id } of body.entries as Array<{ kind: string; id: string }>) {
       const path = kind === 'approval' ? `/approvals/${id}/decide` : `/questions/${id}/answer`
-      const { status, body: said } = await call(program, who[name], 'POST', `${AREA}${path}`, kind === 'approval' ? { answer: values.random.below(5) === 0 ? 'no' : 'yes', reason: values.mark(`said-${name}`) } : { answer: { text: values.mark(`said-${name}`) } })
+      const word = values.mark(`said-${name}`)
+      // which of two approved documents is right, or one of the questions of the workflows
+      const isAboutSources = kind === 'question' && (await get(name, `/questions/${id}`)).body.form.properties.right !== undefined
+      const { status, body: said } = await call(program, who[name], 'POST', `${AREA}${path}`, kind === 'approval' ? { answer: values.random.below(5) === 0 ? 'no' : 'yes', reason: word } : { answer: isAboutSources ? { right: values.random.pick(disagreed++ < 4 ? ['a', 'b'] : ['a', 'b', 'none']), note: word } : { text: word } })
       if (status !== 200) throw new Error(`${name} ${path}: ${status} ${JSON.stringify(said)}`)
       count++
     }
@@ -111,29 +137,34 @@ function marksAt(body: unknown, at = ''): Array<{ mark: string; at: string }> {
 
 const OPERATORS: ReadonlySet<Name> = new Set(['otto', 'olga', 'key of an operator'])
 const AUDITORS: ReadonlySet<Name> = new Set(['ada', 'key of an auditor'])
-const ASKED: Readonly<Record<string, readonly Name[]>> = { 'role:shop-lead': ['lea'], 'role:staff': ['mia', 'otto'] }
+/** Whom a question names. The last one is of the Runtime itself: which of two approved documents is right. No package has decided what stands in it. */
+const ASKED: Readonly<Record<string, readonly Name[]>> = { 'role:shop-lead': ['lea'], 'role:staff': ['mia', 'otto'], 'shop-lead': ['lea'] }
 /** What an action was called with, which whoever approves it and operators have to know: in the record of the run, and on the page of the approval, of the action, and of a result that nobody knows. */
 const CALLED_WITH = /^\/runs\/\S+ .*<(action\.asked of a action>\.input|approval\.said>\.saw|approval\.decided>\.(saw|decisions\.saw))\b|^\/approvals\/\S+ (.*<(action\.asked of a action>\.input|approval\.said>\.saw|approval\.decided>\.(saw|decisions\.saw))|\.(earlier\.)?decisions\.saw|\.input|\.changes)\b|^\/actions\/\S+ \.(undo\.)?input\b|^\/unknown-results\/\S+ \.(input|key)\b/
 /** What a run is called by, which the package chooses: a name for lists, for everybody with a role in the area. */
 const NAME = /\.(subject|caseKey)$/
+/** The name of a document that its owner has approved, and why, and why one of two is right: for everybody with a role that sees the approved pages. */
+const PAGE = /^\/pages \.pages\.(title|address|note)$|^\/pages\/answers \.answers\.(said\.(title|address)|note)$/
 /** Whoever looks at a decision again sees on what it rests, and nothing else of the run. */
 const DECISION = /^\/runs\/[^/ ]+\/decision(\/page)? /
 /** `asked`: the role that this question is for, when it is the page of one. */
 function mayRead(name: Name, mark: string, place: string, asked: string | null): boolean {
   if (AUDITORS.has(name)) return true
   const [cls, person] = mark.split('-') as [keyof Marks, string]
-  if (person === name || NAME.test(place)) return true
+  if (person.split('.').includes(name) || NAME.test(place) || PAGE.test(place)) return true
   // the text of a question is for whoever is asked, and whoever has the same role reads what was answered
   if (asked !== null && ASKED[asked]!.includes(name)) return true
   if (name === 'rita') return DECISION.test(place)
   if (!OPERATORS.has(name) && !(name === 'lea' && place.startsWith('/approvals/'))) return false
-  return cls !== 'own' || CALLED_WITH.test(place) || (asked !== null && /^\S+ \.(text|title)\b/.test(place))
+  return cls !== 'own' || CALLED_WITH.test(place) || (asked?.startsWith('role:') === true && /^\S+ \.(text|title)\b/.test(place))
 }
 
-const AREA_PAGES = ['', '/runs', '/runs/in-trouble', '/troubles', '/inbox', '/inbox/count', '/unknown-results', '/agents', '/agents/orders/clerk', '/costs', '/starts', '/stops', '/connections', '/my-connections', '/identities', '/people', '/pages', '/recovery', '/releases', '/source-changes', '/tool-changes', '/workers', '/telemetry/content']
+const AREA_PAGES = ['', '/runs', '/runs/in-trouble', '/troubles', '/inbox', '/inbox/count', '/unknown-results', '/agents', '/agents/orders/clerk', '/costs', '/starts', '/stops', '/connections', '/my-connections', '/identities', '/people', '/pages', '/pages/answers', '/recovery', '/releases', '/source-changes', '/tool-changes', '/workers', '/telemetry/content']
 const found = new Map<string, string>()
 /** On which pages each of them has read a mark at all, so that a page that is empty by mistake is seen too. */
 const read = new Set<string>()
+/** What became of the decisions by approved documents. */
+const compared = new Map<string, Set<string>>()
 async function look(name: Name, path: string, asked: string | null = null): Promise<void> {
   const { body } = await get(name, path)
   const page = path.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '…')
@@ -151,6 +182,7 @@ async function lookAt(run: string): Promise<void> {
     if (event.type === 'question.asked') questions.set(event.questionId, event.role)
     if (event.type === 'action.done') actions.add(event.receipt)
     if (event.type === 'action.unknown') unknown.add(event.attemptId)
+    if (event.type === 'sources.compared') compared.set(event.result, (compared.get(event.result) ?? new Set()).add(`${run} ${event.step}`))
   }
   for (const name of Object.keys(who) as Name[]) {
     for (const part of ['', '/events', '/agents', '/check', '/export', '/decision', '/decision/page']) await look(name, `/runs/${run}${part}`)
@@ -169,7 +201,7 @@ async function takeBack(run: string): Promise<void> {
 }
 const undone: string[] = []
 
-test('nobody reads a value that is not for them', async () => {
+test.skipIf(!hasOpenssl)('nobody reads a value that is not for them', async () => {
   const runs: string[] = []
   for (let index = 0; index < WORKFLOWS; index++) {
     const name = index % 2 === 0 ? 'mia' : 'otto'
@@ -182,6 +214,9 @@ test('nobody reads a value that is not for them', async () => {
   let open = runs
   for (let round = 0; open.length > 0 && round < 200; round++) {
     if ((await answerAll()) === 0) await Bun.sleep(100)
+    // a new version of a document, which Lea has not approved yet
+    if (round === 3) values.changeOne()
+    if (round === 6) await approvePages()
     if (round % 5 === 2) await lookAt(values.random.pick(open))
     const states = await Promise.all(open.map(stateOf))
     open = open.filter((_, index) => !['done', 'failed', 'canceled', 'overdue'].includes(states[index]!))
@@ -194,10 +229,11 @@ test('nobody reads a value that is not for them', async () => {
   for (const name of Object.keys(who) as Name[]) for (const path of AREA_PAGES) await look(name, path)
 
   const states = await Promise.all(runs.map(stateOf))
-  console.log(`runs ${all.size}, done ${states.filter((state) => state === 'done').length} of ${runs.length}, marks ${values.count}, taken back ${undone.filter((outcome) => outcome === 'done').length}`)
-  const everywhere = ['/runs/…/events', '/runs/…/export', '/runs/…/decision', '/runs/…/decision/page', '/approvals/…', '/approvals/…/steps', '/questions/…', '/actions/…', '/unknown-results/…'].map((page) => `ada ${page}`)
+  console.log(`runs ${all.size}, done ${states.filter((state) => state === 'done').length} of ${runs.length}, marks ${values.count}, taken back ${undone.filter((outcome) => outcome === 'done').length}, by documents: ${[...compared].map(([result, steps]) => `${steps.size} ${result}`).join(', ')}`)
+  const everywhere = ['/runs/…/events', '/runs/…/export', '/runs/…/decision', '/runs/…/decision/page', '/approvals/…', '/approvals/…/steps', '/questions/…', '/actions/…', '/unknown-results/…', '/pages', '/pages/answers'].map((page) => `ada ${page}`)
   const inPlaces = ['otto /runs/…/decision', 'olga /runs/…/events', 'olga /actions/…', 'olga /unknown-results/…', 'key of an operator /runs/…/export', 'mia /runs/…/events', 'mia /runs/…/export', 'lea /approvals/…', 'rita /runs/…/decision']
   expect([...everywhere, ...inPlaces].filter((page) => !read.has(page))).toEqual([])
+  expect([...compared.keys()]).toEqual(expect.arrayContaining(['conflict', 'decided']))
   expect([...found].map(([key, example]) => `${key} (${example})`)).toEqual([])
   expect(t.lines.flatMap((line) => values.marksIn(JSON.stringify(line)).map((mark) => `${line.event} ${mark}`))).toEqual([])
 })

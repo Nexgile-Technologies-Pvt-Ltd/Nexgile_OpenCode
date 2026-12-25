@@ -1,11 +1,13 @@
 /**
  * For `whose-values.integration.ts`: a package of made-up workflows that hand texts from step to step, the one system that they work with, the
  * functions of an action worker, and the model of its agents, which hands on what it has read too. What a system gives says whose it is:
- * `own-mia-12z` was read with the account of Mia, `app--13z` with that of the application or by the worker.
+ * `own-mia-12z` was read with the account of Mia, `app--13z` with that of the application or by the worker. Its documents stand in a made-up
+ * SharePoint, where each person sees their own, and Lea also those that she has approved for a decision: `own-mia.lea-14z`.
  */
 import { boolean, list, optional, text } from '@nexgile/adk'
 import { defineFunction, FunctionFailure, type WorkerFunction } from '@nexgile/adk/worker'
 import { randomFrom, type Random } from '@nexgile/agent-runtime/testing'
+import type { MadeUpMicrosoft } from './made-up-microsoft.ts'
 
 export const WORKFLOWS = 24
 const INNER = 6
@@ -13,11 +15,11 @@ const INNER = 6
 export const DECIDES = /^flow-\d*[0369]$/
 
 /**
- * `own`: read with the own access of this person. `app`: read with the account of the application. `did`: the answer of an action, also when the read that looked for it has brought it. `said`: a
+ * `own`: read with the own access of this person, `own-mia.lea` in a document that both may read. `app`: read with the account of the application. `did`: the answer of an action, also when the read that looked for it has brought it. `said`: a
  * person has typed it. `in`: this person has started the run with it. `came`: an event has brought it.
  */
 export interface Marks { own: string; app: string; did: string; said: string; in: string; came: string }
-const MARK = /\b(?:own|app|did|said|in|came)-[a-z]*-\d+z/g
+const MARK = /\b(?:own|app|did|said|in|came)-[a-z.]*-\d+z/g
 
 const HEAD = `state: approved
 source: { kind: service, ref: made-up }
@@ -45,6 +47,12 @@ const ACTIONS = [
   ['undo-ours', 'ours', 'did', null, 'look-ours'],
   ['undo-far', 'far', 'did', null, 'look-far'],
 ] as const
+/** Where the documents are. */
+export const SITE = 'https://fabrikam.sharepoint.com/sites/procedures'
+/** The accounts of these people at the made-up Microsoft. */
+export const ACCOUNTS = { mia: 'member@acme.test', otto: 'viewer@acme.test', lea: 'owner@acme.test' } as const
+/** What a document says about the one field that can be compared. */
+const SAYS = /own-[a-z.]*-\d+z gives \d+ days/g
 /** The functions of the worker, for its key. */
 export const FUNCTIONS = ['things', 'looks', 'fails', 'did']
 
@@ -77,7 +85,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'find', 'find', 'decide', 'decide', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -105,6 +113,16 @@ class Maker {
         break
       case 'agent':
         Object.assign(step, { kind: 'agent', agent: depth === 0 && this.inner === INNER ? random.pick(['clerk', 'clerk', 'looker']) : 'looker', with: { text } })
+        gives()
+        break
+      case 'find': {
+        // the parts of the documents are a list, and an agent or a rule for each of them hands on one text
+        const search = { id: `${id}r`, title: 'Search', kind: 'read', read: random.pick(['find-all', 'find-approved']), with: { text } }
+        const each = { id: `${id}e`, title: 'Each', kind: 'each', items: `\${steps.${id}r.output}`, at_once: 2, max: 10, steps: [{ id: `${id}l`, title: 'Last', kind: 'rule', rule: 'hands-on', with: { text: `\${item.${random.pick(['text', 'title', 'address'])}}` } }], output: { text: `\${steps.${id}l.output.text}` } }
+        return { id, title: id, kind: 'parallel', branches: [{ id: `b${id}`, title: 'Documents', steps: [search, each] }] }
+      }
+      case 'decide':
+        Object.assign(step, { kind: 'agent', agent: 'decider', with: { text }, on_failure: 'continue' })
         gives()
         break
       case 'wait':
@@ -142,9 +160,23 @@ class Maker {
     return step
   }
 
+  /** Whatever the seed: what every seed has to have. */
+  private always(): { steps: Step[]; seen: string[] } {
+    const [text, decided] = ['${input.text}', '${steps.days.output.text}']
+    return {
+      seen: [text, decided, '${steps.asks.output.text}'],
+      steps: [
+        { id: 'days', title: 'days', kind: 'agent', agent: 'decider', with: { text } },
+        { id: 'first', title: 'first', kind: 'action', action: 'act-asked', with: { n: 'first', text: decided }, on_failure: 'continue' },
+        { id: 'asks', title: 'asks', kind: 'ask', to: 'role:shop-lead', question: `What about ${decided}?`, form: [{ id: 'text', label: 'Text', kind: 'text', required: true, max_length: 100 }], deadline: '5d', stand_in: 'role:shop-head' },
+        { id: 'lost', title: 'lost', kind: 'action', action: 'act-lost-mine', with: { n: 'lost', text }, on_failure: 'continue' },
+      ],
+    }
+  }
+
   workflow(id: string): string {
     const { random } = this
-    const { steps, seen } = this.list(0, ['${input.text}'], 6)
+    const { steps, seen } = id === 'flow-0' ? this.always() : this.list(0, ['${input.text}'], 6)
     const message = random.below(3) === 0 ? 'It is done.' : random.below(3) === 0 ? 'Done: ${input.text}' : `Done: ${this.text(seen)}`
     const isInner = id.startsWith('inner')
     const file = {
@@ -160,18 +192,55 @@ class Maker {
   }
 }
 
+/** One answer of a model, as a stream. */
+function answerOf(delta: Record<string, unknown>, finish: 'stop' | 'tool_calls'): Response {
+  const lines = [
+    { choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: {}, finish_reason: finish }] },
+    { choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 } },
+  ].map((value) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`)
+  return new Response(`${lines.join('')}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+}
+
 export class MadeUpValues {
   readonly random: Random
   readonly workflows = new Map<string, string>()
   count = 0
   private calls = 0
+  private readonly library: ReturnType<ReturnType<MadeUpMicrosoft['docs']['graph']['site']>['library']>
+  private readonly documents: Array<{ path: string; readers: readonly string[] }> = []
   private readonly server: Bun.Server<undefined>
 
-  constructor(seed: number) {
+  constructor(seed: number, private readonly microsoft: MadeUpMicrosoft) {
     this.random = randomFrom(seed)
     for (let index = 0; index < INNER; index++) this.workflows.set(`inner-${index}`, new Maker(this.random, index, 5).workflow(`inner-${index}`))
     for (let index = 0; index < WORKFLOWS; index++) this.workflows.set(`flow-${index}`, new Maker(this.random, INNER, 12).workflow(`flow-${index}`))
     this.server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => this.answer(request) })
+    this.library = microsoft.docs.graph.site('/sites/procedures', 'Procedures').library('Documents')
+    this.writeDocuments()
+  }
+
+  /** Three documents that only this person may read, and three that Lea may read and approve too, for each of the two. Some of those say different things. */
+  private writeDocuments(): void {
+    const { graphPeople } = this.microsoft.docs
+    this.library.permissions('', [])
+    for (const person of ['mia', 'otto'] as const) for (let number = 0; number < 6; number++) {
+      const readers: ReadonlyArray<keyof typeof ACCOUNTS> = number < 3 ? [person] : [person, 'lea']
+      const path = `${this.mark(`own-${readers.join('.')}`)}.md`
+      // of the three for a decision, two never agree
+      this.library.addFile(path, this.documentOf(readers, number === 3 ? 7 : number === 4 ? 14 : undefined))
+      this.library.permissions(path, readers.map((reader) => ({ person: graphPeople.get(ACCOUNTS[reader])! })))
+      this.documents.push({ path, readers })
+    }
+  }
+  private documentOf(readers: readonly string[], days = this.random.pick([7, 14])): string {
+    const mark = () => this.mark(`own-${readers.join('.')}`)
+    return `# Handbook ${mark()}\n\nThis handbook of ${mark()} says: ${mark()} gives ${days} days for each case.\n`
+  }
+  /** Somebody writes a new version of one of the documents. */
+  changeOne(): void {
+    const { path, readers } = this.random.pick(this.documents)
+    this.library.change(path, this.documentOf(readers))
   }
 
   get url(): string {
@@ -228,31 +297,57 @@ export class MadeUpValues {
   /** A model that hands on: it takes a text that it was given, and gives it to a tool or says it. */
   private modelSays({ messages, tools = [] }: ModelRequest): Response {
     const { random } = this
-    const known = [...new Set(this.marksIn(JSON.stringify(messages)))]
+    const said = JSON.stringify(messages)
+    // a model that reads one of the approved documents alone, for the decision
+    if (said.includes('You read one document of a company')) {
+      const [quote] = JSON.stringify(messages.findLast(({ role }) => role === 'user')).match(SAYS) ?? []
+      return answerOf({ content: JSON.stringify({ days: quote ? { value: Number(/ (\d+) days/.exec(quote)![1]), quote } : null }) }, 'stop')
+    }
+    const known = [...new Set(this.marksIn(said))]
     const text = known.length === 0 ? 'nothing' : Array.from({ length: 1 + random.below(2) }, () => random.pick(random.below(3) === 0 ? known : known.slice(-3))).join(' and ')
     const asked = messages.filter(({ role }) => role === 'tool').length
-    const isDone = tools.length === 0 || asked >= 5 || random.below(4) === 0
     const names = tools.map(({ function: { name } }) => name)
-    const delta = isDone ? { content: JSON.stringify({ text }) } : { tool_calls: [{ index: 0, id: `call_${++this.calls}`, type: 'function', function: { name: random.pick(names), arguments: '' } }] }
+    const isDecider = said.includes('You decide.')
+    // it guesses, until it hears what the approved documents say
+    const days = [...said.matchAll(/- days: (\d+), because/g)].at(-1)?.[1] ?? 7
+    const isDone = tools.length === 0 || asked >= 5 || (isDecider ? asked > 0 && random.below(2) === 0 : random.below(4) === 0)
+    if (isDecider && asked === 0) names.splice(0, names.length, ...names.filter((name) => name.includes('find-approved')))
+    const delta = isDone ? { content: JSON.stringify({ text, ...(isDecider && { days: Number(days) }) }) } : { tool_calls: [{ index: 0, id: `call_${++this.calls}`, type: 'function', function: { name: random.pick(names), arguments: '' } }] }
     for (const call of delta.tool_calls ?? []) call.function.arguments = JSON.stringify({ text, ...(call.function.name.startsWith('act-') && { n: `a${this.calls}` }) })
-    const lines = [
-      { choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] },
-      { choices: [{ index: 0, delta: {}, finish_reason: isDone ? 'stop' : 'tool_calls' }] },
-      { choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 } },
-    ].map((value) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`)
-    return new Response(`${lines.join('')}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+    return answerOf(delta, isDone ? 'stop' : 'tool_calls')
   }
 
   files(): Record<string, string> {
     const files: Record<string, string> = {
       'tests/comes-back.yaml': 'id: comes-back\ntitle: Somebody looks\nworkflow: flow-0\ninput: { case: A-1, text: a }\nmust: true\nexpect: { result: over }\n',
       'models.yaml': 'models:\n  main: { description: Hands on. }\n',
-      'connections.yaml': 'connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n  far: { kind: worker, title: Far, access: itself }\n',
+      'connections.yaml': 'connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n  far: { kind: worker, title: Far, access: itself }\n  books: { kind: sharepoint, title: Books, access: person }\n',
       'policies/all.cedar': 'permit (principal is Person, action, resource);\npermit (principal is Workflow, action, resource);\npermit (principal is Agent, action, resource);\n',
       'ontology/objects/thing.yaml': `id: thing\ntitle: Thing\ndescription: Something.\nkey: [text]\nfields: { text: { type: string } }\n${HEAD}`,
       'ontology/rules/hands-on.yaml': `id: hands-on\ntitle: Hands it on\ninput: { type: object, properties: { text: ${TEXT} }, required: [text] }\noutput: { type: object, properties: { text: ${TEXT} }, required: [text] }\nexpressions: { text: "\${input.text}" }\n${HEAD}`,
     }
-    const reads = [...[...READS, ...FAILS].map((id) => `read:${id}`), 'rule:hands-on'].join(', ')
+    const reads = [...[...READS, ...FAILS, 'find-all'].map((id) => `read:${id}`), 'rule:hands-on'].join(', ')
+    files['agents/decider.yaml'] = `id: decider
+title: decider
+role: You decide.
+instructions: How many days does this case get?
+model: main
+mode: read
+tools: [read:find-approved, read:find-all, read:read-mine, read:read-ours]
+input: { type: object, properties: { text: ${TEXT} }, required: [text] }
+output: { type: object, properties: { text: ${TEXT}, days: { type: integer, title: Days } }, required: [text, days] }
+budget: { money: { amount: "5.00", currency: EUR } }
+max_model_calls: 40
+`
+    const part = { type: 'object', properties: { ...Object.fromEntries(['title', 'address', 'version', 'place', 'text'].map((name) => [name, { type: 'string' }])), is_read: { type: 'boolean' } }, required: ['title', 'address', 'version', 'place', 'text', 'is_read'] }
+    for (const [id, use] of [['find-all', 'explain'], ['find-approved', 'decide']] as const) files[`ontology/reads/${id}.yaml`] = `id: ${id}
+title: ${id}
+connection: books
+call: { search: "handbook \${input.text}", limit: 5 }
+use: ${use}
+input: { type: object, properties: { text: ${TEXT} }, required: [text] }
+output: ${JSON.stringify({ type: 'array', maxItems: 10, items: part })}
+${HEAD}`
     for (const [id, more] of [['clerk', `mode: act\ntools: [${reads}, ${ACTIONS.flatMap(([id]) => (id.startsWith('act-') ? [`action:${id}`] : [])).join(', ')}]\nteam: { helpers: [{ agent: looker }] }`], ['looker', `mode: read\ntools: [${reads}]`]] as const) files[`agents/${id}.yaml`] = `id: ${id}
 title: ${id}
 role: You hand things on.

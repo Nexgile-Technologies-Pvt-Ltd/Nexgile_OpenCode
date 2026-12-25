@@ -226,8 +226,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     for (const { output, ...more } of reads) observationIds.push(await readBefore(program!, id, output, more))
     return { run: id, id: await askApproval(program!, { observationIds, ...options, run: id }) }
   },
-  async question({ caseKey, run, ...options }) {
+  /** `reads`: as for `ask`. */
+  async question({ caseKey, run, reads = [], ...options }) {
     const id = run ?? (await openRun(program!, caseKey ? { caseKey } : {}))
+    for (const { output, ...more } of reads) await readBefore(program!, id, output, more)
     return { run: id, id: await askQuestion(program!, { ...options, run: id }) }
   },
   /** A result that nobody knows. */

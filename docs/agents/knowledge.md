@@ -101,6 +101,8 @@ The answer is kept for this field of this agent and these two versions. Nobody i
 
 Each answer that names the right one gives a draft of a rule for the [business map](map-review.md): a file for `ontology/rules` with the value, the cases, the owner and the quote. Its state is `draft`. Somebody puts it into the package and approves it there, and until then it decides nothing.
 
+The passages are words of documents that not everybody may open. So the question, the passages of a kept answer and the draft are for the owners of the two and for auditors, and the question also for the person in whose name the run works. Whoever builds the package gets the file of the draft from an owner.
+
 The record has the event `sources.compared`: the sources with owner, version, date and last day, what each of them says with its passage, who decided, and what was found and not used.
 
 ## Before something is done

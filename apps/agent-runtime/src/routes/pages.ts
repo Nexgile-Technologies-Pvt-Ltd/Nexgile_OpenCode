@@ -63,7 +63,25 @@ const Approved = z.object({
   mayApprove: z.boolean(),
   mayWithdraw: z.boolean(),
 })
-const Said = z.object({ title: z.string(), address: z.string().nullable(), owner: z.string(), quote: z.string() })
+const Said = z.object({ title: z.string(), address: z.string().nullable(), owner: z.string(), /** Null: hidden. */ quote: z.string().nullable() })
+
+/** What an owner has said about two sources that disagree. */
+const SourceAnswer = z.object({
+  package: z.string(),
+  agent: z.string(),
+  field: z.string(),
+  /** `other_person`: the documents were read with the access of somebody else, so their words and the draft are not here. */
+  values: z.enum(['shown', 'other_person']),
+  said: z.tuple([Said, Said]),
+  /** Which of the two is right: 0 or 1. Null: none of them. */
+  right: z.int().nullable(),
+  note: z.string().nullable(),
+  by: ChangedBy,
+  at: Time,
+  run: Id,
+  /** A file for the package. It is a draft: somebody approves it there. */
+  draft: z.object({ path: z.string(), text: z.string() }).nullable(),
+})
 
 const params = z.object({ area: z.string() })
 const which = z.object({ connection: Connection, page: Page })
@@ -163,34 +181,18 @@ export const pageRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/pages/answers',
     who,
-    summary: 'What owners have said when two approved sources disagreed, the newest first, each with a draft of a rule for the business map. For the owners of one of the two sources, and for those who see every page.',
+    summary: 'What owners have said when two approved sources disagreed, the newest first, each with a draft of a rule for the business map. For the owners of one of the two sources and for auditors. Whoever else sees every page gets it without the words of the documents.',
     params,
-    answer: z.object({
-      answers: z.array(
-        z.object({
-          package: z.string(),
-          agent: z.string(),
-          field: z.string(),
-          said: z.tuple([Said, Said]),
-          /** Which of the two is right: 0 or 1. Null: none of them. */
-          right: z.int().nullable(),
-          note: z.string().nullable(),
-          by: ChangedBy,
-          at: Time,
-          run: Id,
-          /** A file for the package. It is a draft: somebody approves it there. */
-          draft: z.object({ path: z.string(), text: z.string() }).nullable(),
-        }),
-      ),
-    }),
+    answer: z.object({ answers: z.array(SourceAnswer) }),
     async handle({ runtime, area, caller }) {
       const rows = await runtime.pages.answers(area, personOf(caller).id)
       const names = await namesIn(runtime, area, rows.map(({ person }) => person))
       return {
-        answers: rows.map((row) => {
-          const { package: name, agent, field, said, between, right, note, person, at, runId } = row
+        answers: rows.map((row): z.input<typeof SourceAnswer> => {
+          const { package: name, agent, field, said: [first, second], between, right, note, person, at, runId, showsPassages } = row
+          const saidOf = ({ title, address, owner, quote }: typeof first) => ({ title, address, owner, quote: showsPassages ? quote : null })
           const side = between.findIndex(({ key }) => key === right)
-          return { package: name, agent, field, said, right: side < 0 ? null : side, note, by: { id: person, name: names.get(person) ?? null }, at, run: runId, draft: draftOf(row) }
+          return { package: name, agent, field, values: showsPassages ? 'shown' : 'other_person', said: [saidOf(first), saidOf(second)], right: side < 0 ? null : side, note, by: { id: person, name: names.get(person) ?? null }, at, run: runId, draft: showsPassages ? draftOf(row) : null }
         }),
       }
     },

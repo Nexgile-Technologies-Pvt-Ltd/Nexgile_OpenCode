@@ -496,6 +496,30 @@ describe('a question', () => {
     expect((await post(bob, `/questions/${id}/answer`, { answer: { address: 'old' } })).body).toMatchObject({ outcome: 'late', question: { answer: { address: 'new' }, answeredBy: 'Mia' } })
   })
 
+  test('which of two approved documents is right: an operator who is not asked reads what it is about, and no word of the documents', async () => {
+    const { role, mia } = await approver()
+    const [ivan, otto, both, olga, late] = [await person('Ivan', 'operator'), await person('Otto', 'operator'), await person('Bob', 'operator', role), await person('Olga', 'auditor'), await person('Sam', `${role}-2`)]
+    const about = { requestKey: 'days/sources-1', title: 'Which of two approved sources is right about days?', text: 'A: Returns\n"within 30 days"\n\nB: Returns 2026\n"within 14 days"', details: { address: { options: { old: 'A: Returns', new: 'B: Returns 2026' } } } }
+    const [run, free] = [await openRun(program), await openRun(program)]
+    await readBefore(program, run, { text: 'within 30 days' }, { forPerson: ivan.id })
+    await readBefore(program, free, { text: 'within 30 days' })
+    const ask = (run: string, more = {}) => askQuestion(program, { run, role, standIn: `${role}-2`, ...about, ...more })
+    const [id, ofPackage, ofRules] = [await ask(run, { same: 'a'.repeat(64) }), await ask(run, { requestKey: 'another' }), await ask(free, { same: 'b'.repeat(64) })]
+    const see = async (caller: TestCaller, id: string) => (await get(caller, `/questions/${id}`)).body
+    const hidden = { state: 'open', values: 'other_person', title: about.title, text: '', form: {}, details: {}, answer: null, role, standIn: `${role}-2`, you: { may: false, why: 'not_asked' } }
+    expect(await see(otto, id)).toMatchObject(hidden)
+    expect(JSON.stringify(await see(otto, id))).not.toContain('Returns')
+    // whoever is asked, the person whose access it was, and auditors
+    for (const caller of [mia, both, ivan, olga]) expect(await see(caller, id)).toMatchObject({ values: 'shown', text: about.text, details: about.details })
+    expect(await see(late, id)).toMatchObject({ values: 'not_yet', title: '', text: '' })
+    // what a package asks, it has written itself, and rules of the business map are no words of a document
+    for (const one of [ofPackage, ofRules]) expect(await see(otto, one)).toMatchObject({ values: 'shown', text: about.text })
+
+    expect((await post(mia, `/questions/${id}/answer`, { answer: { address: 'new' } })).body).toMatchObject({ outcome: 'taken' })
+    expect(await see(otto, id)).toMatchObject({ ...hidden, state: 'answered', answeredBy: 'Mia', you: { may: false, why: 'closed' } })
+    for (const caller of [both, ivan, olga]) expect(await see(caller, id)).toMatchObject({ values: 'shown', answer: { address: 'new' } })
+  })
+
   test('keeps no card number that a person writes: they see the sign, and so does everybody else', async () => {
     const { role, mia } = await approver()
     const id = await askQuestion(program, { role, form: { type: 'object', properties: { note: { type: 'string', title: 'Why?' } }, required: ['note'] } })

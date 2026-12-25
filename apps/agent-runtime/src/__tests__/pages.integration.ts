@@ -108,6 +108,16 @@ test('who sees which pages and answers', async () => {
   const answers = async (person: TestCaller) => ((await ask(person, 'GET', '/answers')).body as { answers: Array<Record<string, unknown>> }).answers
   expect(await answers(other)).toEqual([])
   const [one] = await answers(lead)
-  expect(one).toMatchObject({ package: 'returns', agent: 'clerk', field: 'days', right: 1, note: 'It is newer.', run, said: [{ title: 'Old', quote: 'within 30 days' }, { title: 'New' }], draft: { path: 'ontology/rules/days.yaml', text: expect.stringContaining('state: draft') } })
-  expect(await answers(auditor)).toHaveLength(1)
+  expect(one).toMatchObject({ package: 'returns', agent: 'clerk', field: 'days', values: 'shown', right: 1, note: 'It is newer.', run, said: [{ title: 'Old', quote: 'within 30 days' }, { title: 'New' }], draft: { path: 'ontology/rules/days.yaml', text: expect.stringContaining('state: draft') } })
+  expect(await answers(auditor)).toEqual([one!])
+  // whoever else sees every page reads what somebody has said, and not the words of documents that they perhaps may not open
+  const words = ({ title, address, owner }: { title: string; address: string; owner: string }) => ({ title, address, owner, quote: null })
+  const builder = await addPerson(program, 'Bea', { finance: ['builder'] })
+  const operator = await addPerson(program, 'Otto', { finance: ['operator'] })
+  for (const person of [builder, operator, admin]) expect(await answers(person)).toEqual([{ ...one!, values: 'other_person', said: (one!.said as Array<Parameters<typeof words>[0]>).map(words), draft: null }])
+  // an owner who builds packages too has both
+  expect(await answers(await addPerson(program, 'Ben', { finance: ['builder', 'finance-lead'] }))).toEqual([one!])
+  // two rules of the business map have no words that anybody may not read: they stand in the package
+  await t.owner`update source_answers set said = (select jsonb_agg(one || '{"address": null}') from jsonb_array_elements(said) one)`
+  expect(await answers(builder)).toMatchObject([{ values: 'shown', said: [{ quote: 'within 30 days', address: null }, {}], draft: { path: 'ontology/rules/days.yaml' } }])
 })

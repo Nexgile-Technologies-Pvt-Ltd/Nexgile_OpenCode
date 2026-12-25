@@ -3,10 +3,11 @@
  * workflow. Each gets what they may read, a right that ends in the middle of a run counts in the same run, and no log has a word of a document.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { hasOpenssl, openCompany, type Company } from '@nexgile/agent-runtime/testing'
-import { DEV_SHAREPOINT, startFakeDocuments, type FakeDocuments } from '../../../../infra/dev/fake-documents.ts'
+import { hasOpenssl } from '@nexgile/agent-runtime/testing'
+import { DEV_SHAREPOINT, type FakeDocuments } from '../../../../infra/dev/fake-documents.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
+import { type MadeUpMicrosoft, openMicrosoft, PROXY_LOGIN } from './made-up-microsoft.ts'
 import { activate } from './orders.ts'
 import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -15,7 +16,6 @@ setDefaultTimeout(60_000)
 
 const AREA = '/api/v1/areas/finance'
 const { clientId, secret } = DEV_SHAREPOINT.forPeople
-const MICROSOFT = 'https://login.microsoftonline.com/fabrikam.onmicrosoft.test/oauth2/v2.0'
 const SITE = 'https://fabrikam.sharepoint.com/sites/procedures'
 
 const HEAD = `state: approved
@@ -62,25 +62,21 @@ deadline: 30d
   'policies/handbook.cedar': 'permit (principal is Person, action, resource);\npermit (principal is Workflow, action, resource);\n',
 }
 
-const PROXY_LOGIN = 'runtime:made-up-word'
-
+let microsoft: MadeUpMicrosoft
 let docs: FakeDocuments
-let company: Company
-let door: Bun.Server<undefined>
 let t: TestInstallation
 let program: Program
 type Library = ReturnType<ReturnType<FakeDocuments['graph']['site']>['library']>
 let library: Library
 let other: Library
 let cases = 0
-/** Every token that Microsoft gave to the program. */
-const tokens: string[] = []
 const accounts = { mia: 'member@acme.test', victor: 'viewer@acme.test' } as const
 const people = {} as Record<keyof typeof accounts, TestCaller>
 
 beforeAll(async () => {
   if (!hasOpenssl) return
-  docs = await startFakeDocuments({ port: 0 })
+  microsoft = await openMicrosoft()
+  docs = microsoft.docs
   const site = docs.graph.site('/sites/procedures', 'Procedures')
   library = site.library('Documents')
   library.permissions('', [{ everyoneExceptExternal: true }])
@@ -88,37 +84,12 @@ beforeAll(async () => {
   other.permissions('', [{ everyoneExceptExternal: true }])
   other.addFile('Pay.md', '# Pay\n\nThe refunds MARKER-OTHER-SITE of a manager.')
 
-  // the program goes its real way: through the proxy of the company, with TLS, to the names of Microsoft. Nothing leaves this machine
-  company = (await openCompany({ names: ['graph.microsoft.com', 'login.microsoftonline.com', 'fabrikam.sharepoint.com'], login: PROXY_LOGIN }))!
-  door = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    tls: company.server,
-    async fetch(request) {
-      const { host, pathname, search } = new URL(request.url)
-      const body = await request.arrayBuffer()
-      const answer = await docs.server.ask(`https://${host}${pathname}${search}`, { method: request.method, headers: request.headers, ...(body.byteLength > 0 ? { body } : {}) })
-      if (pathname.endsWith('/token')) {
-        const { access_token, refresh_token } = (await answer.clone().json()) as Record<string, string>
-        tokens.push(...[access_token, refresh_token].filter((token) => token !== undefined))
-      }
-      return answer
-    },
-  })
-  company.leadTo(door.port!)
-
-  t = await createInstallation((text) => `${text}network: { proxy: "${company.address}", proxyLogin: { env: PROXY_LOGIN }, certificates: [${company.dir}/ca.pem] }\n`.replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
-      handbook:
-        kind: sharepoint
-        settings:
-          sites: ["${SITE}"]
-          sign_in: { person: { authorize_url: "${MICROSOFT}/authorize", token_url: "${MICROSOFT}/token", client_id: ${clientId}, scope: offline_access Sites.Read.All, client_in: body } }
-        secret: { env: HANDBOOK_CLIENT }
-    roles:
+  t = await createInstallation((text) => `${text}${microsoft.network}`.replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
+${microsoft.connection('handbook', [SITE])}    roles:
       administrator: { people: [owner@acme.test] }
 `))
   // the proxy is a setting of the whole process, and this file has one of its own
-  Object.assign(process.env, t.env, { HANDBOOK_CLIENT: secret, PROXY_LOGIN })
+  Object.assign(process.env, t.env, microsoft.env)
   program = await t.start({ fetch: quietSignInService, env: process.env as Record<string, string> })
   await activate(program, files)
   const admin = await addPerson(program, 'Olivia', { finance: ['administrator'] })
@@ -126,24 +97,13 @@ beforeAll(async () => {
   expect((await call(program, admin, 'PUT', `${AREA}/identities/workflow/orders/look`, { sponsor: admin.id, until: day, connections: { handbook: 'handbook' } })).status).toBe(200)
   for (const [name, account] of Object.entries(accounts) as Array<[keyof typeof accounts, string]>) {
     people[name] = await addPerson(program, name, { finance: ['operator', 'finance-lead'] })
-    await connect(people[name], account)
+    await microsoft.connect(program, people[name], 'handbook', account)
   }
 })
 afterAll(async () => {
   await t?.drop()
-  await door?.stop(true)
-  company?.close()
-  await docs?.server.stop()
+  await microsoft?.close()
 })
-/** The browser of this person goes to Microsoft, agrees there and comes back. */
-async function connect(person: TestCaller, account: string): Promise<void> {
-  const { status, headers } = await call(program, person, 'POST', `${AREA}/my-connections/handbook/connect`)
-  expect([status, headers.get('location')!.startsWith(`${MICROSOFT}/authorize?`)]).toEqual([303, true])
-  const back = new URL(docs.graph.asPerson.agree(headers.get('location')!, docs.graphPeople.get(account)!))
-  const attempt = headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
-  const done = await call(program, { ...person, headers: { ...person.headers, cookie: `${person.headers.cookie}; ${attempt}` } }, 'GET', `/connect/callback${back.search}`)
-  expect([done.status, String(done.body).includes('Your account is connected')]).toEqual([200, true])
-}
 
 const ask = (person: TestCaller, method: string, path: string, body?: unknown) => call(program, person, method, `${AREA}${path}`, body)
 async function start(person: TestCaller, question: string): Promise<string> {
@@ -236,7 +196,7 @@ test.skipIf(!hasOpenssl)('consent that somebody took back at Microsoft lets the 
   await comesTo(people.victor, his, 'waiting')
   expect(await gotBy(people.victor, his)).toEqual([['Parking.md: MARKER-PARKING: the garage is open until ten.']])
 
-  await connect(people.mia, accounts.mia)
+  await microsoft.connect(program, people.mia, 'handbook', accounts.mia)
   await comesTo(people.mia, run, 'done')
   expect(await gotBy(people.mia, run)).toEqual(Array(2).fill(['Parking.md: MARKER-PARKING: the garage is open until ten.']))
 })
@@ -262,6 +222,6 @@ test.skipIf(!hasOpenssl)('no log has a word of a document, a question, a token o
   docs.server.clearFaults()
   // the words of a question are searched in small letters
   const log = JSON.stringify(t.lines).toLowerCase()
-  expect(tokens.length).toBeGreaterThanOrEqual(4)
-  for (const word of ['MARKER', ...tokens, secret, PROXY_LOGIN, PROXY_LOGIN.split(':')[1]!]) expect(log).not.toContain(word.toLowerCase())
+  expect(microsoft.tokens.length).toBeGreaterThanOrEqual(4)
+  for (const word of ['MARKER', ...microsoft.tokens, secret, PROXY_LOGIN, PROXY_LOGIN.split(':')[1]!]) expect(log).not.toContain(word.toLowerCase())
 })

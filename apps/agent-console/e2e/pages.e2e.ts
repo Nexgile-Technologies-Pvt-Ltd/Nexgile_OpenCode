@@ -177,4 +177,17 @@ test('what an owner said about two documents, and the draft of a rule as a file'
   expect(file.suggestedFilename()).toMatch(/\.yaml$/)
   await answer.getByRole('link', { name: 'To the run' }).click()
   await expect(page).toHaveURL(new RegExp(`/runs/${run}$`))
+
+  // a builder reads who has said what, and not the words of documents that they perhaps may not open
+  await bench.signInAs(context, 'Bea', { finance: ['builder'] })
+  for (const [language, right, why, words] of [['English', 'this one is right', 'Only the owners of one of the two and auditors read the passages', 'Save the draft'], ['Deutsch', 'dieses stimmt', 'Die Textstellen und den Entwurf einer Regel lesen hier nur die Eigentümer', 'Entwurf speichern']] as const) {
+    await page.goto(`${bench.address}/areas/finance/pages/answers`)
+    await page.getByRole('combobox', { name: language === 'English' ? 'Language' : /^(Language|Sprache)$/ }).selectOption(language)
+    await expect(answer.getByRole('figure', { name: 'New' })).toContainText(right)
+    await expect(answer).toContainText(why)
+    await expect(answer).toContainText('It is newer.')
+    await expect(answer).not.toContainText('within')
+    await expect(answer.getByRole('button', { name: words })).toHaveCount(0)
+    await expectAccessible(page)
+  }
 })

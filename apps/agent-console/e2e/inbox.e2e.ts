@@ -714,6 +714,32 @@ test('a question for the account of a person has a button that leads to the page
   await expect(page.getByRole('link', { name: 'Ihr Konto verbinden' })).toHaveCount(0, { timeout: 15_000 })
 })
 
+test('which of two approved documents is right: an operator who is not asked reads why the words of the documents are not there, in both languages', async ({ context, bench }) => {
+  const role = newRole()
+  const title = 'Which of two approved sources is right about days?'
+  const form = { type: 'object', properties: { right: { type: 'string', enum: ['a', 'b', 'none'], title: 'What holds' } }, required: ['right'] }
+  const { id } = await bench.tell('question', {
+    role, form, title, text: 'A: Returns\n"within 30 days"\n\nB: Returns 2026\n"within 14 days"', details: { right: { options: { a: 'A: Returns', b: 'B: Returns 2026', none: 'None of the two' } } },
+    same: 'a'.repeat(64), reads: [{ output: { text: 'within 30 days' }, forPerson: 'person-1' }],
+  })
+  const { page } = await open(bench, context, 'operator', id, 'Otto', [])
+  await expect(h1(page)).toHaveText(title)
+  await expect(main(page)).toContainText('You do not see the text here: it quotes two documents that were read with the access of another person.')
+  await expect(main(page)).not.toContainText(/Returns|within/)
+  await expect(page.getByRole('radio')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Send the answer' })).toHaveCount(0)
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(main(page)).toContainText('Den Text sehen Sie hier nicht: Er zitiert zwei Dokumente, die mit dem Zugang einer anderen Person gelesen wurden.')
+  await expectAccessible(page)
+
+  // whoever is asked reads both, and answers
+  await bench.signInAs(context, 'Mia', { finance: [role] })
+  await page.goto(place(bench, id))
+  await expect(main(page)).toContainText('within 30 days')
+  await expect(page.getByRole('radio', { name: 'B: Returns 2026' })).toBeVisible()
+})
+
 test('a file that is missing: the keyboard goes to its field, also when the page takes its time to ask what holds', async ({ context, bench }) => {
   const role = newRole()
   const form = { type: 'object', properties: { letter: { type: 'string', format: 'file', title: 'The letter' } }, required: ['letter'] }

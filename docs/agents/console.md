@@ -203,7 +203,7 @@ The page **Approved documents** (`areas/<area>/pages`) is for the owners of docu
 
 The page of a document shows what is approved now, and the text as an agent gets it. The text is read once, when the page opens, and never changes by itself: otherwise somebody would approve what they have not read. When the document has changed since, nothing is approved, and a button reads the new version. The last day is one year away until the person writes another one. An owner approves and withdraws. An administrator only withdraws, and does not see the text there. Builders, operators and auditors see what is approved and change nothing.
 
-`pages/answers` shows what an owner has said when two sources disagreed, and saves the draft of a rule as a file.
+`pages/answers` shows what an owner has said when two sources disagreed. The owners of one of the two and auditors read both passages there, and save the draft of a rule as a file. Builders, operators and administrators read which document is right and why, without the words of the documents.
 
 On the page of a run, a read of documents names each document with its owner and its date, and what was found and not used, with the reason.
 

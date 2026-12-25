@@ -1591,7 +1591,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** What owners have said when two approved sources disagreed, the newest first, each with a draft of a rule for the business map. For the owners of one of the two sources, and for those who see every page. */
+  /** What owners have said when two approved sources disagreed, the newest first, each with a draft of a rule for the business map. For the owners of one of the two sources and for auditors. Whoever else sees every page gets it without the words of the documents. */
   'pages.answers': {
     params: {
       area: string
@@ -1603,16 +1603,17 @@ export interface ApiRoutes {
         package: string
         agent: string
         field: string
+        values: "shown" | "other_person"
         said: [{
           title: string
           address: string | null
           owner: string
-          quote: string
+          quote: string | null
         }, {
           title: string
           address: string | null
           owner: string
-          quote: string
+          quote: string | null
         }]
         right: number | null
         note: string | null
@@ -3047,7 +3048,7 @@ export interface ApiRoutes {
     answer: {
       id: string
       state: "open" | "answered" | "over" | "withdrawn"
-      values: "shown" | "not_yet" | "no_right" | "deleted"
+      values: "shown" | "not_yet" | "no_right" | "deleted" | "other_person"
       title: string
       text: string
       form: Record<string, unknown>
@@ -3127,7 +3128,7 @@ export interface ApiRoutes {
       question: {
         id: string
         state: "open" | "answered" | "over" | "withdrawn"
-        values: "shown" | "not_yet" | "no_right" | "deleted"
+        values: "shown" | "not_yet" | "no_right" | "deleted" | "other_person"
         title: string
         text: string
         form: Record<string, unknown>

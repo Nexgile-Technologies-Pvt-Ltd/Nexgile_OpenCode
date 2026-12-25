@@ -30,7 +30,7 @@ export function AnswerList({ area }: { area: string }) {
   )
 }
 
-function OneAnswer({ area, answer: { package: name, agent, field, said, right, note, by, at, run, draft } }: { area: string; answer: One }) {
+function OneAnswer({ area, answer: { package: name, agent, field, values, said, right, note, by, at, run, draft } }: { area: string; answer: One }) {
   const { t, language } = useTexts()
   const id = useId()
   return (
@@ -47,10 +47,11 @@ function OneAnswer({ area, answer: { package: name, agent, field, said, right, n
       <div className="grid gap-3 sm:grid-cols-2">
         {said.map(({ title, owner, quote }, side) => (
           <OutsideBox key={side} source={visible(title)} note={`${t('documents.owner', { owner })} · ${t(right === side ? 'documents.answers.right' : 'documents.answers.notRight')}`}>
-            <Quote text={quote} />
+            {quote !== null && <Quote text={quote} />}
           </OutsideBox>
         ))}
       </div>
+      {values === 'other_person' && <p className="mt-3 max-w-prose text-label text-secondary">{t('documents.answers.other_person')}</p>}
       {right === null && <p className="mt-3 text-label font-medium">{t('documents.answers.nobody')}</p>}
       {note !== null && <Quote text={note} />}
       {draft && (
