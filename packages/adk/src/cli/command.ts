@@ -15,6 +15,8 @@ export interface Surroundings {
 export interface Option {
   /** What stands after it, such as `<file>`. Without it, the option is a switch. */
   value?: string
+  /** It can be there more than once. The command finds it in `lists` then. */
+  many?: true
   /** One sentence for `--help`. */
   says: string
 }
@@ -24,6 +26,7 @@ export interface Call {
   /** What stands without a name, such as the folder. */
   words: string[]
   options: Record<string, string>
+  lists: Record<string, string[]>
   switches: ReadonlySet<string>
 }
 

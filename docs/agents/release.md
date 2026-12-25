@@ -21,6 +21,9 @@ if (release.ok) release.package.model // the package, as it was signed
 else console.error(release.reason, release.message)
 ```
 
+On a laptop or a build server the commands `keygen`, `sign` and `verify` of the
+[command line](command-line.md#keys) do the same, and `sign` also asks whether the files fit together.
+
 `files` is a map from path to bytes, as `readPackage` takes it. The code runs in a browser, in Node.js and in Bun.
 
 `signRelease` refuses files that do not have the right form. It does not ask whether they fit together, whether the tests

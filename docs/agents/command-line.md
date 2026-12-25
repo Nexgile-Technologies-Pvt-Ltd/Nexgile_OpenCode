@@ -1,6 +1,6 @@
 # The command line `nexgile-agents`
 
-One command for a laptop and for a build server: it makes, checks and packs [agent packages](package-format.md). It is one file that needs Node.js 22 or later, and nothing else.
+One command for a laptop and for a build server: it makes, checks, packs and signs [agent packages](package-format.md). It is one file that needs Node.js 22 or later, and nothing else.
 
 The kit is not on npm yet. Build the file from this repository, with [Bun](https://bun.sh) 1.4.4 or later:
 
@@ -16,6 +16,10 @@ alias nexgile-agents="node ~/bin/nexgile-agents.mjs"
 nexgile-agents init my-agent     # a small package that works: an agent, a workflow, a test
 nexgile-agents check my-agent    # every mistake, with its file and line
 nexgile-agents build my-agent    # one file: my-agent/.nexgile/my-agent-0.1.0.tar.gz
+
+nexgile-agents keygen ~/keys/mine.pem       # once: a private key, and mine.pem.pub for everybody
+nexgile-agents sign my-agent --released-by person:mia@acme.test --key-file ~/keys/mine.pem
+nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-key ~/keys/mine.pem.pub
 ```
 
 ## Commands
@@ -27,6 +31,9 @@ nexgile-agents build my-agent    # one file: my-agent/.nexgile/my-agent-0.1.0.ta
 | `init [folder]` | Writes a small package. It never changes a file that is there | `--name <name>`: another name than that of the folder |
 | `check [folder]` | Names every mistake of a package | |
 | `build [folder]` | Checks the package and packs it into one archive, with the same bytes on every system. Prints the path of the archive, and the digest on the error output | `--out <file>`: a place of your choice, but not in the package itself |
+| `keygen <file>` | Makes a pair of keys: the private one in `<file>`, for you alone, and the public one in `<file>.pub`. It never replaces a key | |
+| `sign [folder]` | Checks the package, signs it and packs it into one [release](release.md). Prints the path of the release | `--released-by <person>`: who releases it, needed<br>`--key-file <file>`: the private key; without it, the variable `NEXGILE_SIGNING_KEY`<br>`--report <file>`: the report of the tests<br>`--out <file>`: a place of your choice |
+| `verify <file>` | Says who has signed a release, and that nothing was changed since, or why it is refused | `--public-key <file>`: somebody whom you trust, once or several times<br>`--require-report`: refuse a release without a report of the tests |
 | `version` | The version of the command and the format of packages that it reads | |
 
 Every command has these options too:
@@ -36,6 +43,12 @@ Every command has these options too:
 - `--help`
 
 A folder is the one in which `agent-package.yaml` stands; without one, the current folder. Names that begin with a dot, such as `.git` and `.nexgile`, are no part of a package. A link is an error, because its other end would not be in the archive.
+
+## Keys
+
+A secret is never an argument of the command, because every program of a machine can read those and a shell keeps them. The private key comes from a file or from the variable `NEXGILE_SIGNING_KEY`, and no command prints it, also not in an error. `sign` warns when others on the machine may read the file.
+
+`keygen` writes what `openssl genpkey -algorithm ed25519` writes, and `sign` takes a key of openssl too, but not one with a password. On Windows a file has the rights of its folder: choose one below your user folder. `verify` knows only the keys that you give it. That a key was revoked, or has ended, is in the settings of the Runtime.
 
 ## Findings
 
@@ -52,7 +65,7 @@ That is the file from where you stand, the line and the column, the code, the pl
 | Code | Means |
 | --- | --- |
 | 0 | Good |
-| 1 | The package, or what you asked for, has a problem |
+| 1 | The package, or what you asked for, has a problem. `verify` refuses a release with this code |
 | 2 | Wrong use: a command, an option or a folder that does not exist |
 | 3 | The Runtime does not know you, or does not let you |
 | 4 | The Runtime cannot be reached, or cannot answer now |

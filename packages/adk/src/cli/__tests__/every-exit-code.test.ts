@@ -22,7 +22,7 @@ describe.each(EXIT_CASES.map((one, at) => [`${one.command} ends with ${one.exit}
     for (const json of [false, true]) {
       const cwd = join(folder, json ? 'json' : 'text')
       mkdirSync(cwd, { recursive: true })
-      make?.(cwd)
+      await make?.(cwd)
       const ended = await cli.call(json ? [...args, '--json'] : args, { cwd })
       expect({ exit: ended.exit, error: ended.error }).toEqual({ exit, error: json ? '' : expect.any(String) })
       if (json) expect(ended.json.ok).toBe(exit === 0)

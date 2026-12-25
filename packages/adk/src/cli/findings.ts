@@ -37,19 +37,14 @@ export interface Checked {
 }
 
 /** `show` makes the path that people see out of the path in the package. */
+export const findingsOf = (problems: readonly FileProblem[], show: (file: string) => string, severity: Finding['severity'] = 'error'): Finding[] =>
+  problems.map(({ file, line, column, code, path, message }) => ({ file: show(file), ...(line === undefined ? {} : { line, column: column ?? 1 }), code, severity, place: pathText(path), message }))
+
 export function checkFiles(files: PackageFiles, show: (file: string) => string, before: readonly Finding[] = []): Checked {
-  const finding = (problem: FileProblem, severity: Finding['severity'] = 'error'): Finding => ({
-    file: show(problem.file),
-    ...(problem.line === undefined ? {} : { line: problem.line, column: problem.column ?? 1 }),
-    code: problem.code,
-    severity,
-    place: pathText(problem.path),
-    message: problem.message,
-  })
   const read = readPackage(files)
-  const findings = [...before, ...read.problems.map((problem) => finding(problem))]
+  const findings = [...before, ...findingsOf(read.problems, show)]
   if (read.ok) {
-    for (const problem of checkExpressions(read.package.model)) findings.push(finding({ ...problem, code: 'wrong_value', ...placeIn(files, { ...problem, code: 'wrong_value' }) }, problem.severity))
+    for (const problem of checkExpressions(read.package.model)) findings.push(...findingsOf([{ ...problem, code: 'wrong_value', ...placeIn(files, { ...problem, code: 'wrong_value' }) }], show, problem.severity))
   }
   findings.sort((a, b) => compareText(a.file, b.file) || (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0))
   return { package: read.ok && findings.every(({ severity }) => severity === 'warning') ? read.package.model : null, findings }

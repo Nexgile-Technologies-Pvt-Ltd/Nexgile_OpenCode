@@ -1,6 +1,6 @@
 /** The frame of the command line: finds the command, reads its arguments, and prints what it gives back. */
 import { parseArgs } from 'node:util'
-import type { Command, Option, Result, Surroundings } from './command.ts'
+import type { Call, Command, Option, Result, Surroundings } from './command.ts'
 import { COMMANDS } from './commands/index.ts'
 import { CommandError, EXIT, wrongUse, type ExitCode } from './exit.ts'
 import { countFindings, sayFinding } from './findings.ts'
@@ -54,7 +54,7 @@ ${command.examples.map(({ line, says }) => `  ${line}\n      ${says}`).join('\n'
 }
 
 /** The words, options and switches after the name of the command, or an error that says what is wrong without repeating a value. */
-function readCall(command: Command, args: string[]): { words: string[]; options: Record<string, string>; switches: Set<string> } {
+function readCall(command: Command, args: string[]): Call {
   const known = { ...command.options, ...COMMON }
   const see = `See "${NAME} ${command.name} --help".`
   const parsed = parseArgs({
@@ -66,6 +66,7 @@ function readCall(command: Command, args: string[]): { words: string[]; options:
   })
   const words: string[] = []
   const options: Record<string, string> = {}
+  const lists: Record<string, string[]> = {}
   const switches = new Set<string>()
   for (const token of parsed.tokens) {
     if (token.kind === 'positional') words.push(token.value)
@@ -81,13 +82,17 @@ function readCall(command: Command, args: string[]): { words: string[]; options:
     } else {
       // "--out --json" is a value that was forgotten, and no file called "--json"
       if (token.value === undefined || token.value === '' || (!token.inlineValue && token.value.startsWith('--'))) throw wrongUse(`--${token.name} needs a value: --${token.name} ${option.value}. ${see}`)
+      if (option.many) {
+        ;(lists[token.name] ??= []).push(token.value)
+        continue
+      }
       if (Object.hasOwn(options, token.name)) throw wrongUse(`--${token.name} is there twice. ${see}`)
       options[token.name] = token.value
     }
   }
   const most = command.words ? (command.mostWords ?? 1) : 0
   if (!switches.has('help') && words.length > most) throw wrongUse(`"${command.name}" takes ${most === 0 ? 'nothing' : command.words} after its name, and there is more. ${see}`)
-  return { words, options, switches }
+  return { words, options, lists, switches }
 }
 
 /** Runs one command line. It never throws. */

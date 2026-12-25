@@ -3,6 +3,9 @@ import type { Command } from '../command.ts'
 import { build } from './build.ts'
 import { check } from './check.ts'
 import { init } from './init.ts'
+import { keygen } from './keygen.ts'
+import { sign } from './sign.ts'
+import { verify } from './verify.ts'
 import { version } from './version.ts'
 
-export const COMMANDS: readonly Command[] = [init, check, build, version]
+export const COMMANDS: readonly Command[] = [init, check, build, keygen, sign, verify, version]

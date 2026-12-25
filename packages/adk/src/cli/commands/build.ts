@@ -1,6 +1,6 @@
-import { join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { digestPackage, packPackage } from '@nexgile/agent-spec/release'
-import type { Command } from '../command.ts'
+import type { Command, Surroundings } from '../command.ts'
 import { EXIT, wrongUse } from '../exit.ts'
 import { checkFiles } from '../findings.ts'
 import { readFolder, shown } from '../folder.ts'
@@ -8,6 +8,13 @@ import { writeWhole } from '../whole-file.ts'
 
 /** Where archives go without `--out`. The dot keeps them out of the next package. */
 export const BUILD_FOLDER = '.nexgile'
+
+/** Refuses a place where the archive would be a file of the package itself. */
+export function assertBeside(folder: string, path: string, { cwd }: Surroundings): void {
+  const inside = relative(folder, path)
+  if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside) || inside.split(sep).some((part) => part.startsWith('.'))) return
+  throw wrongUse(`${shown(path, cwd)} is in the folder of the package, so the archive would become a part of the package. Choose a place beside it, or one below a name with a dot.`)
+}
 
 export const build: Command = {
   name: 'build',
@@ -26,8 +33,7 @@ export const build: Command = {
     if (!found) return { exit: EXIT.problem, json: {}, findings }
     const { name, version } = found.manifest
     const path = options.out === undefined ? join(folder, BUILD_FOLDER, `${name}-${version}.tar.gz`) : resolve(around.cwd, options.out)
-    const inside = relative(folder, path)
-    if (!inside.startsWith('..') && !inside.split(sep).some((part) => part.startsWith('.'))) throw wrongUse(`${shown(path, around.cwd)} is in the folder of the package, so the archive would become a part of the package. Choose a place beside it, or one below a name with a dot.`)
+    assertBeside(folder, path, around)
     const [digest, packed] = [await digestPackage(files), packPackage(files)]
     // the check above finds everything that these two refuse
     if (!digest.ok || !packed.ok) throw new Error('A package without findings could not be packed')
