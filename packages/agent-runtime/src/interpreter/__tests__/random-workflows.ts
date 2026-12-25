@@ -28,7 +28,9 @@ export function fateOf(seed: number, key: string): Fate {
 }
 /** `ask/2` for `ask/2/again-2` and `ask/2/back-1`: what a step meets outside does not depend on how often it is done. */
 export const placeOf = (key: string): string => key.replace(/\/(?:again|back)-\d+/g, '')
-const isPaid = (seed: number, key: string): boolean => randomFrom(seed ^ Bun.hash.crc32(`paid ${key}`)).below(2) === 0
+/** Whether the invoice is paid that the step with this place reads: this ends a `repeat`. */
+export type PaidOf = (seed: number, place: string) => boolean
+export const isPaid: PaidOf = (seed, key) => randomFrom(seed ^ Bun.hash.crc32(`paid ${key}`)).below(2) === 0
 
 export interface MadeUp {
   seed: number
@@ -185,7 +187,7 @@ export interface Expected {
 
 const STOPS = (ends: readonly End[]): End => (ends.includes('failed') ? 'failed' : (ends.find(end => typeof end === 'object') ?? 'finished'))
 
-export function expected({ seed, workflow }: MadeUp, of: FateOf = name => fateOf(seed, name)): Expected {
+export function expected({ seed, workflow }: MadeUp, of: FateOf = name => fateOf(seed, name), paidOf: PaidOf = isPaid): Expected {
   const states: Record<string, State> = {}
 
   /** `known`: the steps outside whose results can be seen, true for one that has a result. */
@@ -244,7 +246,7 @@ export function expected({ seed, workflow }: MadeUp, of: FateOf = name => fateOf
         for (let round = 1; round <= step.max; round++) {
           const end = list(step.steps, [...loops, round])
           if (end !== 'finished') return end
-          if (isPaid(seed, [step.steps[0]!.id, ...loops, round].join('/'))) return 'finished'
+          if (paidOf(seed, [step.steps[0]!.id, ...loops, round].join('/'))) return 'finished'
         }
         return 'failed'
       }
