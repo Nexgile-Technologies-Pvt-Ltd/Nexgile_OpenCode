@@ -94,6 +94,10 @@ describe('what may still be a name', () => {
     ['Yesterday Tom Okafor called.', ['Tom Okafor', 'Yesterday Tom Okafor']],
     ['my name is Tom', ['Tom']],
     ['Hola María, gracias.', ['María']],
+    // the family name was in a column and is replaced: what is left of the person is what is in the file
+    ['We told Maria Ada Example about it.', ['Maria']],
+    ['It was Ada Example Reyes who called.', ['Reyes']],
+    ['Käuferin Ben Muster hat zu viel bezahlt', ['Käuferin']],
   ] as Array<[string, string[]]>)('%s', (text, names) => expect(perhapsNames(text).names).toEqual(names))
 
   test.each(['Dear Sir or Madam,\nthe lamp arrived broken.', 'Dear Support Team, please help.', 'Die Lampe kam kaputt an. Ich möchte mein Geld zurück.', 'Mit freundlichen Grüßen\nIhr Kundendienst', 'Hello Ada Example, thank you.\nBest,\nBen Example', 'I want my money back.', 'Please Help me. The Invoice is wrong. Our Order never came.', 'Neue Rechnung bitte. Defektes Gerät kam an.', 'Dear Customer Service, hello.', 'Ada Example knows it. Ben Example too.'])('nobody in: %s', (text) => expect(perhapsNames(text)).toEqual({ names: [], isBlind: false }))

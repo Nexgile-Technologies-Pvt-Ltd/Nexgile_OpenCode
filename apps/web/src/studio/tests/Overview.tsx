@@ -1,0 +1,130 @@
+/** All tests of a project at a glance (EVL-4): those of the package, the sets of settled cases, and what no test touches. */
+import { useState, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { StudioTests, StudioTestsMade, StudioTestSet } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
+import { PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { ShellLink } from '../../shell/ShellLink'
+import type { StudioClient } from '../home-store'
+import { LINK } from '../changes/parts'
+import { Refused, resultWords, Section, SUMMARY } from './parts'
+import type { TestsPlace } from './place'
+import { Untouched } from './Untouched'
+
+interface OverviewProps {
+  client: StudioClient
+  params: { orgId: string; projectId: string }
+  hrefOf(to: Partial<TestsPlace>): string
+  onMove(): void
+  heading: RefObject<HTMLHeadingElement>
+  tests: StudioTests
+  mayEdit: boolean
+  onChanged(): void
+  /** Reads the newest version of the project. */
+  onReload(): Promise<void>
+}
+
+export function Overview({ client, params, hrefOf, onMove, heading, tests, mayEdit, onChanged, onReload }: OverviewProps) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <h2 ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.tests.title')}</h2>
+      <Section title={t('studio.tests.sets.title')} name="sets">
+        <p className="text-secondary">{t('studio.tests.sets.about')}</p>
+        {tests.sets.length === 0 && <p data-no-sets="">{t('studio.tests.sets.none')}</p>}
+        {tests.sets.length > 0 && (
+          <ul role="list" className="flex min-w-0 flex-col gap-2">
+            {tests.sets.map((set) => <SetLine key={set.id} set={set} title={tests.tested.find(({ kind, id }) => kind === set.tests.kind && id === set.tests.id)?.title ?? set.tests.id} href={hrefOf({ set: set.id })} onMove={onMove} />)}
+          </ul>
+        )}
+        {mayEdit && <ShellLink href={hrefOf({ page: 'new' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-new-set="">{t('studio.tests.sets.new')}</ShellLink>}
+      </Section>
+      <OfPackage client={client} params={params} tests={tests} mayEdit={mayEdit} onChanged={onChanged} onReload={onReload} />
+      <Section title={t('studio.tests.untouched.title')} name="untouched">
+        {tests.untouched ? <Untouched untouched={tests.untouched} mayDecide={tests.mayDecide} hasLocked={tests.sets.some(({ locked }) => locked > 0)} /> : <p>{t('studio.tests.untouched.tooLarge')}</p>}
+      </Section>
+    </>
+  )
+}
+
+function SetLine({ set, title, href, onMove }: { set: StudioTestSet; title: string; href: string; onMove(): void }) {
+  const { t } = useTranslation()
+  const { ready, open } = set.cases
+  return (
+    <li className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-3" data-test-set={set.id}>
+      <h4 dir="auto" className="font-semibold wrap-anywhere"><ShellLink href={href} onClick={onMove} className={LINK.replace('text-label-sm ', '')}>{set.title}</ShellLink></h4>
+      <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t(`studio.tests.sets.tests.${set.tests.kind}`, { title })}{set.owner?.name && ` ${t('studio.tests.sets.owner', { name: set.owner.name })}`}</p>
+      <p>
+        {[
+          t('studio.tests.sets.ready', { count: ready, number: formatNumber(ready) }),
+          ...(set.locked > 0 ? [t('studio.tests.sets.locked', { count: set.locked, number: formatNumber(set.locked) })] : []),
+          ...(open > 0 ? [t('studio.tests.sets.questions', { count: open, number: formatNumber(open) })] : []),
+        ].join(', ')}
+      </p>
+      {!set.isThere && <p className="text-destructive" data-set-not-there="">{t('studio.tests.set.notThere')}</p>}
+      {set.isThere && set.results && ready + set.locked > 0 && <p data-set-results="">{t('studio.tests.results.now', { results: resultWords(t, { passed: set.results.open.passed + set.results.locked.passed, failed: set.results.open.failed + set.results.locked.failed, couldNotRun: set.results.open.couldNotRun + set.results.locked.couldNotRun }) })}</p>}
+    </li>
+  )
+}
+
+/** The tests that are files of the package, and those that a program makes again. */
+function OfPackage({ client, params, tests, mayEdit, onChanged, onReload }: Pick<OverviewProps, 'client' | 'params' | 'tests' | 'mayEdit' | 'onChanged' | 'onReload'>) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const [made, setMade] = useState<StudioTestsMade | null>(null)
+  const { byHand, made: byProgram, old, without, unreadable } = tests.package
+  const make = async () => {
+    setBusy(true)
+    setError(null)
+    setMade(null)
+    try {
+      const report = await client.call('studio.tests.make', { params, body: { base: tests.version } })
+      setMade(report)
+      if (report.saved) await onReload()
+    } catch (caught) {
+      setError(caught)
+      // somebody saved another version meanwhile: the next press is about that one
+      void onReload()
+    }
+    onChanged()
+    setBusy(false)
+  }
+  const isWaiting = old.length > 0 || without.length > 0
+  return (
+    <Section title={t('studio.tests.package.title')} name="package">
+      <p>{t('studio.tests.package.count', { byHand: formatNumber(byHand), made: formatNumber(byProgram) })}</p>
+      {unreadable > 0 && <p>{t('studio.tests.package.unreadable', { count: unreadable })}</p>}
+      {old.length > 0 && (
+        <details open={old.length <= 5 || undefined} data-old-tests={old.length}>
+          <summary className={SUMMARY}>{t('studio.tests.package.old', { count: old.length })}</summary>
+          <ul className="mt-1 flex list-disc flex-col gap-1 ps-5">{old.map(({ entry, title, why }) => <li key={entry} dir="auto" className="wrap-anywhere">{t(`studio.tests.package.why.${why}`, { title })}</li>)}</ul>
+        </details>
+      )}
+      {without.length > 0 && (
+        <details open={without.length <= 5 || undefined} data-without-tests={without.length}>
+          <summary className={SUMMARY}>{t('studio.tests.package.without', { count: without.length })}</summary>
+          <ul className="mt-1 flex list-disc flex-col gap-1 ps-5">{without.map(({ entry, title }) => <li key={entry} dir="auto" className="wrap-anywhere">{title}</li>)}</ul>
+        </details>
+      )}
+      <p className="text-secondary">{t('studio.tests.package.about')}</p>
+      {mayEdit && isWaiting && <PrimaryButton onClick={() => void make()} disabled={busy} className="w-fit" data-make-tests="">{t(busy ? 'studio.tests.package.making' : 'studio.tests.package.make')}</PrimaryButton>}
+      <Refused error={error} />
+      {made && (
+        <div role="status" className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3" data-made-report={made.version}>
+          <p className="font-medium">{made.saved ? t('studio.tests.package.saved', { version: made.version, added: formatNumber(made.added), changed: formatNumber(made.changed), removed: formatNumber(made.removed) }) : t('studio.tests.package.nothingNew')}</p>
+          {made.notes.some(({ notes }) => notes.length > 0) && (
+            <details>
+              <summary className={SUMMARY}>{t('studio.tests.package.notes')}</summary>
+              <ul className="mt-1 flex flex-col gap-2">
+                {made.notes.filter(({ notes }) => notes.length > 0).map(({ entry, title, notes }) => (
+                  <li key={entry} dir="auto" className="wrap-anywhere"><span className="font-medium">{title}</span><ul className="flex list-disc flex-col gap-1 ps-5">{notes.map((note, index) => <li key={index}>{note}</li>)}</ul></li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+    </Section>
+  )
+}

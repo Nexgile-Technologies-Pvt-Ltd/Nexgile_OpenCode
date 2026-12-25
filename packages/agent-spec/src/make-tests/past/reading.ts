@@ -27,7 +27,7 @@ export const PAST_KINDS = ['rule', 'agent', 'workflow'] as const
 export const PastReadingSchema = z.strictObject({
   tests: z.strictObject({ kind: z.enum(PAST_KINDS), id: IdSchema }).describe('What decides such cases now.'),
   input: z.record(place, FromSchema).describe('Where each field of its input comes from.'),
-  decision: z.record(place, FromSchema).refine((fields) => Object.keys(fields).length > 0, 'Say in which column the decision stands.').describe('Where the decision of the person of then stands: fields of the output, or "result" for a workflow.'),
+  decision: z.record(place, FromSchema).describe('Where the decision of the person of then stands: fields of the output, or "result" for a workflow.'),
   start: z.record(place, FromSchema).describe('What the business systems held, for a workflow or an agent: "ledgerly.invoices.0.amount".').optional(),
   day: column.describe('The column with the day of the decision.').optional(),
   same_since: DateSchema.describe('The rule was the same since this day, although it was written down later.').optional(),
@@ -58,6 +58,27 @@ export function testedOf(pkg: AgentPackage, { kind, id }: PastReading['tests']):
   }
   const one = own<{ title: string; input?: ObjectData; output: ObjectData }>(kind === 'rule' ? pkg.rules : pkg.agents, id)
   return one ? { title: one.title, input: one.input ?? NOTHING, decision: one.output } : null
+}
+
+export interface FieldPlace {
+  /** `amount`, and for a field of an object `customer.country`. */
+  id: string
+  title: string
+  /** The type, or the format of a text: `decimal`, `date`. */
+  type: string
+  required: boolean
+  /** The only values that are possible, when these are given. */
+  values: string[]
+}
+
+/** The fields of a shape in their order, those of an object in it by their places. A list is one field. */
+export function fieldPlaces({ properties, required = [] }: ObjectData, around: Pick<FieldPlace, 'id' | 'title' | 'required'> | null = null): FieldPlace[] {
+  return Object.entries(properties).flatMap(([name, one]) => {
+    const title = one.title ?? name
+    const at = around ? { id: `${around.id}.${name}`, title: `${around.title}: ${title}`, required: around.required && required.includes(name) } : { id: name, title, required: required.includes(name) }
+    if (one.type === 'object' && Object.keys(one.properties).length > 0) return fieldPlaces(one, at)
+    return [{ ...at, type: one.type === 'string' ? (one.format ?? one.type) : one.type, values: one.type === 'string' ? (one.enum ?? []) : [] }]
+  })
 }
 
 /** The rules that take part in the decision. */
@@ -113,6 +134,7 @@ export function checkReading(pkg: AgentPackage, file: Pick<PastFile, 'columns'>,
   for (const name of tested.input.required ?? []) {
     if (!Object.keys(reading.input).some((at) => at === name || at.startsWith(`${name}.`))) problems.push({ field: `input.${name}`, message: `Say where "${name}" comes from: it is needed.` })
   }
+  if (Object.keys(reading.decision).length === 0) problems.push({ field: 'decision', message: 'Say in which column the decision stands.' })
   if (reading.start && reading.tests.kind === 'rule') problems.push({ field: 'start', message: 'A rule asks no business system.' })
   if (reading.day !== undefined) known('day', reading.day)
   for (const name of Object.keys(reading.personal)) known('personal', name)
@@ -126,9 +148,9 @@ export function proposeReading(pkg: AgentPackage, file: Pick<PastFile, 'columns'
   const tested = testedOf(pkg, tests)
   const byName = new Map(file.columns.map((name) => [plain(name.split('.').at(-1)!), name]))
   const fieldsOf = (shape: ObjectData | undefined) =>
-    Object.fromEntries(Object.entries(shape?.properties ?? {}).flatMap(([name, { title }]) => {
-      const found = byName.get(plain(name)) ?? (title === undefined ? undefined : byName.get(plain(title)))
-      return found === undefined ? [] : [[name, { column: found }]]
+    Object.fromEntries((shape ? fieldPlaces(shape) : []).flatMap(({ id, title }) => {
+      const found = file.columns.find((name) => name === id) ?? byName.get(plain(id)) ?? byName.get(plain(title))
+      return found === undefined ? [] : [[id, { column: found }]]
     }))
   const day = file.columns.find((name) => /^(?:date|day|decided ?(?:at|on)|datum|tag|entschieden ?am|fecha|data)$/i.test(name.trim()))
   const personal = file.columns.flatMap((name) => {

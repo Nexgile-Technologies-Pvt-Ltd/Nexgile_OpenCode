@@ -1,0 +1,133 @@
+/** What the page about tests works out without React (EVL-4): its address, values in words and back, and the reading of a file. */
+import { describe, expect, test } from 'bun:test'
+import { PastReadingSchema } from '@nexgile/agent-spec/make-tests'
+import { PlatformApiError } from '@nexgile/platform-client'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { namesIn } from '../FileCases'
+import { CASE_LISTS, placeOf, queryOf } from '../place'
+import { testsProblem } from '../problems'
+import { formOf, readingOf, startPlaces, wordsToExplain, wrongIn, type ReadingForm } from '../reading-form'
+import { asTyped, decisionWords, fieldsOf, fromPlaces, placesIn, typedValue, valueWords } from '../values'
+import { looked, REFUND_MODEL, SET } from './made-up'
+
+setupI18n()
+const { t } = i18n
+
+describe('the address', () => {
+  test('names the set, a page of it and a list, and comes back the same', () => {
+    const search = (place: Parameters<typeof queryOf>[0]) => `?${new URLSearchParams(Object.entries(queryOf(place)).filter((one): one is [string, string] => one[1] !== null))}`
+    for (const place of [{ set: null, page: null, list: null }, { set: null, page: 'new' as const, list: null }, { set: SET, page: 'file' as const, list: null }, { set: SET, page: 'edit' as const, list: null }, ...CASE_LISTS.map((list) => ({ set: SET, page: null, list }))]) {
+      expect(placeOf(search(place))).toEqual(place)
+    }
+  })
+  test('what it cannot say is left out', () => {
+    const nothing = { set: null, page: null, list: null }
+    for (const search of ['', '?set=../secret', '?set=', '?page=file', '?page=edit', '?cases=open', '?page=__proto__', '?set=toString&cases=constructor']) expect(placeOf(search), search).toEqual(nothing)
+    expect(placeOf(`?set=${SET.toUpperCase()}&page=new&cases=all`)).toEqual({ set: SET, page: null, list: null })
+  })
+})
+
+describe('values', () => {
+  test('of the rule and of the workflow of the example have their fields', () => {
+    const rule = fieldsOf(REFUND_MODEL, { kind: 'rule', id: 'refund-allowed' })
+    expect(rule.input.map(({ id, type }) => [id, type])).toEqual([['amount', 'decimal'], ['status', 'string']])
+    expect(rule.decision.map(({ id, type }) => [id, type])).toEqual([['allowed', 'boolean'], ['reason', 'string']])
+    expect(fieldsOf(REFUND_MODEL, { kind: 'workflow', id: 'refund' }).decision[0]).toMatchObject({ id: 'result', values: ['booked', 'refused'] })
+    // the newest version can have lost the rule, and a draft can have none at all
+    expect(fieldsOf(REFUND_MODEL, { kind: 'rule', id: 'constructor' })).toEqual({ input: [], decision: [] })
+    expect(fieldsOf({ rules: {}, agents: {}, workflows: {} }, { kind: 'agent', id: 'x' })).toEqual({ input: [], decision: [] })
+  })
+  test('go to their places and back', () => {
+    const value = { a: 1, customer: { country: 'DE', address: { city: 'Bonn' } }, list: [{ x: 1 }], none: {}, ['__proto__x']: null }
+    expect(placesIn(value).map(([place]) => place)).toEqual(['a', 'customer.country', 'customer.address.city', 'list', 'none', '__proto__x'])
+    expect(fromPlaces(placesIn(value))).toEqual(value)
+    const bad = fromPlaces([['__proto__.polluted', true]])
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    expect(Object.keys(bad)).toEqual(['__proto__'])
+  })
+  test('in words, with all digits of a large amount', () => {
+    expect([valueWords(t, true, 'boolean'), valueWords(t, false, 'boolean'), valueWords(t, null, 'string'), valueWords(t, '', 'string'), valueWords(t, '12345678901234567.10', 'decimal'), valueWords(t, '2027-02-15', 'date'), valueWords(t, '2027-02-15', 'string'), valueWords(t, [1], 'array'), valueWords(t, 1200, 'integer')])
+      .toEqual(['Yes', 'No', 'nothing', '(empty)', '12,345,678,901,234,567.10', 'Feb 15, 2027', '2027-02-15', '[1]', '1,200'])
+    expect(decisionWords(t, { allowed: true, reason: 'a <b>' }, [{ id: 'allowed', title: 'Allowed', type: 'boolean', values: [] }])).toBe('Allowed: Yes, reason: a <b>')
+  })
+  test('typed: what does not fit is nothing, and never another value', () => {
+    const cases: Array<[type: string, text: string, value: unknown]> = [
+      ['integer', '12', 12], ['integer', ' -3 ', -3], ['integer', '1.5', undefined], ['integer', '1e3', undefined], ['integer', '9999999999999999', undefined], ['decimal', '1200.50', '1200.50'], ['decimal', '1,200', undefined], ['decimal', '.5', undefined],
+      ['date', '2027-02-15', '2027-02-15'], ['date', '15.02.2027', undefined], ['boolean', 'true', true], ['boolean', 'yes', undefined], ['array', '[1]', [1]], ['array', '{}', undefined], ['object', '{"a":1}', { a: 1 }], ['object', 'null', undefined], ['object', '{', undefined], ['string', '', ''], ['string', ' x ', ' x '],
+    ]
+    for (const [type, text, value] of cases) expect(typedValue(type, text), `${type} ${text}`).toEqual(value)
+    for (const [type, , value] of cases) if (value !== undefined) expect(typedValue(type, asTyped(value))).toEqual(value)
+  })
+})
+
+describe('what a person says about a file', () => {
+  const from = (more: Partial<ReadingForm> = {}): ReadingForm => ({ ...formOf(looked()), ...more })
+  const parsed = (form: ReadingForm, of = looked()) => PastReadingSchema.parse({ ...readingOf(form, of.fields, of.file), tests: { kind: 'rule', id: 'refund-allowed' } })
+
+  test('the proposal comes back as it was, and each field has its place in the form', () => {
+    const proposal = {
+      input: { amount: { always: '10.00' }, status: { column: 'Status', words: { bezahlt: 'paid' } } }, decision: { allowed: { column: 'Genehmigt', words: { ja: true, nein: false } } }, start: { 'shop.orders.0.amount': { column: 'Betrag', as: 'amount' } },
+      day: 'Betrag', same_since: '2020-01-01', writing: { decimal: ',', days: 'dmy' }, personal: { Kunde: 'name' },
+    }
+    const form = formOf(looked({ proposal }))
+    expect(readingOf(form, looked().fields, looked().file)).toEqual(proposal)
+    expect(Object.keys(form.decision)).toEqual(['allowed', 'reason'])
+    expect(form.decision.reason).toEqual({ from: 'nowhere', column: '', always: '', words: {} })
+    // a proposal is data of another day: what it says about nothing we know is not taken
+    expect(formOf(looked({ proposal: { input: { amount: 'x', constructor: { column: 'Betrag' } }, writing: { decimal: '\'', days: 5 }, personal: { Kunde: 'who' }, start: [] } }))).toMatchObject({ input: { amount: { from: 'nowhere' } }, decimal: '.', days: 'ymd', personal: { Kunde: 'other' }, start: [] })
+  })
+  test('the service takes it: words of another column and empty lines are not sent', () => {
+    const form = from()
+    const status = { from: 'column' as const, column: 'Status', always: '', words: { bezahlt: 'paid', ja: 'open', open: '' } }
+    const reading = parsed({ ...form, input: { ...form.input, status }, decision: { ...form.decision, allowed: { from: 'column', column: 'Genehmigt', always: '', words: { ja: 'true', nein: 'false' } } }, start: [{ place: ' ', column: 'Betrag', as: 'text' }, { place: 'a.b.0.c', column: '', as: 'text' }], names: ['Ann Lee'] })
+    expect(reading).toEqual({
+      tests: { kind: 'rule', id: 'refund-allowed' }, input: { status: { column: 'Status', words: { bezahlt: 'paid' } } }, decision: { allowed: { column: 'Genehmigt', words: { ja: true, nein: false } } }, writing: { decimal: ',', days: 'dmy' }, personal: { Kunde: 'name' }, names: ['Ann Lee'],
+    })
+  })
+  test('a value for every case has to fit its field', () => {
+    const { fields } = looked()
+    const always = (value: string) => ({ ...from(), input: { ...from().input, amount: { from: 'always' as const, column: '', always: value, words: {} } } })
+    expect(wrongIn(always('ten'), fields)).toEqual(['input.amount'])
+    expect(wrongIn(always(''), fields)).toEqual(['input.amount'])
+    expect(wrongIn(always('10.00'), fields)).toEqual([])
+    expect(wrongIn(from(), fields)).toEqual([])
+  })
+  test('only a word that is no value itself needs a meaning', () => {
+    expect(wordsToExplain({ type: 'string', values: ['open', 'paid'] }, ['bezahlt', 'Open', 'paid'])).toEqual(['bezahlt'])
+    expect(wordsToExplain({ type: 'boolean', values: [] }, ['ja'])).toEqual(['ja'])
+    expect(wordsToExplain({ type: 'string', values: [] }, ['ja'])).toEqual([])
+  })
+  test('places in the business systems come from the objects of the map', () => {
+    const places = startPlaces(REFUND_MODEL as Parameters<typeof startPlaces>[0])
+    expect(places.length).toBeGreaterThan(0)
+    for (const place of places) expect(place).toMatch(/^[\w-]+\.[\w-]+\.0\.\w+$/)
+    expect(startPlaces({})).toEqual([])
+    expect(startPlaces({ objects: { a: null, b: { source: 'x' }, c: { id: 'order', source: { ref: 'shop' }, fields: { total: {} } } } })).toEqual(['shop.orders.0.total'])
+  })
+  test('typed names: one on a line, each once, and no single letters', () => {
+    expect(namesIn(' Ann Lee \n\nA\nAnn Lee\r\nBo Ek\n' + 'x'.repeat(201))).toEqual(['Ann Lee', 'Bo Ek'])
+  })
+})
+
+describe('a refusal', () => {
+  const words = (status: number, code: string, details?: unknown) => {
+    const problem = testsProblem(t, new PlatformApiError({ status, code, message: 'never shown', requestId: 'req_1', details } as ConstructorParameters<typeof PlatformApiError>[0]))
+    return 'text' in problem ? problem.text : t(problem.key, problem.values)
+  }
+  test('has its own words for each reason that the service can give', () => {
+    const all = [
+      words(400, 'limit_reached', { limit: 'studio_test_sets_per_project', max: 20 }), words(400, 'limit_reached', { limit: 'studio_test_cases_per_project', max: 10_000 }), words(400, 'limit_reached', { limit: 'studio_test_cases_bytes', max: 1 }),
+      words(409, 'conflict', { reason: 'other_cases' }), words(409, 'conflict', { reason: 'changed' }), words(409, 'conflict'), words(413, 'payload_too_large'),
+      words(422, 'validation_failed', { reason: 'too_long' }), words(422, 'validation_failed', { reason: 'unreadable' }), ...['ownerId', 'tests', 'who', 'right', 'said'].map((field) => words(422, 'validation_failed', { field })), words(403, 'forbidden'), words(404, 'not_found'),
+    ]
+    expect(new Set(all).size).toBe(all.length)
+    for (const one of all) expect(one).not.toMatch(/never shown|\{\{|studio\.tests|undefined/)
+    expect(all[0]).toContain('20')
+  })
+  test('of a file is said in the words of the program that read it', () => {
+    expect(words(422, 'validation_failed', { field: 'content', problem: 'This is a workbook of Excel. Save it as CSV.' })).toBe('This is a workbook of Excel. Save it as CSV.')
+  })
+  test('nobody expected has the id of the request', () => {
+    expect(words(500, 'internal')).toContain('req_1')
+  })
+})

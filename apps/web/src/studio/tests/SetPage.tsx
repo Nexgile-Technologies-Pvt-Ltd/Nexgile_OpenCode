@@ -1,0 +1,151 @@
+/** One set of settled cases (EVL-4): what the newest version says to them, the questions that somebody has to answer, and the part that is locked. */
+import { useId, useState, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Lock } from 'lucide-react'
+import type { StudioTestCase, StudioTestSet } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
+import { PRIMARY_BUTTON_CLASS, SecondaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { ShellLink } from '../../shell/ShellLink'
+import { Problem } from '../changes/parts'
+import type { StudioClient } from '../home-store'
+import { studioProblem } from '../studio-errors'
+import { CaseCard } from './CaseCard'
+import { FIELD, LABEL, Refused, resultWords, Section } from './parts'
+import { CASE_LISTS, type CaseList, type TestsPlace } from './place'
+import { useCases } from './use-cases'
+import type { Field } from './values'
+
+export interface SetPageProps {
+  client: StudioClient
+  params: { orgId: string; projectId: string }
+  hrefOf(to: Partial<TestsPlace>): string
+  onMove(): void
+  heading: RefObject<HTMLHeadingElement>
+  set: StudioTestSet
+  testedTitle: string
+  fields: { input: readonly Field[]; decision: readonly Field[] }
+  list: CaseList | null
+  mayEdit: boolean
+  mayDecide: boolean
+  version: number
+  onChanged(): void
+  onSay(words: string | null): void
+  onDeleted(): void
+}
+
+export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTitle, fields, list, mayEdit, mayDecide, version, onChanged, onSay, onDeleted }: SetPageProps) {
+  const { t } = useTranslation()
+  const [isDeleting, setDeleting] = useState(false)
+  const lists = CASE_LISTS.filter((name) => name !== 'locked' || mayDecide)
+  const counts: Record<CaseList, number> = { open: set.cases.open, ready: set.cases.ready, locked: set.locked, left_out: set.cases.leftOut }
+  const shown = list && lists.includes(list) ? list : set.cases.open > 0 ? 'open' : 'ready'
+  const total = set.cases.open + set.cases.ready + set.cases.leftOut + set.locked
+  return (
+    <>
+      <header className="flex min-w-0 flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1 basis-60">
+          <h2 ref={heading} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{set.title}</h2>
+          <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t(`studio.tests.sets.tests.${set.tests.kind}`, { title: testedTitle })} {set.owner ? t('studio.tests.sets.owner', { name: set.owner.name ?? t('studio.tests.somebody') }) : t('studio.tests.sets.noOwner')}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {mayEdit && set.isThere && <ShellLink href={hrefOf({ set: set.id, page: 'file' })} onClick={onMove} className={total === 0 ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} data-add-file="">{t('studio.tests.set.addFile')}</ShellLink>}
+          {mayDecide && <ShellLink href={hrefOf({ set: set.id, page: 'edit' })} onClick={onMove} className={SECONDARY_BUTTON_CLASS} data-edit-set="">{t('studio.tests.set.edit')}</ShellLink>}
+          {mayDecide && <SecondaryButton onClick={() => setDeleting(true)} data-delete-set="">{t('studio.tests.set.delete')}</SecondaryButton>}
+        </div>
+      </header>
+      {!set.isThere && <p className="text-destructive" data-set-not-there="">{t('studio.tests.set.notThere')}</p>}
+      {total === 0 && <p data-set-empty="">{t('studio.tests.set.empty')}</p>}
+      {total > 0 && set.isThere && (
+        <Section title={t('studio.tests.results.title', { version })} name="results">
+          {!set.results && <p>{t('studio.tests.results.inRuntime')}</p>}
+          {set.results && set.cases.ready > 0 && <p data-results-open="">{t('studio.tests.results.open', { results: resultWords(t, set.results.open) })}</p>}
+          {set.results && set.cases.ready + set.locked === 0 && <p>{t('studio.tests.results.none')}</p>}
+          {set.locked > 0 && <p className="flex items-start gap-1.5" data-results-locked=""><Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span>{set.results ? t('studio.tests.results.locked', { count: set.locked, number: formatNumber(set.locked), results: resultWords(t, set.results.locked) }) : t('studio.tests.results.lockedCount', { count: set.locked, number: formatNumber(set.locked) })}</span></p>}
+        </Section>
+      )}
+      {mayDecide && set.cases.ready + set.locked > 0 && <LockForm client={client} params={params} set={set} onLocked={(words) => { onSay(words); onChanged() }} />}
+      {total > 0 && (
+        <nav aria-label={t('studio.tests.cases.lists')} className="flex min-w-0 flex-wrap gap-1">
+          {lists.map((name) => (
+            <ShellLink key={name} href={hrefOf({ set: set.id, list: name })} onClick={() => onSay(null)} aria-current={name === shown ? 'page' : undefined} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-label-sm font-medium hover:bg-fill-hover ${name === shown ? 'bg-fill-selected' : ''}`} data-case-list={name}>
+              {t(`studio.tests.cases.list.${name}`, { number: formatNumber(counts[name]) })}
+            </ShellLink>
+          ))}
+        </nav>
+      )}
+      {total > 0 && <CaseCards key={shown} client={client} params={params} set={set} fields={fields} list={shown} mayDecide={mayDecide} version={version} onChanged={onChanged} onSay={onSay} />}
+      {isDeleting && (
+        <ConfirmDialog
+          name="delete-test-set" danger title={t('studio.tests.delete.title', { title: set.title })} description={<p>{t('studio.tests.delete.text', { count: total, number: formatNumber(total) })}</p>}
+          confirmLabel={t('studio.tests.delete.confirm')} busyLabel={t('studio.tests.delete.busy')} describe={studioProblem} onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            await client.call('studio.tests.deleteSet', { params: { ...params, setId: set.id } })
+            onDeleted()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+const SHARE = 20
+
+/** Locks a share of the cases by chance. */
+function LockForm({ client, params, set, onLocked }: { client: StudioClient; params: SetPageProps['params']; set: StudioTestSet; onLocked(words: string): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [share, setShare] = useState(String(SHARE))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const number = /^\d{1,3}$/.test(share.trim()) ? Number(share) : 0
+  const isWrong = number < 1 || number > 100
+  const lock = async () => {
+    if (isWrong || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const { changed, locked } = await client.call('studio.tests.lock', { params: { ...params, setId: set.id }, body: { share: number } })
+      onLocked(changed > 0 ? t('studio.tests.done.locked', { count: changed, number: formatNumber(changed), all: formatNumber(locked) }) : t('studio.tests.done.lockedNone', { all: formatNumber(locked) }))
+    } catch (caught) {
+      setError(caught)
+    }
+    setBusy(false)
+  }
+  return (
+    <Section title={t('studio.tests.lock.title')} name="lock">
+      <p id={`${id}-about`} className="text-secondary">{t('studio.tests.lock.about')}</p>
+      <form noValidate onSubmit={(event) => { event.preventDefault(); void lock() }} className="flex min-w-0 flex-wrap items-end gap-2">
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-share`} className={LABEL}>{t('studio.tests.lock.share')}</label>
+          <input id={`${id}-share`} inputMode="numeric" value={share} onChange={(event) => setShare(event.target.value)} aria-invalid={isWrong || undefined} aria-describedby={isWrong ? `${id}-wrong` : `${id}-about`} className={`${FIELD} h-9 w-24`} data-lock-share="" />
+        </div>
+        <SecondaryButton type="submit" disabled={busy} data-lock="">{t('studio.tests.lock.lock')}</SecondaryButton>
+      </form>
+      {isWrong && <p id={`${id}-wrong`} className="text-label-sm text-destructive">{t('studio.tests.lock.wrong')}</p>}
+      <Refused error={error} />
+    </Section>
+  )
+}
+
+function CaseCards({ client, params, set, fields, list, mayDecide, version, onChanged, onSay }: Pick<SetPageProps, 'client' | 'params' | 'set' | 'fields' | 'mayDecide' | 'version' | 'onChanged' | 'onSay'> & { list: CaseList }) {
+  const { t } = useTranslation()
+  const { cases, more, error, reading, next, again, put } = useCases(client, params, set.id, list, version)
+  /** The person has done something with it: it stays where it is until the list is opened again, so that nothing jumps under their hands. */
+  const changed = (one: StudioTestCase, words: string) => {
+    put(one)
+    onSay(words)
+    onChanged()
+  }
+  if (!cases) return error === null ? <p role="status" className="text-secondary">{t('studio.tests.reading')}</p> : <Problem error={error} onRetry={again} />
+  return (
+    <div className="flex min-w-0 flex-col gap-3" data-cases={list} data-ready={reading ? undefined : ''}>
+      <p className="text-secondary">{cases.length === 0 ? t(`studio.tests.cases.none.${list}`) : t(`studio.tests.cases.about.${list}`)}</p>
+      <ul role="list" className="flex min-w-0 flex-col gap-3">
+        {cases.map((one, index) => <CaseCard key={one.id} client={client} params={{ ...params, setId: set.id }} one={one} number={index + 1} fields={fields} kind={set.tests.kind} mayDecide={mayDecide} onChanged={changed} onAgain={again} />)}
+      </ul>
+      {error !== null && <Problem error={error} onRetry={cases.length > 0 && more ? next : again} />}
+      {more && <SecondaryButton onClick={next} disabled={reading} className="w-fit" data-more-cases="">{t(reading ? 'studio.tests.reading' : 'studio.tests.cases.more')}</SecondaryButton>}
+    </div>
+  )
+}

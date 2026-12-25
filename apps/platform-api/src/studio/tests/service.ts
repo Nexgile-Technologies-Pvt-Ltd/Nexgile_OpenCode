@@ -177,7 +177,7 @@ async function readPast(tx: OrgTx, projectId: string, setId: string, { content, 
     task: 'past', files: await textsOf(tx, project, withoutTests), tests: set.tests, content: bytes, ...(characters && { characters }), ...(separator && { separator }), reading: reading ?? null, last: set.reading, secret: set.secret, all,
   })
   if (!past) throw tooLarge()
-  if (!past.ok) throw refuse('content', past.message)
+  if (!past.ok) throw new ApiError('validation_failed', past.message, { details: { field: 'content', problem: past.message } })
   return { set, past }
 }
 

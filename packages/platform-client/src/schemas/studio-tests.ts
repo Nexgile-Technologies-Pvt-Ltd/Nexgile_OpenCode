@@ -46,6 +46,9 @@ export const STUDIO_TESTS_LIMITS = {
   sample: 20,
   unusable: 200,
   names: 200,
+  /** Different words of a column in the answer, and the characters of one. A column with more or longer ones holds texts, and nobody gives them a meaning. */
+  words: 20,
+  word: 100,
   /** People that can be chosen as the owner of a set. */
   owners: 200,
   /** Cases on one page, and cases that one click locks. */
@@ -197,6 +200,10 @@ export const StudioPastSample = z.strictObject({
 })
 export type StudioPastSample = z.infer<typeof StudioPastSample>
 
+/** The id of a field in an object names the objects around it: `customer.country`. `values`: what it can be, when these are given. */
+export const StudioPastField = Named.extend({ type: z.string(), required: z.boolean(), values: z.array(z.string()) })
+export type StudioPastField = z.infer<typeof StudioPastField>
+
 export const StudioPastLooked = z.strictObject({
   file: z.strictObject({
     kind: z.enum(['csv', 'json']),
@@ -206,9 +213,11 @@ export const StudioPastLooked = z.strictObject({
     rows: Count,
     /** The first rows as they stand in the file. */
     first: z.array(z.array(z.string())).max(L.firstRows),
+    /** For each column its different words, so that a person can say what they mean. Empty for a column with too many. */
+    words: z.array(z.array(z.string()).max(L.words)),
   }),
   /** The fields that the cases have, and what can be decided. */
-  fields: z.strictObject({ input: z.array(Named.extend({ type: z.string(), required: z.boolean() })), decision: z.array(Named.extend({ type: z.string(), required: z.boolean() })) }),
+  fields: z.strictObject({ input: z.array(StudioPastField), decision: z.array(StudioPastField) }),
   /** A first answer to what is in the file, from the names of the columns, their values and the last file. */
   proposal: StudioPastReading,
   /** Whether the values of the file say how it writes numbers and days. */

@@ -1,0 +1,88 @@
+/**
+ * The tests of a project (EVL-4, docs/agents/test-sets.md): those of the package, the sets of settled cases, and what no test touches. The
+ * address names the set that is open, a page of it, and which of its cases are shown.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { StudioTestSet } from '@nexgile/platform-client'
+import { platform } from '../../shell/platform'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { navigateShell, useShellSearch } from '../../shell/router'
+import { ShellLink } from '../../shell/ShellLink'
+import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
+import type { StudioClient } from '../home-store'
+import { studioProjectPath } from '../paths'
+import type { ProjectViewProps } from '../project/views'
+import { FilePage } from './FilePage'
+import { Overview } from './Overview'
+import { placeOf, queryOf, type TestsPlace } from './place'
+import { SetForm } from './SetForm'
+import { SetPage } from './SetPage'
+import { useKept } from './use-kept'
+import { fieldsOf } from './values'
+
+export default function TestsView({ project, version, read, mayEdit, onReload, client = platform }: ProjectViewProps & { client?: StudioClient }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const search = useShellSearch()
+  const place = useMemo(() => placeOf(search), [search])
+  const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new version of the project is a reason to ask again: another rule gives other results
+  const ask = useCallback((signal: AbortSignal) => client.call('studio.tests.get', { params }, { signal }), [client, params, version])
+  const { value: tests, error, again } = useKept(ask)
+  const hrefOf = useCallback((to: Partial<TestsPlace>) => studioProjectPath(org.slug, project.id, 'tests', queryOf(to)), [org.slug, project.id])
+  /** What the person just did, for them to read and for a screen reader to say. */
+  const [done, setDone] = useState<string | null>(null)
+
+  // The focus follows what the person does, and stays where it is when a page opens by its address
+  const heading = useRef<HTMLHeadingElement>(null)
+  const isMoving = useRef(false)
+  const go = useCallback((to: Partial<TestsPlace>, words: string | null = null, replace = false) => {
+    isMoving.current = true
+    setDone(words)
+    navigateShell(hrefOf(to), { replace })
+  }, [hrefOf])
+  const onMove = () => {
+    isMoving.current = true
+    setDone(null)
+  }
+  const where = `${place.set} ${place.page}`
+  const isThere = tests !== null
+  useEffect(() => {
+    if (!isMoving.current || !isThere) return
+    isMoving.current = false
+    heading.current?.focus()
+  }, [where, isThere])
+
+  const set: StudioTestSet | undefined = tests?.sets.find(({ id }) => id === place.set)
+  const fields = useMemo(() => (set ? fieldsOf(read.package.model, set.tests) : { input: [], decision: [] }), [read, set])
+  const testedTitle = set && (tests!.tested.find(({ kind, id }) => kind === set.tests.kind && id === set.tests.id)?.title ?? set.tests.id)
+  const shared = { client, params, hrefOf, onMove, heading }
+  return (
+    <div className={SCROLLS} data-tests-view={place.page ?? (place.set ? 'set' : 'all')} data-ready={tests ? '' : undefined}>
+      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label">
+        {(place.set !== null || place.page !== null) && (
+          <p><ShellLink href={place.set !== null && place.page !== null ? hrefOf({ set: place.set }) : hrefOf({})} onClick={onMove} className={LINK} data-tests-back="">{place.set !== null && place.page !== null ? t('studio.tests.backToSet') : t('studio.tests.back')}</ShellLink></p>
+        )}
+        <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:hidden" data-tests-done="">{done}</p>
+        {error !== null && <Problem error={error} onRetry={again} />}
+        {!tests && error === null && <Reading text={t('studio.tests.reading')} />}
+        {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} onChanged={again} onReload={onReload} />}
+        {tests && place.page === 'new' && (mayEdit
+          ? <SetForm {...shared} tests={tests} set={null} onDone={(made) => { again(); go({ set: made.id, page: 'file' }, t('studio.tests.done.created', { title: made.title }), true) }} />
+          : <p>{t('studio.errors.notAllowed')}</p>)}
+        {tests && place.set !== null && !set && <p data-set-gone="">{t('studio.tests.set.gone')}</p>}
+        {tests && set && place.page === 'edit' && tests.mayDecide && <SetForm {...shared} key={set.id} tests={tests} set={set} onDone={(changed) => { again(); go({ set: changed.id }, t('studio.tests.done.changed'), true) }} />}
+        {tests && set && place.page === 'file' && mayEdit && (
+          <FilePage {...shared} key={set.id} set={set} testedTitle={testedTitle!} model={read.package.model} onKept={again} />
+        )}
+        {tests && set && place.page === null && (
+          <SetPage
+            {...shared} key={set.id} set={set} testedTitle={testedTitle!} fields={fields} list={place.list} mayEdit={mayEdit} mayDecide={tests.mayDecide} version={tests.version}
+            onChanged={again} onSay={setDone} onDeleted={() => { again(); go({}, t('studio.tests.done.deleted', { title: set.title }), true) }}
+          />
+        )}
+      </div>
+    </div>
+  )
+}

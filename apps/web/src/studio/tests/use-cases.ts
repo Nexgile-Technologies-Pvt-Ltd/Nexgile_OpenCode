@@ -1,0 +1,62 @@
+/** The cases of a set in one of its lists (EVL-4), page by page. After a change the shown pages are read again, and stay until the answer is there. */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { STUDIO_TESTS_LIMITS, type StudioTestCase } from '@nexgile/platform-client'
+import type { StudioClient } from '../home-store'
+import { LIST_QUERY, type CaseList } from './place'
+
+export interface Cases {
+  cases: readonly StudioTestCase[] | null
+  more: boolean
+  error: unknown
+  reading: boolean
+  next(): void
+  again(): void
+  /** What a case says now, after a decision of this person. */
+  put(one: StudioTestCase): void
+}
+
+const PAGE = STUDIO_TESTS_LIMITS.page
+/** So many cases are read again after a change; the others come with a press. */
+const MOST_AGAIN = 200
+
+export function useCases(client: StudioClient, params: { orgId: string; projectId: string }, setId: string, list: CaseList, version: number): Cases {
+  const [shown, setShown] = useState<{ cases: readonly StudioTestCase[] | null; more: boolean; error: unknown; reading: boolean }>({ cases: null, more: false, error: null, reading: true })
+  /** Counts the reads, so that a late answer for another list changes nothing. */
+  const turn = useRef(0)
+  const count = useRef(0)
+  count.current = shown.cases?.length ?? 0
+
+  const read = useCallback(async (from: string | null, wanted: number, before: readonly StudioTestCase[]) => {
+    const mine = ++turn.current
+    setShown((now) => ({ ...now, reading: true, error: null }))
+    try {
+      const cases = [...before]
+      let [after, more] = [from, true]
+      while (more && cases.length < before.length + wanted) {
+        const page = await client.call('studio.tests.cases', { params: { ...params, setId }, query: { ...LIST_QUERY[list], limit: PAGE, ...(after && { after }) } })
+        if (mine !== turn.current) return
+        cases.push(...page.cases)
+        ;[after, more] = [page.cases.at(-1)?.id ?? null, page.more]
+      }
+      setShown({ cases, more, error: null, reading: false })
+    } catch (error) {
+      if (mine === turn.current) setShown((now) => ({ ...now, error, reading: false }))
+    }
+  }, [client, params, setId, list])
+
+  useEffect(() => {
+    setShown({ cases: null, more: false, error: null, reading: true })
+    count.current = 0
+  }, [setId, list])
+  useEffect(() => {
+    void read(null, Math.min(Math.max(count.current, PAGE), MOST_AGAIN), [])
+    return () => { turn.current += 1 }
+  }, [read, version])
+
+  const again = useCallback(() => void read(null, Math.min(Math.max(count.current, PAGE), MOST_AGAIN), []), [read])
+  const next = useCallback(() => {
+    if (shown.cases && !shown.reading) void read(shown.cases.at(-1)?.id ?? null, PAGE, shown.cases)
+  }, [read, shown])
+  const put = useCallback((one: StudioTestCase) => setShown((now) => ({ ...now, cases: now.cases?.map((other) => (other.id === one.id ? one : other)) ?? null })), [])
+  return { ...shown, next, again, put }
+}

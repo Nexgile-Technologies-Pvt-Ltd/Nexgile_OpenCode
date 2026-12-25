@@ -513,6 +513,24 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.map.refused.*': 'apps/web/src/studio/ontology/map-words.ts',
   'studio.map.risk.*': 'apps/web/src/studio/ontology/MapList.tsx',
   'studio.map.state.*': 'apps/web/src/studio/ontology/EntryView.tsx',
+  // EVL-4: the tests of a project. What a value has to be, the lists of a set, why a case waits and what a file is like.
+  'studio.tests.wrong.*': 'apps/web/src/studio/tests/parts.tsx',
+  'studio.tests.kinds.*': 'apps/web/src/studio/tests/SetForm.tsx',
+  'studio.tests.sets.tests.*': 'apps/web/src/studio/tests/Overview.tsx',
+  'studio.tests.package.why.*': 'apps/web/src/studio/tests/Overview.tsx',
+  'studio.tests.cases.list.*': 'apps/web/src/studio/tests/SetPage.tsx',
+  'studio.tests.cases.about.*': 'apps/web/src/studio/tests/SetPage.tsx',
+  'studio.tests.cases.none.*': 'apps/web/src/studio/tests/SetPage.tsx',
+  'studio.tests.case.because.*': 'apps/web/src/studio/tests/CaseCard.tsx',
+  'studio.tests.case.result.*': 'apps/web/src/studio/tests/CaseCard.tsx',
+  'studio.tests.case.decided.*': 'apps/web/src/studio/tests/CaseCard.tsx',
+  'studio.tests.columns.dayOrders.*': 'apps/web/src/studio/tests/ColumnsForm.tsx',
+  'studio.tests.columns.personalKinds.*': 'apps/web/src/studio/tests/ColumnsForm.tsx',
+  'studio.tests.columns.startKinds.*': 'apps/web/src/studio/tests/ColumnsForm.tsx',
+  'studio.tests.file.characterSets.*': 'apps/web/src/studio/tests/FilePage.tsx',
+  'studio.tests.file.separators.*': 'apps/web/src/studio/tests/FilePage.tsx',
+  'studio.tests.file.kept.*': 'apps/web/src/studio/tests/FilePage.tsx',
+  'studio.tests.found.place.*': 'apps/web/src/studio/tests/FileCases.tsx',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

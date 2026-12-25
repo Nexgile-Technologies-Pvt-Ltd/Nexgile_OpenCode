@@ -90,8 +90,9 @@ describe('a file of settled cases', () => {
     expect(first.file).toEqual({
       kind: 'csv', characters: 'utf-8', separator: ';', columns: ['Betrag', 'Status', 'Genehmigt', 'Datum', 'Kunde'], rows: 3,
       first: [['1.200,00', 'bezahlt', 'ja', '15.02.2027', 'Maja Lindqvist'], ['6.000,00', 'bezahlt', 'ja', '16.02.2027', 'Tomás Reyes'], ['10,00', 'offen', 'nein', '17.02.2027', 'Maja Lindqvist']],
+      words: [['1.200,00', '6.000,00', '10,00'], ['bezahlt', 'offen'], ['ja', 'nein'], ['15.02.2027', '16.02.2027', '17.02.2027'], ['Maja Lindqvist', 'Tomás Reyes']],
     })
-    expect(first.fields.input.map((field) => [field.id, field.type, field.required])).toEqual([['amount', 'decimal', true], ['status', 'string', true]])
+    expect(first.fields.input).toEqual([{ id: 'amount', title: 'amount', type: 'decimal', required: true, values: [] }, { id: 'status', title: 'status', type: 'string', required: true, values: ['open', 'paid', 'refunded'] }])
     expect(first).toMatchObject({ sure: { decimal: true, days: true }, problems: [], read: null })
     expect((first.proposal as { writing: unknown }).writing).toEqual({ decimal: ',', days: 'dmy' })
 
@@ -108,6 +109,19 @@ describe('a file of settled cases', () => {
     ])
     expect(await rowsOf(set.id)).toEqual([])
     expect((await s.page(id)).sets[0]).toMatchObject({ reading: null, cases: { ready: 0, open: 0, leftOut: 0 } })
+  })
+
+  test('of a workflow with objects in its input: each field has its place, and a column with many words shows none', async () => {
+    const workflow = REFUND.find(({ path }) => path === 'workflows/refund.yaml')!
+    const nested = workflow.content.replace(/^input:\n {2}type: object\n {2}properties:\n/m, '$&    customer: { type: object, title: Customer, properties: { country: { type: string, title: Country, enum: [DE, FR] }, since: { type: string, format: date } }, required: [country] }\n')
+    expect(nested).not.toBe(workflow.content)
+    const { id } = await s.project(REFUND.map((file) => (file === workflow ? { ...file, content: nested } : file)))
+    const set = await s.createSet(id, { tests: { kind: 'workflow', id: 'refund' } })
+    const file = `invoice,customer.country,letter\n${Array.from({ length: L.words + 1 }, (_, n) => `INV-${n},DE,${'x'.repeat(n === 3 ? L.word + 1 : 5)}\n`).join('')}`
+    const looked = await s.look(id, set.id, file, null)
+    expect(looked.file.words).toEqual([[], ['DE'], []])
+    expect(looked.fields.input.slice(0, 2)).toEqual([{ id: 'customer.country', title: 'Customer: Country', type: 'string', required: false, values: ['DE', 'FR'] }, { id: 'customer.since', title: 'Customer: since', type: 'date', required: false, values: [] }])
+    expect(looked.fields.decision).toEqual([{ id: 'result', title: 'result', type: 'string', required: false, values: ['booked', 'refused'] }])
   })
 
   test('gives cases once a person has seen them, and only a question where today\'s rule says something else', async () => {

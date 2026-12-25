@@ -1,0 +1,279 @@
+/**
+ * A file with settled cases becomes tests (EVL-4): choose it, say which column holds what, look at the cases, keep them. Nothing is stored
+ * before the last step. The file stays in this page and is sent again each time, so a page that is closed leaves nothing behind.
+ */
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import { STUDIO_PAST_CHARACTERS, STUDIO_PAST_SEPARATORS, STUDIO_TESTS_LIMITS, type StudioPastKept, type StudioPastLook, type StudioPastLooked, type StudioTestSet } from '@nexgile/platform-client'
+import { formatBytes, formatNumber } from '../../format'
+import { Notice, PrimaryButton, SecondaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { reasonOf } from '../../shell/errors'
+import { ShellLink } from '../../shell/ShellLink'
+import { FOCUS } from '../changes/parts'
+import type { StudioClient } from '../home-store'
+import { ColumnsForm } from './ColumnsForm'
+import { FileCases } from './FileCases'
+import { FIELD, LABEL, Refused, Section } from './parts'
+import type { TestsPlace } from './place'
+import { formOf, readingOf, startPlaces, wrongIn, type ReadingForm } from './reading-form'
+
+interface FilePageProps {
+  client: StudioClient
+  params: { orgId: string; projectId: string }
+  hrefOf(to: Partial<TestsPlace>): string
+  onMove(): void
+  heading: RefObject<HTMLHeadingElement>
+  set: StudioTestSet
+  testedTitle: string
+  model: Parameters<typeof startPlaces>[0]
+  onKept(): void
+}
+
+type Look = Pick<StudioPastLook, 'content' | 'characters' | 'separator'>
+const LARGEST = STUDIO_TESTS_LIMITS.fileBytes
+
+/** A file as base64, without a line of code for its bytes. */
+export function contentOf(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
+    reader.onerror = () => reject(reader.error ?? new Error('unreadable'))
+    reader.readAsDataURL(file)
+  })
+}
+
+export function FilePage({ client, params, hrefOf, onMove, heading, set, testedTitle, model, onKept }: FilePageProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const at = useMemo(() => ({ ...params, setId: set.id }), [params, set.id])
+  const places = useMemo(() => startPlaces(model), [model])
+  const input = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<{ name: string; bytes: number; look: Look } | null>(null)
+  const [looked, setLooked] = useState<StudioPastLooked | null>(null)
+  const [form, setForm] = useState<ReadingForm | null>(null)
+  /** The reading that the cases on the page are from. After another change they are not those that would be kept. */
+  const [seen, setSeen] = useState<string | null>(null)
+  const [leaveOut, setLeaveOut] = useState<readonly number[]>([])
+  const [isTouched, setTouched] = useState(false)
+  const [busy, setBusy] = useState<'file' | 'cases' | 'keep' | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  /** What is wrong with the file before it is sent anywhere. */
+  const [refused, setRefused] = useState<string | null>(null)
+  const [kept, setKept] = useState<StudioPastKept | null>(null)
+  /** An answer to a file that was changed meanwhile says nothing. */
+  const turn = useRef(0)
+
+  const answer = useRef<HTMLHeadingElement>(null)
+  const columns = useRef<HTMLFormElement>(null)
+  const isAnswered = useRef(false)
+  /** What does not fit is where the person goes on. */
+  const toWrong = () => {
+    const first = columns.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-part-problem]')
+    first?.focus()
+    return first !== null && first !== undefined
+  }
+  useEffect(() => {
+    if (!isAnswered.current) return
+    isAnswered.current = false
+    if (!toWrong()) answer.current?.focus()
+  }, [looked, kept])
+  const [asked, setAsked] = useState(0)
+  useEffect(() => {
+    if (asked > 0) toWrong()
+  }, [asked])
+
+  /** Asks what is in the file. What the person said about its columns stays, when these are the same. */
+  async function open(name: string, bytes: number, look: Look) {
+    const mine = ++turn.current
+    setFile({ name, bytes, look })
+    setBusy('file')
+    setError(null)
+    setKept(null)
+    setSeen(null)
+    setLeaveOut([])
+    try {
+      const next = await client.call('studio.tests.lookPast', { params: at, body: look })
+      if (mine !== turn.current) return
+      isAnswered.current = true
+      setLooked(next)
+      setForm(form && looked && next.file.columns.join('\n') === looked.file.columns.join('\n') ? form : formOf(next))
+      setTouched(false)
+    } catch (caught) {
+      if (mine !== turn.current) return
+      setError(caught)
+      setLooked(null)
+      setForm(null)
+    }
+    setBusy(null)
+  }
+
+  async function choose(chosen: File) {
+    turn.current += 1
+    setFile(null)
+    setLooked(null)
+    setForm(null)
+    setKept(null)
+    setError(null)
+    setBusy(null)
+    const problem = chosen.size === 0 ? 'studio.tests.file.empty' : chosen.size > LARGEST ? 'studio.tests.file.tooLarge' : null
+    setRefused(problem && t(problem, { name: chosen.name, max: formatBytes(LARGEST) }))
+    if (problem) return
+    try {
+      await open(chosen.name, chosen.size, { content: await contentOf(chosen) })
+    } catch {
+      // the file was moved, or the browser may not read it
+      setRefused(t('studio.tests.file.unreadable', { name: chosen.name }))
+    }
+  }
+
+  const reading = looked && form ? readingOf(form, looked.fields, looked.file) : null
+  const isFresh = reading !== null && seen === JSON.stringify(reading)
+  const wrong = looked && form ? wrongIn(form, looked.fields) : []
+
+  async function show() {
+    setTouched(true)
+    if (wrong.length > 0) setAsked(asked + 1)
+    if (!file || !reading || busy || wrong.length > 0) return
+    const mine = ++turn.current
+    setBusy('cases')
+    setError(null)
+    try {
+      const next = await client.call('studio.tests.lookPast', { params: at, body: { ...file.look, reading } })
+      if (mine !== turn.current) return
+      isAnswered.current = true
+      setLooked(next)
+      setSeen(JSON.stringify(reading))
+      setLeaveOut([])
+    } catch (caught) {
+      if (mine === turn.current) setError(caught)
+    }
+    if (mine === turn.current) setBusy(null)
+  }
+
+  async function keep() {
+    if (!file || !reading || !looked?.read || !isFresh || busy) return
+    setBusy('keep')
+    setError(null)
+    try {
+      const done = await client.call('studio.tests.keepPast', { params: at, body: { ...file.look, reading, seen: looked.read.seen, leaveOut: [...leaveOut] } })
+      isAnswered.current = true
+      setKept(done)
+      setFile(null)
+      setLooked(null)
+      setForm(null)
+      onKept()
+    } catch (caught) {
+      setError(caught)
+      // the rules changed meanwhile: these are not the cases any more
+      if (reasonOf(caught) === 'other_cases') setSeen(null)
+    }
+    setBusy(null)
+  }
+
+  const known = new Set(looked ? (['input', 'decision'] as const).flatMap((part) => [part, ...looked.fields[part].map((field) => `${part}.${field.id}`)]) : [])
+  const others = looked?.problems.filter(({ field }) => !known.has(field)) ?? []
+  /** What was wrong with a field says nothing any more once the person has changed it. */
+  const say = (next: ReadingForm) => {
+    setForm(next)
+    if (!looked || !form || looked.problems.length === 0) return
+    const isSame = (field: string) => (['input', 'decision'] as const).every((part) => (field === part ? form[part] === next[part] : !field.startsWith(`${part}.`) || form[part][field.slice(part.length + 1)] === next[part][field.slice(part.length + 1)]))
+    setLooked({ ...looked, problems: looked.problems.filter(({ field }) => isSame(field)) })
+  }
+  const change = (next: Partial<Pick<Look, 'characters' | 'separator'>>) => file && void open(file.name, file.bytes, { ...file.look, ...next })
+  return (
+    <>
+      <header>
+        <h2 ref={heading} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{t('studio.tests.file.title', { title: set.title })}</h2>
+        <p dir="auto" className="text-secondary wrap-anywhere">{t('studio.tests.file.about', { title: testedTitle })}</p>
+      </header>
+      {kept && (
+        <Section title={t('studio.tests.file.kept.title')} name="kept" heading={answer}>
+          <ul className="flex list-disc flex-col gap-1 ps-5" data-kept={kept.added}>
+            <li>{t('studio.tests.file.kept.added', { count: kept.added, number: formatNumber(kept.added) })}</li>
+            {(['known', 'open', 'leftOut', 'unusable'] as const).filter((name) => kept[name] > 0).map((name) => <li key={name}>{t(`studio.tests.file.kept.${name}`, { count: kept[name], number: formatNumber(kept[name]) })}</li>)}
+          </ul>
+          <ShellLink href={hrefOf({ set: set.id, list: kept.open > 0 ? 'open' : 'ready' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-cases="">{t(kept.open > 0 ? 'studio.tests.file.kept.toQuestions' : 'studio.tests.file.kept.toCases')}</ShellLink>
+        </Section>
+      )}
+      <Section title={t('studio.tests.file.choose')} name="file" heading={looked && !looked.read && looked.problems.length === 0 ? answer : undefined}>
+        <p className="text-secondary">{t('studio.tests.file.kinds', { max: formatBytes(LARGEST) })}</p>
+        <input
+          ref={input} type="file" accept=".csv,.tsv,.txt,.json,text/csv,application/json" className="hidden" aria-hidden="true" tabIndex={-1} data-tests-file=""
+          onChange={(event) => {
+            const chosen = event.target.files?.[0]
+            // the same file again, after it was changed
+            event.target.value = ''
+            if (chosen) void choose(chosen)
+          }}
+        />
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <SecondaryButton onClick={() => input.current?.click()} disabled={busy === 'keep'} data-choose-file="">{t(file ? 'studio.tests.file.another' : 'studio.tests.file.pick')}</SecondaryButton>
+          {file && <p dir="auto" className="min-w-0 wrap-anywhere">{t('studio.tests.file.name', { name: file.name, size: formatBytes(file.bytes) })}</p>}
+        </div>
+        {refused && <Notice>{refused}</Notice>}
+        {busy === 'file' && <p role="status" className="text-secondary">{t('studio.tests.file.reading')}</p>}
+        {!form && <Refused error={error} />}
+        {file && (looked || error !== null) && (
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor={`${id}-characters`} className={LABEL}>{t('studio.tests.file.characters')}</label>
+              <select id={`${id}-characters`} value={looked?.file.characters ?? file.look.characters ?? ''} disabled={busy !== null} onChange={(event) => change({ characters: STUDIO_PAST_CHARACTERS.find((one) => one === event.target.value) })} className={`${FIELD} h-9 w-full`} data-characters="">
+                {!looked && <option value="">{t('studio.tests.file.found')}</option>}
+                {STUDIO_PAST_CHARACTERS.map((one) => <option key={one} value={one}>{t(`studio.tests.file.characterSets.${one}`)}</option>)}
+              </select>
+            </div>
+            {looked?.file.kind !== 'json' && (
+              <div className="flex min-w-0 flex-col gap-1">
+                <label htmlFor={`${id}-separator`} className={LABEL}>{t('studio.tests.file.separator')}</label>
+                <select id={`${id}-separator`} value={looked?.file.separator ?? file.look.separator ?? ''} disabled={busy !== null} onChange={(event) => change({ separator: STUDIO_PAST_SEPARATORS.find((one) => one === event.target.value) })} className={`${FIELD} h-9 w-full`} data-separator="">
+                  {!looked && <option value="">{t('studio.tests.file.found')}</option>}
+                  {STUDIO_PAST_SEPARATORS.map((one) => <option key={one} value={one}>{t(`studio.tests.file.separators.${one === ',' ? 'comma' : one === ';' ? 'semicolon' : one === '|' ? 'bar' : 'tab'}`)}</option>)}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
+        {looked && <FirstRows file={looked.file} />}
+      </Section>
+      {looked && form && (
+        <form ref={columns} noValidate onSubmit={(event) => { event.preventDefault(); void show() }} className="flex min-w-0 flex-col gap-4" data-columns-form="">
+          {others.length > 0 && <Notice><ul className="flex flex-col gap-1">{others.map(({ message }, index) => <li key={index} dir="auto" className="wrap-anywhere">{message}</li>)}</ul></Notice>}
+          <ColumnsForm looked={looked} form={form} onChange={say} kind={set.tests.kind} places={places} disabled={busy !== null} wrong={isTouched ? wrong : []} />
+          {!isFresh && <Refused error={error} />}
+          {looked.problems.length > 0 && <p ref={answer} tabIndex={-1} className="text-destructive outline-none" data-reading-problems={looked.problems.length}>{t('studio.tests.file.problems', { count: looked.problems.length })}</p>}
+          {looked.read && !isFresh && <p role="status" data-not-fresh="">{t('studio.tests.file.changed')}</p>}
+          <PrimaryButton type="submit" disabled={busy !== null} className="w-fit" data-show-cases="">{t(busy === 'cases' ? 'studio.tests.file.showing' : 'studio.tests.file.show')}</PrimaryButton>
+        </form>
+      )}
+      {looked?.read && form && (
+        <FileCases
+          looked={looked} read={looked.read} form={form} onForm={say} isFresh={isFresh} heading={answer} disabled={busy !== null} leaveOut={leaveOut} onLeaveOut={setLeaveOut}
+          foot={(
+            <>
+              {isFresh && <Refused error={error} />}
+              <PrimaryButton onClick={() => void keep()} disabled={busy !== null || !isFresh || looked.read.cases === 0} className="w-fit" data-keep-cases="">{busy === 'keep' ? t('studio.tests.file.keeping') : t('studio.tests.file.keep', { count: looked.read.cases, number: formatNumber(looked.read.cases) })}</PrimaryButton>
+            </>
+          )}
+        />
+      )}
+    </>
+  )
+}
+
+function FirstRows({ file }: { file: StudioPastLooked['file'] }) {
+  const { t } = useTranslation()
+  const words = t('studio.tests.file.rows', { count: file.rows, number: formatNumber(file.rows) })
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <p data-file-rows={file.rows}>{words}</p>
+      {file.first.length > 0 && (
+        <div role="region" aria-label={t('studio.tests.file.first')} tabIndex={0} className={`max-w-full overflow-x-auto rounded-md border border-border ${FOCUS}`}>
+          <table className="min-w-full border-collapse text-label-sm" data-first-rows="">
+            <thead><tr>{file.columns.map((name, index) => <th key={index} scope="col" dir="auto" className="whitespace-nowrap border-b border-border px-2 py-1 text-start font-medium">{name}</th>)}</tr></thead>
+            <tbody>{file.first.map((row, index) => <tr key={index} className="border-b border-border last:border-0">{file.columns.map((_, at) => <td key={at} dir="auto" className="max-w-60 truncate px-2 py-1">{row[at]}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}

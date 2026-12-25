@@ -78,6 +78,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.map.start.waitingView_other': 'team',
   // The connected Runtimes: what somebody below admin is told
   'studio.runtimes.emptyView': 'team',
+  // The tests of a project: what somebody below admin is told, and a set whose owner has left
+  'studio.tests.case.whoDecides': 'team',
+  'studio.tests.refused.owner': 'team',
+  'studio.tests.sets.noOwner': 'team',
+  'studio.tests.untouched.withoutLocked': 'team',
 
   // Specs: a project's members and visibility (not shown in a personal space), and refusals by role
   'specs.approvals.templates.defaultReadOnly': 'team',

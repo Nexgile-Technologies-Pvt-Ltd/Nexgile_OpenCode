@@ -7,7 +7,7 @@
  */
 import { readPackage, writePackage, type OpenPackage, type PackageModel } from '@nexgile/agent-spec/files'
 import {
-  checkReading, dayOfTest, guessWriting, isChangedByHand, oldTests, PastReadingSchema, proposeReading, readPastCases, readPastFile, remakeTests, ruleRunner, testedOf, testOfPastCase, untouched, withRemade,
+  checkReading, dayOfTest, fieldPlaces, guessWriting, isChangedByHand, oldTests, PastReadingSchema, proposeReading, readPastCases, readPastFile, remakeTests, ruleRunner, testedOf, testOfPastCase, untouched, withRemade,
   type CharacterSet, type PastCase, type PastFile, type PastReading, type PersonalFinder, type RuleRun, type Separator, type Unusable,
 } from '@nexgile/agent-spec/make-tests'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
@@ -201,11 +201,9 @@ async function past({ files, tests, content, characters, separator, reading: sen
   const reading = sent === null ? null : PastReadingSchema.safeParse({ ...sent, tests })
   const problems = reading === null ? [] : reading.success ? checkReading(pkg, file, reading.data) : reading.error.issues.map(({ path, message }) => ({ field: path.join('.'), message }))
   const { proposal, sure } = propose(pkg, file, tests, last)
-  const fieldsOf = ({ properties, required = [] }: { properties: Record<string, { type: string; title?: string; format?: string }>; required?: string[] }) =>
-    Object.entries(properties).map(([id, one]) => ({ id, title: one.title ?? id, type: one.format ?? one.type, required: required.includes(id) }))
   const looked = {
-    file: { kind: file.kind, characters: file.characters, separator: file.separator, columns: file.columns, rows: file.rows.length + file.unusable.length, first: file.rows.slice(0, L.firstRows).map(({ cells }) => cells.map(shown)) },
-    fields: { input: fieldsOf(tested.input), decision: fieldsOf(tested.decision) },
+    file: { kind: file.kind, characters: file.characters, separator: file.separator, columns: file.columns, rows: file.rows.length + file.unusable.length, first: file.rows.slice(0, L.firstRows).map(({ cells }) => cells.map(shown)), words: wordsOf(file) },
+    fields: { input: fieldPlaces(tested.input), decision: fieldPlaces(tested.decision) },
     proposal, sure,
     problems: problems.slice(0, 100),
     read: null,
@@ -252,6 +250,21 @@ async function past({ files, tests, content, characters, separator, reading: sen
     cases: all ? kept : [],
     unusable: reasons.map(({ place, code, column }) => ({ place, code, ...(column !== undefined && { column }) })),
   }
+}
+
+/** The different words of each column, as they stand in the file. None for a column with many or long ones. */
+function wordsOf({ columns, rows }: PastFile): string[][] {
+  return columns.map((_, index) => {
+    const words = new Set<string>()
+    for (const { cells } of rows) {
+      const cell = cells[index]
+      const word = typeof cell === 'string' ? cell.trim() : cell === undefined || cell === null || typeof cell === 'object' ? '' : String(cell)
+      if (word.length > L.word) return []
+      if (word !== '') words.add(word.toWellFormed())
+      if (words.size > L.words) return []
+    }
+    return [...words]
+  })
 }
 
 const sampleOf = ({ place, input, start, decision, day, replaced, perhapsNames, isBlind, now: differs }: PastCase): StudioPastSample => ({ place, input, start: start as Fields | null, decision, day, replaced, perhapsNames, isBlind, now: differs })

@@ -247,13 +247,23 @@ export function perhapsNames(text: string): PerhapsNames {
   const names = new Set<string>()
   for (const pattern of [...LOOKS_LIKE, TWO_WORDS, ...(IS_GERMAN.test(text) ? [] : [BEGINS])]) {
     for (const match of text.matchAll(pattern)) {
-      const name = match[1]!.replace(/\s+/g, ' ')
-      // with the flag `i`, a word in small letters fits too
-      if (/^\p{Lu}/u.test(name) && !NOBODY.test(name) && !isMadeUp(name)) names.add(name)
+      for (const name of notMadeUp(match[1]!.replace(/\s+/g, ' '))) {
+        // with the flag `i`, a word in small letters fits too
+        if (/^\p{Lu}/u.test(name) && !NOBODY.test(name)) names.add(name)
+      }
       if (names.size >= MOST_NAMES) break
     }
   }
   return { names: [...names], isBlind: NO_CAPITALS.test(text) }
 }
 
-const isMadeUp = (name: string): boolean => name.split(' ').every((word) => GIVEN.includes(word) || FAMILY.includes(word)) || name.startsWith('Example Street')
+/** What stands around the names that the replacer made: of "Maria Ada Example" it is "Maria", and only that is in the file. */
+function notMadeUp(name: string): string[] {
+  if (name.startsWith('Example Street')) return []
+  const parts: string[][] = [[]]
+  for (const word of name.split(' ')) {
+    if (GIVEN.includes(word) || FAMILY.includes(word)) parts.push([])
+    else parts.at(-1)!.push(word)
+  }
+  return parts.filter((words) => words.length > 0).map((words) => words.join(' '))
+}

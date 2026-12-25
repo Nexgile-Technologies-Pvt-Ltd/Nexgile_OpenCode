@@ -5,7 +5,8 @@ of the package; settled cases of the company are not. There can be thousands, th
 locked, which no file of a package can be, because everybody who improves the agent reads the package. So they stand in two tables of
 Studio, `studio_test_sets` and `studio_test_cases`.
 
-The code is in `apps/platform-api/src/studio/tests`, the schemas and routes are in `packages/platform-client/src/schemas/studio-tests.ts`.
+The code is in `apps/platform-api/src/studio/tests`, the schemas and routes are in `packages/platform-client/src/schemas/studio-tests.ts`, and
+the page is in `apps/web/src/studio/tests`.
 What a file is read like, and how personal data is replaced, is in [make-tests.md](make-tests.md#tests-from-past-cases).
 
 ## Who may do what
@@ -70,6 +71,26 @@ Runtime. 1,000 cases take less than a second. They work on threads of their own,
 **The cases of a workflow or an agent run in a Runtime.** `casesAsTests` in `service.ts` gives the cases that are ready in the form of
 `tests/<id>.yaml`, the open and the locked ones apart. `testRelease` of [the test report](test-report.md) takes both, and its report has only
 a number for each locked one.
+
+## The page
+
+**Tests** is a view of a project (`…/studio/projects/:projectId/tests`). It shows the sets with how many of their cases pass, the tests of
+the package, and what no test touches. The address names what is open:
+
+| Query | What it shows |
+| --- | --- |
+| none | all tests of the project |
+| `page=new` | the form for a new set |
+| `set=<id>` | one set, with its results and its cases; `cases=open`, `ready`, `locked` or `left_out` names the list. Without it, the questions come first |
+| `set=<id>&page=file` | a file for the set: which column holds what, the cases that it gives, and the button that keeps them |
+| `set=<id>&page=edit` | the title and the owner of the set |
+
+The chosen file stays in the browser and is sent again for each look, so a page that is closed leaves nothing behind. The page keeps the
+cases only when they were shown for exactly what the form says: after a change, the button waits until they are shown again. A word of a
+column that is no value of its field (`bezahlt` for `paid`) can be given a meaning, for columns with at most 20 different words.
+
+What may still be a name is marked in the sample. The person ticks it, or types other names, and they are replaced everywhere. A program
+cannot find every name, so the page also asks the person to read the texts.
 
 ## What no test touches
 
