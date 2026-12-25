@@ -22,6 +22,8 @@ const BETWEEN = '\u0001'
 const FEWEST_SIGNS = 8
 /** Places of the same words that are looked at. */
 const MOST_PLACES = 50
+/** A sentence that begins so speaks about the one before it. */
+const POINTS_BACK = /^(?:it|its|they|their|this|these|that|those|then|there|he|she|er|sie|es|dies(?:e[rsmn]?)?|dafür|davon|dabei|danach|dann|darüber|daneben|sein[er]?|ihr[er]?)(?!\p{L})/iu
 /** A sentence up to this length is shown whole. */
 const LONGEST_SENTENCE = 900
 
@@ -55,9 +57,21 @@ export function signsOf(text: string): string {
   return signs.text.join('')
 }
 
+const ofDocuments = new WeakMap<ReadDocument, string>()
+/** The signs of a whole document, once: every rule looks for its roles in them. */
+export function signsOfDocument(document: ReadDocument): string {
+  const known = ofDocuments.get(document) ?? signsOf(document.text)
+  ofDocuments.set(document, known)
+  return known
+}
+
 export interface FoundQuote {
   /** The whole sentence in the words of the document, in one line. For a row of a table, the row. */
   sentence: string
+  /** The words that were asked for, as the document writes them. */
+  exact: string
+  /** The sentence before it, when this one begins with "It" or "They" and says nothing alone. */
+  before?: string
   /** Where the sentence stands in the text of the document. */
   from: number
   to: number
@@ -95,7 +109,8 @@ export class QuoteBook {
     if (!there && places.length > 1) return 'at_several_places'
     const { block, ...place } = there ?? places[0]!
     const sentence = this.#sentenceAround(place.from, place.to, block)
-    return { ...sentence, block, place: placeOf(this.document, sentence.from, sentence.to), elsewhere: !there }
+    const before = POINTS_BACK.test(sentence.sentence) && block.kind !== 'row' ? this.#before(sentence.from, block) : null
+    return { ...sentence, exact: inOneLine(this.document.text.slice(place.from, place.to)), ...(before ? { before } : {}), block, place: placeOf(this.document, sentence.from, sentence.to), elsewhere: !there }
   }
 
   /** Whether the words at this place begin and end where a word or a number does. */
@@ -107,6 +122,15 @@ export class QuoteBook {
     if (WORD.test(last) && WORD.test(after[0] ?? '') && !UNSPACED.test(last)) return false
     if (DIGIT.test(first) && /[\p{N}][.,'’\p{Pd}\u2212]$/u.test(before)) return false
     return !(DIGIT.test(last) && /^[.,'’\p{Pd}\u2212]\p{N}/u.test(after))
+  }
+
+  #before(from: number, block: Block): string | null {
+    const { text } = this.document
+    let end = from
+    while (end > block.from && /[\s"“„(]/.test(text[end - 1]!)) end--
+    if (end - block.from < 8) return null
+    const place = this.#sentenceAround(end - 2, end - 1, block)
+    return place.to <= from && place.to > place.from ? place.sentence : null
   }
 
   #sentenceAround(from: number, to: number, first: Block): { sentence: string; from: number; to: number } {

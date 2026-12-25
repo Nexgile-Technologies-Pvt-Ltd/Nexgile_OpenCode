@@ -84,6 +84,15 @@ describe('pages', () => {
     expect(texts(doc('One.\n3 / 9\fTwo.\n4 / 9\fThree.\n5 / 9'))).toEqual(['One.', 'Two.', 'Three.'])
   })
 
+  test('the end of a sentence that is the same on every page belongs to its sentence, with and without blank lines around the page numbers', () => {
+    const page = (number: number, gap: string) => `Handbook of the example company\n${gap}Case ${number * 7} is closed after ${number * number + 4} days by the clerk, and all papers of it go into the\ngreen folder.\n\nSomething about ${'xyz'[number - 1]} stands in the middle of this page.\n\nThe clerk of department ${number * 3} looks at the case ${'abc'[number - 1]} once more and then puts it back into the\ngreen folder.\n${gap}Page ${number} of 3`
+    for (const gap of ['', '\n']) expect(readDocument({ name: 'a.pdf', text: [1, 2, 3].map((number) => page(number, gap)).join('\f') }).blocks.map(({ text }) => text.replace(/\s+/g, ' ')).slice(0, 4)).toEqual([
+      'Case 7 is closed after 5 days by the clerk, and all papers of it go into the green folder.',
+      'Something about x stands in the middle of this page.',
+      'The clerk of department 3 looks at the case a once more and then puts it back into the green folder.',
+      'Case 14 is closed after 8 days by the clerk, and all papers of it go into the green folder.',
+    ])
+  })
   test('the next page begins with a new sentence, a heading or an item: nothing is joined', () => {
     expect(texts(doc('It ends here.\fIt goes on here.'))).toHaveLength(2)
     expect(texts(doc('This is a line without an end that is long enough to go on\f6 Next chapter\n\nText.'))[1]).toBe('6 Next chapter')

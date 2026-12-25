@@ -99,7 +99,20 @@ function withoutRunningLines(pages: readonly string[]): string[] {
   const seen = new Map<string, number>()
   for (const { edges } of read) for (const shape of new Set([...edges.values()].flat())) seen.set(shape, (seen.get(shape) ?? 0) + 1)
   const enough = Math.max(2, Math.ceil(pages.length * 0.6))
-  return read.map(({ lines, edges }) => lines.filter((_, at) => !edges.get(at)?.some((shape) => seen.get(shape)! >= enough)).join('\n'))
+  return read.map(({ lines, edges }) => {
+    const again = (at: number) => edges.get(at)?.some((shape) => seen.get(shape)! >= enough) === true
+    const long = Math.max(...lines.map((line) => line.trim().length)) * 0.6
+    /** The next line above or below that is no repeated one: a line of the text, nothing at a blank line, or the edge of the page. */
+    const beside = (at: number, step: 1 | -1): 'text' | 'blank' | 'edge' => {
+      let next = at + step
+      while (lines[next]?.trim() && again(next)) next += step
+      if (lines[next]?.trim()) return lines[next]!.trim().length >= long ? 'text' : 'blank'
+      return (step === 1 ? lines.slice(next) : lines.slice(0, Math.max(0, next))).some((line) => line.trim() !== '') ? 'blank' : 'edge'
+    }
+    // The last line of a sentence can be the same words on every page. It hangs on a full line of the text, and at the very edge only its small letter tells it from a footer
+    const isText = (line: string, above: string, below: string) => (above === 'text' || below === 'text') && ((above !== 'edge' && below !== 'edge') || (above === 'text' && /^\s*\p{Ll}\D*$/u.test(line)))
+    return lines.filter((line, at) => !again(at) || isText(line, beside(at, -1), beside(at, 1))).join('\n')
+  })
 }
 
 const OPENINGS = /~~|\[(deleted|inserted|moved away from here|moved here|Comment \d+|Reply to comment \d+): |\\(?=[^\w\s]|_)/g

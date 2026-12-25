@@ -197,7 +197,7 @@ export function amountsIn(text: string, language: 'de' | 'en' | null = null): Wr
     found.push({ value: shift(value, size), unit: own, text: text.slice(from, end), from, to: end, ...more })
   }
   for (const match of text.matchAll(NUMBER)) {
-    const from = match.index
+    let from = match.index
     if (/[\p{L}_]$/u.test(text.slice(Math.max(0, from - 1), from)) && !/(?:eur|usd|gbp|chf|k€)$/iu.test(text.slice(Math.max(0, from - 4), from))) continue
     let to = from + match[0].length
     const before = MONEY_BEFORE.exec(text.slice(Math.max(0, from - 12), from))
@@ -211,6 +211,7 @@ export function amountsIn(text: string, language: 'de' | 'en' | null = null): Wr
       if (after) { currency = CURRENCIES[after[1]!.toLowerCase()]!; to += after[0].length }
     }
     const number = digits(match[0], language, currency !== null || size > 0)
+    if (before && /\S/.test(before[0])) from -= before[0].replace(/^[^\p{L}€£$¥₹₺]/u, '').length
     if (number) add(number.value, from, to, number.unsure ? { unsure: true } : {}, size, currency)
   }
   for (const one of spelled(text)) {

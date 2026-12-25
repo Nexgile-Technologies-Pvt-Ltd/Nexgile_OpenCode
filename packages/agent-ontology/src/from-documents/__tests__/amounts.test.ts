@@ -34,6 +34,11 @@ describe('what stands beside a number', () => {
     expect(said('a hundred euros')).toEqual(['100 EUR'])
   })
 
+  test('the words of an amount begin at its currency', () => {
+    expect(amountsIn('Above EUR 5.000,00 or €20 or 7 $, ask.').map(({ text }) => text)).toEqual(['EUR 5.000,00', '€20', '7 $'])
+    expect(amountsIn('(EUR 5)').map(({ from, to }) => [from, to])).toEqual([[1, 6]])
+  })
+
   test('several of them keep their order', () => {
     expect(said('Class A gets an answer within 3 working days, class B within ten working days and class C within 20 working days.')).toEqual(['3 working_days', '10 working_days', '20 working_days'])
     expect(said('höchstens 80 Prozent der Kosten und nicht mehr als 2 Tsd. €')).toEqual(['80 percent', '2000 EUR'])

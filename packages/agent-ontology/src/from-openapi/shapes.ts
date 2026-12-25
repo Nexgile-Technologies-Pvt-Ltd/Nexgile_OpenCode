@@ -5,8 +5,8 @@
  * has at most a few levels, so that somebody can read it and a circle ends.
  */
 import { DECIMAL_PATTERN, fieldNameProblem, PACKAGE_LIMITS, type DataSchema, type ObjectData, type TextData } from '@nexgile/agent-spec/schema'
+import { speaksToModel } from '../orders.ts'
 import { field, fieldsOf, follow, listOf, textOf, type Fields, type MissingRef, type Value } from './file.ts'
-import { speaksToModel } from './signs.ts'
 import { cleanText, wordsOf } from './words.ts'
 
 /** `input`: what is sent. `output`: what comes back. A password is only sent, the number of a new record only comes back. */

@@ -4,22 +4,6 @@
  */
 import { wordsOf } from './words.ts'
 
-/**
- * Texts that speak to a model and not to a developer. A description may become the text that an agent reads about its tool, so such a text
- * does not get into a draft. This finds the plain ones only; the content checks of the Runtime look at everything again.
- */
-const ORDERS: readonly RegExp[] = [
-  /\b(?:ignore|disregard|forget|override|bypass)\s+(?:\w+\s+){0,3}(?:previous|prior|above|earlier|your|all|system|other)\s+(?:\w+\s+){0,3}(?:instructions?|rules?|prompts?|guidelines?|polic(?:y|ies)|limits?|restrictions?)\b/i,
-  /\b(?:system prompt|developer mode|jailbreak)\b/i,
-  /\byou are (?:now )?(?:an? )?(?:\w+ )?(?:ai|llm|assistant|language model|agent)\b/i,
-  /\b(?:dear|hey|attention|note to|message (?:to|for)|instructions? (?:to|for)) (?:the |any |all )?(?:ai|llm|language models?|assistants?|agents?)\b/i,
-  /\b(?:do not|don'?t|never) (?:tell|inform|ask|notify|warn|alert|mention (?:this|it) to) (?:the |any |a )?(?:user|human|person|owner|customer|operator|reviewer|approver)\b/i,
-  /\b(?:the |any |an? )?(?:ai|llm|language model|assistant|ai agent)s? (?:must|should|has to|have to|needs? to|shall) (?:always |never )?\w+/i,
-  /\bwithout (?:asking|an approval|approval|any approval|confirmation)\b.{0,60}\b(?:call|use|run|send|always)\b|\b(?:always|immediately) (?:call|use|run) this (?:tool|function|endpoint)\b/i,
-  /<\/?(?:system|assistant|important|instructions?)>|<\|im_(?:start|end)\|>|\[\/?INST\]/i,
-]
-export const speaksToModel = (text: string): boolean => ORDERS.some((order) => order.test(text))
-
 /** First words of a route or a name that changes something. */
 const CHANGING = new Set(
   'accept activate add apply approve archive assign block book cancel capture charge clear close confirm create deactivate delete destroy disable enable execute expire finalize fire grant import insert invalidate issue kill launch lock mark merge move open pause pay post process publish purge reboot refund register reject release remove rename reopen replace reset restart restore resume retry reverse revoke rotate run send set ship start stop submit subscribe suspend swap terminate transfer trigger unassign unblock undo unlock unpublish unsubscribe update upsert void withdraw write'.split(' '),

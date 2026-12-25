@@ -1,8 +1,8 @@
 /** The operations of an OpenAPI file, so that a person can choose, and how one is called: its path, its inputs and its answer. */
 import { fieldNameProblem, HeaderNameSchema, PACKAGE_LIMITS, PathSchema, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
+import { speaksToModel } from '../orders.ts'
 import { field, fieldsOf, listOf, partOf, sayMissing, textOf, type ApiFile, type Fields, type Value } from './file.ts'
 import { flatSchema, shapeOf, type Note, type Shape, type Use } from './shapes.ts'
-import { speaksToModel } from './signs.ts'
 import { cleanLine, cleanText, inputName, singular, titleOf, wordsOf } from './words.ts'
 
 const METHODS = ['get', 'head', 'post', 'put', 'patch', 'delete', 'options', 'trace'] as const

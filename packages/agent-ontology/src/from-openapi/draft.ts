@@ -8,6 +8,7 @@
 import { checkExpression, typeOfData, whyNotInto } from '@nexgile/agent-spec/expr'
 import { PACKAGE_LIMITS, type DataSchema, type NeededApproval, type ObjectData, type Source, type Validity } from '@nexgile/agent-spec/schema'
 import { byRisk, canonicalText, freeId, idFrom, textDigest, type Find, type OpenPoint, type Risk } from '../entry/index.ts'
+import { speaksToModel } from '../orders.ts'
 import { looksPersonal } from '../from-sql/personal.ts'
 import type { EntryKind } from '../kinds.ts'
 import { field, fieldsOf, listOf, readApiFile, textOf, type ApiFile, type FileRefusal } from './file.ts'
@@ -15,7 +16,7 @@ import { answerOf, Calls, operationsOf, ownNameOf, partsOf, routeOf, type ApiOpe
 import { pointOfCall, pointsOfNotes } from './points.ts'
 import { recordsOf, schemaName, thingOf, type ApiRecord, type Records } from './records.ts'
 import { isMoneyName, type Note } from './shapes.ts'
-import { AFTER_DELETE, changingWord, isBankField, isRightsField, looksLikeSearch, oppositesOf, saysDone, sortOf, speaksToModel, TURNS_PAGES, WAYS_BACK, type Sort } from './signs.ts'
+import { AFTER_DELETE, changingWord, isBankField, isRightsField, looksLikeSearch, oppositesOf, saysDone, sortOf, TURNS_PAGES, WAYS_BACK, type Sort } from './signs.ts'
 import { agree, cleanLine, cleanText, sayNames, singular, wordsOf } from './words.ts'
 
 /** Of a file with more operations nothing is drafted until a person chose. */
