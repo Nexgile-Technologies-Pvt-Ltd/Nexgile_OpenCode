@@ -289,6 +289,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_workflow_runs.started_by',
     'spec_workflow_runs.updated_by',
     'specs.created_by',
+    'studio_map_decisions.person_id',
     'studio_projects.created_by',
     'studio_projects.deleted_by',
     'studio_versions.created_by',

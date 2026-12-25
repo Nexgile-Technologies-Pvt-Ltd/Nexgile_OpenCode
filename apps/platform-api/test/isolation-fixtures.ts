@@ -3451,6 +3451,22 @@ function studioProjectFixture(request: { params?: Record<string, string>; query?
   }
 }
 
+/** ONT-6: a fixture of a route of the business map of a project of A, with one entry whose words only A knows. */
+function studioMapFixture(request: { entry?: true; body?: (entry: { digest: string; revision: number }) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const path = `/api/v1/orgs/${A(ctx)}/studio/projects/${p.projectId}`
+      const words = [`a-secret-thing-${++n}`, 'a secret title of A', 'a_secret_table']
+      const content = `id: ${words[0]}\ntitle: ${words[1]}\ntable: ${words[2]}\nkey: [id]\nfields: { id: { type: integer } }\nsource: { kind: database, ref: a-secret-database }\nowner: role:finance-head\nvalid: { from: 2027-01-01, until: null }\nstate: draft\n`
+      await ctx.world.call(ctx.members.A.editor, 'POST', `${path}/versions`, { base: 2, files: [{ path: `ontology/objects/${words[0]}.yaml`, content }] })
+      const entry = (await ctx.world.call(ctx.members.A.admin, 'GET', `${path}/map/entries/object/${words[0]}`)).body as { digest: string; revision: number }
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(request.entry && { kind: 'object', entryId: words[0]! }) }, ...(request.body && { body: request.body(entry) }) })
+      return { input: make(A(ctx)), ids: [...p.ids, ...words, 'a-secret-database', entry.digest], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** A fixture of a route that names A's running workspace and A's library skill in its path. */
 function libraryWorkspaceFixture(): IsolationFixture {
   return {
@@ -5599,4 +5615,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.versions.package': studioProjectFixture({ params: { version: '1' } }),
   'studio.versions.restore': studioProjectFixture({ params: { version: '1' }, body: { base: 2 } }),
   'studio.versions.compare': studioProjectFixture({ query: { from: '1', to: '2' } }),
+  // ONT-6: the business map of a project of A
+  'studio.map.list': studioMapFixture(),
+  'studio.map.settings': studioMapFixture({ body: () => ({ peopleForFinal: 1 }) }),
+  'studio.map.reviewers': studioMapFixture(),
+  'studio.map.get': studioMapFixture({ entry: true }),
+  'studio.map.decide': studioMapFixture({ entry: true, body: ({ digest, revision }) => ({ decision: 'approve', seen: digest, revision }) }),
 }

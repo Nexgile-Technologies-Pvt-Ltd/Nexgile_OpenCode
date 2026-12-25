@@ -27,6 +27,32 @@ function valuesOf(model: PackageModel): Values {
 const nameField = (part: PartName) => (part === 'skills' ? 'name' : 'id')
 const unnamed = (part: PartName, value: unknown) => (typeof value === 'object' && value !== null ? { ...value, [nameField(part)]: undefined } : value)
 
+const tooLarge = (bytes: Uint8Array) => `A file has at most ${PACKAGE_LIMITS.fileBytes} bytes (1 MB). This one would have ${bytes.byteLength}.`
+
+/** Reads again what was written, before anybody keeps it. */
+function checkWritten(part: PartName, id: string | undefined, value: unknown, text: string): void {
+  const content = contentOf(PACKAGE_PARTS[part].format, text)
+  if ('message' in content || !same(content.value, part === 'policies' ? (value as string).replaceAll('\r\n', '\n') : value)) throw new Error(`${filePath(part, id)} would not say what it should.`)
+}
+
+/** What is wrong with a value before it is written: what this version does not know is never written. */
+function wrongIn(part: PartName, id: string | undefined, value: unknown): FileProblem[] {
+  const file = filePath(part, id)
+  const read = readPart(PACKAGE_PARTS[part].schema, value)
+  if (!read.ok) return read.problems.map((problem) => ({ ...problem, file }))
+  const inside = (value as Record<string, unknown>)[nameField(part)]
+  if (id === undefined || PACKAGE_PARTS[part].format === 'text' || inside === id) return []
+  return [{ file, path: [nameField(part)], code: 'wrong_value', message: `This is "${String(inside)}", but the file is called "${id}". Both have to be the same.` }]
+}
+
+/** Whether a file can be changed field by field. One that is a list, or empty, or a single word, is written anew. */
+function saysFields(part: PartName, text: string): boolean {
+  if (PACKAGE_PARTS[part].format === 'text') return true
+  const content = contentOf(PACKAGE_PARTS[part].format, text)
+  if ('message' in content || content.yaml?.unreadable) throw new Error('A file that cannot be read is not changed.')
+  return typeof content.value === 'object' && content.value !== null && !Array.isArray(content.value)
+}
+
 /** The text of a file that says `value`: a changed copy of `before`, or a new one. */
 export function textFor(part: PartName, value: unknown, before: string | undefined): string {
   const { format, schema } = PACKAGE_PARTS[part]
@@ -38,6 +64,24 @@ export function textFor(part: PartName, value: unknown, before: string | undefin
   const parts = before === undefined ? null : splitMarkdown(before)
   if (before === undefined || parts === null) return `---\n${freshBlock(head, yaml, 0)}\n---\n\n${lines(body)}`
   return before.slice(0, parts.headStart) + editYaml(parts.head, head, yaml) + before.slice(parts.headStart + parts.head.length, parts.bodyStart) + lines(body)
+}
+
+/**
+ * The text of one file that says `value`: a new one, or `before` with only the changed lines different. For who changes one thing and does
+ * not want to read the whole package for it. A `before` that nobody can read is an error of the caller: see `unreadableBecause`.
+ *
+ * With `draft: true` the value may still miss something, as every file of a project may. Without it, it has to be complete.
+ */
+export function writeFile(part: PartName, id: string, value: unknown, before?: string, { draft = false } = {}): { ok: true; text: string } | { ok: false; problems: FileProblem[] } {
+  const problems = draft ? [] : wrongIn(part, id, value)
+  if (problems.length > 0) return { ok: false, problems }
+  const decoded = before === undefined ? undefined : decode(new TextEncoder().encode(before))
+  const file: TextFile | undefined = decoded?.ok ? decoded.file : undefined
+  const text = textFor(part, value, file && saysFields(part, file.text) ? file.text : undefined)
+  checkWritten(part, id, value, text)
+  const bytes = encode(text, file)
+  if (bytes.byteLength > PACKAGE_LIMITS.fileBytes) return { ok: false, problems: [{ file: filePath(part, id), path: [], code: 'too_large', message: tooLarge(bytes) }] }
+  return { ok: true, text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes) }
 }
 
 /**
@@ -80,14 +124,9 @@ export function writePackage(model: PackageModel, before?: OpenPackage): WriteRe
       refuse('wrong_value', wrongId)
       continue
     }
-    const read = readPart(PACKAGE_PARTS[part].schema, value)
-    if (!read.ok) {
-      problems.push(...read.problems.map((problem) => ({ ...problem, file: path })))
-      continue
-    }
-    const inside = (value as Record<string, unknown>)[nameField(part)]
-    if (id !== undefined && PACKAGE_PARTS[part].format !== 'text' && inside !== id) {
-      refuse('wrong_value', `This is "${String(inside)}", but the file is called "${id}". Both have to be the same.`, [nameField(part)])
+    const wrong = wrongIn(part, id, value)
+    if (wrong.length > 0) {
+      problems.push(...wrong)
       continue
     }
     // A thing with a new id is a new file. It keeps the comments of the old one when nothing else in it has changed.
@@ -95,10 +134,9 @@ export function writePackage(model: PackageModel, before?: OpenPackage): WriteRe
     const decoded = source === undefined ? undefined : decode(before!.files.get(source)!)
     const file: TextFile | undefined = decoded?.ok ? decoded.file : undefined
     const text = textFor(part, value, file?.text)
-    const content = contentOf(PACKAGE_PARTS[part].format, text)
-    if ('message' in content || !same(content.value, part === 'policies' ? (value as string).replaceAll('\r\n', '\n') : value)) throw new Error(`${path} would not say what it should.`)
+    checkWritten(part, id, value, text)
     const bytes = encode(text, file)
-    if (bytes.byteLength > PACKAGE_LIMITS.fileBytes) refuse('too_large', `A file has at most ${PACKAGE_LIMITS.fileBytes} bytes (1 MB). This one would have ${bytes.byteLength}.`)
+    if (bytes.byteLength > PACKAGE_LIMITS.fileBytes) refuse('too_large', tooLarge(bytes))
     files.set(path, bytes)
     written.set(path, bytes)
   }

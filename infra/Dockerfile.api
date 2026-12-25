@@ -175,6 +175,7 @@ COPY --from=speech-package /speech/node_modules/ /app/node_modules/
 # Sources only (the package.json files came with the install); .dockerignore drops tests. Every workspace package
 # platform-api loads, followed through its `workspace:` dependencies, and those the root package.json's `overrides`
 # install in place of an npm package (packages/curry, for bash-parser) (infra/tests/image-rules.test.ts checks it).
+COPY packages/agent-ontology/src packages/agent-ontology/src
 COPY packages/agent-resources/src packages/agent-resources/src
 COPY packages/agent-resources/resources packages/agent-resources/resources
 COPY packages/agent-spec/src packages/agent-spec/src

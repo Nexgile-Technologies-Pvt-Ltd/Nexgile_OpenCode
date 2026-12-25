@@ -334,7 +334,7 @@ export const TABLE_FILES: Record<string, TableFile> = {
   },
   // SPC-13's part (#1132): the specs projects, with their documents, versions, comments, work items and approvals.
   ...SPEC_TABLE_FILES,
-  // STU-2: Studio's projects with every version of their files
+  // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps
   ...STUDIO_TABLE_FILES,
 }
 
@@ -447,6 +447,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-versions.json (STU-2's part, studio/privacy.ts): the versions the person made of Studio's projects
     studio_projects: ['title'],
     studio_versions: ['org_id', 'project_id', 'version', 'made_by', 'created_by', 'created_at', 'message'],
+    // studio-decisions.json (ONT-6): what the person decided about the business maps of these projects
+    studio_map_decisions: ['org_id', 'project_id', 'kind', 'entry_id', 'decision', 'person_id', 'decided_at', 'note', 'version'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)
     spec_agent_chat_attachments: ['id', 'org_id', 'chat_id', 'user_id', 'message_id', 'name', 'content_type', 'size_bytes', 'sha256', 'status', 'width', 'height', 'created_at', 'ready_at'],
   },

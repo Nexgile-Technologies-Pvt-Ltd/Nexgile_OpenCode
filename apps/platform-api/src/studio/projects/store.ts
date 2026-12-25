@@ -9,7 +9,7 @@ import type { PackageFile } from './files.ts'
 
 const DAY_MS = 86_400_000
 
-const person = (id: string | null, name: string | null): StudioPerson | null => (id ? { id, name: name?.slice(0, 200) ?? null } : null)
+export const person = (id: string | null, name: string | null): StudioPerson | null => (id ? { id, name: name?.slice(0, 200) ?? null } : null)
 
 // ── projects ─────────────────────────────────────────────────────────────────
 

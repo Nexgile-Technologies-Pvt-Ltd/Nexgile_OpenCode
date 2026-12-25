@@ -91,8 +91,11 @@ export const StudioProject = z.strictObject({
 })
 export type StudioProject = z.infer<typeof StudioProject>
 
-/** Who wrote a version: a person by hand, the assistant for a person who took its proposal, or the customer's own Git. */
-export const STUDIO_MADE_BY = ['person', 'assistant', 'git'] as const
+/**
+ * Who wrote a version: a person by hand, the assistant for a person who took its proposal, or the customer's own Git. `review`: a person
+ * approved entries of the business map that others wrote (ONT-6), so nobody changed what the package says.
+ */
+export const STUDIO_MADE_BY = ['person', 'assistant', 'git', 'review'] as const
 export type StudioMadeBy = (typeof STUDIO_MADE_BY)[number]
 
 export const StudioVersion = z.strictObject({

@@ -1,0 +1,152 @@
+/**
+ * Takes the files of a project's newest version over into its map (ONT-6). A save of the canvas, the chat, the code page or Git knows
+ * nothing of the map: whoever looks at the map next takes over what changed since the last look. So the file is always the truth about what
+ * an entry says, and the map about who approved it.
+ *
+ * - A file that says what somebody approved here is approved, whatever its `state` says.
+ * - A file that says something else is a draft, also when its `state` says `approved`: anybody who may edit can type that. What was approved
+ *   stays beside it.
+ * - An entry whose file is gone is out, and its id stays taken.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { EntryKind } from '@nexgile/agent-ontology'
+import { changeContent, contentText, type Actor, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
+import { filePath, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
+import { ApiError } from '../../http/errors.ts'
+import type { ProjectRow } from '../projects/store.ts'
+import { packageReading } from '../reading/index.ts'
+import { changedFiles, digestOf, lockMap, readEntries, readHead, setHead, writeEntries, type MapHead, type MapRow, type NewRow } from './store.ts'
+
+const PARTS: Readonly<Record<EntryKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions' }
+const KINDS = new Map(Object.entries(PARTS).map(([kind, part]) => [part as PartName, kind as EntryKind]))
+
+export const partOfKind = (kind: EntryKind): PartName => PARTS[kind]
+export const fileOf = (kind: EntryKind, id: string): string => filePath(PARTS[kind], id)
+
+/** The entry that a file holds: its kind and its id. */
+export function entryOfFile(path: string): { kind: EntryKind; id: string } | null {
+  const found = partOfPath(path)
+  const kind = found ? KINDS.get(found.part) : undefined
+  return kind && found?.id !== undefined ? { kind, id: found.id } : null
+}
+
+const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** What a file says about its entry, without `state` and `approved`. A half-written file has at least the id, which is its name. */
+export function contentOfFile(value: unknown, id: string): EntryContent {
+  const { state: _state, approved: _approved, ...content } = isGroup(value) ? value : {}
+  return { ...content, id, title: typeof content.title === 'string' ? content.title : '' }
+}
+
+/** Somebody who changed a file. The map asks only whether it was a person: what a person wrote is never overwritten by a machine. */
+export const personOf = (userId: string | null): Extract<Actor, { kind: 'person' }> => ({ kind: 'person', id: `person:${userId ?? 'unknown'}`, roles: [] })
+
+const text = (content: EntryContent): string | null => {
+  try {
+    return contentText(content)
+  } catch {
+    // a value that no entry can have: never equal to anything
+    return null
+  }
+}
+
+/**
+ * The entry with this content, written by a person: a draft, or approved again when it is exactly what was approved before the change, for
+ * example because an old version of the project was restored. The approved content stays beside a draft.
+ */
+export function writtenAs(entry: MapEntry, content: EntryContent, by: Actor, at: string): MapEntry {
+  const now = text(content)
+  const { inUse } = entry
+  if (inUse && now !== null && now === text(inUse.content)) {
+    const { inUse: _was, checks: _checks, open: _open, outdated: _outdated, ...kept } = entry
+    return { ...kept, content, state: 'approved', approved: inUse.approved, writtenBy: by, writtenAt: at }
+  }
+  if (now !== null && text(entry.content) !== null) {
+    const changed = changeContent(entry, content, by, at)
+    if (changed.ok) return changed.entry
+  }
+  // one of the two cannot be compared: a draft in which nothing was checked
+  const { checks: _checks, open: _open, approved, outdated: _outdated, ...kept } = entry
+  const keep = entry.state === 'approved' && approved ? { content: entry.content, approved } : inUse
+  return { ...kept, content, state: 'draft', writtenBy: by, writtenAt: at, ...(keep && { inUse: keep }) }
+}
+
+/** The row of an entry whose file says `value`, or null when that is nothing new. */
+function withFile(row: MapRow | undefined, kind: EntryKind, value: unknown, id: string, by: Actor, at: Date): NewRow | null {
+  const when = at.toISOString()
+  const content = contentOfFile(value, id)
+  const says = isGroup(value) && value.state === 'approved' ? { saysApproved: true as const } : {}
+  if (!row) return { entry: { kind, content, state: 'draft', writtenBy: by, writtenAt: when }, inPackage: true, ...says }
+  const now = text(content)
+  const same = now !== null && now === text(row.entry.content)
+  const { removed, saysApproved, ...rest } = row
+  if (removed) {
+    // somebody wrote the file of an entry again that was out: what was approved before does not come back with it
+    const { approved: _approved, inUse: _inUse, outdated: _outdated, checks: _checks, open: _open, ...bare } = row.entry
+    return { ...rest, ...says, entry: { ...bare, content, state: 'draft', writtenBy: by, writtenAt: when }, inPackage: true, restart: true }
+  }
+  if (!same) return { ...rest, ...says, entry: writtenAs(row.entry, content, by, when), inPackage: true, restart: true }
+  return row.inPackage && saysApproved === says.saysApproved ? null : { ...rest, ...says, inPackage: true }
+}
+
+/** The row of an entry whose file is gone. */
+function withoutFile(row: MapRow, by: Actor, at: Date): NewRow | null {
+  if (row.removed || !row.inPackage) return null
+  const { saysApproved: _says, ...rest } = row
+  return { ...rest, inPackage: false, removed: { at: at.toISOString(), by }, restart: true }
+}
+
+/**
+ * Holds the map and brings it to the newest version of the project. Whoever saves in the same transaction holds the project before the map,
+ * so two of them never wait for each other.
+ */
+export async function holdMap(tx: OrgTx, project: Pick<ProjectRow, 'id' | 'updatedBy' | 'updatedAt'> & { version: number }): Promise<MapHead> {
+  const head = await lockMap(tx, project.id)
+  if (head.version >= project.version) return head
+  const files = (await changedFiles(tx, project.id, head.version)).flatMap(({ path, content }) => {
+    const key = entryOfFile(path)
+    return key ? [{ key, path, content }] : []
+  })
+  const there = files.filter((file): file is typeof file & { content: string } => file.content !== null)
+  const values = await packageReading().values(there)
+  const says = new Map(there.map(({ path }, index) => [path, values[index]]))
+  const rows = new Map((await readEntries(tx, project.id, files.map(({ key }) => key))).map((row) => [fileOf(row.entry.kind, row.entry.content.id), row]))
+  const by = personOf(project.updatedBy)
+  const next = files.flatMap(({ key, path, content }) => {
+    const row = rows.get(path)
+    const changed = content === null ? (row ? withoutFile(row, by, project.updatedAt) : null) : withFile(row, key.kind, says.get(path), key.id, by, project.updatedAt)
+    return changed ? [changed] : []
+  })
+  await writeEntries(tx, project.id, next, project.updatedAt)
+  await setHead(tx, project.id, { version: project.version })
+  return { ...head, version: project.version }
+}
+
+/** The map as it is now, for a reader: it is held only when there is something to take over. */
+export async function currentMap(tx: OrgTx, project: Parameters<typeof holdMap>[1]): Promise<MapHead> {
+  const head = await readHead(tx, project.id)
+  return head && head.version >= project.version ? head : holdMap(tx, project)
+}
+
+/**
+ * Which entries of the newest version somebody approved here, and which not: for a release (STU-8), which needs all of them approved. The
+ * word `approved` in a file says nothing: anybody who may edit can write it.
+ */
+export async function approvedHere(tx: OrgTx, project: Parameters<typeof holdMap>[1]): Promise<{ approved: string[]; notApproved: string[] }> {
+  await currentMap(tx, project)
+  const approved: string[] = []
+  const notApproved: string[] = []
+  for (const row of await readEntries(tx, project.id)) {
+    if (!row.inPackage || row.removed) continue
+    const { kind, content, state, approved: approval } = row.entry
+    const holds = state === 'approved' && approval !== undefined && approval.digest === (await digestOf(row.entry))
+    ;(holds ? approved : notApproved).push(fileOf(kind, content.id))
+  }
+  return { approved, notApproved }
+}
+
+/** 404 for an entry that the map does not have. */
+export function known(row: MapRow | null): MapRow {
+  if (!row) throw new ApiError('not_found', 'The map has no such entry.')
+  return row
+}

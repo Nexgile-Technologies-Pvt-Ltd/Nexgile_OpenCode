@@ -172,6 +172,7 @@ import {
   TRACKER_LIMITS,
   CONFIG_TABLE_LIMITS,
   UNUSED_CODE_LIMITS,
+  STUDIO_MAP_LIMITS,
   STUDIO_PROJECT_LIMITS,
   FIGMA_LIMITS,
   PUBLISHING_LIMITS,
@@ -477,6 +478,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['guest.*', 'SGN-2'],
   ['handover.*', 'SGN-9'],
   ['studio.home.get', 'STU-1'],
+  ['studio.map.*', 'ONT-6'],
   ['studio.projects.*', 'STU-2'],
   ['studio.versions.*', 'STU-2'],
   ['guest.changeRequests.*', 'SCP-3'],
@@ -1727,12 +1729,13 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
 
 function studioArea(): LimitArea {
   const s = STUDIO_PROJECT_LIMITS
+  const m = STUDIO_MAP_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-2' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const files = '400 `validation_failed` naming each file'
   return {
     title: 'Studio',
-    intro: 'STU-2: projects, and the packages of agents in them.',
+    intro: 'STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps.',
     limits: [
       row('Projects not deleted', 'organisation', num(s.projects), reached('studio_projects_per_org')),
       row('Versions', 'project', num(s.versions), reached('studio_versions_per_project')),
@@ -1741,6 +1744,10 @@ function studioArea(): LimitArea {
       row('What all versions store together (a version stores only the files it changed)', 'project', bytes(s.storedBytes), reached('studio_stored_bytes')),
       row('Places of a conflict that an answer names, and the characters of a value in it', 'answer', `${num(s.conflicts)} and ${num(s.conflictValueChars)}`, 'the answer counts all of them, and says that a value is long'),
       row('A deleted project can be brought back', 'project', duration(s.deletedDays * 86_400), 'it is gone, with all its versions'),
+      { what: 'Entries on one page of the list of a business map', key: 'page', limit: num(m.page), window: '—', over: '400 `validation_failed`; the page says where the next one begins', owner: 'ONT-6' },
+      { what: 'Characters of the reason or the note of a decision', key: 'decision', limit: num(m.note), window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
+      { what: 'Decisions, problems and changed fields in the answer about one entry', key: 'answer', limit: `${num(m.history)}, ${num(m.problems)} and ${num(m.changes)}`, window: '—', over: 'the others are left out', owner: 'ONT-6' },
+      { what: 'Approvals that are marked as very fast in the list of who approved how many, and in the audit log', key: 'person and project', limit: num(m.fastApprovals), window: duration(m.fastSeconds), over: 'nothing is refused', owner: 'ONT-6' },
     ],
   }
 }

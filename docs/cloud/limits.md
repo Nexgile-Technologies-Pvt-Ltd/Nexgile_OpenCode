@@ -1355,6 +1355,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sso.settings.update` (PATCH /api/v1/orgs/:orgId/sso/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `storage.usage` (GET /api/v1/orgs/:orgId/storage/usage) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `studio.home.get` (GET /api/v1/orgs/:orgId/studio) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-1 |
+| `studio.map.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/entries/:kind/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
+| `studio.map.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/entries/:kind/:entryId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
+| `studio.map.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
+| `studio.map.reviewers` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/reviewers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
+| `studio.map.settings` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/map) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.projects.bringBack` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/bring-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.create` (POST /api/v1/orgs/:orgId/studio/projects) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.delete` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
@@ -1573,6 +1578,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlContinue` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
+| A request body of `studio.map.decide` | request | 2 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.projects.create` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
 | A request body of `studio.versions.save` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
@@ -2368,7 +2374,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 
 ## Studio
 
-STU-2: projects, and the packages of agents in them.
+STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps.
 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
@@ -2379,6 +2385,10 @@ STU-2: projects, and the packages of agents in them.
 | What all versions store together (a version stores only the files it changed) | project | 500 MiB | — | 422 `limit_reached` (`details.limit`: `studio_stored_bytes`) | STU-2 |
 | Places of a conflict that an answer names, and the characters of a value in it | answer | 100 and 4,000 | — | the answer counts all of them, and says that a value is long | STU-2 |
 | A deleted project can be brought back | project | 30 days | — | it is gone, with all its versions | STU-2 |
+| Entries on one page of the list of a business map | page | 100 | — | 400 `validation_failed`; the page says where the next one begins | ONT-6 |
+| Characters of the reason or the note of a decision | decision | 1,000 | — | 400 `validation_failed` | ONT-6 |
+| Decisions, problems and changed fields in the answer about one entry | answer | 50, 100 and 500 | — | the others are left out | ONT-6 |
+| Approvals that are marked as very fast in the list of who approved how many, and in the audit log | person and project | 50 | 2 min | nothing is refused | ONT-6 |
 
 ## Not on main yet
 

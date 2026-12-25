@@ -9,7 +9,8 @@ the names come from [ADR 0033](../adr/0033-studio-runtime-and-adk.md).
 ## Versions
 
 - A version has a number that counts up in its project, who made it and when, one sentence, and the version it is based on. `madeBy` says
-  whether a person wrote it, the assistant for a person, or the customer's own Git.
+  whether a person wrote it, the assistant for a person, or the customer's own Git. `review` is a version in which a person only approved an
+  entry of the [business map](map-review.md): they have not written what it says.
 - A save sends only the files that are new, changed or deleted. It says on which version the change was made (`base`).
 - A save without a difference makes no version and says so (`saved: false`). So a page that never heard an answer can send its save again.
 - Restoring takes the files of an old version again, as a new version. If somebody saved a version that the person has not seen, the answer

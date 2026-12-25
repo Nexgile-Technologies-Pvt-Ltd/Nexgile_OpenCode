@@ -419,6 +419,9 @@ describe('what the report reads', () => {
     studio_projects: '',
     studio_versions: 'made_by',
     studio_files: 'path sha256',
+    // the title, the owner and the names of the sources are in the content too
+    studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
+    studio_map_decisions: 'kind entry_id decision digest digest_after',
     project_requests: 'to_project_name state',
     expert_interviews: 'state error_code',
     expert_questions: 'kind state',

@@ -1,0 +1,59 @@
+/**
+ * The routes of a project's business map (ONT-6, `STUDIO_MAP_ROUTES`; docs/agents/map-review.md). Every member reads. Who may approve
+ * (Owners and Admins) decides. A project of another organisation is 404.
+ */
+import type { STUDIO_MAP_ROUTES } from '@nexgile/platform-client'
+import { orgScope } from '../../authz/authorize.ts'
+import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { actorOf } from '../projects/routes.ts'
+import type { StudioEnv } from '../projects/service.ts'
+import { decide, mapEntry, mapList, mapReviewers, setMap } from './service.ts'
+import { callerOf } from './view.ts'
+
+const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
+/** Somebody who only confirms what they know decides about one entry in a second. */
+const DECISIONS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+
+const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
+const DECIDE = { action: 'studio.entry.approve', orgFrom: 'params.orgId' } as const
+const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the decision (none when nothing changed)' } as const
+
+export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROUTES> {
+  const env: StudioEnv = { audit: deps.auditSink, now: deps.now }
+  const caller = (ctx: RequestContext) => callerOf(orgScope(ctx).tx, actorOf(ctx).userId, orgScope(ctx).role)
+
+  return {
+    'studio.map.list': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx, { params, query }) => mapList(orgScope(ctx).tx, params.projectId, orgScope(ctx), query),
+    },
+    'studio.map.settings': {
+      authz: DECIDE,
+      rateLimit: DECISIONS,
+      audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => setMap(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body),
+    },
+    'studio.map.reviewers': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx, { params }) => mapReviewers(orgScope(ctx).tx, params.projectId),
+    },
+    'studio.map.get': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      handle: async (ctx, { params }) => mapEntry(env, orgScope(ctx).tx, params.projectId, { kind: params.kind, id: params.entryId }, await caller(ctx)),
+    },
+    'studio.map.decide': {
+      authz: DECIDE,
+      rateLimit: DECISIONS,
+      audit: OWN_ROWS,
+      handle: async (ctx, { params, body }) => decide(env, orgScope(ctx).tx, actorOf(ctx), await caller(ctx), params.projectId, { kind: params.kind, id: params.entryId }, body),
+    },
+  }
+}

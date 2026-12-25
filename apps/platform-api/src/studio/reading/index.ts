@@ -27,6 +27,8 @@ export interface ReadingOptions {
 export interface PackageReading {
   /** Why nobody could read these files, the files in the order in which they came. */
   problems(files: ReadonlyArray<{ path: string; content: string }>): Promise<FileProblem[]>
+  /** What each of these files says, in the order in which they came: null for one that nobody can read, or that takes too long. */
+  values(files: ReadonlyArray<{ path: string; content: string }>): Promise<unknown[]>
   /** `joinPackages`. Files that take too long to join are places that a person has to decide. */
   join(base: TextFiles, theirs: TextFiles, mine: TextFiles): Promise<JoinedPackage>
   /** What is different between two versions, or null when the packages are too large for it. */
@@ -35,6 +37,18 @@ export interface PackageReading {
 }
 
 const size = (texts: Texts): number => texts.reduce((sum, [, content]) => sum + content.length, 0)
+
+/** The files in parts of `PART` characters. A larger file is a part of its own. */
+function* partsOf(files: ReadonlyArray<{ path: string; content: string }>): Generator<Texts> {
+  for (let start = 0; start < files.length; ) {
+    const part: Texts = []
+    for (let characters = 0; start < files.length && (part.length === 0 || characters + files[start]!.content.length <= PART); start++) {
+      part.push([files[start]!.path, files[start]!.content])
+      characters += files[start]!.content.length
+    }
+    yield part
+  }
+}
 
 export function createPackageReading(options: ReadingOptions = {}): PackageReading {
   const runner = (timeoutMs: number): ThreadRunner<ReadingTask & { id: number }, unknown> =>
@@ -61,16 +75,16 @@ export function createPackageReading(options: ReadingOptions = {}): PackageReadi
   return {
     async problems(files) {
       const problems: FileProblem[] = []
-      for (let start = 0; start < files.length; ) {
-        const part: Texts = []
-        for (let characters = 0; start < files.length && (part.length === 0 || characters + files[start]!.content.length <= PART); start++) {
-          part.push([files[start]!.path, files[start]!.content])
-          characters += files[start]!.content.length
-        }
+      for (const part of partsOf(files)) {
         const found = await run({ task: 'problems', files: part }, size(part))
         problems.push(...(found ?? part.map(([file]): FileProblem => ({ file, path: [], code: 'too_large', message: 'Reading this file takes too long. Make it smaller, or move a part into a file of its own.' }))))
       }
       return problems
+    },
+    async values(files) {
+      const values: unknown[] = []
+      for (const part of partsOf(files)) values.push(...((await run({ task: 'values', files: part }, size(part))) ?? part.map(() => null)))
+      return values
     },
     async join(base, theirs, mine) {
       const task = { task: 'join' as const, base: [...base], theirs: [...theirs], mine: [...mine] }

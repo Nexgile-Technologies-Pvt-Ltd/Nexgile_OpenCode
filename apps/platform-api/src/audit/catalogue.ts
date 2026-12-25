@@ -486,6 +486,12 @@ const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_M
 const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'model_details', 'workspace_scope', 'workspaces'] as const
 const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_workspace_connections', 'default_connection_slug'] as const
 
+/** ONT-6: an entry of a business map as a file of a package names it. */
+const MapEntryName = z.string().max(80).regex(/^(object|link|read|rule|action)\/.{1,64}$/)
+const MapDigest = z.string().max(71).regex(/^sha256:[0-9a-f]{64}$/)
+const SAMPLE_MAP_DIGEST = 'sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
+const MapEntryChanged = z.strictObject({ entry: MapEntryName, digest: MapDigest.nullable(), digestAfter: MapDigest.nullable(), version: Count.nullable() })
+
 export const AUDIT_ACTIONS = {
   // PLT-03: identity and sessions (platform rows: no organisation).
   'user.created': {
@@ -5865,7 +5871,7 @@ export const AUDIT_ACTIONS = {
   'studio.version.saved': {
     targetType: 'studio_project',
     details: z.strictObject({ version: Count, basedOn: Count, joined: z.boolean(), madeBy: z.enum(STUDIO_MADE_BY), changedFiles: Count }),
-    description: "A new version of a project's package was saved: on which version it was based, whether it was joined with what others had saved since, and who wrote it (a person, the assistant for them, or the customer's Git).",
+    description: "A new version of a project's package was saved: on which version it was based, whether it was joined with what others had saved since, and who wrote it (a person, the assistant for them, the customer's Git, or nobody: `review` when a person only approved an entry of the map).",
     sample: { version: 8, basedOn: 6, joined: true, madeBy: 'person', changedFiles: 1 },
   },
   'studio.version.restored': {
@@ -5873,6 +5879,62 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ version: Count, restoredFrom: Count, changedFiles: Count }),
     description: 'A person took the files of an old version again, as a new version.',
     sample: { version: 9, restoredFrom: 5, changedFiles: 3 },
+  },
+
+  // ONT-6: decisions about the business map of a project. The entry is its kind and its id, and the digest is that of the content the person saw.
+  'studio.entry.approved': {
+    targetType: 'studio_project',
+    details: z.strictObject({ entry: MapEntryName, digest: MapDigest, version: Count.nullable(), people: Count, needed: Count, together: Count }),
+    description: 'A person approved an entry of the business map, exactly in the words that they saw. `people` of `needed` have approved it now; `version` is the version of the project that holds the approval, or null while somebody else still has to approve it. `together`: how many entries this person approved with the same click.',
+    sample: { entry: 'rule/refund-limit', digest: SAMPLE_MAP_DIGEST, version: 12, people: 1, needed: 1, together: 1 },
+  },
+  'studio.entry.rejected': {
+    targetType: 'studio_project',
+    details: z.strictObject({ entry: MapEntryName, digest: MapDigest.nullable(), version: Count.nullable(), back: z.boolean() }),
+    description: 'A person rejected an entry of the business map: it is out, or (`back`) it says again what was approved before.',
+    sample: { entry: 'link/order-buyer', digest: SAMPLE_MAP_DIGEST, version: null, back: false },
+  },
+  'studio.entry.changed': {
+    targetType: 'studio_project',
+    details: MapEntryChanged,
+    description: 'A person changed an entry of the business map during its review, or took what a machine had found for it.',
+    sample: { entry: 'rule/refund-limit', digest: SAMPLE_MAP_DIGEST, digestAfter: SAMPLE_MAP_DIGEST.replace('9f', '1b'), version: 13 },
+  },
+  'studio.entry.given': {
+    targetType: 'studio_project',
+    details: MapEntryChanged,
+    description: 'A person gave an entry of the business map to another owner, who has to approve it again.',
+    sample: { entry: 'rule/refund-limit', digest: SAMPLE_MAP_DIGEST, digestAfter: SAMPLE_MAP_DIGEST.replace('9f', '1b'), version: 13 },
+  },
+  'studio.entry.proposal_turned_down': {
+    targetType: 'studio_project',
+    details: MapEntryChanged,
+    description: 'A person turned down what a machine had found for an entry that a person changed or approved.',
+    sample: { entry: 'object/invoice', digest: SAMPLE_MAP_DIGEST, digestAfter: SAMPLE_MAP_DIGEST, version: null },
+  },
+  'studio.entry.brought_back': {
+    targetType: 'studio_project',
+    details: MapEntryChanged,
+    description: 'A person brought an entry back that was out. It is a draft again.',
+    sample: { entry: 'object/invoice', digest: SAMPLE_MAP_DIGEST, digestAfter: SAMPLE_MAP_DIGEST, version: null },
+  },
+  'studio.entry.stopped': {
+    targetType: 'studio_project',
+    details: MapEntryChanged,
+    description: 'A person took an approval back because the entry is not right any more.',
+    sample: { entry: 'rule/refund-limit', digest: SAMPLE_MAP_DIGEST, digestAfter: SAMPLE_MAP_DIGEST, version: 14 },
+  },
+  'studio.map.approved_fast': {
+    targetType: 'studio_project',
+    details: z.strictObject({ count: Count, seconds: Count }),
+    description: 'A person approved very many entries of the business map in a very short time. The map shows it to whoever may approve.',
+    sample: { count: 50, seconds: 120 },
+  },
+  'studio.map.settings_changed': {
+    targetType: 'studio_project',
+    details: z.strictObject({ peopleForFinal: z.strictObject({ from: Count, to: Count }) }),
+    description: 'A person changed how many people have to approve an action that cannot be taken back.',
+    sample: { peopleForFinal: { from: 2, to: 1 } },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

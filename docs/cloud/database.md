@@ -1515,6 +1515,10 @@ The base tables:
 - `0357_studio_projects.sql` (STU-2, [projects](../agents/projects.md)) adds `studio_projects`, `studio_versions` and `studio_files`:
   Studio's projects, who made each version of a project's package, and the files. A content of a file is stored once, with the versions in
   which it stood (`from_version`, `to_version`), so a save writes only what it changed. No content and no version is ever overwritten.
+- `0358_studio_map.sql` (ONT-6, [review of the map](../agents/map-review.md)) adds `studio_maps`, `studio_map_entries` and
+  `studio_map_decisions`: the entries of a project's business map with what a file has no place for (drafts outside the package, the
+  approved content beside a changed one, what a machine found since), and who decided what about which content. It lets
+  `studio_versions.made_by` be `review` too. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

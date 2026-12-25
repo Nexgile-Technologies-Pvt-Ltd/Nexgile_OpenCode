@@ -1,0 +1,667 @@
+/**
+ * ONT-6 on PostgreSQL through platform-api: the list of a project's business map, one entry of it, and each decision, for each role and for
+ * people of another organisation. The files of the package are read again after each decision, because they are what a release takes.
+ * Run by `bun run test:platform studio` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { entryDigest } from '@nexgile/agent-ontology/entry'
+import { ORG_ROLES, STUDIO_MAP_LIMITS as L, STUDIO_MAP_ROUTES, StudioMapReviewers, StudioVersionList, type StudioFileInput } from '@nexgile/platform-client'
+import { parse } from 'yaml'
+import { auditRows, type AuditRow } from '../../../../test/helpers/audit-rows.ts'
+import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
+import { addMember, uniqueEmail } from '../../../../test/helpers/two-orgs.ts'
+import type { ExportPartContext } from '../../../privacy/index.ts'
+import { STUDIO_TABLE_FILES } from '../../../privacy/export-studio-tables.ts'
+import { studioPersonalPart } from '../../privacy.ts'
+import { findProject } from '../../projects/store.ts'
+import { approvedHere, currentMap } from '../catch-up.ts'
+import { readEntry, writeEntries } from '../store.ts'
+import { DRAFTS, keyOf, mapWorld, REFUND, type MapWorld } from './map-world.ts'
+
+setDefaultTimeout(120_000)
+
+let m: MapWorld
+beforeAll(async () => {
+  m = await mapWorld('ont6')
+}, 120_000)
+// a person may decide 120 times in a minute, and these tests are faster than a person
+beforeEach(() => {
+  m.w.clock.now += 130_000
+})
+afterAll(() => m?.w.close(), 60_000)
+
+const RULE = 'rule/refund-allowed'
+const RULE_FILE = 'ontology/rules/refund-allowed.yaml'
+const ACTION = 'action/book-refund'
+const ACTION_FILE = 'ontology/actions/book-refund.yaml'
+const OBJECT = 'object/invoice'
+const ruleFile = DRAFTS.find((file) => file.path === RULE_FILE)!
+const changed = (content: string): StudioFileInput => ({ path: RULE_FILE, content })
+const versionsOf = async (id: string) => StudioVersionList.parse((await m.w.call(m.c.members.A.viewer, 'GET', `/api/v1/orgs/${m.c.orgA.id}/studio/projects/${id}/versions`)).body).versions
+const ACTIONS = ['approved', 'rejected', 'changed', 'given', 'proposal_turned_down', 'brought_back', 'stopped'].map((name) => `studio.entry.${name}`).concat('studio.map.approved_fast', 'studio.map.settings_changed')
+/** What the audit log says about a project's map: how often each action, and its rows. */
+async function auditOf(id: string): Promise<Record<string, AuditRow[]>> {
+  const found = await Promise.all(ACTIONS.map(async (action) => [action, (await auditRows(m.w.t.admin, m.c.orgA.id, action)).filter((row) => row.target_id === id)] as const))
+  return Object.fromEntries(found.filter(([, rows]) => rows.length > 0))
+}
+const countsOf = async (id: string) => Object.fromEntries(Object.entries(await auditOf(id)).map(([action, rows]) => [action, rows.length]))
+
+describe('who may do what', () => {
+  type Call = { method: string; rest: string; body?: (id: string) => Promise<unknown>; decides?: true }
+  const CALLS: Record<keyof typeof STUDIO_MAP_ROUTES, Call> = {
+    'studio.map.list': { method: 'GET', rest: '' },
+    'studio.map.settings': { method: 'PATCH', rest: '', body: async () => ({ peopleForFinal: 1 }), decides: true },
+    'studio.map.reviewers': { method: 'GET', rest: '/reviewers' },
+    'studio.map.get': { method: 'GET', rest: `/entries/${RULE}` },
+    'studio.map.decide': { method: 'POST', rest: `/entries/${RULE}`, body: async (id) => { const now = await m.entry(id, RULE); return { decision: 'approve', seen: now.digest, revision: now.revision } }, decides: true },
+  }
+  for (const [route, call] of Object.entries(CALLS) as Array<[keyof typeof CALLS, Call]>) {
+    test(`${route}: each role, another organisation 404, signed out 401`, async () => {
+      for (const role of ORG_ROLES) {
+        const id = await m.project()
+        const body = await call.body?.(id)
+        const before = await versionsOf(id)
+        for (const orgId of [m.c.orgA.id, m.c.orgB.id]) {
+          const foreign = await m.w.call(m.c.members.B[role], call.method, m.url(id, call.rest, orgId), body)
+          expect([role, orgId === m.c.orgA.id ? 404 : foreign.status, foreign.status]).toEqual([role, foreign.status, orgId === m.c.orgB.id && call.decides && !['owner', 'admin'].includes(role) ? 403 : 404])
+        }
+        expect((await m.w.call(null, call.method, m.url(id, call.rest), body)).status).toBe(401)
+        expect(await versionsOf(id)).toEqual(before)
+        const mayNot = call.decides === true && (role === 'editor' || role === 'viewer')
+        const answer = await m.w.call(m.c.members.A[role], call.method, m.url(id, call.rest), body)
+        expect([role, answer.status]).toEqual([role, mayNot ? 403 : 200])
+        if (mayNot) expect(await versionsOf(id)).toEqual(before)
+        else STUDIO_MAP_ROUTES[route].response.parse(answer.body)
+      }
+    })
+  }
+
+  test('who may not approve sees the entry with every word, and why there is nothing to press', async () => {
+    const id = await m.project()
+    for (const who of [m.c.members.A.viewer, m.c.members.A.editor]) {
+      expect(await m.map(id, '', who)).toMatchObject({ mayDecide: false, total: 5 })
+      const entry = await m.entry(id, RULE, who)
+      expect(entry).toMatchObject({ title: 'When a refund is allowed', blocks: ['no_right'], origins: [{ ref: 'refund-policy.pdf', quote: 'Only paid invoices can be refunded.' }] })
+    }
+    expect((await m.entry(id, RULE)).blocks).toEqual([])
+  })
+})
+
+describe('the list', () => {
+  test('has every entry of the package, those that can do the most harm first', async () => {
+    const id = await m.project()
+    const map = await m.map(id)
+    expect(map.entries.map(({ kind, id: name, risk, alone, state }) => `${kind}/${name} ${risk} ${alone} ${state}`)).toEqual([
+      'action/book-refund high action draft', 'rule/refund-allowed high money draft', 'read/get-invoice low null draft', 'read/get-refund low null draft', 'object/invoice low null draft',
+    ])
+    expect(map).toMatchObject({
+      version: 1, total: 5, next: null, mayDecide: true, states: { draft: 5, tested: 0, approved: 0, outdated: 0, removed: 0 }, settings: { peopleForFinal: 2, approvers: 2 },
+      facets: { risks: expect.arrayContaining([{ value: 'high', count: 2 }]), owners: expect.arrayContaining([{ value: 'role:finance-head', count: expect.any(Number) }]) },
+    })
+    // an entry that nobody is responsible for has a filter of its own
+    await m.save(id, [{ path: 'ontology/objects/nobody.yaml', content: 'id: nobody\ntitle: Nobody\n' }])
+    expect((await m.map(id, '?owner=none')).entries.map((entry) => entry.id)).toEqual(['nobody'])
+    expect((await m.map(id)).facets.owners).toContainEqual({ value: null, count: 1 })
+    await m.save(id, [], ['ontology/objects/nobody.yaml'])
+    const all = async (query: string) => (await m.map(id, query)).entries.map((entry) => `${entry.kind}/${entry.id}`)
+    expect(await all('?kind=read')).toEqual(['read/get-invoice', 'read/get-refund'])
+    expect(await all('?risk=high&kind=rule')).toEqual([RULE])
+    expect(await all('?search=REFUND%20is')).toEqual([RULE])
+    expect(await all('?search=100%25')).toEqual([])
+    expect(await all(`?source=${encodeURIComponent('document refund-policy.pdf')}`)).toEqual([ACTION, RULE])
+    expect(await all('?owner=role:finance-head')).toEqual(expect.arrayContaining([ACTION, RULE]))
+    expect(await all('?owner=none')).toEqual([])
+    expect(await all('?state=approved')).toEqual([])
+    // page by page: each entry once
+    const seen: string[] = []
+    for (let after = ''; ; ) {
+      const page = await m.map(id, `?limit=2${after}`)
+      seen.push(...page.entries.map((entry) => `${entry.kind}/${entry.id}`))
+      if (!page.next) break
+      after = `&after=${encodeURIComponent(page.next)}`
+    }
+    expect(seen).toEqual(await all(''))
+    for (const odd of ['?limit=0', '?limit=101', '?state=x', '?kind=x', '?after=x', '?after=WzEsMl0', '?unknown=1']) expect([odd, (await m.w.call(m.c.members.A.admin, 'GET', m.url(id, odd))).status]).toEqual([odd, 400])
+  })
+
+  test('a project without a map, one that was deleted, and entries that nobody could finish', async () => {
+    const empty = await m.project([])
+    expect(await m.map(empty)).toMatchObject({ entries: [], total: 0, next: null, facets: { kinds: [], risks: [], owners: [], sources: [] } })
+    expect((await m.w.call(m.c.members.A.admin, 'GET', m.url(empty, `/entries/${RULE}`))).status).toBe(404)
+    expect((await m.w.call(m.c.members.A.admin, 'GET', m.url(empty, '/entries/story/x'))).status).toBe(400)
+    await m.save(empty, [
+      { path: 'ontology/objects/nothing.yaml', content: 'key: [id]\n' },
+      { path: 'ontology/objects/list.yaml', content: '- a\n- b\n' },
+      { path: 'ontology/rules/half.yaml', content: 'id: half\ntitle: Half a rule\nowner: 5\nsource: here\nvalid: soon\nshare: 0.5\n' },
+      { path: 'ontology/links/other-name.yaml', content: 'id: another\ntitle: "  "\n' },
+    ])
+    const map = await m.map(empty)
+    expect(map.entries.map((entry) => [`${entry.kind}/${entry.id}`, entry.title, entry.digest === null, entry.owner])).toEqual([
+      ['rule/half', 'Half a rule', true, null], ['link/other-name', 'other-name', false, null], ['object/list', 'list', false, null], ['object/nothing', 'nothing', false, null],
+    ])
+    for (const { kind, id } of map.entries) {
+      const entry = await m.entry(empty, `${kind}/${id}`)
+      expect([id, entry.blocks[0], entry.problems.length > 0]).toEqual([id, 'no_owner', true])
+      expect(entry.blocks).toContain('not_complete')
+      expect((await m.refused(empty, `${kind}/${id}`, { decision: 'approve', seen: entry.digest ?? `sha256:${'0'.repeat(64)}`, revision: entry.revision })).reason).toBe('no_owner')
+    }
+    await m.w.call(m.c.members.A.editor, 'DELETE', `/api/v1/orgs/${m.c.orgA.id}/studio/projects/${empty}`)
+    expect((await m.w.call(m.c.members.A.admin, 'GET', m.url(empty))).body.error.details.reason).toBe('project_deleted')
+  })
+})
+
+describe('approving', () => {
+  test('writes the approval into the file, in a version of its own, and keeps every comment', async () => {
+    const id = await m.project()
+    const before = await m.entry(id, RULE)
+    const { entry, version } = await m.decide(id, RULE, { decision: 'approve', seen: before.digest!, revision: before.revision, note: 'As in the policy of 2027.' })
+    expect(version).toBe(2)
+    expect(entry).toMatchObject({ state: 'approved', digest: before.digest, inPackage: true, blocks: ['nothing_to_approve'], approved: { by: { id: m.c.members.A.admin.userId }, tested: false, note: 'As in the policy of 2027.', changes: [] } })
+    const text = (await m.file(id, RULE_FILE))!
+    const file = parse(text) as Record<string, any>
+    expect(file).toMatchObject({ state: 'approved', approved: { by: `person:${m.c.members.A.admin.email}`, digest: before.digest, tested: false, note: 'As in the policy of 2027.' } })
+    // everything that was there is there, line by line
+    const kept = ruleFile.content.split('\n').filter((line) => line !== '' && line !== 'state: draft')
+    expect(kept.filter((line) => !text.split('\n').includes(line))).toEqual([])
+    // the digest is that of what the file says, whoever counts it
+    const { state: _state, approved: _approved, ...content } = file
+    expect(await entryDigest({ kind: 'rule', content: content as never })).toBe(before.digest!)
+    expect((await versionsOf(id))[0]).toMatchObject({ version: 2, madeBy: 'review', message: 'Approved "When a refund is allowed"', author: { id: m.c.members.A.admin.userId }, changedFiles: 1 })
+    expect(await auditOf(id)).toEqual({ 'studio.entry.approved': [expect.objectContaining({ actor_id: m.c.members.A.admin.userId, details: { entry: RULE, digest: before.digest, version: 2, people: 1, needed: 1, together: 1 } })] })
+    expect(entry.history).toEqual([expect.objectContaining({ decision: 'approve', digest: before.digest, version: 2, note: 'As in the policy of 2027.', person: { id: m.c.members.A.admin.userId, name: expect.any(String) } })])
+    expect((await m.map(id)).states).toEqual({ draft: 4, tested: 0, approved: 1, outdated: 0, removed: 0 })
+    // the next look takes nothing over, because the change came from the map
+    expect((await m.entry(id, RULE)).revision).toBe(entry.revision)
+    expect(await m.refused(id, RULE, { decision: 'approve', seen: before.digest!, revision: entry.revision })).toMatchObject({ reason: 'nothing_to_approve' })
+  })
+
+  test('what somebody typed into a file is no approval', async () => {
+    const id = await m.project(REFUND)
+    const entry = await m.entry(id, RULE)
+    expect(entry).toMatchObject({ state: 'draft', approvalNotKnown: true, approved: null })
+    const mine = { by: `person:${m.c.members.A.owner.email}`, at: '2027-01-01T00:00:00Z', digest: entry.digest!, tested: true }
+    await m.save(id, [changed(`${ruleFile.content.replace('state: draft', 'state: approved')}approved: ${JSON.stringify(mine)}\n`)])
+    expect(await m.entry(id, RULE)).toMatchObject({ state: 'draft', approvalNotKnown: true, digest: entry.digest })
+    const project = () => m.inA(async (tx) => approvedHere(tx, (await findProject(tx, id))!))
+    expect(await project()).toMatchObject({ approved: [], notApproved: expect.arrayContaining([RULE_FILE, ACTION_FILE]) })
+    await m.approve(id, RULE)
+    expect(await project()).toMatchObject({ approved: [RULE_FILE], notApproved: expect.not.arrayContaining([RULE_FILE]) })
+    expect(await m.entry(id, RULE)).toMatchObject({ state: 'approved', approvalNotKnown: false })
+  })
+
+  test('an entry that changed while the page was open is not approved, and the page can say what changed', async () => {
+    const id = await m.project()
+    const page = await m.entry(id, RULE)
+    await m.save(id, [changed(ruleFile.content.replace('at_most: "5000.00"', 'at_most: "50000.00"'))])
+    expect(await m.refused(id, RULE, { decision: 'approve', seen: page.digest!, revision: page.revision })).toEqual({ reason: 'changed', last: null })
+    const now = await m.entry(id, RULE)
+    expect(now.digest).not.toBe(page.digest)
+    // also not with the new revision and the old digest
+    expect((await m.refused(id, RULE, { decision: 'approve', seen: page.digest!, revision: now.revision })).reason).toBe('changed')
+    expect((await versionsOf(id)).length).toBe(2)
+    // a change that only touches the form is none: a comment, another order
+    await m.save(id, [changed(`# looked at in May\n${ruleFile.content.replace('at_most: "5000.00"', 'at_most: "50000.00"')}`)])
+    expect(await m.decide(id, RULE, { decision: 'approve', seen: now.digest!, revision: now.revision })).toMatchObject({ entry: { state: 'approved' } })
+    expect(await m.file(id, RULE_FILE)).toStartWith('# looked at in May\n')
+  })
+
+  test('two people at the same moment: one decides, and the other one is told who and what', async () => {
+    const { admin, owner } = m.c.members.A
+    for (const second of ['approve', 'reject'] as const) {
+      const id = await m.project()
+      const page = await m.entry(id, RULE)
+      const other = second === 'approve' ? ({ decision: 'approve', seen: page.digest!, revision: page.revision } as const) : ({ decision: 'reject', revision: page.revision, note: 'No.', means: 'out' } as const)
+      const answers = await Promise.all([m.send(id, RULE, { decision: 'approve', seen: page.digest!, revision: page.revision }, admin), m.send(id, RULE, other, owner)])
+      expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409])
+      const winner = answers[0]!.status === 200 ? admin : owner
+      const lost = answers.find((answer) => answer.status === 409)!
+      expect(lost.body.error.details).toMatchObject({ reason: 'decided', last: { person: { id: winner.userId } } })
+      const { history, state } = await m.entry(id, RULE)
+      expect([history.length, state]).toEqual([1, winner === owner && second === 'reject' ? 'removed' : 'approved'])
+      expect((await versionsOf(id)).length).toBe(2)
+    }
+  })
+
+  test('a change after the approval is a draft, what was approved stays beside it, and an old version brings the approval back', async () => {
+    const id = await m.project()
+    await m.approve(id, RULE)
+    const approvedText = (await m.file(id, RULE_FILE))!
+    // on the canvas: the file still says approved, with the digest of before
+    await m.save(id, [changed(approvedText.replace('at_most: "5000.00"', 'at_most: "9000.00"'))])
+    const draft = await m.entry(id, RULE)
+    expect(draft).toMatchObject({ state: 'draft', approvalNotKnown: false, rejectMeans: 'back', approved: { by: { id: m.c.members.A.admin.userId }, changes: [{ path: ['table', 'rows'] }] } })
+    expect((await m.map(id, '?state=approved')).entries).toEqual([])
+    const restored = await m.w.call(m.c.members.A.editor, 'POST', `/api/v1/orgs/${m.c.orgA.id}/studio/projects/${id}/versions/2/restore`, { base: 3 })
+    expect(restored.status).toBe(200)
+    expect(await m.entry(id, RULE)).toMatchObject({ state: 'approved', digest: draft.approved && (await m.entry(id, RULE)).digest, approved: { changes: [] } })
+    // before the approval: a draft again, although the file is the same thing that was a draft once
+    await m.w.call(m.c.members.A.editor, 'POST', `/api/v1/orgs/${m.c.orgA.id}/studio/projects/${id}/versions/1/restore`, { base: 4 })
+    expect((await m.entry(id, RULE)).state).toBe('approved')
+  })
+
+  test('nobody approves without an owner, without a source, with something missing, or after the last day', async () => {
+    const id = await m.project()
+    const cases: Array<[string, (text: string) => string]> = [
+      ['no_owner', (text) => text.replace(/^owner: .*\n/m, '')],
+      ['no_source', (text) => text.replace(/^source: .*\n/m, '')],
+      ['not_complete', (text) => text.replace('  required: [allowed, reason]', '  required: [allowed, why]')],
+      ['last_day_is_over', (text) => text.replace('until: 2027-12-31', 'until: 2027-01-02').replace('from: 2027-01-01', 'from: 2020-01-01').replace('until: 2027-01-02', 'until: 2020-12-31')],
+    ]
+    for (const [reason, change] of cases) {
+      await m.save(id, [changed(change(ruleFile.content))])
+      const entry = await m.entry(id, RULE)
+      expect({ reason, blocks: entry.blocks as string[] }).toEqual({ reason, blocks: [reason] })
+      expect([reason, (await m.refused(id, RULE, { decision: 'approve', seen: entry.digest!, revision: entry.revision })).reason]).toEqual([reason, reason])
+    }
+    expect((await m.entry(id, RULE)).state).toBe('draft')
+  })
+
+  test('the last day of an entry is over when it is over everywhere on earth', async () => {
+    const id = await m.project()
+    // five in the morning in Greenwich: the day before is not over in Hawaii
+    m.w.clock.now = Date.parse(`${new Date(m.w.clock.now + 86_400_000).toISOString().slice(0, 10)}T05:00:00Z`)
+    const day = (before: number) => new Date(m.w.clock.now - before * 86_400_000).toISOString().slice(0, 10)
+    for (const [before, blocks] of [[2, ['last_day_is_over']], [1, []], [0, []]] as const) {
+      await m.save(id, [changed(ruleFile.content.replace('until: 2027-12-31', `until: ${day(before)}`).replace('from: 2027-01-01', 'from: 2020-01-01'))])
+      expect({ before, blocks: (await m.entry(id, RULE)).blocks as string[] }).toEqual({ before, blocks: [...blocks] })
+    }
+  })
+})
+
+describe('the owner', () => {
+  test('a person: only this one approves. Somebody who left: another owner first', async () => {
+    const id = await m.project()
+    const { owner, admin } = m.c.members.A
+    const leaver = await m.w.signIn(uniqueEmail('leaver'))
+    await addMember(m.w, m.c.orgA.id, leaver, 'admin')
+    let entry = await m.entry(id, RULE)
+    for (const [to, reason] of [['role:finance-head', 'same_owner'], ['finance', 'no_such_owner'], ['person:nobody@acme.test', 'no_such_owner'], [`person:${m.c.members.A.editor.email}`, 'owner_may_not'], [`person:${m.c.members.B.owner.email}`, 'no_such_owner']] as const) {
+      expect([to, (await m.refused(id, RULE, { decision: 'give', revision: entry.revision, owner: to })).reason]).toEqual([to, reason])
+    }
+    entry = (await m.decide(id, RULE, { decision: 'give', revision: entry.revision, owner: `person:${leaver.email}` })).entry
+    expect(entry).toMatchObject({ owner: `person:${leaver.email}`, ownerPerson: { id: leaver.userId }, blocks: ['other_owner'] })
+    expect(parse((await m.file(id, RULE_FILE))!)).toMatchObject({ owner: `person:${leaver.email}`, state: 'draft' })
+    expect((await m.refused(id, RULE, { decision: 'approve', seen: entry.digest!, revision: entry.revision })).reason).toBe('other_owner')
+    expect((await m.approve(id, RULE, leaver)).entry.state).toBe('approved')
+    // the approval holds after the person has left, because they had the right when they signed
+    await m.w.t.admin`delete from memberships where org_id = ${m.c.orgA.id} and user_id = ${leaver.userId}`
+    expect(await m.entry(id, RULE)).toMatchObject({ state: 'approved', ownerPerson: null })
+    await m.save(id, [changed((await m.file(id, RULE_FILE))!.replace('at_most: "5000.00"', 'at_most: "4000.00"'))])
+    entry = await m.entry(id, RULE)
+    expect(entry).toMatchObject({ state: 'draft', blocks: ['owner_left'] })
+    for (const who of [owner, admin]) expect((await m.refused(id, RULE, { decision: 'approve', seen: entry.digest!, revision: entry.revision }, who)).reason).toBe('owner_left')
+    const { entry: given } = await m.decide(id, RULE, { decision: 'give', revision: entry.revision, owner: `person:${admin.email.toUpperCase()}` })
+    expect(given.blocks).toEqual([])
+    expect((await m.approve(id, RULE)).entry.state).toBe('approved')
+    expect(await countsOf(id)).toEqual({ 'studio.entry.given': 2, 'studio.entry.approved': 2 })
+    // no address stands in the audit log
+    expect(JSON.stringify(await auditOf(id))).not.toContain('@')
+  })
+})
+
+describe('an action that cannot be taken back', () => {
+  test('needs two people, and the same person does not count twice', async () => {
+    const id = await m.project()
+    const { admin, owner } = m.c.members.A
+    const first = await m.approve(id, ACTION)
+    expect(first).toMatchObject({ version: null, entry: { state: 'draft', approvals: { needed: 2, given: [{ person: { id: admin.userId } }] }, blocks: ['you_did'] } })
+    expect((await versionsOf(id)).length).toBe(1)
+    expect((await m.refused(id, ACTION, { decision: 'approve', seen: first.entry.digest!, revision: first.entry.revision })).reason).toBe('you_did')
+    // a change in between: the first one counts no more
+    await m.save(id, [{ path: ACTION_FILE, content: DRAFTS.find((file) => file.path === ACTION_FILE)!.content.replace('"5000.00"', '"6000.00"') }])
+    expect((await m.entry(id, ACTION)).approvals).toEqual({ needed: 2, given: [] })
+    // and none the less when somebody sets it back to what it was
+    await m.save(id, [DRAFTS.find((file) => file.path === ACTION_FILE)!])
+    expect((await m.entry(id, ACTION)).approvals.given).toEqual([])
+    await m.approve(id, ACTION, owner)
+    const last = await m.approve(id, ACTION, admin)
+    expect(last).toMatchObject({ version: 4, entry: { state: 'approved' } })
+    expect(parse((await m.file(id, ACTION_FILE))!).approved).toMatchObject({ by: `person:${admin.email}`, note: `Also approved by person:${owner.email}.` })
+    expect((await auditOf(id))['studio.entry.approved']!.map((row) => [row.actor_id, row.details.people])).toEqual([[admin.userId, 1], [owner.userId, 1], [admin.userId, 2]])
+  })
+
+  test('two people at the same moment: both count', async () => {
+    const id = await m.project()
+    const page = await m.entry(id, ACTION)
+    const answers = await Promise.all([m.c.members.A.admin, m.c.members.A.owner].map((who) => m.send(id, ACTION, { decision: 'approve', seen: page.digest!, revision: page.revision }, who)))
+    // the second one saw an entry that nobody had approved yet, and looks again
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409])
+    const later = answers[0]!.status === 200 ? m.c.members.A.owner : m.c.members.A.admin
+    expect((await m.approve(id, ACTION, later)).entry.state).toBe('approved')
+  })
+
+  test('in a personal space one is enough, because nobody else is there', async () => {
+    const { w } = m
+    const ada = await w.signIn(uniqueEmail('ada'))
+    const space = (await w.call(ada, 'POST', '/api/v1/me/personal-space')).body.org.id as string
+    const { id } = (await w.call(ada, 'POST', `/api/v1/orgs/${space}/studio/projects`, { title: 'Mine', files: DRAFTS })).body as { id: string }
+    const url = m.url(id, `/entries/${ACTION}`, space)
+    const entry = (await w.call(ada, 'GET', url)).body
+    expect(entry.approvals.needed).toBe(1)
+    expect((await w.call(ada, 'POST', url, { decision: 'approve', seen: entry.digest, revision: entry.revision })).body.entry.state).toBe('approved')
+  })
+
+  test('one is enough when an admin says so', async () => {
+    const id = await m.project()
+    const answer = await m.w.call(m.c.members.A.owner, 'PATCH', m.url(id), { peopleForFinal: 1 })
+    expect(answer.body).toEqual({ peopleForFinal: 1 })
+    await m.w.call(m.c.members.A.owner, 'PATCH', m.url(id), { peopleForFinal: 1 })
+    for (const odd of [0, 4, 1.5, '1']) expect((await m.w.call(m.c.members.A.owner, 'PATCH', m.url(id), { peopleForFinal: odd })).status).toBe(400)
+    expect((await m.approve(id, ACTION)).entry.state).toBe('approved')
+    expect(await auditOf(id)).toEqual({ 'studio.map.settings_changed': [expect.objectContaining({ details: { peopleForFinal: { from: 2, to: 1 } } })], 'studio.entry.approved': [expect.objectContaining({ details: expect.objectContaining({ needed: 1 }) })] })
+  })
+})
+
+describe('rejecting', () => {
+  test('takes the entry out of the package with a reason, keeps its id, and somebody can bring it back', async () => {
+    const id = await m.project()
+    const entry = await m.entry(id, OBJECT)
+    for (const note of ['', '   ']) expect((await m.send(id, OBJECT, { decision: 'reject', revision: entry.revision, note, means: 'out' })).status).toBe(400)
+    const { version, entry: out } = await m.decide(id, OBJECT, { decision: 'reject', revision: entry.revision, note: 'We have no such thing.', means: 'out' })
+    expect([version, out.state, out.inPackage, out.history[0]]).toEqual([2, 'removed', false, expect.objectContaining({ decision: 'reject', note: 'We have no such thing.', version: 2 })])
+    expect(await m.file(id, 'ontology/objects/invoice.yaml')).toBeUndefined()
+    expect((await m.map(id, '?state=removed')).entries.map((one) => one.id)).toEqual(['invoice'])
+    expect((await m.map(id, '?state=all')).total).toBe(4)
+    // who names it sees that it is out
+    expect((await m.entry(id, 'read/get-invoice')).names).toEqual([{ kind: 'object', id: 'invoice', title: entry.title, state: 'removed' }])
+    for (const body of [{ decision: 'change', content: {} }, { decision: 'give', owner: 'role:shop-lead' }, { decision: 'stop', note: 'x' }, { decision: 'reject', note: 'x', means: 'out' }, { decision: 'approve', seen: out.digest! }] as const) {
+      expect([body.decision, (await m.refused(id, OBJECT, { ...body, revision: out.revision } as never)).reason]).toEqual([body.decision, 'nothing_to_approve'])
+    }
+    const back = await m.decide(id, OBJECT, { decision: 'bring_back', revision: out.revision })
+    expect(back).toMatchObject({ version: null, entry: { state: 'draft', inPackage: false, digest: entry.digest } })
+    expect((await m.refused(id, OBJECT, { decision: 'bring_back', revision: back.entry.revision })).reason).toBe('changed')
+    // it waits outside the package until somebody approves it
+    expect(await m.file(id, 'ontology/objects/invoice.yaml')).toBeUndefined()
+    expect(await m.approve(id, OBJECT)).toMatchObject({ version: 3, entry: { state: 'approved', inPackage: true } })
+    expect(parse((await m.file(id, 'ontology/objects/invoice.yaml'))!)).toMatchObject({ id: 'invoice', state: 'approved' })
+    expect(await countsOf(id)).toEqual({ 'studio.entry.rejected': 1, 'studio.entry.brought_back': 1, 'studio.entry.approved': 1 })
+  })
+
+  test('of a change goes back to what was approved', async () => {
+    const id = await m.project()
+    await m.approve(id, RULE)
+    const approvedText = await m.file(id, RULE_FILE)
+    await m.save(id, [changed(approvedText!.replace('at_most: "5000.00"', 'at_most: "9000.00"').replace('state: approved', 'state: draft'))])
+    const draft = await m.entry(id, RULE)
+    // who believes that this takes the entry out is asked again
+    expect((await m.refused(id, RULE, { decision: 'reject', revision: draft.revision, note: 'Too much.', means: 'out' })).reason).toBe('changed')
+    const { entry, version } = await m.decide(id, RULE, { decision: 'reject', revision: draft.revision, note: 'Too much.', means: 'back' })
+    expect([version, entry.state, entry.approved?.changes]).toEqual([4, 'approved', []])
+    expect(parse((await m.file(id, RULE_FILE))!)).toEqual(parse(approvedText!))
+    // an approved entry is taken out all the same when somebody wants that
+    expect(await m.decide(id, RULE, { decision: 'reject', revision: entry.revision, note: 'Not any more.', means: 'out' })).toMatchObject({ entry: { state: 'removed' }, version: 5 })
+  })
+
+  test('a file that somebody deletes in the code is out, and one that somebody writes again is a draft', async () => {
+    const id = await m.project()
+    await m.approve(id, RULE)
+    const text = (await m.file(id, RULE_FILE))!
+    await m.save(id, [], [RULE_FILE])
+    expect(await m.entry(id, RULE)).toMatchObject({ state: 'removed', inPackage: false, approved: expect.anything() })
+    await m.save(id, [changed(text)])
+    expect(await m.entry(id, RULE)).toMatchObject({ state: 'draft', approvalNotKnown: true, approved: null })
+    // also when a newer draft stood beside what was approved
+    await m.approve(id, RULE)
+    await m.save(id, [changed(text.replace('at_most: "5000.00"', 'at_most: "9000.00"'))])
+    expect(await m.entry(id, RULE)).toMatchObject({ rejectMeans: 'back' })
+    await m.save(id, [], [RULE_FILE])
+    await m.entry(id, RULE)
+    await m.save(id, [changed(text)])
+    expect(await m.entry(id, RULE)).toMatchObject({ state: 'draft', approved: null, rejectMeans: 'out' })
+  })
+
+  test('what was approved once does not come back with an entry that somebody brings back', async () => {
+    const id = await m.project()
+    const { entry } = await m.approve(id, RULE)
+    const out = (await m.decide(id, RULE, { decision: 'reject', revision: entry.revision, note: 'No.', means: 'out' })).entry
+    expect(out).toMatchObject({ state: 'removed', approved: { by: { id: m.c.members.A.admin.userId } } })
+    const back = (await m.decide(id, RULE, { decision: 'bring_back', revision: out.revision })).entry
+    expect(back).toMatchObject({ state: 'draft', approved: null, inPackage: false })
+    expect((await m.decide(id, RULE, { decision: 'reject', revision: back.revision, note: 'No, again.', means: 'out' })).entry).toMatchObject({ state: 'removed', approved: null })
+  })
+
+  test('a file that came and went before anybody looked takes nothing away from a draft that waits outside the package', async () => {
+    const id = await m.project()
+    const row = (await m.inA(async (tx) => { await currentMap(tx, (await findProject(tx, id))!); return readEntry(tx, id, keyOf(RULE)) }))!
+    await m.inA((tx) => writeEntries(tx, id, [{ entry: { ...row.entry, content: { ...row.entry.content, id: 'waiting', title: 'Waiting' } }, inPackage: false }], new Date(m.w.clock.now)))
+    const path = 'ontology/rules/waiting.yaml'
+    await m.save(id, [{ path, content: 'id: waiting\ntitle: Mine\n' }])
+    await m.save(id, [], [path])
+    expect(await m.entry(id, 'rule/waiting')).toMatchObject({ state: 'draft', title: 'Waiting', inPackage: false })
+    // and it is no file of the package that a release would have to look at
+    expect(await m.inA(async (tx) => approvedHere(tx, (await findProject(tx, id))!))).toEqual({ approved: [], notApproved: expect.not.arrayContaining([path]) })
+  })
+})
+
+describe('changing', () => {
+  test('writes the new words into the file, keeps the source, and asks for an approval', async () => {
+    const id = await m.project()
+    await m.approve(id, RULE)
+    const now = await m.entry(id, RULE)
+    const content = { ...now.content, title: 'When money goes back', source: { kind: 'person', ref: 'me' }, approved: { by: 'person:me' }, state: 'approved' }
+    const { entry, version } = await m.decide(id, RULE, { decision: 'change', revision: now.revision, content })
+    expect(version).toBe(3)
+    expect(entry).toMatchObject({ state: 'draft', title: 'When money goes back', origins: [{ kind: 'document', ref: 'refund-policy.pdf' }], approved: { changes: [{ path: ['title'], before: 'When a refund is allowed', after: 'When money goes back' }] } })
+    const file = parse((await m.file(id, RULE_FILE))!) as Record<string, unknown>
+    expect(file).toMatchObject({ title: 'When money goes back', state: 'draft', source: { ref: 'refund-policy.pdf' } })
+    expect(file.approved).toBeUndefined()
+    expect((await versionsOf(id))[0]).toMatchObject({ madeBy: 'person', message: 'Changed "When a refund is allowed"' })
+    // the same words again: nothing happens
+    expect(await m.decide(id, RULE, { decision: 'change', revision: entry.revision, content: entry.content })).toMatchObject({ version: null, entry: { revision: entry.revision } })
+    // back to the approved words: approved again, without another click
+    expect(await m.decide(id, RULE, { decision: 'change', revision: entry.revision, content: { ...entry.content, title: 'When a refund is allowed' } })).toMatchObject({ entry: { state: 'approved' }, version: 4 })
+    expect((parse((await m.file(id, RULE_FILE))!) as any).approved.digest).toBe(now.digest)
+    expect((await m.refused(id, RULE, { decision: 'change', revision: (await m.entry(id, RULE)).revision, content: { ...now.content, id: 'other' } })).reason).toBe('changed')
+  })
+
+  test('may leave something out: the entry waits as a draft that says what is missing', async () => {
+    const id = await m.project()
+    const now = await m.entry(id, ACTION)
+    const { limit: _limit, ...content } = now.content
+    const { entry } = await m.decide(id, ACTION, { decision: 'change', revision: now.revision, content })
+    expect(entry).toMatchObject({ blocks: ['not_complete'], problems: [{ path: ['limit'], message: expect.any(String) }] })
+    expect(await m.refused(id, ACTION, { decision: 'approve', seen: entry.digest!, revision: entry.revision })).toMatchObject({ reason: 'not_complete', problems: [{ path: ['limit'] }] })
+  })
+})
+
+describe('taking an approval back', () => {
+  test('the entry is outdated until its owner confirms it', async () => {
+    const id = await m.project()
+    expect((await m.refused(id, RULE, { decision: 'stop', revision: (await m.entry(id, RULE)).revision, note: 'Wrong' })).reason).toBe('nothing_to_stop')
+    const { entry } = await m.approve(id, RULE)
+    const stopped = await m.decide(id, RULE, { decision: 'stop', revision: entry.revision, note: 'The policy changed in May.' })
+    expect(stopped).toMatchObject({ version: 3, entry: { state: 'outdated', outdated: { reason: 'The policy changed in May.' }, blocks: [] } })
+    expect(parse((await m.file(id, RULE_FILE))!)).toMatchObject({ state: 'outdated', approved: { digest: entry.digest } })
+    expect((await m.map(id)).states).toMatchObject({ outdated: 1, approved: 0 })
+    expect(await m.approve(id, RULE)).toMatchObject({ entry: { state: 'approved', outdated: null }, version: 4 })
+  })
+
+  test('only its owner does that', async () => {
+    const id = await m.project([...DRAFTS.filter((file) => file.path !== RULE_FILE), changed(ruleFile.content.replace('owner: role:finance-head', `owner: person:${m.c.members.A.admin.email}`))])
+    const { entry } = await m.approve(id, RULE)
+    expect((await m.refused(id, RULE, { decision: 'stop', revision: entry.revision, note: 'I do not like it.' }, m.c.members.A.owner)).reason).toBe('other_owner')
+    expect((await m.decide(id, RULE, { decision: 'stop', revision: entry.revision, note: 'It is wrong.' })).entry.state).toBe('outdated')
+  })
+
+  test('also when a newer draft stands in the package', async () => {
+    const id = await m.project()
+    await m.approve(id, RULE)
+    await m.save(id, [changed((await m.file(id, RULE_FILE))!.replace('at_most: "5000.00"', 'at_most: "9000.00"'))])
+    const stopped = await m.decide(id, RULE, { decision: 'stop', revision: (await m.entry(id, RULE)).revision, note: 'Both are wrong.' })
+    expect(stopped).toMatchObject({ version: null, entry: { state: 'draft', approved: null, rejectMeans: 'out', outdated: { reason: 'Both are wrong.' } } })
+  })
+})
+
+describe('the document of a source', () => {
+  test('that was deleted, or that the reader may not open, shows no word of it', async () => {
+    const id = await m.project()
+    await m.entry(id, RULE)
+    const fileId = await addKnowledgeFile(m.w.t.admin, { orgId: m.c.orgA.id, projectId: null, name: 'refund-policy.pdf', createdBy: m.c.members.A.owner.userId, chunks: [] })
+    const [row] = [await m.inA((tx) => readEntry(tx, id, keyOf(RULE)))]
+    const proposal = { ...row!.entry.content, source: { kind: 'document' as const, ref: 'refund-policy.pdf', quote: 'A secret of the document.' } }
+    await m.inA((tx) => writeEntries(tx, id, [{ ...row!, documents: { 'refund-policy.pdf': fileId }, entry: { ...row!.entry, proposals: [{ content: proposal, digest: `sha256:${'a'.repeat(64)}`, at: new Date(m.w.clock.now).toISOString() }] } }], new Date(m.w.clock.now)))
+    expect((await m.entry(id, RULE)).origins).toEqual([expect.objectContaining({ access: 'open', file: fileId, quote: 'Only paid invoices can be refunded.', place: 'page 2' })])
+    expect(JSON.stringify(await m.entry(id, RULE))).toContain('A secret of the document.')
+    await m.w.t.admin`update knowledge_files set status = 'deleted' where id = ${fileId}`
+    const closed = await m.entry(id, RULE)
+    expect(closed.origins).toEqual([expect.objectContaining({ access: 'closed', file: null, quote: null, ref: 'refund-policy.pdf', place: 'page 2' })])
+    expect(JSON.stringify(closed)).not.toContain('Only paid invoices can be refunded.')
+    expect(JSON.stringify(closed)).not.toContain('A secret of the document.')
+    // it can still be decided about
+    expect((await m.approve(id, RULE)).entry.state).toBe('approved')
+  })
+})
+
+describe('what a machine found since', () => {
+  test('is taken or turned down, and never overwrites a person', async () => {
+    const id = await m.project()
+    await m.approve(id, RULE)
+    const row = (await m.inA((tx) => readEntry(tx, id, keyOf(RULE))))!
+    const [one, two] = ['a', 'b'].map((letter) => `sha256:${letter.repeat(64)}`) as [string, string]
+    const found = (digest: string, title: string) => ({ content: { ...row.entry.content, title }, digest, at: new Date(m.w.clock.now).toISOString(), open: [{ kind: 'question' as const, code: 'who', risk: 'high' as const, text: 'Who decides?' }] })
+    await m.inA((tx) => writeEntries(tx, id, [{ ...row, entry: { ...row.entry, proposals: [found(one, 'First'), found(two, 'Second')] } }], new Date(m.w.clock.now)))
+    const now = await m.entry(id, RULE)
+    expect(now).toMatchObject({ state: 'approved', proposals: [{ digest: one, changes: [{ path: ['title'], after: 'First' }], open: [{ code: 'who' }] }, { digest: two }] })
+    const less = (await m.decide(id, RULE, { decision: 'turn_down', revision: now.revision, proposal: one })).entry
+    expect([less.state, less.proposals.map((proposal) => proposal.digest)]).toEqual(['approved', [two]])
+    expect((await m.refused(id, RULE, { decision: 'take', revision: less.revision, proposal: one })).reason).toBe('no_such_proposal')
+    const taken = await m.decide(id, RULE, { decision: 'take', revision: less.revision, proposal: two })
+    expect(taken).toMatchObject({ version: 3, entry: { title: 'Second', state: 'draft', proposals: [], open: [{ code: 'who' }], approved: { changes: [{ path: ['title'] }] } } })
+    expect(parse((await m.file(id, RULE_FILE))!)).toMatchObject({ title: 'Second', state: 'draft' })
+    expect((await m.approve(id, RULE)).entry.open).toEqual([])
+  })
+})
+
+describe('many entries', () => {
+  const object = (n: number, fields = 60) => ({
+    kind: 'object' as const, state: 'draft' as const, writtenBy: { kind: 'program' as const, name: 'from-sql' }, writtenAt: '2027-01-01T00:00:00Z',
+    content: { id: `thing-${n}`, title: `Thing ${n}`, table: `sales.thing_${n}`, key: ['id'], fields: Object.fromEntries(Array.from({ length: fields }, (_, field) => [field === 0 ? 'id' : `field_${fields - field}`, { type: 'string', title: `Field ${field} of thing ${n}` }])), source: { kind: 'database' as const, ref: 'orders', place: `sales.thing_${n}`, found_by: { method: 'key' as const } }, owner: 'role:shop-lead', valid: { from: '2027-01-01', until: null } },
+  })
+
+  test('5,000 drafts with 60 fields each: a page of the list and one entry are there at once', async () => {
+    const id = await m.project()
+    await m.map(id)
+    const at = new Date(m.w.clock.now)
+    await m.inA((tx) => writeEntries(tx, id, Array.from({ length: 5_000 }, (_, n) => ({ entry: object(n), inPackage: false })), at))
+    const times: number[] = []
+    for (const query of ['', '?kind=object', '?search=thing%204999', '?source=database%20orders&limit=100']) {
+      const start = performance.now()
+      const map = await m.map(id, query)
+      times.push(performance.now() - start)
+      expect(map.total).toBe({ '': 5_005, '?kind=object': 5_001, '?search=thing%204999': 1, '?source=database%20orders&limit=100': 5_000 }[query]!)
+    }
+    const start = performance.now()
+    const entry = await m.entry(id, 'object/thing-77')
+    times.push(performance.now() - start)
+    console.log(`5,000 entries: ${times.map((ms) => `${Math.round(ms)} ms`).join(', ')}`)
+    expect(Math.max(...times)).toBeLessThan(2_000)
+    // the fields in the order in which the database has them
+    expect(Object.keys(entry.content.fields as object).slice(0, 4)).toEqual(['id', 'field_59', 'field_58', 'field_57'])
+    // approving one of them puts it into the package, and only this one
+    expect(await m.approve(id, 'object/thing-77')).toMatchObject({ version: 2, entry: { state: 'approved', inPackage: true } })
+    const text = (await m.file(id, 'ontology/objects/thing-77.yaml'))!
+    expect(Object.keys((parse(text) as { fields: object }).fields).slice(0, 3)).toEqual(['id', 'field_59', 'field_58'])
+    expect((await versionsOf(id))[0]).toMatchObject({ madeBy: 'review', files: DRAFTS.length + 1 })
+    // the draft that this person changed first is their own, and no review
+    const other = await m.entry(id, 'object/thing-78')
+    const mine = await m.decide(id, 'object/thing-78', { decision: 'change', revision: other.revision, content: { ...other.content, title: 'A thing of mine' } })
+    expect(mine).toMatchObject({ version: null, entry: { inPackage: false, title: 'A thing of mine' } })
+    await m.approve(id, 'object/thing-78')
+    expect((await versionsOf(id))[0]).toMatchObject({ madeBy: 'person' })
+  })
+
+  test('a whole package of entries is taken over at the first look, and a save after that only with what it changed', async () => {
+    const files: StudioFileInput[] = Array.from({ length: 900 }, (_, n) => ({ path: `ontology/objects/thing-${n}.yaml`, content: `id: thing-${n}\ntitle: Thing ${n}\nkey: [id]\nfields:\n${Array.from({ length: 30 }, (__, f) => `  ${f === 0 ? 'id' : `f${f}`}: { type: string }\n`).join('')}source: { kind: database, ref: orders }\nowner: role:shop-lead\nvalid: { from: 2027-01-01, until: null }\nstate: draft\n` }))
+    const id = await m.project(files)
+    const start = performance.now()
+    expect((await m.map(id)).total).toBe(900)
+    const first = performance.now() - start
+    const { revision } = await m.entry(id, 'object/thing-1')
+    await m.save(id, [{ ...files[0]!, content: files[0]!.content.replace('Thing 0', 'Another') }])
+    const again = performance.now()
+    expect((await m.map(id, '?search=another')).total).toBe(1)
+    console.log(`900 files: ${Math.round(first)} ms at the first look, ${Math.round(performance.now() - again)} ms after a save`)
+    expect((await m.entry(id, 'object/thing-1')).revision).toBe(revision)
+  })
+})
+
+describe('who approved how many in which time', () => {
+  test('50 approvals within two minutes are marked, once', async () => {
+    const id = await m.project()
+    await m.map(id)
+    const { admin, owner } = m.c.members.A
+    const at = new Date(m.w.clock.now)
+    await m.inA((tx) => writeEntries(tx, id, Array.from({ length: L.fastApprovals + 3 }, (_, n) => ({
+      entry: { kind: 'object' as const, state: 'draft' as const, writtenBy: { kind: 'program' as const, name: 'from-sql' }, writtenAt: '2027-01-01T00:00:00Z', content: { id: `fast-${n}`, title: `Fast ${n}`, key: ['id'], fields: { id: { type: 'integer' } }, source: { kind: 'database' as const, ref: 'orders' }, owner: 'role:shop-lead', valid: { from: '2027-01-01', until: null } } }, inPackage: false,
+    })), at))
+    const people = async () => StudioMapReviewers.parse((await m.w.call(m.c.members.A.viewer, 'GET', m.url(id, '/reviewers'))).body).people
+    await m.approve(id, RULE, owner)
+    // what somebody rejects is no approval
+    for (const key of ['read/get-invoice', 'read/get-refund']) await m.decide(id, key, { decision: 'reject', revision: (await m.entry(id, key)).revision, note: 'No.', means: 'out' })
+    for (let n = 0; n < L.fastApprovals - 1; n++) {
+      m.w.clock.now += 1_000
+      await m.approve(id, `object/fast-${n}`)
+    }
+    expect((await people()).map((one) => [one.person?.id, one.approved, one.fast])).toEqual([[admin.userId, L.fastApprovals - 1, []], [owner.userId, 1, []]])
+    expect(Object.keys(await countsOf(id))).not.toContain('studio.map.approved_fast')
+    for (let n = L.fastApprovals - 1; n < L.fastApprovals + 2; n++) {
+      m.w.clock.now += 1_000
+      await m.approve(id, `object/fast-${n}`)
+    }
+    const [fast] = await people()
+    expect(fast).toMatchObject({ approved: L.fastApprovals + 2, rejected: 2, fast: [{ to: fast!.last, count: L.fastApprovals + 2 }] })
+    expect((await auditOf(id))['studio.map.approved_fast']?.map((row) => [row.actor_id, row.details])).toEqual([[admin.userId, { count: 50, seconds: 120 }]])
+    // a quarter of an hour later nothing is fast about one more
+    m.w.clock.now += 900_000
+    await m.approve(id, `object/fast-${L.fastApprovals + 2}`)
+    expect((await people())[0]!.fast.length).toBe(1)
+  })
+})
+
+describe('a person and their data', () => {
+  test('their own export has what they decided, and nobody else\'s', async () => {
+    const id = await m.project()
+    const person = await m.w.signIn(uniqueEmail('own-export'))
+    await addMember(m.w, m.c.orgA.id, person, 'admin')
+    await m.decide(id, RULE, { decision: 'reject', revision: (await m.entry(id, RULE)).revision, note: 'Not ours.', means: 'out' }, person)
+    await m.approve(id, OBJECT)
+    const parts: Record<string, unknown> = {}
+    const counts: Record<string, number> = {}
+    await studioPersonalPart({ db: m.w.t.db, userId: person.userId, archive: { addRedactedJson: (name: string, value: unknown) => { parts[name] = value } }, count: (name: string, n: number) => { counts[name] = n } } as unknown as ExportPartContext)
+    expect(parts['studio-decisions.json']).toEqual([{ orgId: m.c.orgA.id, projectId: id, project: 'Refunds', entry: RULE, decision: 'reject', decidedAt: new Date(m.w.clock.now).toISOString(), note: 'Not ours.', version: 2 }])
+    expect(counts.studioDecisions).toBe(1)
+  })
+
+  test('the decisions of somebody who deleted their account stay, without a name, and do not count for two people', async () => {
+    const id = await m.project()
+    const person = await m.w.signIn(uniqueEmail('leaves-ont6'))
+    await addMember(m.w, m.c.orgA.id, person, 'admin')
+    await m.approve(id, RULE, person)
+    await m.approve(id, ACTION, person)
+    expect((await m.entry(id, ACTION)).approvals.given.length).toBe(1)
+    await m.w.t.admin`delete from users where id = ${person.userId}`
+    expect(await m.entry(id, RULE)).toMatchObject({ state: 'approved', approved: { by: null }, history: [{ decision: 'approve', person: null }] })
+    expect((await m.entry(id, ACTION)).approvals.given).toEqual([])
+    expect((await m.approve(id, ACTION)).entry.state).toBe('draft')
+    expect(StudioMapReviewers.parse((await m.w.call(m.c.members.A.viewer, 'GET', m.url(id, '/reviewers'))).body).people.map((one) => [one.person?.id ?? null, one.approved])).toEqual([[null, 2], [m.c.members.A.admin.userId, 1]])
+  })
+
+  test("the pages of the organisation's export hold every row once", async () => {
+    const id = await m.project()
+    for (const key of ['read/get-invoice', 'read/get-refund', OBJECT, RULE]) await m.approve(id, key)
+    for (const table of ['studio_maps', 'studio_map_entries', 'studio_map_decisions'] as const) {
+      const file = STUDIO_TABLE_FILES[table]!
+      const seen: string[] = []
+      let after: Record<string, unknown> | null = null
+      for (;;) {
+        const page = await m.inA((tx) => file.page(tx, after, 40))
+        seen.push(...page.map((row) => JSON.stringify([row.id, row.project_id, row.kind, row.entry_id])))
+        for (const row of page) expect(Object.keys(row).sort()).toEqual([...file.columns].sort())
+        if (page.length < 40) break
+        after = page.at(-1)!
+      }
+      const [{ n }] = (await m.w.t.admin`select count(*)::int as n from ${m.w.t.admin(table)} where org_id = ${m.c.orgA.id}`) as [{ n: number }]
+      expect([table, new Set(seen).size, seen.length]).toEqual([table, n, n])
+    }
+  })
+})

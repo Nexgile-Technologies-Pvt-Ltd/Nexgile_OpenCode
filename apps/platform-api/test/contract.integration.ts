@@ -143,6 +143,11 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.versions.package': 'src/studio/projects/__tests__/studio-projects.integration.ts',
   'studio.versions.restore': 'src/studio/projects/__tests__/studio-projects.integration.ts',
   'studio.versions.compare': 'src/studio/comparison/__tests__/studio-compare.integration.ts',
+  'studio.map.list': 'src/studio/ontology/__tests__/studio-map.integration.ts (every answer parsed with its schema)',
+  'studio.map.settings': 'src/studio/ontology/__tests__/studio-map.integration.ts',
+  'studio.map.reviewers': 'src/studio/ontology/__tests__/studio-map.integration.ts',
+  'studio.map.get': 'src/studio/ontology/__tests__/studio-map.integration.ts',
+  'studio.map.decide': 'src/studio/ontology/__tests__/studio-map.integration.ts',
   // OPS-10: an operator route on the internal listener, with the operator token
   'ops.launchStatus': 'internal listener and the operator token: test/launch-status.integration.ts (every answer parsed with its schema)',
 }

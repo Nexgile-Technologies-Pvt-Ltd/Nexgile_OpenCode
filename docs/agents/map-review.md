@@ -1,0 +1,85 @@
+# The review of the business map
+
+The [business map](business-map.md) says what a company's objects, links, reads, rules and actions are. A program or a person writes an
+entry, and a person who answers for it approves it. This page is about that decision: who may make it, what it is bound to, and where it is
+kept.
+
+The code is in `apps/platform-api/src/studio/ontology`, the schemas are in `packages/platform-client/src/schemas/studio-map.ts`, and the
+rules of the states are in `packages/agent-ontology/src/entry`.
+
+## Where an entry stands
+
+**What an entry says stands in its file of the package**, such as `ontology/rules/refund-limit.yaml` of a [project](projects.md). So the
+canvas, the chat, the code page and Git change the map without knowing anything about it. When somebody looks at the map, it first takes
+over what changed since the last look.
+
+Beside the files, the table `studio_map_entries` keeps what a file has no place for: what is still open, what a machine found since, and
+drafts that wait outside the package. A draft of a machine gets its file when a person approves it. So 3,000 drafts from a database do not
+fill a package, and a draft that nobody needs does not stop a release.
+
+**An approval counts only when the map knows it.** Anybody who may edit can type `state: approved` into a file. The map shows such an entry
+as a draft and says that nobody approved it here. `approvedHere` in `catch-up.ts` tells a release which entries somebody approved.
+
+## Who approves
+
+| Who is the owner of the entry | Who can approve it |
+| --- | --- |
+| `role:finance-lead` | everybody with the right `studio.entry.approve`: Owners and Admins of the organisation. Which person has the role is decided in the area of a Runtime, and Studio does not know it |
+| `person:mia@acme.test` | only this person, and only with the right |
+| a person who left, or who lost the right | nobody. The entry is given to somebody else first. What that person approved before stays approved: they had the right when they signed |
+| nobody | nobody, until it has an owner |
+
+An entry also needs a source, every field that its kind needs, and a last day that is not over. The answer names what is missing
+(`blocks` and `problems`).
+
+**An action that cannot be taken back** (`effect: final`) needs two people. An Admin can set one to three for a project. The same person
+counts once. After any change of the entry, everybody approves it again. In a personal space one person is enough, because nobody else is
+there.
+
+## What a decision is bound to
+
+A page sends the digest of the content that the person saw (`seen`), and the number of the entry's last change (`revision`). When one of
+them is not what is there now, the answer is 409 `conflict` and nothing happens. `details.reason` says why: `changed` when the entry says
+something else now, and `decided` when another person was faster, with who it was and what they decided (`last`). A comment in the file, or
+another order of its fields, changes nothing about an approval.
+
+| Decision | What happens |
+| --- | --- |
+| `approve` | The file says `state: approved`, with who, when and the digest. The version of the project has `madeBy: review`, because who approves an entry has not written it |
+| `reject`, with a reason | A change of an approved entry goes back to what was approved (`means: back`). Any other entry goes out of the package (`means: out`). Its id stays taken, and what a machine finds there again stays out |
+| `change` | The content of a person takes the place of the draft. The source stays. What was approved stays beside it, and the page shows the difference |
+| `give` | Another owner, who approves the entry again |
+| `take`, `turn_down` | What a machine found for an entry that a person had changed or approved. It never takes the place of a person's words by itself |
+| `bring_back` | An entry that was out is a draft again |
+| `stop`, with a reason | The approval is taken back. The entry is outdated until its owner confirms it |
+
+**Agents that run** keep the content of their release. A rejection or a stop reaches them with the next release, not before.
+
+Every decision is in the audit log with the entry, the digest and the person (`studio.entry.*` in [the audit log](../cloud/audit-log.md)),
+and in the history of the entry with the note.
+
+## The order of the review
+
+What can do the most harm comes first: actions, and rules about money. Then guesses of a machine with a high risk, other rules, links, reads
+and objects. Among equals, what a model wrote comes before what a key of the database proves (`reviewRank`).
+
+Who approved how many, and in which time, is there for every member. 50 approvals of one person within two minutes are marked, and written
+to the audit log once.
+
+## Documents that a reader cannot open
+
+A source can be a document of Knowledge. When it was deleted, or the reader may not open it, the answer has its name and the place in it, and
+not its words. Which of the two it is, is not said.
+
+## The routes
+
+All of them are under `/api/v1/orgs/:orgId/studio/projects/:projectId/map`. Every member reads. Owners and Admins decide; everybody else
+gets 403. A project of another organisation answers 404.
+
+| Route | What it does |
+| --- | --- |
+| `GET /` | the entries, the riskiest first, with filters: `state`, `kind`, `risk`, `owner`, `source`, `search`; up to 100 a page, `after` for the next one |
+| `PATCH /` | how many people approve an action that cannot be taken back |
+| `GET /reviewers` | who approved, rejected and changed how many, and when somebody was very fast |
+| `GET /entries/:kind/:entryId` | one entry with its source, what is open, what changed since the approval, its history, and why the reader cannot approve it |
+| `POST /entries/:kind/:entryId` | a decision |

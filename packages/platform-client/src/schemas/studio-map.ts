@@ -1,0 +1,307 @@
+/**
+ * The review of a project's business map (ONT-6, docs/agents/map-review.md): the objects, links, reads, rules and actions that a machine
+ * or a person wrote, and what the person who is responsible decides about each of them.
+ *
+ * What an entry says stands in its file of the package. A decision writes that file in a new version of the project. Drafts of a machine
+ * wait outside the package until somebody approves them.
+ *
+ * Every decision names the content that the person saw (`seen`, its digest) and the `revision` of the entry. When one of them is not what
+ * is there now, the answer is 409 `conflict` with `StudioMapConflict` as its details, and nothing changes.
+ *
+ * Under /api/v1/orgs/:orgId/studio/projects/:projectId/map:
+ *
+ * GET    /                              studio.map.list       studio.project.view
+ * PATCH  /                              studio.map.settings   studio.entry.approve
+ * GET    /reviewers                     studio.map.reviewers  studio.project.view
+ * GET    /entries/:kind/:entryId        studio.map.get        studio.project.view
+ * POST   /entries/:kind/:entryId        studio.map.decide     studio.entry.approve
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
+
+export const STUDIO_MAP_LIMITS = {
+  /** Entries of the map of one project, with those that wait outside the package and those that somebody took out. */
+  entries: 20_000,
+  /** Entries on one page of the list. */
+  page: 100,
+  /** Characters of a reason or a note, as `PACKAGE_LIMITS.reason`. */
+  note: 1_000,
+  /** So many approvals of one person within so many seconds are marked. */
+  fastApprovals: 50,
+  fastSeconds: 120,
+  /** Decisions of the past in the answer about one entry. */
+  history: 50,
+  /** What is wrong with an entry, and what changed in it, in one answer. */
+  problems: 100,
+  changes: 500,
+} as const
+const L = STUDIO_MAP_LIMITS
+
+export const STUDIO_MAP_KINDS = ['action', 'rule', 'link', 'read', 'object'] as const
+export type StudioMapKind = (typeof STUDIO_MAP_KINDS)[number]
+/** The four states of an entry, and `removed` for one that a person took out. */
+export const STUDIO_MAP_STATES = ['draft', 'tested', 'approved', 'outdated', 'removed'] as const
+export type StudioMapState = (typeof STUDIO_MAP_STATES)[number]
+export const STUDIO_MAP_RISKS = ['high', 'middle', 'low'] as const
+export type StudioMapRisk = (typeof STUDIO_MAP_RISKS)[number]
+/** Why an entry is never decided together with others: it changes something in another system, it is a rule about money, a machine guessed. */
+export const STUDIO_MAP_ALONE = ['action', 'money', 'guess'] as const
+export type StudioMapAlone = (typeof STUDIO_MAP_ALONE)[number]
+
+const Count = z.number().int().min(0)
+const EntryId = z.string().min(1).max(64)
+const Digest = z.string().regex(/^sha256:[0-9a-f]{64}$/)
+const Revision = z.number().int().min(1)
+const Version = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versions)
+
+export const StudioMapKey = z.strictObject({ kind: z.enum(STUDIO_MAP_KINDS), id: EntryId })
+export type StudioMapKey = z.infer<typeof StudioMapKey>
+
+/** One entry as the list shows it. */
+export const StudioMapItem = StudioMapKey.extend({
+  title: z.string(),
+  state: z.enum(STUDIO_MAP_STATES),
+  risk: z.enum(STUDIO_MAP_RISKS),
+  alone: z.enum(STUDIO_MAP_ALONE).nullable(),
+  /** `role:finance-lead` or `person:mia@acme.test`. Null: nobody is responsible yet. */
+  owner: z.string().nullable(),
+  /** `database orders`, `document refund-policy.pdf`: the kind of the source and which one. */
+  sources: z.array(z.string()),
+  /** False: a draft that waits outside the package. */
+  inPackage: z.boolean(),
+  revision: Revision,
+  digest: Digest.nullable(),
+  updatedAt: Timestamp,
+})
+export type StudioMapItem = z.infer<typeof StudioMapItem>
+
+const facet = <T extends z.ZodType>(value: T) => z.array(z.strictObject({ value, count: Count }))
+
+export const StudioMapQuery = z.strictObject({
+  /** `open`: everything that waits for a decision, which is the drafts, the tested ones and the outdated ones. */
+  state: z.enum(['open', ...STUDIO_MAP_STATES, 'all']).default('open'),
+  kind: z.enum(STUDIO_MAP_KINDS).optional(),
+  risk: z.enum(STUDIO_MAP_RISKS).optional(),
+  /** `none`: entries without an owner. */
+  owner: z.string().min(1).max(300).optional(),
+  source: z.string().min(1).max(1_100).optional(),
+  /** Words of the title or the id. */
+  search: z.string().trim().max(200).default(''),
+  /** `next` of the page before. */
+  after: z.string().min(1).max(1_000).optional(),
+  limit: z.coerce.number().int().min(1).max(L.page).default(50),
+})
+export type StudioMapQuery = z.input<typeof StudioMapQuery>
+
+export const StudioMapList = z.strictObject({
+  /** The version of the project that the map shows. */
+  version: Version,
+  entries: z.array(StudioMapItem).max(L.page),
+  /** Where the next page begins, or null after the last one. */
+  next: z.string().nullable(),
+  /** Entries that the filters leave. */
+  total: Count,
+  /** How many there are of each, over the whole map. */
+  states: z.record(z.enum(STUDIO_MAP_STATES), Count),
+  /** How many there are of each in the chosen state, for the other filters. The 50 most frequent owners and sources. */
+  facets: z.strictObject({
+    kinds: facet(z.enum(STUDIO_MAP_KINDS)),
+    risks: facet(z.enum(STUDIO_MAP_RISKS)),
+    owners: facet(z.string().nullable()),
+    sources: facet(z.string()),
+  }),
+  settings: z.strictObject({
+    /** How many people have to approve an action that cannot be taken back. */
+    peopleForFinal: z.number().int().min(1).max(3),
+    /** How many people of the organisation have the right to approve. */
+    approvers: Count,
+  }),
+  /** Whether the caller may decide. */
+  mayDecide: z.boolean(),
+})
+export type StudioMapList = z.infer<typeof StudioMapList>
+
+/** What a machine could not know: a guess with its reason, a question that only a person can answer, or a warning. */
+export const StudioMapPoint = z.strictObject({
+  kind: z.enum(['guess', 'question', 'warning']),
+  code: z.string(),
+  field: z.string().optional(),
+  risk: z.enum(STUDIO_MAP_RISKS),
+  text: z.string(),
+  value: z.unknown().optional(),
+  reason: z.string().optional(),
+})
+export type StudioMapPoint = z.infer<typeof StudioMapPoint>
+
+/** One field that is different. A missing side was not there. */
+export const StudioMapChange = z.strictObject({ path: z.array(z.string()), before: z.unknown().optional(), after: z.unknown().optional() })
+export type StudioMapChange = z.infer<typeof StudioMapChange>
+
+/** What is missing or wrong in an entry: the field, and a sentence. */
+export const StudioMapProblem = z.strictObject({ path: z.array(z.string()), message: z.string() })
+export type StudioMapProblem = z.infer<typeof StudioMapProblem>
+
+/**
+ * Whether the caller can open the document of a source. `closed`: it was deleted, or the caller may not read it; which of the two is not
+ * said. `not_kept`: this project only knows its name.
+ */
+export const STUDIO_MAP_SOURCE_ACCESS = ['open', 'closed', 'not_kept'] as const
+export const StudioMapSource = z.strictObject({
+  kind: z.string(),
+  ref: z.string(),
+  place: z.string().nullable(),
+  /** The words of the source. Null when there are none, and when `access` is `closed`. */
+  quote: z.string().nullable(),
+  access: z.enum(STUDIO_MAP_SOURCE_ACCESS),
+  /** The file in Knowledge, when the caller can open it. */
+  file: Id.nullable(),
+  readAt: z.string().nullable(),
+  /** How it was found: `key`, `match` with the share in percent, `description`, `model` with its name, or `person`. */
+  foundBy: z.strictObject({ method: z.string(), share: z.number().nullable(), model: z.string().nullable() }).nullable(),
+})
+export type StudioMapSource = z.infer<typeof StudioMapSource>
+
+export const STUDIO_MAP_DECISIONS = ['approve', 'reject', 'change', 'give', 'take', 'turn_down', 'bring_back', 'stop'] as const
+export type StudioMapDecisionKind = (typeof STUDIO_MAP_DECISIONS)[number]
+
+export const StudioMapDecision = z.strictObject({
+  decision: z.enum(STUDIO_MAP_DECISIONS),
+  /** Null for a person whose account was deleted. */
+  person: StudioPerson.nullable(),
+  at: Timestamp,
+  note: z.string(),
+  digest: Digest.nullable(),
+  version: Version.nullable(),
+})
+export type StudioMapDecision = z.infer<typeof StudioMapDecision>
+
+/** Why the caller cannot approve this entry as it is. The page has a sentence for each. */
+export const STUDIO_MAP_BLOCKS = [
+  /** The role of the caller may not approve. */
+  'no_right',
+  /** The entry belongs to one other person. */
+  'other_owner',
+  /** The person that it belongs to is not in the organisation any more, or may not approve. */
+  'owner_left',
+  'owner_may_not',
+  'no_owner',
+  'no_source',
+  /** Something is missing or wrong in it (`problems`). */
+  'not_complete',
+  /** Its last day is over. */
+  'last_day_is_over',
+  /** The caller has approved it already, and somebody else has to as well. */
+  'you_did',
+  /** It is approved, or taken out. */
+  'nothing_to_approve',
+] as const
+export type StudioMapBlock = (typeof STUDIO_MAP_BLOCKS)[number]
+
+export const StudioMapEntry = StudioMapItem.extend({
+  /** What the entry says, field by field, without `source`, `state` and `approved`. */
+  content: z.record(z.string(), z.unknown()),
+  origins: z.array(StudioMapSource),
+  /** The file in the package, or where it will be. */
+  file: z.string(),
+  /** The entries that this one names, such as the two objects of a link. `state` is null for one that the map does not have. */
+  names: z.array(StudioMapKey.extend({ title: z.string().nullable(), state: z.enum(STUDIO_MAP_STATES).nullable() })),
+  open: z.array(StudioMapPoint),
+  /** What keeps the entry from being complete: the field, and a sentence. */
+  problems: z.array(StudioMapProblem).max(L.problems),
+  /** What the automatic checks said about this content. Null: nothing checked it. */
+  checks: z.strictObject({ at: Timestamp, results: z.array(z.strictObject({ name: z.string(), outcome: z.enum(['passed', 'failed', 'not_run']), note: z.string().nullable() })) }).nullable(),
+  outdated: z.strictObject({ at: Timestamp, reason: z.string() }).nullable(),
+  /** The approval that agents work with: of this content, or of the one before it, with what changed since. */
+  approved: z.strictObject({ by: StudioPerson.nullable(), at: Timestamp, tested: z.boolean(), note: z.string().nullable(), changes: z.array(StudioMapChange).max(L.changes) }).nullable(),
+  /** The file says that somebody approved it, but nobody did so here. */
+  approvalNotKnown: z.boolean(),
+  /** What a machine found since a person changed or approved the entry. */
+  proposals: z.array(z.strictObject({ digest: Digest, at: Timestamp, changes: z.array(StudioMapChange).max(L.changes), open: z.array(StudioMapPoint) })),
+  /** Who has approved this content so far, and how many have to. */
+  approvals: z.strictObject({ needed: z.number().int().min(1).max(3), given: z.array(z.strictObject({ person: StudioPerson.nullable(), at: Timestamp })) }),
+  /** The person that `owner` names, when it names one. */
+  ownerPerson: StudioPerson.nullable(),
+  /** Why the caller cannot approve it; empty when they can. */
+  blocks: z.array(z.enum(STUDIO_MAP_BLOCKS)),
+  /** What a rejection does: `back` goes back to the approved content, `out` takes the entry out. */
+  rejectMeans: z.enum(['back', 'out']),
+  history: z.array(StudioMapDecision).max(L.history),
+})
+export type StudioMapEntry = z.infer<typeof StudioMapEntry>
+
+const note = z.string().trim().max(L.note).refine(noBidiControls, BIDI_CONTROLS_MESSAGE)
+const seen = { seen: Digest, revision: Revision }
+
+export const StudioMapDecide = z.discriminatedUnion('decision', [
+  z.strictObject({ decision: z.literal('approve'), ...seen, note: note.default('') }),
+  /** `means`: what the page said that this does (`rejectMeans`). */
+  z.strictObject({ decision: z.literal('reject'), revision: Revision, note: note.min(1), means: z.enum(['back', 'out']) }),
+  /** The whole content, as `StudioMapEntry.content` has it. The source stays. */
+  z.strictObject({ decision: z.literal('change'), revision: Revision, content: z.record(z.string().max(200), z.unknown()), note: note.default('') }),
+  z.strictObject({ decision: z.literal('give'), revision: Revision, owner: z.string().min(1).max(300), note: note.default('') }),
+  /** Takes what a machine found (`proposals`), or turns it down. */
+  z.strictObject({ decision: z.literal('take'), revision: Revision, proposal: Digest }),
+  z.strictObject({ decision: z.literal('turn_down'), revision: Revision, proposal: Digest, note: note.default('') }),
+  /** An entry that somebody took out is a draft again. */
+  z.strictObject({ decision: z.literal('bring_back'), revision: Revision }),
+  /** Takes an approval back: agents stop using the entry with the next release. */
+  z.strictObject({ decision: z.literal('stop'), revision: Revision, note: note.min(1) }),
+])
+export type StudioMapDecide = z.input<typeof StudioMapDecide>
+
+export const StudioMapDecided = z.strictObject({
+  entry: StudioMapEntry,
+  /** The version that this decision made, or null when the package is the same. */
+  version: Version.nullable(),
+})
+export type StudioMapDecided = z.infer<typeof StudioMapDecided>
+
+/** `details` of 409 `conflict`: why nothing was decided. */
+export const StudioMapConflict = z.strictObject({
+  /**
+   * `changed`: the entry says something else than the person saw. `decided`: somebody decided about it meanwhile. Otherwise why this decision cannot be made (`STUDIO_MAP_BLOCKS`).
+   */
+  reason: z.enum(['changed', 'decided', 'nothing_to_stop', 'no_such_owner', 'no_such_proposal', 'same_owner', 'id_is_taken', ...STUDIO_MAP_BLOCKS]),
+  /** The last decision about it. */
+  last: StudioMapDecision.nullable().optional(),
+  problems: z.array(StudioMapProblem).max(L.problems).optional(),
+})
+export type StudioMapConflict = z.infer<typeof StudioMapConflict>
+
+export const StudioMapSettings = z.strictObject({ peopleForFinal: z.number().int().min(1).max(3) })
+export type StudioMapSettings = z.infer<typeof StudioMapSettings>
+
+/** Who approved how many entries, and in which time. */
+export const StudioMapReviewers = z.strictObject({
+  people: z.array(
+    z.strictObject({
+      person: StudioPerson.nullable(),
+      approved: Count,
+      rejected: Count,
+      changed: Count,
+      first: Timestamp,
+      last: Timestamp,
+      /** Times in which this person approved very many within two minutes: when, and how many. */
+      fast: z.array(z.strictObject({ from: Timestamp, to: Timestamp, count: Count })).max(20),
+    }),
+  ).max(200),
+})
+export type StudioMapReviewers = z.infer<typeof StudioMapReviewers>
+
+const MAP = '/api/v1/orgs/:orgId/studio/projects/:projectId/map'
+const ENTRY = `${MAP}/entries/:kind/:entryId` as const
+const ofProject = z.strictObject({ orgId: Id, projectId: Id })
+const ofEntry = z.strictObject({ orgId: Id, projectId: Id, kind: z.enum(STUDIO_MAP_KINDS), entryId: EntryId })
+const own = { auth: 'session', scope: 'org' } as const
+
+export const STUDIO_MAP_ROUTES = {
+  'studio.map.list': defineRoute({ ...own, id: 'studio.map.list', method: 'GET', path: MAP, params: ofProject, query: StudioMapQuery, response: StudioMapList }),
+  'studio.map.settings': defineRoute({ ...own, id: 'studio.map.settings', method: 'PATCH', path: MAP, params: ofProject, body: StudioMapSettings, response: StudioMapSettings }),
+  'studio.map.reviewers': defineRoute({ ...own, id: 'studio.map.reviewers', method: 'GET', path: `${MAP}/reviewers`, params: ofProject, response: StudioMapReviewers }),
+  'studio.map.get': defineRoute({ ...own, id: 'studio.map.get', method: 'GET', path: ENTRY, params: ofEntry, response: StudioMapEntry }),
+  'studio.map.decide': defineRoute({
+    ...own, id: 'studio.map.decide', method: 'POST', path: ENTRY, params: ofEntry, body: StudioMapDecide, response: StudioMapDecided, idempotency: 'supported', maxBodyBytes: 2 * STUDIO_PROJECT_LIMITS.fileBytes,
+  }),
+} as const

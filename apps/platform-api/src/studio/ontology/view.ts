@@ -1,0 +1,180 @@
+/** One entry of the map as a person reviews it (ONT-6): what it says, where it comes from, what is open, and why the reader cannot approve it. */
+import type { OrgTx } from '@nexgile/db'
+import type { EntryKind } from '@nexgile/agent-ontology'
+import { REFERENCES, aloneBecause, diffContents, fieldOf, riskOf, type EntryContent, type FieldChange, type MapEntry, type OpenPoint } from '@nexgile/agent-ontology/entry'
+import { PACKAGE_PARTS, readPart, type Source } from '@nexgile/agent-spec/schema'
+import {
+  STUDIO_MAP_LIMITS as L, roleAllows, type OrgRole, type StudioMapBlock, type StudioMapChange, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource,
+} from '@nexgile/platform-client'
+import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
+import { person } from '../projects/store.ts'
+import { fileOf, partOfKind } from './catch-up.ts'
+import { approvalsOf, decisionsOf, readEntries, readEntry, sourceNames, stateOf, type GivenApproval, type MapRow } from './store.ts'
+
+/** The person who looks at the map, or decides. */
+export interface Caller {
+  userId: string
+  role: OrgRole
+  /** The address with which this person signs in: `person:mia@acme.test` in a package. Null when they have none. */
+  email: string | null
+}
+
+export const mayDecide = (caller: Pick<Caller, 'role'>): boolean => roleAllows(caller.role, 'studio.entry.approve')
+
+export async function callerOf(tx: OrgTx, userId: string, role: OrgRole): Promise<Caller> {
+  const [row] = await tx.named('studio.map.caller')<{ email: string | null }>`select primary_email::text as email from users where id = ${userId}`
+  return { userId, role, email: row?.email ?? null }
+}
+
+/** How a package names this person. An address with a character that a package does not take is replaced by the id. */
+export const nameInPackage = ({ email, userId }: Pick<Caller, 'email' | 'userId'>): `person:${string}` =>
+  `person:${email && /^[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}$/.test(email) ? email.toLowerCase() : userId}`
+
+export interface OwnerPerson {
+  id: string
+  name: string | null
+  role: OrgRole
+}
+
+/** The member of the organisation that `person:…` names, or null when there is none (any more). */
+export async function ownerPersonOf(tx: OrgTx, owner: string): Promise<OwnerPerson | null> {
+  const name = owner.slice('person:'.length)
+  const [row] = await tx.named('studio.map.owner')<OwnerPerson>`
+    select u.id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id
+    where m.org_id = ${tx.orgId} and (lower(u.primary_email::text) = lower(${name}) or u.id::text = lower(${name}))`
+  return row ?? null
+}
+
+/** The first day that is over nowhere on earth: an entry is refused as past only when its last day is over for everybody. */
+export const earliestToday = (now: number): string => new Date(now - 12 * 3_600_000).toISOString().slice(0, 10)
+
+const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const sourcesIn = (content: EntryContent): Source[] => (Array.isArray(content.source) ? content.source : content.source === undefined ? [] : [content.source]).filter(isGroup)
+
+/** What keeps an entry from being complete, by the format of its file. */
+export function problemsOf(kind: EntryKind, content: EntryContent): StudioMapProblem[] {
+  const read = readPart(PACKAGE_PARTS[partOfKind(kind)].schema, { ...content, state: 'draft' })
+  return read.ok ? [] : read.problems.slice(0, L.problems).map(({ path, message }) => ({ path: path.map(String), message }))
+}
+
+/** How many people have to approve this entry. */
+export const neededFor = (entry: Pick<MapEntry, 'kind' | 'content'>, peopleForFinal: number): number => (entry.kind === 'action' && entry.content.effect === 'final' ? peopleForFinal : 1)
+
+/** What stops this person from approving the entry, the most important first. */
+export function blocksOf(row: MapRow, caller: Caller, now: { today: string; problems: readonly StudioMapProblem[]; owner: OwnerPerson | null; given: readonly GivenApproval[] }): StudioMapBlock[] {
+  const { content } = row.entry
+  const blocks: StudioMapBlock[] = []
+  if (!mayDecide(caller)) blocks.push('no_right')
+  if (row.removed || row.entry.state === 'approved') return [...blocks, 'nothing_to_approve']
+  if (typeof content.owner !== 'string') blocks.push('no_owner')
+  else if (content.owner.startsWith('person:')) {
+    if (!now.owner) blocks.push('owner_left')
+    else if (!mayDecide(now.owner)) blocks.push('owner_may_not')
+    else if (now.owner.id !== caller.userId) blocks.push('other_owner')
+  }
+  if (sourcesIn(content).length === 0) blocks.push('no_source')
+  // the owner and the source are said above, in words of their own
+  if (row.digest === null || now.problems.some(({ path }) => path[0] !== 'owner' && path[0] !== 'source') || (now.problems.length > 0 && !blocks.some((block) => block === 'no_owner' || block === 'no_source'))) blocks.push('not_complete')
+  const until = isGroup(content.valid) ? content.valid.until : undefined
+  if (typeof until === 'string' && until < now.today) blocks.push('last_day_is_over')
+  if (now.given.some(({ personId }) => personId === caller.userId)) blocks.push('you_did')
+  return blocks
+}
+
+/** `back`: there is an approved content to go back to. `out`: the entry goes. */
+export const rejectMeans = ({ entry }: Pick<MapRow, 'entry'>): 'back' | 'out' => (entry.inUse ? 'back' : 'out')
+
+// ── what the reader may see ──────────────────────────────────────────────────
+
+/**
+ * The documents of these contents that the reader cannot open: deleted, or not theirs to read. Which of the two is not said, as nowhere in
+ * Knowledge. A document that this project knows only by its name is none of them.
+ */
+async function closedDocuments(tx: OrgTx, caller: Caller, row: MapRow, contents: readonly EntryContent[]): Promise<Set<string>> {
+  const kept = row.documents ?? {}
+  const refs = new Set(contents.flatMap(sourcesIn).filter((source) => source.kind === 'document' && Object.hasOwn(kept, source.ref)).map((source) => source.ref))
+  if (refs.size === 0) return refs
+  const open = await readableKnowledgeFiles(tx, caller.userId, [...refs].map((ref) => kept[ref]!))
+  return new Set([...refs].filter((ref) => !open.has(kept[ref]!)))
+}
+
+/** The content without the words of documents that the reader cannot open. */
+function withoutQuotes(content: EntryContent, closed: ReadonlySet<string>): EntryContent {
+  const { source } = content
+  if (closed.size === 0 || source === undefined) return content
+  const strip = (one: Source): Source => {
+    if (!isGroup(one) || one.kind !== 'document' || !closed.has(one.ref)) return one
+    const { quote: _quote, ...rest } = one
+    return rest
+  }
+  return { ...content, source: Array.isArray(source) ? source.map(strip) : strip(source) }
+}
+
+const changesJson = (changes: readonly FieldChange[]): StudioMapChange[] => changes.slice(0, L.changes).map(({ path, ...sides }) => ({ path: path.slice(), ...sides }))
+const pointsJson = (points: readonly OpenPoint[] | undefined): StudioMapPoint[] => (points ?? []).map(({ kind, code, field, risk, text, value, reason }) => ({ kind, code, risk, text, ...(field !== undefined && { field }), ...(value !== undefined && { value }), ...(reason !== undefined && { reason }) }))
+
+/** `source` comes without the words that the reader may not see (`withoutQuotes`). */
+function sourceJson(source: Source, row: MapRow, closed: ReadonlySet<string>): StudioMapSource {
+  const kept = source.kind === 'document' && Object.hasOwn(row.documents ?? {}, source.ref)
+  const access = !kept ? 'not_kept' : closed.has(source.ref) ? 'closed' : 'open'
+  return {
+    kind: String(source.kind), ref: String(source.ref), place: source.place ?? null, quote: source.quote ?? null, access, file: access === 'open' ? row.documents![source.ref]! : null,
+    readAt: source.read_at ?? null,
+    foundBy: source.found_by ? { method: source.found_by.method, share: source.found_by.share ?? null, model: source.found_by.model ?? null } : null,
+  }
+}
+
+/** The entries that this one names, such as the object of a link, with their state. An entry that is not there has none. */
+async function namedBy(tx: OrgTx, projectId: string, { kind, content }: MapEntry): Promise<StudioMapEntry['names']> {
+  const keys = new Map<string, StudioMapKey>()
+  for (const [field, to] of REFERENCES[kind]) {
+    const id = fieldOf(content, field)
+    if (typeof id === 'string' && id !== '' && id.length <= 64) keys.set(`${to}/${id}`, { kind: to, id })
+  }
+  const rows = new Map((await readEntries(tx, projectId, [...keys.values()])).map((row) => [`${row.entry.kind}/${row.entry.content.id}`, row]))
+  return [...keys].map(([key, { kind: to, id }]) => {
+    const row = rows.get(key)
+    return { kind: to, id, title: row ? titleOf(row.entry) : null, state: row ? stateOf(row) : null }
+  })
+}
+
+const titleOf = ({ content }: MapEntry): string => (typeof content.title === 'string' && content.title.trim() !== '' ? content.title : content.id)
+
+/** The entry with everything that a review needs. `row` is read anew when it is not given. */
+export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey, caller: Caller, about: { peopleForFinal: number; now: number }, given?: MapRow): Promise<StudioMapEntry> {
+  const row = given ?? (await readEntry(tx, projectId, key))
+  if (!row) throw new Error(`no row for ${key.kind}/${key.id}`)
+  const { entry } = row
+  const owner = typeof entry.content.owner === 'string' && entry.content.owner.startsWith('person:') ? await ownerPersonOf(tx, entry.content.owner) : null
+  const problems = problemsOf(entry.kind, entry.content)
+  const approvals = row.digest !== null && entry.state !== 'approved' && !row.removed ? await approvalsOf(tx, projectId, key, row.digest, row.countsFrom) : []
+  const closed = await closedDocuments(tx, caller, row, [entry.content, ...(entry.inUse ? [entry.inUse.content] : []), ...(entry.proposals ?? []).map((one) => one.content)])
+  const visible = (content: EntryContent) => withoutQuotes(content, closed)
+  const { source: _source, ...content } = entry.content
+  const inForce = entry.state === 'approved' || entry.state === 'outdated' ? (entry.approved ? { content: entry.content, approved: entry.approved } : undefined) : entry.inUse
+  const history = await decisionsOf(tx, projectId, key, L.history)
+  const approver = inForce ? history.find((one) => one.decision === 'approve' && one.digest === inForce.approved.digest && one.version !== null) : undefined
+
+  return {
+    ...key, title: titleOf(entry), state: stateOf(row), risk: riskOf(entry), alone: aloneBecause(entry), owner: typeof entry.content.owner === 'string' ? entry.content.owner : null, sources: sourceNames(entry),
+    inPackage: row.inPackage, revision: row.revision, digest: row.digest, updatedAt: row.updatedAt.toISOString(),
+    content,
+    origins: sourcesIn(visible(entry.content)).map((source) => sourceJson(source, row, closed)),
+    file: fileOf(entry.kind, entry.content.id),
+    names: await namedBy(tx, projectId, entry),
+    open: pointsJson(entry.open),
+    problems,
+    checks: entry.checks && entry.checks.digest === row.digest ? { at: entry.checks.at, results: entry.checks.results.map(({ name, outcome, note }) => ({ name, outcome, note: note ?? null })) } : null,
+    outdated: entry.outdated ? { at: entry.outdated.at, reason: entry.outdated.reason } : null,
+    approved: inForce
+      ? { by: approver?.person ?? null, at: inForce.approved.at, tested: inForce.approved.tested, note: inForce.approved.note ?? null, changes: changesJson(diffContents(visible(inForce.content), visible(entry.content))) }
+      : null,
+    approvalNotKnown: row.saysApproved === true && !row.removed && inForce === undefined,
+    proposals: (entry.proposals ?? []).map(({ content: other, digest, at, open }) => ({ digest, at, changes: changesJson(diffContents(visible(entry.content), visible(other))), open: pointsJson(open) })),
+    approvals: { needed: neededFor(entry, about.peopleForFinal), given: approvals.map(({ personId, name, at }) => ({ person: person(personId, name), at: at.toISOString() })) },
+    ownerPerson: owner ? person(owner.id, owner.name) : null,
+    blocks: blocksOf(row, caller, { today: earliestToday(about.now), problems, owner, given: approvals }),
+    rejectMeans: rejectMeans(row),
+    history,
+  }
+}

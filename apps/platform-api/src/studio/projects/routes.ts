@@ -26,7 +26,8 @@ const CREATE = { action: 'studio.project.create', orgFrom: 'params.orgId' } as c
 const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
-function actorOf(ctx: RequestContext): StudioActor {
+/** The person of the request: every route of a project takes a browser session. */
+export function actorOf(ctx: RequestContext): StudioActor & { userId: string } {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
   const actor = auditActor(ctx.principal)
   return {

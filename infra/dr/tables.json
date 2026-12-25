@@ -1085,6 +1085,15 @@
   "studio_files": {
     "optional": true
   },
+  "studio_map_decisions": {
+    "optional": true
+  },
+  "studio_map_entries": {
+    "optional": true
+  },
+  "studio_maps": {
+    "optional": true
+  },
   "studio_projects": {
     "optional": true
   },

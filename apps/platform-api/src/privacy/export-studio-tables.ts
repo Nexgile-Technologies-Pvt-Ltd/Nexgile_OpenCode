@@ -1,6 +1,6 @@
 /**
- * Studio's tables in an organisation's export (STU-2): every project with all its versions and files, as `tables/studio_*.jsonl`. The
- * types only of export-tables.ts are used here: it takes these in.
+ * Studio's tables in an organisation's export (STU-2): every project with all its versions and files, and its business map with every
+ * decision about it (ONT-6), as `tables/studio_*.jsonl`. The types only of export-tables.ts are used here: it takes these in.
  */
 import type { TableFile } from './export-tables.ts'
 
@@ -34,5 +34,30 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
         and (${id(after, 'project_id')}::uuid is null
           or (project_id, path, from_version) > (${id(after, 'project_id')}::uuid, ${id(after, 'path')}::text collate "C", ${number(after, 'from_version')}::int))
       order by project_id, path, from_version limit ${limit}`,
+  },
+  studio_maps: {
+    columns: ['org_id', 'project_id', 'version', 'people_for_final'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_maps')<Row>`
+      select org_id, project_id, version, people_for_final from studio_maps
+      where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid)
+      order by project_id limit ${limit}`,
+  },
+  studio_map_entries: {
+    columns: ['org_id', 'project_id', 'kind', 'entry_id', 'in_package', 'state', 'revision', 'content', 'digest', 'about', 'counts_from', 'title', 'owner', 'risk', 'rank', 'alone', 'sources', 'updated_at'],
+    // an entry can have as much as a file
+    pageRows: 20,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_map_entries')<Row>`
+      select org_id, project_id, kind, entry_id, in_package, state, revision, content, digest, about, counts_from, title, owner, risk, rank, alone, to_jsonb(sources) as sources, updated_at
+      from studio_map_entries where org_id = ${tx.orgId}
+        and (${id(after, 'project_id')}::uuid is null
+          or (project_id, kind, entry_id) > (${id(after, 'project_id')}::uuid, ${id(after, 'kind')}::text, ${id(after, 'entry_id')}::text collate "C"))
+      order by project_id, kind, entry_id limit ${limit}`,
+  },
+  studio_map_decisions: {
+    columns: ['id', 'org_id', 'project_id', 'kind', 'entry_id', 'decision', 'digest', 'digest_after', 'revision', 'person_id', 'decided_at', 'note', 'version'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_map_decisions')<Row>`
+      select id, org_id, project_id, kind, entry_id, decision, digest, digest_after, revision, person_id, decided_at, note, version
+      from studio_map_decisions where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
   },
 }

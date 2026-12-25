@@ -395,14 +395,19 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'studio_project',
-    tables: ['studio_projects', 'studio_versions', 'studio_files'],
+    tables: ['studio_projects', 'studio_versions', 'studio_files', 'studio_map_entries', 'studio_map_decisions'],
     rows: 5,
-    read: (tx, after, limit) => tx.named('knowledge.places.studio')<ScanRow>`
+    // an entry of a business map is JSON that can hold what `jsonb` does not take, so it comes as text
+    read: async (tx, after, limit) => (await tx.named('knowledge.places.studio')<ScanRow & { map: string[] | null; out: string[] | null }>`
       select p.id::text as id, p.id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.description,
         (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is null)) as text,
         jsonb_build_array((select jsonb_agg(v.message) from studio_versions v where v.org_id = p.org_id and v.project_id = p.id),
-          (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is not null)) as old
-      from studio_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
+          (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is not null),
+          (select jsonb_agg(d.note) from studio_map_decisions d where d.org_id = p.org_id and d.project_id = p.id)) as old,
+        (select jsonb_agg(json_build_array(e.content, e.about)::text) from studio_map_entries e where e.org_id = p.org_id and e.project_id = p.id and e.state <> 'removed') as map,
+        (select jsonb_agg(json_build_array(e.content, e.about)::text) from studio_map_entries e where e.org_id = p.org_id and e.project_id = p.id and e.state = 'removed') as out
+      from studio_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`
+    ).map(({ map, out, ...row }) => ({ ...row, text: [row.text, (map ?? []).map((entry): unknown => JSON.parse(entry))], old: [row.old, (out ?? []).map((entry): unknown => JSON.parse(entry))] })),
   },
   {
     kind: 'project_request',

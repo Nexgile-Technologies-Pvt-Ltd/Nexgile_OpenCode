@@ -116,3 +116,7 @@ The OpenAPI file of a service gives objects, reads and actions, each with its gu
 ## Owners who left
 
 `withoutOwner(map, people)` names the entries that nobody can decide about. What they approved stays in use, because they had the right when they signed. The new owner is a change of the entry, so the new owner approves it again.
+
+## The review in Studio
+
+Who decides about an entry, and what a decision is bound to: [map-review.md](map-review.md).

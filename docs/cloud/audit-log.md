@@ -1027,6 +1027,15 @@ audit rows until retention or OPS-07 removes them.
 | `studio.project.described` | `studio_project` | `changed` |  | A person changed a project's title or its description. |
 | `studio.project.deleted` | `studio_project` | `version` |  | A person deleted a project. It can be brought back for 30 days, then `studio.projects.purge` deletes it with all its versions. |
 | `studio.project.brought_back` | `studio_project` | `version` |  | A person brought a deleted project back. |
-| `studio.version.saved` | `studio_project` | `version`, `basedOn`, `joined`, `madeBy`, `changedFiles` |  | A new version of a project's package was saved: on which version it was based, whether it was joined with what others had saved since, and who wrote it (a person, the assistant for them, or the customer's Git). |
+| `studio.version.saved` | `studio_project` | `version`, `basedOn`, `joined`, `madeBy`, `changedFiles` |  | A new version of a project's package was saved: on which version it was based, whether it was joined with what others had saved since, and who wrote it (a person, the assistant for them, the customer's Git, or nobody: `review` when a person only approved an entry of the map). |
 | `studio.version.restored` | `studio_project` | `version`, `restoredFrom`, `changedFiles` |  | A person took the files of an old version again, as a new version. |
+| `studio.entry.approved` | `studio_project` | `entry`, `digest`, `version`, `people`, `needed`, `together` |  | A person approved an entry of the business map, exactly in the words that they saw. `people` of `needed` have approved it now; `version` is the version of the project that holds the approval, or null while somebody else still has to approve it. `together`: how many entries this person approved with the same click. |
+| `studio.entry.rejected` | `studio_project` | `entry`, `digest`, `version`, `back` |  | A person rejected an entry of the business map: it is out, or (`back`) it says again what was approved before. |
+| `studio.entry.changed` | `studio_project` | `entry`, `digest`, `digestAfter`, `version` |  | A person changed an entry of the business map during its review, or took what a machine had found for it. |
+| `studio.entry.given` | `studio_project` | `entry`, `digest`, `digestAfter`, `version` |  | A person gave an entry of the business map to another owner, who has to approve it again. |
+| `studio.entry.proposal_turned_down` | `studio_project` | `entry`, `digest`, `digestAfter`, `version` |  | A person turned down what a machine had found for an entry that a person changed or approved. |
+| `studio.entry.brought_back` | `studio_project` | `entry`, `digest`, `digestAfter`, `version` |  | A person brought an entry back that was out. It is a draft again. |
+| `studio.entry.stopped` | `studio_project` | `entry`, `digest`, `digestAfter`, `version` |  | A person took an approval back because the entry is not right any more. |
+| `studio.map.approved_fast` | `studio_project` | `count`, `seconds` |  | A person approved very many entries of the business map in a very short time. The map shows it to whoever may approve. |
+| `studio.map.settings_changed` | `studio_project` | `peopleForFinal` |  | A person changed how many people have to approve an action that cannot be taken back. |
 <!-- catalogue:end -->

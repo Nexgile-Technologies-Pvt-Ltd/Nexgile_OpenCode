@@ -58,7 +58,8 @@ export async function openProject(tx: OrgTx, projectId: string): Promise<Project
   return project
 }
 
-async function holdProject(tx: OrgTx, projectId: string): Promise<ProjectRow> {
+/** The project, held until the end of the transaction: every save of it comes after this one. */
+export async function holdProject(tx: OrgTx, projectId: string): Promise<ProjectRow> {
   const project = await lockProject(tx, projectId)
   if (!project || project.deletedAt) throw missing(project)
   return project

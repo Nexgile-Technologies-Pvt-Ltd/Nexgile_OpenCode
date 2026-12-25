@@ -1,7 +1,8 @@
 /**
  * What a person's own export has of Studio (OPS-07; docs/privacy/data-inventory.md): the list of the versions that they made,
- * `studio-versions.json`: when, in which project, and the sentence they wrote. The files belong to the organisation, whose export has
- * them (privacy/export-studio-tables.ts).
+ * `studio-versions.json`: when, in which project, and the sentence they wrote; and what they decided about the entries of business maps,
+ * `studio-decisions.json` (ONT-6). The files and the entries belong to the organisation, whose export has them
+ * (privacy/export-studio-tables.ts).
  */
 import { registerExportPart, type ExportPartContext } from '../privacy/index.ts'
 
@@ -17,6 +18,18 @@ interface VersionRow {
   message: string
 }
 
+interface DecisionRow {
+  org_id: string
+  project_id: string
+  title: string
+  kind: string
+  entry_id: string
+  decision: string
+  decided_at: Date
+  note: string
+  version: number | null
+}
+
 export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> {
   const orgs = await ctx.db.withUser(
     ctx.userId,
@@ -26,6 +39,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     { name: 'studio.export_orgs' },
   )
   const versions: VersionRow[] = []
+  const decisions: DecisionRow[] = []
   for (const { org_id } of orgs) {
     versions.push(
       ...(await ctx.db.withOrg(
@@ -37,12 +51,27 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
+    decisions.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_decisions')<DecisionRow>`
+          select d.org_id, d.project_id, p.title, d.kind, d.entry_id, d.decision, d.decided_at, d.note, d.version
+          from studio_map_decisions d join studio_projects p on p.org_id = d.org_id and p.id = d.project_id
+          where d.org_id = ${tx.orgId} and d.person_id = ${ctx.userId} order by d.decided_at, d.id`,
+        { name: 'studio.export', userId: ctx.userId },
+      )),
+    )
   }
   ctx.archive.addRedactedJson(
     'studio-versions.json',
     versions.map((v) => ({ orgId: v.org_id, projectId: v.project_id, project: v.title, version: v.version, madeBy: v.made_by, createdAt: new Date(v.created_at).toISOString(), message: v.message })),
   )
   ctx.count('studioVersions', versions.length)
+  ctx.archive.addRedactedJson(
+    'studio-decisions.json',
+    decisions.map((d) => ({ orgId: d.org_id, projectId: d.project_id, project: d.title, entry: `${d.kind}/${d.entry_id}`, decision: d.decision, decidedAt: new Date(d.decided_at).toISOString(), note: d.note, version: d.version })),
+  )
+  ctx.count('studioDecisions', decisions.length)
 }
 
 let registered = false
