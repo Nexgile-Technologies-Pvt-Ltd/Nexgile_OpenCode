@@ -131,7 +131,7 @@ Every call of the Runtime goes through one network part, which knows the custome
 
 **A cache on the way answers nothing.** A proxy may keep the answer of a business system that says nothing about caches, and give it out for days. The Runtime sends `Cache-Control: no-cache, no-store` with each read, so the look right before a payment sees what is there now. The functions of your own [action workers](workers.md) ask your systems themselves: send the same header there.
 
-A proxy needs an address with `http://` or `https://`. SOCKS and automatic configuration files (PAC) are not supported.
+A proxy needs an address with `http://` or `https://`. SOCKS and automatic configuration files (PAC) are not supported. The login is a name with a password (Basic). A proxy that takes only the sign-in of a Windows machine (Negotiate, Kerberos, NTLM) needs a rule that lets the machine of the Runtime through.
 
 ## For developers
 

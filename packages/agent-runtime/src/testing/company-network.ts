@@ -25,8 +25,8 @@ export interface Company {
   close(): void
 }
 
-/** `names`: the hosts that the certificate is for. `login`: "name:password". Null on a machine without openssl. */
-export async function openCompany({ names, login }: { names: readonly string[]; login: string }): Promise<Company | null> {
+/** `names`: the hosts that the certificate is for. `login`: "name:password". `offers`: the ways to sign in at the proxy. Null on a machine without openssl. */
+export async function openCompany({ names, login, offers = ['Basic realm="made-up"'] }: { names: readonly string[]; login: string; offers?: readonly string[] }): Promise<Company | null> {
   if (!openssl) return null
   const dir = mkdtempSync(join(tmpdir(), 'nexgile-network-'))
   const server = certificates(openssl, dir, names)
@@ -37,7 +37,7 @@ export async function openCompany({ names, login }: { names: readonly string[]; 
     socket.on('error', () => {})
     const allowed = request.headers['proxy-authorization'] === `Basic ${Buffer.from(login).toString('base64')}`
     asked.push({ host: request.url ?? '', allowed })
-    if (!allowed) return void socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="made-up"\r\nContent-Length: 0\r\n\r\n')
+    if (!allowed) return void socket.end(`HTTP/1.1 407 Proxy Authentication Required\r\n${offers.map((way) => `Proxy-Authenticate: ${way}\r\n`).join('')}Content-Length: 0\r\n\r\n`)
     const onwards = net.connect(behind, '127.0.0.1', () => {
       socket.write('HTTP/1.1 200 Connection established\r\n\r\n')
       socket.pipe(onwards).pipe(socket)

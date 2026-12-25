@@ -183,6 +183,16 @@ describe('what the system says about a no', () => {
     expect(await said(403, 'no', 'text/plain')).toBe('refused: The account of the connection may not do this in the system "ledger" (HTTP 403).')
   })
 
+  test('a proxy that has another way beside a name with a password does not know this login; one without that way says which it takes', async () => {
+    const said = async (offers: string | null) => {
+      const server = await wire(() => answer(407, '', offers === null ? {} : { 'proxy-authenticate': offers }))
+      const outcome = await connected({ url: server.url }).connector.write(callOf(POST))
+      return outcome.kind === 'not_sent' ? outcome.message : outcome.kind
+    }
+    for (const offers of [null, 'Basic realm="x"', 'Negotiate, NTLM, basic realm="x"', 'SomethingElse realm="NTLMv9"']) expect(await said(offers)).toBe('The proxy on the way to the system "ledger" does not accept the login of the Runtime.')
+    expect(await said('Digest realm="x", nonce="y"')).toStartWith('The proxy on the way to the system "ledger" takes only a login with Digest. ')
+  })
+
   test('a cut body of a refusal changes nothing: the status is known', async () => {
     const cut = answer(422, '{"message":"no"}')
     const server = await wire((_, socket) => void socket.end(cut.subarray(0, cut.length - 4)))

@@ -60,6 +60,17 @@ describe.skipIf(!hasOpenssl)('from the network of a company', () => {
     expect(company.asked.every(({ allowed }) => allowed)).toBe(true)
   }, 30_000)
 
+  test('a proxy that takes only the sign-in of a Windows machine: the message says which, and what helps', async () => {
+    const windows = await openCompany({ names: ['ledger.example.test'], login: 'nobody:has this', offers: ['Negotiate', 'NTLM'] })
+    try {
+      const { read, write } = await callBoth({ proxy: windows!.address }, undefined, { header: 'X-Api-Key' })
+      const message = 'The proxy on the way to the system "ledger" takes only a login with Negotiate or NTLM. The Runtime has a name with a password (Basic). Ask for that way, or for a rule that lets this machine through without a login.'
+      expect([read, write]).toEqual([{ kind: 'not_sent', code: 'proxy_refused', message }, { kind: 'not_sent', code: 'proxy_refused', message }])
+    } finally {
+      windows?.close()
+    }
+  }, 30_000)
+
   test('what the proxy or the certificate stops was not sent', async () => {
     const nowhere = `http://127.0.0.1:${await closedPort()}`
     const stops: [string, object, string | undefined][] = [['proxy_refused', {}, 'runtime:another'], ['not_trusted', { certificates: [] }, undefined], ['not_reachable', { proxy: nowhere }, undefined]]

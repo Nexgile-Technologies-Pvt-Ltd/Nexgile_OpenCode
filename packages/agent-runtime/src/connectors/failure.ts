@@ -68,8 +68,18 @@ export function networkFailure(error: unknown, system: string): CallFailure {
 
 function noTunnel(error: unknown, system: string): CallFailure {
   const status = /tunnel: (\d{3})\b/.exec(error instanceof Error ? error.message : '')?.[1]
-  if (status === '407') return new CallFailure('not_sent', 'proxy_refused', `The proxy on the way to ${system} does not accept the login of the Runtime.`)
+  if (status === '407') return proxyRefused((error as { headers?: unknown }).headers, system)
   return new CallFailure('not_sent', 'not_reachable', `The proxy opens no way to ${system}${status === undefined ? '' : ` (HTTP ${status})`}.`, true)
+}
+
+/** Many proxies of companies take only the sign-in of a Windows machine, which no other login makes good. */
+export function proxyRefused(headers: unknown, system: string): CallFailure {
+  const ways = (headers instanceof Headers && headers.get('proxy-authenticate')) || 'Basic'
+  const others = ['Negotiate', 'Kerberos', 'NTLM', 'Digest'].filter((way) => new RegExp(`\\b${way}\\b`, 'i').test(ways))
+  const why = others.length === 0 || /\bbasic\b/i.test(ways)
+    ? 'does not accept the login of the Runtime.'
+    : `takes only a login with ${others.join(' or ')}. The Runtime has a name with a password (Basic). Ask for that way, or for a rule that lets this machine through without a login.`
+  return new CallFailure('not_sent', 'proxy_refused', `The proxy on the way to ${system} ${why}`)
 }
 
 function codeOf(error: unknown): string {
