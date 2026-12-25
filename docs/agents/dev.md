@@ -124,11 +124,16 @@ models:
     main: { connection: mine, model: claude-haiku-5-5 }
   exchangeRates: { EUR: "1.10" }
 timeZone: Europe/Berlin
+events:
+  # which package, workflow and start, and the secret of the system that signs: starts.md
+  refunds.refund.order-returned: { secret: { env: SHOP_EVENTS } }
 testWorkers:
   prices: { command: [bun, ../prices/worker.ts] }
 ```
 
-`connections`, `content`, `timeZone` and `models.roles` mean what they mean for an area in the [settings of a Runtime](runtime.md), and `network`, `secrets`, `models.connections` and `models.exchangeRates` what they mean at its top. `testWorkers` is for [`nexgile-agents test`](tests.md#your-own-functions), which starts your worker with this command. `dev` does not look at it. A path begins at this file. **Write no key into it:** `{ env: NAME }` names a variable, `{ file: ./key.txt }` a file.
+`connections`, `content`, `events`, `timeZone` and `models.roles` mean what they mean for an area in the [settings of a Runtime](runtime.md), and `network`, `secrets`, `models.connections` and `models.exchangeRates` what they mean at its top. `testWorkers` is for [`nexgile-agents test`](tests.md#your-own-functions), which starts your worker with this command. `dev` does not look at it. A path begins at this file. **Write no key into it:** `{ env: NAME }` names a variable, `{ file: ./key.txt }` a file.
+
+The area is called `development`. So the start `order-returned` in the example takes its [signed events](starts.md#with-a-signature) at `http://127.0.0.1:4170/api/v1/events/development.refunds.refund.order-returned`.
 
 When you save this file, the Runtime starts again, which takes about two seconds. With a mistake in it, the Runtime goes on with the settings of before.
 

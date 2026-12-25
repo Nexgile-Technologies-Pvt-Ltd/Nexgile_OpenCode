@@ -1,5 +1,7 @@
 /** The runs of `nexgile-agents dev` (ADK-3): what stands in the terminal, and what a person types there. With the refund example, a made-up model and a made-up finance system. */
+import { keyOfSecret, signatureOf } from '@nexgile/agent-runtime/triggers'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { CTRL_C, CTRL_D } from '../../../../infra/dev/terminal.ts'
 import { comeIn, devFolders, type DevFolders } from './dev-command.ts'
@@ -162,6 +164,29 @@ test('--run starts a run at once and after each change, but not with a mistake; 
   // the run with the mistake would have asked the model too
   expect(finance.vendors.seen.length).toBe(asked + 1)
   expect(dev.read()).not.toContain('yes or no?')
+  dev.process.kill('SIGINT')
+  expect(await dev.ended).toBe(0)
+}, 60_000)
+
+test('an event of another system starts a run, signed with the secret that the settings of the folder name', async () => {
+  const folder = shop('event')
+  change(join(folder, 'workflows/refund.yaml'), 'triggers:\n', 'triggers:\n  - { id: letter-came, kind: event, proof: signature }\n')
+  change(join(folder, '.nexgile-dev.yaml'), 'connections:', 'events: { refund.refund.letter-came: { secret: { env: SHOP_EVENTS } } }\nconnections:')
+  reads('120.00')
+  const secret = `whsec_${randomBytes(32).toString('base64')}`
+  const dev = folders.start(folder, [], { SHOP_EVENTS: secret })
+  const link = (await dev.line(LINK))[1]!
+  const body = JSON.stringify({ invoiceId: 'INV-1', letter: 'Please.', shop: 'not asked for' })
+  const send = (key: string) => {
+    const [id, timestamp] = ['event-1', String(Math.floor(Date.now() / 1000))]
+    const signature = signatureOf(keyOfSecret(key)!, { id, timestamp, body: Buffer.from(body) })
+    return Bun.fetch(new URL('/api/v1/events/development.refund.refund.letter-came', link), { method: 'POST', headers: { 'content-type': 'application/json', 'webhook-id': id, 'webhook-timestamp': timestamp, 'webhook-signature': signature }, body })
+  }
+  expect((await send(`whsec_${randomBytes(32).toString('base64')}`)).status).toBe(401)
+  expect((await send(secret)).status).toBe(202)
+  await dev.line(/^INV-1: refund begins with \{"invoiceId":"INV-1","letter":"Please\."\}$/)
+  await dev.line(/^INV-1: done, after /)
+  expect(dev.read()).not.toContain(secret)
   dev.process.kill('SIGINT')
   expect(await dev.ended).toBe(0)
 }, 60_000)

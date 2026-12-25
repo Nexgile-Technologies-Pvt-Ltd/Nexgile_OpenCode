@@ -89,17 +89,19 @@ network: { certificates: [ca.pem, /etc/own.pem] }
 connections: { ledger: { kind: http, settings: { url: "https://ledger.example.com", sign_in: bearer }, secret: { file: ../secret } } }
 timeZone: Asia/Tokyo
 content: { places: { modelInput: { email: hide } } }
+events: { shop.refund.returned: { secret: { env: SHOP_EVENTS }, oldSecret: { file: old.txt } } }
 `)
   expect(settings.models.connections.a.key).toEqual({ file: join(cwd, 'pkg/key.txt') })
   expect(settings.models.exchangeRates).toMatchObject({ EUR: '1.1', XAF: '0.001', GBP: '1.2' })
   expect(settings.network.certificates).toEqual([join(cwd, 'pkg/ca.pem'), resolve('/etc/own.pem')])
   const { development } = settings.areas
   expect(development.connections.ledger.secret).toEqual({ file: join(cwd, 'secret') })
+  expect(development.events).toEqual({ 'shop.refund.returned': { secret: { env: 'SHOP_EVENTS' }, oldSecret: { file: join(cwd, 'pkg/old.txt') } } })
   expect(development).toMatchObject({ timeZone: 'Asia/Tokyo', content: { places: { modelInput: { email: 'hide' } } } })
 })
 
 test('the place of a mistake that the Runtime finds is that of the file, also when a name has a dot in it', () => {
-  const { file } = settingsOf('timeZone: UTC\nconnections:\n  ledger:\n    kind: http\n    settings: { url: x, headers: { a.b: { c: 1 } }, list: [1, { d: 2 }] }\nmodels:\n  roles:\n    main: { model: m }\n')
+  const { file } = settingsOf('timeZone: UTC\nconnections:\n  ledger:\n    kind: http\n    settings: { url: x, headers: { a.b: { c: 1 } }, list: [1, { d: 2 }] }\nmodels:\n  roles:\n    main: { model: m }\nevents:\n  shop.refund.returned: { secret: hidden-word }\n')
   const at = (field: string) => {
     const found = file.findingFor(field, 'is wrong')
     return found && [found.line, found.column, found.place]
@@ -108,6 +110,7 @@ test('the place of a mistake that the Runtime finds is that of the file, also wh
   expect(at('areas.development.connections.ledger.settings.url')).toEqual([5, 17, 'connections.ledger.settings.url'])
   expect(at('areas.development.connections.ledger.settings.headers.a.b.c')).toEqual([5, 43, 'connections.ledger.settings.headers.a.b.c'])
   expect(at('areas.development.connections.ledger.settings.list.1.d')).toEqual([5, 65, 'connections.ledger.settings.list.1.d'])
+  expect(at('areas.development.events.shop.refund.returned.secret')).toEqual([10, 27, 'events.shop.refund.returned.secret'])
   // one that is missing: the group that it belongs to
   expect(at('models.areas.development.main.connection')).toEqual([8, 5, 'models.roles.main.connection'])
   // what "dev" itself has written
@@ -119,10 +122,10 @@ test('the place of a mistake that the Runtime finds is that of the file, also wh
 test('mistakes of the form are found without the Runtime, and no text of the file is repeated', () => {
   const findings = (text: string) => settingsOf(text).file.findings.map(({ line, column, place: where, message }) => `${line}:${column} ${where}: ${message}`)
   expect(findings('model: x\nmodels: { role: {} }\n')).toEqual([
-    '1:1 model: There is no such setting here. Possible are connections, content, models, network, secrets, testWorkers, timeZone.',
+    '1:1 model: There is no such setting here. Possible are connections, content, events, models, network, secrets, testWorkers, timeZone.',
     '2:11 models.role: There is no such setting here. Possible are connections, exchangeRates, roles.',
   ])
-  expect(findings('- a\n')).toEqual(['1:1 : This file has no settings. Possible are connections, content, models, network, secrets, testWorkers, timeZone.'])
+  expect(findings('- a\n')).toEqual(['1:1 : This file has no settings. Possible are connections, content, events, models, network, secrets, testWorkers, timeZone.'])
   expect(findings('models: 3\n')).toEqual(['1:1 models: This is a group with connections, exchangeRates, roles.'])
   expect(findings('timeZone: UTC\ntimeZone: UTC\n')).toEqual(['2:1 : The same setting is there twice.'])
   expect(findings('secrets: "hidden-word\n').join()).not.toContain('hidden-word')
