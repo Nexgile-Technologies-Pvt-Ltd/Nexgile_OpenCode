@@ -196,8 +196,28 @@ const CREDENTIAL_ELEMENT_RE = new RegExp(String.raw`(<(?:[\w.-]{1,40}:)?[\w.-]{0
 const NAMED_VALUE_RE = /(<(field|name)>\s{0,20}([\w.]{1,120}?)(?:__c)?\s{0,20}<\/\2>\s{0,200}(?:<dataType>\w{1,40}<\/dataType>\s{0,200})?<value(?:\s[^<>]{0,200})?>\s{0,200}(?:<stringValue>)?)([^<]{1,8000})(?=<)/gi;
 /** What a load package of SSIS marks as sensitive (CIX-10): `<DTS:Property DTS:Name="ParameterValue" DTS:Sensitive="1">…</DTS:Property>`. */
 const SENSITIVE_ELEMENT_RE = /(\bSensitive\s{0,20}=\s{0,20}"(?:1|true)"[^<>]{0,2000}>)([^<]{1,8000})/gi;
-/** `password="…"` with everything between the quotes, also after `As String` of Visual Basic. */
-const CREDENTIAL_ATTRIBUTE_RE = new RegExp(String.raw`((?:${CREDENTIAL_WORD})(?:\w{0,20}\s{1,20}as\s{1,20}string)?\s{0,20}=\s{0,20})("(?=\S)[^"\r\n]{1,4000}"|'(?=\S)[^'\r\n]{1,4000}')`, 'gi');
+/**
+ * The type of a variable, a parameter or a column, between its name and its value: `: string`, `text`, `[32]`,
+ * `CONSTANT VARCHAR2(30)`, `nvarchar(50) NOT NULL`, `As String`. It stands on the line of the name, and a word that joins
+ * two sentences or conditions is none.
+ */
+const DECLARED_TYPE = String.raw`(?:\w{0,20}\s{1,20}as\s{1,20}string|[ \t]{0,5}\[[^\]'"\r\n]{0,20}\]`
+  + String.raw`|(?:[ \t]{1,20}|[ \t]{0,20}[?!]?:[ \t]{0,20})(?:constant[ \t]{1,20})?(?!(?:is|and|or|in|then|else|was|were|for|of|to|from|where|must|if|when|with|by|not|default)\b)[a-z_][\w.%]{0,60}`
+  + String.raw`(?:<[^<>'"\r\n]{0,60}>|[ \t]{0,5}\([^()'"\r\n]{0,40}\)|\[[^\]'"\r\n]{0,20}\]|\?){0,3}`
+  + String.raw`(?:[ \t]{1,20}(?:varying(?:[ \t]{0,5}\([ \t]{0,5}\d{1,9}[ \t]{0,5}\))?|not[ \t]{1,5}null|null|collate[ \t]{1,5}[\w."]{1,60})|[ \t]{0,5}\|[ \t]{0,5}(?:null|undefined|none)){0,4})`;
+/** What a language writes before the quotes of a text: `N'…'` of SQL Server, `b"…"` of Python. */
+const LITERAL_PREFIX = String.raw`(?:(?:u&|rb|br|[nebrfu@])(?=["']))?`;
+/**
+ * `password="…"` with everything between the quotes, whatever sign gives the value (`:=`, `=>`, `DEFAULT`) and whatever
+ * type stands between the name and it. A quote that is doubled belongs to the value. What a parser compares its `token`
+ * with is none.
+ */
+const CREDENTIAL_LITERAL_RE = new RegExp(
+  String.raw`((?:${CREDENTIAL_WORD})(?:${DECLARED_TYPE})?(?:\s{0,20}(?::=|=>|=(?!=))|\s{1,20}default\b)\s{0,20}${LITERAL_PREFIX})("(?=\S)(?:[^"\r\n]|""){1,4000}"|'(?=\S)(?:[^'\r\n]|''){1,4000}')`,
+  'gi',
+);
+/** `CREATE USER … IDENTIFIED BY "…"`, `ALTER ROLE … PASSWORD '…'`. */
+const LOGIN_PASSWORD_RE = /(\b(?:create|alter)\s{1,20}(?:user|role|login)\b[^;'"]{1,200}?\b(?:identified\s{1,20}by|password)\s{1,20}(?:values\s{1,20})?)("[^"\r\n]{1,400}"|'(?:[^'\r\n]|''){1,400}')/gi;
 const CONNECTION_ATTRIBUTE_RE = /(connectionstring\s{0,20}=\s{0,20})("[^"]{1,4000}"|'[^']{1,4000}')/gi;
 /** A credential of a connection string wherever it stands: after a `;` or as the first thing between quotes or tags. */
 const LOOSE_CREDENTIAL_RE = new RegExp(
@@ -216,7 +236,7 @@ const inQuotes = (quoted: string, mask: (value: string) => string): string => qu
  * before it is cut into passages: an attribute's name and its value can be on two lines.
  */
 export function redactSecretsInMarkup(text: string): string {
-  if (!text.includes('=') && !text.includes('<')) return text;
+  if (!/[=<]|\bdefault\b|\bidentified\b|\bpassword\b/i.test(text)) return text;
   return text
     .replace(CONNECTION_ATTRIBUTE_RE, (_, key: string, quoted: string) => key + inQuotes(quoted, maskConnectionString))
     .replace(SETTING_TAG_RE, (tag) => {
@@ -232,7 +252,8 @@ export function redactSecretsInMarkup(text: string): string {
     .replace(NAMED_VALUE_RE, (_, head: string, _element: string, name: string, value: string) => head + maskSetting(name, value))
     .replace(CREDENTIAL_ELEMENT_RE, (all, head: string, value: string) => (value.trim() === '' ? all : head + maskKeepingLines(value)))
     .replace(SENSITIVE_ELEMENT_RE, (all, head: string, value: string) => (value.trim() === '' ? all : head + maskKeepingLines(value)))
-    .replace(CREDENTIAL_ATTRIBUTE_RE, (_, key: string, quoted: string) => key + inQuotes(quoted, maskKeepingLines))
+    .replace(CREDENTIAL_LITERAL_RE, (_, key: string, quoted: string) => key + inQuotes(quoted, maskKeepingLines))
+    .replace(LOGIN_PASSWORD_RE, (_, key: string, quoted: string) => key + inQuotes(quoted, maskKeepingLines))
     .replace(LOOSE_CREDENTIAL_RE, `$1${REDACTED_VALUE}`)
     .replace(SIGNATURE_RE, `$1${REDACTED_VALUE}`);
 }
@@ -247,7 +268,7 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/\b(authorization\s*[:=]\s*)(?:bearer|basic|token)?\s*[^\s,;"']+/gi, `$1${REDACTED_VALUE}`],
   [/\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED_VALUE}`],
   // api_key=..., "token": "...", password: ...
-  [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|token)["']?\s*[:=：]\s*["']?)[^\s"',;&]+/gi, `$1${REDACTED_VALUE}`],
+  [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|token)["']?\s*(?::=|=>|={1,3}|[:：])\s*(?:(?:u&|rb|br|[nebrfu@])(?=["']))?["']?)[^\s"',;&]+/gi, `$1${REDACTED_VALUE}`],
   // 密码：…, 密钥=…: only a value in the letters of a keyboard, since a rule about passwords goes on in Chinese
   [/((?:密码|密碼|口令|密钥|密鑰|秘钥|令牌)["'”]?\s{0,20}(?:[:=：]|是|为|為)\s{0,20}["'“]?)[\x21\x23-\x25\x28-\x2b\x2d-\x3a\x3c-\x7e]{4,}/g, `$1${REDACTED_VALUE}`],
   // SAS and Oracle's loaders: pw=..., orapw="..."

@@ -467,8 +467,9 @@ describe('links into the database', () => {
     expect((await source({ quote: 'no order above 5000 euros is taken' })).body.error.details).toMatchObject({ problem: 'quote_not_found' })
     expect((await source({ path: 'sales/triggers/none.sql' })).body.error.details).toMatchObject({ problem: 'file_not_found' })
     expect((await source({ commit: '0'.repeat(40) })).body.error.details).toMatchObject({ problem: 'commit_not_found' })
-    // no repository named: the first one is the one of the Git host, never the import
-    expect((await source({ repository: undefined })).body.error.details).toMatchObject({ problem: 'file_not_found' })
+    // no repository named: the words say that the import is meant; words that stand nowhere are answered for the first one
+    expect((await source({ repository: undefined })).body.error.details).toMatchObject({ problem: 'already_there' })
+    expect((await source({ repository: undefined, quote: 'no order above 5000 euros is taken' })).body.error.details).toMatchObject({ problem: 'file_not_found' })
   })
 
   test('a newer export is followed by the evidence as a push is: moved lines, other lines, none, and the old ones again', async () => {
@@ -630,10 +631,10 @@ describe("a runner's Git", () => {
           evidence: [{ rule: 'REQ-ORD-001', repository: name, path, lineFrom: Number(first), lineTo: Number(first) + 1, quote, routine: 'no_weekend', ...over }],
         },
       }) as Promise<{ isError?: boolean; structuredContent?: { code?: string; message?: string }; content: Array<{ text?: string }> }>
-    // the repository not named: it is looked for in the other one, and the refusal says so
-    const refused = await propose({ repository: undefined })
+    const refused = await propose({ quote: 'no order above 5000 euros is taken' })
     expect([refused.isError, refused.structuredContent?.code]).toEqual([true, 'source_refused'])
-    const done = await propose({})
+    // the repository not named: its words are found in the import, not in the first one
+    const done = await propose({ repository: undefined })
     await agent.close()
     expect([done.isError ?? false, done.content[0]?.text]).toEqual([false, expect.stringContaining('evidence')])
     const [answer] = (await w.t.admin`select proposals from spec_agent_chat_messages where id = ${messageId}`) as Array<{ proposals: Array<{ id: string; evidenceCount: number }> }>

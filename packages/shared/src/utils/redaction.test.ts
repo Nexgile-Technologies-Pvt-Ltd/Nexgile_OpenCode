@@ -89,6 +89,28 @@ describe('utils/redaction', () => {
     }
   });
 
+  it('masks the whole value that code gives a password, whatever stands between the name and it', () => {
+    const made = 'Tr0ub4dor-3xYz';
+    const forms = [
+      `DECLARE password text := '${made}';`, `  v_password CONSTANT VARCHAR2(30) := '${made}';`, `DECLARE @password nvarchar(50) = N'${made}'`, `  db_password character varying(200) DEFAULT '${made}' NOT NULL,`,
+      `password text COLLATE "C" not null default '${made}'`, `password := '${made}';`, `password => '${made}',`, `if password == '${made}':`, `password = b'${made}'`, `password='it''s ${made}'`,
+      `const password: string = "${made}"`, `apiKey: string | null = '${made}'`, `password: Optional[str] = "${made}"`, `var password string = "${made}"`, `char password[32] = "${made}";`,
+      `create user ops identified by "${made}";`, `alter role ops with login password '${made}'`,
+    ];
+    for (const form of forms) {
+      const shown = redactSecretsInText(form);
+      expect([form, shown.includes('ub4dor'), shown.includes(REDACTED_VALUE)]).toEqual([form, false, true]);
+      // what gives the value and the quotes around it stay
+      expect(shown.replace(/\[REDACTED\]/g, '')).toContain(/['"]['"]/.exec(shown.replace(/\[REDACTED\]/g, ''))![0]);
+    }
+    expect(redactSecretsInText(`password text := '${made}'; -- of the pager`)).toBe(`password text := '${REDACTED_VALUE}'; -- of the pager`);
+    expect(redactSecretsInText(`password := '${made}';`)).toBe(`password := '${REDACTED_VALUE}';`);
+    // a column, a condition and what a parser reads are no value
+    for (const kept of ["  password text not null,", "  password character varying(200),", "IF password IS NULL THEN role := 'guest'; END IF;", "The password is asked for by default 'every day'", 'create user ops without login;', '# asks for the password\n  command = "ls -la"'])
+      expect(redactSecretsInText(kept)).toBe(kept);
+    expect(redactSecretsInMarkup("while token == 'EOF': pass")).toBe("while token == 'EOF': pass");
+  });
+
   it('masks a password that a Chinese sentence gives, and leaves a rule about passwords alone', () => {
     const shown = ['数据库密码：Ro0t#2026，账号：root', '密码是abc12345。', 'password：Ro0t#2026', '密鑰="x9y8z7w6"', '口令 = 8888'].map((text) => redactSecretsInText(text));
     expect(shown).toEqual([`数据库密码：${REDACTED_VALUE}，账号：root`, `密码是${REDACTED_VALUE}。`, `password：${REDACTED_VALUE}`, `密鑰="${REDACTED_VALUE}"`, `口令 = ${REDACTED_VALUE}`]);
