@@ -303,7 +303,7 @@ Who starts a run, what is checked before, and what happens above a limit is in [
 
 ## What an operator has to repair
 
-A run that hangs or failed is with the runs ([engine.md](engine.md)). What is wrong beside them, such as a model that its vendor has taken away, or a key that is refused, is an entry of its area:
+A run that hangs or failed is with the runs ([engine.md](engine.md)). What is wrong beside them, such as a model that its vendor has taken away or that has not answered for five minutes, or a key that is refused, is an entry of its area:
 
 | Route, below `/api/v1/areas/<area>` | What it does |
 | --- | --- |

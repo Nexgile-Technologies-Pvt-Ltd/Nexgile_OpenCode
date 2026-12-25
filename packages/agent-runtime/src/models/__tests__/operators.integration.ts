@@ -59,6 +59,17 @@ test('two programs at the same moment write one entry', async () => {
   expect(await open()).toMatchObject([{ code: 'model.not_set_up', about: { role: 'judge' }, times: 10 }])
 })
 
+test('a model that is away: one entry, which says since when and counts each hour', async () => {
+  const { areas, ...more } = settingsOf(vendors, { main: { connection: 'anthropic', model: 'made-up-main' } })
+  const { client, clock } = makeClient(vendors, { ...more, areas: { sales: areas.finance! } }, { tell: (notice) => tellOperators({ store: t.store, clock })(notice) })
+  for (let hour = 0; hour < 3; hour++) {
+    vendors.plan(...Array.from({ length: 3 }, () => ({ kind: 'error' as const, status: 503 })))
+    await client.call({ ...request(), areaId: 'sales' })
+    await clock.waitUntil(new Date(clock.now().getTime() + 3_600_000))
+  }
+  expect(await open('sales')).toMatchObject([{ code: 'model.away', about: { connection: 'anthropic', model: 'made-up-main' }, times: 2, message: expect.stringContaining('has not answered since 2027-01-31 09:30 UTC') }])
+})
+
 test('the database is away: the call has its answer all the same', async () => {
   vendors.plan({ kind: 'error', status: 401 })
   const away = { inArea: async () => Promise.reject(new Error('the database is away')) }

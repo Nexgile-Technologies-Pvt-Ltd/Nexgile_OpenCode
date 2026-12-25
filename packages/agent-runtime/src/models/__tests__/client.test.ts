@@ -437,6 +437,93 @@ describe('odd answers', () => {
     expect(notices.map(notice => notice.code)).toEqual(['not_allowed', 'model_gone', 'not_allowed'])
   })
 
+  describe('a model that is away', () => {
+    const minutes = (clock: { now(): Date; waitUntil(time: Date): Promise<void> }, count: number) => clock.waitUntil(new Date(clock.now().getTime() + count * 60_000))
+    const down = { kind: 'error', status: 503, message: 'request 1' } as const
+
+    test('is told after five minutes, with since when, and then once an hour', async () => {
+      const { client, notices, clock } = makeClient(vendors, settingsOf(vendors, { main }))
+      const fails = async () => {
+        vendors.plan(...times(3, down))
+        expect(await client.call(request())).toMatchObject({ code: 'server_error' })
+      }
+      await fails()
+      await minutes(clock, 4)
+      await fails()
+      expect(notices).toEqual([])
+      await minutes(clock, 1)
+      await fails()
+      expect(notices).toEqual([{
+        areaId: 'finance', code: 'away', about: { connection: 'anthropic', model: 'made-up-main' },
+        message: expect.stringMatching(/^The model "made-up-main" of the connection "anthropic" has not answered since 2027-01-31 09:30 UTC\. What waits for it goes on by itself when it answers again\. The vendor of .* has a problem\. The answer was: 503 .*request 1/),
+      }])
+      await minutes(clock, 58)
+      await fails()
+      expect(notices).toHaveLength(1)
+      await minutes(clock, 2)
+      await fails()
+      expect(notices).toHaveLength(2)
+      expect(notices[1]!.message).toContain('since 2027-01-31 09:30 UTC')
+    })
+
+    test.each<[string, VendorPlan]>([
+      ['an answer', { kind: 'text', text: ['Hello.'] }],
+      ['a refusal, which shows that somebody is there', { kind: 'error', status: 400, message: 'no' }],
+    ])('%s ends it: the next time counts from its own beginning, and is told again', async (_what, back) => {
+      const { client, notices, clock } = makeClient(vendors, settingsOf(vendors, { main }))
+      const fails = async (after = 0) => {
+        await minutes(clock, after)
+        vendors.plan(...times(3, down))
+        await client.call(request())
+      }
+      await fails()
+      await fails(6)
+      expect(notices).toHaveLength(1)
+      vendors.plan(back)
+      await client.call(request())
+      await fails(1)
+      await fails(4)
+      expect(notices).toHaveLength(1)
+      await fails(2)
+      expect(notices).toHaveLength(2)
+      expect(notices[1]!.message).toContain('since 2027-01-31 09:37 UTC')
+    })
+
+    test('is told also while the reserve does all the work, and each area hears of it', async () => {
+      const both = settingsOf(vendors, { main, reserve })
+      const { client, notices, clock } = makeClient(vendors, { ...both, areas: { ...both.areas, sales: both.areas.finance! } }, tested)
+      const works = async (areaId: string) => {
+        vendors.plan(...times(3, down), { kind: 'text', text: ['Hello.'] })
+        expect(await client.call(request({ areaId }))).toMatchObject({ kind: 'answer', model: { model: 'made-up-reserve' } })
+      }
+      await works('finance')
+      await minutes(clock, 6)
+      await works('finance')
+      await works('sales')
+      expect(notices.map(({ areaId, code, about }) => [areaId, code, about])).toEqual(['finance', 'sales'].map((area) => [area, 'away', { connection: 'anthropic', model: 'made-up-main' }]))
+    })
+
+    test('a vendor that asks for a long wait has not answered either', async () => {
+      const { client, notices, clock } = makeClient(vendors, settingsOf(vendors, { main }))
+      for (let count = 0; count < 2; count++) {
+        vendors.plan({ kind: 'error', status: 429, headers: { 'retry-after': '3600' } })
+        await client.call(request())
+        await minutes(clock, 6)
+      }
+      expect(notices.map(({ code }) => code)).toEqual(['away'])
+    })
+
+    test('an answer that breaks off is one: nothing is told', async () => {
+      const { client, notices, clock } = makeClient(vendors, settingsOf(vendors, { main }))
+      for (let count = 0; count < 4; count++) {
+        vendors.plan({ kind: 'broken' })
+        expect(await client.call(request())).toMatchObject({ code: 'broken_answer' })
+        await minutes(clock, 6)
+      }
+      expect(notices).toEqual([])
+    })
+  })
+
   test('a notice that cannot be stored does not change the answer, and is told again', async () => {
     let told = 0
     const { client } = makeClient(vendors, settingsOf(vendors, { main }), {

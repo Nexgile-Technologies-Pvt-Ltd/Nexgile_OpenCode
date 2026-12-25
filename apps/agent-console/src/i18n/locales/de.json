@@ -1159,6 +1159,7 @@
   "problems.about.map.nobody": "Ein Eintrag der Geschäftskarte hat hier keinen Eigentümer",
   "problems.about.map.stopped": "Einträge der Geschäftskarte werden nicht benutzt",
   "problems.about.map.unclear": "Einträge der Geschäftskarte stimmen vielleicht nicht mehr",
+  "problems.about.model.away": "Ein Modell antwortet seit einer Weile nicht",
   "problems.about.model.model_gone": "Ein Modell gibt es nicht mehr",
   "problems.about.model.not_allowed": "Der Schlüssel einer Modellverbindung wird abgelehnt",
   "problems.about.model.not_set_up": "Ein Modell ist nicht eingerichtet",

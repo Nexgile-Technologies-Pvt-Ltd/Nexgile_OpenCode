@@ -1159,6 +1159,7 @@
   "problems.about.map.nobody": "An entry of the business map has no owner here",
   "problems.about.map.stopped": "Entries of the business map are not used",
   "problems.about.map.unclear": "Entries of the business map may be wrong",
+  "problems.about.model.away": "A model has not answered for a while",
   "problems.about.model.model_gone": "A model does not exist any more",
   "problems.about.model.not_allowed": "The key of a model connection is refused",
   "problems.about.model.not_set_up": "A model is not set up",

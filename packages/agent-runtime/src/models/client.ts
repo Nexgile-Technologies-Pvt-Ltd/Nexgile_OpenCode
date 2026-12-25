@@ -26,7 +26,7 @@ import { ownPrices, type ConnectionSettings, type ModelChoice, type ModelSetting
 /** Something that a person has to repair. The same one is told at most once an hour. */
 export interface ModelNotice {
   areaId: string
-  code: 'model_gone' | 'not_allowed' | 'not_set_up'
+  code: 'model_gone' | 'not_allowed' | 'not_set_up' | 'away'
   /** The connection and the model, or the role that has none. */
   about: { connection: string; model: string } | { role: string }
   message: string
@@ -53,6 +53,8 @@ const WAITS_MS = [1_000, 4_000]
 /** A vendor that asks for a longer wait is not asked again here. */
 const LONGEST_WAIT_MS = 20_000
 const SAME_NOTICE_MS = 60 * 60_000
+/** A model that has not answered for so long is told. A shorter time passes by itself before anybody has read of it. */
+const AWAY_MS = 5 * 60_000
 /** Of an answer, at least so much is read, and more for a model that may write more: a vendor sends some hundred bytes around each token. */
 const LEAST_ANSWER_BYTES = 10_000_000
 const BYTES_FOR_A_TOKEN = 1_000
@@ -73,7 +75,9 @@ type Failed = Extract<ModelAnswer, { kind: 'failed' }>
 export function createModelClient(parts: ModelClientParts): ModelClient {
   const google = parts.google ?? googleAccess({ fetch: parts.network.fetch, clock: parts.clock })
   const random = parts.random ?? Math.random
-  const told = new Map<string, number>()
+  const general = new Map<string, number>()
+  /** The models whose last calls all failed with something that may pass: since when, and who heard of it. */
+  const away = new Map<string, { since: Date; told: Map<string, number> }>()
 
   return { highestCost, call }
 
@@ -106,6 +110,11 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   /** `goesOn`: the reserve model may answer in its place. */
   async function withRepeats(request: ModelRequest, chosen: Chosen, tries: ModelTry[], signal?: AbortSignal): Promise<{ answer: ModelAnswer; goesOn: boolean; isStopped?: true }> {
+    const begun = parts.clock.now()
+    const isAwayNow = async (answer: Failed) => {
+      await noteAway(request.areaId, chosen, begun, answer)
+      return { answer, goesOn: true }
+    }
     for (let count = 1; ; count++) {
       try {
         const stop = await parts.stops.covering({ areaId: request.areaId, connection: chosen.connectionId, model: chosen.choice.model })
@@ -116,11 +125,14 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       }
       const about = { isSilent: false }
       const answer = await once(request, chosen, tries, about, signal)
-      const isAway = answer.kind === 'failed' && MAY_PASS.has(answer.code)
+      if (answer.kind === 'answer' || !MAY_PASS.has(answer.code)) {
+        away.delete(keyOf(chosen))
+        return { answer, goesOn: false }
+      }
       // A vendor that takes a question and says nothing costs minutes of the step. Whoever waits longer than here may ask it again
-      if (!isAway || about.isSilent || count >= MOST_TRIES) return { answer, goesOn: isAway }
+      if (about.isSilent || count >= MOST_TRIES) return isAwayNow(answer)
       const wait = answer.retryAfterMs ?? WAITS_MS[count - 1]! * (0.75 + random() * 0.5)
-      if (wait > LONGEST_WAIT_MS) return { answer, goesOn: true }
+      if (wait > LONGEST_WAIT_MS) return isAwayNow(answer)
       await pause(parts.clock, wait, signal)
     }
   }
@@ -301,7 +313,19 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     return tested ? reserve : null
   }
 
-  async function tell(notice: ModelNotice): Promise<void> {
+  /** Nobody has to do anything for the cases that wait, but somebody can ask the vendor. So it is told also while the reserve does the work. */
+  async function noteAway(areaId: string, chosen: Chosen, begun: Date, answer: Failed): Promise<void> {
+    const key = keyOf(chosen)
+    const known = away.get(key) ?? { since: begun, told: new Map<string, number>() }
+    away.set(key, known)
+    if (parts.clock.now().getTime() - known.since.getTime() < AWAY_MS) return
+    const { connection, model } = placeOf(chosen)
+    const since = `${known.since.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+    const message = `The model "${model}" of the connection "${connection}" has not answered since ${since}. What waits for it goes on by itself when it answers again. ${answer.message}`
+    await tell({ areaId, code: 'away', about: { connection, model }, message }, known.told)
+  }
+
+  async function tell(notice: ModelNotice, told: Map<string, number> = general): Promise<void> {
     // Without the message, which holds words of the vendor that are never the same twice
     const key = JSON.stringify([notice.areaId, notice.code, notice.about])
     const now = parts.clock.now().getTime()
@@ -318,6 +342,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 }
 
 const placeOf = (chosen: Chosen): { connection: string; model: string } => ({ connection: chosen.connectionId, model: chosen.choice.model })
+const keyOf = (chosen: Chosen): string => JSON.stringify(placeOf(chosen))
 const nameOf = (chosen: Chosen, version: string | null): ModelName => ({ ...placeOf(chosen), version })
 
 const mostOf = (request: ModelRequest, chosen: Chosen): { inputTokens: number; outputTokens: number } => ({

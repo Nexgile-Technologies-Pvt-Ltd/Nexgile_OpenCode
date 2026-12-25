@@ -33,6 +33,7 @@ Open **Problems**. Each line says what is wrong and leads to the place.
 | --- | --- |
 | Runs that hang, or that failed | Open the run. The system's own words stand beside the step. Repair the cause, then press **Try the step again**. What was done stays done |
 | Results that nobody knows | See below |
+| A model that has not answered for a while | Ask its vendor. The cases that need it wait, and go on by themselves when it answers again |
 | Changed sources, changed tools | The owner of the entry looks at it, not you. Until then the agent does without it |
 | A release was taken back | Nothing new starts with it. Install another one, or step back |
 | Studio does not hear this Runtime any more | Agents work on. Tell the administrator |

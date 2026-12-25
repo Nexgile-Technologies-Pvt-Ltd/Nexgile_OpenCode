@@ -15,6 +15,7 @@ export const TROUBLES = [
   'map.nobody',
   'map.stopped',
   'map.unclear',
+  'model.away',
   'model.model_gone',
   'model.not_allowed',
   'model.not_set_up',
