@@ -1,50 +1,78 @@
-/** Schedules, and events from outside that were taken (RTM-7). */
+/** What starts runs, and the names of the starts that were made: by these, a second one is known (RTM-7). */
 import type { JsonObject } from '../contracts/json.ts'
-import { all, one, sqlOf, type AreaTx } from './internal.ts'
-import type { RunError } from './runs.ts'
-import { fromColumns, toColumns, type Kept } from './values.ts'
+import { one, sqlOf, type AreaTx } from './internal.ts'
+import type { ReleaseState } from './releases.ts'
+
+export type TriggerKind = 'manual' | 'api' | 'event' | 'schedule'
 
 export interface TriggerRow {
+  /** `refunds.refund.daily`: the package, the workflow and the name of the start in it. */
   id: string
   package: string
   workflow: string
-  kind: 'schedule' | 'event'
+  kind: TriggerKind
+  /** Its limits, and what the clock needs of a schedule. The rest is in the release. */
   settings: JsonObject
-  /** A name among the secrets of the area, for the signature of events. */
-  secret: string | null
   /** When a schedule starts next. */
   nextAt: Date | null
   lastAt: Date | null
   pausedAt: Date | null
+  /** Since when the active release has it no more. */
+  goneAt: Date | null
 }
 
 type RawTrigger = Omit<TriggerRow, 'settings'> & { settings: string }
-const toTrigger = (row: RawTrigger): TriggerRow => ({ ...row, settings: JSON.parse(row.settings) as JsonObject })
+const toTrigger = <Row extends RawTrigger>(row: Row): Omit<Row, 'settings'> & TriggerRow => ({ ...row, settings: JSON.parse(row.settings) as JsonObject })
 
 /** Makes a trigger, or changes it: a new release may bring other times. When it last started stays. */
-export async function putTrigger(tx: AreaTx, trigger: Omit<TriggerRow, 'lastAt' | 'pausedAt'> & { at: Date }): Promise<void> {
+export async function putTrigger(tx: AreaTx, trigger: Pick<TriggerRow, 'id' | 'package' | 'workflow' | 'kind' | 'settings' | 'nextAt'> & { at: Date }): Promise<void> {
   await sqlOf(tx)`
-    insert into triggers (area_id, id, package, workflow, kind, settings, secret, next_at, created_at)
-    values (${tx.area}, ${trigger.id}, ${trigger.package}, ${trigger.workflow}, ${trigger.kind}, ${JSON.stringify(trigger.settings)}::text::jsonb, ${trigger.secret}, ${trigger.nextAt}, ${trigger.at})
-    on conflict (area_id, id) do update set package = excluded.package, workflow = excluded.workflow, kind = excluded.kind, settings = excluded.settings, secret = excluded.secret, next_at = excluded.next_at`
+    insert into triggers (area_id, id, package, workflow, kind, settings, next_at, created_at)
+    values (${tx.area}, ${trigger.id}, ${trigger.package}, ${trigger.workflow}, ${trigger.kind}, ${JSON.stringify(trigger.settings)}::text::jsonb, ${trigger.nextAt}, ${trigger.at})
+    on conflict (area_id, id) do update set package = excluded.package, workflow = excluded.workflow, kind = excluded.kind, settings = excluded.settings, next_at = excluded.next_at, gone_at = null`
+}
+
+/** The active release of a package has no other triggers than `stay`. The rows of the others stay, because runs name them. */
+export async function endTriggers(tx: AreaTx, packageName: string, stay: readonly string[], at: Date): Promise<number> {
+  const rows = await sqlOf(tx)`
+    update triggers set gone_at = ${at}, next_at = null
+    where area_id = ${tx.area} and package = ${packageName} and gone_at is null and id not in (select jsonb_array_elements_text(${JSON.stringify(stay)}::text::jsonb)) returning id`
+  return rows.length
 }
 
 export async function getTrigger(tx: AreaTx, triggerId: string): Promise<TriggerRow | null> {
   const row = one(
     await sqlOf(tx)<RawTrigger>`
-      select id, package, workflow, kind, settings::text as settings, secret, next_at as "nextAt", last_at as "lastAt", paused_at as "pausedAt" from triggers where area_id = ${tx.area} and id = ${triggerId}`,
+      select id, package, workflow, kind, settings::text as settings, next_at as "nextAt", last_at as "lastAt", paused_at as "pausedAt", gone_at as "goneAt" from triggers where area_id = ${tx.area} and id = ${triggerId}`,
   )
   return row && toTrigger(row)
 }
 
-export async function listTriggers(tx: AreaTx): Promise<TriggerRow[]> {
+/** Those of the active releases, or of one package. */
+export async function listTriggers(tx: AreaTx, packageName?: string): Promise<TriggerRow[]> {
   const rows = await sqlOf(tx)<RawTrigger>`
-    select id, package, workflow, kind, settings::text as settings, secret, next_at as "nextAt", last_at as "lastAt", paused_at as "pausedAt" from triggers where area_id = ${tx.area} order by id`
+    select id, package, workflow, kind, settings::text as settings, next_at as "nextAt", last_at as "lastAt", paused_at as "pausedAt", gone_at as "goneAt" from triggers
+    where area_id = ${tx.area} and gone_at is null and (${packageName ?? null}::text is null or package = ${packageName ?? null}) order by id`
   return rows.map(toTrigger)
 }
 
-export async function pauseTrigger(tx: AreaTx, triggerId: string, pausedAt: Date | null): Promise<boolean> {
-  return (await sqlOf(tx)`update triggers set paused_at = ${pausedAt} where area_id = ${tx.area} and id = ${triggerId} returning id`).length > 0
+/** A trigger with the release that its next run takes. */
+export interface ReadyTrigger extends TriggerRow {
+  releaseId: string
+  releaseDigest: string
+  releaseState: ReleaseState
+}
+
+/** The triggers of a workflow in the active releases, or one of them by its id. Two packages may have workflows of the same name. */
+export async function findTriggers(tx: AreaTx, by: { workflow: string; package?: string } | { id: string }): Promise<ReadyTrigger[]> {
+  const { id = null, workflow = null, package: name = null } = by as { id?: string; workflow?: string; package?: string }
+  const rows = await sqlOf(tx)<RawTrigger & Pick<ReadyTrigger, 'releaseId' | 'releaseDigest' | 'releaseState'>>`
+    select t.id, t.package, t.workflow, t.kind, t.settings::text as settings, t.next_at as "nextAt", t.last_at as "lastAt", t.paused_at as "pausedAt", t.gone_at as "goneAt",
+      r.id as "releaseId", r.digest as "releaseDigest", r.state as "releaseState"
+    from triggers t join active_releases a on a.area_id = t.area_id and a.package = t.package join releases r on r.area_id = a.area_id and r.id = a.release_id
+    where t.area_id = ${tx.area} and t.gone_at is null and (${id}::text is null or t.id = ${id}) and (${workflow}::text is null or t.workflow = ${workflow}) and (${name}::text is null or t.package = ${name})
+    order by t.id`
+  return rows.map(toTrigger)
 }
 
 /**
@@ -54,7 +82,7 @@ export async function pauseTrigger(tx: AreaTx, triggerId: string, pausedAt: Date
 export async function takeDueSchedule(tx: AreaTx, now: Date): Promise<TriggerRow | null> {
   const row = one(
     await sqlOf(tx)<RawTrigger>`
-      select id, package, workflow, kind, settings::text as settings, secret, next_at as "nextAt", last_at as "lastAt", paused_at as "pausedAt" from triggers
+      select id, package, workflow, kind, settings::text as settings, next_at as "nextAt", last_at as "lastAt", paused_at as "pausedAt", gone_at as "goneAt" from triggers
       where area_id = ${tx.area} and kind = 'schedule' and next_at <= ${now} and paused_at is null order by next_at, id limit 1 for no key update skip locked`,
   )
   return row && toTrigger(row)
@@ -64,72 +92,35 @@ export async function moveSchedule(tx: AreaTx, triggerId: string, times: { lastA
   return (await sqlOf(tx)`update triggers set last_at = ${times.lastAt}, next_at = ${times.nextAt} where area_id = ${tx.area} and id = ${triggerId} returning id`).length > 0
 }
 
-export type TriggerEventState = 'kept' | 'waiting' | 'started' | 'refused'
-
+/** A start that its sender gave a name. */
 export interface TriggerEventRow {
   id: string
-  triggerId: string
-  key: string
-  state: TriggerEventState
-  body: Kept
-  runId: string | null
-  error: RunError | null
-  receivedAt: Date
-  handledAt: Date | null
+  /** Of what came with it, or null when only its name counts. */
+  digest: string | null
+  runId: string
 }
 
-interface RawTriggerEvent extends Omit<TriggerEventRow, 'body' | 'error'> {
-  body: string | null
-  body_digest: string | null
-  body_size: string | null
-  error: string | null
-}
-
-const toTriggerEvent = ({ body, body_digest: digest, body_size: size, error, ...row }: RawTriggerEvent): TriggerEventRow => ({
-  ...row,
-  body: fromColumns(`inputs/${row.id}`, body, digest, size)!,
-  error: error === null ? null : (JSON.parse(error) as RunError),
-})
-
-/** Keeps an event before anybody is told that it arrived. The same key again gives the event that is there. A large body lies under `inputs/<id>`. */
-export async function keepTriggerEvent(tx: AreaTx, event: { id: string; triggerId: string; key: string; body: Kept; at: Date }): Promise<{ event: TriggerEventRow; isNew: boolean }> {
-  const sql = sqlOf(tx)
-  const body = toColumns(event.body, `inputs/${event.id}`)
-  const made = await sql`
-    insert into trigger_events (area_id, id, trigger_id, key, body, body_digest, body_size, received_at)
-    values (${tx.area}, ${event.id}, ${event.triggerId}, ${event.key}, ${body.json}::text::jsonb, ${body.digest}, ${body.size}, ${event.at})
+/**
+ * Keeps the name that a sender gave to a start. The same name again gives what is there: when both come at once, the second one waits for
+ * the transaction of the first. A new one gets its run with `endTriggerEvent`, in the same transaction.
+ */
+export async function keepTriggerEvent(tx: AreaTx, event: { id: string; triggerId: string; key: string; digest: string | null; at: Date }): Promise<TriggerEventRow | null> {
+  const made = await sqlOf(tx)`
+    insert into trigger_events (area_id, id, trigger_id, key, body_digest, received_at) values (${tx.area}, ${event.id}, ${event.triggerId}, ${event.key}, ${event.digest}, ${event.at})
     on conflict (area_id, trigger_id, key) do nothing returning id`
-  const [row] = await sql<RawTriggerEvent>`
-    select id, trigger_id as "triggerId", key, state, body::text as body, body_digest, body_size, run_id as "runId", error::text as error, received_at as "receivedAt", handled_at as "handledAt"
-    from trigger_events where area_id = ${tx.area} and trigger_id = ${event.triggerId} and key = ${event.key}`
-  return { event: toTriggerEvent(row!), isNew: made.length > 0 }
+  return made.length > 0 ? null : getTriggerEvent(tx, event.triggerId, event.key)
 }
 
-/** Takes the oldest event that waits for its start, as `takeDueSchedule` takes a schedule. */
-export async function takeTriggerEvent(tx: AreaTx, triggerId?: string): Promise<TriggerEventRow | null> {
-  const row = one(
-    await sqlOf(tx)<RawTriggerEvent>`
-      select id, trigger_id as "triggerId", key, state, body::text as body, body_digest, body_size, run_id as "runId", error::text as error, received_at as "receivedAt", handled_at as "handledAt"
-      from trigger_events where area_id = ${tx.area} and state in ('kept', 'waiting') and (${triggerId ?? null}::text is null or trigger_id = ${triggerId ?? null})
-      order by received_at, id limit 1 for no key update skip locked`,
-  )
-  return row && toTriggerEvent(row)
+export async function getTriggerEvent(tx: AreaTx, triggerId: string, key: string): Promise<TriggerEventRow | null> {
+  return one(await sqlOf(tx)<TriggerEventRow>`
+    select id, body_digest as digest, run_id as "runId" from trigger_events where area_id = ${tx.area} and trigger_id = ${triggerId} and key = ${key} and run_id is not null`)
 }
 
-export async function endTriggerEvent(tx: AreaTx, eventId: string, end: { state: 'waiting' } | { state: 'started'; runId: string; at: Date } | { state: 'refused'; error: RunError; at: Date }): Promise<boolean> {
-  const rows = await sqlOf(tx)`
-    update trigger_events set state = ${end.state}, run_id = ${end.state === 'started' ? end.runId : null}, error = ${end.state === 'refused' ? JSON.stringify(end.error) : null}::text::jsonb,
-      handled_at = ${end.state === 'waiting' ? null : end.at}
-    where area_id = ${tx.area} and id = ${eventId} and state in ('kept', 'waiting') returning id`
-  return rows.length > 0
+export async function endTriggerEvent(tx: AreaTx, eventId: string, { runId, at }: { runId: string; at: Date }): Promise<boolean> {
+  return (await sqlOf(tx)`update trigger_events set state = 'started', run_id = ${runId}, handled_at = ${at} where area_id = ${tx.area} and id = ${eventId} and state = 'kept' returning id`).length > 0
 }
 
-/** The events that started a run. */
-export async function listTriggerEventsOf(tx: AreaTx, runId: string): Promise<string[]> {
-  return all(await sqlOf(tx)<{ id: string }>`select id from trigger_events where area_id = ${tx.area} and run_id = ${runId}`).map((row) => row.id)
-}
-
-/** Deletes events that were handled before `before`: their runs stay. */
+/** Deletes names that came before `before`: their runs stay. */
 export async function deleteOldTriggerEvents(tx: AreaTx, before: Date): Promise<number> {
   return (await sqlOf(tx)`delete from trigger_events where area_id = ${tx.area} and handled_at < ${before} returning id`).length
 }

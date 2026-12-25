@@ -1,0 +1,90 @@
+/** Starting runs in the running program (RTM-7): over the API, with the real engine, to the end of the run. */
+import { workflow } from '@nexgile/agent-runtime/triggers/testing'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import type { Program } from '../program.ts'
+import { addKey, addPerson, call, type TestCaller } from './callers.ts'
+import { activate, ordersIn } from './orders.ts'
+import { createInstallation, type TestInstallation } from './test-program.ts'
+import { until } from './test-runs.ts'
+
+const PATH = '/api/v1/areas/finance/workflows/returns/runs'
+
+let t: TestInstallation
+let program: Program
+let mia: TestCaller
+let shop: TestCaller
+beforeAll(async () => {
+  t = await createInstallation()
+  program = await t.start()
+  mia = await addPerson(program, 'Mia', { finance: ['operator'] })
+  shop = await addKey(program, 'finance', 'builder')
+  await ordersIn(program)
+}, 30_000)
+afterAll(() => t?.drop())
+
+const start = (caller: TestCaller, input: unknown, more: object = {}, headers: Record<string, string> = {}) => call(program, { ...caller, headers: { ...caller.headers, ...headers } }, 'POST', PATH, { input, ...more })
+const run = async (runId: string) => (await call(program, mia, 'GET', `/api/v1/areas/finance/runs/${runId}`)).body
+const isDone = (runId: string) => until(`the end of ${runId}`, async () => (await run(runId)).state === 'done')
+
+test('a person starts a run, gets its id before the work begins, and the run comes to its end', async () => {
+  const first = await start(mia, { order: 'A-17' }, { inMyName: true })
+  const { runId, isNew } = first.body
+  expect([first.status, isNew]).toEqual([201, true])
+  await isDone(runId)
+  expect(await run(runId)).toMatchObject({ caseKey: 'A-17', package: 'orders', workflow: 'returns', startedBy: { kind: 'person', id: mia.id, name: 'Mia' } })
+  const { body } = await call(program, mia, 'GET', `/api/v1/areas/finance/runs/${runId}/events`)
+  expect(body.events[0]).toMatchObject({ actor: { kind: 'person', id: mia.id }, event: { type: 'run.started', input: { order: 'A-17' } } })
+  // A program comes with the same order, and a person once more: the run is there
+  for (const caller of [shop, mia]) expect(await start(caller, { order: 'A-17' })).toMatchObject({ status: 200, body: { runId, isNew: false } })
+})
+
+test('a program starts runs with its key, and can send a request again', async () => {
+  const requests = await Promise.all(Array.from({ length: 10 }, () => start(shop, { order: 'B-1' }, {}, { 'idempotency-key': 'request 1' })))
+  expect(new Set(requests.map(({ body }) => body.runId)).size).toBe(1)
+  expect(requests.map(({ status }) => status).sort()).toEqual([...Array<number>(9).fill(200), 201])
+  await isDone(requests[0]!.body.runId)
+  expect((await run(requests[0]!.body.runId)).startedBy).toMatchObject({ kind: 'api', id: shop.id, name: 'builder of finance' })
+  expect(await start(shop, { order: 'B-2' }, {}, { 'idempotency-key': 'request 1' })).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'other_input' } } })
+})
+
+test('what is refused says why, and names each field', async () => {
+  expect(await start(shop, { pieces: 'two' })).toMatchObject({
+    status: 400, body: { error: { code: 'bad_request', reason: 'input_wrong', fields: [{ field: 'order', message: 'The field "order" is missing.' }, { field: 'pieces', message: 'Here has to be a whole number, not a text.' }] } },
+  })
+  expect(await start(shop, { order: ' ' })).toMatchObject({ status: 400, body: { error: { reason: 'no_case_key' } } })
+  expect(await call(program, shop, 'POST', '/api/v1/areas/finance/workflows/nothing/runs', { input: {} })).toMatchObject({ status: 404, body: { error: { reason: 'no_such_workflow' } } })
+  // Odd names find nothing, and break nothing
+  for (const id of ['orders.returns', '%00', 'a'.repeat(300), '..%2F..']) expect([400, 404]).toContain((await call(program, shop, 'POST', `/api/v1/areas/finance/workflows/${id}/runs`, { input: {} })).status)
+  for (const input of [[], 'x', null, undefined]) expect((await start(shop, input)).status).toBe(400)
+  expect((await start(shop, { order: 'C-1' }, { inMyName: true })).status).toBe(400)
+  expect((await start(shop, { order: 'C-1' }, { by: 'olga' })).status).toBe(400)
+  for (const key of ['', 'k'.repeat(256)]) expect((await start(shop, { order: 'C-1' }, {}, { 'idempotency-key': key })).status).toBe(400)
+  // The operators see what a program sent wrong
+  const { body } = await call(program, mia, 'GET', '/api/v1/areas/finance/troubles')
+  expect((body.troubles as Array<{ code: string; about: object }>).filter(({ code }) => code === 'start.refused').map(({ about }) => about)).toContainEqual({ trigger: 'orders.returns.from-shop', reason: 'input_wrong' })
+})
+
+test('above a limit a run waits, visible as queued, until the one before it is over', async () => {
+  // The first step waits, so that the first run stays open until it is canceled
+  await activate(program, {
+    'workflows/returns.yaml': workflow({ triggers: '- { id: by-hand, kind: manual, limit: { at_once: 1 } }' })['workflows/returns.yaml']!.replace('steps:\n', 'steps:\n  - { id: rest, title: Rest, kind: wait, for: 1h }\n'),
+  })
+  const [first, second] = [(await start(mia, { order: 'D-1' })).body.runId, (await start(mia, { order: 'D-2' })).body.runId]
+  await until('the first run waits at its step', async () => (await run(first)).state === 'waiting')
+  expect((await run(second)).state).toBe('queued')
+  expect((await call(program, mia, 'GET', '/api/v1/areas/finance/runs?state=queued')).body.runs.map(({ id }: { id: string }) => id)).toEqual([second])
+  expect(await program.runtime.workflows.cancel({ areaId: 'finance', runId: first, parentRunId: null, reason: 'For the test.' })).toBe(true)
+  await until('the second run begins', async () => (await run(second)).state === 'waiting')
+  await program.runtime.workflows.cancel({ areaId: 'finance', runId: second, parentRunId: null, reason: 'For the test.' })
+})
+
+test('a run that a person cancels in the line never begins', async () => {
+  const [first, second] = [(await start(mia, { order: 'E-1' })).body.runId, (await start(mia, { order: 'E-2' })).body.runId]
+  await until('the first run waits at its step', async () => (await run(first)).state === 'waiting')
+  await program.runtime.workflows.cancel({ areaId: 'finance', runId: second, parentRunId: null, reason: 'Not needed.' })
+  await program.runtime.workflows.cancel({ areaId: 'finance', runId: first, parentRunId: null, reason: 'Not needed.' })
+  const third = (await start(mia, { order: 'E-3' })).body.runId
+  await until('the third run begins', async () => (await run(third)).state === 'waiting')
+  expect(await run(second)).toMatchObject({ state: 'canceled', events: 1 })
+  expect(await program.runtime.engine.status(second)).toBeNull()
+})

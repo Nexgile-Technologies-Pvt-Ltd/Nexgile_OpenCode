@@ -104,7 +104,7 @@ describe('releases', () => {
 
 describe('schedules and events', () => {
   test('two programs look at the same moment: each time starts once', async () => {
-    await inFinance((tx) => store.putTrigger(tx, { id: 'six-oclock', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: {}, secret: null, nextAt: at(10), at: at(0) }))
+    await inFinance((tx) => store.putTrigger(tx, { id: 'six-oclock', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: {}, nextAt: at(10), at: at(0) }))
     expect(await asAdmin((tx) => store.areasWithStarts(tx, at(9)))).toEqual([])
     expect(await inFinance((tx) => store.takeDueSchedule(tx, at(9)))).toBeNull()
     expect(await asAdmin((tx) => store.areasWithStarts(tx, at(10)))).toEqual(['finance'])
@@ -121,36 +121,34 @@ describe('schedules and events', () => {
     await look()
     expect(starts).toBe(1)
     expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: at(20) })
-    // paused: it waits
-    await inFinance((tx) => store.pauseTrigger(tx, 'six-oclock', at(11)))
-    expect(await inFinance((tx) => store.takeDueSchedule(tx, at(30)))).toBeNull()
-    // changed by a new release: the last start stays
-    await inFinance((tx) => store.putTrigger(tx, { id: 'six-oclock', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { a: 1 }, secret: null, nextAt: at(40), at: at(12) }))
-    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: at(40), pausedAt: at(11), settings: { a: 1 } })
+    // a new release changes it: the last start stays
+    await inFinance((tx) => store.putTrigger(tx, { id: 'six-oclock', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { a: 1 }, nextAt: at(40), at: at(12) }))
+    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: at(40), settings: { a: 1 }, goneAt: null })
+    // a release without it: nothing starts any more, and its row stays
+    expect(await inFinance((tx) => store.endTriggers(tx, 'refunds', [], at(13)))).toBe(1)
+    expect(await inFinance((tx) => store.takeDueSchedule(tx, at(50)))).toBeNull()
+    expect(await inFinance((tx) => store.listTriggers(tx))).toEqual([])
+    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: null, goneAt: at(13) })
   })
 
-  test('the same event 100 times is kept once, and is handled once', async () => {
-    await inFinance((tx) => store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, secret: null, nextAt: null, at: at(0) }))
-    const kept = await Promise.all(
-      Array.from({ length: 100 }, async (_, i) => {
-        const body = await t.store.keep('finance', `inputs/e-${i}`, { text: 'x\u0000y' })
-        return inFinance((tx) => store.keepTriggerEvent(tx, { id: `e-${i}`, triggerId: 'form', key: 'invoice 1', body, at: at(i % 60) }))
-      }),
-    )
-    expect(kept.filter((k) => k.isNew)).toHaveLength(1)
-    expect(new Set(kept.map((k) => k.event.id)).size).toBe(1)
-    expect(await t.store.load('finance', kept[0]!.event.body)).toEqual({ text: 'x\u0000y' })
+  test('the name of an event 100 times at once: the first one gets a run, and all others wait for it and get the same', async () => {
+    await inFinance((tx) => store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at: at(0) }))
     const runId = await addTestRun(t.store, 'finance', { releaseId })
-    const handled = await Promise.all(
-      [1, 2, 3].map(() =>
+    let first = 0
+    const runs = await Promise.all(
+      Array.from({ length: 100 }, (_, i) =>
         inFinance(async (tx) => {
-          const event = await store.takeTriggerEvent(tx, 'form')
-          return event ? store.endTriggerEvent(tx, event.id, { state: 'started', runId, at: at(1) }) : false
+          const known = await store.keepTriggerEvent(tx, { id: `e-${i}`, triggerId: 'form', key: 'invoice 1', digest: 'd', at: at(1) })
+          if (known) return known.runId
+          first++
+          await Bun.sleep(20) // the start of the run, while the others come
+          await store.endTriggerEvent(tx, `e-${i}`, { runId, at: at(1) })
+          return runId
         }),
       ),
     )
-    expect(handled.filter(Boolean)).toHaveLength(1)
-    expect(await inFinance((tx) => store.takeTriggerEvent(tx))).toBeNull()
+    expect([first, new Set(runs)]).toEqual([1, new Set([runId])])
+    expect(await inFinance((tx) => store.getTriggerEvent(tx, 'form', 'invoice 1'))).toMatchObject({ digest: 'd', runId })
     expect(await inFinance((tx) => store.deleteOldTriggerEvents(tx, at(1)))).toBe(0)
     expect(await inFinance((tx) => store.deleteOldTriggerEvents(tx, at(2)))).toBe(1)
   })

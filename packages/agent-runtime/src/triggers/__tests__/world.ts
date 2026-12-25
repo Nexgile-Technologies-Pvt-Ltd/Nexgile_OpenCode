@@ -1,0 +1,164 @@
+/** Starts with the real store, releases and content checks on a PostgreSQL of this machine. The engine only notes what it gets, and the test moves the clock. */
+import { SQL } from 'bun'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
+import type { DurableEngine } from '../../contracts/index.ts'
+import type { RunStart } from '../../interpreter/index.ts'
+import { StoredReleases } from '../../releases/index.ts'
+import { type TestKey, testKey, testRelease } from '../../releases/testing/index.ts'
+import { addAccessKey, type AreaTx, getRun, listRuns, listTroubles, moveRun, type RunRow, type RunState } from '../../store/index.ts'
+import { createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { ManualClock } from '../../testing/manual-clock.ts'
+import { StartKeeper, Starts, type StartRequest, type StartResult } from '../index.ts'
+import { packageOf, workflow } from '../testing/index.ts'
+
+export { workflow } from '../testing/index.ts'
+
+const KEYS = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
+
+/** One installed program over the database of the world. Several have it together, as in an installation with two of them. */
+export interface TestProgram {
+  starts: Starts
+  keeper: StartKeeper
+  /** The runs of the area that its engine got, in their order. */
+  given: RunStart[]
+  /** Those of other areas: a program looks after all of them. */
+  elsewhere: RunStart[]
+  /** The runs that were canceled there. */
+  canceled: string[]
+  warnings: string[]
+  /** The engine takes nothing while this is true. */
+  isAway: boolean
+}
+
+export class StartsWorld {
+  private constructor(
+    readonly t: TestStore,
+    readonly sql: SQL,
+    private readonly key: TestKey,
+  ) {}
+
+  static async open(): Promise<StartsWorld> {
+    const t = await createTestStore({ connections: 10, acquireTimeoutMs: 60_000 })
+    return new StartsWorld(t, new SQL(t.ownerUrl, { max: 2 }), await testKey())
+  }
+
+  /** An area of its own, with a clock and a program. */
+  async area(clock = new ManualClock()): Promise<TestArea> {
+    const id = `area-${crypto.randomUUID().slice(0, 8)}`
+    await this.sql`insert into areas (id, name, time_zone, settings, created_at) values (${id}, ${id}, 'Europe/Berlin', '{}', now())`
+    return new TestArea(this, id, clock, this.key)
+  }
+
+  async drop(): Promise<void> {
+    await this.sql.close()
+    await this.t.drop()
+  }
+}
+
+export class TestArea {
+  readonly releases: StoredReleases
+  readonly program: TestProgram
+  policy: ContentPolicy = DEFAULT_CONTENT_POLICY
+  private versions = 0
+
+  constructor(
+    readonly world: StartsWorld,
+    readonly id: string,
+    readonly clock: ManualClock,
+    private readonly key: TestKey,
+  ) {
+    this.releases = this.newReleases()
+    this.program = this.newProgram()
+  }
+
+  private newReleases(): StoredReleases {
+    return new StoredReleases({ store: this.world.t.store, clock: this.clock, keys: [this.key.trust], models: () => ({ main: 'made-up' }), isForTests: () => false })
+  }
+
+  /** `isNewProcess`: it has read no release yet. */
+  newProgram({ isNewProcess = false } = {}): TestProgram {
+    const { store } = this.world.t
+    const { clock } = this
+    const releases = isNewProcess ? this.newReleases() : this.releases
+    const given: RunStart[] = []
+    const elsewhere: RunStart[] = []
+    const canceled: string[] = []
+    const warnings: string[] = []
+    const program: Pick<TestProgram, 'given' | 'elsewhere' | 'canceled' | 'warnings' | 'isAway'> = { given, elsewhere, canceled, warnings, isAway: false }
+    const engine: Pick<DurableEngine, 'start' | 'cancel'> = {
+      start: async ({ input }) => {
+        if (program.isAway) throw new Error('The engine is away')
+        const start = input as unknown as RunStart
+        ;(start.scope.areaId === this.id ? given : elsewhere).push(start)
+        return 'started'
+      },
+      cancel: async (runId) => void canceled.push(runId),
+    }
+    const keeper = new StartKeeper({
+      store, engine, clock, log: { warn: (event, details) => void warnings.push(`${event} ${JSON.stringify(details)}`) },
+      cancel: ({ runId, reason }) => this.inArea((tx) => moveRun(tx, runId, { from: ['queued'], to: 'canceled', at: clock.now(), error: { code: 'canceled', message: reason } })),
+    })
+    const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => this.policy })
+    return Object.assign(program, { keeper, starts: new Starts({ store, releases, content, clock, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake() }) })
+  }
+
+  /** Installs and activates a package of these files. Without a workflow of its own, it has `returns`. */
+  async activate(files: Record<string, string> = workflow(), { name = 'orders' } = {}): Promise<string> {
+    const archive = await testRelease(this.key, { files: packageOf(files, name), version: `1.0.${this.versions++}` })
+    const installed = await this.releases.install({ areaId: this.id, archive, actor: { kind: 'person', id: 'olga' }, from: 'test' })
+    if (installed.kind === 'refused') throw new Error(`${installed.message} ${JSON.stringify(installed.problems)}`)
+    const active = await this.releases.activate({ areaId: this.id, releaseId: installed.release.id, actor: { kind: 'person', id: 'olga' }, reason: 'New' })
+    if (active.kind === 'refused') throw new Error(active.message)
+    return installed.release.id
+  }
+
+  async retire(releaseId: string): Promise<void> {
+    const result = await this.releases.retire({ areaId: this.id, releaseId, actor: { kind: 'person', id: 'olga' }, reason: 'Not needed' })
+    if (result.kind === 'refused') throw new Error(result.message)
+  }
+
+  start(input: unknown, more: Partial<StartRequest> = {}, program: TestProgram = this.program): Promise<StartResult> {
+    return program.starts.start({ areaId: this.id, workflow: 'returns', input, by: { kind: 'api', id: 'key-1' }, ...more })
+  }
+
+  /** The id of a run that is new. */
+  async started(input: unknown, more: Partial<StartRequest> = {}, program?: TestProgram): Promise<string> {
+    const result = await this.start(input, more, program)
+    if (result.kind === 'refused' || !result.isNew) throw new Error(`Nothing was started: ${JSON.stringify(result)}`)
+    return result.runId
+  }
+
+  inArea<T>(work: (tx: AreaTx) => Promise<T>): Promise<T> {
+    return this.world.t.store.inArea(this.id, work)
+  }
+
+  async runs(): Promise<number> {
+    return (await this.inArea((tx) => listRuns(tx, { limit: 200 }))).length
+  }
+
+  async run(runId: string): Promise<RunRow> {
+    return (await this.inArea((tx) => getRun(tx, runId)))!
+  }
+
+  /** The run is over, as the interpreter would write it. */
+  async end(runId: string, to: RunState = 'done'): Promise<void> {
+    if (!(await this.inArea((tx) => moveRun(tx, runId, { from: ['queued', 'running', 'waiting'], to, at: this.clock.now() })))) throw new Error('The run was over before')
+  }
+
+  async troubles(): Promise<Array<{ code: string; about: object; message: string; times: number }>> {
+    return (await this.inArea((tx) => listTroubles(tx))).map(({ code, about, message, times }) => ({ code, about, message, times }))
+  }
+
+  addKey(id: string, by: string): Promise<void> {
+    const at = this.clock.now()
+    return this.inArea((tx) => addAccessKey(tx, { id, name: id, hash: `hash of ${id} in ${this.id}`, start: 'nxr_', role: 'operator', by, at, endsAt: new Date(at.getTime() + 86_400_000) }))
+  }
+
+  /** Goes on in time as a program does: a round of the keeper each second. */
+  async pass(ms: number, program: TestProgram = this.program): Promise<void> {
+    for (let passed = 0; passed < ms; passed += 1000) {
+      await this.clock.advance(1000)
+      await program.keeper.round()
+    }
+  }
+}

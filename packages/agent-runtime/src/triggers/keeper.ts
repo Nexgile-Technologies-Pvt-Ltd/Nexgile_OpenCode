@@ -1,0 +1,191 @@
+/**
+ * Lets starts begin: it gives each run to the engine, and lets those in that wait in line.
+ *
+ * `give` is the short way, for a run whose rows were written a moment ago. The rounds find everything else: a start whose process stopped
+ * after the answer, one that another program took, and lines that move because a run is over or an hour has passed. The engine takes a run
+ * once, however often it hears of it, so several programs can do this at the same time.
+ */
+import type { Clock, DurableEngine, Json, JsonObject } from '../contracts/index.ts'
+import type { ContentNote } from '../agent-step/content-step.ts'
+import { PROGRAM, type RunStart } from '../interpreter/index.ts'
+import { areasWithStarts, getRun, letStartsIn, listLines, listStartsToGive, listTriggers, markStartsGiven, type StartToGive, type Store, StoreError } from '../store/index.ts'
+import { limitOf } from './rows.ts'
+import { runStart } from './starts.ts'
+
+const PAUSE_MS = 1_000
+/** While starts wait in line: a run that is over makes room for the next one. */
+const PAUSE_WITH_LINE_MS = 200
+/** A run that was let in this long ago and is not with the engine yet: whoever took it does not do it any more. */
+const LEFT_BEHIND_MS = 5_000
+const PAGE = 100
+/** Runs that are given to the engine at the same time. Each needs a connection. */
+const AT_ONCE = 8
+
+export interface StartKeeperOptions {
+  store: Store
+  engine: Pick<DurableEngine, 'start' | 'cancel'>
+  clock: Clock
+  /** Ends a run that can never begin. */
+  cancel(run: { areaId: string; runId: string; parentRunId: string | null; reason: string }): Promise<boolean>
+  log: { warn(event: string, details: Record<string, string | number | null>): void }
+  pauseMs?: number
+}
+
+export interface StartRound {
+  letIn: number
+  given: number
+  /** Starts that still wait in line. */
+  waiting: number
+}
+
+export class StartKeeper {
+  private woken = new AbortController()
+  private isWoken = false
+  private readonly ready: RunStart[] = []
+  private readonly atWork = new Set<Promise<void>>()
+
+  constructor(private readonly options: StartKeeperOptions) {}
+
+  /** Works until `signal` is aborted. A round that fails is logged, and the next one begins after the pause. */
+  async run(signal: AbortSignal): Promise<void> {
+    const { clock, log, pauseMs = PAUSE_MS } = this.options
+    while (!signal.aborted) {
+      this.woken = new AbortController()
+      this.isWoken = false
+      let waiting = 0
+      try {
+        waiting = (await this.round(signal)).waiting
+      } catch (error) {
+        log.warn('starts.round_failed', { error: nameOfError(error) })
+      }
+      if (this.isWoken) continue
+      const pause = waiting > 0 ? Math.min(PAUSE_WITH_LINE_MS, pauseMs) : pauseMs
+      await clock.waitUntil(new Date(clock.now().getTime() + pause), AbortSignal.any([signal, this.woken.signal])).catch(() => {})
+    }
+  }
+
+  /** Something waits in line: the next round begins now. */
+  wake(): void {
+    this.isWoken = true
+    this.woken.abort()
+  }
+
+  /** Gives a run to the engine as soon as there is a place. Its rows are written, so nothing is lost when this fails. */
+  give(start: RunStart): void {
+    this.ready.push(start)
+    while (this.atWork.size < AT_ONCE && this.ready.length > 0) {
+      const work = this.giveAll().finally(() => this.atWork.delete(work))
+      this.atWork.add(work)
+    }
+  }
+
+  /** Until every run that `give` got is with the engine, or could not be given. */
+  async idle(): Promise<void> {
+    while (this.atWork.size > 0) await Promise.all(this.atWork)
+  }
+
+  async round(signal?: AbortSignal): Promise<StartRound> {
+    const { store, clock, log } = this.options
+    const done: StartRound = { letIn: 0, given: 0, waiting: 0 }
+    for (const areaId of await store.asAdministrator((tx) => areasWithStarts(tx, clock.now()), 'starts.areas')) {
+      if (signal?.aborted) return done
+      // What goes wrong in one area does not stop the others
+      try {
+        const { letIn, waiting } = await this.moveLines(areaId)
+        done.letIn += letIn.length
+        done.waiting += waiting
+        if (letIn.length > 0) done.given += await this.giveRows(areaId, await store.inArea(areaId, (tx) => listStartsToGive(tx, { runIds: letIn }), 'starts.to_give'), signal)
+        done.given += await this.giveLeftBehind(areaId, signal)
+      } catch (error) {
+        log.warn('starts.area_failed', { area: areaId, error: nameOfError(error) })
+      }
+    }
+    return done
+  }
+
+  // --- The line ---------------------------------------------------------------------------------------------------------------------------
+
+  private async moveLines(areaId: string): Promise<{ letIn: string[]; waiting: number }> {
+    const { store, clock } = this.options
+    const lines = await store.inArea(areaId, listLines, 'starts.lines')
+    if (lines.length === 0) return { letIn: [], waiting: 0 }
+    const rows = new Map((await store.inArea(areaId, (tx) => listTriggers(tx), 'starts.triggers')).map((row) => [row.id, row]))
+    const letIn: string[] = []
+    let waiting = 0
+    for (const line of lines) {
+      // A trigger that the active release has no more limits nothing: what waits for it was accepted, and goes on
+      const row = rows.get(line.triggerId)
+      const limits = row ? limitOf(row) : { atOnce: null, perHour: null }
+      const now = await store.inArea(areaId, (tx) => letStartsIn(tx, line.triggerId, { ...limits, most: PAGE, now: clock.now() }), 'starts.let_in')
+      letIn.push(...now)
+      waiting += line.waiting - now.length
+    }
+    return { letIn, waiting }
+  }
+
+  // --- To the engine ----------------------------------------------------------------------------------------------------------------------
+
+  /** What whoever took it did not give to the engine, because its process stopped or the database was away. */
+  private async giveLeftBehind(areaId: string, signal?: AbortSignal): Promise<number> {
+    const { store, clock } = this.options
+    const before = new Date(clock.now().getTime() - LEFT_BEHIND_MS)
+    let given = 0
+    for (;;) {
+      const found = await store.inArea(areaId, (tx) => listStartsToGive(tx, { before, limit: PAGE }), 'starts.to_give')
+      const done = await this.giveRows(areaId, found, signal)
+      given += done
+      if (found.length < PAGE || done === 0 || signal?.aborted) return given
+    }
+  }
+
+  private async giveRows(areaId: string, rows: readonly StartToGive[], signal?: AbortSignal): Promise<number> {
+    let given = 0
+    for (let at = 0; at < rows.length && !signal?.aborted; at += AT_ONCE) {
+      given += (await Promise.all(rows.slice(at, at + AT_ONCE).map((row) => this.giveRow(areaId, row)))).filter(Boolean).length
+    }
+    return given
+  }
+
+  private async giveRow(areaId: string, { input, content, ...start }: StartToGive): Promise<boolean> {
+    const { store, clock, cancel, log } = this.options
+    const { runId } = start
+    try {
+      const value = (await store.load(areaId, input)) as JsonObject
+      return await this.giveOne(runStart({ areaId, ...start, input: value, content: content as unknown as ContentNote | null }))
+    } catch (error) {
+      log.warn('starts.run_not_given', { area: areaId, run: runId, error: nameOfError(error) })
+      if (!(error instanceof StoreError && error.code === 'value_lost')) return false
+      await cancel({ areaId, runId, parentRunId: null, reason: 'Its input is not in the object store any more.' })
+      await store.inArea(areaId, (tx) => markStartsGiven(tx, [runId], clock.now()), 'starts.given')
+      return true
+    }
+  }
+
+  private async giveAll(): Promise<void> {
+    for (let start = this.ready.shift(); start; start = this.ready.shift()) await this.giveOne(start)
+  }
+
+  private async giveOne(start: RunStart): Promise<boolean> {
+    const { store, engine, clock, log } = this.options
+    const { areaId, runId } = start.scope
+    try {
+      await engine.start({ runId, program: PROGRAM, input: start as unknown as Json })
+      const row = await store.inArea(areaId, async (tx) => {
+        await markStartsGiven(tx, [runId], clock.now())
+        return getRun(tx, runId)
+      }, 'starts.given')
+      // Somebody canceled it while the engine did not know it yet
+      if (row?.state === 'canceled') await engine.cancel(runId, 'The run was canceled before it began.')
+      return true
+    } catch (error) {
+      log.warn('starts.run_not_given', { area: areaId, run: runId, error: nameOfError(error) })
+      return false
+    }
+  }
+}
+
+/** Never the text of an error: it can hold anything. */
+const nameOfError = (error: unknown): string => {
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === 'string' && /^\w{1,60}$/.test(code) ? code : error instanceof Error ? error.name : 'unknown'
+}

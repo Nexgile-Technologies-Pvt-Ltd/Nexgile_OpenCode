@@ -724,6 +724,24 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. With the header Idempotency-Key, the same request can be sent again. */
+  'runs.start': {
+    params: {
+      area: string
+      workflow: string
+    }
+    query: undefined
+    body: {
+      input: Record<string, unknown>
+      package?: string
+      trigger?: string
+      inMyName?: boolean
+    }
+    answer: {
+      runId: string
+      isNew: boolean
+    }
+  }
   /** The runs of the area, the newest first. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
   'runs.list': {
     params: {
@@ -2135,6 +2153,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },
+  'runs.start': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs', roles: ['operator', 'builder'] },
   'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },

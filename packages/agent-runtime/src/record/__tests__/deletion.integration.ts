@@ -13,6 +13,7 @@ import {
   addQuestion,
   addQuestionFile,
   addRun,
+  addStart,
   endApproval,
   endQuestion,
   endTriggerEvent,
@@ -20,8 +21,8 @@ import {
   getCase,
   getRun,
   hideValues,
-  keepTriggerEvent,
   type InboxTimes,
+  keepTriggerEvent,
   listCleanUps,
   moveRun,
   putArea,
@@ -93,15 +94,15 @@ async function fullRun(): Promise<RunScope> {
   await ledger.settle(areaId, claim.attempt.attemptId, { state: 'unknown', problem: { code: 'no_answer', message: `no answer about ${ADA}` } })
   await ledger.answer(areaId, claim.attempt.attemptId, { person: 'sam', saw: 'not_happened', where: 'the list', words: `nothing for ${ADA}` })
 
-  const body = await store.keep(areaId, `inputs/event-${runId}`, { mail: LONG })
   const file = new TextEncoder().encode(`a letter of ${ADA}`)
   await store.objects.put(`${areaId}/runs/${runId}/${sha256(file)}`, file)
   const letter = await store.keep(areaId, `runs/${runId}`, { mail: LONG })
   const times: InboxTimes = { askedAt: at, remindAt: at, deadlineAt: at, remindStandInAt: null, endsAt: at, lastStep: null, standInAskedAt: null }
   await store.inArea(areaId, async (tx) => {
-    await putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, secret: null, nextAt: null, at })
-    await keepTriggerEvent(tx, { id: `event-${runId}`, triggerId: 'form', key: `mail of ${ADA} ${runId}`, body, at })
-    await endTriggerEvent(tx, `event-${runId}`, { state: 'started', runId, at })
+    await putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
+    await keepTriggerEvent(tx, { id: `event-${runId}`, triggerId: 'form', key: `mail of ${ADA} ${runId}`, digest: 'd', at })
+    await endTriggerEvent(tx, `event-${runId}`, { runId, at })
+    await addStart(tx, { runId, triggerId: 'form', forPerson: 'sam', accessKey: 'key-1', content: { found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['/mail'] }] }, at, waits: false })
     await startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', input: letter, at })
     await addObservation(tx, { id: `seen-${runId}`, runId, tool: { kind: 'read', id: 'get-customer' }, input: { name: ADA }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k', until: at } })
     await hideValues(tx, { caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'k' }], at })
@@ -133,6 +134,7 @@ const TABLES: Record<string, string> = {
   approvals: 'x.run_id = $run',
   questions: 'x.run_id = $run',
   trigger_events: 'x.run_id = $run',
+  starts: 'x.run_id = $run',
   record_list_runs: 'x.run_id = $run',
   question_files: 'x.question_id in (select id from questions where run_id = $run)',
   decisions: 'x.approval_id in (select id from approvals where run_id = $run) or x.question_id in (select id from questions where run_id = $run)',
@@ -209,6 +211,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'decisions.answer': 'a word of ours',
   'decisions.role': 'of the installation',
   'trigger_events.state': 'a word of ours',
+  'starts.*': 'names of a start, of an employee and of a key; what the checks found has kinds, numbers and the names of fields',
   'record_list_runs.*': 'names of runs, and digests',
   'notices.*': 'who was told, and when',
   'limit_reservations.*': 'how much of a limit was used',
@@ -239,7 +242,7 @@ describe('the personal data of a case', () => {
     expect(events.map((event) => event.personalDataDeleted ?? false)).toEqual([false, true, true, true])
     // the other case is as it was
     expect(await rowsOf(other)).toEqual(before)
-    expect(files.filter((file) => file.includes(other.runId)).length).toBeGreaterThan(3)
+    expect(files.filter((file) => file.includes(other.runId)).length).toBe(3)
     expect((await w.record.read({ ...other, after: 1, limit: 1 }))[0]!.event).toMatchObject({ output: { customer: ADA } })
 
     // a second time changes nothing, and says it once
@@ -382,11 +385,11 @@ describe('the time that records stay', () => {
 
     const rows = await rowsOf(old)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'case_signs', 'cases', 'record_list_runs', 'runs'])
+    expect(left.sort()).toEqual(['action_attempts', 'case_signs', 'cases', 'record_list_runs', 'runs', 'starts'])
     expect(JSON.stringify(rows)).not.toContain('Ada')
     expect(JSON.parse(rows.cases![0]!)).toMatchObject({ data_key: null, key: `case of ${old.runId}` })
     expect(forgotten).toEqual([old.runId])
-    for (const folder of ['runs', 'records', 'inputs']) expect((await readdir(join(w.t.folder, 'finance', folder))).filter((name) => name.includes(old.runId))).toEqual([])
+    for (const folder of ['runs', 'records']) expect((await readdir(join(w.t.folder, 'finance', folder))).filter((name) => name.includes(old.runId))).toEqual([])
     expect((await rowsOf(young)).run_events).toHaveLength(4)
     expect((await rowsOf(open)).run_events).toHaveLength(1)
 

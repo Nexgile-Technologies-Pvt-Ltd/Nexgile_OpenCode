@@ -1,0 +1,292 @@
+/** Starts by a person and by a program (RTM-7): which release, the input, the key of the case, the content, and the rows. */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
+import { StoredFacts } from '../../gateway/facts.ts'
+import { deletePersonalData } from '../../record/index.ts'
+import { getCase, listTriggers, sha256 } from '../../store/index.ts'
+import type { StartResult } from '../index.ts'
+import { StartsWorld, type TestArea, workflow } from './world.ts'
+
+const DAY_MS = 86_400_000
+const MIA = { by: { kind: 'person', id: 'mia' } } as const
+
+let world: StartsWorld
+let area: TestArea
+beforeAll(async () => {
+  world = await StartsWorld.open()
+})
+afterAll(() => world?.drop())
+beforeEach(async () => {
+  area = await world.area()
+})
+
+const reasonOf = (result: StartResult): string => (result.kind === 'refused' ? result.reason : `started ${result.isNew ? 'a new run' : 'nothing new'}`)
+const rowsOf = async (table: string): Promise<number> => ((await world.sql.unsafe(`select count(*)::int as n from ${table} where area_id = '${area.id}'`)) as Array<{ n: number }>)[0]!.n
+
+describe('a start', () => {
+  test('writes the case, the run and what it begins with, and then the engine hears of it', async () => {
+    const releaseId = await area.activate()
+    const at = area.clock.now()
+    const runId = await area.started({ order: 'A-17', pieces: 2 }, { ...MIA, inTheirName: true })
+    const run = await area.run(runId)
+    expect(run).toMatchObject({
+      package: 'orders', workflow: 'returns', releaseId, state: 'queued', caseKey: 'A-17', startedBy: { kind: 'person', id: 'mia' }, isTest: false, input: { inline: { order: 'A-17', pieces: 2 } }, createdAt: at, deadlineAt: new Date(at.getTime() + DAY_MS),
+    })
+    expect(await area.inArea((tx) => getCase(tx, run.caseId))).toMatchObject({ runId, keyUntil: new Date(at.getTime() + 30 * DAY_MS) })
+    await area.program.keeper.idle()
+    const digest = ((await world.sql`select digest from releases where id = ${releaseId}`) as Array<{ digest: string }>)[0]!.digest
+    expect(area.program.given).toEqual([{
+      scope: { areaId: area.id, runId, caseId: run.caseId, releaseDigest: digest }, workflow: 'returns', startedBy: { kind: 'person', id: 'mia' }, forPerson: 'mia', input: { order: 'A-17', pieces: 2 }, content: null,
+      startedAt: at.toISOString(), level: 1, parentRunId: null,
+    }])
+    // Nothing is left to do, also later
+    await area.pass(10_000)
+    expect(area.program.given).toHaveLength(1)
+    expect(area.program.warnings).toEqual([])
+  })
+
+  test('by an access key: the run has no person, and whoever made the key counts as the one who started it', async () => {
+    await area.activate()
+    await area.addKey('key-of-olga', 'olga')
+    const runId = await area.started({ order: 'A-1' }, { by: { kind: 'api', id: 'key-of-olga' }, inTheirName: true })
+    await area.program.keeper.idle()
+    expect(area.program.given[0]).toMatchObject({ startedBy: { kind: 'api', id: 'key-of-olga' }, forPerson: null })
+    expect((await new StoredFacts(world.t.store).run(area.id, runId))?.startedBy).toEqual(['olga'])
+  })
+
+  test('takes the release that is active at this moment, and says why when there is none', async () => {
+    expect(reasonOf(await area.start({ order: 'A-1' }))).toBe('no_such_workflow')
+    const first = await area.activate()
+    const second = await area.activate(workflow({ triggers: '- { id: by-hand, kind: manual }' }))
+    expect(reasonOf(await area.start({ order: 'A-1' }))).toBe('not_started_this_way')
+    expect((await area.run(await area.started({ order: 'A-1' }, MIA))).releaseId).toBe(second)
+    expect(reasonOf(await area.start({ order: 'A-2' }, { workflow: 'refunds' }))).toBe('no_such_workflow')
+    expect(reasonOf(await area.start({ order: 'A-2' }, { ...MIA, trigger: 'from-shop' }))).toBe('not_started_this_way')
+    // back to the older one: its starts are back too
+    await area.releases.activate({ areaId: area.id, releaseId: first, actor: { kind: 'person', id: 'olga' }, reason: 'Back' })
+    expect((await area.run(await area.started({ order: 'A-2' }))).releaseId).toBe(first)
+    await area.retire(first)
+    expect(reasonOf(await area.start({ order: 'A-3' }))).toBe('no_such_workflow')
+    expect(await area.inArea((tx) => listTriggers(tx))).toEqual([])
+  })
+
+  test('asks which one is meant when two packages have the workflow, or when it has two starts of the kind', async () => {
+    await area.activate(workflow({ triggers: '- { id: by-hand, kind: manual }\n  - { id: by-letter, kind: manual, case_key: "lower(${input.order})" }' }))
+    const which = await area.start({ order: 'A-1' }, MIA)
+    expect(which).toMatchObject({ reason: 'say_which', message: expect.stringContaining('by-hand, by-letter') })
+    expect((await area.run(await area.started({ order: 'A-1' }, { ...MIA, trigger: 'by-letter' }))).caseKey).toBe('a-1')
+    await area.activate(workflow(), { name: 'letters' })
+    expect(await area.start({ order: 'A-2' }, { ...MIA, trigger: 'by-hand' })).toMatchObject({ reason: 'say_which', message: expect.stringContaining('letters, orders') })
+    // The same order in two packages is two cases
+    const runs = [await area.started({ order: 'A-2' }, { ...MIA, package: 'letters' }), await area.started({ order: 'A-2' }, { ...MIA, package: 'orders', trigger: 'by-hand' })]
+    expect(await Promise.all(runs.map(async (id) => (await area.run(id)).package))).toEqual(['letters', 'orders'])
+  })
+
+  test('a release whose key was taken back, or whose file is gone, starts nothing, and an operator reads why', async () => {
+    const releaseId = await area.activate()
+    await world.sql`update releases set state = 'revoked' where id = ${releaseId}`
+    expect(reasonOf(await area.start({ order: 'A-1' }))).toBe('release_revoked')
+    await world.sql`update releases set state = 'installed' where id = ${releaseId}`
+    await world.t.store.objects.deleteUnder(`${area.id}/releases/`)
+    // This process has not read it before. One that has goes on with it: what is behind a digest never changes
+    expect(reasonOf(await area.start({ order: 'A-1' }, {}, area.newProgram({ isNewProcess: true })))).toBe('release_unusable')
+    expect(await area.runs()).toBe(0)
+    expect((await area.troubles()).map(({ about }) => Object.values(about).sort().join(' ')).sort()).toEqual(['orders.returns.from-shop release_revoked', 'orders.returns.from-shop release_unusable'])
+  })
+})
+
+describe('the input', () => {
+  test('that does not fit is refused with each field, and an operator sees it without a value', async () => {
+    await area.activate()
+    const result = await area.start({ pieces: 0, 'Ada Example': 'x' })
+    expect(result).toEqual({
+      kind: 'refused', reason: 'input_wrong', message: 'The input does not fit the workflow "returns".',
+      fields: [{ field: 'order', message: 'The field "order" is missing.' }, { field: 'pieces', message: 'This is less than 1.' }, { field: 'Ada Example', message: 'There is no field "Ada Example" here.' }],
+    })
+    for (const input of [[], null, 'x', 7, undefined]) expect(reasonOf(await area.start(input))).toBe('input_wrong')
+    const troubles = await area.troubles()
+    expect(troubles.map(({ code, about, times }) => ({ code, about, times }))).toEqual([{ code: 'start.refused', about: { trigger: 'orders.returns.from-shop', reason: 'input_wrong' }, times: 6 }])
+    expect(JSON.stringify(troubles)).not.toContain('Ada')
+    expect([await area.runs(), await rowsOf('cases'), await rowsOf('starts')]).toEqual([0, 0, 0])
+  })
+
+  test('of a person who made a mistake is no problem of the operators', async () => {
+    await area.activate()
+    expect(reasonOf(await area.start({}, MIA))).toBe('input_wrong')
+    expect(await area.troubles()).toEqual([])
+  })
+
+  test('of 90 KB, with signs that a database cannot hold, comes to the engine as it was', async () => {
+    await area.activate()
+    const input = { order: 'A-1', note: `${'Ünïcode 漢字 🧾 '.repeat(6000)}\u0000` }
+    const runId = await area.started(input)
+    expect(area.program.keeper.idle()).resolves.toBeUndefined()
+    await area.program.keeper.idle()
+    expect(area.program.given[0]!.input).toEqual(input)
+    expect(await world.t.store.load(area.id, (await area.run(runId)).input)).toEqual(input)
+  })
+
+  test('has signs in place of what the area hides, and the start says what was found', async () => {
+    await area.activate()
+    const runId = await area.started({ order: 'A-1', note: 'My card is 4111 1111 1111 1111, write to ada@acme.test' })
+    await area.program.keeper.idle()
+    const [start] = area.program.given
+    expect(start!.input.note).toMatch(/^My card is \[card 1 [a-z]{5}\], write to ada@acme\.test$/)
+    expect(start!.content).toMatchObject({ verdict: 'pass', found: [{ kind: 'card', rule: 'hide', count: 1, paths: ['/note'] }] })
+    expect(JSON.stringify(await area.run(runId))).not.toContain('4111')
+    // The same goes to the engine when another program finds the start
+    await world.sql`update starts set given_at = null where run_id = ${runId}`
+    const other = area.newProgram()
+    await area.pass(6000, other)
+    expect(other.given).toEqual([start!])
+  })
+
+  test('that the area lets nobody bring in starts nothing, and nothing of it stays', async () => {
+    await area.activate()
+    area.policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, iban: 'refuse' } } }
+    expect(reasonOf(await area.start({ order: 'A-1', note: 'Pay to DE89 3704 0044 0532 0130 00, card 4111 1111 1111 1111' }))).toBe('content_refused')
+    expect([await area.runs(), await rowsOf('cases'), await rowsOf('hidden_values')]).toEqual([0, 0, 0])
+    expect((await area.troubles())[0]!.message).not.toContain('DE89')
+  })
+
+  test('whose hidden value was a number does not fit any more: it is refused, and not passed on in a wrong shape', async () => {
+    await area.activate(workflow({ more: '    card: { type: integer }\n' }))
+    expect(await area.start({ order: 'A-1', card: 4111111111111111 })).toMatchObject({ reason: 'input_wrong', fields: [{ field: 'card' }] })
+    expect(await rowsOf('hidden_values')).toBe(0)
+  })
+})
+
+describe('the key of the case', () => {
+  test('100 starts of one case at once make one run, and all of them get it', async () => {
+    await area.activate()
+    const programs = [area.program, area.newProgram(), area.newProgram()]
+    const results = await Promise.all(Array.from({ length: 100 }, (_, i) => area.start({ order: 'A-17', note: `copy ${i}, card 4111 1111 1111 1111` }, i % 2 ? MIA : {}, programs[i % 3])))
+    expect(results.every((result) => result.kind === 'started')).toBe(true)
+    expect(new Set(results.map((result) => result.kind === 'started' && result.runId)).size).toBe(1)
+    expect(results.filter((result) => result.kind === 'started' && result.isNew)).toHaveLength(1)
+    await Promise.all(programs.map(({ keeper }) => keeper.idle()))
+    expect(programs.flatMap(({ given }) => given)).toHaveLength(1)
+    // What the 99 others hid for a case that never was is gone
+    expect([await area.runs(), await rowsOf('cases'), await rowsOf('starts'), await rowsOf('hidden_values')]).toEqual([1, 1, 1, 1])
+  })
+
+  test('holds for as long as the workflow says, also when the run is over, and then the same case gets a new run', async () => {
+    await area.activate(workflow({ keep: '2d' }))
+    const first = await area.started({ order: 'A-17' })
+    await area.end(first, 'failed')
+    await area.clock.advance(2 * DAY_MS - 1)
+    // A person starts by hand what a program has started: they see the run that is there
+    expect(await area.start({ order: 'A-17' }, MIA)).toEqual({ kind: 'started', runId: first, isNew: false })
+    await area.clock.advance(1)
+    const second = await area.started({ order: 'A-17' }, MIA)
+    expect(second).not.toBe(first)
+    expect((await area.run(second)).caseId).toBe((await area.run(first)).caseId)
+  })
+
+  test('is 30 days when the workflow says nothing', async () => {
+    await area.activate()
+    const first = await area.started({ order: 'A-17' })
+    await area.clock.advance(30 * DAY_MS - 1)
+    expect(await area.start({ order: 'A-17' })).toMatchObject({ runId: first })
+    await area.clock.advance(1)
+    expect(reasonOf(await area.start({ order: 'A-17' }))).toBe('started a new run')
+  })
+
+  test('that is empty is refused, because all cases would become one', async () => {
+    await area.activate()
+    for (const order of ['', '   ', '\n\t', '\u3000']) expect(reasonOf(await area.start({ order }))).toBe('no_case_key')
+    await area.activate(workflow({ key: '${input.note}' }))
+    // A field that may be missing, and is
+    expect(reasonOf(await area.start({ order: 'A-1' }))).toBe('no_case_key')
+    await area.activate(workflow({ key: '${run.caseId}' }))
+    expect(reasonOf(await area.start({ order: 'A-1' }))).toBe('no_case_key')
+    expect(await area.runs()).toBe(0)
+  })
+
+  test('can be a number, and a text of any length and with any sign', async () => {
+    await area.activate(workflow({ key: '${input.pieces}' }))
+    expect((await area.run(await area.started({ order: 'x', pieces: 7 }))).caseKey).toBe('7')
+    await area.activate()
+    const long = '漢'.repeat(501)
+    for (const order of ['漢'.repeat(500), long, `${long}!`, 'a\u0000b', 'a\ud800b', '🧾', "'; drop table runs; --"]) {
+      const runId = await area.started({ order })
+      expect(await area.start({ order })).toMatchObject({ runId, isNew: false })
+      const { caseKey } = await area.run(runId)
+      expect([...caseKey].length).toBeLessThanOrEqual(500)
+      if (order === long) expect(caseKey).toBe(`${'漢'.repeat(400)}… ${sha256(JSON.stringify(long))}`)
+    }
+  })
+
+  test('that would show what the area hides is refused: lists show it to everybody', async () => {
+    await area.activate()
+    expect(reasonOf(await area.start({ order: '4111 1111 1111 1111' }))).toBe('case_key_hidden')
+    expect([await area.runs(), await rowsOf('hidden_values')]).toEqual([0, 0])
+    // An email address goes through, unless the area hides it
+    expect((await area.run(await area.started({ order: 'ada@acme.test' }))).caseKey).toBe('ada@acme.test')
+    area.policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, email: 'hide' } } }
+    expect(reasonOf(await area.start({ order: 'bo@acme.test' }))).toBe('case_key_hidden')
+  })
+
+  test('of a case whose personal data was deleted holds nothing back, and gives no old run', async () => {
+    await area.activate()
+    const first = await area.started({ order: 'A-17' })
+    await area.end(first)
+    const { caseId } = await area.run(first)
+    await deletePersonalData({ store: world.t.store, clock: area.clock }, area.id, caseId, { actor: { kind: 'person', id: 'olga' }, reason: 'Request 1' })
+    const second = await area.started({ order: 'A-17' })
+    expect((await area.run(second)).caseId).not.toBe(caseId)
+    expect((await area.run(first)).caseKey).toBe(`deleted ${caseId}`)
+  })
+})
+
+describe('an Idempotency-Key', () => {
+  test('gives the same run for the same request, whatever the key of the case is', async () => {
+    // Every start is a case of its own
+    await area.activate(workflow({ key: '${run.id}' }))
+    const results = await Promise.all(Array.from({ length: 30 }, () => area.start({ order: 'A-17' }, { idempotencyKey: 'request 1' })))
+    expect(new Set(results.map((result) => result.kind === 'started' && result.runId)).size).toBe(1)
+    expect(await area.runs()).toBe(1)
+    expect(reasonOf(await area.start({ order: 'A-17' }))).toBe('started a new run')
+    expect(reasonOf(await area.start({ order: 'A-17' }, { idempotencyKey: 'request 2' }))).toBe('started a new run')
+    // Another caller has names of its own
+    expect(reasonOf(await area.start({ order: 'A-17' }, { idempotencyKey: 'request 1', by: { kind: 'api', id: 'key-2' } }))).toBe('started a new run')
+  })
+
+  test('with another input is refused, also when that input belongs to a case that is there', async () => {
+    await area.activate()
+    const first = await area.started({ order: 'A-17' }, { idempotencyKey: 'request 1' })
+    expect(reasonOf(await area.start({ order: 'A-18' }, { idempotencyKey: 'request 1' }))).toBe('other_input')
+    // A second name for the same case, and then for another one
+    expect(await area.start({ order: 'A-17' }, { idempotencyKey: 'request 2' })).toEqual({ kind: 'started', runId: first, isNew: false })
+    expect(reasonOf(await area.start({ order: 'A-18' }, { idempotencyKey: 'request 2' }))).toBe('other_input')
+    expect(await area.runs()).toBe(1)
+  })
+})
+
+describe('at the same moment', () => {
+  test('a release becomes active: the start takes one of the two whole, and never a part of each', async () => {
+    const releases = [await area.activate(), await area.activate(workflow({ key: 'lower(${input.order})' }))]
+    const names = ['A', 'a']
+    const other = { actor: { kind: 'person', id: 'olga' }, reason: 'To and fro' } as const
+    const results = await Promise.all([
+      ...Array.from({ length: 40 }, (_, i) => area.start({ order: `A-${i}` })),
+      (async () => {
+        for (let i = 0; i < 8; i++) await area.releases.activate({ areaId: area.id, releaseId: releases[i % 2]!, ...other })
+      })(),
+    ])
+    const runs = await Promise.all(results.slice(0, 40).map((result) => area.run((result as { runId: string }).runId)))
+    runs.forEach((run, i) => expect(run.caseKey).toBe(`${names[releases.indexOf(run.releaseId)]}-${i}`))
+  })
+
+  test('the release is retired: what was answered has a run, and nothing starts any more', async () => {
+    const releaseId = await area.activate()
+    const [, ...results] = await Promise.all([area.retire(releaseId), ...Array.from({ length: 20 }, (_, i) => area.start({ order: `A-${i}` }))])
+    const started = results.filter((result) => result.kind === 'started')
+    expect(await area.runs()).toBe(started.length)
+    expect([...new Set(results.filter((result) => result.kind === 'refused').map(reasonOf))].filter((reason) => reason !== 'no_such_workflow')).toEqual([])
+    expect(reasonOf(await area.start({ order: 'late' }))).toBe('no_such_workflow')
+    // It was accepted, so it goes on with its release
+    await area.program.keeper.idle()
+    expect(area.program.given).toHaveLength(started.length)
+  })
+})

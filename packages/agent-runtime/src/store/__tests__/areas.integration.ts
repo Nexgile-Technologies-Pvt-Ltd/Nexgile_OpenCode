@@ -202,17 +202,25 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteTrouble: { call: (tx, ids) => store.noteTrouble(tx, ids.troubleId, { by: 'p', at, times: 1 }), answer: false },
   deleteOldTroubles: { call: (tx) => store.deleteOldTroubles(tx, new Date('2030-01-01')), answer: 0 },
   // triggers.ts
-  putTrigger: { call: (tx) => store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, secret: null, nextAt: null, at }), answer: undefined },
+  putTrigger: { call: (tx) => store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at }), answer: undefined },
   getTrigger: { call: (tx) => store.getTrigger(tx, 'daily'), answer: null },
   listTriggers: { call: (tx) => store.listTriggers(tx), answer: [] },
-  pauseTrigger: { call: (tx) => store.pauseTrigger(tx, 'daily', at), answer: false },
+  endTriggers: { call: (tx) => store.endTriggers(tx, 'refunds', [], at), answer: 0 },
+  findTriggers: { call: (tx) => Promise.all([store.findTriggers(tx, { workflow: 'refund' }), store.findTriggers(tx, { id: 'form' })]), answer: [[], []] },
   takeDueSchedule: { call: (tx) => store.takeDueSchedule(tx, new Date('2030-01-01')), answer: null },
   moveSchedule: { call: (tx) => store.moveSchedule(tx, 'daily', { lastAt: at, nextAt: null }), answer: false },
-  keepTriggerEvent: { call: (tx) => store.keepTriggerEvent(tx, { id: 'new', triggerId: 'form', key: 'k', body: { inline: 1 }, at }), answer: 'refused' },
-  takeTriggerEvent: { call: (tx) => store.takeTriggerEvent(tx), answer: null },
-  listTriggerEventsOf: { call: (tx, ids) => store.listTriggerEventsOf(tx, ids.runId), answer: [] },
-  endTriggerEvent: { call: (tx) => store.endTriggerEvent(tx, 'event-of-sales', { state: 'refused', error: { code: 'x', message: 'y' }, at }), answer: false },
+  keepTriggerEvent: { call: (tx) => store.keepTriggerEvent(tx, { id: 'new', triggerId: 'form', key: 'k', digest: null, at }), answer: 'refused' },
+  getTriggerEvent: { call: (tx) => store.getTriggerEvent(tx, 'form', 'k'), answer: null },
+  endTriggerEvent: { call: (tx) => store.endTriggerEvent(tx, 'event-of-sales', { runId: 'x', at }), answer: false },
   deleteOldTriggerEvents: { call: (tx) => store.deleteOldTriggerEvents(tx, new Date('2030-01-01')), answer: 0 },
+  // starts.ts
+  addStart: { call: (tx, ids) => store.addStart(tx, { runId: ids.runId, triggerId: 'form', forPerson: null, accessKey: null, content: null, at, waits: false }), answer: 'refused' },
+  findCase: { call: (tx, ids) => store.findCase(tx, { package: 'refunds', workflow: 'refund', key: `case of ${ids.runId}`, at }), answer: null },
+  letStartsIn: { call: (tx) => store.letStartsIn(tx, 'form', { atOnce: null, perHour: null, most: 10, now: at }), answer: [] },
+  listLines: { call: (tx) => store.listLines(tx), answer: [] },
+  listStartsToGive: { call: (tx, ids) => Promise.all([store.listStartsToGive(tx, { runIds: [ids.runId] }), store.listStartsToGive(tx, { before: new Date('2030-01-01'), limit: 10 })]), answer: [[], []] },
+  markStartsGiven: { call: (tx, ids) => store.markStartsGiven(tx, [ids.runId], at), answer: undefined },
+  makerOfStart: { call: (tx, ids) => store.makerOfStart(tx, ids.runId), answer: null },
   // people.ts
   rolesOf: { call: (tx) => store.rolesOf(tx, PERSON), answer: [] },
   listAreaPeople: { call: (tx) => store.listAreaPeople(tx), answer: [] },
@@ -384,10 +392,11 @@ beforeAll(async () => {
     await store.addStop(tx, { id: 'over', covers: 'area', form: 'pause', reason: 'r', by: 'p', at })
     await store.putStoppedRun(tx, { runId, step: 'book', stopId: 'over', at })
     await store.endStop(tx, 'over', { by: 'p', reason: 'r', at })
-    await store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { cron: '0 6 * * *' }, secret: null, nextAt: at, at })
+    await store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { cron: '0 6 * * *' }, nextAt: at, at })
     await store.addRecordList(tx, listWith(2), [{ runId, number: 1, digest: 'a'.repeat(64) }, { runId: 'lost', number: 1, digest: 'b'.repeat(64) }])
-    await store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, secret: null, nextAt: null, at })
-    await store.keepTriggerEvent(tx, { id: 'event-of-sales', triggerId: 'form', key: 'k', body: { inline: { a: 1 } }, at })
+    await store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
+    await store.keepTriggerEvent(tx, { id: 'event-of-sales', triggerId: 'form', key: 'k', digest: null, at })
+    await store.addStart(tx, { runId, triggerId: 'form', forPerson: null, accessKey: 'key-of-sales', content: null, at, waits: true })
     await store.giveRole(tx, { personId: PERSON, role: 'operator', by: 'p', at })
     await store.addApproval(tx, approvalIn(runId, 'approval'))
     await store.addApproval(tx, approvalIn(runId, 'given'))
@@ -455,7 +464,10 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listReleases(tx)).toHaveLength(2)
       expect(await store.listRunsDeletedBy(tx, 7)).toHaveLength(1)
       expect(await store.listCleanUps(tx)).toHaveLength(1)
-      expect(await store.listTriggerEventsOf(tx, ids.runId)).toEqual(['event-of-sales'])
+      expect(await store.getTriggerEvent(tx, 'form', 'k')).toEqual({ id: 'event-of-sales', digest: null, runId: ids.runId })
+      expect(await store.findTriggers(tx, { id: 'form' })).toMatchObject([{ id: 'form', releaseId: ids.releaseId }])
+      expect(await store.listLines(tx)).toMatchObject([{ triggerId: 'form', waiting: 1 }])
+      expect(await store.makerOfStart(tx, ids.runId)).toBe('p')
       expect((await store.findAttempt(tx, 'book-refund', 'key of sales'))?.id).toBe(ids.attemptId)
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')

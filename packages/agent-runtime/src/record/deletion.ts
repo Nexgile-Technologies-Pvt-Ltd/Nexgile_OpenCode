@@ -21,7 +21,6 @@ import {
   getArea,
   listCleanUps,
   listRunsDeletedBy,
-  listTriggerEventsOf,
   markRecordsDeleted,
   type RecordListRun,
   type Store,
@@ -136,8 +135,6 @@ export async function cleanUp({ store, clock, engine }: DeletionOptions & { engi
     for (const { runId, what } of due) {
       after = runId
       if (!(await engine.forget(runId))) continue
-      const inputs = await store.inArea(areaId, (tx) => listTriggerEventsOf(tx, runId), 'record.clean-up')
-      for (const id of inputs) await store.objects.deleteUnder(`${areaId}/inputs/${id}/`)
       await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
       if (what === 'record') await store.objects.deleteUnder(`${areaId}/records/${runId}/`)
       if (await store.inArea(areaId, (tx) => endCleanUp(tx, runId, what), 'record.clean-up')) count++

@@ -1,0 +1,125 @@
+/**
+ * Runs that somebody asked for, until the engine has them (RTM-7). A start is a row beside the row of its run. It waits in line while its
+ * trigger is at a limit, then it is let in, and then the engine hears of the run.
+ */
+import type { Json } from '../contracts/json.ts'
+import { all, one, sqlOf, type AreaTx } from './internal.ts'
+import type { StarterKind } from './runs.ts'
+import { fromColumns, type Kept } from './values.ts'
+
+export interface NewStart {
+  runId: string
+  triggerId: string
+  /** The person in whose name the run acts, or null. */
+  forPerson: string | null
+  /** The access key that the program showed, or null. */
+  accessKey: string | null
+  /** What the content checks found in the input, or null. */
+  content: Json | null
+  at: Date
+  /** The trigger has a limit: `letStartsIn` decides when the run begins. */
+  waits: boolean
+}
+
+export async function addStart(tx: AreaTx, start: NewStart): Promise<void> {
+  await sqlOf(tx)`
+    insert into starts (area_id, run_id, trigger_id, for_person, access_key, content, asked_at, begun_at)
+    values (${tx.area}, ${start.runId}, ${start.triggerId}, ${start.forPerson}, ${start.accessKey}, ${start.content === null ? null : JSON.stringify(start.content)}::text::jsonb, ${start.at}, ${start.waits ? null : start.at})`
+}
+
+/** The run that holds the key of a case, or the case that was there before and is free by now. Null: the key is new. */
+export async function findCase(tx: AreaTx, by: { package: string; workflow: string; key: string; at: Date }): Promise<{ caseId: string; runId: string; isHeld: boolean } | null> {
+  return one(await sqlOf(tx)<{ caseId: string; runId: string; isHeld: boolean }>`
+    select id as "caseId", run_id as "runId", key_until > ${by.at} as "isHeld" from cases
+    where area_id = ${tx.area} and package = ${by.package} and workflow = ${by.workflow} and key = ${by.key} and (data_key_destroyed_at is null or key_until > ${by.at})`)
+}
+
+export interface LineLimit {
+  /** The most runs of the trigger that are open at the same time. */
+  atOnce: number | null
+  perHour: number | null
+}
+
+/**
+ * Lets in as many of a trigger's waiting starts as its limits allow, the oldest first, at most `most`. Of several programs one does it, and
+ * the others pass over it. Runs that ended in the line, because a person canceled them, leave it. Gives the runs that may begin.
+ */
+export async function letStartsIn(tx: AreaTx, triggerId: string, { atOnce, perHour, most, now }: LineLimit & { most: number; now: Date }): Promise<string[]> {
+  const sql = sqlOf(tx)
+  if ((await sql`select id from triggers where area_id = ${tx.area} and id = ${triggerId} for no key update skip locked`).length === 0) return []
+  await sql`
+    update starts s set given_at = ${now} from runs r
+    where s.area_id = ${tx.area} and s.trigger_id = ${triggerId} and s.begun_at is null and s.given_at is null and r.area_id = s.area_id and r.id = s.run_id and r.ended_at is not null`
+  let free = most
+  if (atOnce !== null) {
+    const [open] = await sql<{ n: number }>`
+      select count(*)::int as n from runs r join starts s on s.area_id = r.area_id and s.run_id = r.id
+      where r.area_id = ${tx.area} and r.ended_at is null and s.trigger_id = ${triggerId} and s.begun_at is not null`
+    free = Math.min(free, atOnce - open!.n)
+  }
+  if (perHour !== null) {
+    const [lately] = await sql<{ n: number }>`
+      select count(*)::int as n from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at > ${new Date(now.getTime() - 3_600_000)}`
+    free = Math.min(free, perHour - lately!.n)
+  }
+  if (free <= 0) return []
+  const rows = await sql<{ run_id: string }>`
+    update starts set begun_at = ${now}
+    where area_id = ${tx.area} and run_id in (select run_id from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at is null and given_at is null order by asked_at, run_id limit ${free}) returning run_id`
+  return all(rows).map((row) => row.run_id)
+}
+
+/** How many starts wait in line, for each trigger that has some, and since when the first one waits. */
+export async function listLines(tx: AreaTx): Promise<Array<{ triggerId: string; waiting: number; since: Date }>> {
+  return all(await sqlOf(tx)<{ triggerId: string; waiting: number; since: Date }>`
+    select s.trigger_id as "triggerId", count(*)::int as waiting, min(s.asked_at) as since from starts s
+    where s.area_id = ${tx.area} and s.begun_at is null and s.given_at is null group by s.trigger_id order by s.trigger_id`)
+}
+
+/** A run that the engine does not know yet, with everything that it begins with. */
+export interface StartToGive {
+  runId: string
+  caseId: string
+  workflow: string
+  releaseDigest: string
+  startedBy: { kind: StarterKind; id: string }
+  forPerson: string | null
+  input: Kept
+  content: Json | null
+  createdAt: Date
+}
+
+/** Runs that nobody has given to the engine: those of `runIds`, or those that were let in before `before`, the oldest first. */
+export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly string[] } | { before: Date; limit: number }): Promise<StartToGive[]> {
+  interface Raw extends Omit<StartToGive, 'input' | 'content' | 'startedBy'> {
+    kind: StarterKind
+    starter: string
+    content: string | null
+    input: string | null
+    input_digest: string | null
+    input_size: string | null
+  }
+  const runIds = 'runIds' in which ? JSON.stringify(which.runIds) : null
+  const { before, limit } = 'before' in which ? which : { before: null, limit: null }
+  const rows = await sqlOf(tx)<Raw>`
+    select s.run_id as "runId", r.case_id as "caseId", r.workflow, l.digest as "releaseDigest", r.started_by_kind as kind, r.started_by as starter, s.for_person as "forPerson", s.content::text as content,
+      r.created_at as "createdAt", r.input::text as input, r.input_digest, r.input_size
+    from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id join releases l on l.area_id = r.area_id and l.id = r.release_id
+    where s.area_id = ${tx.area} and s.begun_at is not null and s.given_at is null and (${before}::timestamptz is null or s.begun_at <= ${before}) and (${runIds}::text is null or s.run_id in (select jsonb_array_elements_text(${runIds ?? '[]'}::text::jsonb)))
+    order by s.begun_at, s.run_id limit ${limit}`
+  return rows.map(({ kind, starter, content, input, input_digest: digest, input_size: size, ...row }) => ({
+    ...row, startedBy: { kind, id: starter }, content: content === null ? null : (JSON.parse(content) as Json), input: fromColumns(`runs/${row.runId}`, input, digest, size)!,
+  }))
+}
+
+/** The engine has these runs, or they are over. */
+export async function markStartsGiven(tx: AreaTx, runIds: readonly string[], at: Date): Promise<void> {
+  await sqlOf(tx)`update starts set given_at = ${at} where area_id = ${tx.area} and given_at is null and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
+}
+
+/** Who made the access key with which a run was started, or null. */
+export async function makerOfStart(tx: AreaTx, runId: string): Promise<string | null> {
+  const row = one(await sqlOf(tx)<{ by: string }>`
+    select k.created_by as by from starts s join access_keys k on k.area_id = s.area_id and k.id = s.access_key where s.area_id = ${tx.area} and s.run_id = ${runId}`)
+  return row?.by ?? null
+}

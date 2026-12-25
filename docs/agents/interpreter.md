@@ -76,7 +76,7 @@ import { MemoryWorkflows } from '@nexgile/agent-runtime/testing'
 - `next.ts` decides which steps begin. It has no clock, no input and no output, and the scope test keeps it so.
 - The program connects the parts in `apps/agent-runtime/src/interpreter-part.ts`: `runtime.workflows.events.tell(…)` brings an event to the runs that wait for it, and `runtime.workflows.cancel(…)` ends a run.
 - A release that cannot be read at the moment is read again for about a minute, then the run fails. One that is not there or does not fit fails at once (`cannot_run`).
-- To start a run, write its row in the state `queued` first, with `deadline_at`, then `engine.start({ runId, program: PROGRAM, input })`, with a `RunStart` as the input.
+- Runs begin in one place, [starts.md](starts.md). In a test: write the row of the run in the state `queued` first, with `deadline_at`, then `engine.start({ runId, program: PROGRAM, input })`, with a `RunStart` as the input.
 - `MemoryWorkflows` plays a workflow with everything in memory and a clock that jumps, for tests of packages and of this folder.
 - A change that gives an open run other steps, another order of waits or another meaning of a result needs `workflow@2` beside `workflow@1`. A step more, with a key of its own, does not.
 

@@ -148,9 +148,9 @@ Every right is a role in one area. Somebody can have several, and somebody witho
 
 | Role | May |
 | --- | --- |
-| `builder` | Read agents and runs |
+| `builder` | Read agents and runs, [start runs](starts.md) |
 | `approver` | Decide what is given to them |
-| `operator` | Install, activate and stop |
+| `operator` | Install, activate, start and stop |
 | `auditor` | Read everything, change nothing |
 | `administrator` | People, access keys, connections |
 
@@ -203,6 +203,10 @@ Everybody with a role of the Runtime in an area reads its runs. The routes below
 
 **Who sees the values of a case.** What came in, what went out, and what people wrote goes to `operator` and `auditor` only. For all others the server leaves these fields empty and says `"values": "hidden"`. They still see who did what, when, and by which rule. `"values": "deleted"` means that the personal data of the case was deleted: nobody can see it any more, and the check of the record still holds.
 
+## Starting runs
+
+Who starts a run, what is checked before, and what happens above a limit is in [starts.md](starts.md). The part `starts` brings each run to the engine.
+
 ## What an operator has to repair
 
 A run that hangs or failed is with the runs ([engine.md](engine.md)). What is wrong beside them, such as a model that its vendor has taken away, or a key that is refused, is an entry of its area:
@@ -229,7 +233,7 @@ The part `stops` carries out what an operator has stopped: [stops.md](stops.md).
 
 ## What it deletes by itself
 
-Once a day: sessions 30 days after their end, roles that the settings gave to people who were not here for 90 days (they come back with the next sign-in), and problems 90 days after an operator took note of them. The records of runs have rules of their own.
+Once a day: sessions 30 days after their end, the names that senders gave to their events and requests after 30 days, roles that the settings gave to people who were not here for 90 days (they come back with the next sign-in), and problems 90 days after an operator took note of them. The records of runs have rules of their own.
 
 ## The stop
 

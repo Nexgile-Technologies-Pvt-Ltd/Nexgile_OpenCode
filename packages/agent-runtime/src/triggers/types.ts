@@ -1,0 +1,69 @@
+/** What a start needs, and what comes of it (RTM-7). docs/agents/starts.md is the page. */
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { Clock, ContentChecks } from '../contracts/index.ts'
+import type { RunStart } from '../interpreter/index.ts'
+import type { Store } from '../store/index.ts'
+
+/** The words are part of the API, so they never change. */
+export type StartRefusal =
+  | 'no_such_workflow'
+  /** The workflow is there, and begins in other ways. */
+  | 'not_started_this_way'
+  /** Several starts fit: two packages have a workflow of this name, or the workflow has two starts of this kind. */
+  | 'say_which'
+  /** Nobody trusts the key any more that signed the active release. */
+  | 'release_revoked'
+  | 'release_unusable'
+  | 'input_wrong'
+  /** The expression for the key of the case gives nothing. All cases would become one. */
+  | 'no_case_key'
+  /** The key of a case is shown in lists, and this one holds what the area hides. */
+  | 'case_key_hidden'
+  | 'content_refused'
+  /** The same `Idempotency-Key` came with another input before. */
+  | 'other_input'
+  /** The releases change all the time, or a colleague of this request does. */
+  | 'busy'
+
+export interface StartRefused {
+  kind: 'refused'
+  reason: StartRefusal
+  message: string
+  /** What is wrong in the input, by the way to the field: `customer.address`. */
+  fields?: Array<{ field: string; message: string }>
+}
+
+export type StartResult =
+  /** `isNew: false`: the case has this run already, and nothing was started. */
+  | { kind: 'started'; runId: string; isNew: boolean }
+  | StartRefused
+
+export interface StartRequest {
+  areaId: string
+  workflow: string
+  /** Only needed when two packages of the area have a workflow of this name. */
+  package?: string
+  /** Only needed when the workflow has several starts of this kind. */
+  trigger?: string
+  input: unknown
+  /** The caller's own name for this request: the same name again gives the same run. */
+  idempotencyKey?: string
+  /** A person, or an access key. */
+  by: { kind: 'person' | 'api'; id: string }
+  /** The run acts in the name and with the rights of the person who starts it. A key has no rights to give. */
+  inTheirName?: boolean
+}
+
+export interface StartsOptions {
+  store: Store
+  releases: {
+    /** Null: there is no such release here, or it cannot be read any more. */
+    load(areaId: string, releaseDigest: string): Promise<AgentPackage | null>
+  }
+  content: Pick<ContentChecks, 'check'>
+  clock: Pick<Clock, 'now'>
+  /** A run may begin now. Its rows are written, so nothing is lost when this is never called: the keeper finds it. */
+  onReady(start: RunStart): void
+  /** A start waits in line. */
+  onWaits(): void
+}

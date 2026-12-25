@@ -15,8 +15,8 @@ export const INLINE_BYTES = 64 * 1024
 /** PostgreSQL reads nested lists with its stack. */
 const INLINE_DEPTH = 500
 
-/** To whom the bytes belong: they are deleted with it. `records` are the events of a run, which stay when its values go; `inputs` are what a trigger got. */
-export type Owner = `runs/${string}` | `records/${string}` | `inputs/${string}`
+/** To whom the bytes belong: they are deleted with it. `records` are the events of a run, which stay when its values go. */
+export type Owner = `runs/${string}` | `records/${string}`
 
 /** A value that was kept. It is JSON itself, so an engine can hold it in place of the value. */
 export type Kept = { readonly inline: Json } | { readonly owner: Owner; readonly digest: string; readonly size: number }

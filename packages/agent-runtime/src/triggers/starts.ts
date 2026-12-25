@@ -1,0 +1,251 @@
+/**
+ * Starts runs. A person, a program, an event and the clock all come through here, so each of them gets the same checks and the same key
+ * against a second start.
+ *
+ * What makes it safe: the case with its key, the run, and what the run begins with are written in ONE transaction, and only then somebody
+ * gets an answer. The engine hears of the run afterwards. When the process stops in between, `StartKeeper` tells it.
+ */
+import { evaluate, type ExprValues } from '@nexgile/agent-spec/expr'
+import { type AgentPackage, checkData, type DataProblem } from '@nexgile/agent-spec/schema'
+import { type ContentNote, saysSomething } from '../agent-step/content-step.ts'
+import type { Json, JsonObject } from '../contracts/index.ts'
+import { CannotRun, type RunStart } from '../interpreter/index.ts'
+import {
+  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, keepTriggerEvent, type Kept, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase, type TriggerEventRow,
+} from '../store/index.ts'
+import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
+import { hasLimit, nameInFile } from './rows.ts'
+import type { StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
+
+/** A release may become active in the middle of a start. Then it begins anew, with that one. */
+const MOST_TRIES = 5
+/** The longest key of a case in the database. A longer one is cut, and gets a digest. */
+const LONGEST_KEY = 500
+const SHOWN_OF_LONG_KEY = 400
+const NOBODY = { forPerson: null, accessKey: null }
+
+/** Something changed between a look and the transaction. */
+class Again extends Error {}
+
+/** Everything about one start that does not change when it begins anew. */
+interface Asked {
+  areaId: string
+  /** How the workflow is found. */
+  find: { workflow: string; package?: string; trigger?: string }
+  kind: 'manual' | 'api'
+  by: { kind: StarterKind; id: string }
+  forPerson: string | null
+  accessKey: string | null
+  input: unknown
+  /** The sender's name for it, and the digest that has to be the same the next time. */
+  name: { key: string; digest: string | null } | null
+}
+
+/** A trigger with its release, opened. */
+interface Opened {
+  row: ReadyTrigger
+  start: CheckedStart
+  trigger: CheckedTrigger
+}
+
+export class Starts {
+  constructor(private readonly options: StartsOptions) {}
+
+  /** For a person who presses a button and for a program that calls the API. */
+  async start(request: StartRequest): Promise<StartResult> {
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false } = request
+    const asked: Asked = {
+      areaId, find: { workflow, ...(name !== undefined && { package: name }), ...(trigger !== undefined && { trigger }) }, by, input, ...NOBODY,
+      ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null } : { kind: 'api', accessKey: by.id }),
+      // Two callers may use the same names, and do not mean the same
+      name: idempotencyKey === undefined ? null : { key: shortened(`${by.id} ${idempotencyKey}`), digest: digestOf(input) },
+    }
+    for (let tries = 1; ; tries++) {
+      try {
+        return await this.tryStart(asked)
+      } catch (error) {
+        if (!(error instanceof Again)) throw error
+        if (tries === MOST_TRIES) return refused('busy', 'The releases of this workflow change right now. Try again in a moment.')
+      }
+    }
+  }
+
+  private async tryStart(asked: Asked): Promise<StartResult> {
+    const { areaId } = asked
+    const opened = await this.open(asked)
+    if ('kind' in opened) return opened
+    const { row, start } = opened
+    const problems = checkData(start.workflow.input, asked.input)
+    if (problems.length > 0) return this.refuse(asked, row, 'input_wrong', `The input does not fit the workflow "${row.workflow}".`, problems)
+    return this.begin(asked, opened, asked.input as JsonObject, areaId)
+  }
+
+  /** The case, its key, the checks, and the rows. */
+  private async begin(asked: Asked, { row, start, trigger }: Opened, input: JsonObject, areaId: string): Promise<StartResult> {
+    const { store, clock } = this.options
+    const at = clock.now()
+    const runId = Bun.randomUUIDv7()
+    const values: ExprValues = { input, run: { id: runId, caseId: null, startedAt: at.toISOString(), timeZone: start.workflow.time_zone } }
+    const given = evaluate(trigger.key, values)
+    if (!given.ok) return this.refuse(asked, row, 'no_case_key', `This start has no key for its case: ${given.problem.message}`)
+    const text = typeof given.value === 'string' ? given.value : JSON.stringify(given.value)
+    if (text.trim() === '') return this.refuse(asked, row, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.')
+    const place = { package: row.package, workflow: row.workflow, key: shortened(text) }
+
+    const { event, there } = await store.inArea(areaId, async (tx) => ({
+      event: asked.name && (await getTriggerEvent(tx, row.id, asked.name.key)), there: await findCase(tx, { ...place, at }),
+    }), 'starts.look')
+    if (event) return sameAgain(asked, event)
+    if (there?.isHeld && !asked.name) return { kind: 'started', runId: there.runId, isNew: false }
+
+    // The signs of what the area hides belong to the case, so its id has to be known before
+    const caseId = there?.caseId ?? Bun.randomUUIDv7()
+    const checked = there?.isHeld ? null : await this.checkContent(asked, row, start, { caseId, input, key: place.key })
+    // Of a case that did not come into being, nothing stays
+    const forget = async (): Promise<void> => {
+      if (!there && checked?.hides) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'starts.forget')
+    }
+    if (checked && 'refusal' in checked) {
+      await forget()
+      return checked.refusal
+    }
+    const kept = checked && (await store.keep(areaId, `runs/${runId}`, checked.input))
+    const waits = hasLimit(row)
+    const result = await store.inArea(areaId, async (tx): Promise<StartResult> => {
+      const release = await releaseForNewRun(tx, row.package)
+      if (release.kind === 'none' || release.release.id !== row.releaseId || release.release.state !== row.releaseState) throw new Again()
+      const eventId = Bun.randomUUIDv7()
+      if (asked.name) {
+        const known = await keepTriggerEvent(tx, { id: eventId, triggerId: row.id, ...asked.name, at })
+        if (known) return sameAgain(asked, known)
+      }
+      const taken = await takeCase(tx, { ...place, caseId, runId, until: new Date(at.getTime() + start.keepMs), at })
+      if (taken.isTaken) {
+        if (!checked || taken.caseId !== caseId) throw new Again()
+        await this.write(tx, asked, { row, start, runId, caseId, at, input: kept!, content: checked.content, waits })
+      }
+      if (asked.name) await endTriggerEvent(tx, eventId, { runId: taken.runId, at })
+      return { kind: 'started', runId: taken.runId, isNew: taken.isTaken }
+    }, 'starts.begin').catch(async (error: unknown) => {
+      await forget()
+      throw error
+    })
+
+    if (result.kind !== 'started' || !result.isNew) {
+      // Another start of the same case was faster
+      await forget()
+      if (kept && !('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
+    } else if (waits) this.options.onWaits()
+    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at }))
+    return result
+  }
+
+  private async write(
+    tx: AreaTx, { by, forPerson, accessKey }: Asked,
+    { row, start, runId, caseId, at, input, content, waits }: { row: ReadyTrigger; start: CheckedStart; runId: string; caseId: string; at: Date; input: Kept; content: ContentNote | null; waits: boolean },
+  ): Promise<void> {
+    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, input, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
+    await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits })
+  }
+
+  // --- Which release and which start ------------------------------------------------------------------------------------------------------
+
+  private async open(asked: Asked): Promise<Opened | StartRefused> {
+    const { store, releases } = this.options
+    const { areaId, find, kind } = asked
+    const all = await store.inArea(areaId, (tx) => findTriggers(tx, find), 'starts.find')
+    if (all.length === 0) return refused('no_such_workflow', `No active release of this area has a workflow "${find.workflow.slice(0, 100)}" that can be started.`)
+    const fitting = all.filter((row) => row.kind === kind && (find.trigger === undefined || nameInFile(row) === find.trigger))
+    if (fitting.length === 0) return refused('not_started_this_way', find.trigger === undefined ? `The workflow "${find.workflow}" is not started ${WAYS[kind]}. Its file has to name a start of the kind "${kind}".` : `The workflow "${find.workflow}" has no start "${find.trigger.slice(0, 100)}" of the kind "${kind}".`)
+    if (fitting.length > 1) {
+      const packages = new Set(fitting.map((row) => row.package))
+      return packages.size > 1
+        ? refused('say_which', `Several packages have a workflow "${find.workflow}": ${[...packages].join(', ')}. Name one of them as "package".`)
+        : refused('say_which', `The workflow "${find.workflow}" has several starts of the kind "${kind}": ${fitting.map(nameInFile).join(', ')}. Name one of them as "trigger".`)
+    }
+    const row = fitting[0]!
+    if (row.releaseState !== 'installed') return this.refuse(asked, row, 'release_revoked', `Nobody trusts the key any more that signed the active release of "${row.package}".`)
+    const pkg = await releases.load(areaId, row.releaseDigest)
+    const start = pkg && opened(pkg, row.workflow)
+    const trigger = start?.triggers.get(nameInFile(row))
+    if (!start || !trigger) return this.refuse(asked, row, 'release_unusable', `The active release of "${row.package}" cannot be read any more.`)
+    return { row, start, trigger }
+  }
+
+  // --- Content ----------------------------------------------------------------------------------------------------------------------------
+
+  /** `hides`: the case may have signs now, and what stands behind them. */
+  private async checkContent(
+    asked: Asked, row: ReadyTrigger, { workflow }: CheckedStart, { caseId, input, key }: { caseId: string; input: JsonObject; key: string },
+  ): Promise<{ hides: boolean } & ({ input: JsonObject; content: ContentNote | null } | { refusal: StartRefused })> {
+    const { content } = this.options
+    const { areaId } = asked
+    const { value, ...note } = await content.check({ areaId, caseId, place: 'input', value: input })
+    const hides = note.found.length > 0
+    if (note.verdict === 'refuse') {
+      return { hides, refusal: await this.refuse(asked, row, 'content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this input in: ${note.refusedBy.reason}` : 'The rules of the area do not let this input in.') }
+    }
+    // Lists, logs and searches show the key of a case to people who may not see its values
+    if ((await content.check({ areaId, caseId, place: 'input', value: key })).value !== key) {
+      return { hides: true, refusal: await this.refuse(asked, row, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
+    }
+    // Where a number was, there may be a sign now, and a sign is a text
+    const problems = checkData(workflow.input, value)
+    if (problems.length > 0) return { hides, refusal: await this.refuse(asked, row, 'input_wrong', 'The area hides values of this input, and what is left does not fit the workflow any more.', problems) }
+    return { hides, input: value, content: saysSomething(note) ? note : null }
+  }
+
+  // --- Refusals ---------------------------------------------------------------------------------------------------------------------------
+
+  /** A person reads the answer. Of a program nobody may read it, so the operators of the area see it too, without a value of the input. */
+  private async refuse({ areaId, by }: Asked, row: ReadyTrigger, reason: StartRefusal, message: string, problems: readonly DataProblem[] = []): Promise<StartRefused> {
+    if (by.kind !== 'person') {
+      const places = [...new Set(problems.map(placeWithoutNames))]
+      const words = `${message}${places.length > 0 ? ` ${places.slice(0, 10).join('; ')}.` : ''}`
+      await this.options.store.inArea(areaId, (tx) => addTrouble(tx, { code: 'start.refused', about: { trigger: row.id, reason }, message: `"${row.id}" could not start a run. ${words}`, at: this.options.clock.now() }), 'starts.refused')
+    }
+    return { kind: 'refused', reason, message, ...(problems.length > 0 && { fields: problems.map(({ path, message: words }) => ({ field: path.join('.') || 'input', message: words })) }) }
+  }
+}
+
+const WAYS = { manual: 'by hand', api: 'by a program' } as const
+const refused = (reason: StartRefusal, message: string): StartRefused => ({ kind: 'refused', reason, message })
+
+/** The way to a field that the workflow names, and what is wrong with it. A name that the sender made up is not repeated: it can hold anything. */
+const PROBLEMS: Record<DataProblem['code'], string> = { missing: 'is missing', wrong_type: 'has another type', wrong_value: 'has a value that is not possible', unknown_field: 'has a field that the workflow does not know' }
+const placeWithoutNames = ({ path, code }: DataProblem): string => {
+  const known = code === 'unknown_field' ? path.slice(0, -1) : path
+  return `${known.length === 0 ? 'The input' : `"${known.join('.')}"`} ${PROBLEMS[code]}`
+}
+
+function sameAgain({ name }: Asked, event: TriggerEventRow): StartResult {
+  if (name!.digest !== null && event.digest !== null && event.digest !== name!.digest) return refused('other_input', 'This Idempotency-Key came with another input before. A new request needs a new one.')
+  return { kind: 'started', runId: event.runId, isNew: false }
+}
+
+function opened(pkg: AgentPackage, workflow: string): CheckedStart | null {
+  try {
+    return checkedStart(pkg, workflow)
+  } catch (error) {
+    if (error instanceof CannotRun) return null
+    throw error
+  }
+}
+
+/** A name as the database can hold it: not too long, and without what is no text in PostgreSQL. */
+function shortened(key: string): string {
+  const characters = [...key]
+  if (characters.length <= LONGEST_KEY && key.isWellFormed() && !key.includes('\u0000')) return key
+  return `${characters.slice(0, SHOWN_OF_LONG_KEY).join('').toWellFormed().replaceAll('\u0000', '\ufffd')}… ${sha256(JSON.stringify(key))}`
+}
+
+/** `undefined` cannot come over the network, but a caller in this process may forget the input. */
+const digestOf = (input: unknown): string => sha256(JSON.stringify(input) ?? '')
+
+/** What the program of a run begins with. */
+export function runStart(from: {
+  areaId: string; runId: string; caseId: string; workflow: string; releaseDigest: string; startedBy: RunStart['startedBy']; forPerson: string | null; input: JsonObject; content: ContentNote | null; createdAt: Date
+}): RunStart {
+  const { areaId, runId, caseId, releaseDigest, createdAt, ...rest } = from
+  return { ...rest, scope: { areaId, runId, caseId, releaseDigest }, startedAt: createdAt.toISOString(), level: 1, parentRunId: null }
+}

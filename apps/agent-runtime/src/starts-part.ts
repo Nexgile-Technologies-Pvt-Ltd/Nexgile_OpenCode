@@ -1,0 +1,45 @@
+/** How runs begin in the program (RTM-7), and the part that brings each of them to the engine. */
+import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
+import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
+import type { Store } from '@nexgile/agent-runtime/store'
+import { StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
+import type { Workflows } from './interpreter-part.ts'
+import type { Log } from './log.ts'
+import type { Part } from './parts.ts'
+
+export interface StartsBase {
+  store: Store
+  releases: StartsOptions['releases']
+  content: ContentChecks
+  engine: PostgresEngine
+  workflows: Pick<Workflows, 'cancel'>
+  clock: Clock
+  log: Log
+}
+
+export function createStarts({ store, releases, content, engine, workflows, clock, log }: StartsBase): { part: Part; starts: Starts } {
+  const keeper = new StartKeeper({ store, engine, clock, log, cancel: (run) => workflows.cancel(run) })
+  const stopped = new AbortController()
+  let loop = Promise.resolve()
+  return {
+    starts: new Starts({
+      store,
+      releases,
+      content,
+      clock,
+      // While the program stops, the engine takes nothing. The next program finds what was written down
+      onReady: (start) => void (stopped.signal.aborted || keeper.give(start)),
+      onWaits: () => keeper.wake(),
+    }),
+    part: {
+      name: 'starts',
+      start: async () => {
+        loop = keeper.run(stopped.signal)
+      },
+      stop: async () => {
+        stopped.abort()
+        await Promise.all([loop, keeper.idle()])
+      },
+    },
+  }
+}

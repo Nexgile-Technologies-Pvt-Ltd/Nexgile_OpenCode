@@ -59,8 +59,9 @@ An area is a part of the company with its own agents, people, connections and li
 | `active_releases` | Which release new runs take | Operators | One row for each package |
 | `connections` | Addresses of business systems and models, without a secret | Administrators | Until deleted |
 | `secrets` | Encrypted access, or where to find it. The key to decrypt it is never in this database | Administrators | Until deleted. A new version replaces the old one |
-| `triggers` | Schedules and places for events, with the next time | Program, from the active release | As long as the release has them |
-| `trigger_events` | Events from outside, kept before they are answered | Program | 30 days after they were handled |
+| `triggers` | What [starts runs](starts.md): the starts of the active releases with their limits, and the next time of a schedule | Program, from the active release | Always, because runs name them. One that the active release no longer has says since when |
+| `trigger_events` | The names that senders gave to their events and requests, with the run of each | Program | 30 days |
+| `starts` | What a run needs to begin: which start, in whose name, with which access key, since when it waits in line, and whether the engine has it | Program | Always, with the row of the run |
 | `cases` | One piece of business work: its key, its newest run, the key of its personal data | Program | Always. The key of its personal data goes with the record of its last run, and its name in the business when it holds back no second start any more |
 | `runs` | A run: release, start, state, input, output, cost of the models | Program | Its values as long as the area says. When it was, on which release and how it ended stay |
 | `run_steps` | Each step of a run with its attempts, input, output, state and times | Program | With their run |
@@ -111,7 +112,6 @@ The names of the objects say with what they are deleted:
 | --- | --- | --- |
 | `<area>/runs/<run>/…` | The values of a run, files in answers, and large personal data of its events | When the personal data of the case is deleted, or with the record |
 | `<area>/records/<run>/…` | Large details of events that are not personal | With the record |
-| `<area>/inputs/<event>/…` | What a trigger got | With the values of the run that it started |
 
 Bytes are written before the row that names them. When the row then fails, they stay until their run is deleted. Copy the object store after the database, so that no row of the copy names bytes that the copy lacks.
 

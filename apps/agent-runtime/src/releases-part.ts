@@ -21,7 +21,7 @@ export function createReleases({ settings, store, clock }: { settings: Settings;
   })
 }
 
-/** Its start is over when each release is compared with the keys: before that, no run may go on. */
+/** Its start is over when each release is compared with the keys, and the area has the starts of the active ones: before that, no run may go on or begin. */
 export function releasesPart({ settings, releases, clock, log }: { settings: Settings; releases: StoredReleases; clock: Clock; log: Log }): Part {
   const over = new AbortController()
   let watching: Promise<unknown> = Promise.resolve()
@@ -46,6 +46,7 @@ export function releasesPart({ settings, releases, clock, log }: { settings: Set
         const { takenBack, trustedAgain } = await releases.followKeys(area)
         for (const release of takenBack) log.warn('release_revoked', { area, release: release.id, package: release.package, version: release.version })
         for (const release of trustedAgain) log.info('release_trusted_again', { area, release: release.id, package: release.package, version: release.version })
+        for (const release of await releases.followStarts(area)) log.warn('release_not_read', { area, release })
       }
       const folders = settings.areas.flatMap(({ id: areaId, releasesFolder: folder }) => (folder === null ? [] : [new ReleaseFolder({ areaId, folder, releases, clock, log })]))
       watching = Promise.all([lookAtTests(), ...folders.map((folder) => folder.run(over.signal))])

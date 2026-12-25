@@ -3,7 +3,7 @@
  * Several programs may do it at the same time; what one has deleted, another does not find.
  */
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { deleteOldGroupRoles, deleteOldSignIns, deleteOldTroubles, type Store } from '@nexgile/agent-runtime/store'
+import { deleteOldGroupRoles, deleteOldSignIns, deleteOldTriggerEvents, deleteOldTroubles, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -19,6 +19,8 @@ const KEEP_SESSIONS_MS = 30 * DAY
 const KEEP_GROUP_ROLES_MS = 90 * DAY
 /** Problems that an operator has taken note of. */
 const KEEP_TROUBLES_MS = 90 * DAY
+/** The names that senders gave to their events and requests. When one comes again later than this, the key of its case still holds it back for as long as the workflow says. */
+const KEEP_EVENT_NAMES_MS = 30 * DAY
 
 export function cleaning({ settings, store, clock, log }: { settings: Settings; store: Store; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
@@ -28,8 +30,12 @@ export function cleaning({ settings, store, clock, log }: { settings: Settings; 
     const before = (ms: number) => new Date(clock.now().getTime() - ms)
     const done = await store.asAdministrator(async (tx) => ({ sessions: await deleteOldSignIns(tx, before(KEEP_SESSIONS_MS)), roles: await deleteOldGroupRoles(tx, before(KEEP_GROUP_ROLES_MS)) }), 'cleaning')
     let troubles = 0
-    for (const { id } of settings.areas) troubles += await store.inArea(id, (tx) => deleteOldTroubles(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
-    return { ...done, troubles }
+    let eventNames = 0
+    for (const { id } of settings.areas) {
+      troubles += await store.inArea(id, (tx) => deleteOldTroubles(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
+      eventNames += await store.inArea(id, (tx) => deleteOldTriggerEvents(tx, before(KEEP_EVENT_NAMES_MS)), 'cleaning')
+    }
+    return { ...done, troubles, eventNames }
   }
 
   const run = async (): Promise<void> => {

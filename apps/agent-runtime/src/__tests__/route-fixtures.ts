@@ -12,6 +12,7 @@ import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { askApproval, askQuestion, unknownResult } from './inbox-things.ts'
 import { recordedRun } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
+import { ordersIn } from './orders.ts'
 import { failedTestRun } from './test-runs.ts'
 
 export interface RouteFixture {
@@ -87,6 +88,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'releases.activate': { who: ['operator'], status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/activate`, body: { reason: 'The limit is new' } }) },
   'releases.retire': { who: ['operator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/retire`, body: { reason: 'It books twice' } }) },
   'releases.delete': { who: ['operator'], status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/delete`, body: { reason: 'Nobody needs it' } }) },
+  'runs.start': {
+    who: ['operator', 'builder'],
+    status: 201,
+    request: async (program) => {
+      await ordersIn(program)
+      return { path: '/api/v1/areas/finance/workflows/returns/runs', body: { input: { order: crypto.randomUUID() } } }
+    },
+  },
   'runs.in_trouble': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/in-trouble') },
   'runs.retry_step': {
     who: ['operator'],

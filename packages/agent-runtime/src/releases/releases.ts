@@ -12,9 +12,10 @@ import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, listActiveReleases, listConnections, listReleases,
-  type NewRelease, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, StoreError, wasReleaseActive,
+  type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, StoreError, wasReleaseActive,
 } from '../store/index.ts'
 import { readReport, type TestReportFile, withDecisions } from '../evals/gate/index.ts'
+import { followRelease } from '../triggers/rows.ts'
 import { connectionsOf, modelsOf, problemsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
@@ -163,6 +164,7 @@ export class StoredReleases implements Releases {
         if (state === 'retired') await setReleaseState(tx, releaseId, 'retired', release.stateReason ?? '')
         return { kind: 'refused', reason: 'another_is_active', active: now, message: now ? `Somebody else has activated ${now.package} ${now.version} in the meantime. Look at it, and decide again.` : 'Somebody else has changed the active release in the meantime. Look at it, and decide again.' }
       }
+      await followRelease(tx, release.package, pkg, clock.now())
       const previous = before === null ? null : await getRelease(tx, before)
       await addAreaEvent(tx, clock, {
         type: 'release.activated', v: 1, actor: by.actor,
@@ -183,6 +185,7 @@ export class StoredReleases implements Releases {
       if (!release) return NOT_FOUND
       if (release.state === 'revoked') return refusedAsRevoked(release)
       const wasActive = await deactivateRelease(tx, releaseId)
+      if (wasActive) await followRelease(tx, release.package, null, clock.now())
       const openRuns = await countOpenRuns(tx, releaseId)
       if (release.state !== 'retired') {
         await setReleaseState(tx, releaseId, 'retired', reason)
@@ -306,6 +309,28 @@ export class StoredReleases implements Releases {
       }
     }, 'releases.follow_keys')
     return changed
+  }
+
+  /**
+   * Gives an area the starts of its active releases; the program does it when it starts, because a newer version of it may read more in the
+   * same package. Returns the releases that cannot be read: their starts stay as they are.
+   */
+  async followStarts(areaId: string): Promise<string[]> {
+    const { store, clock } = this.options
+    const unread: string[] = []
+    for (const { package: name, releaseId } of await store.inArea(areaId, listActiveReleases, 'releases.active')) {
+      const release = (await store.inArea(areaId, (tx) => getRelease(tx, releaseId), 'releases.find'))!
+      const pkg = await this.load(areaId, release.digest)
+      if (!pkg) unread.push(releaseId)
+      else {
+        await store.inArea(areaId, async (tx) => {
+          // Another program may activate one at this moment
+          const now = await releaseForNewRun(tx, name)
+          if (now.kind !== 'none' && now.release.id === releaseId) await followRelease(tx, name, pkg, clock.now())
+        }, 'releases.follow_starts')
+      }
+    }
+    return unread
   }
 
   private async keyIds(): Promise<{ trusted: Set<string>; revoked: Set<string> }> {
