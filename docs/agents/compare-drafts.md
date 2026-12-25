@@ -48,3 +48,27 @@ The right map was written by hand, before anything had drafted one: 44 objects, 
 What is right and not needed, such as a view, is neither found nor wrong.
 
 **The minutes of a person decide**, not the number of finds. Whoever proposes every pair of columns finds each link, and leaves a person with hundreds of wrong ones. So each entry costs minutes: to read it, to repair it, to take it out, or to write it when it is missing. **These minutes are a guess** (`MINUTES` in `bench/count-map.ts`), written down before the first run and the same for every way. The page says whether any one of them, halved or doubled, would give another order.
+
+## The result
+
+Three runs of each way on 25 December 2026, at the commit `13ee417b5`, on Linux with PostgreSQL 16 and Bun 1.4.5. The three runs of a way gave the same draft each time.
+
+| Way | Minutes of a person | Time of a run | Objects (44) | Links (65) | Rules (28) | Reads and actions (13) |
+| --- | --- | --- | --- | --- | --- | --- |
+| By hand, from nothing | 617 | | | | | |
+| Our drafts, without a model | **261** | 2 s | 41 found, 1 incomplete, 2 missing | 54 found, 11 missing | 28 missing | 11 found, 2 incomplete, 1 wrong |
+| schema-automator 0.5.7, declared links only | 396 | 22 to 25 s | 31 found, 13 incomplete, 1 wrong | 30 found, 35 missing, 1 wrong | 28 missing | 13 missing |
+| schema-automator 0.5.7, with its look at the values | 414 | 26 to 30 s | 31 found, 13 incomplete, 1 wrong | 31 found, 34 missing, 18 wrong | 28 missing | 13 missing |
+
+None of them cost money. No single guess of the minutes decides the order: with any one of them halved or doubled, it stays the same.
+
+**We keep our own drafts, and take nothing of the library.**
+
+- Our drafts take away more than half of the work. Of the 261 minutes that stay, 168 are the rules in the two procedures, which nothing can read without a model.
+- The library reads what the database declares, and little more. It leaves out keys of more than one column, the keys of the things of the service, and every read, action and rule.
+- With its look at the values the library finds one link more and 17 wrong ones more. It finds more and costs more work.
+- Only one thing was better in the library: it names a table that the account may not read, because the catalogue shows it. This and the other gaps of our drafts are in #1466.
+
+**What is not measured yet:** a coding agent, and our own way with a model. Both need the key of a model vendor, and are on the list in #1445. When a coding agent needs fewer minutes than our way with the same model, this result is out of date.
+
+**What to know about these numbers.** The company is made up, and its people know our way: whoever wrote the right map of the returns desk also built the drafts from OpenAPI files, and some faults in the data are of the kind that our checks look for. The right map and the minutes were on `main` before the first run and have not changed since. The code that reads our package was corrected once after the first run: it had not recognised one draft whose name was already taken by another. The library's first three runs ended with an error because we had called it in a wrong way. They are not counted.

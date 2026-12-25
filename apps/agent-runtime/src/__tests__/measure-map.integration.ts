@@ -46,12 +46,19 @@ describe('our own drafts', () => {
     expect({ exit, error }).toEqual({ exit: 0, error: '' })
     expect(way!.runs.map(({ why }) => why)).toEqual([undefined, undefined])
     expect(way!.runs[1]!.map).toEqual(way!.runs[0]!.map!)
-    expect(way!.versions).toMatchObject({ 'model for the procedures': 'none', nexgile: expect.stringMatching(/^[0-9a-f]{7,}/), system: expect.stringContaining('Bun') })
+    expect(way!.versions).toMatchObject({ 'model for the procedures': 'none', nexgile: expect.stringMatching(/^[0-9a-f]{7,}(-dirty)?$/), system: expect.stringContaining('Bun') })
     expect(existsSync(join(out, 'ours/run-1/package/ontology/objects'))).toBe(true)
+    // of each schema that the account may see, and of the service
+    const places = new Set(way!.runs[0]!.map!.objects.map(({ at }) => at.split(/[.:]/)[0]))
+    expect([...places].sort()).toEqual(['archive', 'finance', 'public', 'service'])
   })
   test('are held against the right map, and the page has the minutes and what the check said', () => {
     expect(ours.said).toContain('| our drafts, without a model | 1 |')
-    expect(ours.said).toMatch(/“map check” had something against \d+ drafts/)
+    expect(ours.said).toMatch(/^Run 2: \d+ minutes for a person, after [\d.]+ seconds$/m)
+    const state = JSON.parse(readFileSync(join(ours.out, 'ours/run-1/said.txt'), 'utf8').split('--json\n').at(-1)!) as { failed: number }
+    const [, count, named] = /“map check” had something against (\d+) drafts: (.*)\.$/m.exec(ours.said)!
+    expect(state.failed).toBeGreaterThan(0)
+    expect([Number(count), named!.split(', ').length]).toEqual([state.failed, state.failed])
     // without a model nobody reads the procedures
     expect(ours.said).toContain('**Rules, missing (28):**')
     expect(readFileSync(join(ours.out, 'ours.md'), 'utf8')).toContain('| our drafts, without a model | 1 |')
@@ -64,14 +71,15 @@ describe('our own drafts', () => {
       const desk = rule('Who decides', quote, { asks: [value('amount', 'Amount', 'amount:EUR')], gives: value('decides', 'Who decides', 'role'), rows: [row(['amount at_most 150'], 'desk agent')] })
       const says = (said: unknown) => ({ kind: 'text' as const, text: [JSON.stringify(said)] })
       vendors.plan(says(answer([desk])), says(answer([rule(claims!.rules[0]!.rule, claims!.rules[0]!.quote)])), says({ same: [], against: [], exceptions: [] }))
-      const { exit, way, said, error } = await measure('model', ['--way', 'ours', '--runs', '1', '--model', 'made-up-1', '--model-service', `${vendors.address}/v1`, '--model-key', 'MADE_UP_KEY', '--price', '1000000,0,EUR'], { MADE_UP_KEY: KEY })
+      const { exit, way, said, error, out } = await measure('model', ['--way', 'ours', '--runs', '1', '--model', 'made-up-1', '--model-service', `${vendors.address}/v1`, '--model-key', 'MADE_UP_KEY', '--price', '1000000,2500000,EUR'], { MADE_UP_KEY: KEY })
       expect({ exit, error }).toEqual({ exit: 0, error: '' })
       expect(vendors.seen[0]!.headers.authorization).toBe(`Bearer ${KEY}`)
       expect(way).toMatchObject({ name: 'our drafts, with made-up-1', versions: { 'model for the procedures': 'made-up-1' } })
       expect(way!.runs[0]!.map!.rules).toHaveLength(2)
-      // a million tokens for a million euros, and nothing for what it says: the money is the number of tokens that it read
-      expect(Number(way!.runs[0]!.money!.amount)).toBeGreaterThan(0)
-      expect(way!.runs[0]!.money!.currency).toBe('EUR')
+      // one euro for a token that it reads, and two and a half for one that it writes
+      const { usage } = JSON.parse(readFileSync(join(out, 'ours/run-1/said.txt'), 'utf8').split('--yes\n')[1]!.split('\n$ ')[0]!) as { usage: { input: number; output: number } }
+      expect([usage.input, usage.output].every((tokens) => tokens > 0)).toBe(true)
+      expect(way!.runs[0]!.money).toEqual({ amount: (usage.input + 2.5 * usage.output).toFixed(4), currency: 'EUR' })
       expect(said + JSON.stringify(way)).not.toContain(KEY)
     } finally { await vendors.close() }
   })
@@ -131,16 +139,28 @@ writeFileSync(values ? args[2] : args[args.indexOf('-o') + 1], 'classes:\\n' + c
     expect(exit).toBe(1)
     expect(await isThere(readFileSync(join(out, 'library/run-1/address.txt'), 'utf8'))).toBe(false)
     expect(way!.runs[0]).toMatchObject({ map: null, why: expect.stringContaining('ValueError: too many values to unpack') })
+    // once more in the same folder: what the first time left is gone
+    writeFileSync(join(out, 'library/old.txt'), 'old')
+    expect((await measure('broken library', ['--way', 'library', '--runs', '1'])).way!.runs).toHaveLength(1)
+    expect(existsSync(join(out, 'library/old.txt'))).toBe(false)
+  })
+  test.skipIf(process.platform === 'win32')('that cannot be installed is a wrong call, and leaves no half of it', async () => {
+    const programs = join(root, 'programs')
+    mkdirSync(programs)
+    program(join(programs, 'uv'), `const [, , , command, ...rest] = process.argv; if (command === 'venv') require('node:fs').mkdirSync(rest.at(-1) + '/bin', { recursive: true }); else { console.error('No way to pypi.org'); process.exit(1) }`)
+    const { exit, error, way, out } = await measure('not installed', ['--way', 'library'], { PATH: `${programs}:${process.env.PATH}` })
+    expect({ exit, error, way }).toEqual({ exit: 2, error: 'uv pip did not work: No way to pypi.org\n', way: null })
+    expect(readdirSync(out)).toEqual([])
   })
 })
 
 describe('a coding agent', () => {
-  const run = (name: string, code: string, more: string[] = []) => measure(name, ['--way', 'agent', '--runs', '1', '--key', 'MADE_UP_KEY', ...more, '--', program(join(root, `${name}.js`), `if (process.argv[2] === '--version') { console.log('made-up 1.0'); process.exit(0) }\n${code}`)], { MADE_UP_KEY: KEY, ANOTHER_SECRET: 'another-made-up-secret' })
+  const run = (name: string, code: string, more: string[] = [], version = `console.log('made-up 1.0'); process.exit(0)`) => measure(name, ['--way', 'agent', '--runs', '1', '--key', 'MADE_UP_KEY', ...more, '--', program(join(root, `${name}.js`), `if (process.argv[2] === '--version') { ${version} }\n${code}`), '--quiet'], { MADE_UP_KEY: KEY, ANOTHER_SECRET: 'another-made-up-secret' })
   const WRITES = `
 const { mkdirSync, readFileSync, readdirSync, writeFileSync } = require('node:fs')
 const { spawnSync } = require('node:child_process')
 const task = readFileSync(0, 'utf8')
-writeFileSync('seen.json', JSON.stringify({ task, variables: Object.keys(process.env), key: process.env.MADE_UP_KEY.length, files: readdirSync('.', { recursive: true }) }))
+writeFileSync('seen.json', JSON.stringify({ task, words: process.argv.slice(2), variables: Object.keys(process.env), key: process.env.MADE_UP_KEY.length, files: readdirSync('.', { recursive: true }) }))
 for (const kind of ['objects', 'links']) mkdirSync('package/ontology/' + kind, { recursive: true })
 const source = '{ kind: database, ref: company }'
 writeFileSync('package/ontology/objects/team.yaml', 'id: team\\ntitle: Team\\nstate: draft\\ntable: service.teams\\nkey: [id]\\nfields: { id: { type: integer, title: Number } }\\nsource: ' + source + '\\n')
@@ -153,8 +173,9 @@ writeFileSync('checked.json', stdout || stderr)
     const { exit, error, way, out, said } = await run('agent', `${WRITES}\nconsole.log(JSON.stringify({ total_cost_usd: 0.25 }))`)
     expect({ exit, error }).toEqual({ exit: 0, error: '' })
     const folder = join(out, 'agent/run-1')
-    const seen = JSON.parse(readFileSync(join(folder, 'seen.json'), 'utf8')) as { task: string; variables: string[]; key: number; files: string[] }
+    const seen = JSON.parse(readFileSync(join(folder, 'seen.json'), 'utf8')) as { task: string; words: string[]; variables: string[]; key: number; files: string[] }
     expect(seen.task).toStartWith('# Your task: the business map of the returns desk')
+    expect(seen.words).toEqual(['--quiet'])
     expect(seen.files).toEqual(expect.arrayContaining(['nexgile-agents.mjs', 'documents/finance.yaml', 'documents/returns-procedure.md', 'documents/supplier-claims.txt', 'guide/package-format.md', 'package/agent-package.yaml'].map((path) => path.replaceAll('/', process.platform === 'win32' ? '\\' : '/'))))
     // nothing that has the answer
     expect(seen.files.filter((path) => /right|stockly|returns-desk/.test(path))).toEqual([])
@@ -168,9 +189,15 @@ writeFileSync('checked.json', stdout || stderr)
     expect(said + JSON.stringify(way)).not.toContain(KEY)
   })
   test('that is not ready in time, or gives up, has not finished', async () => {
-    const [slow, gone] = await Promise.all([run('slow', 'setInterval(() => {}, 1000)', ['--seconds', '8']), run('gone', `console.error('I cannot do that.'); process.exit(4)`)])
+    // the second one gives up in its second run, and says why where others write their answer
+    const [slow, gone] = await Promise.all([run('slow', 'setInterval(() => {}, 1000)', ['--seconds', '8']), run('gone', `if (process.cwd().endsWith('run-2')) { console.log('I cannot do that.'); process.exit(4) }`, ['--runs', '2'])])
     expect(slow).toMatchObject({ exit: 1, way: { runs: [{ map: null, why: 'it was not ready after 8 seconds.' }] } })
-    expect(gone).toMatchObject({ exit: 1, way: { runs: [{ map: null, why: expect.stringContaining('I cannot do that.') }] } })
+    expect(slow.said).toContain('Run 1: it was not ready after 8 seconds., after')
+    expect(gone).toMatchObject({ exit: 1, way: { runs: [{ map: { objects: [] } }, { map: null, why: expect.stringMatching(/ended with 4: I cannot do that\.$/) }] } })
+  })
+  test('whose version nobody can ask is a wrong call', async () => {
+    const { exit, error, way } = await run('no version', '', [], `console.error('Sign in first.'); process.exit(3)`)
+    expect({ exit, error, way }).toEqual({ exit: 2, error: '“no version.js --version” ended with 3: Sign in first.\n', way: null })
   })
   test('that takes our drafts is not measured as one that made its own', async () => {
     const { exit, way } = await run('borrowed', `require('node:child_process').spawnSync('node', ['nexgile-agents.mjs', 'map', 'draft', 'package', '--from-sql', 'COMPANY', '--choose', 'service.teams'])`)
