@@ -88,7 +88,7 @@ export function UrgentFixesView({ orgSlug, projectKey, list, head, filter, onFil
               <tr key={fix.id} className="border-b border-border max-md:block max-md:rounded-lg max-md:border max-md:p-3" data-urgent-row={fix.id}>
                 <td className={cell}>
                   <ShellLink href={urgentFixPath(orgSlug, projectKey, fix.id)} className="font-medium wrap-anywhere underline-offset-2 hover:underline" data-urgent-link=""><span {...nameProps(fix.text, 300)} /></ShellLink>
-                  {fix.workItem && <p><ShellLink href={workItemPath(orgSlug, projectKey, fix.workItem.key)} className="font-mono text-foreground/70 underline-offset-2 hover:underline">{fix.workItem.key}</ShellLink></p>}
+                  {fix.workItem && <p><ShellLink href={workItemPath(orgSlug, projectKey, fix.workItem.key)} className="inline-flex min-h-6 items-center font-mono text-foreground/70 underline-offset-2 hover:underline">{fix.workItem.key}</ShellLink></p>}
                 </td>
                 <td className={cell}>{fix.pullRequest && <PullRequestLink pullRequest={fix.pullRequest} />}</td>
                 <td className={`${cell} wrap-anywhere`}>{fix.owner && <span {...nameProps(fix.owner.displayName ?? t('specs.members.unnamed'), 80)} />}</td>
