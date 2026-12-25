@@ -124,4 +124,15 @@ test('a run whose time is over, that said no, or that was stopped does not go on
   const refused = await begin('refuse', { invoiceId: 'INV-9' })
   expect(await ends(refused)).toMatchObject({ state: 'failed', error: { code: 'refused', step: 'refused' }, goesOnFrom: null })
   expect(await again(refused, 'refused')).toMatchObject({ status: 409, body: { error: { reason: 'not_failed' } } })
+
+  let letAnswer = () => {}
+  outside.holdAnswer = new Promise<void>((resolve) => (letAnswer = resolve))
+  const { arrived } = outside
+  const stopped = await begin('mail', { invoiceId: 'INV-10', amount: '10.00' })
+  await until('the refund is at the finance system', () => outside.arrived > arrived)
+  expect((await call(program, otto, 'POST', at('stops'), { covers: 'run', id: stopped, form: 'end', reason: 'The wrong customer' })).status).toBe(201)
+  letAnswer()
+  outside.holdAnswer = null
+  expect(await ends(stopped)).toMatchObject({ state: 'canceled', goesOnFrom: null, isSettled: true })
+  expect(await again(stopped, 'book')).toMatchObject({ status: 409, body: { error: { reason: 'not_failed' } } })
 })
