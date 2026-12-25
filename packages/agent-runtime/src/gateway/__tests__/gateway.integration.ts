@@ -89,6 +89,17 @@ describe('when something cannot be asked, nothing is allowed', () => {
         w.broken.clear()
         expect((await act(read)).kind).toBe('done')
       }
+      // the log has the reason of the object store, and of the database only that it is away
+      const problem = async (why: StoreError) => {
+        w.whyBroken = () => why
+        w.broken.add('observations')
+        await act({ ...book(scope), tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-seen' } })
+        w.broken.clear()
+        return w.people.warnings.at(-1)
+      }
+      const said = (words: string) => ({ event: 'gateway_check_failed', details: { tool: 'get-invoice', problem: expect.stringMatching(new RegExp(`^StoreError unreachable${words}( at \\S+)?$`)) } })
+      expect(await problem(new StoreError('unreachable', 'gone', { objectStore: 'AccessDenied, asked to read' }))).toMatchObject(said(' \\(object store: AccessDenied, asked to read\\)'))
+      expect(await problem(new StoreError('unreachable', 'gone'))).toMatchObject(said(''))
     } finally {
       w.whyBroken = whyBroken
     }

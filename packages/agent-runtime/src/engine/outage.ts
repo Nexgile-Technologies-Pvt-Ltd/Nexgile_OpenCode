@@ -29,7 +29,7 @@ export function awayCode(err: unknown): string | null {
  */
 export type Patiently = <T>(work: () => Promise<T>) => Promise<T>
 
-export function patience(onAway: (code: string) => void, closed: AbortSignal): Patiently {
+export function patience(onAway: (err: unknown, code: string) => void, closed: AbortSignal): Patiently {
   return async (work) => {
     for (let pause = 100; ; pause = Math.min(pause * 2, 2000)) {
       try {
@@ -37,7 +37,7 @@ export function patience(onAway: (code: string) => void, closed: AbortSignal): P
       } catch (err) {
         const code = awayCode(err)
         if (code === null || closed.aborted) throw err
-        onAway(code)
+        onAway(err, code)
         await Bun.sleep(pause * (0.5 + Math.random()))
       }
     }

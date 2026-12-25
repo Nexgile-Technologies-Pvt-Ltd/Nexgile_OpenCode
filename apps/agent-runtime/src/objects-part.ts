@@ -1,6 +1,6 @@
 /** Where values that are too big for a row lie, and the copies of the signed lists: a folder, a bucket of S3 or a container of Azure. */
 import type { Network } from '@nexgile/agent-runtime/http'
-import { awsMachine, azureLogin, localSecrets } from '@nexgile/agent-runtime/secrets'
+import { awsMachine, azureLogin, localSecrets, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { AccessProblem, AzureObjects, FolderObjects, S3Objects, type ObjectStore } from '@nexgile/agent-runtime/store'
 import { openOutside, type Environment } from './models-part.ts'
 import type { ObjectSettings, Settings } from './settings.ts'
@@ -17,10 +17,10 @@ interface Outside {
   now: () => Date
 }
 
-/** Who the program is, in the words of the object store. The message names a setting and never a value. */
+/** Who the program is, in the words of the object store. The message goes into the log: it names a setting and never a value, so of an error that is not ours there is only its name. */
 const orSay = <T>(identity: Promise<T>): Promise<T> =>
   identity.catch((err: unknown) => {
-    throw new AccessProblem(err instanceof Error ? err.message : 'no identity')
+    throw new AccessProblem(err instanceof SecretUnreadable ? err.message : `the identity of the program cannot be read (${err instanceof Error ? err.name : 'unknown error'}).`)
   })
 
 function storeOf(place: ObjectSettings, field: string, folder: string, { network: { fetch }, env, now }: Outside): ObjectStore {

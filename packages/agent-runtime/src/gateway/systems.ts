@@ -273,5 +273,5 @@ export function errorName(err: unknown): string {
   if (!(err instanceof Error)) return typeof err
   const { code } = err as { code?: unknown }
   const at = /\((?:.*[/\\])?((?:apps|packages)[/\\][^()]+?:\d+):\d+\)/.exec(err.stack ?? '')?.[1]?.replaceAll('\\', '/')
-  return [err.name, ...(typeof code === 'string' && /^\w{1,60}$/.test(code) ? [code] : []), ...(at ? [`at ${at}`] : [])].join(' ')
+  return [err.name, ...(typeof code === 'string' && /^\w{1,60}$/.test(code) ? [code] : []), ...(err instanceof StoreError && err.objectStore !== undefined ? [`(object store: ${err.objectStore})`] : []), ...(at ? [`at ${at}`] : [])].join(' ')
 }

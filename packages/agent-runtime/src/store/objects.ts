@@ -47,10 +47,15 @@ export async function checkByWriting(store: ObjectStore): Promise<void> {
   const bytes = new TextEncoder().encode(randomUUID())
   await store.put(CHECK_KEY, bytes)
   // another program may have written its own since: only that something can be read counts
-  if ((await store.get(CHECK_KEY)) === null) throw new StoreError('unreachable', `The object store (${store.kind}) does not give back what was written.`)
+  if ((await store.get(CHECK_KEY)) === null) throw new StoreError('unreachable', `The object store (${store.kind}) does not give back what was written.`, { objectStore: 'does not give back what was written' })
 }
 
 const errorCode = (err: unknown): unknown => (err as { code?: unknown } | null)?.code
+
+function folderAway(what: 'written' | 'read' | 'changed', err: unknown): StoreError {
+  const why = String(errorCode(err) ?? 'unknown error')
+  return new StoreError('unreachable', `The folder of the object store cannot be ${what} (${why}).`, { cause: err, objectStore: why })
+}
 
 /** A folder on this machine, or on a disk that several machines share. */
 export class FolderObjects implements ObjectStore {
@@ -81,8 +86,8 @@ export class FolderObjects implements ObjectStore {
       await rename(making, path)
     } catch (err) {
       await rm(making, { force: true }).catch(() => {})
-      if (errorCode(err) === 'ENOSPC') throw new StoreError('full', 'The disk of the object store is full. Nothing was written.', { cause: err })
-      throw new StoreError('unreachable', `The folder of the object store cannot be written (${String(errorCode(err) ?? 'unknown error')}).`, { cause: err })
+      if (errorCode(err) === 'ENOSPC') throw new StoreError('full', 'The disk of the object store is full. Nothing was written.', { cause: err, objectStore: 'ENOSPC' })
+      throw folderAway('written', err)
     }
   }
 
@@ -92,7 +97,7 @@ export class FolderObjects implements ObjectStore {
     } catch (err) {
       if (errorCode(err) === 'ENOENT') return null
       if (err instanceof TypeError) throw err
-      throw new StoreError('unreachable', `The folder of the object store cannot be read (${String(errorCode(err) ?? 'unknown error')}).`, { cause: err })
+      throw folderAway('read', err)
     }
   }
 
@@ -113,7 +118,7 @@ export class FolderObjects implements ObjectStore {
       return count
     } catch (err) {
       if (errorCode(err) === 'ENOENT') return count
-      throw new StoreError('unreachable', `The folder of the object store cannot be changed (${String(errorCode(err) ?? 'unknown error')}).`, { cause: err })
+      throw folderAway('changed', err)
     }
   }
 

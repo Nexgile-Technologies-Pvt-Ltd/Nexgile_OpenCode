@@ -193,6 +193,7 @@ describe('/health/ready', () => {
     renameSync(objects, `${objects}.away`)
     writeFileSync(objects, '')
     expect(await readyUntil(program.url, (state) => !state.ready)).toMatchObject({ status: 503, parts: { objects: 'down', engine: 'ok' } })
+    expect(t.lines.findLast((line) => line.event === 'part_is_down')).toMatchObject({ part: 'objects', code: 'unreachable', objectStore: expect.stringMatching(/^E[A-Z]+$/) })
     rmSync(objects)
     renameSync(`${objects}.away`, objects)
     expect(await readyUntil(program.url, (state) => state.ready)).toMatchObject({ status: 200 })

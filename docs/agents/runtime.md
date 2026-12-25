@@ -192,9 +192,11 @@ objects:
 | S3 | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on the objects, and `s3:ListBucket` on the bucket. Without the last one S3 says `AccessDenied` for an object that is not there. With a key of KMS on the bucket also `kms:Decrypt` and `kms:GenerateDataKey` |
 | Azure | The role "Storage Blob Data Contributor" on the container. The account has no hierarchical namespace |
 
-A refusal is named with the word of the service, such as `AccessDenied`, `NoSuchBucket`, `AuthorizationPermissionMismatch` or `ContainerNotFound`. The place for `record.copies` needs no right to delete.
+The program does not start with an object store that is away or refuses, and says why in the word of the service, such as `AccessDenied`, `NoSuchBucket`, `AuthorizationPermissionMismatch` or `ContainerNotFound`. The place for `record.copies` needs no right to delete.
 
 While it is away, no run fails: its steps wait and go on at most half a minute after it is back ([engine.md](engine.md#what-it-promises)). `/health/ready` says that `objects` is down. A service that takes the connection and says nothing for 10 seconds, twice, counts as away. A service that refuses, for example because a right is missing, does too: the runs wait until somebody has put it right.
+
+Meanwhile each line of the log about it has the field `objectStore` with the reason: `AccessDenied, asked to write`, `ECONNREFUSED`, `no answer for 10 seconds`, or which setting to look at when the program has no identity. Such lines are `engine_waits_for_the_object_store`, `part_is_down`, `request_failed` and `installation_not_compared`; `gateway_check_failed` has it in `problem`. A line without the field is about the database. The API says in its answer (503) which of the two cannot be reached.
 
 ## Who may do what
 

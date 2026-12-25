@@ -1,7 +1,7 @@
 /** What the engine does beside the sentences of `engineTests`: what is dropped, what an operator sees, and what another process does to a run. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Json, NothingHappened, NotNow, type StepOptions } from '../../contracts/index.ts'
-import { PROGRAM_ROLE, StoreError } from '../../store/index.ts'
+import { FolderObjects, PROGRAM_ROLE, StoreError } from '../../store/index.ts'
 import { createTestStore } from '../../store/testing/index.ts'
 import { migrateEngine, stepAtWork, type EngineNotice, type OpenRun, type PostgresEngine } from '../index.ts'
 import { createWorld, until, type World } from './world.ts'
@@ -338,5 +338,34 @@ test('three programs that make the tables of the library at the same moment do n
     await migrateEngine({ databaseUrl: ownerUrl })
   } finally {
     await drop()
+  }
+})
+
+test('an object store that is away: values wait for it, and the notice says why and does not blame the database', async () => {
+  // one engine at a time in a process
+  await engine.close()
+  const heard: EngineNotice[] = []
+  let refuses = 0
+  const objects = new Proxy(new FolderObjects(world.folder), {
+    get: (all, name) => {
+      const own = Reflect.get(all, name) as unknown
+      if (name !== 'put') return typeof own === 'function' ? own.bind(all) : own
+      return async (key: string, bytes: Uint8Array) => {
+        if (refuses-- > 0) throw new StoreError('unreachable', 'The object store (S3) refused to write: AccessDenied.', { objectStore: 'AccessDenied, asked to write' })
+        await all.put(key, bytes)
+      }
+    },
+  })
+  const other = world.engine({ workerId: 'store-away', inlineBytes: 200, objects, onNotice: (n) => heard.push(n) })
+  other.register('large@1', async (ctx) => ctx.step('large', async () => 'x'.repeat(5000), ONCE))
+  await other.open()
+  try {
+    refuses = 3
+    await other.start({ runId: 'store-away', program: 'large@1', input: null })
+    expect(await until(() => other.result('store-away'))).toEqual({ status: 'done', output: 'x'.repeat(5000) })
+    // three refusals, and one line in ten seconds
+    expect(heard).toEqual([{ kind: 'object_store_away', why: 'AccessDenied, asked to write' }])
+  } finally {
+    await other.close()
   }
 })

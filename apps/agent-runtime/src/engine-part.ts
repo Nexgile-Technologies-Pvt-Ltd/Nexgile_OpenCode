@@ -16,6 +16,8 @@ function write(log: Log, notice: EngineNotice): void {
       return log.warn('run_has_no_program', { run: notice.runId, program: notice.program })
     case 'database_away':
       return log.warn('engine_waits_for_the_database', { code: notice.code })
+    case 'object_store_away':
+      return log.warn('engine_waits_for_the_object_store', { objectStore: notice.why })
     case 'worker_gone':
       return log.info('runs_taken_over', { from: notice.workerId, runs: notice.runs })
     case 'late_result':

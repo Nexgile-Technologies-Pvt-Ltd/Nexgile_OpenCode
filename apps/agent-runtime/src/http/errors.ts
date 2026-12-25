@@ -33,7 +33,7 @@ export class HttpError extends Error {
 export function httpError(err: unknown): HttpError {
   if (err instanceof HttpError) return err
   if (err instanceof StoreError) {
-    if (err.code === 'busy' || err.code === 'unreachable' || err.code === 'too_slow' || err.code === 'closed') return new HttpError('unavailable', 'The Runtime cannot reach its database now. Try again in a moment.', { headers: { 'retry-after': '5' } })
+    if (err.code === 'busy' || err.code === 'unreachable' || err.code === 'too_slow' || err.code === 'closed') return new HttpError('unavailable', `The Runtime cannot reach its ${err.objectStore === undefined ? 'database' : 'object store'} now. Try again in a moment.`, { headers: { 'retry-after': '5' } })
     if (err.code === 'full') return new HttpError('unavailable', 'The disk of the database or of the object store is full. Nothing was changed.')
   }
   return new HttpError('internal', 'Something went wrong in the Runtime. The log has the details under this number.')

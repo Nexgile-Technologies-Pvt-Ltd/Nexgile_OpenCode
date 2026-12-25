@@ -11,6 +11,7 @@ export type EngineNotice =
   | { kind: 'worker_gone'; workerId: string; runs: number }
   | { kind: 'program_missing'; runId: string; program: string }
   | { kind: 'database_away'; code: string }
+  | { kind: 'object_store_away'; why: string }
   | { kind: 'engine_log'; level: 'warn' | 'error'; message: string }
 
 export interface EngineSettings {

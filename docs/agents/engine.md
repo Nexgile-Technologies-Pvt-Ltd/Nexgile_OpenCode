@@ -82,6 +82,7 @@ The Runtime as a program ([runtime.md](runtime.md)) opens the engine after the d
 | `runs_taken_over` | A worker is gone (`from`), and its `runs` go on here |
 | `run_has_no_program` | See `program_missing` above |
 | `engine_waits_for_the_database` | It is away or refuses, with its code. At most one line in ten seconds |
+| `engine_waits_for_the_object_store` | The same for the [object store](runtime.md#the-object-store). `objectStore` says why |
 | `late_result_dropped` | A step answered after its time limit, `lateByMs` too late |
 | `engine_says` | The library wrote a line. Only texts that cannot quote a value are shown |
 

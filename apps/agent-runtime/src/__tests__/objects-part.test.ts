@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MadeUpService } from '@nexgile/agent-runtime/testing'
+import { errorWords } from '../log.ts'
 import { objectsForCommand } from '../objects-part.ts'
 import { parseSettings } from '../settings.ts'
 import { ENV, SOUND } from './sound-settings.ts'
@@ -36,6 +37,8 @@ afterAll(async () => {
 })
 
 const settings = (objects: string) => parseSettings(SOUND.replace('  folder: ./objects', `  ${objects}`), { folder, env: ENV })
+/** What the log says of it. */
+const reason = async (objects: string): Promise<unknown> => (await objectsForCommand(settings(objects), {})).values.check().then(() => 'works', (err: unknown) => errorWords(err).objectStore)
 const checked = async (objects: string): Promise<string> => (await objectsForCommand(settings(objects), {})).values.check().then(() => 'works', (err: Error) => err.message)
 
 describe('the object store of the settings', () => {
@@ -53,6 +56,7 @@ describe('the object store of the settings', () => {
     expect(await checked(azure('pod-token'))).toBe('works')
     expect(await checked(azure('not-there'))).toContain('The file not-there cannot be read')
     writeFileSync(join(folder, 'other-token'), 'of another pod')
+    expect(await reason(azure('other-token'))).toBe('Azure does not let the Runtime in (HTTP 401). Look at "objects.azure.access" in the settings.')
     expect(await checked(azure('other-token'))).toBe('The object store (Azure Blob Storage) cannot be asked: Azure does not let the Runtime in (HTTP 401). Look at "objects.azure.access" in the settings.')
   })
 

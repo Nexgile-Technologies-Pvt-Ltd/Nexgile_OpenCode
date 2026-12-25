@@ -2,6 +2,8 @@
  * The program's log: one JSON object a line on the standard output. A line names routes, parts and ids. It never has the text of an
  * error, a request or an answer in it, because those can hold a secret or personal data; an administrator finds the rest in the record.
  */
+import { StoreError } from '@nexgile/agent-runtime/store'
+
 export type LogFields = Record<string, string | number | boolean | null | undefined> & { time?: never; level?: never; event?: never }
 
 export interface Log {
@@ -23,9 +25,9 @@ export const alsoTo = (log: Log, add: (line: { level: Level; event: string; fiel
     add({ level, event, fields })
   })
 
-/** What can be said of an error: its kind, its code and where in our code it came from. Never its text. */
+/** What can be said of an error: its kind, its code, why the object store did not do it, and where in our code it came from. Never its text. */
 export function errorWords(err: unknown): LogFields {
   const code = (err as { code?: unknown } | null)?.code
   const place = err instanceof Error ? /\((?:.*[/\\])?((?:apps|packages)[/\\][^()]+?:\d+):\d+\)/.exec(err.stack ?? '')?.[1] : undefined
-  return { error: err instanceof Error ? err.name : typeof err, ...(typeof code === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(code) ? { code } : {}), ...(place ? { at: place.replaceAll('\\', '/') } : {}) }
+  return { error: err instanceof Error ? err.name : typeof err, ...(typeof code === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(code) ? { code } : {}), ...(err instanceof StoreError && err.objectStore !== undefined ? { objectStore: err.objectStore } : {}), ...(place ? { at: place.replaceAll('\\', '/') } : {}) }
 }

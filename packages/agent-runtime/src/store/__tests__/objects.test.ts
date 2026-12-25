@@ -193,6 +193,23 @@ test('a service that refuses or is down is an error with its code and without th
   expect(await problemOf(s3({ endpoint: 'http://127.0.0.1:1' }).check())).toMatch(/^unreachable: The object store \(S3\) cannot be reached \(\w+\)\.$/)
 })
 
+test('the reason stands apart from the message, for the log: a word of the service or of the network, with no address and no key', async () => {
+  const why = async (work: Promise<unknown>) => work.then(() => 'done', (err: unknown) => (err instanceof StoreError ? err.objectStore : err))
+  expect(await why(s3({ credentials: asKey('another-key') }).get('finance/runs/r1/a'))).toBe('AccessDenied, asked to read')
+  expect(await why(s3({ bucket: 'none' }).check())).toBe('NoSuchBucket, asked to write')
+  expect(await why(azure({ token: async () => 'second', container: 'closed' }).deleteUnder('finance/runs/r1/'))).toBe('AuthorizationPermissionMismatch, asked to list')
+  expect(await why(s3({ endpoint: 'http://127.0.0.1:1' }).check())).toMatch(/^\w+$/)
+  // a page of something else that stands at this address
+  const page: typeof fetch = Object.assign(async () => new Response('<html>hidden-word</html>', { status: 403 }), fetch)
+  expect(await why(s3({ fetch: page }).check())).toBe('HTTP 403, asked to write')
+  const never: typeof fetch = Object.assign(() => new Promise<never>(() => {}), fetch)
+  expect(await why(s3({ fetch: never, silenceMs: 50 }).check())).toBe('no answer for 0 seconds')
+  await writeFile(join(folder, 'another-file'), 'x')
+  expect(await why(new FolderObjects(join(folder, 'another-file')).check())).toMatch(/^E[A-Z]+$/)
+  // what the database says is not the object store's
+  expect(new StoreError('unreachable', 'The database does not answer.').objectStore).toBeUndefined()
+})
+
 describe('a service that says nothing', () => {
   /** `says`: how a request is answered. The rest never comes. */
   const open = (says: (asked: number) => Response | Promise<Response>) => {
@@ -265,6 +282,7 @@ test('a program without an identity says which setting to look at, and does not 
   for (const objects of [s3({ credentials: nobody }), azure({ token: nobody })]) {
     const problem = (await objects.check().catch((err: unknown) => err)) as StoreError
     expect([problem.code, problem.message]).toEqual(['unreachable', expect.stringContaining('cannot be asked: this machine has no identity. Look at "objects.s3.access" in the settings.')])
+    expect(problem.objectStore).toBe('this machine has no identity. Look at "objects.s3.access" in the settings.')
   }
   expect(azureAsked.length).toBe(before)
 })

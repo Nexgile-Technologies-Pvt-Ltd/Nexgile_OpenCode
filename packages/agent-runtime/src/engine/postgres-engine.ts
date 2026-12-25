@@ -117,12 +117,14 @@ export class PostgresEngine implements DurableEngine {
       // of failing, and times come in the one form that the driver reads. Of every other form it makes null
       void client.query(`set role ${role}; set default_transaction_isolation to 'read committed'; set datestyle to 'ISO, YMD'`).catch(() => {})
     })
-    let awaySince = -Infinity
-    const onAway = (code: string) => {
-      // Many calls wait at once: one notice in ten seconds is enough
-      if (performance.now() - awaySince < 10_000) return
-      awaySince = performance.now()
-      this.notice({ kind: 'database_away', code })
+    const toldAt = { database_away: -Infinity, object_store_away: -Infinity }
+    const onAway = (err: unknown, code: string) => {
+      const why = err instanceof StoreError ? err.objectStore : undefined
+      const notice: EngineNotice = why === undefined ? { kind: 'database_away', code } : { kind: 'object_store_away', why }
+      // Many calls wait at once: one notice of each in ten seconds is enough
+      if (performance.now() - toldAt[notice.kind] < 10_000) return
+      toldAt[notice.kind] = performance.now()
+      this.notice(notice)
     }
     this.patiently = patience(onAway, this.closing.signal)
     this.tables = new EngineTables(this.pool, this.patiently)
@@ -130,7 +132,7 @@ export class PostgresEngine implements DurableEngine {
     this.waits = new Waits(this.tables, clock, databaseUrl, lookEveryMs, workerId)
     const onError = (part: string) => (err: unknown) => {
       const code = awayCode(err)
-      if (code) onAway(code)
+      if (code) onAway(err, code)
       else if (this.state === 'open') this.notice({ kind: 'engine_log', level: 'error', message: `${part}: ${errorText(err)}` })
     }
     this.aside = new Aside(

@@ -33,13 +33,19 @@ export class StoreError extends Error {
   constructor(
     readonly code: StoreProblem,
     message: string,
-    options: { cause?: unknown; rule?: string } = {},
+    options: { cause?: unknown; rule?: string; objectStore?: string } = {},
   ) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause })
     this.rule = options.rule
+    this.objectStore = options.objectStore
   }
   /** The name of the constraint that refused a row. */
   readonly rule: string | undefined
+  /**
+   * Why the object store did not do it. Undefined: it was the database. It goes into the log, so it holds no address and no secret: a word of
+   * the service or of the network, or which setting is wrong.
+   */
+  readonly objectStore: string | undefined
 }
 
 const AWAY = new Set<StoreProblem>(['busy', 'unreachable', 'too_slow', 'full'])

@@ -4,7 +4,7 @@ import { PROGRAM, type RunStart } from '@nexgile/agent-runtime/interpreter'
 import { refundFiles, TESTED, testKey, testRelease, type TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
 import { addRun, getRelease, getRun, listAreaEvents, putConnection, releaseForNewRun, type RunRow, takeCase } from '@nexgile/agent-runtime/store'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Program } from '../program.ts'
 import { releasesPart } from '../releases-part.ts'
@@ -346,4 +346,21 @@ test('a key that is revoked in the settings takes its releases along at the next
   await (await startWith('active')).stop()
   expect((await inFinance((tx) => releaseForNewRun(tx, 'refund'))).kind).toBe('ready')
   expect(RELEASE_KEY.trust.state).toBe('active')
+})
+
+test('the object store is away while a release comes: the answer names it and not the database, the log has the reason, and it works again after', async () => {
+  const file = await newRelease({ version: '9.9.9' })
+  const objects = join(t.folder, 'objects')
+  // root may write everywhere, so the folder becomes something that is no folder
+  await rename(objects, `${objects}.away`)
+  await writeFile(objects, '')
+  try {
+    const { status, body } = await call(program, server, 'POST', at, file)
+    expect({ status, body }).toEqual({ status: 503, body: { error: { code: 'unavailable', message: 'The Runtime cannot reach its object store now. Try again in a moment.', requestId: expect.any(String) } } })
+    expect(t.lines.find((line) => line.request === body.error.requestId)).toMatchObject({ event: 'request_failed', route: 'releases.install', error: 'StoreError', code: 'unreachable', objectStore: expect.stringMatching(/^E[A-Z]+$/) })
+  } finally {
+    await rm(objects)
+    await rename(`${objects}.away`, objects)
+  }
+  expect(await call(program, server, 'POST', at, file)).toMatchObject({ status: 201 })
 })

@@ -73,16 +73,22 @@ class BucketObjects implements ObjectStore {
         answer = await this.once(call, again)
       } catch (err) {
         // the reader of an identity says in its own words what is missing, and which setting that is
-        if (err instanceof AccessProblem) throw new StoreError('unreachable', `The object store (${name}) cannot be asked: ${err.message}`, { cause: err })
+        if (err instanceof AccessProblem) throw new StoreError('unreachable', `The object store (${name}) cannot be asked: ${err.message}`, { cause: err, objectStore: err.message })
         // The second time nobody is there, and not only an old connection cut. A step has its own time, and has to know it before that is over
-        if (last || (err instanceof Silent && attempt > 1)) throw new StoreError('unreachable', `The object store (${name}) cannot be reached (${codeOfFault(err)}).`, { cause: err })
+        if (last || (err instanceof Silent && attempt > 1)) {
+          const why = codeOfFault(err)
+          throw new StoreError('unreachable', `The object store (${name}) cannot be reached (${why}).`, { cause: err, objectStore: why })
+        }
         await Bun.sleep(FIRST_WAIT_MS * 2 ** attempt)
         continue
       }
       const { status, code } = answer
       if (status < 300 || (status === 404 && code === this.service.missing)) return answer
       again = status === 401
-      if (last || !(again || status === 408 || status === 429 || status >= 500)) throw new StoreError('unreachable', `The object store (${name}) refused ${what}: ${code ?? `HTTP ${status}`}.`)
+      if (last || !(again || status === 408 || status === 429 || status >= 500)) {
+        const why = code ?? `HTTP ${status}`
+        throw new StoreError('unreachable', `The object store (${name}) refused ${what}: ${why}.`, { objectStore: `${why}, asked ${what}` })
+      }
       if (!again) await Bun.sleep(FIRST_WAIT_MS * 2 ** attempt)
     }
   }
@@ -134,7 +140,7 @@ class BucketObjects implements ObjectStore {
       const page = new TextDecoder().decode((await this.ask({ method: 'GET', key: '', query }, 'to list')).bytes)
       const keys = [...page.matchAll(new RegExp(`<${keyElement}>([^<]+)</${keyElement}>`, 'g'))].map((match) => plain(match[1]!))
       if (keys.length === 0) return count
-      if (keys[0] === before) throw new StoreError('unreachable', `The object store (${name}) keeps what was deleted.`)
+      if (keys[0] === before) throw new StoreError('unreachable', `The object store (${name}) keeps what was deleted.`, { objectStore: 'keeps what was deleted' })
       before = keys[0]!
       for (let at = 0; at < keys.length; at += DELETES_AT_ONCE) {
         await Promise.all(keys.slice(at, at + DELETES_AT_ONCE).map((key) => this.ask({ method: 'DELETE', key }, 'to delete')))
