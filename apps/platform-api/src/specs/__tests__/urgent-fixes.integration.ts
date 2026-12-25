@@ -349,7 +349,7 @@ async function aFeature(projectId: string, markdown = FEATURE, name = 'checkout'
 const answer = (a: Record<string, unknown>) => ({ reply: `I read the difference.\n\n\`\`\`urgent-fix\n${JSON.stringify(a)}\n\`\`\`\n` })
 const NEW_LIMIT = {
   behaviour: ['Buyers paid up to 100 euros by card; now they pay up to 500 euros.'],
-  changes: [{ action: 'change', rule: 1, text: 'The system shall take card payments up to 500 euros.', why: 'LIMIT_EUR is 500' }],
+  changes: [{ action: 'change', rule: 'REQ-PAY-001', text: 'The system shall take card payments up to 500 euros.', why: 'LIMIT_EUR is 500' }],
   tests: ['src/pay/limit.test.ts', 'src/invented.test.ts'],
 }
 const suggestionsOf = async (documentId: string) => (await w.t.admin`select id, before_text as before, after_text as after, status, source, author_user_id as "authorId" from spec_suggestions where document_id = ${documentId} order by created_at, id`) as Array<{ id: string; before: string; after: string; status: string; source: string; authorId: string }>
@@ -798,7 +798,7 @@ describe('after the merge the agent writes the draft', () => {
     expect(await told(project.id, 'draft_ready')).toEqual([P.mia.userId])
     const [prompt] = promptsOf(number)
     expect(prompt).toContain(`+export const LIMIT_EUR = 500 // ${number}`)
-    expect(prompt).toContain('1. REQ-PAY-001: The system shall take card payments up to 100 euros.')
+    expect(prompt).toContain('\nREQ-PAY-001: The system shall take card payments up to 100 euros.')
     // the agent reads the prompt only: no checkout, no tools of its own
     expect(requests.find((r) => r.prompt === prompt)!.checkout ?? null).toBeNull()
     expect(promptsOf(number)).toHaveLength(1)

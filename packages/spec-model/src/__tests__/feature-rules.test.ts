@@ -8,6 +8,8 @@ import {
   parseRuleChanges,
   plainRuleText,
   RULE_CHANGES_MAX,
+  ruleNamed,
+  ruleNames,
   ruleSimilarity,
   splitRuleRef,
   saysWording,
@@ -314,23 +316,40 @@ describe('parseRuleChanges', () => {
       '{"criterion": "1.4", "rule": 1, "action": "remove"}',
       '{"criterion": "1.4", "rule": 9, "action": "change"}',
       '{"criterion": "1.4", "rule": 0, "action": "change"}',
-      '{"criterion": "1.4", "rule": "1", "action": "change"}',
+      '{"criterion": "1.4", "rule": "one", "action": "change"}',
       '{"criterion": "bad id!", "rule": 1, "action": "change"}',
       '{"criterion": "1.4", "rule": 1, "action": "approve"}',
       '{"criterion": "1.4", ',
       'words',
     ].join('\n');
-    expect(parseRuleChanges(body, 3)).toEqual([
+    expect(parseRuleChanges(body, ['#1', '#2', '#3'])).toEqual([
       { criterion: '1.2', rule: 2, action: 'change', reason: 'A higher limit' },
       { criterion: 'AC-BIL-001.1', rule: 3, action: 'remove', reason: 'Nobody used it' },
       { criterion: '1.3', rule: 1, action: 'replace', reason: null },
     ]);
-    expect(parseRuleChanges(null, 3)).toEqual([]);
+    expect(parseRuleChanges(null, ['#1'])).toEqual([]);
   });
 
   test('at most as many as asked for', () => {
     const body = Array.from({ length: 80 }, (_, i) => `{"criterion": "1.${i + 1}", "rule": 1, "action": "change"}`).join('\n');
-    expect(parseRuleChanges(body, 1)).toHaveLength(RULE_CHANGES_MAX);
+    expect(parseRuleChanges(body, ['#1'])).toHaveLength(RULE_CHANGES_MAX);
+  });
+});
+
+describe('the names of rules in a prompt', () => {
+  test('the id of a rule is its name; one without an id, or with an id another one has, is a number', () => {
+    expect(ruleNames([{ ref: 'REQ-B-001' }, { ref: null }, { ref: 'req-c-001' }, { ref: 'REQ-C-001' }, {}])).toEqual(['REQ-B-001', '#2', '#3', '#4', '#5']);
+  });
+
+  test('a rule is found by its name, never by a place that is the number of another one', () => {
+    const names = ['REQ-A-007', 'REQ-A-008', 'REQ-A-009', 'REQ-B-001', 'REQ-B-002', '#6', 'REQ-C-009'];
+    expect(ruleNamed(names, 'req-b-002')).toBe(4);
+    expect(ruleNamed(names, ' REQ-B-001: ')).toBe(3);
+    expect(ruleNamed(names, '#6')).toBe(5);
+    expect(ruleNamed(names, 6)).toBe(5);
+    expect(ruleNamed(names, 2)).toBe(4); // the end of one id, not the second line
+    expect(ruleNamed(names, 9)).toBeNull(); // the end of two ids
+    for (const none of [3, 0, -1, 1.5, '', '#2', 'REQ-B-003', 'B-002', null, undefined, {}]) expect(ruleNamed(names, none)).toBeNull();
   });
 });
 
@@ -358,14 +377,14 @@ describe('the prompts', () => {
     expect(buildSpecAgentJobPrompt({ ...input, featureRules: [] })).toBe(plain);
     const rules = [{ feature: 'Refunds', ref: null, text: 'Up to 100 EUR' }, { feature: 'Refunds', ref: 'REQ-B-002', text: 'Five a day' }];
     const asked = buildSpecAgentJobPrompt({ ...input, featureRules: rules });
-    expect(asked).toContain('1. [Refunds] Up to 100 EUR\n2. [Refunds] REQ-B-002: Five a day');
+    expect(asked).toContain('#1: [Refunds] Up to 100 EUR\nREQ-B-002: [Refunds] Five a day');
     expect(asked).toContain('and nothing after it but the rule-changes block below.');
     expect(buildSpecAgentJobPrompt({ ...input, guesses: true, featureRules: rules })).toContain('but the two blocks below.');
   });
 
   test('specAgentRuleChanges reads the block after the document', () => {
     const reply = '````markdown\n# Limits\n\n```rule-changes\n{"criterion": "9.9", "rule": 1, "action": "change"}\n```\n````\n\n```rule-changes\n{"criterion": "1.1", "rule": 1, "action": "change"}\n```\n';
-    expect(specAgentRuleChanges(reply, 1)).toEqual([{ criterion: '1.1', rule: 1, action: 'change', reason: null }]);
-    expect(specAgentRuleChanges('````markdown\n# Limits\n````', 1)).toEqual([]);
+    expect(specAgentRuleChanges(reply, [{ ref: 'REQ-B-001' }])).toEqual([{ criterion: '1.1', rule: 1, action: 'change', reason: null }]);
+    expect(specAgentRuleChanges('````markdown\n# Limits\n````', [{ ref: 'REQ-B-001' }])).toEqual([]);
   });
 });

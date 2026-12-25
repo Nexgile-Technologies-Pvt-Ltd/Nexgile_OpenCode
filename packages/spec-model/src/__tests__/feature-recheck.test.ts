@@ -32,8 +32,8 @@ describe('the prompt', () => {
   test('lists the rules with what their evidence was and is, and only what is different', () => {
     const { prompt, cut } = buildRecheckPrompt(input)
     expect(cut).toBe(false)
-    expect(prompt).toContain('whether it is still right: 1, 2, 3.')
-    expect(prompt).toContain('1. REQ-BIL-001: A refund above 500 EUR waits for a second person.\n   read from these lines of lib/refund.ts:\n     |   const limit = 500\n   in their place, line 4 of src/pay/refund.ts:\n     |   const limit = 700')
+    expect(prompt).toContain('whether it is still right: REQ-BIL-001, REQ-BIL-002, #3.')
+    expect(prompt).toContain('\nREQ-BIL-001: A refund above 500 EUR waits for a second person.\n   read from these lines of lib/refund.ts:\n     |   const limit = 500\n   in their place, line 4 of src/pay/refund.ts:\n     |   const limit = 700')
     expect(prompt).toContain('     | pay(14)\n   which are gone')
     expect(prompt).toContain('   read from line 12 of src/pay/refund.ts, which are as they were')
     expect(prompt).toContain('### src/pay/refund.ts of octo-org/shop (was lib/refund.ts)\n@@ line 3 @@\n export function refund(amount) {\n-  const limit = 500\n+  const limit = 700\n</untrusted_difference>')

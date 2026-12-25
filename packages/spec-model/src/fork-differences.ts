@@ -10,7 +10,7 @@
  */
 import { escapeUntrustedData, untrustedAttr } from './agent-jobs.ts';
 import { CODE_EVIDENCE_MAX_LINES } from './code-evidence.ts';
-import { FEATURE_RULE_MAX_CHARS, type FeatureRule } from './feature-rules.ts';
+import { FEATURE_RULE_MAX_CHARS, namedRuleLine, RULE_NAMES_PROMPT, ruleNamed, ruleNames, type FeatureRule } from './feature-rules.ts';
 
 export const FORK_DIFFERENCES_LANGUAGE = 'fork-differences';
 
@@ -92,7 +92,7 @@ export function buildForkPrompt({ feature, behind, files }: ForkDifferencesInput
     '   - The fork does nothing of the kind: `"fork": null`. The base does nothing of the kind: `"base": null`.',
     '   - What the base got after they parted is not there yet in the fork. Never say that the fork removed or dropped it.',
     `3. Name the lines that show it on each side: the first number of a line is its number in the base, the second its number in the fork. At most ${CODE_EVIDENCE_MAX_LINES} lines.`,
-    ...(feature && feature.rules.length > 0 ? ['4. When it is about a rule of the feature, give the number of the rule. When the rule reads otherwise for the fork, give in `rule_in_fork` its sentence with only what differs changed, in the language of the rule. When all that differs is one number or amount, say in `value_name` what it is, in one to four words of the rule.'] : []),
+    ...(feature && feature.rules.length > 0 ? ['4. When it is about a rule of the feature, give the name of the rule. ' + RULE_NAMES_PROMPT + ' When the rule reads otherwise for the fork, give in `rule_in_fork` its sentence with only what differs changed, in the language of the rule. When all that differs is one number or amount, say in `value_name` what it is, in one to four words of the rule.'] : []),
     'Leave out what nobody would notice: other names, another structure, logs, a newer library, a fix of a slip. When nothing is left, answer with an empty list.',
     'What belongs together is one difference, also when several files show it. Write in the present tense and in the words the feature uses.',
     '',
@@ -104,7 +104,8 @@ export function buildForkPrompt({ feature, behind, files }: ForkDifferencesInput
   ];
   if (feature) {
     lines.push(`<untrusted_feature name="${untrustedAttr(feature.name)}" title="${untrustedAttr(oneLine(feature.title))}">`);
-    feature.rules.forEach((rule, i) => lines.push(`${i + 1}. ${rule.ref ? `${rule.ref}: ` : ''}${escapeUntrustedData(oneLine(rule.text))}`));
+    const names = ruleNames(feature.rules);
+    feature.rules.forEach((rule, i) => lines.push(escapeUntrustedData(namedRuleLine(names[i]!, rule.ref, oneLine(rule.text)))));
     if (feature.rules.length === 0) lines.push('[this feature has no rules yet]');
     lines.push('</untrusted_feature>', '');
   }
@@ -117,7 +118,7 @@ export function buildForkPrompt({ feature, behind, files }: ForkDifferencesInput
     '',
     `Answer with one fenced code block tagged \`${FORK_DIFFERENCES_LANGUAGE}\` that holds one JSON object, and nothing after it:`,
     '```json',
-    '{"differences": [{"title": "<a few words>", "rule": <the number> | null, "rule_in_fork": "<the rule as it is for the fork>" | null, "value_name": "<such as Days to return>" | null, "base": {"says": "<what the base does>", "path": "<file>", "from": <first line>, "to": <last line>} | null, "fork": {"says": "<what the fork does>", "path": "<file>", "from": <first line>, "to": <last line>} | null}]}',
+    '{"differences": [{"title": "<a few words>", "rule": "<the name of the rule>" | null, "rule_in_fork": "<the rule as it is for the fork>" | null, "value_name": "<such as Days to return>" | null, "base": {"says": "<what the base does>", "path": "<file>", "from": <first line>, "to": <last line>} | null, "fork": {"says": "<what the fork does>", "path": "<file>", "from": <first line>, "to": <last line>} | null}]}',
     '```',
   );
   return { prompt: `${lines.join('\n')}\n`, cut: difference.cut };
@@ -193,6 +194,7 @@ export function parseForkReply(reply: string, input: Pick<ForkDifferencesInput, 
   const said = answerOf(reply);
   if (!said) return null;
   const { feature, files } = input;
+  const names = feature ? ruleNames(feature.rules) : [];
   const out: ForkDifference[] = [];
   const known = new Set<string>();
   for (const one of said) {
@@ -216,8 +218,7 @@ export function parseForkReply(reply: string, input: Pick<ForkDifferencesInput, 
     known.add(id);
     // a side that names no file of its own is shown where the other one's file is
     const says = (s: typeof base, which: ForkSideName): ForkSays => ({ says: s?.says ?? null, code: codeOf(files[s && s.file >= 0 ? s.file : at]!, which, s && s.file >= 0 ? s.from : null, s?.to ?? null) });
-    const number = whole(d.rule);
-    const rule = number !== null && feature && number >= 1 && number <= feature.rules.length ? number - 1 : null;
+    const rule = feature ? ruleNamed(names, d.rule) : null;
     const ruleText = rule === null || !fork ? null : words(d.rule_in_fork, FEATURE_RULE_MAX_CHARS) || null;
     const valueName = ruleText === null ? null : words(d.value_name, FORK_REPLY.titleChars) || null;
     out.push({ kind: base && fork ? 'different' : fork ? 'only' : 'missing', title, rule, ruleText, valueName, file: at, base: says(base, 'base'), fork: says(fork, 'fork') });

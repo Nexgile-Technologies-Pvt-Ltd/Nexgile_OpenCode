@@ -416,17 +416,50 @@ export function keepUnlinkedRules(base: string, reply: string, linked: readonly 
   return { markdown: lines.join('\n'), kept };
 }
 
-/** Most rules a drafting prompt lists for the agent to name (the others have no number, so none can be proposed). */
+/**
+ * What a prompt calls each rule it lists, and what the agent answers with: the rule's own id where no other listed rule
+ * has it, else `#` and its place. An id ends with a number of its own (REQ-LIF-009), so a list that numbered its rules
+ * as well got back 9 for the rule in place 23: the change went to another rule.
+ */
+export function ruleNames(rules: ReadonlyArray<{ ref?: string | null }>): string[] {
+  const times = new Map<string, number>();
+  for (const { ref } of rules) if (ref) times.set(ref.toUpperCase(), (times.get(ref.toUpperCase()) ?? 0) + 1);
+  return rules.map(({ ref }, i) => (ref && times.get(ref.toUpperCase()) === 1 ? ref : `#${i + 1}`));
+}
+
+/** A rule as a prompt lists it: its name, and its id where the name does not say it. */
+export const namedRuleLine = (name: string, ref: string | null | undefined, text: string): string => `${name}: ${ref && ref !== name ? `${ref}: ` : ''}${text}`;
+
+/** What every such prompt says of the names. */
+export const RULE_NAMES_PROMPT = 'Each rule starts with its name: its id, or # and a number. Name a rule by exactly that, never by its place in the list.';
+
+/**
+ * The place of the rule an answer names, or null when it names none of them. A number alone is the end of an id or a
+ * place without one, and counts only when it can be one rule.
+ */
+export function ruleNamed(names: readonly string[], said: unknown): number | null {
+  const at = (is: (name: string) => boolean): number | null => {
+    const found = names.flatMap((name, i) => (is(name) ? [i] : []));
+    return found.length === 1 ? found[0]! : null;
+  };
+  const words = typeof said === 'number' ? String(said) : typeof said === 'string' ? said.trim().replace(/[:.]$/, '') : '';
+  if (!words) return null;
+  const exact = at((name) => name.toUpperCase() === words.toUpperCase());
+  if (exact !== null || !/^\d{1,6}$/.test(words)) return exact;
+  return at((name) => Number(/\d+$/.exec(name)?.[0] ?? Number.NaN) === Number(words));
+}
+
+/** Most rules a drafting prompt lists for the agent to name (the others have no name, so none can be proposed). */
 export const RULE_CHANGES_PROMPT_RULES = 200;
 /** Most changes one draft may propose. */
 export const RULE_CHANGES_MAX = 50;
 /** The tag of the fenced block they are in. */
 export const RULE_CHANGES_LANGUAGE = 'rule-changes';
 
-/** What a drafting answer says a criterion does to the rule with that number in the prompt's list. */
+/** What a drafting answer says a criterion does to the rule at that place in the prompt's list. */
 export interface DraftedRuleChange {
   criterion: string;
-  /** 1-based, as the prompt numbers the rules. */
+  /** Its place in the prompt's list, the first is 1. */
   rule: number;
   action: RuleChangeAction;
   reason: string | null;
@@ -435,8 +468,9 @@ export interface DraftedRuleChange {
 /**
  * The changes of rules in an answer: the last fenced block tagged `rule-changes`, one JSON object a line. Lines that are
  * not such an object, a rule the prompt did not list, a removal without a reason and the same pair again are left out.
+ * `names`: what the prompt called its rules (`ruleNames`).
  */
-export function parseRuleChanges(body: string | null, listed: number): DraftedRuleChange[] {
+export function parseRuleChanges(body: string | null, names: readonly string[]): DraftedRuleChange[] {
   if (body === null) return [];
   const out: DraftedRuleChange[] = [];
   const seen = new Set<string>();
@@ -450,9 +484,10 @@ export function parseRuleChanges(body: string | null, listed: number): DraftedRu
     } catch {
       continue;
     }
-    const { criterion, rule, action, reason } = item;
+    const { criterion, action, reason } = item;
+    const rule = (ruleNamed(names, item.rule) ?? -1) + 1;
     if (typeof criterion !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,31}$/.test(criterion)) continue;
-    if (typeof rule !== 'number' || !Number.isInteger(rule) || rule < 1 || rule > listed) continue;
+    if (rule === 0) continue;
     if (typeof action !== 'string' || !(RULE_CHANGE_ACTIONS as readonly string[]).includes(action)) continue;
     const why = typeof reason === 'string' ? reason.replace(/\s+/g, ' ').trim().slice(0, 1_000) : '';
     if (action === 'remove' && !why) continue;

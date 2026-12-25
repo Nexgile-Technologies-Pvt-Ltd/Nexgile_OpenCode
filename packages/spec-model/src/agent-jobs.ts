@@ -14,7 +14,7 @@ import { bugfixPromptGuide } from './bugfix.ts';
 import { requirementsPromptGuide } from './ears.ts';
 import { EARS_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import { SOURCE_QUOTE_MAX_CHARS } from './quote-find.ts';
-import { parseRuleChanges, RULE_CHANGES_LANGUAGE, RULE_CHANGES_MAX, RULE_CHANGES_PROMPT_RULES, type DraftedRuleChange } from './feature-rules.ts';
+import { namedRuleLine, parseRuleChanges, RULE_CHANGES_LANGUAGE, RULE_CHANGES_MAX, RULE_CHANGES_PROMPT_RULES, RULE_NAMES_PROMPT, ruleNames, type DraftedRuleChange } from './feature-rules.ts';
 import { DEFAULT_REQUIREMENTS_STANDARD, type RequirementsStandard } from './requirement-ids.ts';
 import { DESIGN_GUIDE, TASKS_PROMPT_GUIDE, translatedSectionsGuide, type DesignLevel, type SpecFlow } from './flows.ts';
 import { termsPromptLines, type Term } from './terms.ts';
@@ -872,7 +872,8 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   const rules = (input.featureRules ?? []).slice(0, RULE_CHANGES_PROMPT_RULES);
   if (rules.length > 0) {
     lines.push('<untrusted_feature_rules>');
-    rules.forEach((r, i) => lines.push(`${i + 1}. [${untrustedAttr(oneLine(r.feature))}] ${r.ref ? `${untrustedAttr(r.ref)}: ` : ''}${escapeUntrustedData(oneLine(r.text))}${r.concluded ? ` (uncertain: concluded, not read in the code: ${escapeUntrustedData(oneLine(r.concluded))})` : r.observed ? ` (uncertain: seen on a screen, the source is lost: ${escapeUntrustedData(oneLine(r.observed))})` : ''}`));
+    const names = ruleNames(rules);
+    rules.forEach((r, i) => lines.push(`${namedRuleLine(untrustedAttr(names[i]!), r.ref ? untrustedAttr(r.ref) : null, `[${untrustedAttr(oneLine(r.feature))}] ${escapeUntrustedData(oneLine(r.text))}`)}${r.concluded ? ` (uncertain: concluded, not read in the code: ${escapeUntrustedData(oneLine(r.concluded))})` : r.observed ? ` (uncertain: seen on a screen, the source is lost: ${escapeUntrustedData(oneLine(r.observed))})` : ''}`));
     lines.push('</untrusted_feature_rules>', '');
   }
 
@@ -945,20 +946,20 @@ function ruleChangesSection(uncertain: boolean, observed: boolean): string[] {
   return [
     '## Which rules of today it changes',
     '',
-    'The numbered lines in <untrusted_feature_rules> are the rules of the features this spec changes, as they hold today. They are live in the code; what this spec asks for is planned and is not in the code yet.',
+    `The lines in <untrusted_feature_rules> are the rules of the features this spec changes, as they hold today. ${RULE_NAMES_PROMPT} They are live in the code; what this spec asks for is planned and is not in the code yet.`,
     // RUL-2
     ...(uncertain ? ['A rule marked "uncertain" was concluded by an agent: no line of code says it, and nobody has confirmed it. Do not write it as a fact. Where your document rests on one, name it and say that it has to be confirmed first.'] : []),
     // DBR-10
     ...(observed ? ['A rule marked "seen on a screen" was seen from outside: the source of its program is lost. It says what was tried and no more. Do not write what the program does with other values as a fact, and say where your document rests on such a rule.'] : []),
     `Where a criterion of your document changes, replaces or removes one of them, say so: after the markdown block, add one fenced code block tagged \`${RULE_CHANGES_LANGUAGE}\` with one JSON object a line, at most ${RULE_CHANGES_MAX}:`,
-    '{"criterion": "<the id of the criterion as your document numbers it, such as 1.2>", "rule": <the number of the rule>, "action": "change" | "replace" | "remove", "reason": "<one sentence, needed for remove>"}',
+    '{"criterion": "<the id of the criterion as your document numbers it, such as 1.2>", "rule": "<the name of the rule>", "action": "change" | "replace" | "remove", "reason": "<one sentence, needed for remove>"}',
     'Use `change` when the same rule gets other words or another value, `replace` when another rule takes its place, `remove` when nothing does. A person confirms each one. Leave out a rule that stays as it is, and leave the block out when no rule changes.',
   ];
 }
 
-/** IMP-3: what a drafting answer says its criteria do to the `listed` rules of its prompt (`parseRuleChanges`). */
-export function specAgentRuleChanges(reply: string, listed: number): DraftedRuleChange[] {
-  return parseRuleChanges(lastFencedBlock(reply, (tag) => tag.toLowerCase() === RULE_CHANGES_LANGUAGE), Math.min(listed, RULE_CHANGES_PROMPT_RULES));
+/** IMP-3: what a drafting answer says its criteria do to the rules its prompt `listed` (`parseRuleChanges`). */
+export function specAgentRuleChanges(reply: string, listed: ReadonlyArray<{ ref?: string | null }>): DraftedRuleChange[] {
+  return parseRuleChanges(lastFencedBlock(reply, (tag) => tag.toLowerCase() === RULE_CHANGES_LANGUAGE), ruleNames(listed.slice(0, RULE_CHANGES_PROMPT_RULES)));
 }
 
 /**

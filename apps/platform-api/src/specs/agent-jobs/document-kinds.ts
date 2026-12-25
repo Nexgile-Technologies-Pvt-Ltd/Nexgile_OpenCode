@@ -194,8 +194,8 @@ interface DocumentJobContext {
   openPoints?: boolean
   /** REG-4: the answer has an `assumptions` block to read. */
   assumptions?: boolean
-  /** IMP-3: the rules the prompt listed, in its order (their rows' ids). */
-  ruleIds?: string[]
+  /** IMP-3: the rules the prompt listed, in its order: their rows' ids, and the ids people gave them. */
+  rules?: Array<{ id: string; ref: string | null }>
 }
 
 function documentKind(kind: SpecAgentJobKind): AgentJobKind {
@@ -310,7 +310,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.namedSources ? { namedSources: true } : {}),
         ...(ctx.openPoints ? { openPoints: true } : {}),
         ...(ctx.assumptions ? { assumptions: true } : {}),
-        ...(rules.length > 0 ? { ruleIds: rules.map((r) => r.id) } : {}),
+        ...(rules.length > 0 ? { rules: rules.map((r) => ({ id: r.id, ref: r.ref })) } : {}),
       }
       const render = (found: Pick<SpecAgentJobPromptInput, 'knowledge' | 'knowledgeNotChecked' | 'codeSnippets'>) =>
         buildSpecAgentJobPrompt({ ...input, ...(found.knowledge?.length ? { knowledge: found.knowledge } : {}), ...(found.knowledgeNotChecked?.length ? { knowledgeNotChecked: found.knowledgeNotChecked } : {}), ...(found.codeSnippets?.length ? { codeSnippets: found.codeSnippets } : {}) })
@@ -535,15 +535,15 @@ async function plannedSources(env: AgentJobsEnv, job: AgentJobRow, text: { markd
  * document does not have is left out. The proposals never fail the job: the draft itself is what was asked for.
  */
 async function proposeDraftedRuleChanges(env: AgentJobsEnv, job: AgentJobRow, reply: string, markdown: string, context: DocumentJobContext): Promise<void> {
-  const ruleIds = context.ruleIds ?? []
-  if (ruleIds.length === 0 || !job.specId || !job.requestedBy || !env.flagEnabled('specs.rule_states', { orgId: job.orgId, userId: job.requestedBy })) return
-  const drafted = specAgentRuleChanges(reply, ruleIds.length)
+  const rules = context.rules ?? []
+  if (rules.length === 0 || !job.specId || !job.requestedBy || !env.flagEnabled('specs.rule_states', { orgId: job.orgId, userId: job.requestedBy })) return
+  const drafted = specAgentRuleChanges(reply, rules)
   if (drafted.length === 0) return
   const specId = job.specId
   try {
     const file = context.editorKind === 'bugfix' ? parseBugfix(markdown) : parseRequirements(markdown)
     const written = new Map((file.criteria ?? []).map((c) => [c.id, c.text]))
-    const proposals = drafted.filter((d) => written.has(d.criterion)).map((d) => ({ criterionId: d.criterion, criterionText: written.get(d.criterion)!, ruleId: ruleIds[d.rule - 1]!, action: d.action, reason: d.reason }))
+    const proposals = drafted.filter((d) => written.has(d.criterion)).map((d) => ({ criterionId: d.criterion, criterionText: written.get(d.criterion)!, ruleId: rules[d.rule - 1]!.id, action: d.action, reason: d.reason }))
     const actor = job.automationId ? { source: 'automation' as const, sourceRef: `automation:${job.automationId}` } : { source: 'agent' as const, sourceRef: `agent-job:${job.id}` }
     const made = await env.db.withOrg(job.orgId, (tx) => proposeRuleChanges(tx, env.events, { userId: job.requestedBy!, ...actor }, specId, proposals, new Date(env.now())), { name: 'specs.rule_changes.propose' })
     env.logger.info('A draft proposed which rules its criteria change', { event: 'specs.rule_changes.proposed', job_id: job.id, org_id: job.orgId, spec_id: specId, proposed: made, left_out: drafted.length - made })

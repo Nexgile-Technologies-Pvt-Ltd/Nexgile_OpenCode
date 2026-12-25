@@ -258,13 +258,13 @@ const SAYS_NOTHING = /^[\s{}()\];,]*$|^\s*import |^\s*\/\//
  */
 export function scriptedModel(prompt: string): string {
   const shown = linesIn(prompt).filter((l) => l.mark !== ' ')
-  const rules = [...(/<untrusted_feature [^>]*>\n([\s\S]*?)<\/untrusted_feature>/.exec(prompt)?.[1] ?? '').matchAll(/^(\d+)\. (.*)$/gm)].map((m) => ({ number: Number(m[1]), text: m[2]! }))
+  const rules = [...(/<untrusted_feature [^>]*>\n([\s\S]*?)<\/untrusted_feature>/.exec(prompt)?.[1] ?? '').matchAll(/^(REQ-[\w-]+|#\d+): (.*)$/gm)].map((m) => ({ name: m[1]!, text: m[2]! }))
   const known = KNOWS.flatMap(({ title, lines, says, rule, value }) => {
     const [base, fork] = (['-', '+'] as const).map((mark) => shown.filter((l) => l.mark === mark && lines.test(l.text)))
     if (base!.length + fork!.length === 0) return []
     const side = (of: Line[], which: 'base' | 'fork') => (of.length === 0 ? null : { says: says(of[0]!.text), path: of[0]![which], from: of[0]![`${which}Line`], to: of.at(-1)![`${which}Line`] })
     const about = rule && rules.find((r) => rule.test(r.text))
-    return [{ title, rule: about?.number ?? null, rule_in_fork: about && fork!.length > 0 ? about.text.replace(/\d+(?= EUR)/, /\d+/.exec(fork![0]!.text)?.[0] ?? '$&') : null, value_name: value ?? null, base: side(base!, 'base'), fork: side(fork!, 'fork') }]
+    return [{ title, rule: about?.name ?? null, rule_in_fork: about && fork!.length > 0 ? about.text.replace(/\d+(?= EUR)/, /\d+/.exec(fork![0]!.text)?.[0] ?? '$&') : null, value_name: value ?? null, base: side(base!, 'base'), fork: side(fork!, 'fork') }]
   })
   // a line it cannot place is something that a person would have to look at
   const other = shown.filter((l) => !SAYS_NOTHING.test(l.text) && !KNOWS.some((k) => k.lines.test(l.text)))

@@ -23,7 +23,7 @@ describe('the prompt', () => {
     const { prompt, cut } = buildForkPrompt(input)
     expect(cut).toBe(false)
     expect(prompt).toContain('The base has 2000 commits that the fork does not have.')
-    expect(prompt).toContain('1. REQ-BIL-001: A refund above 500 EUR waits for a second person.\n2. A blocked customer gets no refund.\n</untrusted_feature>')
+    expect(prompt).toContain('\nREQ-BIL-001: A refund above 500 EUR waits for a second person.\n#2: A blocked customer gets no refund.\n</untrusted_feature>')
     expect(prompt).toContain(
       [
         '### src/refund.ts, in the fork shop/refund.ts (changed by the fork)',

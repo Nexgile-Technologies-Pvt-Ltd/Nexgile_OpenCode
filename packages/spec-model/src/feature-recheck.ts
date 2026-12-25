@@ -2,14 +2,14 @@
  * A feature document whose code changed since its rules were read (RUL-7): the prompt of the agent that reads only what
  * is different, and its answer: for each rule still right, changed or gone, and the rules that are new.
  *
- * The agent names rules by number and code by the files and lines of the difference; what it says of anything else is
+ * The agent names rules by what the prompt calls them and code by the files and lines of the difference; what it says of anything else is
  * dropped. Its words become suggestions that a person decides (`applyUrgentFixChanges` makes the edits, line by line).
  * Pure string building and parsing. The feature and the code are untrusted data, wrapped in `<untrusted_…>` tags as every
  * Specs prompt wraps them.
  */
 import { escapeUntrustedData, untrustedAttr } from './agent-jobs.ts';
 import { CODE_EVIDENCE_MAX_LINES } from './code-evidence.ts';
-import { parseFeatureRules, ruleKey, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
+import { namedRuleLine, parseFeatureRules, RULE_NAMES_PROMPT, ruleKey, ruleNamed, ruleNames, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
 import { WEAKNESS_SHAPE, weaknessesOf, weaknessPrompt, type JobWeakness } from './job-weaknesses.ts';
 
 export const RECHECK_LANGUAGE = 'feature-recheck';
@@ -114,7 +114,8 @@ function differenceLines(files: readonly RecheckFile[]): { lines: string[]; cut:
 /** The prompt of a `feature_recheck` job, and whether some of what is different did not fit. */
 export function buildRecheckPrompt(input: RecheckInput): { prompt: string; cut: boolean } {
   const { feature, rules, files } = input;
-  const touched = rules.flatMap((r, i) => (r.touched ? [i + 1] : []));
+  const names = ruleNames(rules.map((r) => r.rule));
+  const touched = rules.flatMap((r, i) => (r.touched ? [names[i]!] : []));
   const others = (input.others ?? []).slice(0, RECHECK_PROMPT.others);
   const difference = differenceLines(files);
   const lines: string[] = [
@@ -126,7 +127,7 @@ export function buildRecheckPrompt(input: RecheckInput): { prompt: string; cut: 
     '',
     '## Task',
     '',
-    `1. Say of each rule the change can have touched whether it is still right: ${touched.length > 0 ? touched.join(', ') : 'none of them'}. Of the others only name one that the difference shows to be wrong now.`,
+    `1. Say of each rule the change can have touched whether it is still right: ${touched.length > 0 ? touched.join(', ') : 'none of them'}. Of the others only name one that the difference shows to be wrong now. ${RULE_NAMES_PROMPT}`,
     '   - `right`: the product still does what the rule says, also when its code looks different now.',
     '   - `changed`: it does something else now. Give the whole new wording.',
     '   - `gone`: the product does nothing of the kind any more. Say what in the difference shows it.',
@@ -147,7 +148,7 @@ export function buildRecheckPrompt(input: RecheckInput): { prompt: string; cut: 
     `<untrusted_feature name="${untrustedAttr(feature.name)}" title="${untrustedAttr(oneLine(feature.title))}">`,
   ];
   rules.forEach(({ rule, evidence, touched: isTouched }, i) => {
-    lines.push(`${i + 1}. ${rule.ref ? `${rule.ref}: ` : ''}${escapeUntrustedData(oneLine(rule.text))}`);
+    lines.push(escapeUntrustedData(namedRuleLine(names[i]!, rule.ref, oneLine(rule.text))));
     if (!isTouched) return;
     for (const e of evidence.slice(0, RECHECK_PROMPT.pieces)) {
       if (e.state === 'here') lines.push(`   read from ${lineRange(e)} of ${escapeUntrustedData(oneLine(e.path))}, which are as they were`);
@@ -171,7 +172,7 @@ export function buildRecheckPrompt(input: RecheckInput): { prompt: string; cut: 
     '',
     `Answer with one fenced code block tagged \`${RECHECK_LANGUAGE}\` that holds one JSON object, and nothing after it:`,
     '```json',
-    '{"rules": [{"rule": <the number>, "verdict": "right"}, {"rule": <the number>, "verdict": "changed", "text": "<the whole new wording>", "why": "<what in the difference shows it>", "code": {"path": "<file>", "from": <first line>, "to": <last line>}}, {"rule": <the number>, "verdict": "gone", "why": "<what shows it>"}], "new": [{"section": "requirements" | "behaviour", "text": "<the new rule>", "why": "<what shows it>", "code": {"path": "<file>", "from": <first line>, "to": <last line>}}], ' + WEAKNESS_SHAPE + '}',
+    '{"rules": [{"rule": "<the name of the rule>", "verdict": "right"}, {"rule": "<the name of the rule>", "verdict": "changed", "text": "<the whole new wording>", "why": "<what in the difference shows it>", "code": {"path": "<file>", "from": <first line>, "to": <last line>}}, {"rule": "<the name of the rule>", "verdict": "gone", "why": "<what shows it>"}], "new": [{"section": "requirements" | "behaviour", "text": "<the new rule>", "why": "<what shows it>", "code": {"path": "<file>", "from": <first line>, "to": <last line>}}], ' + WEAKNESS_SHAPE + '}',
     '```',
     `Leave the id of a rule out of its new wording: it stays. \`code\` names at most ${CODE_EVIDENCE_MAX_LINES} lines of a file of the difference. \`why\` is one sentence.`,
   );
@@ -244,11 +245,12 @@ const withoutRef = (text: string, ref: string | null): string => {
 export function parseRecheckReply(reply: string, input: Pick<RecheckInput, 'rules' | 'files'>): RecheckReading | null {
   const raw = answerObject(reply);
   if (!raw) return null;
+  const names = ruleNames(input.rules.map((r) => r.rule));
   const said = new Set<number>();
   const right: number[] = [];
   const findings: RecheckFinding[] = [];
   for (const e of list(raw.rules)) {
-    const at = Number(e.rule) - 1;
+    const at = ruleNamed(names, e.rule) ?? -1;
     const rule = input.rules[at]?.rule;
     if (!rule || said.has(at) || findings.length >= RECHECK_REPLY.changes) continue;
     const why = cut(oneLine(str(e.why)), RECHECK_REPLY.whyChars);

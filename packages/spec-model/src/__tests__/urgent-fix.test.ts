@@ -102,12 +102,12 @@ const input: UrgentFixPromptInput = { text: 'Cards over 100 euros were refused',
 const reply = (o: unknown, tag = 'urgent-fix') => `Here it is.\n\n\`\`\`${tag}\n${JSON.stringify(o, null, 2)}\n\`\`\`\n`;
 
 describe('the prompt', () => {
-  test('numbers the rules over all features and holds the difference', () => {
+  test('names the rules over all features and holds the difference', () => {
     const p = buildUrgentFixPrompt(input);
-    expect(p).toContain('1. REQ-PAY-001: Take card payments up to 100 euros.');
-    expect(p).toContain('2. REQ-PAY-002: Refund within 14 days, counted from the order.');
-    expect(p).toContain('4. A cart is kept for 7 days.');
-    expect(p).toContain('6. Lock after 5 tries.');
+    expect(p).toContain('\nREQ-PAY-001: Take card payments up to 100 euros.');
+    expect(p).toContain('\nREQ-PAY-002: Refund within 14 days, counted from the order.');
+    expect(p).toContain('\n#4: A cart is kept for 7 days.');
+    expect(p).toContain('\n#6: Lock after 5 tries.');
     expect(p).not.toContain('Gift cards');
     expect(p).toContain('+const LIMIT = 250');
     expect(p).toContain('### src/old.test.ts (removed)');
@@ -147,8 +147,8 @@ describe('the answer', () => {
     const d = parse({
       behaviour: ['Before, cards over 100 euros were refused. Now up to 250 euros pass.'],
       changes: [
-        { action: 'change', rule: 1, text: 'Take card payments up to 250 euros.', why: 'LIMIT is 250' },
-        { action: 'remove', rule: 3, why: 'The cheque form is gone' },
+        { action: 'change', rule: 'REQ-PAY-001', text: 'Take card payments up to 250 euros.', why: 'LIMIT is 250' },
+        { action: 'remove', rule: '#3', why: 'The cheque form is gone' },
         { action: 'add', feature: 'login', section: 'behaviour', text: 'A locked account opens after an hour.', why: 'new timer' },
       ],
       tests: ['src/pay.test.ts'],
@@ -158,12 +158,20 @@ describe('the answer', () => {
     expect(d.tests).toEqual(['src/pay.test.ts']);
   });
 
-  test('a number the prompt did not have, a feature the project does not have, and a test the pull request did not change are left out', () => {
+  test('a number is the end of an id, not a place in the list: with it a rule of another feature was changed', () => {
+    const parts = (ids: string[]) => `# X\n\n## Requirements\n\n${ids.map((id) => `- ${id}: ${id} holds.`).join('\n')}\n`;
+    const two = [{ name: 'a', title: 'A', markdown: parts(['REQ-A-008', 'REQ-A-007']) }, { name: 'b', title: 'B', markdown: parts(['REQ-B-001', 'REQ-B-002']) }];
+    const d = parseUrgentFixReply(reply({ behaviour: ['x'], changes: [{ action: 'change', rule: 2, text: 'It holds now.', why: 'y' }] }), two, files)!;
+    expect(d.changes).toMatchObject([{ action: 'change', feature: 1 }]);
+    expect(JSON.stringify(d.changes)).toContain('REQ-B-002');
+  });
+
+  test('a rule the prompt did not have, a feature the project does not have, and a test the pull request did not change are left out', () => {
     const d = parse({
       behaviour: ['x'],
       changes: [
         { action: 'change', rule: 99, text: 'a' },
-        { action: 'change', rule: '1', text: 'a' },
+        { action: 'change', rule: 'REQ-PAY-009', text: 'a' },
         { action: 'add', feature: 'admin', text: 'a' },
         { action: 'delete', rule: 1 },
         null,

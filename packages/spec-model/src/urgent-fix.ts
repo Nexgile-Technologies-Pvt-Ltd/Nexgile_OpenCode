@@ -3,12 +3,12 @@
  * Working days and quarters, the prompt of the agent that writes from the pull request's difference once it is merged,
  * its answer, and the edits that answer makes in the feature documents.
  *
- * The agent names rules by number; the edits are made here, line by line, so no other line of a feature can change.
+ * The agent names rules by what the prompt calls them; the edits are made here, line by line, so no other line of a feature can change.
  * Pure string building and parsing. The one line of text, the pull request, its changed files, and the features are
  * untrusted data, wrapped in `<untrusted_…>` tags as every Specs prompt wraps them.
  */
 import { escapeUntrustedData, untrustedAttr } from './agent-jobs.ts';
-import { featureRuleSectionOf, parseFeatureRules, ruleKey, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
+import { featureRuleSectionOf, namedRuleLine, parseFeatureRules, RULE_NAMES_PROMPT, ruleKey, ruleNamed, ruleNames, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
 
 // ── dates ───────────────────────────────────────────────────────────────────
 
@@ -94,9 +94,10 @@ export interface UrgentFixFeature {
   markdown: string;
 }
 
-/** A rule as the prompt numbers it: the numbers run over all features. */
+/** A rule as the prompt lists it. */
 export interface UrgentFixListedRule {
-  number: number;
+  /** What the prompt calls it (`ruleNames`, over all features). */
+  name: string;
   /** The place of the feature in the list, and of the rule in the feature. */
   feature: number;
   rule: FeatureRule;
@@ -104,17 +105,18 @@ export interface UrgentFixListedRule {
 
 /** The rules the prompt lists, in the order of the features, and how many were left out. */
 export function urgentFixRules(features: readonly UrgentFixFeature[]): { rules: UrgentFixListedRule[]; left: number } {
-  const rules: UrgentFixListedRule[] = [];
+  const rules: Array<Omit<UrgentFixListedRule, 'name'>> = [];
   let left = 0;
   let chars = 0;
   features.forEach((f, feature) => {
     for (const rule of parseFeatureRules(f.markdown)) {
       chars += rule.text.length + 20;
       if (rules.length >= URGENT_FIX_PROMPT.rules || chars > URGENT_FIX_PROMPT.rulesChars) left++;
-      else rules.push({ number: rules.length + 1, feature, rule });
+      else rules.push({ feature, rule });
     }
   });
-  return { rules, left };
+  const names = ruleNames(rules.map((r) => r.rule));
+  return { rules: rules.map((r, i) => ({ name: names[i]!, ...r })), left };
 }
 
 export const URGENT_FIX_LANGUAGE = 'urgent-fix';
@@ -150,7 +152,7 @@ export function buildUrgentFixPrompt(input: UrgentFixPromptInput): string {
     '## Task',
     '',
     '1. Say what is different for the people who use the product: what happened before, what happens now. Say nothing about how the code does it.',
-    '2. Compare it with the numbered rules in <untrusted_features>. They say what the product did before the fix. Name each rule that is no longer true, with its new wording, or say that it is gone. Name a rule only when the difference shows that it changed.',
+    `2. Compare it with the rules in <untrusted_features>. They say what the product did before the fix. ${RULE_NAMES_PROMPT} Name each rule that is no longer true, with its new wording, or say that it is gone. Name a rule only when the difference shows that it changed.`,
     '3. Behaviour that no rule covers and that a person would want written down is a new rule, under the feature it belongs to.',
     '4. Name the test files the pull request added or changed that would fail without the fix.',
     'A fix that only brings back what the rules say already changes no rule: answer with an empty `changes`. When you are not sure what the product did before, say so in `behaviour` instead of guessing a rule.',
@@ -195,7 +197,7 @@ export function buildUrgentFixPrompt(input: UrgentFixPromptInput): string {
   features.forEach((f, i) => {
     lines.push(`## Feature "${escapeUntrustedData(oneLine(f.name))}": ${escapeUntrustedData(oneLine(f.title))}`);
     const own = rules.filter((r) => r.feature === i);
-    for (const { number, rule } of own) lines.push(`${number}. ${rule.ref ? `${escapeUntrustedData(rule.ref)}: ` : ''}${escapeUntrustedData(oneLine(rule.text))}`);
+    for (const { name, rule } of own) lines.push(escapeUntrustedData(namedRuleLine(name, rule.ref, oneLine(rule.text))));
     if (own.length === 0) lines.push('[no rules listed]');
   });
   if (features.length === 0) lines.push('[this project has no feature document]');
@@ -207,7 +209,7 @@ export function buildUrgentFixPrompt(input: UrgentFixPromptInput): string {
     '',
     `Answer with one fenced code block tagged \`${URGENT_FIX_LANGUAGE}\` that holds one JSON object, and nothing after it:`,
     '```json',
-    '{"behaviour": ["<one sentence: before, and now>"], "changes": [{"action": "change", "rule": <the number>, "text": "<the whole new wording>", "why": "<what in the difference shows it>"}, {"action": "remove", "rule": <the number>, "why": "<why it is gone>"}, {"action": "add", "feature": "<the name of the feature>", "section": "requirements" | "behaviour", "text": "<the new rule>", "why": "<what in the difference shows it>"}], "tests": ["<path of a test file of this pull request>"]}',
+    '{"behaviour": ["<one sentence: before, and now>"], "changes": [{"action": "change", "rule": "<the name of the rule>", "text": "<the whole new wording>", "why": "<what in the difference shows it>"}, {"action": "remove", "rule": "<the name of the rule>", "why": "<why it is gone>"}, {"action": "add", "feature": "<the name of the feature>", "section": "requirements" | "behaviour", "text": "<the new rule>", "why": "<what in the difference shows it>"}], "tests": ["<path of a test file of this pull request>"]}',
     '```',
     `At most ${URGENT_FIX_REPLY.behaviour} sentences of behaviour and ${URGENT_FIX_REPLY.changes} changes. Leave the id of a rule out of its new wording: it stays. \`add\` only names a feature from the list; when none fits, say in \`behaviour\` what a new feature document should hold.`,
   );
@@ -259,6 +261,7 @@ export function parseUrgentFixReply(reply: string, features: readonly UrgentFixF
     .filter(Boolean)
     .slice(0, URGENT_FIX_REPLY.behaviour);
   const { rules } = urgentFixRules(features);
+  const names = rules.map((r) => r.name);
   const changes: UrgentFixChange[] = [];
   const seen = new Set<string>();
   for (const entry of list(raw.changes)) {
@@ -277,15 +280,15 @@ export function parseUrgentFixReply(reply: string, features: readonly UrgentFixF
       continue;
     }
     if (e.action !== 'change' && e.action !== 'remove') continue;
-    const listed = rules.find((r) => r.number === e.rule);
-    if (!listed || seen.has(String(listed.number))) continue;
+    const listed = rules[ruleNamed(names, e.rule) ?? -1];
+    if (!listed || seen.has(listed.name)) continue;
     if (e.action === 'remove') changes.push({ action: 'remove', feature: listed.feature, rule: listed.rule, why });
     else {
       const wording = listed.rule.ref ? splitOwnRef(text, listed.rule.ref) : text;
       if (!wording || ruleKey(wording) === ruleKey(listed.rule.text)) continue;
       changes.push({ action: 'change', feature: listed.feature, rule: listed.rule, text: wording, why });
     }
-    seen.add(String(listed.number));
+    seen.add(listed.name);
   }
   const paths = new Set(files.filter((f) => !f.removed).map((f) => f.path));
   const tests = [...new Set(list(raw.tests).map((t) => str(t).trim()))].filter((t) => paths.has(t) && t.length <= URGENT_FIX_REPLY.pathChars).slice(0, URGENT_FIX_REPLY.tests);
