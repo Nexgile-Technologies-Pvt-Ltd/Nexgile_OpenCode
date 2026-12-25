@@ -171,12 +171,15 @@ Errors of the store have a code. Their text holds no address, no password and no
 | `full` | A disk is full. The transaction left nothing behind | Make room. The step that could not end is still open, and ends then |
 | `newer_database`, `older_database` | The database and the program do not fit | See "Versions" |
 | `wrong_login` | The program's login may do too much or too little | See "Two logins" |
+| `shared_connections` | The address leads to a pooler that gives each transaction another connection | Take the address of the server itself. See below |
 | `refused` | A rule of a table refused a row | A fault of the program. The code names the rule |
 | `value_lost` | Bytes of the object store are gone or were changed | Take them from a copy |
 
 Work that holds a connection never asks for a second one: enough of it at the same moment would take all connections, and each would wait for the others until the 5 seconds are over. What it needs from elsewhere, such as a secret, it reads before. In tests the store refuses the second one with the names of both. The program does it, and writes `store_call_inside_another` with the names into its log: that is a fault of the program, so please report it.
 
 The settings of your server, of the database and of the login may be your own. The program sets for its own connections what it depends on: the form of texts, bytes, dates and times, the time zone, and that a transaction sees what others have finished (`read committed`). It also waits until what it writes is on the server's disk, where you have set `synchronous_commit = off`: otherwise a crash of the server in the wrong moment takes away the note that a payment has left, and the payment is made again. A stricter setting, such as `remote_apply`, stays. Your limits, such as `idle_in_transaction_session_timeout` or the number of connections of a login, hold for it too.
+
+**A pooler in front of the database**, such as PgBouncer, has to give the program connections of its own: that is its session mode. In transaction mode each transaction gets any connection that is free. The lock that keeps two programs from changing the tables at once, and the settings of the paragraph above, belong to a connection: there they would be lost without a word. So the program looks at the start, for each of its two logins, and ends with `shared_connections` before it changes anything. On Azure take port 5432: the pooler at port 6432 [works in transaction mode](https://learn.microsoft.com/azure/postgresql/connectivity/concepts-pgbouncer) until somebody sets it otherwise. The program has a pool of its own and needs no other one.
 
 One setting no program can make good: with `fsync = off` the server promises nothing after a loss of power. Keep it `on`, as it is by default.
 

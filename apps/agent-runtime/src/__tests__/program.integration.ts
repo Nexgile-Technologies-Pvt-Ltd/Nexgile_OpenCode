@@ -1,13 +1,15 @@
 /** The start, the health and the stop of the program, on a real database. */
+import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import { listAreas } from '@nexgile/agent-runtime/store'
+import { listAreas, usedBy } from '@nexgile/agent-runtime/store'
+import { startTransactionPooler } from '@nexgile/agent-runtime/testing'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { route } from '../http/routes.ts'
 import type { Part } from '../parts.ts'
-import { CALL_INSIDE } from '../program.ts'
+import { CALL_INSIDE, migrateDatabase } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addPerson } from './callers.ts'
 import { SOUND } from './sound-settings.ts'
@@ -88,6 +90,39 @@ describe('the start', () => {
     await two.stop()
     // the lines of the log hold neither the value nor the text
     expect(JSON.stringify(t.lines)).not.toContain('kim@example.com')
+  })
+
+  test('behind a pooler that shares the connections of the server: says so before it changes anything, for each of the two addresses', async () => {
+    const fresh = await createInstallation()
+    const pooler = await startTransactionPooler(fresh.env.DB_OWNER_URL!)
+    try {
+      const settings = fresh.settings()
+      const { database } = settings
+      expect(await settingsError(fresh.start({}, { ...settings, database: { ...database, ownerUrl: pooler.url } }))).toStartWith('SettingsError: database.ownerUrl: The address of the database leads to a pooler that gives each transaction another connection')
+      expect(await usedBy(fresh.env.DB_OWNER_URL!)).toEqual({ others: false, areas: [] })
+      const program = await fresh.start()
+      await program.stop()
+      expect(await settingsError(fresh.start({}, { ...settings, database: { ...database, ownerUrl: null, url: pooler.url } }))).toStartWith('SettingsError: database.url: The address of the database leads to a pooler')
+    } finally {
+      pooler.close()
+      await fresh.drop()
+    }
+  })
+
+  test('the lock of an update is held by somebody else: it waits, says so again and again, and goes on', async () => {
+    const holder = new SQL(t.env.DB_OWNER_URL!, { max: 1 })
+    await holder`select pg_advisory_lock(727001)`
+    let told = 0
+    const migrating = migrateDatabase(t.env.DB_OWNER_URL!, t.env.DB_URL!, { onWait: () => told++, everyMs: 50 })
+    try {
+      while (told < 3) await Bun.sleep(10)
+    } finally {
+      await holder.close()
+    }
+    expect(await migrating).toEqual([])
+    const before = told
+    await Bun.sleep(150)
+    expect(told).toBe(before)
   })
 
   test('waits for a database that comes later', async () => {

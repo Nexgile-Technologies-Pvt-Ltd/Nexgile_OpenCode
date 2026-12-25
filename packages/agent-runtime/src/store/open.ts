@@ -19,6 +19,7 @@ import { encryptionProblem, openingError, StoreError, storeError } from './error
 import type { SetConnections } from './connections.ts'
 import { bindSql, unbindSql, type AdminTx, type AreaTx } from './internal.ts'
 import type { ObjectStore } from './objects.ts'
+import { assertOwnConnections } from './own-connections.ts'
 import { keepValue, loadValue, type Kept, type Owner } from './values.ts'
 
 export const STORE_MIGRATIONS_DIR = resolve(import.meta.dir, '../../migrations')
@@ -82,6 +83,8 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
       throw openingError(err, 'create database')
     })
   }
+  // before the lock that keeps two programs from doing this at once
+  await assertOwnConnections(options.url)
   const problems: string[] = []
   const report = (event: MigrationEvent): void => {
     // the Runtime does not search by meaning in its own database
@@ -239,6 +242,7 @@ async function checkTables(url: string, options: OpenStoreOptions): Promise<void
 }
 
 export async function openStore(options: OpenStoreOptions): Promise<Store> {
+  await assertOwnConnections(options.url)
   await checkTables(options.url, options)
   const connections = options.connections ?? 10
   const statementTimeout = String(options.statementTimeoutMs ?? 15_000)

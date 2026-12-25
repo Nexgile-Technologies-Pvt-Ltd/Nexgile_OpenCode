@@ -115,7 +115,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | --- | --- | --- |
 | `address` | yes | The address in the browser. `http://` only for this machine. The proxy may cut the path off or leave it |
 | `listen` | no | Address and port. Without it, the variable `NEXGILE_AGENTS_LISTEN`, which the image sets to `0.0.0.0:4150`, or else `127.0.0.1:4150` |
-| `database.url` | yes, secret | The program's login. It is refused when it is a superuser or owns the tables, because then nothing protects the record |
+| `database.url` | yes, secret | The program's login. It is refused when it is a superuser or owns the tables, because then nothing protects the record. Take the address of the server itself, not of [a pooler that shares connections](database.md#when-something-is-wrong) |
 | `database.ownerUrl` | no, secret | The owner's login. It also gives the program's login the role `nexgile_agents`. Without it, the variable `NEXGILE_AGENTS_DATABASE_OWNER_URL`: a task that runs `migrate` can then have the same file as the program, which never gets this login |
 | `database.connections` | no | At most this many at once (10) for the program, the same number for its [durable engine](engine.md), and one to hear signals |
 | `objects.folder` | one of the three | A folder. With several programs it has to be one that all of them see |

@@ -115,7 +115,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
     if (command === 'migrate') {
       const { ownerUrl } = settings.database
       if (!ownerUrl) throw new SettingsError([{ field: 'database.ownerUrl', message: 'is missing: only the owner of the database can change its tables. The variable NEXGILE_AGENTS_DATABASE_OWNER_URL can hold it too' }])
-      const applied = await migrateDatabase(ownerUrl, settings.database.url)
+      const applied = await migrateDatabase(ownerUrl, settings.database.url, { onWait: () => output.err('The tables are not up to date yet. It is still at it, or another program changes them at the same moment.') })
       output.out(applied.length === 0 ? 'The tables are up to date.' : `Brought up to date: ${applied.join(', ')}`)
       return 0
     }
@@ -138,7 +138,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
     }
     if (err instanceof StoreError) {
       output.err(err.message)
-      return err.code === 'wrong_login' || err.code === 'wrong_encryption' ? 2 : 1
+      return ['wrong_login', 'wrong_encryption', 'shared_connections'].includes(err.code) ? 2 : 1
     }
     throw err
   }

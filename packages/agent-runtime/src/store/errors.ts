@@ -23,6 +23,8 @@ export type StoreProblem =
   | 'wrong_login'
   /** The server shows a certificate that this program does not trust, or takes encrypted connections only. */
   | 'wrong_encryption'
+  /** The address leads to a pooler that gives each transaction another connection. */
+  | 'shared_connections'
   /** A rule of a table refused a row; `rule` names it. */
   | 'refused'
   /** Bytes in the object store are gone or are not the ones that were kept. */
