@@ -228,6 +228,38 @@ export const connectorCases: ReadonlyArray<Case<MakeConnector>> = [
         expect(await rig.records()).toEqual(['r-1', 'r-2'])
       }),
   },
+  {
+    name: 'what a write has done is found by the number of its attempt, also when its answer was lost, and nothing is found for another number',
+    run: make =>
+      scene(make, async (rig, { write }) => {
+        const { connector } = rig
+        if (!rig.write || !connector.findWrite) return
+        const find = async (call: ToolCall, signal?: AbortSignal) => {
+          const found = await connector.findWrite!(call, signal)
+          if (rig.secret !== null) expect(JSON.stringify(found)).not.toContain(rig.secret)
+          return found
+        }
+        const call = { ...rig.write('r-2'), attemptId: 'attempt-1' }
+        expect(await find(call)).toEqual({ kind: 'not_found' })
+        await rig.fault('lost_answer')
+        expect((await write(call)).kind).toBe('not_known')
+        await rig.fault('none')
+        for (let i = 0; i < 2; i++) {
+          const found = await find(call)
+          if (found?.kind !== 'found') throw new Error(`It should be found: ${JSON.stringify(found)}`)
+          expect(found.times).toBe(1)
+          expect(rig.recordOf?.(found.output) ?? found.output).toMatchObject({ id: 'r-2' })
+        }
+        expect(await find({ ...call, attemptId: 'attempt-2' })).toEqual({ kind: 'not_found' })
+        expect(await rig.records()).toEqual(['r-1', 'r-2'])
+
+        await rig.fault('not_reachable')
+        expect((await find(call))?.kind).toBe('not_known')
+        await rig.fault('slow')
+        expect((await find({ ...call, timeoutMs: SHORT_MS }))?.kind).toBe('not_known')
+        expect(await find(call, AbortSignal.abort())).toMatchObject({ kind: 'not_known', code: 'canceled' })
+      }),
+  },
 ]
 
 /** Registers the tests of every connector. Call it in a `describe`. */

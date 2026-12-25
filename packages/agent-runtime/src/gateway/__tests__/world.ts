@@ -48,6 +48,7 @@ export class MadeUpFinance implements ToolConnector {
   hasMore = false
   version: string | null = null
   isSameRecord: ToolConnector['isSameRecord'] = undefined
+  findWrite: ToolConnector['findWrite'] = undefined
   onWrite: () => void | Promise<void> = () => {}
   /** Its read of a refund says how often it was booked. */
   counts = true

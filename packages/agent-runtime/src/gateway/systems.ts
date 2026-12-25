@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import type { ContentAnswer, Json, JsonObject, RunScope, ToolCall, ToolOutcome } from '../contracts/index.ts'
+import type { ContentAnswer, FoundWrite, Json, JsonObject, RunScope, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
 import type { Evidence } from '../ledger/index.ts'
 import { BY_SYSTEM } from './events.ts'
 import type { Accounts, GatewayParts } from './parts.ts'
@@ -29,6 +29,9 @@ export interface Asking {
   note(answer: ContentAnswer): Promise<void>
 }
 
+/** What the call of an action needs beside what the package says. */
+type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>
+type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
 type Parts = Pick<GatewayParts, 'aroundCalls' | 'connectors' | 'content' | 'log'>
 
 export class Systems {
@@ -45,11 +48,24 @@ export class Systems {
   }
 
   /** The call of an action. */
-  async write(asking: Asking, tool: PreparedAction, call: Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>): Promise<Evidence> {
+  async write(asking: Asking, tool: PreparedAction, call: WriteCall): Promise<Evidence> {
     const outcome = await this.call('write', asking, tool, { ...call, timeoutMs: WRITE_WITHIN_MS })
     if (outcome.kind === 'done') return { saw: 'said_done', output: await this.answerOf(asking, tool, outcome.output), notes: wordsFrom(outcome.notes) }
     const said = { code: outcome.code, message: await this.words(asking, outcome.message) }
     return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : {}) }
+  }
+
+  /**
+   * Looks for the work of an attempt by its number, when the connector leaves one beside a record. Null: it does not, or nothing is there
+   * now. Then the check of the package decides, because somebody may have taken the number away.
+   */
+  async find(asking: Asking, tool: PreparedAction, call: WriteCall): Promise<Evidence | null> {
+    const way = await this.wayTo(asking, tool, { ...call, timeoutMs: READ_WITHIN_MS })
+    if ('code' in way || !way.connector.findWrite) return null
+    const { connector } = way
+    const found = await this.inTime<FoundWrite | null>(asking, tool, way.call, () => connector.findWrite!(way.call, asking.signal))
+    if (found?.kind !== 'found') return null
+    return { saw: 'happened', times: found.times, output: await this.answerOf(asking, tool, found.output), notes: wordsFrom(found.notes) }
   }
 
   /** Reads the result back with the `check` of the action. Whatever goes wrong here proves nothing. */
@@ -112,28 +128,36 @@ export class Systems {
     return answer.verdict === 'refuse' ? null : { value: answer.value }
   }
 
-  private async call(way: 'read' | 'write', { scope: { areaId }, accounts, signal }: Asking, tool: PreparedRead | PreparedAction, call: Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'timeoutMs'>): Promise<ToolOutcome> {
+  private async call(way: 'read' | 'write', asking: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs'>): Promise<ToolOutcome> {
+    const to = await this.wayTo(asking, tool, given)
+    return 'code' in to ? to : this.inTime(asking, tool, to.call, () => to.connector[way](to.call, asking.signal))
+  }
+
+  /** The connector and the call as it gets it, or why nothing can be sent. */
+  private async wayTo({ scope: { areaId }, accounts }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs'>): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
     const { name, kind } = tool.connection
     const account = accounts.get(name)
     if (account === undefined) return { kind: 'not_sent', code: 'no_access', message: `Nobody here may use the connection "${name}".` }
     const connector = await this.parts.connectors.of(areaId, account)
     if (!connector) return { kind: 'not_sent', code: 'no_connection', message: `The connection "${name}" is not set up in this area.` }
     if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: `The connection "${name}" is of the kind "${connector.kind}" here, and the package needs "${kind}".` }
-    const { operation, output: outputSchema } = tool
-    const sent = sentData(tool.input, call.input)
+    const sent = sentData(tool.input, given.input)
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
+    return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
+  }
+
+  /** No connector holds a run up, and none brings it down. */
+  private async inTime<T>({ signal }: Asking, tool: PreparedRead | PreparedAction, { timeoutMs }: Pick<ToolCall, 'timeoutMs'>, work: () => Promise<T>): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
     let timer: ReturnType<typeof setTimeout> | undefined
-    const silence = new Promise<ToolOutcome>((resolve) => {
-      timer = setTimeout(() => resolve({ kind: 'not_known', code: 'timeout', message: 'The connector did not come back in time.' }), call.timeoutMs + GRACE_MS)
+    const silence = new Promise<Extract<ToolOutcome, { kind: 'not_known' }>>((resolve) => {
+      timer = setTimeout(() => resolve({ kind: 'not_known', code: 'timeout', message: 'The connector did not come back in time.' }), timeoutMs + GRACE_MS)
     })
     try {
-      const whole: ToolCall = { ...call, areaId, connection: account, operation, outputSchema: outputSchema as JsonObject | null, input: sent.value as JsonObject }
-      const send = (): Promise<ToolOutcome> => connector[way](whole, signal)
-      return await Promise.race([this.parts.aroundCalls ? this.parts.aroundCalls(way, whole, send) : send(), silence])
+      return await Promise.race([work(), silence])
     } catch (err) {
       if (signal.aborted) throw err
       // it never should. What it says may hold the true input, so only its kind is told
-      this.parts.log.warn('connector_failed', { connection: name, tool: tool.id, problem: errorName(err) })
+      this.parts.log.warn('connector_failed', { connection: tool.connection.name, tool: tool.id, problem: errorName(err) })
       return { kind: 'not_known', code: 'connector_failed', message: 'The connector failed.' }
     } finally {
       clearTimeout(timer)

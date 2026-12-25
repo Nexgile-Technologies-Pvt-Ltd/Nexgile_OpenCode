@@ -1,4 +1,4 @@
-import type { Clock, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
+import type { Clock, FoundWrite, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
 import type { ConnectorRig, MakeConnector, SystemFault } from './connector-tests.ts'
 import { ManualClock } from './manual-clock.ts'
 
@@ -9,6 +9,8 @@ export class MemorySystem {
   calls = 0
   fault: SystemFault = 'none'
   private readonly answers = new Map<string, ToolOutcome>()
+  /** The numbers of the attempts, by the id of the record that each one made. */
+  readonly madeBy = new Map<string, string>()
 
   add(record: JsonObject & { id: string }): this {
     this.records.set(record.id, record)
@@ -51,7 +53,17 @@ export class MemoryConnector implements ToolConnector {
 
   write(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
     if (call.operation.create !== true) return Promise.reject(new TypeError('memory: this is no operation to write'))
-    return this.reach('write', call, signal, () => this.system.create(structuredClone(call.input), call.key, record => this.done(record, call)))
+    return this.reach('write', call, signal, () => this.system.create(structuredClone(call.input), call.key, record => {
+      if (call.attemptId !== null) this.system.madeBy.set(String(record.id), call.attemptId)
+      return this.done(record, call)
+    }))
+  }
+
+  async findWrite(call: ToolCall, signal?: AbortSignal): Promise<FoundWrite | null> {
+    const made = () => [...this.system.records.values()].filter(({ id }) => this.system.madeBy.get(String(id)) === call.attemptId)
+    const outcome = await this.reach('read', call, signal, () => (made().length > 0 ? this.done(made()[0]!, call) : { kind: 'refused', code: 'not_there', message: 'There is no such record.' }))
+    if (outcome.kind === 'done') return { kind: 'found', times: made().length, output: outcome.output, notes: outcome.notes }
+    return outcome.kind === 'refused' ? { kind: 'not_found' } : { kind: 'not_known', code: outcome.code, message: outcome.message }
   }
 
   private done(record: JsonObject, { outputSchema }: ToolCall): ToolOutcome {

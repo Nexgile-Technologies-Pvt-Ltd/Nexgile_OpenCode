@@ -3,7 +3,7 @@
  * yes and does nothing. Two gateways on one database are two workers.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { ActionRequest, ActionResult, RunEvent, RunScope, StopQuestion } from '../../contracts/index.ts'
+import type { ActionRequest, ActionResult, FoundWrite, RunEvent, RunScope, StopQuestion, ToolCall, ToolConnector } from '../../contracts/index.ts'
 import { sweepArea } from '../../ledger/index.ts'
 import { rejection, until } from '../../testing/cases.ts'
 import { Gateway } from '../index.ts'
@@ -18,7 +18,7 @@ beforeAll(async () => {
 afterAll(() => w.drop())
 beforeEach(async () => {
   Object.assign(w, { stop: () => null, package: refundsPackage() })
-  Object.assign(w.finance, { next: [], readsFail: null, words: {}, notes: [], notesOfWrites: null, hasMore: false, version: null, counts: true, onWrite: () => {} })
+  Object.assign(w.finance, { next: [], readsFail: null, words: {}, notes: [], notesOfWrites: null, hasMore: false, version: null, counts: true, findWrite: undefined, onWrite: () => {} })
   w.broken.clear()
   w.people.clock.forward(24 * 3_600_000)
   w.restart()
@@ -289,6 +289,53 @@ describe('a system that books twice for one call', () => {
     w.finance.next = ['twice']
     expect(await act(book(scope, { amount: '400.00' }))).toMatchObject({ kind: 'done' })
     expect(await contradictions()).toEqual([null])
+  })
+})
+
+describe('a connector that leaves the number of the attempt beside the record', () => {
+  const LOOKING: ToolCall[] = []
+  /** Finds what the call with the same number has booked. */
+  const finds = async (call: ToolCall): Promise<FoundWrite> => {
+    LOOKING.push(call)
+    const made = w.finance.writes.find(({ attemptId }) => attemptId === call.attemptId)
+    const refund = made && w.finance.refunds.get(String(made.input.invoiceId))
+    return refund ? { kind: 'found', times: 1, output: { refundId: refund.refundId, internal: 'x' }, notes: ['It has another "status" than was sent.'] } : { kind: 'not_found' }
+  }
+  beforeEach(() => void (LOOKING.length = 0))
+
+  test('a lost answer is found by the number, although the check of the package cannot see it', async () => {
+    Object.assign(w.finance, { findWrite: finds, next: ['loses_answer'], readsFail: { kind: 'refused', code: 'not_allowed', message: 'No.' } })
+    const request = book(scope, { invoiceId: 'inv-found' })
+    const result = await act(request)
+    expect(result).toEqual({ kind: 'done', output: { refundId: 'rf-inv-found' }, receipt: expect.any(String), notes: ['It has another "status" than was sent.'] })
+    expect(w.finance.writes).toHaveLength(1)
+    // it is asked with the very call that was sent, and not longer than a read may take
+    expect(LOOKING).toEqual([{ ...w.finance.writes[0]!, timeoutMs: 30_000 }])
+    expect(LOOKING[0]!.attemptId).toBe((result as { receipt: string }).receipt)
+    expect(await endsOf(request)).toMatchObject([{ type: 'action.done', notes: ['It has another "status" than was sent.'] }])
+  })
+
+  test('a call that never arrived is not found, and the check of the package has the last word', async () => {
+    Object.assign(w.finance, { findWrite: finds, next: ['loses_call'] })
+    expect(codeOf(await act(book(scope, { invoiceId: 'inv-gone' })))).toBe('failed not_there')
+    expect(LOOKING.length).toBeGreaterThan(1)
+    // somebody took the number away: it is not found, and the check shows it
+    Object.assign(w.finance, { findWrite: async () => ({ kind: 'not_found' }), next: ['loses_answer'] })
+    expect(codeOf(await act(book(scope, { invoiceId: 'inv-number-gone' })))).toBe('done')
+  })
+
+  test('one that cannot tell, fails or leaves none for this action: the check of the package decides', async () => {
+    const ways: Array<ToolConnector['findWrite']> = [async () => ({ kind: 'not_known', code: 'timeout', message: 'No answer.' }), async () => null, () => Promise.reject(new Error('broken'))]
+    for (const [at, findWrite] of ways.entries()) {
+      Object.assign(w.finance, { findWrite, next: ['loses_answer'] })
+      expect([at, codeOf(await act(book(scope, { invoiceId: `inv-way-${at}`, amount: '1.00' })))]).toEqual([at, 'done'])
+    }
+  })
+
+  test('two records with one number are a loud entry, and the limit holds both', async () => {
+    Object.assign(w.finance, { findWrite: async (call: ToolCall) => ({ ...(await finds(call)), times: 2 }) })
+    expect(codeOf(await act(book(scope, { invoiceId: 'inv-two', amount: '300.00' })))).toBe('done')
+    expect(await used()).toBe(600)
   })
 })
 

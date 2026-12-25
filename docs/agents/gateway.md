@@ -75,6 +75,8 @@ The states of an attempt, and no other way between them (a trigger in the databa
 
 An `unknown` attempt is looked at again after 15 minutes, 1, 4, 16 and 64 hours. What counts as `failed` because a look or a person did not see it is looked at again after 30 minutes and after 24 hours, because a system may do it late. When its key was used again meanwhile, the new attempt is looked at in its place, whatever its end was: the work of both can come. When a later look says something else than a person did, or shows what counted as failed, the state stays and the operators get an entry.
 
+**The number of the attempt.** Some systems take no key, and still have a field into which something of ours can go. A connector for such a system writes the number of the attempt there ([ServiceNow](servicenow.md) will do so). Then the look asks for this number first. When a record has it, the action happened, whatever the check of the package can see. When none has it, the check decides as always, because somebody may have emptied the field.
+
 **A system that does it twice.** Some systems do one call two times, and the Runtime cannot prevent it when they do not take our key. It can notice it when the package says how the read shows it: `check: { read: refunds-of, expect: "len(${output.items}) > 0", times: "len(${output.items})" }`. Above 1, the action is `done`, the limit counts every time, and the operators get an entry. Without `times` nobody hears of it. Write `expect` so that it is still true for two: with `== 1` a second booking looks as if nothing had happened.
 
 ## Limits

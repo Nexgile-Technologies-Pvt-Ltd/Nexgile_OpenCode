@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { ToolCall, ToolOutcome } from '../../contracts/index.ts'
+import type { FoundWrite, ToolCall, ToolOutcome } from '../../contracts/index.ts'
 import { connectorCases, connectorTests, type ConnectorRig, failedCases, type MakeConnector, MemoryConnector, memoryConnectorRig, MemorySystem } from '../index.ts'
 
 describe('MemoryConnector', () => connectorTests(memoryConnectorRig()))
@@ -26,7 +26,23 @@ describe('the tests of the connectors find a connector that', () => {
       'a write whose answer is lost, late or a failure of the server is not known, and is never sent a second time',
       'a write that is canceled before the call was not sent; in the middle it is not known',
       'a second write with the same key answers as the first time, when the system knows keys',
+      'what a write has done is found by the number of its attempt, also when its answer was lost, and nothing is found for another number',
     ])
+  })
+
+  test('takes any record for the one of an attempt, or makes one while it looks', async () => {
+    class Hasty extends MemoryConnector {
+      override findWrite(call: ToolCall, signal?: AbortSignal): Promise<FoundWrite | null> {
+        return super.findWrite({ ...call, attemptId: [...this.system.madeBy.values()][0] ?? null }, signal)
+      }
+    }
+    class Busy extends MemoryConnector {
+      override async findWrite(call: ToolCall, signal?: AbortSignal): Promise<FoundWrite | null> {
+        await super.write(call, signal)
+        return super.findWrite(call, signal)
+      }
+    }
+    for (const Broken of [Hasty, Busy]) expect(await failedCases(connectorCases, memoryConnectorRig(Broken))).toEqual(['what a write has done is found by the number of its attempt, also when its answer was lost, and nothing is found for another number'])
   })
 
   test('hands on every field, and tidies up an id', async () => {

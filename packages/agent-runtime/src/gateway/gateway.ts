@@ -628,9 +628,10 @@ export class Gateway implements ActionGateway {
     const known = new Map(connectionsOf(tool).map((name) => [name, accounts[name] ?? name]))
     const asking = (signal: AbortSignal): Asking => ({ scope, accounts: known, signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer) })
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
+    const callOf = (a: LedgerAttempt) => ({ input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.action.key_sent_as === 'none' ? null : a.sentKey, expectVersion: version })
     return {
-      call: (a, signal) => this.systems.write(asking(signal), tool, { input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.action.key_sent_as === 'none' ? null : a.sentKey, expectVersion: version }),
-      look: (_, signal) => this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone)),
+      call: (a, signal) => this.systems.write(asking(signal), tool, callOf(a)),
+      look: async (a, signal) => (await this.systems.find(asking(signal), tool, callOf(a))) ?? this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone)),
       heldBack: async () => {
         const stop = await this.stopFor({ scope, requestKey, toolId: actionId, agentId: by?.kind === 'agent' ? by.id : null, workflowId: run.workflowId, accounts: known }, tool)
         if (stop) return { code: 'stopped', message: 'A person stopped this before the call could be repeated, and the business system shows that nothing happened.', details: { ...BY_STOP, stopId: stop.stopId } }

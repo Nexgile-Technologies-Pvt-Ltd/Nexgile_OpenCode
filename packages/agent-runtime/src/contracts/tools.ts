@@ -50,6 +50,14 @@ export type ToolOutcome =
   /** The call left and no clear answer came: a timeout, a closed connection, a 502 or 504. It may have happened. */
   | { kind: 'not_known'; code: string; message: string }
 
+/** What a look for the work of one attempt shows. */
+export type FoundWrite =
+  /** `times` above 1: the system did it more than once. `output` and `notes` are as in the answer to the write. */
+  | { kind: 'found'; times: number; output: Json; notes: string[] }
+  /** Not now. It may still be on its way, and somebody may have taken the number away, so this alone does not prove that nothing happened. */
+  | { kind: 'not_found' }
+  | { kind: 'not_known'; code: string; message: string }
+
 /**
  * The way to one kind of business system: HTTP (GTW-5), MCP (GTW-6), SQL (KDL-1), SharePoint (KDL-2), ServiceNow (KDL-3). Only the gateway
  * calls it. It gets its secrets handed in when it is made, and hides them from every outcome.
@@ -90,4 +98,15 @@ export interface ToolConnector {
    * - Cancel: does not concern it.
    */
   isSameRecord?(read: Pick<ToolCall, 'operation' | 'input'>, write: Pick<ToolCall, 'operation' | 'input'>): boolean
+
+  /**
+   * Looks for what a write has done, by the number of the attempt (`attemptId`) that the connector left beside the record. It gets the same
+   * call as `write`. Null: such a write leaves no number, so only the check of the package can tell. The same holds for a connector without
+   * this method. It must not change anything in the system.
+   *
+   * - Repeat: safe. The connector itself repeats it up to three times when the failure may pass.
+   * - Restart: call again.
+   * - Cancel: ends with `not_known` and the code `canceled`.
+   */
+  findWrite?(call: ToolCall, signal?: AbortSignal): Promise<FoundWrite | null>
 }
