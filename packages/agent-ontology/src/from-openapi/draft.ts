@@ -103,7 +103,9 @@ class Drafts {
   private readonly calls: Calls
   private readonly records: Records
   private readonly byRoute = new Map<string, ApiOperation>()
-  private readonly ids: Record<EntryKind, Set<string>> = { object: new Set(), link: new Set(), read: new Set(), rule: new Set(), action: new Set() }
+  /** A read and an action are both tools of an agent, and a policy tells tools apart by their names: the two share theirs. */
+  private readonly tools = new Set<string>()
+  private readonly ids: Record<EntryKind, Set<string>> = { object: new Set(), link: new Set(), read: this.tools, rule: new Set(), action: this.tools }
   private readonly names = new Map<string, number>()
   private readonly takenOf = new Map<ApiOperation, Taken | null>()
   private readonly objects = new Map<ApiRecord, string>()
@@ -354,11 +356,12 @@ class Drafts {
     return give(this.records.records.find((record) => record.title === thing), 'The names are the same.') ?? {}
   }
 
-  /** The case, what the path names, and what else has to be named: the smallest number of times that an order can happen. */
+  /** The case, what the path names, and what else always has a value and names something: the smallest number of times that an order can happen. */
   private sameOrder({ input, from }: ReadyCall): { key: string[]; says: string; reason: string } {
     const named = (input.required ?? []).filter((name) => {
       const one = input.properties[name]!
-      if (one.type !== 'string' && one.type !== 'integer') return false
+      // a key cannot be made while a part of it is empty
+      if ((one.type !== 'string' && one.type !== 'integer') || one.nullable) return false
       return from[name]?.in === 'path' || (one.type === 'string' && one.format === undefined && one.enum === undefined && /(?:^|_)id$|[a-z]Id$/.test(name))
     }).slice(0, PACKAGE_LIMITS.keyParts - 1)
     return {

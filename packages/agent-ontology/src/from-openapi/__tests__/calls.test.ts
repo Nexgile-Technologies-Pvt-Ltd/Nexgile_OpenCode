@@ -69,10 +69,43 @@ describe('the address', () => {
   test('an action with a part behind the question mark says what goes where', async () => {
     const drafts = await draftsOf(fileOf({ '/a': { post: { parameters: [param('notify', 'query', { schema: { type: 'boolean', description: 'Send a mail.' } }), param('tags', 'query', { schema: { type: 'array', items: text } }), param('level', 'query', { schema: { type: 'integer' } })], ...takes(group({ name: text })), ...id } } }))
     const { call, input } = action(drafts, 'POST /a')
-    expect(call).toEqual({ method: 'POST', path: '/a', query: { notify: '${input.notify}', level: '${input.level}' }, body: { name: '${input.name}' } })
-    // Such a text cannot hold yes or no, and no list.
-    expect(input.properties['notify']).toEqual({ type: 'string', enum: ['true', 'false'], description: 'Send a mail.' })
-    expect(pointsOf(drafts, 'create-a', 'not_in_address')[0]!.text).toContain('`tags`')
+    expect(call).toEqual({ method: 'POST', path: '/a', query: { notify: '${input.notify}', tags: '${input.tags}', level: '${input.level}' }, body: { name: '${input.name}' } })
+    // yes or no and a list go there as they are (#1536)
+    expect(input.properties['notify']).toEqual({ type: 'boolean', description: 'Send a mail.' })
+    expect(input.properties['tags'] as unknown).toEqual({ type: 'array', items: text })
+    expect(pointsOf(drafts, 'create-a', 'not_in_address')).toEqual([])
+    expect(problemsOf(drafts.finds)).toEqual([])
+  })
+
+  test('a body that is one list is always sent, because a call cannot leave it out (#1536)', async () => {
+    const drafts = await draftsOf(fileOf({ '/a': { post: { requestBody: { content: { 'application/json': { schema: { type: 'array', items: text, nullable: true } } } }, ...id } } }))
+    const { call, input } = action(drafts, 'POST /a')
+    expect(call).toEqual({ method: 'POST', path: '/a', body: '${input.body}' })
+    expect(input as unknown).toEqual({ type: 'object', properties: { body: { type: 'array', items: text } }, required: ['body'] })
+    expect(problemsOf(drafts.finds)).toEqual([])
+  })
+
+  test('a read and an action whose names are only different at an end that is cut off are two tools (#1536)', async () => {
+    const long = `Managed${'RestorableBackup'.repeat(4)}`
+    const drafts = await draftsOf(fileOf({ '/a': { get: { ...id, operationId: `${long}_Get` }, put: { ...id, operationId: `${long}_Update` } } }))
+    const ids = drafts.finds.filter(({ kind }) => kind === 'read' || kind === 'action').map(({ content }) => String(content['id']))
+    expect(ids).toHaveLength(2)
+    expect(new Set(ids).size).toBe(2)
+    expect(ids.every((one) => one.length <= 64)).toBe(true)
+  })
+
+  test('a number that may be null is no part of the key, or the key could not be made (#1536)', async () => {
+    const drafts = await draftsOf(fileOf({ '/a': { post: { ...takes({ ...group({ parentId: { type: 'string', nullable: true }, orderId: text }), required: ['parentId', 'orderId'] }), ...id } } }))
+    expect(action(drafts, 'POST /a').key).toEqual(['${run.caseId}', '${input.orderId}'])
+  })
+
+  test('a list of a read stays when another name has to be written differently (#1536)', async () => {
+    const drafts = await draftsOf(fileOf({ '/a': { get: { parameters: [param('page[size]', 'query', { schema: { type: 'integer' } }), param('ids', 'query', { required: true, schema: { type: 'array', items: text } }), param('open', 'query', { schema: { type: 'boolean' } }), param('near', 'query', { style: 'pipeDelimited', schema: { type: 'array', items: text } })], ...id } } }))
+    const { call, input } = read(drafts, 'GET /a')
+    expect(call).toEqual({ method: 'GET', path: '/a', query: { 'page[size]': '${input.page_size}', ids: '${input.ids}', open: '${input.open}' } })
+    expect(input as unknown).toEqual({ type: 'object', properties: { page_size: { type: 'integer' }, ids: { type: 'array', items: text }, open: { type: 'boolean' } }, required: ['ids'] })
+    // values in one text with another sign between them are something else
+    expect(pointsOf(drafts, 'list-a', 'not_in_address')[0]!.text).toContain('`near`')
     expect(problemsOf(drafts.finds)).toEqual([])
   })
 

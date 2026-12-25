@@ -2,7 +2,7 @@
  * Small OpenAPI files for the tests, and a check whether a draft is a valid entry of a package once a person filled
  * what is open. The tests use no `expect.any…` inside of `toMatchObject` on shared drafts: Bun 1.4 writes such a matcher into what it looks at.
  */
-import { checkPlace, placesOfAction, placesOfRead } from '@nexgile/agent-spec/places'
+import { checkHttpCall, checkPlace, placesOfAction, placesOfRead } from '@nexgile/agent-spec/places'
 import { ActionSchema, LinkSchema, ObjectSchema, ReadSchema, type Action, type Link, type Read, type Source } from '@nexgile/agent-spec/schema'
 import type { Find } from '../../entry/index.ts'
 import { draftFromOpenApi, type EntryPoint, type FromOpenApi, type OpenApiDrafts } from '../index.ts'
@@ -62,7 +62,10 @@ export function problemsOf(finds: readonly Find[]): string[] {
         return end ? fields.filter((name) => !Object.hasOwn(end.content['fields'] as object, name)).map((name) => say(['fields'], `"${id}" has no field "${name}"`)) : [say(['object'], `no object "${id}"`)]
       })
     }
-    const places = kind === 'action' ? placesOfAction(result.data, { reads }) : kind === 'read' ? placesOfRead(result.data as unknown as Read) : []
-    return places.flatMap((place) => checkPlace(place).errors.map(({ message }) => say(place.path, message)))
+    if (kind !== 'action' && kind !== 'read') return []
+    const entry = result.data as Read | Action
+    const checks = [checkHttpCall(entry), ...(kind === 'action' ? placesOfAction(result.data, { reads }) : placesOfRead(entry as Read)).map(checkPlace)]
+    // a draft that brings a warning along asks a person to repair what the program wrote
+    return checks.flatMap(({ errors, warnings }) => [...errors, ...warnings].map(({ path, message }) => say(path, message)))
   })
 }

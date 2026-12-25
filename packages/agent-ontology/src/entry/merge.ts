@@ -77,7 +77,16 @@ export async function mergeDrafts(existing: BusinessMap, found: readonly Find[],
   entries.forEach((entry, index) => remember(entry.origin ?? originOf(entry.kind, entry.content) ?? undefined, { list: 'entries', index }))
   removed.forEach((entry, index) => remember(entry.origin, { list: 'removed', index }))
   const taken = new Map<EntryKind, Set<string>>()
-  const takenOf = (kind: EntryKind) => { let ids = taken.get(kind); if (!ids) taken.set(kind, (ids = takenIds(existing, kind))); return ids }
+  const takenOf = (kind: EntryKind) => {
+    let ids = taken.get(kind)
+    if (ids) return ids
+    ids = takenIds(existing, kind)
+    // a read and an action are both tools of an agent, and a policy tells tools apart by their names: the two share theirs
+    const other = kind === 'read' ? 'action' : kind === 'action' ? 'read' : null
+    if (other) { for (const id of takenIds(existing, other)) ids.add(id); taken.set(other, ids) }
+    taken.set(kind, ids)
+    return ids
+  }
   const seen = new Map<string, { wish: string; text: string }>()
 
   // First the place and the id of each find, because one find can name another one that comes later in the list.

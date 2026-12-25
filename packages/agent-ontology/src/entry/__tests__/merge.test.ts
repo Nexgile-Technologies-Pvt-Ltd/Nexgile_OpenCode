@@ -190,6 +190,25 @@ describe('names, places and ids', () => {
     expect((await merge(map, [find('customer ', {}, 'service'), find('Customer', {}, 'finance')])).map).toEqual(map)
   })
 
+  test('a read and an action never get one name, because a policy could not tell the two tools apart (#1536)', async () => {
+    const tool = (kind: 'read' | 'action', place: string, more: Record<string, unknown> = {}): Find => ({ kind, content: { id: 'limit', title: 'Limit', source: { kind: 'service', ref: 'shop', place }, ...more } })
+    const change = tool('action', 'PUT /limit', { check: { read: 'limit', expect: '${output.max} == 1' } })
+    const { map } = await merge(EMPTY_MAP, [change, tool('read', 'GET /limit')])
+    expect(map.entries.map(({ kind, content: { id } }) => `${kind}/${id}`)).toEqual(['action/limit', 'read/limit-2'])
+    // what names the read follows it
+    expect(map.entries[0]!.content['check']).toMatchObject({ read: 'limit-2' })
+    expect((await merge(map, [change, tool('read', 'GET /limit')])).map).toEqual(map)
+
+    // also when the one was drafted long before the other, and when somebody took the first one out
+    const first = await start(tool('read', 'GET /limit'))
+    expect((await merge(first, [tool('action', 'PUT /limit')])).map.entries.map(({ content: { id } }) => id)).toEqual(['limit', 'limit-2'])
+    const gone = removeEntry(first, 'read', 'limit', TOM, LATER)
+    if (!gone.ok) throw new Error(gone.message)
+    expect((await merge(gone.map, [tool('action', 'PUT /limit')])).map.entries.map(({ content: { id } }) => id)).toEqual(['limit-2'])
+    // an object is no tool
+    expect((await merge(first, [find('limit')])).map.entries.map(({ content: { id } }) => id)).toEqual(['limit', 'limit'])
+  })
+
   test('two rules on one page are two entries, and the same page again finds both', async () => {
     const rule = (id: string, quote?: string): Find => ({ kind: 'rule', content: { id, title: id, source: { kind: 'document', ref: 'policy.pdf', place: 'page 4', ...(quote ? { quote } : {}) } } })
     for (const finds of [[rule('a', 'First words.'), rule('b', 'Second words.')], [rule('a'), rule('b')]]) {

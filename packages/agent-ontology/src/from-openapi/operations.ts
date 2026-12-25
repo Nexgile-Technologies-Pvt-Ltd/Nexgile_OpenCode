@@ -248,7 +248,6 @@ export class Calls {
 
     // What stands behind "?".
     const query: Record<string, string> = {}
-    const lists: string[] = []
     const notInAddress: Parameter[] = []
     for (const one of parameters.query) {
       const { schema, notes } = this.shapes.of(one.schema, 'input')
@@ -259,7 +258,6 @@ export class Calls {
       const joined = schema.type === 'array' && field(one.raw, 'explode') === false
       const own = add('query', one.name, this.described(joined ? { type: 'string', description: 'One value, or several with a comma between them.' } : schema, one, inputNotes), one.needed)
       query[one.name] = `\${input.${own}}`
-      if (schema.type === 'array' && !joined) lists.push(own)
     }
 
     const bodyFields: Record<string, string> = {}
@@ -269,25 +267,15 @@ export class Calls {
       inputNotes.push(...notes)
       if (!schema) calls.push({ code: 'body_unknown', needed: body.needed })
       else if (schema.type === 'object') for (const [name, inner] of Object.entries(schema.properties)) bodyFields[name] = `\${input.${add('body', name, inner, schema.required?.includes(name) ?? false)}}`
-      else whole = `\${input.${add('body', 'body', schema, body.needed)}}`
+      else {
+        // a call that sends one value as a whole cannot leave it out, also when the service could do without it
+        const { nullable: _, ...there } = schema
+        whole = `\${input.${add('body', 'body', there, true)}}`
+      }
     }
 
-    // An action says itself what goes into the address, because its other inputs are the body. A list cannot stand in such a text.
+    // An action says itself what goes into the address, because its other inputs are the body.
     const says = operation.becomes === 'action' ? Object.keys(query).length > 0 : Object.entries(query).some(([name, value]) => value !== `\${input.${name}}`)
-    if (says) {
-      for (const own of lists) {
-        const { name } = from[own]!
-        notInAddress.push(parameters.query.find((one) => one.name === name)!)
-        for (const place of [properties, from]) delete place[own]
-        delete query[name]
-        if (required.includes(own)) required.splice(required.indexOf(own), 1)
-      }
-      // Yes and no cannot stand in such a text either, but the two words that the address needs can.
-      for (const own of Object.keys(from)) {
-        const { description, type } = properties[own]!
-        if (from[own]!.in === 'query' && type === 'boolean') properties[own] = { type: 'string', enum: ['true', 'false'], ...(description === undefined ? {} : { description }) }
-      }
-    }
     if (notInAddress.length > 0) calls.push({ code: 'not_in_address', names: notInAddress.map(({ name }) => cleanLine(name, 100) ?? '?'), needed: notInAddress.some(({ needed }) => needed) })
     const bodyRenamed = Object.entries(bodyFields).some(([name, value]) => value !== `\${input.${name}}`)
     if (renamed.length > 0) calls.push({ code: 'renamed', names: renamed.map((name) => cleanLine(name, 100) ?? '?') })
