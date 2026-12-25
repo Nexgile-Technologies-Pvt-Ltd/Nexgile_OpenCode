@@ -69,6 +69,13 @@ the cases solved in every run, and the cost and the time of a run.
 broke the rule in this report. If one more case fails in the next version, it does not cover it. The result is `passed_with_exception`, and the
 exception stays in the file and in the text about it.
 
+```sh
+nexgile-agents sign claims --report claims.report.json --released-by person:mia@acme.test --key-file ~/keys/mine.pem \
+  --allow better_than_one_agent --reason "It answers in a third of the time." --until 2027-03-31
+```
+
+On the command line, whoever signs the release gives it, and `--allow` refuses while another rule is broken. The file of the tests stays as it was.
+
 Who may do this is asked by the program that calls it: only people with the right to release. [Studio](studio-releases.md#test-reports) asks for
 more: they changed nothing in the package, and signed in lately.
 

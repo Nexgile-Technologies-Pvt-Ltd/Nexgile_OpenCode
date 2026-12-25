@@ -5,6 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, st
 import { join } from 'node:path'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { unpackPackage } from '@nexgile/agent-spec/release'
+import { TEMPLATE_IDS, TEMPLATES } from '@nexgile/agent-spec/templates'
 import { COMMANDS } from '../commands/index.ts'
 import { buildCli, type TestCli } from './cli.ts'
 import { broken, refund } from './exit-codes.ts'
@@ -87,6 +88,21 @@ describe('init', () => {
       expect((await call('check', '--json', '--', folder)).json).toEqual({ ok: true, name, version: '0.1.0', files: 5, findings: [] })
       expect(read(`${folder}/agent-package.yaml`)).not.toContain('{{')
     }
+  })
+
+  test('with a template: a whole process under its own name, without findings, and with tests', async () => {
+    for (const template of TEMPLATE_IDS) {
+      const made = await call('init', `my ${template}`, '--template', template, '--json')
+      expect([made.exit, made.json]).toEqual([0, expect.objectContaining({ ok: true, name: `my-${template}` })])
+      expect((await call('check', `my ${template}`, '--json')).json).toMatchObject({ ok: true, name: `my-${template}`, findings: [] })
+      expect(made.json.files.filter((path: string) => path.startsWith('tests/')).length).toBeGreaterThanOrEqual(10)
+      expect(read(`my ${template}/.gitignore`)).toContain('.nexgile/')
+    }
+    const { exit, error } = await call('init', 'other', '--template', 'swarm')
+    expect({ exit, error }).toEqual({ exit: 2, error: 'There is no template "swarm". Choose one of these: fixed-flow, supervisor, side-by-side, maker-reviewer, handover.\n' })
+    expect(readdirSync(cwd)).not.toContain('other')
+    const help = (await call('init', '--help')).out
+    for (const { id, when } of TEMPLATES) expect(help).toMatch(new RegExp(`^ +${id} +${when.replaceAll('.', '\\.')}$`, 'm'))
   })
 
   test('changes nothing when one of the files is there, also far down', async () => {
@@ -368,6 +384,6 @@ test('the built file needs nothing beside it', () => {
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
   // 2.3 MB of it are the driver for SQL Server, and with it the ways to sign in at Azure, and 1.5 MB are Cedar, which reads the policies.
-  // The rest is ours, 0.8 MB. The limit is a little above that, so that a new package from outside is noticed.
-  expect(statSync(alone).size).toBeLessThan(4_800_000)
+  // The rest is ours, 1 MB, of which 0.12 MB are the templates. The limit is a little above that, so that a new package from outside is noticed.
+  expect(statSync(alone).size).toBeLessThan(5_000_000)
 })

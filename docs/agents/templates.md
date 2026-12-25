@@ -19,6 +19,27 @@ When two of them fit, take the one that stands higher in this table. It has fewe
 **The same in all five:** a model reads and proposes. Code looks at the business system again, a rule decides, and the action has its limit
 and its approval. No model decides about money.
 
+## Try one
+
+```sh
+nexgile-agents init claims --template side-by-side   # a folder with the whole process, under your name
+bun infra/dev/fake-business.ts --port 4151           # the made-up business systems, in another window
+export LEDGERLY_KEY=made-up-ledgerly-key             # `curl http://127.0.0.1:4151/_dev` names all of them
+nexgile-agents test claims                           # its tests, with the model of your ANTHROPIC_API_KEY
+nexgile-agents test claims --against one-agent       # is it worth it that several agents work on it?
+```
+
+Before the first test, write down which systems are there for tests, in `claims/.nexgile-dev.yaml`. [Test an agent](tests.md) explains each line:
+
+```yaml
+connections:
+  ledgerly:
+    kind: http
+    settings: { url: "http://127.0.0.1:4151/ledgerly", sign_in: { header: X-Api-Key } }
+    secret: { env: LEDGERLY_KEY }
+    test: { worlds: "http://127.0.0.1:4151/_dev/worlds", system: ledgerly }
+```
+
 ## Fixed flow
 
 **The example:** a customer asks in a letter for money back. `letter-reader` fills in a form: what the customer wants, which invoice, how

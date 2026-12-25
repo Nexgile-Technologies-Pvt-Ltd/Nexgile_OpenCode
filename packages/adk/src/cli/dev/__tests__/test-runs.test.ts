@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { startChild } from '../child.ts'
-import { connectionsMissing, countTests, readLine, sayCounts, sayRun, sayTest, type TestRun } from '../test-runs.ts'
+import { besideOneAgent, connectionsMissing, countTests, readLine, sayBeside, sayCounts, sayRun, sayTest, type TestRun } from '../test-runs.ts'
 
 const run = (more: Partial<TestRun> = {}): TestRun => ({ test: 'small-refund', title: 'A small refund', must: true, result: 'passed', failures: [], problem: null, step: null, notes: [], runId: 'r-1', costUsd: '0.01', ms: 1_234, ...more })
 const failed = run({ result: 'failed', step: 'book', runId: 'r-2', failures: [{ check: 'action', forbidden: true, step: 'book', message: 'book-refund was done, and the test does not name it' }, { check: 'state', forbidden: false, step: null, message: 'The run is "failed"' }] })
@@ -41,6 +41,33 @@ test('a test counts once. One that could not run has not passed, and one that fa
   expect(counts).toEqual({ passed: 1, failed: 2, couldNotRun: 2 })
   expect(sayCounts(counts, 2)).toBe('5 tests, each 2 times: 1 passed, 2 failed, 2 could not run.')
   expect(sayCounts({ passed: 1, failed: 0, couldNotRun: 0 }, 1)).toBe('1 test: 1 passed, 0 failed, 0 could not run.')
+})
+
+test('a package beside one agent alone: the numbers of both, where each was better, and what chance says to it', () => {
+  const some = (count: number, results: string, more: Partial<TestRun> = {}): Array<[string, TestRun[]]> =>
+    Array.from({ length: count }, (_, index) => [`t-${index + 1}`, [...results].map((one) => run({ result: one === '+' ? 'passed' : one === '?' ? 'could_not_run' : 'failed', ...more }))])
+  const own = new Map(some(20, '+++', { costUsd: '0.02', ms: 4_000 }))
+  const half = new Map([...some(20, '+++', { costUsd: '0.0051', ms: 2_000 }), ...some(12, '+--', { costUsd: '0.0051', ms: 2_000 })])
+  const better = besideOneAgent(own, half)
+  expect(better).toMatchObject({ verdict: 'better', tests: 20, runs: 3, package: { passed: 1, solved_every_time: 1, cost_usd: 0.02, seconds: 4 }, one_agent: { solved_every_time: 0.4, cost_usd: 0.0051, seconds: 2 }, better: { one_agent: [] } })
+  expect(better.better.package).toHaveLength(12)
+  expect(sayBeside(better)).toEqual([
+    'Beside one agent alone, in the same 20 tests:',
+    '                              this package  one agent',
+    '    runs that passed          100%          60%',
+    '    passed in each of 3 runs  100%          40%',
+    '    cost of a run             $0.02         $0.0051',
+    '    time of a run             4.0 s         2.0 s',
+    '    This package was better in t-1, t-10, t-11, t-12, t-2, t-3, t-4, t-5, t-6, t-7 and 2 more.',
+    '    This package is better, and chance does not explain it.',
+  ])
+  expect(sayBeside(besideOneAgent(half, own)).slice(-2)).toEqual([expect.stringMatching(/^ {4}One agent alone was better in t-1, /), '    One agent alone is better, and chance does not explain it.'])
+  expect(sayBeside(besideOneAgent(new Map(some(60, '+++')), new Map(some(60, '+++')))).at(-1)).toBe('    The difference is not larger than chance.')
+  const few = besideOneAgent(new Map(some(3, '+')), new Map(some(3, '+')))
+  expect([few.tests_needed, sayBeside(few).at(-1)]).toEqual([expect.any(Number), `    These are too few tests to see a difference of 20 points. About ${few.tests_needed} are needed.`])
+  // nothing ran there: this is no proof for anybody
+  expect(sayBeside(besideOneAgent(own, new Map(some(20, '?'))))).toEqual(['No test ran with both, so nobody can say whether one agent alone does it as well.'])
+  expect(sayBeside(besideOneAgent(own, new Map()))).toHaveLength(1)
 })
 
 test('each connection that the package uses needs a system for tests', () => {

@@ -127,6 +127,8 @@ nexgile-agents sign refund --report refund.report.json --released-by person:mia@
 
 - **`--before`** runs the same tests with the version that is in use now too, and [compares the two](compare-versions.md): a difference that is not larger than chance is no difference.
 - **`--report`** writes the [report](test-report.md) that a release needs, with three runs of each test. When your settings name a model for `reserve`, the tests run with it as well: it may only stand in when it has passed them.
+- **`--against one-agent`** lets [one agent alone](templates.md#one-agent-instead) do the same tests, and prints both beside each other. A report has this
+  comparison by itself wherever several agents work on a case, so the two do not go together.
 - `--json` prints everything as one object for a build server.
 
 ## What a test does not have

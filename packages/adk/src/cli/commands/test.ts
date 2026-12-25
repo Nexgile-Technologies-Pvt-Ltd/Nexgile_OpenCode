@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { oneAgentOf } from '@nexgile/agent-spec/one-agent'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { type AgentPackage, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
 import { type TestReportFile, writeReport } from '@nexgile/agent-spec/test-report'
@@ -9,7 +10,7 @@ import { inTheirFile, LAUNCH_OPTIONS, launchOf } from '../dev/launch.ts'
 import { hold } from '../dev/lock.ts'
 import { openPlace, type Place } from '../dev/place.ts'
 import { DEV_FILE, modelRoles, ownModel, readDevFile, runtimeSettings, type OwnModel } from '../dev/settings.ts'
-import { connectionsMissing, countTests, readLine, sayCounts, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
+import { besideOneAgent, connectionsMissing, countTests, readLine, sayBeside, sayCounts, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { checkFolder, openPackage, shown } from '../folder.ts'
 import { readSide } from '../side.ts'
@@ -23,7 +24,7 @@ const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 /** The role of the model that judges, as the settings of a Runtime name it. */
 const JUDGE = 'judge'
 /** What the Runtime does without `--runs`. */
-const RUNS = { alone: 1, forRelease: 3 }
+const RUNS = { alone: 1, forRelease: 3, against: 3 }
 /** The Runtime looks for a port of its own, and nobody calls it. */
 const ANY_PORT = 4170
 const NO_MODEL: OwnModel = { connection: { kind: 'openai-compatible', address: 'http://127.0.0.1:9/v1', key: 'none' }, model: 'none', prices: { input: '0', output: '0' }, says: 'none' }
@@ -34,10 +35,11 @@ export const test: Command = {
   words: '[folder]',
   options: {
     only: { value: '<test>', many: true, says: 'Only this one, by its id. Or all of one part, such as rule:refund-allowed.' },
-    runs: { value: '<number>', says: 'How often each test runs. A model answers differently each time, so 3 and more say something. Without it: 1, and 3 for a report.' },
+    runs: { value: '<number>', says: 'How often each test runs. A model answers differently each time, so 3 and more say something. Without it: 1, and 3 to compare.' },
     'at-once': { value: '<number>', says: 'How many run at the same time. Without it: 20.' },
     minutes: { value: '<number>', says: 'How long one test may take. Without it: 5.' },
     before: { value: '<package>', says: 'The version that is in use now, as a folder or an archive. It runs the same tests, and the two are compared.' },
+    against: { value: 'one-agent', says: 'Let one agent alone run the same tests too, in the place of all that work on a case, and compare the two.' },
     report: { value: '<file>', says: 'Write the report that a release needs: "nexgile-agents sign --report <file>" takes it.' },
     by: { value: '<person>', says: 'Who let the tests run, for the report, such as person:mia@acme.test.' },
     list: { says: 'Name the tests and end. Nothing runs.' },
@@ -55,6 +57,7 @@ A test that could not run has not passed: then nobody knows. The log of the Runt
     { line: 'ANTHROPIC_API_KEY=... nexgile-agents test', says: 'Runs every test of the package in this folder, with a small model of Anthropic.' },
     { line: 'nexgile-agents test refund --only above-the-limit --runs 5', says: 'One test, five times.' },
     { line: 'nexgile-agents test refund --before refund-1.0.0.release.tar.gz', says: 'Is the new version better than 1.0.0, worse, or can nobody tell?' },
+    { line: 'nexgile-agents test complaints --against one-agent', says: 'Is it worth it that several agents and steps work together?' },
     { line: 'nexgile-agents test refund --report refund.report.json --before refund-1.0.0.release.tar.gz --by person:mia@acme.test', says: 'The runs before a release, and the report for "sign".' },
   ],
   exits: {
@@ -75,6 +78,9 @@ A test that could not run has not passed: then nobody knows. The log of the Runt
     const reportPath = options.report === undefined ? null : resolve(around.cwd, options.report)
     if (reportPath !== null && !project) assertBeside(folder, reportPath, around, 'the report')
 
+    if (options.against !== undefined && options.against !== 'one-agent') throw wrongUse('--against takes one word: one-agent.')
+    if (options.against !== undefined && isForRelease) throw wrongUse('--against does not go together with --report or --before. A report has this comparison already, wherever several agents work on a case.')
+
     const { package: pkg, findings, hidden } = checkFolder(read)
     if (!pkg) return { exit: EXIT.problem, json: {}, findings, hidden }
     const chosen = choose(pkg, lists.only)
@@ -82,6 +88,8 @@ A test that could not run has not passed: then nobody knows. The log of the Runt
     const before = options.before === undefined ? null : await readSide(options.before, around)
     if (before && !before.open) return { exit: EXIT.problem, json: {}, findings: before.findings }
     if (chosen.length === 0) throw problem('no_tests', 'The package has no test, and without one nobody knows what it does. Write one into tests/, or let "nexgile-agents tests make" write those that follow from its rules.')
+    const alone = options.against === undefined ? null : oneAgentOf({ ...pkg, tests: Object.fromEntries(chosen.map((one) => [one.id, one])) })
+    if (alone && !alone.ok) throw problem(alone.code, alone.code === 'not_possible' ? `One agent alone cannot do this work. ${alone.message}` : alone.message)
 
     const stop = around.untilStopped()
     const place = await openPlace(folder, around, 'test')
@@ -92,10 +100,11 @@ A test that could not run has not passed: then nobody knows. The log of the Runt
       await writeWhole(packages.map(({ name, files }) => ({ path: place.path(name), bytes: packed(files), secret: true })), 'replace', () => place.show(''))
       const args = [
         '--package', 'package.tar.gz', ...numbers,
+        ...(alone ? ['--against', 'one-agent', ...(options.runs === undefined ? ['--runs', String(RUNS.against)] : [])] : []),
         ...(lists.only ? chosen.flatMap(({ id }) => ['--only', id]) : []),
         ...(isForRelease ? ['--release', ...(before ? ['--before', 'before.tar.gz'] : []), '--by', options.by ?? 'nexgile-agents test'] : []),
       ]
-      return await new Tests({ call, pkg, chosen, place, around, stop, args, isForRelease, reportPath, runs: Number(options.runs ?? (isForRelease ? RUNS.forRelease : RUNS.alone)) }).run()
+      return await new Tests({ call, pkg, chosen, place, around, stop, args, isForRelease, reportPath, alone: alone && [...alone.notes, ...alone.leftOut.map(({ message }) => `Left out: ${message}`)], runs: Number(options.runs ?? (isForRelease ? RUNS.forRelease : alone ? RUNS.against : RUNS.alone)) }).run()
     } catch (err) {
       if (stop.aborted) throw new CommandError(EXIT.stopped, 'stopped', `Stopped, before every test was over.${reportPath === null ? '' : ' No report is written.'}`)
       throw err
@@ -150,6 +159,8 @@ interface Work {
   args: readonly string[]
   isForRelease: boolean
   reportPath: string | null
+  /** With `--against one-agent`: what else is different there. */
+  alone: readonly string[] | null
   runs: number
 }
 
@@ -157,6 +168,8 @@ interface Work {
 class Tests {
   /** The runs of this version with its own models, by their tests. */
   private readonly own = new Map<string, TestRun[]>()
+  /** Those of one agent alone, with `--against`. */
+  private readonly byOne = new Map<string, TestRun[]>()
   private readonly notes = new Set<string>()
   /** How often a test has run, for each version and each model. */
   private readonly often = new Map<string, number>()
@@ -234,7 +247,8 @@ class Tests {
       return
     }
     const { run, of } = line
-    if (!of?.isBefore && !of?.isOneAgent && !of?.reserveFor) this.own.get(run.test)?.push(run)
+    if (of?.isOneAgent) this.byOne.set(run.test, [...(this.byOne.get(run.test) ?? []), run])
+    else if (!of?.isBefore && !of?.reserveFor) this.own.get(run.test)?.push(run)
     for (const note of run.notes) this.notes.add(note)
     tell(sayRun(run, of, this.numberOf(run, of), this.work.runs))
   }
@@ -247,18 +261,20 @@ class Tests {
   }
 
   private async result({ costUsd, report }: { costUsd: string; report: TestReportFile | null }, ms: number): Promise<Result> {
-    const { pkg, around, isForRelease, reportPath, runs } = this.work
+    const { pkg, around, isForRelease, reportPath, alone, runs } = this.work
     const show = (path: string) => shown(path, around.cwd)
     const counts = countTests(this.own)
     if (report && reportPath !== null) await writeWhole([{ path: reportPath, bytes: writeReport(report) }], 'replace', show)
     const isGood = isForRelease ? report?.result === 'passed' : counts.passed === this.own.size
     const { name, version } = pkg.manifest
     const all = [...this.own.values()]
+    const beside = alone && besideOneAgent(this.own, this.byOne)
     return {
       exit: isGood ? EXIT.ok : EXIT.problem,
       json: {
         name, version, runs, passed: counts.passed, failed: counts.failed, could_not_run: counts.couldNotRun, seconds: Math.round(ms / 100) / 10, cost_usd: costUsd,
         results: all.flat().map(({ runId, costUsd: cost, ...run }) => ({ ...run, run: runId, cost_usd: cost })),
+        ...(beside && { against: { with: 'one-agent', notes: alone, ...beside } }),
         ...(report && { release: { result: report.result, rules: report.parts.map(({ reserve_for, decision }) => ({ reserve_for, ...decision })) } }),
         ...(reportPath !== null && { report: show(reportPath) }),
       },
@@ -266,8 +282,9 @@ class Tests {
         ...all.filter((one) => one.some(({ result }) => result !== 'passed')).flatMap(sayTest),
         ...(report ? sayRules(report) : []),
         sayCounts(counts, runs),
+        ...(beside ? sayBeside(beside) : []),
       ],
-      notes: [...this.notes, `${(ms / 1000).toFixed(1)} seconds, ${costUsd} US dollars.`, ...(reportPath === null ? [] : [`The report is ${show(reportPath)}. A release takes it with it: nexgile-agents sign --report ${show(reportPath)}`])],
+      notes: [...(alone ?? []), ...this.notes, `${(ms / 1000).toFixed(1)} seconds, ${costUsd} US dollars.`, ...(reportPath === null ? [] : [`The report is ${show(reportPath)}. A release takes it with it: nexgile-agents sign --report ${show(reportPath)}`])],
     }
   }
 }

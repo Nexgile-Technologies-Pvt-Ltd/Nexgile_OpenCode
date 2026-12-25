@@ -11,6 +11,7 @@ import { isGood, JUDGE_ROLE, type ReleaseBench, type ReleaseRun, runTests, testR
 import { sum } from '@nexgile/agent-runtime/models'
 import { modelsOf } from '@nexgile/agent-runtime/releases'
 import { readPackage } from '@nexgile/agent-spec/files'
+import { oneAgentOf } from '@nexgile/agent-spec/one-agent'
 import { digestPackage, unpackPackage } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-report'
@@ -21,16 +22,17 @@ import { ProgramBench } from './package-tests/bench.ts'
 import type { Settings } from './settings.ts'
 import { VERSION } from './version.ts'
 
-export const TEST_USAGE = `Usage: test --package <archive> [--only <test>]… [--runs <number>]
+export const TEST_USAGE = `Usage: test --package <archive> [--only <test>]… [--runs <number>] [--against one-agent]
        test --package <archive> --release [--before <archive>] [--runs <number>] [--by <who>]
 Each takes --at-once <number>, --minutes <number> for one test, and --settings <file>, which has "development" and a database of its own.
   --package <archive>  The package, as "nexgile-agents build" packs it. The path begins in the folder of the settings
+  --against one-agent  One agent alone runs the same tests too, in the place of all that work on a case
   --release            The runs before a release, and the report from them: each test three times without --runs, and with the reserve too
   --before <archive>   The version that is active now, which runs the same tests`
 
 const text = { type: 'string' } as const
 const OPTIONS = {
-  package: text, settings: text, before: text, by: text, runs: text, 'at-once': text, minutes: text,
+  package: text, settings: text, before: text, by: text, against: text, runs: text, 'at-once': text, minutes: text,
   only: { type: 'string', multiple: true }, release: { type: 'boolean' },
 } as const
 const MOST_RUNS = 100
@@ -44,13 +46,15 @@ export interface TestCommand {
   runs?: number
   atOnce?: number
   longestMs?: number
+  /** One agent alone runs the same tests too. */
+  againstOneAgent?: boolean
   /** `by`: who let them run, for the report. */
   release: { before: string | null; by: string } | null
 }
 
 /** One line of what this command prints. */
 export type TestLine =
-  /** One run of one test is over. `of`: with `--release` alone. */
+  /** One run of one test is over. `of`: with `--release`, and for the one agent of `--against`. */
   | { result: TestResult; of?: ReleaseRun }
   /** The last one: every run is over. `costUsd`: of all of them. */
   | { end: { costUsd: string; report: TestReportFile | null } }
@@ -63,9 +67,10 @@ export function readTestCommand(args: string[]): TestCommand | null {
   } catch {
     return null
   }
-  const { package: archive, settings, only, release = false, before, by, runs, 'at-once': atOnce, minutes } = values
+  const { package: archive, settings, only, release = false, before, by, against, runs, 'at-once': atOnce, minutes } = values
   if (!archive || Object.values(values).includes('') || only?.includes('')) return null
-  if (release ? only !== undefined : before !== undefined || by !== undefined) return null
+  if (release ? only !== undefined || against !== undefined : before !== undefined || by !== undefined) return null
+  if (against !== undefined && against !== 'one-agent') return null
   const numbers = [[runs, MOST_RUNS], [atOnce, MOST_AT_ONCE], [minutes, MOST_MINUTES]] as const
   if (numbers.some(([given, most]) => given !== undefined && (!/^[1-9]\d{0,4}$/.test(given) || Number(given) > most))) return null
   return {
@@ -75,6 +80,7 @@ export function readTestCommand(args: string[]): TestCommand | null {
     ...(runs !== undefined && { runs: Number(runs) }),
     ...(atOnce !== undefined && { atOnce: Number(atOnce) }),
     ...(minutes !== undefined && { longestMs: Number(minutes) * 60_000 }),
+    ...(against !== undefined && { againstOneAgent: true }),
     release: release ? { before: before ?? null, by: by ?? 'agent-runtime test' } : null,
   }
 }
@@ -106,7 +112,7 @@ function withoutMain(settings: Settings, pkg: AgentPackage): Settings | null {
 
 /** The answer is the exit code: 0 when every test passed, or with `--release` when the report allows one. */
 export async function testCommand(command: TestCommand, settings: Settings, output: Output, env: Environment, signal: AbortSignal): Promise<number> {
-  const { only, runs, atOnce, longestMs, release } = command
+  const { only, runs, atOnce, longestMs, againstOneAgent, release } = command
   const log = jsonLog((line) => output.err(line.trimEnd()))
   const benchWith = (settings: Settings) => new ProgramBench(settings, { log, env, signal })
   // first of all, because it refuses settings that are not for this alone
@@ -126,6 +132,15 @@ export async function testCommand(command: TestCommand, settings: Settings, outp
     output.err(`The package has no test ${JSON.stringify(unknown)}.`)
     return 2
   }
+  let alone: AgentPackage | null = null
+  if (againstOneAgent) {
+    const one = oneAgentOf(only ? { ...pkg, tests: Object.fromEntries(only.map((id) => [id, pkg.tests[id]!])) } : pkg)
+    if (!one.ok) {
+      output.err(one.message)
+      return 2
+    }
+    alone = one.package
+  }
 
   const say = (line: TestLine) => output.out(JSON.stringify(line))
   const costs: string[] = []
@@ -137,7 +152,10 @@ export async function testCommand(command: TestCommand, settings: Settings, outp
   const options = { ...(atOnce !== undefined && { atOnce }), ...(longestMs !== undefined && { longestMs }), signal }
   try {
     if (!release) {
-      const report = await runTests(bench, pkg, { ...options, judge: bench.judge, ...(only && { only }), ...(runs !== undefined && { runs }), onResult: (result) => onResult(result) })
+      const each = { ...options, judge: bench.judge, ...(runs !== undefined && { runs }) }
+      const report = await runTests(bench, pkg, { ...each, ...(only && { only }), onResult: (result) => onResult(result) })
+      const of: ReleaseRun = { version: pkg.manifest.version, isBefore: false, isOneAgent: true, reserveFor: null }
+      if (alone) await runTests(bench, alone, { ...each, onResult: (result) => onResult(result, of) })
       say({ end: { costUsd: sum(costs), report: null } })
       return isGood(report) ? 0 : 1
     }

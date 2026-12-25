@@ -6,8 +6,11 @@ import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } 
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { putConnection } from '@nexgile/agent-runtime/store'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { templateFiles } from '@nexgile/agent-spec/templates'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { readsLetters, type Script, startScriptedModel, type ScriptedModelServer } from '../package-tests/__tests__/scripted-model.ts'
+import { workersFor } from '../package-tests/__tests__/template-workers.ts'
 import { addKey } from './callers.ts'
 import { devFolders, type DevFolders } from './dev-command.ts'
 import { change } from './dev-shop.ts'
@@ -194,41 +197,41 @@ test('a system that is not marked as one for tests is never touched', async () =
   await nothingIsLeft(folder)
 }, 60_000)
 
-describe('for a release', () => {
-  const activeWith = (folder: string, report: string, version: string) => ({ folder, report, version })
-  /** Signs it with this report, and sends it to a Runtime whose area is not for tests. */
-  async function activate(releases: Array<ReturnType<typeof activeWith>>): Promise<Array<[exit: number | null, says: string]>> {
-    const { root, call } = folders
-    if (!existsSync(join(root, 'mia.pem'))) await call(['keygen', 'mia.pem'])
-    const publicKey = readFileSync(join(root, 'mia.pem.pub'), 'utf8')
-    const models = settings().slice(settings().indexOf('  connections:\n    own:'), settings().indexOf('  roles:'))
-    const installation = await createInstallation((text) => `${text}releases:
+const activeWith = (folder: string, report: string, release: string, ...signing: string[]) => ({ folder, report, release, signing })
+/** Signs it with this report, and sends it to a Runtime whose area is not for tests. */
+async function activate(releases: Array<ReturnType<typeof activeWith>>): Promise<Array<[exit: number | null, says: string]>> {
+  const { root, call } = folders
+  if (!existsSync(join(root, 'mia.pem'))) await call(['keygen', 'mia.pem'])
+  const publicKey = readFileSync(join(root, 'mia.pem.pub'), 'utf8')
+  const models = settings().slice(settings().indexOf('  connections:\n    own:'), settings().indexOf('  roles:'))
+  const installation = await createInstallation((text) => `${text}releases:
   keys: [{ name: Mia, publicKey: { file: ./mia.pem.pub } }]
 models:
 ${models}  areas:
     finance:
       main: { connection: own, model: made-up-1, prices: { input: "1.00", output: "2.00" } }
 `)
-    try {
-      writeFileSync(join(installation.folder, 'mia.pem.pub'), publicKey)
-      const program = await installation.start({ parts: () => [] })
-      await program.runtime.store.inArea('finance', (tx) => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: {}, by: 'mia', at: new Date() }), 'test')
-      const operator = await addKey(program, 'finance', 'operator')
-      const env = { NEXGILE_RUNTIME: program.url, NEXGILE_ACCESS_KEY: operator.headers.authorization!.replace('Bearer ', '') }
-      const answers: Array<[number | null, string]> = []
-      for (const { folder, report, version } of releases) {
-        const release = `${folder}.release.tar.gz`
-        expect(await call(['sign', folder, '--released-by', 'person:mia@acme.test', '--key-file', 'mia.pem', '--report', report, '--out', release])).toMatchObject({ exit: 0 })
-        expect(await call(['install', release], env)).toMatchObject({ exit: 0 })
-        const { exit, error } = await call(['activate', `refund@${version}`, '--reason', 'Tested'], env)
-        answers.push([exit, error])
-      }
-      return answers
-    } finally {
-      await installation.drop()
+  try {
+    writeFileSync(join(installation.folder, 'mia.pem.pub'), publicKey)
+    const program = await installation.start({ parts: () => [] })
+    await program.runtime.store.inArea('finance', (tx) => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: {}, by: 'mia', at: new Date() }), 'test')
+    const operator = await addKey(program, 'finance', 'operator')
+    const env = { NEXGILE_RUNTIME: program.url, NEXGILE_ACCESS_KEY: operator.headers.authorization!.replace('Bearer ', '') }
+    const answers: Array<[number | null, string]> = []
+    for (const { folder, report, release: id, signing } of releases) {
+      const release = `${folder}.release.tar.gz`
+      expect(await call(['sign', folder, '--released-by', 'person:mia@acme.test', '--key-file', 'mia.pem', '--report', report, '--out', release, ...signing])).toMatchObject({ exit: 0 })
+      expect(await call(['install', release], env)).toMatchObject({ exit: 0 })
+      const { exit, error } = await call(['activate', id, '--reason', 'Tested'], env)
+      answers.push([exit, error])
     }
+    return answers
+  } finally {
+    await installation.drop()
   }
+}
 
+describe('for a release', () => {
   test('the report goes into the release, and a Runtime that is not for tests takes it; one that failed is refused', async () => {
     const good = withoutApproval(example('refund'))
     const reports = [`${good}.report.json`, `${good}.claims.json`] as const
@@ -244,7 +247,7 @@ ${models}  areas:
     expect(failed.error).toMatch(/^passed small-refund \(version 1\.0\.0\), /m)
     await nothingIsLeft(good)
 
-    const [first, second] = await activate([activeWith(good, reports[0], '1.0.0'), activeWith(claims, reports[1], '1.1.0')])
+    const [first, second] = await activate([activeWith(good, reports[0], 'refund@1.0.0'), activeWith(claims, reports[1], 'refund@1.1.0')])
     expect(first).toEqual([0, expect.stringContaining('refund 1.0.0 is active in Finance.')])
     expect(second).toEqual([1, expect.stringContaining('The tests do not allow a release.')])
   }, 180_000)
@@ -261,6 +264,59 @@ ${models}  areas:
     expect(release.rules[0].rules.find(({ rule }: { rule: string }) => rule === 'not_worse')).toMatchObject({ outcome: 'held' })
     await nothingIsLeft(after)
   }, 120_000)
+})
+
+describe('beside one agent alone', () => {
+  const template = async (name: string, id: 'side-by-side' | 'fixed-flow'): Promise<string> => {
+    const folder = join(folders.root, name)
+    expect(await folders.call(['init', folder, '--name', name, '--template', id])).toMatchObject({ exit: 0 })
+    writeFileSync(join(folder, '.nexgile-dev.yaml'), settings())
+    const read = readPackage(await templateFiles(id))
+    if (!read.ok) throw new Error('The template cannot be read.')
+    model.script = workersFor([read.package.model])
+    return folder
+  }
+
+  test('from a template to a release: the team is no better, so somebody says why it is worth it', async () => {
+    const folder = await template('claims', 'side-by-side')
+    const report = `${folder}.report.json`
+    const tested = await run(folder, '--report', report)
+    expect(tested.exit).toBe(1)
+    expect(tested.error).toMatch(/^passed two-that-hold \(3 of 3, one agent alone\), /m)
+    expect(tested.error).toMatch(/^claims 0\.1\.0 may not be released:\n(?: {4}.*\n)* {4}better_than_one_agent NO: 100% of the runs passed with the team, and 100% with one agent alone \(11 cases\)\./m)
+    expect(tested.error).toContain('\n11 tests, each 3 times: 11 passed, 0 failed, 0 could not run.\n')
+    await nothingIsLeft(folder)
+
+    const why = ['--allow', 'better_than_one_agent', '--reason', 'One claim that goes wrong does not stop the others.', '--until', '2099-12-31']
+    const [without] = await activate([activeWith(folder, report, 'claims@0.1.0')])
+    const [withReason] = await activate([activeWith(folder, report, 'claims@0.1.0', ...why)])
+    expect(without).toEqual([1, expect.stringContaining('The tests do not allow a release.')])
+    expect(withReason).toEqual([0, expect.stringContaining('claims 0.1.0 is active in Finance.')])
+  }, 180_000)
+
+  test('--against: only the tests that somebody asks for, three times each, and the numbers of both', async () => {
+    const folder = await template('letters', 'fixed-flow')
+    const { exit, error } = await run(folder, '--against', 'one-agent', '--only', 'whole-invoice', '--only', 'at-the-limit')
+    expect({ exit, error }).toEqual({ exit: 0, error: expect.stringMatching(/^2 tests, each 3 times: 2 passed, 0 failed, 0 could not run\.\nBeside one agent alone, in the same 2 tests:\n +this package +one agent\n {4}runs that passed +100% +100%\n {4}passed in each of 3 runs +100% +100%\n {4}cost of a run +\$[\d.]+ +\$[\d.]+\n {4}time of a run +[\d.]+ s +[\d.]+ s\n {4}These are too few tests/m) })
+    expect(error.match(/^passed \S+ \(\d of 3, one agent alone\), /gm)).toHaveLength(6)
+    const said = jsonOf(await run(folder, '--against', 'one-agent', '--only', 'whole-invoice', '--runs', '1', '--json'))
+    expect(said).toMatchObject({ ok: true, runs: 1, passed: 1, against: { with: 'one-agent', verdict: 'too_few_cases', tests: 1, runs: 1, package: { passed: 1 }, one_agent: { passed: 1 }, better: { package: [], one_agent: [] } } })
+    expect(said.results).toHaveLength(1)
+    await nothingIsLeft(folder)
+  }, 120_000)
+
+  test('nothing to compare, or not possible: it says so before a model costs anything', async () => {
+    const small = join(folders.root, 'small')
+    await folders.call(['init', small])
+    model.script = () => { throw new Error('Nobody asks a model.') }
+    expect(await run(small, '--against', 'one-agent')).toEqual({ exit: 1, error: 'One agent does all the work already.\n' })
+    const waits = await template('waits', 'fixed-flow')
+    change(join(waits, 'workflows/refund.yaml'), 'steps:\n', 'steps:\n  - { id: rest, title: Rest, kind: wait, for: 1h }\n')
+    expect(await run(waits, '--against', 'one-agent')).toEqual({ exit: 1, error: expect.stringMatching(/^One agent alone cannot do this work\. The step "rest" waits/) })
+    for (const [wrong, says] of [[['--against', 'two-agents'], '--against takes one word: one-agent.'], [['--against', 'one-agent', '--report', 'r.json'], '--against does not go together with --report or --before.']] as const) {
+      expect(await run(waits, ...wrong)).toEqual({ exit: 2, error: expect.stringContaining(says) })
+    }
+  }, 60_000)
 })
 
 test.skipIf(process.platform === 'win32')('Ctrl+C in the middle: no report, no database, no world, and the next start works', async () => {

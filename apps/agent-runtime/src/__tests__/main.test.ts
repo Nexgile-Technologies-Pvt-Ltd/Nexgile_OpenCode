@@ -68,9 +68,11 @@ describe('the program', () => {
       ...['0', '-1', '1.5', '101', 'many', ''].map((number) => [...one, '--runs', number]), [...one, '--at-once', '101'], [...one, '--minutes', '1441'],
       // a release needs every test, and the others stand in its report alone
       [...one, '--release', '--only', 'a'], [...one, '--before', 'b.tar.gz'], [...one, '--by', 'person:mia@acme.test'],
+      [...one, '--against', 'nobody'], [...one, '--against', ''], [...one, '--release', '--against', 'one-agent'],
     ]
     for (const args of wrong) expect([args, await run(['test', ...args])]).toEqual([args, { code: 2, out: [], err: [TEST_USAGE] }])
     expect(readTestCommand([...one, '--only', 'a', '--only', 'b', '--runs', '5', '--at-once', '1', '--minutes', '10', '--settings', 'x.yaml'])).toEqual({ package: 'a.tar.gz', only: ['a', 'b'], runs: 5, atOnce: 1, longestMs: 600_000, settings: 'x.yaml', release: null })
+    expect(readTestCommand([...one, '--against', 'one-agent', '--only', 'a'])).toEqual({ package: 'a.tar.gz', only: ['a'], againstOneAgent: true, release: null })
     expect(readTestCommand([...one, '--release', '--before', 'b.tar.gz', '--by', 'person:mia@acme.test'])).toEqual({ package: 'a.tar.gz', release: { before: 'b.tar.gz', by: 'person:mia@acme.test' } })
     expect(readTestCommand([...one, '--release'])).toMatchObject({ release: { before: null, by: 'agent-runtime test' } })
   })

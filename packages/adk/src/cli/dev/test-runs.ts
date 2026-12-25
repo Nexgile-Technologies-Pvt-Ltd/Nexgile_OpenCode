@@ -1,7 +1,8 @@
 /** What the Runtime says while it runs the tests of a package, line by line, and the sentences that a person reads about it. */
+import { compareVersions, type Verdict } from '@nexgile/agent-spec/compare'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { mainPart, ReportSchema, type RuleResult, type TestReportFile } from '@nexgile/agent-spec/test-report'
-import { count } from '../text.ts'
+import { dollars, mainPart, percent, ReportSchema, type RuleResult, seconds as roughly, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { columns, count } from '../text.ts'
 
 /** One run of one test, as `test` of the Runtime prints it. */
 export interface TestRun {
@@ -92,6 +93,61 @@ export function sayRules(report: TestReportFile): string[] {
     `${report.package.name} ${report.package.version} ${report.result === 'failed' ? 'may not be released' : 'may be released'}${before ? `, compared with ${before.version}` : ''}:`,
     ...decision.rules.map(({ rule, outcome, message }) => `    ${rule} ${OUTCOMES[outcome]}: ${message}`),
     ...report.parts.filter(({ reserve_for }) => reserve_for !== null).map(({ reserve_for: role, models, decision }) => `    The reserve model ${models[role!]?.name ?? ''} ${decision.result === 'passed' ? 'passed the same tests, so it may do the work' : 'did not pass, so it does not do the work'} when the model of "${role}" is away.`),
+  ]
+}
+
+/** What each of the two did. A share is between 0 and 1, and null says that nobody knows. */
+interface Side {
+  passed: number | null
+  solved_every_time: number | null
+  cost_usd: number | null
+  seconds: number | null
+}
+export interface Beside {
+  verdict: Verdict
+  /** For too few tests: about how many are needed. */
+  tests_needed: number | null
+  /** The tests that both ran, and how often. */
+  tests: number
+  runs: number
+  package: Side
+  one_agent: Side
+  /** The tests in which each did better, the largest difference first. */
+  better: { package: string[]; one_agent: string[] }
+}
+
+/** The package beside one agent alone: docs/agents/compare-versions.md says how to read it. */
+export function besideOneAgent(own: ReadonlyMap<string, readonly TestRun[]>, byOne: ReadonlyMap<string, readonly TestRun[]>): Beside {
+  const casesOf = (all: ReadonlyMap<string, readonly TestRun[]>) => [...all].flatMap(([caseId, runs]) => (runs.length > 0 ? [{ caseId, runs: runs.map(({ result, costUsd, ms }) => ({ result, costUsd, ms })) }] : []))
+  const { verdict, casesNeeded, cases, passed, everyRun, cost, time, changed } = compareVersions(casesOf(byOne), casesOf(own))
+  const side = (which: 'before' | 'after'): Side => ({ passed: passed?.[which] ?? null, solved_every_time: everyRun?.[which] ?? null, cost_usd: cost ? Number(cost[which].toFixed(6)) : null, seconds: time ? Math.round(time[which].median) / 1_000 : null })
+  const names = (some: typeof changed.better) => some.map(({ caseId }) => caseId)
+  return { verdict, tests_needed: casesNeeded, tests: cases.compared, runs: everyRun?.runs ?? 0, package: side('after'), one_agent: side('before'), better: { package: names(changed.better), one_agent: names(changed.worse) } }
+}
+
+const MOST_NAMES = 10
+const VERDICTS: Record<Verdict, (beside: Beside) => string> = {
+  better: () => 'This package is better, and chance does not explain it.',
+  worse: () => 'One agent alone is better, and chance does not explain it.',
+  no_clear_difference: () => 'The difference is not larger than chance.',
+  too_few_cases: ({ tests_needed: needed }) => `These are too few tests to see a difference of 20 points. About ${needed} are needed.`,
+}
+export function sayBeside(beside: Beside): string[] {
+  const { verdict, tests, runs, package: own, one_agent: one, better } = beside
+  if (tests === 0) return ['No test ran with both, so nobody can say whether one agent alone does it as well.']
+  const say = (value: number | null, how: (known: number) => string) => (value === null ? 'not known' : how(value))
+  const row = (name: string, key: keyof Side, how: (known: number) => string) => [name, say(own[key], how), say(one[key], how)]
+  const named = (ids: readonly string[]) => `${ids.slice(0, MOST_NAMES).join(', ')}${ids.length > MOST_NAMES ? ` and ${ids.length - MOST_NAMES} more` : ''}`
+  return [
+    `Beside one agent alone, in the same ${count(tests, 'test')}:`,
+    ...columns([
+      ['', 'this package', 'one agent'],
+      row('runs that passed', 'passed', percent), row(`passed in each of ${count(runs, 'run')}`, 'solved_every_time', percent),
+      row('cost of a run', 'cost_usd', dollars), row('time of a run', 'seconds', (value) => roughly(value * 1_000)),
+    ]).map((line) => `    ${line}`),
+    ...(better.package.length > 0 ? [`    This package was better in ${named(better.package)}.`] : []),
+    ...(better.one_agent.length > 0 ? [`    One agent alone was better in ${named(better.one_agent)}.`] : []),
+    `    ${VERDICTS[verdict](beside)}`,
   ]
 }
 

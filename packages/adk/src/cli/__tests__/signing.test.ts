@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
+import { unpackPackage } from '@nexgile/agent-spec/release'
+import { readReport, withDecisions, writeReport } from '@nexgile/agent-spec/test-report'
 import { buildCli, type TestCli } from './cli.ts'
 import { refund } from './exit-codes.ts'
 
@@ -118,6 +120,55 @@ describe('sign', () => {
     expect(ended.exit).toBe(1)
     expect(ended.error).toStartWith('p/models.yaml:1:9 wrong_type models: ')
     expect(readdirSync(join(cwd, 'p'))).not.toContain('.nexgile')
+  })
+
+  describe('--allow: a rule that the tests broke', () => {
+    const REPORTS = join(import.meta.dir, '../../../../agent-spec/fixtures/test-reports')
+    const RULE = 'better_than_one_agent'
+    const WHY = ['--reason', 'It answers in a third of the time: „sofort“', '--until', '2027-03-31']
+    const allow = (report: string, ...more: string[]) => call('sign', 'p', '--key-file', 'k.pem', ...BY, '--report', report, ...more)
+    beforeEach(() => {
+      for (const name of ['passed', 'failed']) cpSync(join(REPORTS, `${name}.json`), join(cwd, `${name}.json`))
+      // the team before somebody has said why it is worth it
+      const read = readReport(new Uint8Array(readFileSync(join(REPORTS, 'team-and-one-agent.json'))))
+      if (!read.ok) throw new Error(read.message)
+      writeFileSync(join(cwd, 'team.json'), writeReport(withDecisions({ ...read.report, exceptions: [] })))
+    })
+
+    test('stands in the release with who allowed it, why and until when, and the file of the tests stays as it was', async () => {
+      const before = read('team.json')
+      const { exit, error } = await allow('team.json', '--allow', RULE, ...WHY)
+      expect({ exit, error }).toMatchObject({ exit: 0, error: expect.stringContaining(`Allowed until 2027-03-31: ${RULE}\n`) })
+      const unpacked = unpackPackage(new Uint8Array(readFileSync(join(cwd, 'p/.nexgile/refund-1.0.0.release.tar.gz'))))
+      if (!unpacked.ok) throw new Error('no release')
+      const inside = readReport(unpacked.release!.report!)
+      if (!inside.ok) throw new Error(inside.message)
+      expect(inside.report).toMatchObject({ result: 'passed_with_exception', exceptions: [{ rule: RULE, person: 'person:mia@acme.test', reason: 'It answers in a third of the time: „sofort“', until: '2027-03-31' }] })
+      expect(read('team.json')).toBe(before)
+      expect(await good('sign', 'p', '--key-file', 'k.pem', ...BY, '--report', 'team.json', '--allow', RULE, '--allow', RULE, ...WHY)).toMatchObject({ allowed: { rules: [RULE], until: '2027-03-31' } })
+    })
+
+    test('is refused without a reason, a day or a report, for a rule that holds or has no exception, and while another one is broken', async () => {
+      const cases: Array<[string[], number, string]> = [
+        [['team.json', '--allow', RULE], 2, '--allow needs a reason and a last day'],
+        [['team.json', '--allow', RULE, '--reason', 'x'], 2, '--allow needs a reason and a last day'],
+        [['team.json', '--allow', RULE, '--reason', '  ', '--until', '2027-03-31'], 2, '--reason needs a sentence'],
+        [['team.json', '--allow', RULE, '--reason', 'x', '--until', '31.3.2027'], 2, '--until needs a day'],
+        [['team.json', '--allow', RULE, '--reason', 'x', '--until', '2020-01-01'], 1, 'is over before it begins'],
+        [['team.json', '--allow', 'speed', ...WHY], 2, 'There is no rule "speed"'],
+        [['team.json', ...WHY], 2, '--reason and --until belong to --allow.'],
+        [['passed.json', '--allow', 'cost', ...WHY], 1, 'cost: No exception is needed'],
+        [['failed.json', '--allow', 'nothing_forbidden', ...WHY], 1, 'There is no exception from this rule'],
+        [['failed.json', '--allow', 'must_pass', ...WHY], 1, 'The tests broke other rules too, and no Runtime activates this release: '],
+        [['k.pem.pub', '--allow', RULE, ...WHY], 1, 'k.pem.pub: '],
+      ]
+      for (const [args, exit, says] of cases) {
+        const ended = await allow(...(args as [string, ...string[]]))
+        expect([args, ended.exit, ended.error]).toEqual([args, exit, expect.stringContaining(says)])
+      }
+      expect(await call('sign', 'p', '--key-file', 'k.pem', ...BY, '--allow', RULE, ...WHY)).toMatchObject({ exit: 2, error: expect.stringContaining('--allow needs the report of the tests') })
+      expect(readdirSync(join(cwd, 'p'))).not.toContain('.nexgile')
+    })
   })
 
   onUnix('says when others may read the private key', async () => {
