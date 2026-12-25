@@ -80,3 +80,6 @@ export function withoutForeignSigns(text: string): { text: string; count: number
   }
   return { text: out, count }
 }
+
+/** For whoever wrote a sign that stands for nothing here: a model, a workflow or an outside agent. It says how to do it right. */
+export const notPutBack = (sign: string): string => `The input holds ${sign}, the sign of a hidden value, and it cannot be put back here. A sign holds only in the case in which it was given, and a key or a password never comes back.`

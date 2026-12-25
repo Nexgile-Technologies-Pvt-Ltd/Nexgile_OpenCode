@@ -42,6 +42,7 @@ const INSTRUCTIONS = [
   '"failed": this call did nothing, and you may ask again.',
   '"not_known_yet": it could not be checked now. It may have happened, in this call or in an earlier one for the same, so do not say that it did not. Ask for the same again later: it is done at most once.',
   '"unknown": nobody knows yet whether it happened, and a person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended.',
+  'A sign in square brackets in an answer, such as "[card 1 ...]" or "[iban 2 ...]", stands for a value that you may not see. Where the value belongs in an input, write the whole sign exactly as you read it. Never make one up.',
 ].join(' ')
 
 export interface DoorHandlerOptions {

@@ -302,6 +302,7 @@ describe('the wire', () => {
     expect(instructions).toContain('"unknown": nobody knows yet whether it happened, and a person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended.')
     expect(instructions).toContain('"refused": a rule said no, and this call did nothing')
     expect(instructions).toContain('"failed": this call did nothing, and you may ask again.')
+    expect(instructions).toContain('stands for a value that you may not see. Where the value belongs in an input, write the whole sign exactly as you read it.')
     expect(instructions).not.toMatch(/nothing happened|do not ask again/i)
     for (const method of ['GET', 'DELETE']) {
       const answer = await fetch(url, { method, headers: { authorization: `Bearer ${KEY}`, accept: 'text/event-stream' } })

@@ -145,6 +145,18 @@ One request of a customer, one letter, one ticket: that is a case. Your program 
 
 **An action that is done once for each case needs the header.** The package says what makes an action the same as an earlier one: its key. Most keys are made of the input, such as the number of the invoice, and then a call without the header is done once like every other. A key that names the case or the run, such as `${run.caseId}` of "close the month", has nothing to hold on to without the header: every call would be a new case, and the same call a second time would close the month a second time. So such an action is refused without the header (`bad_input`), and its description in the list of tools says that it needs one. A model cannot set a header. The program around it has to.
 
+## Hidden values
+
+An area [hides](content-checks.md) card numbers, IBANs and other values. Your agent reads a sign in their place, such as `[iban 1 kfzqt]`.
+It can write the sign into the input of an action, also in the middle of a text, and the business system gets the true value.
+
+- **A sign holds in its case.** So send the header `Nexgile-Case` with the read and with the action. In another case, and between two calls
+  without the header, the sign stands for nothing, and the action is refused (`content`).
+- The model has to copy a sign as it is, and never to make one up. The door says so in its `instructions`. A kit that does not show them to
+  the model needs the sentence in yours.
+- A key or a password never comes back, in no case.
+- Your agent may write a true value too, such as an IBAN that a customer has typed into your chat. The Runtime keeps the sign.
+
 ## What an action rests on
 
 Before an action, the Runtime compares what the agent has read in the same case with what is there now, as for [every agent](observations.md). When something is different, the action is refused with `data_changed`, and the message names it. The agent reads it again, and goes on.

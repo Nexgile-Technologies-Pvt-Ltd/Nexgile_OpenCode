@@ -5,6 +5,7 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
+import { notPutBack } from '../content-checks/signs.ts'
 import { type ActionRequest, approvalSignal, type Json, type JsonObject, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { spelled } from '../ledger/key.ts'
@@ -149,7 +150,7 @@ async function code(run: WorkflowRun, work: Work<CodeStep>): Promise<Done> {
       const { areaId, caseId } = run.scope
       if (run.start.trial && !(await run.services.tries?.isForTests(areaId, connection))) throw new StepProblem('no_access', notForTests(connection))
       const { value: sent, unknown } = await content.reveal({ areaId, caseId, value: (await run.looked(work, 'to_system', value, signal)) as JsonObject })
-      if (unknown[0]) throw new StepProblem('content_refused', `The input holds the sign of a hidden value that nobody here can put back: ${unknown[0].sign}.`)
+      if (unknown[0]) throw new StepProblem('content_refused', notPutBack(unknown[0].sign))
       const result = await functions.call({
         scope: run.scope, requestKey: name.key, retries: ctx.retries, afterStop: comesBack, package: run.checked.pkg.manifest.name, workflow: run.start.workflow,
         connection, function: step.function, version, input: sent, output: step.output, timeoutMs: step.timeout === undefined ? ATTEMPT_MS : lengthOf(step.timeout),

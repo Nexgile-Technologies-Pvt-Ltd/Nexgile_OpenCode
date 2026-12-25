@@ -144,6 +144,28 @@ test('an agent that writes an account: whoever tries every account finds no dige
   for (const amount of ['120.00', '120']) expect(rows).not.toContain(inputDigest({ ...input, amount }).slice(0, 32))
 })
 
+test('an account that the area hides: the agent reads a sign, and hands it on in its case; anywhere else it hears why that does not work', async () => {
+  const { invoiceId, caseId } = fresh()
+  const iban = 'DE89370400440532013000'
+  w.finance.invoices.set(invoiceId, { invoiceId, amount: '100.00', iban })
+  const read = async (inCase: string | null): Promise<string> => {
+    const answer = await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId }, caseId: inCase })
+    return answer.state === 'done' ? String((answer.output as JsonObject).iban) : JSON.stringify(answer)
+  }
+  const book = (toWhom: string, inCase: string | null) => door.call(CLERK, { tool: 'book-refund', input: { ...refund(invoiceId, '20.00'), note: `To ${toWhom}` }, caseId: inCase })
+  const sign = await read(caseId)
+  expect(sign).toMatch(/^\[iban 1 \w+\]$/)
+  // another case, and calls without a case: each of them is one of its own
+  for (const [toWhom, inCase] of [[sign, fresh().caseId], [await read(null), null]] as const)
+    expect(await book(toWhom, inCase)).toMatchObject({ state: 'refused', code: 'content', message: expect.stringContaining('A sign holds only in the case in which it was given') })
+  expect(w.finance.writes).toEqual([])
+  expect((await book(sign, caseId)).state).toBe('done')
+  // after the end of the case it is still the same case
+  expect((await door.closeCase(CLERK, caseId)).state).toBe('done')
+  expect((await book(sign, caseId)).state).toBe('done')
+  expect(w.finance.writes.map(({ input }) => input.note)).toEqual([`To ${iban}`])
+})
+
 test('the same call after a new key of the Runtime, or after an update from a version whose names had no key, is the same request', async () => {
   const withNewKey: RuntimeKeys = { current: 'new', keys: new Map([['new', new Uint8Array(32).fill(8)], ...w.keys.keys]) }
   const { sql } = w.people

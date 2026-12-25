@@ -29,6 +29,7 @@ import {
   type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, undoKey,
 } from '../contracts/index.ts'
 import { NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
+import { notPutBack } from '../content-checks/signs.ts'
 import { isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
 import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, type LedgerAttempt, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
 import { questionOf } from '../observations/index.ts'
@@ -564,7 +565,7 @@ export class Gateway implements ActionGateway {
     await this.noteContent(p, checked)
     if (checked.verdict === 'refuse') throw new Refused('content', checked.refusedBy ? `The check "${checked.refusedBy.name}" refuses this input.` : 'The input holds something that must not leave.', { found: checked.found.map(({ kind, count }) => ({ kind, count })), by: checked.refusedBy?.name ?? null })
     const { value, revealed, unknown } = await this.parts.content.reveal({ areaId, caseId, value: checked.value })
-    if (unknown[0]) throw new Refused('content', `The input holds the sign of a hidden value that nobody here can put back: ${unknown[0].sign}.`, { places: unknown.map(({ path }) => path) })
+    if (unknown[0]) throw new Refused('content', notPutBack(unknown[0].sign), { places: unknown.map(({ path }) => path) })
 
     // an amount that the system takes as a JSON number has to fit into one, and the asker can still change it here
     const sent = sentData(tool.input, value)

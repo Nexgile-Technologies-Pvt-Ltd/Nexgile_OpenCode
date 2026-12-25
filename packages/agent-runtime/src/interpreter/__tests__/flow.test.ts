@@ -1,5 +1,6 @@
 /** How steps go on from each other: failures, loops, runs inside runs, times, people, and what the record says about it. */
 import { describe, expect, test } from 'bun:test'
+import { notPutBack } from '../../content-checks/signs.ts'
 import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, continueSignal, type JsonObject, questionSignal, type RunEvent, workerSignal } from '../../contracts/index.ts'
 import { StoreError } from '../../store/index.ts'
 import type { FunctionCall, FunctionResult } from '../index.ts'
@@ -711,7 +712,7 @@ describe('a function of an action worker', () => {
   test.each([
     ['a check refuses what leaves', { verdict: 'refuse' as const, at: 'to_system', unknown: false }, 'The rules of the area do not let this go on.', 0],
     ['a person would have to allow what leaves', { verdict: 'ask' as const, at: 'to_system', unknown: false }, 'A person has to allow that this leaves, and nobody is asked for it here.', 0],
-    ['nobody knows a sign in the input', { verdict: 'pass' as const, at: 'to_system', unknown: true }, 'The input holds the sign of a hidden value that nobody here can put back: [card 9 x].', 0],
+    ['nobody knows a sign in the input', { verdict: 'pass' as const, at: 'to_system', unknown: true }, notPutBack('[card 9 x]'), 0],
     ['a check refuses what came', { verdict: 'refuse' as const, at: 'from_outside', unknown: false }, 'The rules of the area do not let this go on.', 1],
   ])('%s: the step fails', async (_, { verdict, at, unknown }, message, times) => {
     const { calls, functions } = giving(done, done)
