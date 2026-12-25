@@ -14,7 +14,7 @@ import { checkAnswer, nothingThrown, type FoundRole, type FoundRule, type FoundT
 import { placeOf, readDocument, type ReadDocument, type WrittenDocument } from './document.ts'
 import { AskedOnce, type AboutDocument } from './gaps.ts'
 import { join, listed, readComparison, sameWordsOtherNumber, versionsAmong, withoutRepeats, type Compared } from './join.ts'
-import { comparisons, documentParts, halves, PROMPT_VERSION, type DocumentPart } from './model.ts'
+import { comparisons, documentParts, HALF_CHARACTERS, halves, PROMPT_VERSION, type DocumentPart } from './model.ts'
 import { QuoteBook, signsOf } from './quotes.ts'
 import { draftRule, draftThing, type DraftedRule, type Origin } from './rules.ts'
 
@@ -66,8 +66,8 @@ export class TooMuchText extends Error {
   override name = 'TooMuchText'
 }
 
-/** About 3,000 pages. Somebody who gives more has given the wrong folder. */
-const MOST_PARTS = 1_000
+/** About 950 pages. The comparisons grow with the square of the text, so far more pages would cost hundreds of times as much. */
+const MOST_QUESTIONS = 1_000
 
 /** Reads the documents. Two with one name get a number, because a source names its document. */
 export function readDocuments(documents: readonly WrittenDocument[]): ReadDocument[] {
@@ -83,7 +83,8 @@ export function readDocuments(documents: readonly WrittenDocument[]): ReadDocume
 
 function partsOf(documents: readonly ReadDocument[]): DocumentPart[] {
   const parts = documents.flatMap(documentParts)
-  if (parts.length > MOST_PARTS) throw new TooMuchText(`These documents would need ${parts.length} questions to the model, and ${MOST_PARTS} are possible at once. Give fewer of them.`)
+  const questions = parts.length + estimatedRounds(textOf(parts)).rounds
+  if (questions > MOST_QUESTIONS) throw new TooMuchText(`These documents would need ${questions} questions to the model, and ${MOST_QUESTIONS} are possible at once. Give fewer of them.`)
   return parts
 }
 
@@ -249,15 +250,21 @@ const CHARACTERS_OF_A_TOKEN = 3
 /** A procedure with a rule in every second sentence gives an answer that is about twice as long as its text. */
 const ANSWER_FOR_TEXT = 2
 
+const textOf = (parts: readonly DocumentPart[]): number => parts.reduce((sum, { request }) => sum + request.text.length, 0)
+
+/** The rules that are compared: about half of the text comes back as sentences, and each half of a question meets each other one. */
+function estimatedRounds(text: number): { compared: number; halfs: number; rounds: number } {
+  const compared = Math.ceil(text / 2)
+  const halfs = Math.ceil(compared / HALF_CHARACTERS)
+  return { compared, halfs, rounds: halfs <= 1 ? halfs : (halfs * (halfs - 1)) / 2 }
+}
+
 /** What a draft will cost, before anything is sent. */
 export function estimateDocuments(documents: readonly WrittenDocument[], price: ModelPrice | null): DocumentEstimate {
   const parts = partsOf(readDocuments(documents))
   const length = (request: DraftModelRequest) => request.instructions.length + request.text.length + JSON.stringify(request.answer).length
-  const text = parts.reduce((sum, { request }) => sum + request.text.length, 0)
-  // The rules that are compared: about half of the text comes back as sentences
-  const compared = Math.ceil(text / 2)
-  const halfs = Math.ceil(compared / 25_000)
-  const rounds = parts.length === 0 ? 0 : halfs <= 1 ? 1 : (halfs * (halfs - 1)) / 2
+  const text = textOf(parts)
+  const { compared, halfs, rounds } = estimatedRounds(text)
   const inputTokens = Math.ceil((parts.reduce((sum, { request }) => sum + length(request), 0) + rounds * 3_000 + compared * Math.max(1, halfs - 1)) / CHARACTERS_OF_A_TOKEN)
   const outputTokens = Math.ceil((text * ANSWER_FOR_TEXT) / CHARACTERS_OF_A_TOKEN) + rounds * 500
   const modelQuestions = parts.length + rounds

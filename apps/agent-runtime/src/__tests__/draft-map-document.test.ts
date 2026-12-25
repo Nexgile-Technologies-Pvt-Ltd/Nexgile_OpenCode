@@ -1,9 +1,9 @@
 /** The command `draft-map --document`: from the text of a procedure to a file with the map, with a made-up vendor of models. */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DELETIONS, read, REFUNDS } from '@nexgile/agent-ontology/bench'
+import { answer, DELETIONS, read, REFUNDS, rule } from '@nexgile/agent-ontology/bench'
 import type { BusinessMap } from '@nexgile/agent-ontology/entry'
 import { startVendors, type MadeUpVendors } from '@nexgile/agent-runtime/testing'
 import { main } from '../main.ts'
@@ -55,7 +55,11 @@ test('with --yes, each sentence stands beside its rule, and the map holds drafts
   const { code, said, err } = await draft('--document', procedure('refunds.txt'), ...settings(), '--out', out, '--yes')
   expect([code, err]).toEqual([0, ''])
   expect(vendors.seen).toHaveLength(2)
+  expect(said).toContain('Reading the documents: 0 of 1')
+  expect(said).toContain('Comparing the rules: 0 of 1')
   expect(said).toContain('Found: 16 rules. 12 can be computed, and 4 are decided by a person.')
+  expect(said).toContain('Objects: 1 new, 0 changed, 0 as before, 0 proposed beside what a person wrote, 0 stay removed.')
+  expect(said.filter((line) => line.startsWith('Thrown away'))).toEqual([])
   const at = said.indexOf('- Who approves a refund (refunds.txt, page 2)')
   expect(said.slice(at + 1, at + 7)).toEqual([
     '    “Clerks in customer service decide about refunds of up to 100 euros on their own.”',
@@ -68,6 +72,9 @@ test('with --yes, each sentence stands beside its rule, and the map holds drafts
   expect(said).toContain('Rules: 16 new, 0 changed, 0 as before, 0 proposed beside what a person wrote, 0 stay removed.')
   expect(said.find((line) => line.startsWith('- [high] who-approves-a-refund: Another sentence contradicts this one'))).toContain('5,000 euros')
   expect(said).toContainEqual(expect.stringMatching(/^The model "made-up-1-\d+" answered 2 questions with [\d,]+ tokens in and [\d,]+ out, about \d\.\d\d USD\.$/))
+  const risks = said.flatMap((line) => /^- \[(high|middle|low)\]/.exec(line)?.[1] ?? [])
+  expect(risks).toEqual([...risks].sort((one, two) => ['high', 'middle', 'low'].indexOf(one) - ['high', 'middle', 'low'].indexOf(two)))
+  expect(new Set(risks).size).toBeGreaterThan(1)
   expect(map().entries.map(({ state }) => state)).toEqual(Array.from({ length: 17 }, () => 'draft'))
   expect(map().entries.find(({ content }) => content.id === 'who-approves-a-refund')!.content.source).toHaveLength(3)
   expect(existsSync(`${out}.reading`)).toBe(false)
@@ -107,6 +114,70 @@ test('a break in the middle costs only the open question, and the kept words are
   expect([again.code, vendors.seen.length]).toEqual([0, 1])
   expect(again.said).toContainEqual(expect.stringMatching(/^Going on from what was read at/))
   expect(map().entries).toHaveLength(17)
+  expect(existsSync(`${out}.reading`)).toBe(false)
+})
+
+test('what was kept is used for the same documents and the same model only, and for a day', async () => {
+  const kept = `${out}.reading`
+  const args = ['--document', procedure('refunds.txt'), ...settings(), '--out', out, '--yes']
+  vendors.plan(says(REFUNDS), { kind: 'error', status: 401, message: 'no' })
+  await draft(...args)
+  const file = JSON.parse(readFileSync(kept, 'utf8'))
+  expect(file.about).toEqual({ documents: ['refunds.txt'], model: 'made-up-1' })
+  const asked = async (change: object) => {
+    writeFileSync(kept, JSON.stringify({ ...file, ...change }))
+    vendors.reset()
+    vendors.plan({ kind: 'error', status: 401, message: 'no' })
+    const { said } = await draft(...args)
+    return [said.some((line) => line.startsWith('Going on from')), (JSON.stringify(vendors.seen).match(/Which of these rules|compare/gi) ?? []).length > 0]
+  }
+  // Going on: the next question is the comparison. From the start: it is the document
+  const from = async (change: object) => (await asked(change))[0]
+  expect(await from({})).toBe(true)
+  expect(await from({ at: new Date(Date.now() - 23 * 3_600_000).toISOString() })).toBe(true)
+  expect(await from({ at: new Date(Date.now() - 25 * 3_600_000).toISOString() })).toBe(false)
+  expect(await from({ at: new Date(Date.now() + 3_600_000).toISOString() })).toBe(false)
+  expect(await from({ about: { ...file.about, model: 'another' } })).toBe(false)
+  expect(await from({ about: { ...file.about, documents: ['other.txt'] } })).toBe(false)
+  expect(await from({ progress: { ...file.progress, version: 0 } })).toBe(false)
+})
+
+test('while it runs, the answers are kept every few seconds, for a program that is killed', async () => {
+  vendors.plan(says(REFUNDS), says(NOTHING_COMPARED))
+  const now = Date.now
+  let later = 0
+  // Each look at the clock is six seconds after the one before
+  const clock = spyOn(Date, 'now').mockImplementation(() => now() + 6_000 * later++)
+  const kept: boolean[] = []
+  try {
+    const out_ = (text: string) => { if (text.startsWith('Comparing the rules')) kept.push(existsSync(`${out}.reading`)) }
+    expect(await main(['draft-map', '--document', procedure('refunds.txt'), ...settings(), '--out', out, '--yes'], { out: out_, err: () => {} }, { MODEL_KEY: 'made-up-key-of-a-model' })).toBe(0)
+  } finally {
+    clock.mockRestore()
+  }
+  expect(kept[0]).toBe(true)
+})
+
+test('of many rules, points and comments the first twenty are shown, and the others are counted', async () => {
+  const sentences = Array.from({ length: 25 }, (_, index) => `Form ${index + 1} is signed by the manager of shop ${index + 1}.`)
+  const text = `${sentences.join('\n\n')}\n\n# Other things\n\n${sentences.map((_, index) => `Shop ${index + 1} has a red door. [Comment ${index + 1}: colour ${index + 1}?]`).join('\n\n')}`
+  vendors.plan(says({ ...answer(sentences.map((sentence, index) => rule(`Form ${index + 1}`, sentence))), rules: sentences.map((quote, index) => ({ title: `Form ${index + 1}`, quotes: [{ block: index + 1, quote }], asks: [], gives: null, rows: [], otherwise: null, decides: null, from: null, until: null, unclear: [] })) }), says(NOTHING_COMPARED))
+  const { said } = await draft('--document', written('forms.md', text), ...settings(), '--out', out, '--yes')
+  expect(said).toContain('Found: 25 rules. 0 can be computed, and 25 are decided by a person.')
+  expect(said).toContain('- and 5 more. All of them are in the map.')
+  expect(said).toContain('- and 6 more. Each stands beside its entry in the map, as "open".')
+  expect(said).toContain('And 5 more of these.')
+  expect(said.filter((line) => line.startsWith('Beside the rules, '))).toHaveLength(20)
+  expect(map().entries).toHaveLength(25)
+})
+
+test('two versions of one text, and a document that the model could not read', async () => {
+  vendors.plan(says('I cannot do this.'), says('Still no.'), says({ rules: [], objects: [], roles: [], dates: [] }))
+  const { said } = await draft('--document', procedure('suppliers-2025.md'), '--document', procedure('suppliers-2026.md'), '--document', join(folder, 'suppliers-2026.md'), ...settings(), '--out', out, '--yes')
+  expect(said).toContainEqual(expect.stringMatching(/^"suppliers-2025\.md" and "suppliers-2026\.md" are two versions of one text: \d+% of their paragraphs are the same\./))
+  expect(said).toContainEqual(expect.stringMatching(/^Not read, because the model gave no answer that can be used: suppliers-202[56]\.md, .*\. Read these places yourself\.$/))
+  // The path that was written twice is one document
+  expect(said.filter((line) => /^suppliers-2026\.md.*paragraphs/.test(line))).toHaveLength(1)
 })
 
 test('a document without a rule is named, and an empty one costs nothing', async () => {
@@ -125,6 +196,13 @@ describe('a wrong call says what is wrong, and nothing is sent', () => {
   test('files that are no text', async () => {
     expect(await wrong('--document', written('a.pdf', '%PDF-1.7 something'))).toEqual([2, `${join(folder, 'a.pdf')} is a PDF. This command reads text: convert it first, as docs/agents/drafts-from-documents.md describes.`])
     expect((await wrong('--document', written('a.docx', 'PK\u0003\u0004rest')))[1]).toContain('is a Word file or an archive.')
+    expect((await wrong('--document', written('a.doc', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1]))))[1]).toContain('is a Word file or an archive.')
+    const large = written('large.txt', 'a')
+    truncateSync(large, 20_000_001)
+    expect((await wrong('--document', large))[1]).toStartWith(`${large} is larger than 20 MB.`)
+    // About 1,700 pages: too much for one time, and it is said before anything is sent
+    const long = written('long.txt', Array.from({ length: 25_000 }, (_, index) => `Form ${index} is signed by the manager of shop ${index}, and then it goes to the archive of the region for ten years and a day.`).join('\n\n'))
+    expect(await wrong('--document', long, ...settings(), '--out', out)).toEqual([2, expect.stringMatching(/^These documents would need \d+ questions to the model, and 1000 are possible at once\. Give fewer of them\.$/)])
     expect((await wrong('--document', written('a.txt', new Uint8Array([0x47, 0x72, 0xfc, 0xdf, 0x65]))))[1]).toEndWith('is no text in UTF-8. Save it as UTF-8 first.')
     expect((await wrong('--document', written('b.txt', 'a\u0000b')))[1]).toEndWith('is no text.')
     expect((await wrong('--document', join(folder, 'none.txt')))[1]).toEndWith('cannot be read (ENOENT).')
@@ -138,6 +216,15 @@ describe('a wrong call says what is wrong, and nothing is sent', () => {
     expect((await wrong('--document', ''))[1]).toStartWith('Or, for written procedures')
     expect((await wrong('--document', file, '--tables', 'x'))[1]).toStartWith('Or, for written procedures')
     expect((await wrong('--document', file, '--models', settings()[1]!, '--area', 'sales', '--out', out))[1]).toEndWith('names no model "main" for the area "sales".')
+  })
+  test('mistakes in the file with the models', async () => {
+    const file = procedure('refunds.txt')
+    const using = (text: string) => wrong('--document', file, '--models', written('wrong.yaml', text), '--area', 'finance', '--out', out)
+    const own = settings()[1]!
+    expect(await using('models: 5')).toEqual([2, expect.stringMatching(/wrong\.yaml:\n- /)])
+    expect(await using(`${readFileSync(own, 'utf8')}network:\n  proxy: 7\n`)).toEqual([2, expect.stringMatching(/wrong\.yaml:\n- network\./)])
+    expect((await using('a: [b'))[1]).toEndWith('wrong.yaml cannot be read: it is not YAML.')
+    expect((await draft('--document', file, ...settings('knownAs: nobody-knows-it'), '--out', out)).said).toContainEqual(expect.stringMatching(/ out\. Nobody set a price for it\.$/))
   })
   test('a file that is no map is not overwritten', async () => {
     writeFileSync(out, 'my notes')
@@ -167,6 +254,8 @@ describe('the measured run with one command', () => {
     expect(report).toMatch(/^Measured on \d{4}-\d\d-\d\d with made-up-1-20260930, questions from-documents\/1: 2 questions, .* USD, \d+ seconds\.\n/)
     expect(report).toContain('| Right rules that were found | 14 of 14 (100.0%) | at least 85% | yes |')
     expect(second.said).toContain(report.trim())
+    expect(second.said).toMatch(/^refunds: 14 of 14 rules, 0 wrong, \d+ seconds$/m)
+    expect(JSON.parse(readFileSync(join(folder, 'run', 'drafts.json'), 'utf8'))).toMatchObject([{ name: 'refunds', count: { rules: { found: 14 } } }])
 
     // The answers are kept: again without a question. And with nothing found, the exit code is 1
     vendors.reset()
@@ -177,6 +266,7 @@ describe('the measured run with one command', () => {
   }, 60_000)
   test('a wrong call and a model that refuses', async () => {
     expect(await measure()).toEqual({ code: 2, said: '', err: 'Usage: measure-documents.ts --models <file> --area <id> [--only <procedure>,...] [--out <folder>] [--yes]' })
+    expect((await measure('--models', 'x')).err).toStartWith('--models and --area belong together')
     expect((await measure(...settings(), '--only', 'party')).err).toStartWith('There is no procedure "party". These are: access-rights, ')
     vendors.plan({ kind: 'error', status: 401, message: 'no' })
     const refused = await measure(...settings(), '--only', 'refunds', '--out', join(folder, 'run'), '--yes')

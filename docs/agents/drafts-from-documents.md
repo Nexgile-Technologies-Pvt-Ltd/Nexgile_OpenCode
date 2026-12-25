@@ -77,7 +77,7 @@ Gaps are found by code, which tries each rule at its limits, just below and just
 
 ## Limits
 
-- **Up to 1,000 questions to the model at once**, about 3,000 pages, and 20 MB for one file. The estimate is meant to be too high rather than too low.
+- **Up to 1,000 questions to the model at once**, about 950 pages. Every rule is compared with every other one, so twice the pages cost more than twice as much: 400 pages are about 200 questions, 800 pages about 700. Give the documents that belong together in one call. The estimate is meant to be too high rather than too low.
 - **Tables of a PDF** are lines with spaces, and a model has to guess the columns. Take the Word file when there is one.
 - **Pictures** and drawn flow charts are not read, and nothing says that they are there.
 - Words such as "usually", "up to" and "from … on" are known in English and German. In another language the numbers are still looked up, but fewer unclear sentences are noticed.

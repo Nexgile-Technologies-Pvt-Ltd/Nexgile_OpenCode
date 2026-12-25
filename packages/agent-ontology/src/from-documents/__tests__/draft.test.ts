@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { RuleSchema, type Json } from '@nexgile/agent-spec/schema'
 import { checkRule, evaluateRule } from '@nexgile/agent-spec/tables'
 import { changeContent, EMPTY_MAP, type Actor } from '../../entry/index.ts'
-import { draftFromDocuments, emptyDocumentProgress, estimateDocuments, placeDocumentDrafts, type DocumentDrafts, type DocumentProgress, type DraftedRule, type WrittenDocument } from '../index.ts'
+import { draftFromDocuments, emptyDocumentProgress, estimateDocuments, placeDocumentDrafts, type DocumentDrafts, type DocumentProgress, type DraftedRule, type WrittenDocument, TooMuchText } from '../index.ts'
 import { answer, blocksOf, careful, COMPLAINTS, DELETIONS, TRAVEL, isComparison, modelThat, numberOf, placed, PURCHASES, REFUNDS, REFUNDS_COMPARED, row, rule, value, type Asked } from '../../../bench/answers.ts'
 import { read } from '../../../bench/procedures.ts'
 
@@ -238,6 +238,15 @@ describe('answers that cannot be read, and a break in the middle', () => {
   const reader = (request: { text: string }) => { const said = readsAll(request.text); return { ...said, rules: [...said.rules, ...placed(GIFTS, request.text).rules] } }
   const compares = (request: Parameters<typeof numberOf>[0]) => { const [one, two] = [numberOf(request, 'Gifts of up to 30 euros'), numberOf(request, 'Nobody keeps a gift')]; return { ...silent(), against: one > 0 && two > 0 ? [{ rules: [one, two], about: 'the value of a gift' }] : [] } }
 
+  test('more than 1,000 questions are refused before the first one, and the comparisons count too', async () => {
+    const pages = (many: number) => [{ name: 'all.txt', text: Array.from({ length: many * 18 }, (_, index) => `Form ${index} is signed by the manager of the shop, and then it goes to the archive for ten years.`).join('\n\n') }]
+    const model = careful(answer([]))
+    expect(estimateDocuments(pages(900), null).modelQuestions).toBeLessThanOrEqual(1_000)
+    expect(() => estimateDocuments(pages(1_200), null)).toThrow(/^These documents would need 1\d\d\d questions to the model, and 1000 are possible at once\./)
+    expect(draft(pages(1_200), model)).rejects.toBeInstanceOf(TooMuchText)
+    await Bun.sleep(0)
+    expect(model.asked).toEqual([])
+  })
   test('400 pages that break in the middle go on where they were, and nothing is asked twice', async () => {
     const documents = [book()]
     const estimate = estimateDocuments(documents, null)

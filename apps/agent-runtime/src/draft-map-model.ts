@@ -13,11 +13,13 @@ export const BOTH_NEEDED = '--models and --area belong together: the file with t
 export interface OpenedModel { model: DraftModel; name: string; price: ModelPrice | null }
 
 export async function openModel(path: string, area: string, env: Record<string, string | undefined>, signal?: AbortSignal): Promise<OpenedModel> {
+  const text = await readFile(path, 'utf8').catch((error: { code?: string }) => { throw new WrongCall(`${path} cannot be read (${error.code ?? 'unknown'}).`) })
   let file: unknown
   try {
-    file = parseYaml(await readFile(path, 'utf8'))
-  } catch (error) {
-    throw new WrongCall(`${path} cannot be read${(error as { code?: string }).code ? ` (${(error as { code?: string }).code})` : ': it is not YAML'}.`)
+    file = parseYaml(text)
+  } catch {
+    // The message of the parser shows the line, and a key can stand in it
+    throw new WrongCall(`${path} cannot be read: it is not YAML.`)
   }
   const { models, network } = (typeof file === 'object' && file !== null ? file : {}) as { models?: unknown; network?: unknown }
   const read = readModelSettings(models)

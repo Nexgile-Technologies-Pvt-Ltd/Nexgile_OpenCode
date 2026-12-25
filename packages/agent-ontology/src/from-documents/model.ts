@@ -166,7 +166,7 @@ export interface ListedRule {
 }
 
 /** Characters of the rules of one half of a question. Every half is compared with every other one. */
-const HALF_CHARACTERS = 25_000
+export const HALF_CHARACTERS = 25_000
 
 /** The questions that compare every rule with every other one, once. */
 export function comparisons(rules: readonly ListedRule[]): DraftModelRequest[] {
