@@ -4,7 +4,7 @@ Your company has agents that were made with LangGraph, with the Microsoft Agent 
 
 The door is a server of the Model Context Protocol (MCP). Every kit that has an MCP client can use it.
 
-> **Not there yet:** the small example agents for the two kits come with the next part of ADK-7 (#1421). The door itself, the key of such an agent, its runs and the pages of the Console are there.
+There is a small [example agent for LangGraph and one for the Microsoft Agent Framework](#two-example-agents).
 
 ## Two levels
 
@@ -73,6 +73,55 @@ What the agent does without the door is not seen at all. An agent that also has 
    | Header `Nexgile-Case` | The id of the case that these calls belong to, see below |
 
 The door keeps no connection open and sends nothing by itself. When a release is activated, the list of tools is another one at the next `tools/list`.
+
+## Two example agents
+
+The refund clerk of the package `packages/agent-runtime/examples/refund-clerk`, built twice. Each one is a program in Python that runs on its own, reads an invoice and books a refund through the door.
+
+| Kit | Folder in `packages/agent-runtime/examples` | Written for and tested with |
+| --- | --- | --- |
+| LangGraph | `refund-clerk-langgraph` | `langgraph` 1.3.6, `langchain` 1.7.1, `fastmcp` 4.2.11, `mcp` 2.4.1 |
+| Microsoft Agent Framework | `refund-clerk-agent-framework` | `agent-framework-core` 1.29.0, `mcp` 2.4.1, `tenacity` 9.2.1 |
+
+Each folder has the agent (`agent.py`), its `requirements.txt` with these versions, a model that follows a script (`scripted_model.py`), and a page that says how to start it. With the scripted model the example needs no key of a model vendor and costs nothing. A real model takes its place with one argument. We have not run the examples with a real model yet.
+
+The lines that connect the kit with the door, with LangGraph:
+
+```python
+headers = {"Authorization": f"Bearer {os.environ['NEXGILE_DOOR_KEY']}", "Nexgile-Case": case}
+door = Client(StreamableHttpTransport(os.environ["NEXGILE_DOOR_URL"], headers=headers))
+tools = await MCPAdapter(door).list_tools()
+agent = create_agent(model, tools, system_prompt=INSTRUCTIONS)
+```
+
+And with the Microsoft Agent Framework:
+
+```python
+headers = {"Authorization": f"Bearer {os.environ['NEXGILE_DOOR_KEY']}", "Nexgile-Case": case}
+client.function_invocation_configuration["include_detailed_errors"] = True
+door = MCPStreamableHTTPTool(name="nexgile", url=os.environ["NEXGILE_DOOR_URL"], static_headers=headers, load_prompts=False)
+async with door:
+    agent = Agent(client=client, instructions=INSTRUCTIONS, name="refund-clerk", tools=door)
+```
+
+The key comes from the environment of the program and is in no file. Both kits speak the version `2026-07-28` of the protocol.
+
+**The kits do not treat the answers of the door in the same way.** This is what we saw with the versions above:
+
+| | LangGraph | Microsoft Agent Framework |
+| --- | --- | --- |
+| An answer that is marked as an error: `refused`, `failed`, `not_known_yet`, `unknown` | The model gets it with its `state`, `code` and `message` | Without a setting the model gets `Error: Function failed.` and nothing else. With `include_detailed_errors` it gets the words of the door. **Set it**, as the example does: else the model cannot tell a rule that says no from a call that it may try again |
+| Three such answers in a row | Nothing | The kit asks for no further tool in that request |
+| An input with a missing field | It goes to the door, which answers `refused` with `bad_input` | The kit refuses it itself (`Error: Argument parsing failed.`), and the door sees nothing |
+| Requests for one call of a tool | Three, and two at the start: about 99 calls in a minute with [300 requests](#too-many-requests) | One, and two at the start |
+| The answer 429 to a call | The model gets `MCP tool '…' failed with JSON-RPC error -32603.` | The model gets `Error: Function failed.` with `Server returned an error response` |
+| A key that is not valid | The program ends with an error | The program ends with an error |
+
+Neither kit tells the model why a request was sent back with 429 or when to come again. Nothing was done by such a call.
+
+Both examples end when an answer says `waits_for_approval`. The program is started again later for the same case and calls `state_of_approval`.
+
+The test `apps/agent-runtime/src/__tests__/kits.integration.ts` runs both examples against the real Runtime with a made-up business system: a small refund goes through, a large one waits for a person and is booked after the yes, one above the limit of the day is refused, a stop holds at the next call. The kits are not on every machine. The test runs where `NEXGILE_KIT_LANGGRAPH_PYTHON` and `NEXGILE_KIT_AGENT_FRAMEWORK_PYTHON` name a Python that has them, and in the CI job **Agents, kits**, which is started by hand.
 
 ## Cases
 
