@@ -7,6 +7,4 @@
  * folder with an `index.ts`, and is imported as `@nexgile/agent-ontology/<folder>`.
  */
 
-/** What an entry of the business map can be. */
-export const ENTRY_KINDS = ['object', 'link', 'rule', 'action'] as const
-export type EntryKind = (typeof ENTRY_KINDS)[number]
+export * from './kinds.ts'

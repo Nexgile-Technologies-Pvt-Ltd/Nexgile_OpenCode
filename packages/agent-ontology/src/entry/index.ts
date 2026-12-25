@@ -1,0 +1,11 @@
+/**
+ * One entry of the business map: its state, its source, its owner and its approval, and the comparison of two maps (ONT-1,
+ * docs/agents/business-map.md).
+ */
+export * from './canonical.ts'
+export * from './change.ts'
+export * from './diff.ts'
+export * from './entry.ts'
+export * from './map.ts'
+export * from './merge.ts'
+export * from './states.ts'

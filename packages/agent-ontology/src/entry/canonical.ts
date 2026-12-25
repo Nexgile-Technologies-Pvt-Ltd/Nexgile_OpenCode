@@ -1,0 +1,50 @@
+/**
+ * One text for one content, and its digest. An approval is bound to it, so the same content has the same digest in Studio, in the
+ * Runtime and in the command line, and in the browser, in Node.js and in Bun.
+ */
+import type { EntryKind } from '../kinds.ts'
+import type { EntryContent } from './entry.ts'
+
+/** Fields that the program writes about a content. They are not a part of what somebody approves. */
+const NOT_CONTENT = new Set(['state', 'approved'])
+
+/**
+ * JSON with sorted keys and without spaces (as in RFC 8785, for the values of a package: texts, whole numbers, true, false, null, lists and
+ * groups). A field that is `undefined` is not there. Everything else is refused, because it would come back as something different.
+ */
+export function canonicalText(value: unknown): string {
+  if (value === null || typeof value === 'boolean') return String(value)
+  if (typeof value === 'string' && value.isWellFormed()) return JSON.stringify(value)
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map(canonicalText).join(',')}]`
+  if (typeof value === 'object' && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
+    const fields = Object.entries(value).filter(([, item]) => item !== undefined)
+    return `{${fields
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, item]) => `${canonicalText(key)}:${canonicalText(item)}`)
+      .join(',')}}`
+  }
+  throw new TypeError(`This value cannot stand in an entry: ${typeof value === 'number' ? `the number ${value}` : typeof value === 'string' ? 'a text with half of a character' : Object.prototype.toString.call(value)}.`)
+}
+
+/**
+ * The content of an entry as text: without `state` and `approved`, and without the time at which a source was read, because reading the same
+ * thing again is not a change.
+ */
+export function contentText(content: EntryContent): string {
+  const { source } = content
+  const timeless = (one: unknown) => (typeof one === 'object' && one !== null ? { ...one, read_at: undefined } : one)
+  const kept = Object.fromEntries(Object.entries(content).filter(([field]) => !NOT_CONTENT.has(field)))
+  return canonicalText({ ...kept, ...(source === undefined ? {} : { source: Array.isArray(source) ? source.map(timeless) : timeless(source) }) })
+}
+
+/** `sha256:` and 64 digits over the kind and the content of an entry. */
+export async function entryDigest(entry: { kind: EntryKind; content: EntryContent }): Promise<string> {
+  return await textDigest(`nexgile.agents/v1 ${entry.kind}\n${contentText(entry.content)}`)
+}
+
+/** The digest of a text, for the words of a source. */
+export async function textDigest(text: string): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return `sha256:${[...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`
+}

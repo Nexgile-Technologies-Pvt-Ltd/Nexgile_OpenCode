@@ -1,0 +1,178 @@
+import { describe, expect, test } from 'bun:test'
+import { addEntry, approve, changeContent, dropProposal, EMPTY_MAP, entryDigest, freeId, idFrom, mergeDrafts, removeEntry, sameNames, takeProposal, withoutOwner, type BusinessMap, type Find, type MapEntry } from '../index.ts'
+import { approved, AT, content, done, FINDER, LATER, LENA, table, tested, TODAY, TOM } from './helpers.ts'
+
+const find = (name: string, more: Record<string, unknown> = {}, ref = 'stockly'): Find => ({ kind: 'object', content: { title: name, source: table(`public.${name}`, ref), fields: { id: { type: 'integer' } }, ...more } })
+const merge = async (map: BusinessMap, finds: Find[], at = AT) => await mergeDrafts(map, finds, FINDER, at)
+const start = async (...finds: Find[]) => (await merge(EMPTY_MAP, finds)).map
+/** The map with one entry replaced. */
+const put = (map: BusinessMap, entry: MapEntry): BusinessMap => ({ ...map, entries: map.entries.map((one) => (one.kind === entry.kind && one.content.id === entry.content.id ? entry : one)) })
+const only = (map: BusinessMap) => { expect(map.entries).toHaveLength(1); return map.entries[0]! }
+
+describe('a find', () => {
+  test('becomes a draft with its source and the program that wrote it', async () => {
+    const { map, report } = await merge(EMPTY_MAP, [find('Invoice')])
+    expect(only(map)).toMatchObject({ kind: 'object', state: 'draft', writtenBy: FINDER, writtenAt: AT, content: { id: 'invoice', title: 'Invoice' } })
+    expect(report).toMatchObject({ added: ['object/invoice'], withoutSource: 0 })
+  })
+
+  test('the same twice changes nothing the second time, in every state of the entry', async () => {
+    const finds = [find('invoice'), find('customer'), find('item'), find('order'), find('gone')]
+    let map = await start(...finds)
+    const [invoice, customer, item] = map.entries as [MapEntry, MapEntry, MapEntry]
+    map = put(map, done(changeContent(invoice, { ...invoice.content, title: 'Bill' }, TOM, LATER)))
+    map = put(map, await approved({ ...customer, content: { ...customer.content, owner: 'role:finance-head' } }))
+    map = put(map, await tested(item))
+    const removed = removeEntry(map, 'object', 'gone', TOM, LATER)
+    if (!removed.ok) throw new Error(removed.message)
+    const other = finds.map((one) => ({ ...one, content: { ...one.content, fields: { id: { type: 'string' } } } }))
+    for (const again of [finds, other]) {
+      const first = await merge(removed.map, again, LATER)
+      const second = await merge(first.map, again, '2027-02-01T00:00:00Z')
+      expect(second.map).toEqual(first.map)
+      expect(second.report).toMatchObject({ added: [], updated: [], proposed: [], stayRemoved: ['object/gone'] })
+      expect(second.report.unchanged).toHaveLength(4)
+    }
+  })
+
+  test('without a source is not taken', async () => {
+    const { map, report } = await merge(EMPTY_MAP, [{ kind: 'object', content: { title: 'Invented' } }, { kind: 'object', content: { title: 'Invented too', source: [] } }])
+    expect(map.entries).toEqual([])
+    expect(report.withoutSource).toBe(2)
+  })
+
+  test('that is new replaces only the draft of a machine that nobody touched', async () => {
+    const map = await start(find('invoice'))
+    const { map: next, report } = await merge(map, [find('invoice', { fields: { id: { type: 'string' } } })], LATER)
+    expect(only(next)).toMatchObject({ state: 'draft', writtenAt: LATER, content: { id: 'invoice', fields: { id: { type: 'string' } } } })
+    expect(report.updated).toEqual(['object/invoice'])
+    const checked = put(map, await tested(only(map)))
+    expect(only((await merge(checked, [find('invoice', { note: 'x' })], LATER)).map).state).toBe('draft')
+  })
+})
+
+describe('what a person wrote or approved', () => {
+  test('stays, and the find becomes a proposal beside it', async () => {
+    const map = await start(find('invoice'))
+    const mine = put(map, done(changeContent(only(map), { ...only(map).content, title: 'Bill' }, TOM, LATER)))
+    const { map: next, report } = await merge(mine, [find('invoice', { fields: { id: { type: 'string' } } })], LATER)
+    expect(only(next).content).toEqual(only(mine).content)
+    expect(only(next).proposals).toMatchObject([{ at: LATER, content: { id: 'invoice', title: 'invoice', fields: { id: { type: 'string' } } } }])
+    expect(report.proposed).toEqual(['object/invoice'])
+  })
+
+  test('is not questioned by a find that says what it said before', async () => {
+    const map = await start(find('invoice'))
+    const mine = put(map, done(changeContent(only(map), { ...only(map).content, title: 'Bill' }, TOM, LATER)))
+    expect((await merge(mine, [find('invoice')], LATER)).map).toEqual(mine)
+  })
+
+  test('an approved entry keeps its approval, and also one with a draft beside it', async () => {
+    const map = await start(find('invoice', { owner: 'role:finance-head' }))
+    const signed = await approved(only(map))
+    const next = only((await merge(put(map, signed), [find('invoice', { note: 'x' })], LATER)).map)
+    expect(next).toMatchObject({ state: 'approved', approved: signed.approved!, content: signed.content })
+    expect(next.proposals).toHaveLength(1)
+    const taken = takeProposal(next, next.proposals![0]!.digest, LENA, LATER)!
+    expect(taken).toMatchObject({ state: 'draft', content: { note: 'x' }, inUse: { content: signed.content }, writtenBy: LENA })
+    expect(taken.proposals).toBeUndefined()
+  })
+
+  test('a draft that a machine wrote beside an approved version is written anew, and the approved version stays in use', async () => {
+    const map = await start(find('invoice', { owner: 'role:finance-head' }))
+    const signed = await approved(only(map))
+    const beside = done(changeContent(signed, { ...signed.content, note: 'x' }, FINDER, LATER))
+    const next = only((await merge(put(map, beside), [find('invoice', { owner: 'role:finance-head', note: 'y' })], LATER)).map)
+    expect(next).toMatchObject({ state: 'draft', content: { note: 'y' }, inUse: { content: signed.content } })
+    expect(next.proposals).toBeUndefined()
+  })
+
+  test('a proposal that was turned down comes back only when the source says something new', async () => {
+    const map = await start(find('invoice'))
+    const mine = put(map, done(changeContent(only(map), { ...only(map).content, title: 'Bill' }, TOM, LATER)))
+    const proposed = (await merge(mine, [find('invoice', { note: 'x' })])).map
+    const turnedDown = put(proposed, dropProposal(only(proposed), only(proposed).proposals![0]!.digest))
+    expect(only((await merge(turnedDown, [find('invoice', { note: 'x' })])).map).proposals).toBeUndefined()
+    expect(only((await merge(turnedDown, [find('invoice', { note: 'y' })])).map).proposals).toHaveLength(1)
+    expect(takeProposal(only(proposed), 'sha256:other', TOM, LATER)).toBeNull()
+  })
+
+  test('an entry that a person wrote for the same place is found by that place', async () => {
+    const added = addEntry(EMPTY_MAP, 'object', content('bill', { source: table('public.invoice') }), TOM, AT)
+    if (!added.ok) throw new Error(added.message)
+    const { map, report } = await merge(added.map, [find('invoice')])
+    expect(report).toMatchObject({ added: [], proposed: ['object/bill'] })
+    expect(only(map).content.title).toBe('bill')
+  })
+})
+
+describe('names, places and ids', () => {
+  test('the same name in two systems: two entries and a hint, not one', async () => {
+    const { map, report } = await merge(EMPTY_MAP, [find('Customer', {}, 'finance'), find('customer ', {}, 'service')])
+    expect(map.entries.map((entry) => entry.content.id)).toEqual(['customer', 'customer-2'])
+    expect(report.sameNames).toEqual([{ kind: 'object', name: 'customer', ids: ['customer', 'customer-2'] }])
+    expect(sameNames(map)).toEqual(report.sameNames)
+    // Found again in the other order, each finds its own entry.
+    expect((await merge(map, [find('customer ', {}, 'service'), find('Customer', {}, 'finance')])).map).toEqual(map)
+  })
+
+  test('two rules on one page are two entries, and the same page again finds both', async () => {
+    const rule = (id: string, quote?: string): Find => ({ kind: 'rule', content: { id, title: id, source: { kind: 'document', ref: 'policy.pdf', place: 'page 4', ...(quote ? { quote } : {}) } } })
+    for (const finds of [[rule('a', 'First words.'), rule('b', 'Second words.')], [rule('a'), rule('b')]]) {
+      const { map, report } = await merge(EMPTY_MAP, finds)
+      expect(report).toMatchObject({ added: ['rule/a', 'rule/b'], twice: [] })
+      expect((await merge(map, finds)).map).toEqual(map)
+      expect((await merge(map, [finds[1]!])).report.unchanged).toEqual(['rule/b'])
+    }
+  })
+
+  test('one place twice with other words: the first counts, and the report says it', async () => {
+    const { map, report } = await merge(EMPTY_MAP, [find('invoice'), find('invoice', { note: 'x' }), find('invoice')])
+    expect(only(map).content['note']).toBeUndefined()
+    expect(report.twice).toEqual(['invoice'])
+  })
+
+  test('an entry that a person took out stays out when it is found again, and the find is noted', async () => {
+    const map = await start(find('invoice'))
+    const removed = removeEntry(map, 'object', 'invoice', TOM, LATER)
+    if (!removed.ok) throw new Error(removed.message)
+    const again = await merge(removed.map, [find('invoice')], '2027-02-01T00:00:00Z')
+    expect(again.map.entries).toEqual([])
+    expect(again.map.removed).toMatchObject([{ id: 'invoice', by: TOM, foundAgain: { at: '2027-02-01T00:00:00Z', content: { title: 'invoice' } } }])
+    expect(again.report).toMatchObject({ added: [], stayRemoved: ['object/invoice'] })
+  })
+
+  test('an id is not used again after its entry went, and a new title keeps the id', async () => {
+    const map = await start(find('invoice'))
+    const removed = removeEntry(map, 'object', 'invoice', TOM, LATER)
+    if (!removed.ok) throw new Error(removed.message)
+    expect(addEntry(removed.map, 'object', content('invoice'), TOM, LATER)).toMatchObject({ ok: false, code: 'id_was_used', message: '"invoice" was an object that somebody took out. Choose another id, so that old records stay clear.' })
+    expect(addEntry(removed.map, 'rule', content('invoice'), TOM, LATER).ok).toBe(true)
+    expect(addEntry(map, 'object', content('invoice'), TOM, LATER)).toMatchObject({ ok: false, code: 'id_is_taken' })
+    expect(removeEntry(removed.map, 'object', 'invoice', TOM, LATER)).toMatchObject({ ok: false, code: 'not_there' })
+    // Another table with the same name gets the next number.
+    expect((await merge(removed.map, [find('invoice', {}, 'other')])).map.entries[0]!.content.id).toBe('invoice-2')
+    const renamed = done(changeContent(only(map), { ...only(map).content, title: 'Bill' }, TOM, LATER))
+    expect(renamed.content.id).toBe('invoice')
+  })
+
+  test('an id comes from every kind of title', () => {
+    const ids = ['Kunden-Rechnung (EU)', 'Größe', 'invoiceLine', 'KUNNR', '客户', '🧾', 'con', 'constructor', 'Prénom', '  --  ', 'x'.repeat(300)].map((title) => idFrom(title, 'object'))
+    expect(ids).toEqual(['kunden-rechnung-eu', 'groesse', 'invoice-line', 'kunnr', 'object', 'object', 'con-object', 'constructor-object', 'prenom', 'object', 'x'.repeat(59)])
+    expect(freeId('a', new Set(['a', 'a-2']))).toBe('a-3')
+    expect(freeId('x'.repeat(64), new Set(['x'.repeat(64)]))).toBe(`${'x'.repeat(59)}-2`)
+  })
+})
+
+test('an owner who left is found, by person and by role, and what they approved stays in use', async () => {
+  const map: BusinessMap = { entries: [], removed: [] }
+  const add = async (id: string, owner?: string) => map.entries.push(owner ? await approved({ kind: 'object', content: content(id, { owner }), state: 'draft', writtenBy: TOM, writtenAt: AT }, { kind: 'person', id: 'person:lena@acme.test', roles: ['role:finance-head'] }) : { kind: 'object', content: content(id, { owner }), state: 'draft', writtenBy: TOM, writtenAt: AT })
+  await add('a', 'person:lena@acme.test'); await add('b', 'role:finance-head'); await add('c')
+  expect(withoutOwner(map, { persons: new Set(['person:tom@acme.test']), roles: new Set(['role:finance-head']) }).map((entry) => entry.content.id)).toEqual(['a', 'c'])
+  expect(map.entries[0]!.state).toBe('approved')
+  // The new owner has to approve what they now stand for, and the old version stays in use until then.
+  const given = done(changeContent(map.entries[0]!, { ...map.entries[0]!.content, owner: 'person:tom@acme.test' }, LENA, LATER))
+  expect(given).toMatchObject({ state: 'draft', inUse: { approved: { by: 'person:lena@acme.test' } } })
+  expect(await approve(given, { by: LENA, at: LATER, today: TODAY, seen: await entryDigest(given) })).toMatchObject({ code: 'not_the_owner' })
+  expect((await approved(given, TOM)).approved?.by).toBe('person:tom@acme.test')
+})
