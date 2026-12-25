@@ -97,6 +97,67 @@ describe('an approval is used once', () => {
   })
 })
 
+describe('a yes that was used for a call that was held back', () => {
+  const giveBack = (a: { id: string; request: ApprovalRequest }, change: Partial<{ requestKey: string; runId: string; areaId: string }> = {}) =>
+    w.approvals.giveBack({ ...area, approvalId: a.id, runId: a.request.scope.runId, requestKey: a.request.requestKey, ...change })
+  const end = (runId: string) => w.sql`update runs set state = 'canceled', ended_at = now() where id = ${runId}`
+  const usedNow = async (approvalId: string) => (await w.sql`select state, used_at, used_by from approvals where id = ${approvalId}`)[0]
+
+  test('is there again for whoever asks next, however often it is said', async () => {
+    const a = await asked()
+    await decide(a.id, 'ada')
+    // Nothing was used yet
+    await giveBack(a)
+    expect(await usedNow(a.id)).toEqual({ state: 'given', used_at: null, used_by: null })
+    await use(a)
+    for (let time = 0; time < 2; time++) await giveBack(a)
+    expect(await usedNow(a.id)).toEqual({ state: 'given', used_at: null, used_by: null })
+    expect(await use(a, { requestKey: 'refund/2' })).toEqual({ kind: 'ok', people: ['ada'] })
+    // The first one has it no more, so it gives nothing back
+    await giveBack(a)
+    expect(await usedNow(a.id)).toMatchObject({ state: 'used', used_by: 'refund/2' })
+  })
+
+  test('is not given back by another request, another run, or after its run', async () => {
+    const [a, other] = [await asked(), await asked()]
+    await decide(a.id, 'ada')
+    await use(a)
+    await giveBack(a, { requestKey: 'refund/2' })
+    await giveBack(a, { runId: other.runId })
+    expect(await usedNow(a.id)).toMatchObject({ state: 'used', used_by: 'refund/1' })
+    await end(a.runId)
+    await giveBack(a)
+    expect(await usedNow(a.id)).toMatchObject({ state: 'used', used_by: 'refund/1' })
+  })
+
+  test('of a person who takes an action back it is there again after the run too', async () => {
+    const a = await asked({ requestKey: undoKey('attempt-1') })
+    await decide(a.id, 'ada')
+    await end(a.runId)
+    await use(a)
+    await giveBack(a)
+    expect(await usedNow(a.id)).toEqual({ state: 'given', used_at: null, used_by: null })
+    expect(await use(a)).toEqual({ kind: 'ok', people: ['ada'] })
+  })
+
+  test('stays used beside another one for the same that is open or given, so there are never two', async () => {
+    const a = await asked()
+    await decide(a.id, 'ada')
+    await use(a)
+    const later = await w.approvals.ask({ ...a.request, requestKey: 'refund/2' })
+    expect(later.approvalId).not.toBe(a.id)
+    await giveBack(a)
+    expect((await usedNow(a.id)).state).toBe('used')
+    await decide(later.approvalId, 'ada')
+    await giveBack(a)
+    expect((await usedNow(a.id)).state).toBe('used')
+    // Behind it, nothing is in the way any more
+    await use({ ...a, id: later.approvalId }, { requestKey: 'refund/2' })
+    await giveBack(a)
+    expect((await usedNow(a.id)).state).toBe('given')
+  })
+})
+
 describe('asking', () => {
   test('again after a restart gives the same one, however it stands', async () => {
     const a = await asked()

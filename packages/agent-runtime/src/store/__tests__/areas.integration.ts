@@ -393,6 +393,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   moveApproval: { call: (tx) => store.moveApproval(tx, 'approval', { ...WAITS, nextAt: new Date('2030-01-01'), at }), answer: undefined },
   endApproval: { call: (tx) => store.endApproval(tx, 'approval', { state: 'given', reason: null, at }), answer: undefined },
   useApproval: { call: (tx) => store.useApproval(tx, 'given', { requestKey: 'refund/2', at }), answer: false },
+  giveApprovalBack: { call: (tx, ids) => store.giveApprovalBack(tx, { id: 'used', runId: ids.runId, requestKey: 'refund/3' }), answer: false },
   addQuestion: { call: (tx, ids) => store.addQuestion(tx, questionIn(ids.runId, 'new')), answer: 'refused' },
   listSameQuestions: { call: (tx) => store.listSameQuestions(tx, 'question'), answer: [] },
   getQuestion: { call: async (tx, ids) => [await store.getQuestion(tx, { id: 'question' }), await store.getQuestion(tx, { runId: ids.runId, requestKey: 'ask' }), await store.getQuestion(tx, { id: 'question' }, 'skip')], answer: [null, null, null] },
@@ -655,6 +656,10 @@ beforeAll(async () => {
     await store.addApproval(tx, approvalIn(runId, 'given'))
     await store.addDecision(tx, decisionOn('given', 'decision', 'yes'))
     await store.endApproval(tx, 'given', { state: 'given', reason: null, at })
+    await store.addApproval(tx, approvalIn(runId, 'used'))
+    await store.endApproval(tx, 'used', { state: 'given', reason: null, at })
+    await store.useApproval(tx, 'used', { requestKey: 'refund/3', at })
+    await store.endSignal(tx, 'approval', 'used')
     await store.addQuestion(tx, questionIn(runId, 'question'))
     await store.addQuestionFile(tx, fileOf('file'))
     // somebody who has no role any more, in every sense: what is theirs would be deleted, and only in their own area
@@ -824,6 +829,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listSignalsDue(tx)).toEqual([{ kind: 'approval', id: 'given' }])
       expect(await store.nextOfInbox(tx)).toEqual({ at, signalDue: true })
       expect((await store.listDecisions(tx, 'given')).map((x) => x.person)).toEqual([PERSON])
+      expect((await store.getApproval(tx, 'used'))?.state).toBe('used')
       expect(await store.listQuestionFiles(tx, 'question')).toHaveLength(1)
       expect((await store.getPersonAccess(tx, 'service-desk', PERSON))?.sealed).toEqual(SEALED)
       expect(await store.listAccessQuestionsOfGone(tx)).toEqual([])

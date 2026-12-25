@@ -896,9 +896,10 @@ export class Gateway implements ActionGateway {
   /** The key is ours. The approval is used now, and a stop that came meanwhile still holds the call back. */
   private async lastLook(p: Passage, tool: PreparedAction, attempt: LedgerAttempt, approval: { approvalId: string; digest: string } | null): Promise<LedgerAttempt> {
     const { scope, requestKey } = p.request
+    const yes = approval && { areaId: scope.areaId, approvalId: approval.approvalId, runId: scope.runId, requestKey, digest: approval.digest }
     try {
-      if (approval) {
-        const used = await this.parts.approvals.use({ areaId: scope.areaId, approvalId: approval.approvalId, runId: scope.runId, requestKey, digest: approval.digest })
+      if (yes) {
+        const used = await this.parts.approvals.use(yes)
         if (used.kind !== 'ok') throw new Refused('approval_refused', used.kind === 'open' ? 'This approval is not given yet.' : used.problem.message)
       }
       await this.stop(p, tool)
@@ -907,9 +908,16 @@ export class Gateway implements ActionGateway {
       return attempt
     } catch (err) {
       const problem = p.signal?.aborted || this.closing.aborted ? { code: 'canceled', message: 'It was canceled before the call.' } : { ...(err instanceof Refused ? { code: err.code, message: err.message } : { code: 'unavailable', message: 'A check could not be made.' }), details: BY_GATEWAY }
-      const back = await this.parts.ledger.giveBack(scope.areaId, attempt.attemptId, problem)
+      const { approvals, ledger, log } = this.parts
+      const quietly = (work: Promise<unknown> | undefined) => work?.catch((failed: unknown) => log.warn('yes_not_given_back', { tool: tool.id, problem: errorName(failed) }))
+      // First the yes, then the key: another step that waits for this one to end needs both
+      if (yes) await quietly(approvals.giveBack?.(yes))
+      const back = await ledger.giveBack(scope.areaId, attempt.attemptId, problem)
       // Its twin was faster: the call is out, and what becomes of it is the answer
-      if (back.state !== 'failed') return back
+      if (back.state !== 'failed') {
+        if (yes) await quietly(approvals.use(yes))
+        return back
+      }
       throw err
     }
   }

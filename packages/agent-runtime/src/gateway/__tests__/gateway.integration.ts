@@ -5,6 +5,7 @@ import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import { InboxClockwork } from '../../people/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
 import { StoreError } from '../../store/index.ts'
+import { gate, rejection, until } from '../../testing/index.ts'
 import { refundsPackage } from './package.ts'
 import { book, codeOf, type GatewayWorld, gatewayWorld, STOP } from './world.ts'
 
@@ -466,6 +467,116 @@ describe('approvals', () => {
     expect(w.finance.writes).toHaveLength(1)
   })
 
+  /** Runs `then` when everything was looked at and the yes is marked as used, right before the call would leave. */
+  async function inTheLastMoment(then: () => Promise<void> | void, work: () => Promise<unknown>): Promise<void> {
+    const { approvals } = w.people
+    const { use } = approvals
+    approvals.use = async (input) => {
+      const used = await use.call(approvals, input)
+      await then()
+      return used
+    }
+    try {
+      await work()
+    } finally {
+      approvals.use = use
+      w.stop = () => null
+    }
+  }
+  const stopNow = () => void (w.stop = () => STOP)
+  const both = (invoiceId: string) => ['work/one', 'work/two'].map((requestKey) => book(scope, { invoiceId, amount: '600.00', requestKey })) as [ActionRequest, ActionRequest]
+
+  test.each([['a stop', 'inv-stop'], ['the end of the program', 'inv-end']])('%s in the last moment leaves the yes for whichever step asks next, and it happens once', async (what, invoiceId) => {
+    const ends = new AbortController()
+    w.restart({ closing: ends.signal })
+    const [one, two] = both(invoiceId)
+    const approvalId = await waiting(one)
+    expect(await waiting(two)).toBe(approvalId)
+    await approve(approvalId)
+    if (what === 'a stop') await inTheLastMoment(stopNow, async () => expect(codeOf(await act({ ...one, approvalId }))).toBe('refused stopped'))
+    else await inTheLastMoment(() => ends.abort(new Error('It ends.')), async () => expect(await rejection(act({ ...one, approvalId }))).toEqual(new Error('It ends.')))
+    w.restart()
+    expect(w.finance.writes).toHaveLength(0)
+    expect(await saidOf(approvalId)).toEqual(['given', null, []])
+    const done = await act({ ...two, approvalId })
+    expect(done).toMatchObject({ kind: 'done' })
+    // and the first one hears that it is done
+    expect(await act({ ...one, approvalId })).toEqual(done)
+    expect(w.finance.writes).toHaveLength(1)
+    expect((await saidOf(approvalId))[0]).toBe('used')
+  })
+
+  test('when the database is away in this moment the answer is still the stop, and the same step goes on with its yes later', async () => {
+    const [one] = both('inv-away')
+    const approvalId = await waiting(one)
+    await approve(approvalId)
+    const { approvals } = w.people
+    const { giveBack } = approvals
+    approvals.giveBack = () => Promise.reject(new Error('Connection closed'))
+    try {
+      await inTheLastMoment(stopNow, async () => expect(codeOf(await act({ ...one, approvalId }))).toBe('refused stopped'))
+    } finally {
+      approvals.giveBack = giveBack
+    }
+    expect(JSON.stringify(w.people.warnings.at(-1))).toContain('yes_not_given_back')
+    expect((await saidOf(approvalId))[0]).toBe('used')
+    expect(await act({ ...one, approvalId })).toMatchObject({ kind: 'done' })
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('a stop in the last moment while the other step waits for this one: it goes on with the yes when the stop is lifted', async () => {
+    const [one, two] = both('inv-behind')
+    const approvalId = await waiting(one)
+    expect(await waiting(two)).toBe(approvalId)
+    await approve(approvalId)
+    let second: Promise<ActionResult> | null = null
+    await inTheLastMoment(async () => {
+      if (second) return
+      // it finds the key taken, and waits for what becomes of it
+      w.trace.length = 0
+      second = act({ ...two, approvalId })
+      await until('the other step waits', () => w.trace.includes('ledger.get'))
+      w.stop = () => {
+        w.stop = () => null
+        return STOP
+      }
+    }, async () => {
+      expect(codeOf(await act({ ...one, approvalId }))).toBe('refused stopped')
+      expect(await second).toMatchObject({ kind: 'done' })
+    })
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('the same request twice at the same time, and a stop holds one back while the call of the other one leaves: the yes stays used', async () => {
+    const [one] = both('inv-twins')
+    const approvalId = await waiting(one)
+    await approve(approvalId)
+    const [mayLeave, isAtItsLastLook] = [gate(), gate()]
+    const { approvals } = w.people
+    const { giveBack } = approvals
+    let twin: Promise<ActionResult> | null = null
+    approvals.giveBack = async (what) => {
+      await giveBack.call(approvals, what)
+      mayLeave.open()
+      expect((await twin!).kind).toBe('done')
+    }
+    try {
+      await inTheLastMoment(async () => {
+        if (twin) {
+          w.stop = (async () => (isAtItsLastLook.open(), await mayLeave.opened, null)) as never
+          return
+        }
+        twin = act({ ...one, approvalId })
+        await isAtItsLastLook.opened
+        stopNow()
+      }, async () => expect(await act({ ...one, approvalId })).toEqual(await twin!))
+    } finally {
+      approvals.giveBack = giveBack
+    }
+    expect(w.finance.writes).toHaveLength(1)
+    expect((await saidOf(approvalId))[0]).toBe('used')
+  })
+
   test('the system refused the one that used the yes: the other one does not try it again with the same yes', async () => {
     const [one, two] = ['work/one', 'work/two'].map((requestKey) => book(scope, { invoiceId: 'inv-closed', amount: '600.00', requestKey })) as [ActionRequest, ActionRequest]
     const approvalId = await waiting(one)
@@ -473,6 +584,8 @@ describe('approvals', () => {
     await approve(approvalId)
     w.finance.next = ['refuses']
     expect(codeOf(await act({ ...one, approvalId }))).toBe('refused invoice_closed')
+    // also when the first one tries again, and a stop holds that back
+    await inTheLastMoment(stopNow, async () => expect(codeOf(await act({ ...one, approvalId }))).toBe('refused stopped'))
     expect(await act({ ...two, approvalId })).toEqual({ kind: 'refused', code: 'approval_refused', message: 'This approval was used already. Each action needs its own.' })
     expect(w.finance.writes).toHaveLength(1)
   })

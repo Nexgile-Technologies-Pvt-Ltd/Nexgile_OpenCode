@@ -231,6 +231,20 @@ export async function useApproval(tx: AreaTx, id: string, use: { requestKey: str
   return (await sqlOf(tx)`update approvals set state = 'used', used_at = ${use.at}, used_by = ${use.requestKey}, ended_reason = null where area_id = ${tx.area} and id = ${id} and state = 'given' returning id`).length > 0
 }
 
+/**
+ * The yes of a request whose call was held back can be used again. Not when a call has left under it, and not beside another approval for the
+ * same that can be used: there is never more than one.
+ */
+export async function giveApprovalBack(tx: AreaTx, { id, runId, requestKey }: { id: string; runId: string; requestKey: string }): Promise<boolean> {
+  const back = await sqlOf(tx)`
+    update approvals a set state = 'given', used_at = null, used_by = null
+    where a.area_id = ${tx.area} and a.id = ${id} and a.run_id = ${runId} and a.state = 'used' and a.used_by = ${requestKey}
+      and not exists (select 1 from action_attempts t where t.area_id = a.area_id and t.run_id = a.run_id and t.request_key = a.used_by and t.sent_at is not null)
+      and not exists (select 1 from approvals other where other.area_id = a.area_id and other.run_id = a.run_id and other.digest = a.digest and other.state in ('open', 'given'))
+    returning a.id`
+  return back.length > 0
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Questions
 

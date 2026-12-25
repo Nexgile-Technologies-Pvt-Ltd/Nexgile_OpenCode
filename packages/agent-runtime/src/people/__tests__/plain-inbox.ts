@@ -375,6 +375,13 @@ export class PlainInbox {
     return { open: 'open', refused: 'said_no', over: 'nobody_answered', withdrawn: 'withdrawn', answered: '' }[thing.state]
   }
 
+  giveBack(id: string, run: string, key: string): string {
+    const thing = this.thing(id)
+    const isInTheWay = this.things.some((one) => one !== thing && one.kind === 'approval' && one.run === run && one.digest === thing.digest && (one.state === 'open' || one.state === 'given'))
+    if (thing.state === 'used' && thing.run === run && thing.usedBy === key && !this.runs[run]!.isOver && !isInTheWay) Object.assign(thing, { state: 'given', usedBy: null })
+    return 'given back'
+  }
+
   notDone(id: string, run: string, key: string, byAnother: boolean): string {
     const thing = this.thing(id)
     if (thing.state === 'given' && thing.run === run && thing.key === key) {

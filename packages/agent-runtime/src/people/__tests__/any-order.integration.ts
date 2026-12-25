@@ -137,6 +137,16 @@ class Story {
     if (some < 60 && approval) return this.asksBack(approval, this.somebody(approval))
     if (some < 72 && question) return this.answers(question, this.somebody(question), random.below(10) > 0)
     if (some < 82 && approval) return this.uses(given!)
+    const used = random.pick([undefined, ...this.plain.things.filter(({ kind, state }) => kind === 'approval' && state === 'used')])
+    if (some < 84 && used) {
+      const { id, run, usedBy } = used
+      const key = random.below(4) > 0 ? usedBy! : 'pay/other'
+      return {
+        says: `the yes of ${id} is given back by ${key}`,
+        real: async () => (await w.approvals.giveBack({ areaId: 'finance', approvalId: id, runId: run, requestKey: key }), { heard: 'given back' }),
+        plain: (inbox) => inbox.giveBack(id, run, key),
+      }
+    }
     if (some < 86 && approval) {
       const { id, run, key: own } = given!
       const [key, byAnother] = [random.below(4) > 0 ? own : 'pay/other', random.below(3) === 0]

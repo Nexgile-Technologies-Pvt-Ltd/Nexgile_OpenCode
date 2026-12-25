@@ -10,8 +10,8 @@
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
-  addApproval, addDecision, addQuestion, getApproval, getQuestion, holdLiveInbox, holdQuestionsAbout, listDecisions, listQuestionsAbout, lockApprovalsLike,
-  lockInboxOfRun, moveApproval, noteNothingDone, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
+  addApproval, addDecision, addQuestion, getApproval, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, listDecisions, listQuestionsAbout,
+  lockApprovalsLike, lockInboxOfRun, moveApproval, noteNothingDone, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn } from '../stops/index.ts'
 import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, peopleNamed, scopeOf, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
@@ -211,6 +211,15 @@ export class PostgresApprovals implements Approvals {
       case 'withdrawn':
         return refused('withdrawn', row.endedReason ?? 'The request was taken back.')
     }
+  }
+
+  /** The request that used the yes was held back before its call left, by a stop or because the program ends. Another step can wait for the same yes. */
+  async giveBack({ areaId, approvalId, runId, requestKey }: { areaId: string; approvalId: string; runId: string; requestKey: string }): Promise<void> {
+    await this.deps.store.inArea(areaId, async tx => {
+      const { isOver } = await lockInboxOfRun(tx, runId)
+      // Nothing is done any more in a run that is over, except that a person takes an action back
+      if (!isOver || isUndoKey(requestKey)) await giveApprovalBack(tx, { id: approvalId, runId, requestKey })
+    }, 'approvals.give_back')
   }
 
   /**

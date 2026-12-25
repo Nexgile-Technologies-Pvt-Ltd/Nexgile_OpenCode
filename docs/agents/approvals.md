@@ -7,6 +7,7 @@ A run asks people for two things: whether an action may be done (an approval), a
 An approval is for one action with one input. It is bound to a digest (SHA-256) of the action, its input, the release, the case, the amount, and the data that was seen before. When one of them changes, the approval does not fit any more, and people are asked again.
 
 - An approval is used **once**. A second action is refused, also when two programs try at the same moment. The same action after a restart gets the same answer; the [ledger](database.md) knows whether it was done.
+- A yes stays when nothing was done with it. A pause, or the end of the program, can hold the action back in the last moment, when its approval was already marked as used. Then the approval is given again, and whichever step asks next uses it. It stays used as soon as a call has left, whatever came of it.
 - Two steps of a run that ask for exactly the same thing at the same time wait for one answer. The yes is for both, and it happens once.
 - When a person has taken the action back since, a yes of before does not fit any more, and the page says that it [was done before](gateway.md#asked-again-after-it-was-taken-back).
 - When a run asks again for exactly the same after a no, it gets the no of before. An agent cannot wear a person down.

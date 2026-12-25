@@ -127,6 +127,8 @@ export interface GatewayParts {
      * `byAnother`: it was done, but for another request that had asked for the same. That stands beside the approval, and nobody has to hear it.
      */
     notDone?(what: { areaId: string; approvalId: string; runId: string; requestKey: string; reason: string; byAnother?: boolean }): Promise<void>
+    /** The call of this request was held back after `use`, and nothing has left. Left out: the yes is gone, also for another step that waits for it. */
+    giveBack?(what: { areaId: string; approvalId: string; runId: string; requestKey: string }): Promise<void>
   }
   /** Which agent may change an object in a case. */
   rights: Pick<WriteRights, 'take'>
