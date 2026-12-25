@@ -301,7 +301,7 @@ function copyDestination(args: string[]): number | undefined {
 }
 
 /** The folder `cd <dir>` / `pushd <dir>` moves to, or null for any other command (and for `cd -`, `cd $X`). */
-function changedDirectory(argv: string[], base: string, platform: NodeJS.Platform): string | null {
+export function changedDirectory(argv: string[], base: string, platform: NodeJS.Platform): string | null {
   const name = commandBaseName(argv[0] ?? '');
   if (name !== 'cd' && name !== 'pushd') return null;
   const args = argv.slice(1).filter(a => a !== '--' && !/^-[LPe@]+$/.test(a));

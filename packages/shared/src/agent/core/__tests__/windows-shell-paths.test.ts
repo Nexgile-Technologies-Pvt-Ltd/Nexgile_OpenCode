@@ -10,10 +10,11 @@ import { describe, expect, it } from 'bun:test';
 import { bashQuoteRemoval, parseBash } from '../../bash-parse.ts';
 import { getAlwaysAskMatch } from '../always-ask.ts';
 import { getFolderScopeViolation, shellPaths, shellWordToPath } from '../folder-scope.ts';
-import { getBashPathArguments } from '../ignore-guard.ts';
+import { shellPathArguments } from '../shell-path-arguments.ts';
 import { collectShellCommands, isDeviceTarget, shellPathToNative } from '../shell-commands.ts';
 
 const argvOf = (command: string) => collectShellCommands(command).map(c => c.argv);
+const paths = (...args: Parameters<typeof shellPathArguments>) => shellPathArguments(...args).map(p => p.path);
 
 describe('shell words keep their backslashes (item 8)', () => {
   it('double, single and unquoted words follow bash, not JavaScript escapes', () => {
@@ -64,7 +65,7 @@ describe('shell words keep their backslashes (item 8)', () => {
 
   it('.nexgileignore checks see the real path, not one with a tab in it', () => {
     // On Windows `secret\token.txt` is secret/token.txt; the old parsing made it `secret<tab>oken.txt`
-    expect(getBashPathArguments(String.raw`cat "secret\token.txt"`, '/w')).toEqual([String.raw`secret\token.txt`]);
+    expect(paths(String.raw`cat "secret\token.txt"`, '/w')).toEqual([String.raw`secret\token.txt`]);
   });
 });
 
@@ -176,8 +177,8 @@ describe('protected paths written with backslashes (F7)', () => {
 
 describe('.nexgileignore sees Windows shell paths (F1)', () => {
   it('converts Git Bash paths and keeps backslash paths', () => {
-    expect(getBashPathArguments('cat /c/NexgileQA/project/secret/key.txt', String.raw`C:\NexgileQA\project`, 'win32')).toEqual([String.raw`C:\NexgileQA\project\secret\key.txt`]);
-    expect(getBashPathArguments(String.raw`cat "C:\NexgileQA\project\secret\token.txt"`, String.raw`C:\NexgileQA\project`, 'win32')).toEqual([String.raw`C:\NexgileQA\project\secret\token.txt`]);
-    expect(getBashPathArguments('cat /c/x/key.txt', '/home/u', 'linux')).toEqual(['/c/x/key.txt']);
+    expect(paths('cat /c/NexgileQA/project/secret/key.txt', String.raw`C:\NexgileQA\project`, 'win32')).toEqual([String.raw`C:\NexgileQA\project\secret\key.txt`]);
+    expect(paths(String.raw`cat "C:\NexgileQA\project\secret\token.txt"`, String.raw`C:\NexgileQA\project`, 'win32')).toEqual([String.raw`C:\NexgileQA\project\secret\token.txt`]);
+    expect(paths('cat /c/x/key.txt', '/home/u', 'linux')).toEqual(['/c/x/key.txt']);
   });
 });

@@ -14,7 +14,8 @@ import * as nodePath from 'node:path';
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts';
 import { resolveToolPath } from '../../ignore/checker.ts';
 import { describeReadScope, scopedPlace, type AgentReadScope, type ScopedPlace } from '../../ignore/scope.ts';
-import { isDirectory, toolTargetPaths } from './ignore-guard.ts';
+import { isDirectory } from '../../utils/paths.ts';
+import { toolTargetPaths } from './ignore-guard.ts';
 
 export interface SessionReadScope extends AgentReadScope {
   /** The slug of the MCP source whose tools it may use; null without one. */

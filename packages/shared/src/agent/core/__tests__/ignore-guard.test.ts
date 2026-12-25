@@ -8,9 +8,9 @@ import {
   buildPiIgnoreResultFilter,
   checkToolAgainstAgentIgnore,
   filterClaudeSearchToolResponse,
-  getBashPathArguments,
   globLiteralPrefix,
 } from '../ignore-guard.ts';
+import { shellPathArguments } from '../shell-path-arguments.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
 
@@ -109,9 +109,9 @@ describe('helpers', () => {
     expect(globLiteralPrefix('/abs/*.ts')).toBe('/abs');
   });
 
-  it('getBashPathArguments skips options, the command name and runtime values', () => {
-    expect(getBashPathArguments('cat -n ./a.txt --file=b.txt "$VAR/x" https://e.com/a', project)).toEqual(['./a.txt', 'b.txt']);
-    expect(getBashPathArguments('X=secrets/a ./run.sh', project)).toContain('secrets/a');
+  it('shellPathArguments skips options, the command name and runtime values', () => {
+    expect(shellPathArguments('cat -n ./a.txt --file=b.txt "$VAR/x" https://e.com/a', project).map((p) => p.path)).toEqual(['./a.txt', 'b.txt']);
+    expect(shellPathArguments('X=secrets/a ./run.sh', project).map((p) => p.path)).toContain('secrets/a');
   });
 });
 

@@ -10,13 +10,12 @@
  *   `getIgnoreResultFilterKind`); the Claude SDK's built-in Glob/Grep results
  *   cannot be rewritten, so there the per-turn reminder lists the patterns.
  * - Bash (best-effort): a command whose arguments or redirect targets name an
- *   ignored path is blocked. Paths built at runtime (variables, `find -name`,
- *   `cat *` expanded by the shell, `cd` before the access) are not detected.
+ *   ignored path is blocked, also after a `cd` (shell-path-arguments.ts). Paths
+ *   built at runtime (variables, `find -name`, `cat *` expanded by the shell)
+ *   are not detected.
  */
 
-import { parseBash } from '../bash-parse.ts';
-import { shellPathToNative } from './shell-commands.ts';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import {
@@ -28,7 +27,8 @@ import {
 import { getAgentIgnoreChecker } from '../../ignore/loader.ts';
 import type { AgentReadScope } from '../../ignore/scope.ts';
 import type { PiIgnoreResultFilter } from '../backend/pi/protocol.ts';
-import { expandPath } from '../../utils/paths.ts';
+import { expandPath, isDirectory } from '../../utils/paths.ts';
+import { shellPathArguments } from './shell-path-arguments.ts';
 
 /** Tools whose path arguments name a file the tool reads or writes. */
 const IGNORE_FILE_TOOLS = new Set(['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
@@ -63,99 +63,6 @@ export function globLiteralPrefix(pattern: string): string | null {
   return pattern.slice(0, slash);
 }
 
-/** Paths a Bash command names as arguments or redirect targets (best-effort, see file header). */
-export function getBashPathArguments(command: string, cwd: string, platform: NodeJS.Platform = process.platform): string[] {
-  const words: string[] = [];
-  try {
-    collectWords(parseBash(command) as unknown as ShellAstNode, words, false);
-  } catch {
-    // Unparseable: fall back to a plain tokenization
-    const tokenRegex = /'([^']+)'|"([^"]+)"|([^\s'";|&()<>]+)/g;
-    let match: RegExpExecArray | null;
-    let first = true;
-    while ((match = tokenRegex.exec(command)) !== null) {
-      const token = (match[1] ?? match[2] ?? match[3] ?? '').trim();
-      if (first) {
-        first = false;
-        continue;
-      }
-      if (token) words.push(token);
-    }
-  }
-  const candidates: string[] = [];
-  for (const raw of words) {
-    let word = raw;
-    if (word.startsWith('-')) {
-      const eq = word.indexOf('=');
-      if (eq === -1) continue;
-      word = word.slice(eq + 1);
-    }
-    word = word.replace(/^(?:\$HOME|\$\{HOME\})(?=\/|$)/, homedir());
-    // Git Bash on Windows: `/c/x` is C:\x
-    word = shellPathToNative(word, platform);
-    if (!word || word.includes('$') || word.includes('`') || word.includes('://')) continue;
-    const looksLikePath = !/\s/.test(word) && (/[/.*?[]/.test(word) || word.startsWith('~'));
-    if (!looksLikePath) {
-      let exists = false;
-      try {
-        exists = existsSync(resolve(cwd, word));
-      } catch {
-        exists = false;
-      }
-      if (!exists) continue;
-    }
-    if (!candidates.includes(word)) candidates.push(word);
-  }
-  return candidates;
-}
-
-interface ShellAstNode {
-  type?: string;
-  text?: string;
-  name?: ShellAstNode;
-  suffix?: ShellAstNode[];
-  prefix?: ShellAstNode[];
-  file?: ShellAstNode;
-  [key: string]: unknown;
-}
-
-function collectWords(node: unknown, out: string[], isCommandName: boolean): void {
-  if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node)) {
-    for (const child of node) collectWords(child, out, false);
-    return;
-  }
-  const n = node as ShellAstNode;
-  if (n.type === 'Word' && typeof n.text === 'string') {
-    if (!isCommandName) out.push(n.text);
-    // Command substitutions inside a word
-    if (Array.isArray(n.expansion)) collectWords(n.expansion, out, false);
-    return;
-  }
-  if (n.type === 'AssignmentWord') {
-    if (typeof n.text === 'string') {
-      const eq = n.text.indexOf('=');
-      if (eq !== -1) out.push(n.text.slice(eq + 1));
-    }
-    return;
-  }
-  // Arguments of commands that only print text are not file accesses (their redirects are)
-  const printsText = n.type === 'Command' && typeof n.name?.text === 'string' && TEXT_ONLY_COMMANDS.has(n.name.text);
-  for (const [key, value] of Object.entries(n)) {
-    if (key === 'loc' || key === 'type') continue;
-    if (printsText && (key === 'suffix' || key === 'prefix') && Array.isArray(value)) {
-      for (const item of value) {
-        if (item && typeof item === 'object' && (item as ShellAstNode).type === 'Redirect') collectWords(item, out, false);
-      }
-      continue;
-    }
-    collectWords(value, out, n.type === 'Command' && key === 'name');
-  }
-}
-
-/** Commands whose word arguments are text, not paths. */
-const TEXT_ONLY_COMMANDS = new Set(['echo', 'printf']);
-
 /** The paths a tool call reaches, each with the folder it is resolved against. */
 export function toolTargetPaths(toolName: string, input: Record<string, unknown>, cwd: string): Array<{ path: string; cwd: string }> {
   const targets: Array<{ path: string; cwd: string }> = [];
@@ -186,9 +93,7 @@ export function toolTargetPaths(toolName: string, input: Record<string, unknown>
   }
   if (toolName === 'Bash') {
     const command = stringArg(input, 'command');
-    if (command) {
-      for (const path of getBashPathArguments(command, cwd)) targets.push({ path, cwd });
-    }
+    if (command) targets.push(...shellPathArguments(command, cwd));
   }
   return targets;
 }
@@ -216,15 +121,6 @@ export function checkToolAgainstAgentIgnore(
     if (match) return { reason: formatIgnoreBlockReason(match, toolName), match };
   }
   return null;
-}
-
-/** Whether the path is a folder; false for one that is not there. */
-export function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
 }
 
 /**

@@ -461,13 +461,13 @@ for what is under the folder it is in, and a deeper one wins, as with `.gitignor
 
 | Where | What asks it |
 | --- | --- |
-| The agent's file tools in a workspace (read, write, search, list, and a shell command that names the file), and what a person mentions with `@` or `#` | the files as they are in the workspace. A hosted workspace works in the folder above its repositories, and each repository's own files hold there |
+| The agent's file tools in a workspace (read, write, search, list, and a shell command that names the file, also after a `cd` or as `git show HEAD:<file>`), and what a person mentions with `@` or `#` | the files as they are in the workspace. A hosted workspace works in the folder above its repositories, and each repository's own files hold there |
 | The [code graph](code-graph.md) and the [history of lines](code-history.md) | the files of the repository they answer about |
 | What the platform reads from the Git host for an agent: [`read_code_file_as_rules`](../specs/mcp.md#read_code_file_as_rules), the diffs of [`get_push_changes`](../specs/mcp.md#get_push_changes), lines that an agent names as [evidence](../specs/rule-evidence.md), and the differences in the prompts of [What changed?](../specs/feature-rechecks.md) and of a fork's comparison | the files of the default branch as it is now, whatever commit is read. When the host cannot say what they are, nothing is read |
 
 The names of such files are not a secret: a push's list of files has them. Commands that build a path while they run
-(`cat $(…)`), and commands that show more than the files they name (`git show <commit>`, `grep -r` over a folder), are not
-recognised: there the agent keeps to the list because it is told to. So a key or a password does not belong into a
+(`cat $(…)`, `cat src/*.ts`), and commands that show more than the files they name (`git show <commit>`, `grep -r` over a
+folder), are not recognised: there the agent keeps to the list because it is told to. So a key or a password does not belong into a
 repository, hidden or not. People are kept
 from nothing by it: a person who names lines of a hidden file as evidence shows them to everybody who reads the document,
 the agent too.

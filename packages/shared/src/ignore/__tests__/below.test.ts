@@ -56,6 +56,45 @@ describe('ignore files below the project root', () => {
     expect(filterIgnoredOutput(there, found, filter.kind, filter.baseDir)).toEqual({ text: 'shop/web/src/pay.ts:3: RATE', removed: 1 });
   });
 
+  it('block a shell command that names a hidden file, whatever folder it goes to first (#1341)', () => {
+    const ctx = { workspaceRootPath: join(root, '..', 'app', 'workspaces', 'cloud'), workingDirectory: root };
+    const refused = (command: string) => checkToolAgainstAgentIgnore('Bash', { command }, ctx)?.match.relativePath ?? null;
+    mkdirSync(join(root, 'shop/web/api'));
+    const web = join(root, 'shop/web');
+    for (const [command, file] of [
+      [`cd ${web} && cat -n src/pay.ts && echo === && cat -n src/rates.ts`, 'shop/web/src/rates.ts'],
+      ['cd shop/web/src; head -5 rates.ts | grep RATE', 'shop/web/src/rates.ts'],
+      ['cd shop/web && cd src && cat rates.ts', 'shop/web/src/rates.ts'],
+      ['cd shop && cd web/api && cat ../src/rates.ts', 'shop/web/src/rates.ts'],
+      ['cd shop/web && (cd ../tools/jobs && cat src/rates.ts) && cat secret/key.txt', 'shop/web/secret/key.txt'],
+      ['cd shop/web && cd ../tools && cd - && cat src/rates.ts', 'shop/web/src/rates.ts'],
+      ['pushd shop/web && popd && pushd shop/web && cat src/rates.ts', 'shop/web/src/rates.ts'],
+      ['cd shop/web && for f in src/rates.ts src/pay.ts; do cat "$f"; done', 'shop/web/src/rates.ts'],
+      ['cd shop/web && F=src/rates.ts && cat "$F"', 'shop/web/src/rates.ts'],
+      ['cd shop/web && dd if=src/rates.ts of=/tmp/x', 'shop/web/src/rates.ts'],
+      ['cd shop/web && echo "$(cat src/rates.ts)"', 'shop/web/src/rates.ts'],
+      ['cd shop/web && (ls src) > src/rates.ts', 'shop/web/src/rates.ts'],
+      ["cd shop/web && bash -lc 'cat src/rates.ts'", 'shop/web/src/rates.ts'],
+      [`cd "${web}" && [[ -f src/rates.ts ]] && cat < src/rates.ts`, 'shop/web/src/rates.ts'],
+      ['cd not-there; cat shop/web/src/rates.ts', 'shop/web/src/rates.ts'],
+      ['cd shop/web/src && git show HEAD:src/rates.ts', 'shop/web/src/rates.ts'],
+      ['cd shop/web/src && git show HEAD~2:./rates.ts', 'shop/web/src/rates.ts'],
+      ['git -C shop/web log -p -- src/rates.ts', 'shop/web/src/rates.ts'],
+      ['git -C shop/web show main:src/rates.ts', 'shop/web/src/rates.ts'],
+    ] as const) expect([command, refused(command)]).toEqual([command, file]);
+    for (const command of [
+      `cd ${web} && cat src/pay.ts && git status && git log --oneline -5`,
+      // the other repository hides nothing, wherever the line was before
+      'cd shop/web && ls src; cd ../tools/jobs && cat src/rates.ts',
+      '(cd shop/web && ls) ; cd shop/tools/jobs && cat src/rates.ts',
+      'ls shop/web | (cd shop/web; cat) ; cat src/rates.ts',
+      'git -C shop/web status; cat src/rates.ts',
+      'cd shop/tools/jobs && git show HEAD:src/rates.ts',
+      'cd shop/web && git commit -m "the rates.ts of the shop" && git push origin main:main',
+      "cd shop/web && cat > src/pay.ts <<'EOF'\nsee src/rates.ts\nEOF",
+    ]) expect([command, refused(command)]).toEqual([command, null]);
+  });
+
   it('leave the project files of a repository alone, unless a pattern names them', () => {
     expect(checker().isIgnored('shop/web/README.md')).toBe(true);
     expect(checker().isIgnored('shop/web/.nexgile/specs/pay/requirements.md')).toBe(false);

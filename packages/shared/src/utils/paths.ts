@@ -7,7 +7,7 @@
 
 import { homedir } from 'os';
 import { resolve, join, normalize, isAbsolute } from 'path';
-import { existsSync } from 'fs';
+import { existsSync, statSync } from 'fs';
 
 /**
  * Expand path variables (~, ${HOME}, $HOME) to absolute paths.
@@ -215,4 +215,13 @@ export function getBundledAssetsDir(subfolder: string): string | undefined {
     join(process.cwd(), 'dist', 'resources', subfolder),
   ];
   return candidates.find(p => existsSync(p));
+}
+
+/** Whether the path is a folder; false for one that is not there. */
+export function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
 }

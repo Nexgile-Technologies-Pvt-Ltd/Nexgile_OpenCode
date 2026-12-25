@@ -49,7 +49,7 @@ function wordText(node: unknown): string | null {
 }
 
 /** Strip one layer of matching quotes left on words that carry expansions (`"$f"`). */
-function unquote(text: string): string {
+export function unquote(text: string): string {
   if (text.length >= 2 && ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'")))) {
     return text.slice(1, -1);
   }
@@ -121,24 +121,20 @@ function walk(node: unknown, out: ShellCommand[], depth: number): void {
   }
 }
 
-/** `sh -c '<script>'`, `bash -lc '<script>'`, `eval '<script>'`: the script runs too. */
+/** The script in the arguments of `sh -c '<script>'`, `bash -lc '<script>'` or `eval '<script>'`, or null for any other command. */
+export function nestedScript(argv: readonly string[]): string | null {
+  const name = commandBaseName(argv[0] ?? '');
+  if (name === 'eval') return argv.slice(1).join(' ');
+  if (!SHELLS.has(name)) return null;
+  // -c, -lc, -ic, /c (cmd.exe), -Command / -c (PowerShell)
+  const at = argv.findIndex((arg, i) => i > 0 && (/^-[a-z]*c$/i.test(arg) || /^\/c$/i.test(arg) || /^-command$/i.test(arg)));
+  return at < 0 ? null : argv.slice(at + 1).join(' ');
+}
+
+/** The script in a command's arguments runs too. */
 function expandNestedScript(cmd: ShellCommand, out: ShellCommand[], depth: number): void {
-  if (depth >= MAX_DEPTH) return;
-  const name = commandBaseName(cmd.argv[0] ?? '');
-  if (name === 'eval') {
-    out.push(...collectInner(cmd.argv.slice(1).join(' '), depth + 1));
-    return;
-  }
-  if (!SHELLS.has(name)) return;
-  for (let i = 1; i < cmd.argv.length; i++) {
-    const arg = cmd.argv[i]!;
-    // -c, -lc, -ic, /c (cmd.exe), -Command / -c (PowerShell)
-    if (/^-[a-z]*c$/i.test(arg) || /^\/c$/i.test(arg) || /^-command$/i.test(arg)) {
-      const script = cmd.argv.slice(i + 1).join(' ');
-      if (script) out.push(...collectInner(script, depth + 1));
-      return;
-    }
-  }
+  const script = depth < MAX_DEPTH ? nestedScript(cmd.argv) : null;
+  if (script) out.push(...collectInner(script, depth + 1));
 }
 
 function collectInner(raw: string, depth: number): ShellCommand[] {
