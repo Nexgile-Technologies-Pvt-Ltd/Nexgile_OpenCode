@@ -50,8 +50,9 @@ signed before all of it is there, and the server looks again at every step.
 page says so, nobody can sign it, and the next request takes the place of the old one. When somebody restores exactly the approved files,
 the approval counts again, because it is about what the second person saw.
 
-**A newer test report counts.** When the tests ran again with the same files and one failed, the release cannot be signed, also when the
-report that was approved had passed.
+**The tests that ran last count.** When they ran again with the same files and one failed, the release cannot be signed, also when the
+report that was approved had passed. A report whose tests ran before those of the report that counts is refused, so yesterday's good result
+cannot hide a failure of today.
 
 **Two projects can release one name.** A Runtime knows a package by its name and not by its project. When the release that is out now under
 the name came from another project, the page of the project says so, and so does the page of the release, before the second person writes

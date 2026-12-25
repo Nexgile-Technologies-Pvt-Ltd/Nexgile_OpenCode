@@ -251,7 +251,10 @@ const reportsWith = (tx: OrgTx) => tx.fragment`
   r.id, r.digest, r.source, r.order_id as "orderId", r.added_by as "addedBy", u.display_name as "addedByName", r.added_at as "addedAt", r.report from studio_test_reports r left join users u on u.id = r.added_by`
 const reportOf = (row: ReportRow | undefined): ReportRow | null => (row ? { ...row, report: new Uint8Array(row.report) } : null)
 
-/** The newest report about these files. It alone counts: tests that failed after others that passed are the truth. */
+/**
+ * The newest report about these files. It alone counts: tests that failed after others that passed are the truth. The last one that was added
+ * is the newest one, because `keepReport` takes none whose tests ran before those of the report that counts.
+ */
 export async function newestReport(tx: OrgTx, projectId: string, digest: string): Promise<ReportRow | null> {
   const [row] = await tx.named('studio.test_reports.newest')<ReportRow>`
     select ${reportsWith(tx)} where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.digest = ${digest} order by r.id desc limit 1`
@@ -261,6 +264,14 @@ export async function newestReport(tx: OrgTx, projectId: string, digest: string)
 export async function findReport(tx: OrgTx, projectId: string, id: string): Promise<ReportRow | null> {
   const [row] = await tx.named('studio.test_reports.get')<ReportRow>`select ${reportsWith(tx)} where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.id = ${id}`
   return reportOf(row)
+}
+
+/** An id after those of all reports of this project, also when the clock of the server that added the last one is ahead of this one. The caller holds the project. */
+export async function nextReportId(tx: OrgTx, projectId: string): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const [last] = await tx.named('studio.test_reports.last')<{ id: string }>`select id from studio_test_reports where org_id = ${tx.orgId} and project_id = ${projectId} order by id desc limit 1`
+  if (!last || last.id < id) return id
+  return Bun.randomUUIDv7('hex', Number.parseInt(last.id.replaceAll('-', '').slice(0, 12), 16) + 1)
 }
 
 /** Keeps a report, and only the newest ones of those that no release needs. */

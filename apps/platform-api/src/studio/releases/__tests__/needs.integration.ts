@@ -78,6 +78,8 @@ describe('each condition', () => {
 
   test('tests that are too old: by the rules of the report, and by those of the organisation', async () => {
     const id = await r.approved()
+    await r.addReport(id, { at: new Date(r.m.w.clock.now - 91 * DAY) })
+    await expectMissing(id, 'tests', 'they count for 90 days')
     const fresh = await r.addReport(id, { at: new Date(r.m.w.clock.now - 40 * DAY) })
     expect(fresh).toMatchObject({ ageDays: 40, countsDays: { report: 90, organization: null }, reasons: [] })
     expect(await r.missing(id)).toEqual([])
@@ -90,8 +92,6 @@ describe('each condition', () => {
     for (const wrong of [0, 1.5, L.reportDays + 1, '30']) expect((await limit(wrong as number)).status).toBe(400)
     expect((await limit(null)).body).toMatchObject({ reportDays: null })
     expect(await r.refused(limit(3, A.editor))).toMatchObject({ status: 403 })
-    await r.addReport(id, { at: new Date(r.m.w.clock.now - 91 * DAY) })
-    await expectMissing(id, 'tests', 'they count for 90 days')
   })
 
   test('a number that stands for other files already, that has a word behind it, or that is not there', async () => {
@@ -154,6 +154,53 @@ describe('a test report', () => {
     expect(await r.refused(add(id, await report(), A.viewer))).toMatchObject({ status: 403 })
     // the clock of another machine is a few minutes ahead
     expect((await add(id, await report({ at: new Date(r.m.w.clock.now + 5 * 60_000) }))).status).toBe(201)
+  })
+
+  test('of tests that ran before those of the report that counts is refused, so an old success hides no failure', async () => {
+    const id = await r.approved()
+    const at = (hours: number) => new Date(r.m.w.clock.now + hours * 3_600_000)
+    const files = (await r.files(id)).files
+    const kept = () => r.m.inA((tx) => tx.sql`select id from studio_test_reports where project_id = ${id}`)
+    const { id: failed } = await r.addReport(id, { at: at(-1), failed: ['small-refund'] })
+    const yesterday = await reportOf(files, { at: at(-24) })
+    const refusal = { status: 400, code: 'validation_failed', details: { field: 'content', reason: 'older_tests' } }
+    const minute = (hours: number) => `${at(hours).toISOString().slice(0, 16).replace('T', ' ')} UTC`
+    expect(await r.refused(add(id, yesterday))).toEqual({ ...refusal, message: `These tests ran on ${minute(-24)}, before those of the report that counts now (${minute(-1)}). The newest tests count. Run them again, and add the new report.` })
+    expect([await r.missing(id), (await r.page(id)).report?.id, (await kept()).length]).toEqual([['tests'], failed, 1])
+
+    // an exception makes a new report of the same tests, and the old success does not come back after it either
+    const allowed = await r.call(A.admin, 'POST', id, `/test-reports/${failed}/exceptions`, { rule: 'must_pass', words: 'The test is wrong.', until: at(24).toISOString().slice(0, 10) })
+    expect([allowed.status, await r.missing(id)]).toEqual([201, []])
+    expect(await r.refused(add(id, yesterday))).toMatchObject(refusal)
+    expect((await r.page(id)).report).toMatchObject({ id: allowed.body.id, result: 'passed_with_exception' })
+
+    // the same tests once more, without the exception, are not older
+    await r.addReport(id, { at: at(-1), failed: ['small-refund'] })
+    expect(await r.missing(id)).toEqual(['tests'])
+    await r.addReport(id, { at: at(0) })
+    expect(await r.missing(id)).toEqual([])
+  })
+
+  test('the clocks of other machines do not decide which report is the newest', async () => {
+    const id = await r.approved()
+    const failsAt = (time: number) => r.addReport(id, { at: new Date(time), failed: ['small-refund'] })
+    // the tests passed on a machine whose clock is five minutes ahead. A minute later they fail on another one
+    await r.addReport(id, { at: new Date(r.m.w.clock.now + 5 * 60_000) })
+    expect(await r.missing(id)).toEqual([])
+    r.m.w.clock.now += 60_000
+    await failsAt(r.m.w.clock.now)
+    expect(await r.missing(id)).toEqual(['tests'])
+    r.m.w.clock.now += 60_000
+    await r.addReport(id, { at: new Date(r.m.w.clock.now) })
+    expect(await r.missing(id)).toEqual([])
+    // it was added by a server whose clock is an hour ahead
+    const ahead = Bun.randomUUIDv7('hex', Date.now() + 3_600_000)
+    await r.m.inA((tx) => tx.sql`update studio_test_reports set id = ${ahead} where project_id = ${id} and id = (select id from studio_test_reports where project_id = ${id} order by id desc limit 1)`)
+    r.m.w.clock.now += 60_000
+    const { id: failed } = await failsAt(r.m.w.clock.now)
+    expect([await r.missing(id), (await r.page(id)).report?.id, failed > ahead]).toEqual([['tests'], failed, true])
+    const allowed = await r.call(A.admin, 'POST', id, `/test-reports/${failed}/exceptions`, { rule: 'must_pass', words: 'The test is wrong.', until: new Date(r.m.w.clock.now + DAY).toISOString().slice(0, 10) })
+    expect([allowed.status, await r.missing(id), (await r.page(id)).report?.id]).toEqual([201, [], allowed.body.id])
   })
 
   test('names the locked cases of the project by a number, and a case that is locked after the tests makes them old', async () => {

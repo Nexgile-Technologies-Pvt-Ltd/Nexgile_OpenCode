@@ -33,7 +33,7 @@ import { refuseStep, type ReleaseEnv } from './env.ts'
 import { signWith } from './keys.ts'
 import { missingFor, needsFor, type ReleaseFacts } from './needs.ts'
 import {
-  activeKey, cameBack, changedBy, countOthers, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, numbersOf, openReleases, publishedOf, readArchive, releaseJson, reportDays, setPublished,
+  activeKey, cameBack, changedBy, countOthers, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, nextReportId, numbersOf, openReleases, publishedOf, readArchive, releaseJson, reportDays, setPublished,
   setReviewed, setTakenBack, setWithdrawn, statementOf, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
@@ -378,7 +378,19 @@ const refuseReport = (reason: string, message: string): ApiError => new ApiError
 /** What only time or a rule says against a report. It is kept and shown: what failed is worth a look. */
 const KEPT: ReadonlySet<string> = new Set(['failed', 'too_old', 'too_old_here'])
 
-/** Keeps a report about the newest version. `order`: a connected Runtime ran the tests, of the version of that time. */
+const minute = (time: number): string => `${new Date(time).toISOString().slice(0, 16).replace('T', ' ')} UTC`
+
+/** When the tests of the report that counts now ran. One from a machine whose clock is ahead is not newer than the moment at which it was added. */
+async function countsSince(env: StudioEnv, tx: OrgTx, projectId: string, digest: string): Promise<number> {
+  const counts = await newestReport(tx, projectId, digest)
+  const shown = counts && (await releaseThreads().run({ task: 'show', report: counts.report, now: env.now() }))
+  return shown ? Math.min(Date.parse(shown.testedAt), counts.addedAt.getTime()) : Number.NEGATIVE_INFINITY
+}
+
+/**
+ * Keeps a report about the newest version. `order`: a connected Runtime ran the tests, of the version of that time. The tests that ran last
+ * count: an older report is refused, or one that passed yesterday would hide what failed an hour ago.
+ */
 export async function keepReport(
   env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, { bytes, source, order }: { bytes: Uint8Array; source: StudioReportSource; order?: { id: string; version: number } },
 ): Promise<StudioTestReport> {
@@ -391,8 +403,11 @@ export async function keepReport(
   if (against) throw refuseReport(against.code, against.message)
   const shown = looked.report!
   if (shown.exceptions.length > 0) throw refuseReport('has_exceptions', 'This report has an exception in it already. Add the report as the tests gave it: a person with the right to release gives the exception here.')
-  if (Date.parse(shown.testedAt) > env.now() + CLOCK_MS) throw refuseReport('from_the_future', `The tests ran on ${shown.testedAt.slice(0, 16).replace('T', ' ')} UTC, which is in the future. Look at the clock of the machine that ran them.`)
-  const row: ReportRow = { id: Bun.randomUUIDv7(), digest, source, orderId: order?.id ?? null, addedBy: actor.userId, addedByName: null, addedAt: new Date(env.now()), report: bytes }
+  const testedAt = Date.parse(shown.testedAt)
+  if (testedAt > env.now() + CLOCK_MS) throw refuseReport('from_the_future', `The tests ran on ${minute(testedAt)}, which is in the future. Look at the clock of the machine that ran them.`)
+  const since = await countsSince(env, tx, projectId, digest)
+  if (testedAt < since) throw refuseReport('older_tests', `These tests ran on ${minute(testedAt)}, before those of the report that counts now (${minute(since)}). The newest tests count. Run them again, and add the new report.`)
+  const row: ReportRow = { id: await nextReportId(tx, projectId), digest, source, orderId: order?.id ?? null, addedBy: actor.userId, addedByName: null, addedAt: new Date(env.now()), report: bytes }
   await insertReport(tx, projectId, row)
   await record(env, tx, actor, 'studio.test_report.added', projectId, { reportId: row.id, projectVersion: project.version, digest, source, result: shown.result })
   const days = await reportDays(tx)
@@ -412,7 +427,7 @@ export async function allow(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pro
   if (body.until < today || body.until > last) throw new ApiError('validation_failed', `An exception ends on a day from ${today} to ${last}.`, { details: { field: 'until' } })
   const made = await releaseThreads().run({ task: 'allow', report: found.report, rule: body.rule, person: nameInPackage(await callerOf(tx, actor.userId, actor.role)), reason: body.words, until: body.until })
   if (!made.ok) throw new ApiError('validation_failed', made.message, { details: { field: 'rule' } })
-  const id = Bun.randomUUIDv7()
+  const id = await nextReportId(tx, projectId)
   await insertReport(tx, projectId, { ...found, id, report: made.report })
   await record(env, tx, actor, 'studio.test_report.exception_given', projectId, { reportId: id, insteadOf: reportId, rule: body.rule, until: body.until })
   const at = await lookAt(env, tx, project)
