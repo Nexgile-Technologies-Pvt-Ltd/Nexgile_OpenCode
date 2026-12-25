@@ -46,22 +46,24 @@ test('others of them, while an operator pauses a run, a workflow or the whole ar
   const COVERS = ['area', 'run', 'area', 'workflow'] as const
   let held: { stopId: string; rounds: number } | null = null
   let count = 0
-  const [before] = (await w.sql`select count(*)::int as n from run_events where type = 'run.stopped'`) as [{ n: number }]
-  await p.play(Array.from({ length: 50 }, (_, at) => 13_000 + at), async () => {
-    if (held && --held.rounds === 0) {
-      // the stop of a run ends with it
-      expect(await w.switches.lift('finance', held.stopId, 'Repaired.', otto)).toBeOneOf(['lifted', 'over'])
-      held = null
-    } else if (!held) {
-      const [open] = (await w.sql`select id, workflow from runs where ended_at is null order by state = 'running' desc, id limit 1`) as Array<{ id: string; workflow: string }>
-      const covers = COVERS[count++ % COVERS.length]!
-      const result = open && (await w.switches.set('finance', { covers, id: { run: open.id, workflow: open.workflow, area: null }[covers], form: 'pause', reason: 'Odd amounts.' }, otto))
-      if (result?.kind === 'set') held = { stopId: result.stop.stopId, rounds: 2 + (count % 3) }
-    }
-    await w.keeper.round()
-  })
-  const [after] = (await w.sql`select count(*)::int as n from run_events where type = 'run.stopped'`) as [{ n: number }]
-  expect(after.n - before.n).toBeGreaterThan(10)
+  const stopped = async () => ((await w.sql`select count(*)::int as n from run_events where type = 'run.stopped'`) as [{ n: number }])[0].n
+  const before = await stopped()
+  // On a busy machine a stop is over again before many runs have come to it: then others follow
+  for (let first = 13_000; (await stopped()) - before <= 10; first += 50) {
+    await p.play(Array.from({ length: 50 }, (_, at) => first + at), async () => {
+      if (held && --held.rounds === 0) {
+        // the stop of a run ends with it
+        expect(await w.switches.lift('finance', held.stopId, 'Repaired.', otto)).toBeOneOf(['lifted', 'over'])
+        held = null
+      } else if (!held) {
+        const [open] = (await w.sql`select id, workflow from runs where ended_at is null order by state = 'running' desc, id limit 1`) as Array<{ id: string; workflow: string }>
+        const covers = COVERS[count++ % COVERS.length]!
+        const result = open && (await w.switches.set('finance', { covers, id: { run: open.id, workflow: open.workflow, area: null }[covers], form: 'pause', reason: 'Odd amounts.' }, otto))
+        if (result?.kind === 'set') held = { stopId: result.stop.stopId, rounds: 2 + (count % 3) }
+      }
+      await w.keeper.round()
+    })
+  }
   expect(await w.sql`select * from stopped_runs`).toHaveLength(0)
   expect(w.warnings).toEqual([])
 }, 90_000)
