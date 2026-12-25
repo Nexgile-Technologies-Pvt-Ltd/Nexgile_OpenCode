@@ -20,7 +20,7 @@ import {
   webQueryOf,
   type SpecAgentWebLink,
 } from '../agent-web'
-import { AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE, buildAgentChatInstructions, parseAgentChatCitations, removeAgentChatMarkers, type AgentChatPromptInput } from '../agent-chat-prompt'
+import { AGENT_CHAT_MEMORY_LINE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE, buildAgentChatInstructions, parseAgentChatCitations, removeAgentChatMarkers, type AgentChatPromptInput } from '../agent-chat-prompt'
 
 describe('the address the runner opens (AGT-8)', () => {
   test('http and https only, without a user name, password or fragment; the parser normalises the host', () => {
@@ -187,6 +187,14 @@ describe('the agent chat prompt and markers of the web (AGT-8)', () => {
     expect(p).toContain('- `[web:<address>]` for a web page')
     expect(p).not.toContain(AGENT_CHAT_WEB_OFF_LINE)
     expect(buildAgentChatInstructions(input({ webSearch: 'on', webLimits: { searches: 2, pages: 3 } }))).toContain('at most 2 searches and reads at most 3 pages')
+  })
+
+  test('whatever the web is, what the agent remembers is no source, and never a reason to call the code wrong', () => {
+    expect(AGENT_CHAT_MEMORY_LINE).toContain('from memory and not checked')
+    expect(AGENT_CHAT_MEMORY_LINE).toContain("Never say that the project's code or documents are wrong because they differ from what you remember")
+    for (const over of [{ webSearch: 'on' as const }, { webSearch: 'off' as const }, { webSearch: 'on' as const, toolsAvailable: false }, {}]) {
+      expect(buildAgentChatInstructions(input(over)).split(AGENT_CHAT_MEMORY_LINE)).toHaveLength(2)
+    }
   })
 
   test('with it off, the agent is told it is turned off; on but without the tools, that it could not search just now; with nothing said (a job), nothing about the web', () => {

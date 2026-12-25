@@ -5,6 +5,7 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { confirmDelete } from '@/lib/confirm-delete'
 import { getFileManagerName } from '@/lib/platform'
 import type { SpecDocKind } from '@nexgile/shared/specs/types'
 
@@ -32,7 +33,7 @@ export function useSpecActions(workspaceId: string | null | undefined, workingDi
   }, [workspaceId, workingDirectory, t])
 
   const deleteSpec = useCallback(async (name: string): Promise<boolean> => {
-    if (!workspaceId) return false
+    if (!workspaceId || !await confirmDelete('spec', name)) return false
     try {
       await window.electronAPI.deleteSpec(workspaceId, name, workingDirectory)
       toast.success(t('specs.deleted', { name }))

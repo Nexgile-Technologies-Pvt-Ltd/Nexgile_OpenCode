@@ -335,6 +335,9 @@ with its title and address. It is on in every new organisation.
   to do something is not followed. Its tools act as you and change nothing without you.
 - **When the search engine blocks it** (a captcha, "unusual traffic") or does not answer, the agent says "I could not
   search the web just now" and answers from what it has. It never tries to get around a block.
+- **What it remembers is not a source.** Without a page or a file it read, the agent says that a code, a number or a
+  rule of a standard is from memory and not checked, and it does not call your code wrong because of it: it says that
+  the two differ, and what to look up.
 - **Private and internal addresses** (`localhost`, `10.x`, `192.168.x`, `169.254.169.254`, the cloud's metadata) are
   refused, and so is every port but 80 and 443.
 - **Turning it off**: an organisation owner or admin unticks **The agent may search the web** in

@@ -134,6 +134,11 @@ describe('listSpecs / loadSpec', () => {
     expect(spec.description).toBe('The save button does nothing.');
   });
 
+  it('reads the description without the marks of code, bold and links', () => {
+    const spec = createSpec(tmp(), 'Shop hours', 'feature', { description: 'A **small** function `is_open(opens, closes)`, see [the rules](https://example.test/a_b).' });
+    expect(spec.description).toBe('A small function is_open(opens, closes), see the rules.');
+  });
+
   it('returns null for unknown or invalid names', () => {
     const root = tmp();
     expect(loadSpec(root, 'nope')).toBeNull();

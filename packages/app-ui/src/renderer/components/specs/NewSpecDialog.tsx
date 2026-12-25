@@ -56,6 +56,8 @@ export function buildWriteSpecPrompt(
   designLevel: DesignLevel = 'high-level',
 ): string {
   const mention = `[spec:${specName}]`
+  // the prompt's sentence ends after the request, which often brings its own full stop
+  request = request.replace(/[.。\s]+$/, '')
   if (type === 'bugfix') return t('specs.prompt.writeBugfix', { mention, request })
   if (flow === 'quick') return t('specs.prompt.writeQuick', { mention, request })
   if (flow === 'design-first') {

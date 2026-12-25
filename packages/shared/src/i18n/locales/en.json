@@ -2519,6 +2519,7 @@
   "dialog.confirmDelete.server": "The server and its sign-in are deleted, and chats can no longer use its tools. This can't be undone.",
   "dialog.confirmDelete.skill": "The skill and its files are deleted. This can't be undone.",
   "dialog.confirmDelete.source": "The source and its sign-in are deleted, and chats can no longer use it. This can't be undone.",
+  "dialog.confirmDelete.spec": "Its folder is deleted with every document in it: requirements, design, tasks and their approvals. This can't be undone.",
   "dialog.confirmDelete.title": "Delete {{name}}?",
   "dialog.deleteAutomation.description": "Delete <strong>{{name}}</strong>? It will not run again.",
   "dialog.deleteAutomation.title": "Delete automation",

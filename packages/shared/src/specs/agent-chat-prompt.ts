@@ -1325,6 +1325,13 @@ export function agentChatWebLines(limits: AgentChatWebLimits): string[] {
 /** AGT-8: the platform's default limits of one answer (`SPEC_AGENT_WEB_SEARCHES_PER_TURN`, `SPEC_AGENT_WEB_PAGES_PER_TURN`). */
 export const AGENT_CHAT_WEB_LIMITS: AgentChatWebLimits = { searches: SPEC_AGENT_WEB_SEARCHES_PER_TURN, pages: SPEC_AGENT_WEB_PAGES_PER_TURN };
 
+/**
+ * What the model remembers of the world is no source. Seen with a mobile network's standard: with the web blocked, an
+ * answer gave a code list from memory, got it wrong, and called the project's right code wrong.
+ */
+export const AGENT_CHAT_MEMORY_LINE =
+  "- What you remember of a standard, a law, a protocol, a library or another company's product is not a source: its numbers, codes, names and dates are often wrong. Without a page or a file of the project that you read in this answer, say in the same sentence that it is from memory and not checked, and where somebody can check it. Never say that the project's code or documents are wrong because they differ from what you remember: say that they differ, and that the original has to be read.";
+
 /** AGT-8: the instructions' line when the turn may not search the web. */
 export const AGENT_CHAT_WEB_OFF_LINE = '- Web search is turned off here: you cannot search the web or open web pages. When the person asks you to, say that web search is turned off here, and answer from the sources you have.';
 
@@ -1589,6 +1596,9 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   if (web === 'on') lines.push('', ...agentChatWebLines(input.webLimits ?? AGENT_CHAT_WEB_LIMITS));
   else if (web === 'off') lines.push('', AGENT_CHAT_WEB_OFF_LINE);
   else if (web === 'unreachable') lines.push('', AGENT_CHAT_WEB_UNREACHABLE_LINE);
+  // in every state of the web: a search can be blocked after these instructions were written
+  if (web === null) lines.push('');
+  lines.push(AGENT_CHAT_MEMORY_LINE);
   const skills = input.toolsAvailable ? (input.skills ?? []) : [];
   if (skills.length > 0) lines.push('', ...agentChatSkillListLines(skills));
   // SSK-2.2: what the turn's writes wait for
