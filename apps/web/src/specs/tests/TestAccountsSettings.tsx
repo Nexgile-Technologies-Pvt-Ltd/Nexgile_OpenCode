@@ -50,6 +50,13 @@ export const FILE_STATE_KEYS: Readonly<Record<TestAccountsFileState, string>> = 
   no_agent_workspace: 'specs.tests.accounts.state.noAgentWorkspace',
 }
 
+/** The file as it was read, once its approval is revoked: a file that was approved, or changed since, is not approved. */
+export const withoutApproval = (answer: TestAccountsFileAnswer): TestAccountsFileAnswer => ({
+  ...answer,
+  state: answer.state === 'approved' || answer.state === 'changed' ? 'not_approved' : answer.state,
+  approval: null,
+})
+
 const FIELD_KEYS: Readonly<Record<TestAccountsFileField['field'], string>> = {
   email: 'specs.tests.accounts.field.email',
   username: 'specs.tests.accounts.field.username',
@@ -377,7 +384,7 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
             const answer = await client.call('specs.testAccounts.revoke', { params })
             answered(answer)
             setRevoking(false)
-            setFile((f) => (f.status === 'ready' && f.value.state === 'approved' ? { status: 'ready', value: { ...f.value, state: 'not_approved', approval: null } } : f.status === 'ready' ? { status: 'ready', value: { ...f.value, approval: null } } : f))
+            setFile((f) => (f.status === 'ready' ? { status: 'ready', value: withoutApproval(f.value) } : f))
             setAnnouncement(t('specs.tests.accounts.revoked'))
           }}
         />

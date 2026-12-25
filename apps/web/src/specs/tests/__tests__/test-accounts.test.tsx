@@ -10,7 +10,7 @@ import { describe, expect, test } from 'bun:test'
 import { TEST_ACCOUNTS_FILE_STATES, type TestAccountsFile, type TestAccountsFileAnswer } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { matchSpecsRoute } from '../../paths'
-import { checkSecretInput, FILE_STATE_KEYS, FileView, MissingKey, secretKeysOfFile, testAccountsProblem } from '../TestAccountsSettings'
+import { checkSecretInput, FILE_STATE_KEYS, FileView, MissingKey, secretKeysOfFile, testAccountsProblem, withoutApproval } from '../TestAccountsSettings'
 
 const DIGEST = 'ab'.repeat(32)
 const FILE: TestAccountsFile = {
@@ -140,6 +140,12 @@ describe('the file as the tab shows it', () => {
       expect(markup).not.toContain('data-test-accounts-approve')
       expect(markup).not.toContain('data-test-accounts-environment')
     }
+  })
+
+  test('after the approval is revoked the file is not approved, also one that had changed since; the other states stay', () => {
+    expect(TEST_ACCOUNTS_FILE_STATES.filter((state) => withoutApproval(answer(state)).state === 'not_approved')).toEqual(TEST_ACCOUNTS_FILE_STATES.filter((state) => ['approved', 'not_approved', 'changed'].includes(state)))
+    expect(withoutApproval(answer('missing', null)).state).toBe('missing')
+    expect(view(withoutApproval(answer('changed')))).toContain('data-test-accounts-approve')
   })
 
   test('someone who may not manage sees the file and no Approve; while approving the button says so and is disabled', () => {
