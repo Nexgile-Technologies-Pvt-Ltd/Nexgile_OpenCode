@@ -1,0 +1,98 @@
+# What an installation chooses. docs/agents/install.md goes through it in ten steps, and docs/agents/runtime.md explains the settings.
+#
+#   helm install agents infra/agent-runtime/chart --namespace nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml
+#
+# The chart brings no database and no object store: those are yours, with your own copies and your own people who look after them.
+
+image:
+  # The one image of this chart. When your cluster takes images from your own registry only, copy it there and name it here
+  repository: ""
+  # "sha256:…", from the list of images of the release. With it nobody can put another image under the same name
+  digest: ""
+  # Only used without a digest
+  tag: ""
+  pullPolicy: IfNotPresent
+  # Names of Secrets of the type kubernetes.io/dockerconfigjson
+  pullSecrets: []
+
+# The settings of the Runtime, as text: --set-file settings=runtime.yaml. They hold no secret, only where each one is
+settings: ""
+
+secrets:
+  # Names of Secrets. Each entry becomes a variable of the environment: { env: DATABASE_URL } in the settings
+  env: []
+  # Secrets whose entries become files: { file: /run/secrets/agents/ledgerly } in the settings. A changed file is read without a restart
+  files: []
+  #  - { secret: agents-connections, path: /run/secrets/agents }
+
+migration:
+  # A task before each install and upgrade brings the tables up to date. Without it, run "migrate" yourself before each upgrade
+  enabled: true
+  # The Secret with the address of the database for the owner of the tables. Only the task gets it, never the Runtime
+  ownerSecret:
+    name: ""
+    key: url
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+
+# With one, the Runtime is away for some seconds while its place is taken by a new one. No run is lost
+replicas: 2
+
+# The certificate authorities of your company, beside the public ones: a ConfigMap with a file in the PEM format
+extraAuthorities:
+  configMap: ""
+  key: ca.pem
+
+serviceAccount:
+  create: true
+  # Without a name, that of the installation
+  name: ""
+  # Such as the role of AWS (eks.amazonaws.com/role-arn) or the identity of Azure (azure.workload.identity/client-id)
+  annotations: {}
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+# Without it, let your own way in lead to the Service. The host is that of "address" in the settings
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  path: /
+  # A Secret of the type kubernetes.io/tls
+  tlsSecret: ""
+
+# What the Runtime may talk to. Kubernetes knows addresses and no names, and the network of your cluster has to enforce it
+network:
+  enabled: true
+  # The database, the object store, the sign-in service, the models or the proxy that leads to them, and each business system
+  targets: []
+  #  - { name: database, to: [{ ipBlock: { cidr: 10.20.0.0/24 } }], ports: [5432] }
+  #  - { name: proxy, to: [{ ipBlock: { cidr: 10.30.0.10/32 } }], ports: [3128] }
+  # Who may open the Console and call the API, such as the namespace of your ingress controller. Everybody in the cluster when it is empty
+  from: []
+  #  - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+  # The name service of the cluster, at port 53
+  dns:
+    - namespaceSelector: {}
+      podSelector: { matchLabels: { k8s-app: kube-dns } }
+
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { memory: 1Gi }
+
+# Only when the settings have "objects.folder" in place of a bucket: a claim that every replica can write to (ReadWriteMany), or one replica
+folder:
+  existingClaim: ""
+
+podAnnotations: {}
+# Such as azure.workload.identity/use: "true"
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""

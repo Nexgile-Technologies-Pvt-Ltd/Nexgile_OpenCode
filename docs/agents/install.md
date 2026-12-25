@@ -1,0 +1,290 @@
+# Install the Runtime
+
+This guide is for administrators who install the Runtime in the cloud of their company and have not worked with it before. The Runtime runs agent packages and has a web page, the Console. Everything it stores stays in your database and your object store. It calls only what you name.
+
+With the things of [What you need](#what-you-need) at hand, the ten steps take less than an hour.
+
+- [Try it on one machine](#try-it-on-one-machine)
+- [What you need](#what-you-need)
+- [The ten steps](#the-ten-steps)
+- [When something does not work](#when-something-does-not-work)
+- [Strict clusters](#strict-clusters)
+- [When a machine fails](#when-a-machine-fails)
+- [Updates](#updates)
+- [Take it away](#take-it-away)
+
+## Try it on one machine
+
+With Docker and a copy of this repository, one command starts the Runtime with a database and a made-up company around it: a sign-in service, a finance system and a model. It needs no key, no account and no settings.
+
+```sh
+docker compose -f infra/agent-runtime/compose.yaml up
+```
+
+The first start builds the image, which takes some minutes. Then the program `letters` installs the example "refund" and sends three letters of customers. One refund is booked, one waits for a person, and one is refused:
+
+```
+letters-1  | letter-1: booked. You get 480.00 euros back for the invoice inv-1001. …
+letters-1  | letter-2: waits for the role finance-lead. Sign in as lena@acme.test to decide: …
+letters-1  | letter-3: refused. You do not get the money back. Only invoices in euros are paid back this way. …
+```
+
+Open `http://127.0.0.1:4150` and pick a person. Ida started the letters, Lena decides, Hugo is the head of finance, Olga may only look, and Nils has no role. The page answers on this machine only. `docker compose -f infra/agent-runtime/compose.yaml down -v` takes everything away again.
+
+This is for a look, not for work: the company is made up, and there is one replica.
+
+## What you need
+
+| What | For | Who has it |
+| --- | --- | --- |
+| Kubernetes 1.31 or later, with 1 processor and 2 GB of memory free on two machines | Two replicas of the Runtime | The people of your cluster |
+| `kubectl`, `helm` (the newest of version 3 or 4), `docker` and [`cosign`](https://docs.sigstore.dev/cosign/system_config/installation/) on your machine | The steps below | You |
+| PostgreSQL 16 or later: Amazon RDS, Azure Database for PostgreSQL, or your own | Runs, decisions, people. With copies, as for every database that matters | The people of your databases |
+| A bucket of S3, or a container of Azure Blob Storage | Large values and files | The people of your cloud |
+| A sign-in service that speaks OpenID Connect, such as Microsoft Entra ID, Okta or Keycloak | People sign in with their account of the company | The people of your accounts |
+| An address with a certificate, such as `https://agents.example.com`, and an ingress controller or a load balancer | The way in | The people of your network |
+| Access to a model: Amazon Bedrock, Azure OpenAI, Google Vertex, Anthropic, OpenAI, or one of your own | Agents ask it | Whoever has the contract |
+| The addresses of all of these, as the network sees them | The rules of the network | The people of your network |
+
+The chart brings no database and no object store. They have to be there before and stay when the Runtime is taken away.
+
+## The ten steps
+
+The examples use the namespace `nexgile-agents`, the address `agents.example.com`, and the version `1.4.0`.
+
+### 1. Check the images
+
+There is one image and one chart. Both are signed by the workflow that built them, and the chart names the image by its digest. Check both signatures:
+
+```sh
+REGISTRY=ghcr.io/nexgile-technologies-pvt-ltd
+VERSION=1.4.0
+SIGNED_BY=https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/.github/workflows/agents-release.yml@refs/heads/main
+
+for one in agent-runtime charts/nexgile-agents; do
+  cosign verify "$REGISTRY/$one:$VERSION" --certificate-identity "$SIGNED_BY" --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null && echo "$one is signed"
+done
+
+helm pull oci://ghcr.io/nexgile-technologies-pvt-ltd/charts/nexgile-agents --version "$VERSION" --untar
+cat nexgile-agents/images.txt     # every image, with its digest
+```
+
+Does your cluster take images from your own registry only? Copy the image, as [Strict clusters](#strict-clusters) says.
+
+The parts of the image, with their versions, for your scanner: `cosign verify-attestation --type cyclonedx …` with the digest of your processor from `images.txt` and the two `--certificate-…` options from above.
+
+### 2. Make two logins for the database
+
+The Runtime gets a login that cannot change tables. Only the task that brings the tables up to date gets the owner's. As an administrator of the server, with two passwords of your own:
+
+```sql
+create role nexgile_agents nologin;
+create role agents_owner login password '…';
+create role agents_program login password '…';
+grant nexgile_agents to agents_program;
+grant nexgile_agents to agents_owner with admin option;
+-- an administrator of Amazon RDS or Azure is no superuser and needs this line for the next one
+grant agents_owner to current_user;
+create database nexgile_agents owner agents_owner;
+```
+
+Both addresses end in `?sslmode=verify-full`, so that the certificate of the database is checked. Azure has one that is publicly known. For Amazon RDS take [the certificates of Amazon](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html), and for a server of your own the certificate of your authority: step 5 has a place for them.
+
+### 3. Give it a place for files
+
+Make a bucket or a container that nobody else uses, and an identity that may read, write and delete in it. [The object store](runtime.md#the-object-store) lists the rights. The best form has no key at all: the pod gets the role of its service account.
+
+- **Amazon EKS:** make a role that the service account `agents` in the namespace `nexgile-agents` may take (IAM roles for service accounts, or EKS Pod Identity). Its name goes into the choices of step 7.
+- **Azure AKS:** make a managed identity with a federated credential for the same service account (workload identity).
+
+### 4. Register the Runtime at your sign-in service
+
+As a web application with the authorization code flow, with the address to come back to `https://agents.example.com/sign-in/callback`. Note the id of the client and its secret. Let the service put the groups of a person into the ID token, in the claim `groups`: roles are given to groups.
+
+### 5. Put the secrets into the cluster
+
+```sh
+kubectl create namespace nexgile-agents
+kubectl config set-context --current --namespace nexgile-agents
+
+# only the task that changes tables gets this one
+kubectl create secret generic agents-owner \
+  --from-literal=url='postgres://agents_owner:…@database.example.com:5432/nexgile_agents?sslmode=verify-full'
+
+# these become variables of the Runtime
+kubectl create secret generic agents-env \
+  --from-literal=DATABASE_URL='postgres://agents_program:…@database.example.com:5432/nexgile_agents?sslmode=verify-full' \
+  --from-literal=SIGN_IN_SECRET='…' \
+  --from-literal=ENCRYPTION_KEY="$(openssl rand -base64 32)"
+
+# these become files: the keys of your business systems, and the public keys whose packages you trust
+kubectl create secret generic agents-files --from-file=ledgerly-key --from-file=release.pub
+```
+
+**Keep a copy of `ENCRYPTION_KEY` apart from the copies of the database.** Without it, nobody can read what the database keeps encrypted. Your company has a key service? Secrets of business systems can [stay there](secrets.md#where-a-secret-can-lie).
+
+If your database, your proxy or a business system has a certificate of an authority of your own, or of Amazon RDS:
+
+```sh
+kubectl create configmap authorities --from-file=ca.pem
+```
+
+### 6. Write the settings
+
+One file says everything about the Runtime and holds no secret. This one is enough to begin with. [Settings](runtime.md#settings) explains each field, and [models.md](models.md#settings) has an example for each vendor of models.
+
+```yaml
+# runtime.yaml
+address: https://agents.example.com
+database:
+  url: { env: DATABASE_URL }
+objects:
+  s3: { bucket: acme-agents, region: eu-central-1, access: machine }
+encryptionKeys:
+  - { id: key-1, key: { env: ENCRYPTION_KEY } }
+signIn:
+  issuer: https://sign-in.example.com
+  clientId: nexgile-agents
+  clientSecret: { env: SIGN_IN_SECRET }
+models:
+  connections:
+    bedrock: { kind: amazon-bedrock, region: eu-central-1, access: machine }
+  areas:
+    finance:
+      main: { connection: bedrock, model: eu.anthropic.claude-sonnet-5-6 }
+releases:
+  keys:
+    - { name: Our release key, publicKey: { file: /run/secrets/agents/release.pub } }
+areas:
+  # a part of the company with its own agents, people and connections
+  finance:
+    name: Finance
+    timeZone: Europe/Berlin
+    connections:
+      ledgerly:
+        kind: http
+        settings: { url: https://ledgerly.example.com, sign_in: { header: X-Api-Key } }
+        secret: { file: /run/secrets/agents/ledgerly-key }
+    roles:
+      administrator: { groups: [it-agents] }
+      operator: { groups: [it-agents] }
+      approver: { groups: [finance-leads] }
+      auditor: { groups: [internal-audit] }
+```
+
+### 7. Write the choices for the cluster
+
+```yaml
+# my-values.yaml
+migration:
+  ownerSecret: { name: agents-owner }
+secrets:
+  env: [agents-env]
+  files:
+    - { secret: agents-files, path: /run/secrets/agents }
+# only with the ConfigMap of step 5
+extraAuthorities: { configMap: authorities }
+serviceAccount:
+  name: agents
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/nexgile-agents
+ingress:
+  enabled: true
+  className: nginx
+  host: agents.example.com
+  tlsSecret: agents-tls
+network:
+  # what the Runtime may reach. Everything else is closed
+  targets:
+    - { name: database, to: [{ ipBlock: { cidr: 10.20.0.0/24 } }], ports: [5432] }
+    - { name: "sign-in, models, S3 and Ledgerly", to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8] } }], ports: [443] }
+  # who may reach the Runtime
+  from:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+```
+
+- **Azure:** in place of the role, `annotations: { azure.workload.identity/client-id: … }` under `serviceAccount`, and `podLabels: { azure.workload.identity/use: "true" }`.
+- **The network** knows addresses and no names. The addresses of a cloud's services change, so the example opens port 443 to everything outside your own network. It is stricter with a proxy that knows names: [let the Runtime use it](models.md#proxy-and-certificates), and name the proxy as the only target beside the database.
+- All choices with their explanation: `helm show values ./nexgile-agents`.
+
+### 8. Install
+
+```sh
+helm install agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --wait
+```
+
+First a task makes the tables. Then two replicas start, on two machines where there are two. It takes about a minute.
+
+### 9. See that it works
+
+```sh
+kubectl rollout status deployment/agents
+helm test agents
+kubectl exec deployment/agents -- nexgile-agent-runtime try-models
+```
+
+`helm test` succeeds when the database, the object store and the engine answer. The last command asks each model of the settings one short question. Now open `https://agents.example.com` and sign in with an account of the group `it-agents`. The Console shows the area "Finance" and says which version runs.
+
+### 10. Start the first agent
+
+1. Make a key that signs your packages: `nexgile-agents keys` ([command-line.md](command-line.md)). Its public half is `release.pub` of step 5.
+2. Sign a package and [install its release](releases.md#four-ways-to-install). An area with real work takes only one with a [test report](test-report.md). To try things out, make a second area with `forTests: true` and without a connection to a system with real work.
+3. Say for each agent [who answers for it and which systems it may use](identities.md#what-an-administrator-sets). Until then, nothing leaves for it.
+4. [Start a run](starts.md), and look at it in the Console.
+
+## When something does not work
+
+A pod that ends says why in its last words, and Kubernetes keeps them:
+
+```sh
+kubectl describe pod --selector app.kubernetes.io/instance=agents     # "Last State", "Message"
+kubectl logs --selector app.kubernetes.io/component=runtime
+```
+
+| You see | It means | Do this |
+| --- | --- | --- |
+| `helm install` ends with `agents-migrate failed` | The task that makes the tables could not. Its last words say the reason | `kubectl describe pod --selector app.kubernetes.io/component=migrate`. With a repaired file, run `helm upgrade --install` with the same options |
+| Words such as `runtime.yaml, line 23: areas.finance.timeZone …` | A setting is wrong. All wrong ones are named at once, and the pod is not tried again and again | Repair the file. To check it before: `docker run --rm --env-file <variables> -v "$PWD:/etc/nexgile-agents:ro" <image> check` |
+| "… may not make a schema" or "wrong_login" | The two logins are mixed up, or step 2 was not done to its end | [When something is wrong](database.md#when-something-is-wrong) |
+| "… certificate …" | The authority of the database is not known | Step 5: the ConfigMap with `ca.pem`, and `extraAuthorities` in step 7 |
+| "The database did not answer in 60 seconds" | Mostly the rules of the network | `network.targets` of step 7: the address and the port of the database |
+| A pod is `Running` but not ready | It cannot reach the database, the object store or the engine | `kubectl exec deployment/agents -- bun -e "console.log(await (await fetch('http://127.0.0.1:4150/health/ready')).text())"` names the part |
+| Sign-in comes back with an error | The address to come back to is another one than in step 4 | `<address>/sign-in/callback`, exactly |
+| Somebody signs in and sees no area | None of their groups has a role | `roles` of the area, and whether the service sends the claim `groups` |
+
+## Strict clusters
+
+| Your cluster | What to do |
+| --- | --- |
+| Takes images from your own registry only | Copy the image with both processors: `docker buildx imagetools create --tag registry.example.com/agent-runtime:1.4.0 <the line of images.txt>`. Its digest stays the same. In the choices: `image: { repository: registry.example.com/agent-runtime }`, and `pullSecrets` when the registry asks for a login. `helm test` uses the same image, and there is no other one |
+| Forbids pods with rights (Pod Security "restricted", or a policy against root) | Nothing. The Runtime runs as the user 10001, with a file system that is only read and without any right of the system |
+| Closes the network by itself | Nothing more than step 7: the chart brings the rules for the Runtime, its task and its test |
+| Has no way to the internet | Load the image and the chart on another machine and bring them over (`docker save`, `helm pull`). While it is installed and while it runs, nothing is loaded from elsewhere: the models, the sign-in service and the business systems only have to be reachable under the addresses of your settings |
+| Has machines with ARM processors, or both kinds | Nothing. The image is made for both |
+| Has room for one replica only | `replicas: 1`. See the next section for what that means |
+
+## When a machine fails
+
+The replicas share the database and need nothing from each other. The work of one that is gone is taken over by the others: a step that had ended is not done again, and an action at a business system is not done twice.
+
+A request that was on its way to a replica that is killed fails, and the next one goes to another replica. So let your programs send a request again when no answer comes, with the same [`Idempotency-Key`](starts.md#a-person-or-a-program).
+
+With one replica, nobody is there until a new one has started, and the runs go on then.
+
+## Updates
+
+1. Read what changed, and check the images as in step 1.
+2. **Copy the database.** A newer version may change the tables, and an older program refuses to work with newer tables.
+3. `helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --wait`
+
+The task brings the tables up to date, and then one replica after the other is replaced. A changed file with settings is put in place by the same command. When the task fails, the old version works on.
+
+To go back to an older version that has older tables, stop the Runtime (`kubectl scale deployment/agents --replicas 0`), bring back the copy of the database, and install the older version. `helm rollback` alone is enough only when the tables did not change.
+
+## Take it away
+
+```sh
+helm uninstall agents
+```
+
+This ends the Runtime and takes away everything the chart has made. Your Secrets, your database and your bucket stay. When nobody needs the record of the runs any more: `kubectl delete namespace nexgile-agents`, drop the database `nexgile_agents` and the three roles, and delete the bucket.

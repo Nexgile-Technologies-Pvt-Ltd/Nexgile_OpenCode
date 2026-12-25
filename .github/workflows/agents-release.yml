@@ -1,0 +1,218 @@
+name: Agent Runtime release
+
+# SHP-1 (#1437): the image of the agent Runtime with its Console and the Helm chart, for customers who run them in their own cloud.
+# Started by hand on main (docs/agents/runtime.md, "A new version for customers"): nothing is published by a push.
+#
+# - image: for each processor on a machine of its own kind. Built, tested and scanned as in cloud-ci.yml, and only then pushed.
+# - release: one name for both processors, signed with cosign (keyless: this workflow on main is the identity that a customer checks),
+#   with the list of parts (CycloneDX SBOM) of each. Then the chart, in which the image stands by its digest, signed too.
+#
+# Like cloud-deploy.yml: no third-party action gets the job's token, and cosign is built from its Go module.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version, such as 1.4.0. One that is published already is refused"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agents-release
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/nexgile-technologies-pvt-ltd
+  VERSION: ${{ inputs.version }}
+  SYFT_IMAGE: anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+  TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+
+jobs:
+  check:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: The version is one, and it is new
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9a-z.-]+)?$'; then
+            echo "\"$VERSION\" is no version such as 1.4.0" >&2
+            exit 1
+          fi
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if docker buildx imagetools inspect "$REGISTRY/agent-runtime:$VERSION" > /dev/null 2>&1; then
+            echo "$VERSION is published already. A version never changes: take the next one" >&2
+            exit 1
+          fi
+
+  image:
+    name: image (${{ matrix.arch }})
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    env:
+      TAG: ghcr.io/nexgile-technologies-pvt-ltd/agent-runtime:${{ inputs.version }}-${{ matrix.arch }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: infra/Dockerfile.agent-runtime
+          platforms: linux/${{ matrix.arch }}
+          tags: ${{ env.TAG }}
+          load: true
+          push: false
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            VERSION=${{ inputs.version }}
+          provenance: false
+
+      - name: Install dependencies (release rules)
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Release rules
+        env:
+          NEXGILE_IMAGE_TESTS: "1"
+          NEXGILE_IMAGE_ONLY: agent-runtime
+          NEXGILE_IMAGE_REVISION: ${{ github.sha }}
+          NEXGILE_IMAGE_AGENT_RUNTIME: ${{ env.TAG }}
+        run: bun test ./infra/tests/
+
+      # The same gate as cloud-ci.yml and cloud-deploy.yml: a CRITICAL finding that has a fix stops the release before it is pushed
+      - name: Vulnerability scan
+        run: |
+          mkdir -p trivy-cache
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/trivy-cache:/root/.cache" "$TRIVY_IMAGE" \
+            image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 --format table "$TAG"
+
+      - name: SBOM (CycloneDX)
+        run: |
+          mkdir -p release
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/release:/out" "$SYFT_IMAGE" \
+            "docker:$TAG" -o "cyclonedx-json=/out/sbom-${{ matrix.arch }}.cdx.json"
+
+      - name: Push by digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$TAG"
+          docker inspect --format '{{index .RepoDigests 0}}' "$TAG" | sed 's/.*@//' > release/digest-${{ matrix.arch }}
+          grep -Eq '^sha256:[0-9a-f]{64}$' release/digest-${{ matrix.arch }}
+
+      - name: Keep the digest and the SBOM
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: release/
+          retention-days: 90
+
+  release:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      # cosign keyless signing, through GitHub OIDC
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Digests and SBOMs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: image-*
+          merge-multiple: true
+          path: release
+
+      - name: cosign
+        run: bash scripts/deploy/install-tools.sh "$RUNNER_TEMP/bin"
+
+      - name: Registry sign-in
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: One image for both processors
+        id: image
+        run: |
+          image="$REGISTRY/agent-runtime"
+          docker buildx imagetools create --tag "$image:$VERSION" "$image@$(cat release/digest-amd64)" "$image@$(cat release/digest-arm64)"
+          digest="$(docker buildx imagetools inspect "$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)"
+          printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
+          echo "ref=$image@$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Sign the image and attest its SBOMs (keyless)
+        env:
+          REF: ${{ steps.image.outputs.ref }}
+        run: |
+          cosign sign --yes --recursive "$REF"
+          for arch in amd64 arm64; do
+            cosign attest --yes --type cyclonedx --predicate "release/sbom-$arch.cdx.json" "$REGISTRY/agent-runtime@$(cat "release/digest-$arch")"
+          done
+
+      - name: The chart, with the image by its digest
+        env:
+          REF: ${{ steps.image.outputs.ref }}
+        run: |
+          bun infra/agent-runtime/release.ts --version "$VERSION" --image "$REF" --part "linux/amd64=$(cat release/digest-amd64)" --part "linux/arm64=$(cat release/digest-arm64)" --out release/chart
+          cp release/chart/nexgile-agents/images.txt release/
+          helm package release/chart/nexgile-agents --destination release
+          helm push "release/nexgile-agents-$VERSION.tgz" "oci://$REGISTRY/charts" 2>&1 | tee release/push.log
+          digest="$(sed -n 's/^Digest: *//p' release/push.log)"
+          printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
+          cosign sign --yes "$REGISTRY/charts/nexgile-agents@$digest"
+          {
+            echo "## Nexgile agents $VERSION"
+            echo '```'
+            cat release/images.txt
+            echo "$REGISTRY/charts/nexgile-agents@$digest"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the chart, the list of images and the SBOMs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nexgile-agents-${{ inputs.version }}
+          path: |
+            release/nexgile-agents-*.tgz
+            release/images.txt
+            release/sbom-*.cdx.json
+          retention-days: 90

@@ -1,0 +1,10 @@
+apiVersion: v2
+name: nexgile-agents
+description: Nexgile's agent Runtime with its Console, in the Kubernetes cluster of a company
+type: application
+# Of the chart. The version of the program is that of the image, and the two change apart from each other
+version: 0.1.0
+kubeVersion: ">=1.31.0-0"
+home: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode
+sources:
+  - https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/tree/main/infra/agent-runtime/chart

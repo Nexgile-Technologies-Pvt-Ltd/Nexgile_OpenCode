@@ -1,0 +1,14 @@
+The Runtime is installed as "{{ include "agents.name" . }}" with {{ .Values.replicas }} {{ eq (int .Values.replicas) 1 | ternary "replica" "replicas" }}.
+
+1. Wait until it works, and look whether it can reach everything:
+
+     kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "agents.name" . }}
+     helm -n {{ .Release.Namespace }} test {{ .Release.Name }}
+
+2. {{ if .Values.ingress.enabled }}Open http{{ if .Values.ingress.tlsSecret }}s{{ end }}://{{ .Values.ingress.host }}{{ .Values.ingress.path }} and sign in.{{ else }}Lead the "address" of your settings to the Service "{{ include "agents.name" . }}", open it, and sign in.{{ end }}
+
+When a pod does not start, its last words say why:
+
+     kubectl -n {{ .Release.Namespace }} describe pod -l app.kubernetes.io/instance={{ .Release.Name }}
+
+The guide: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/install.md

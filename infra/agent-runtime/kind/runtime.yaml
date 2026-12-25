@@ -1,0 +1,43 @@
+# The settings of the Runtime in infra/tests/agent-runtime-chart.test.ts. An installation has nearly the same: docs/agents/install.md
+address: https://company.acme.svc.cluster.local:8450
+database:
+  url: { env: DATABASE_URL }
+objects:
+  s3:
+    bucket: agents
+    region: us-east-1
+    endpoint: https://s3.acme.svc.cluster.local:8333
+    accessKeyId: { env: S3_ACCESS_KEY_ID }
+    secretAccessKey: { env: S3_SECRET_ACCESS_KEY }
+encryptionKeys:
+  - { id: key-1, key: { env: ENCRYPTION_KEY } }
+signIn:
+  issuer: https://company.acme.svc.cluster.local:8452
+  clientId: nexgile-agents
+  clientSecret: { env: SIGN_IN_SECRET }
+models:
+  connections:
+    made-up: { kind: openai-compatible, address: "https://company.acme.svc.cluster.local:8453/v1", key: none }
+  exchangeRates: { EUR: "1.10" }
+  areas:
+    finance:
+      main: { connection: made-up, model: made-up-1, prices: { input: "0", output: "0" } }
+      reserve: { connection: made-up, model: made-up-2, prices: { input: "0", output: "0" } }
+releases:
+  keys:
+    - { name: Acme, publicKey: { file: /run/secrets/agents/release.pub } }
+areas:
+  finance:
+    name: Finance
+    timeZone: Europe/Berlin
+    forTests: true
+    connections:
+      ledgerly:
+        kind: http
+        settings: { url: "https://company.acme.svc.cluster.local:8451/ledgerly", sign_in: { header: X-Api-Key } }
+        secret: { file: /run/secrets/agents/ledgerly-key }
+    roles:
+      administrator: { people: [ida@acme.test] }
+      operator: { people: [ida@acme.test] }
+      finance-lead: { people: [lena@acme.test] }
+      finance-head: { people: [hugo@acme.test] }

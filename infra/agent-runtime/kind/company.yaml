@@ -1,0 +1,126 @@
+# What a company brings to its own cluster, made up for infra/tests/agent-runtime-chart.test.ts: a database that lets nobody in without
+# encryption, an object store that speaks S3, and the sign-in service, the finance system and the model of ./doors.ts. All certificates are
+# of the company's own authority. The test makes the Secrets "tls", "database" and "company".
+apiVersion: v1
+kind: Service
+metadata: { name: database }
+spec: { selector: { app: database }, ports: [{ port: 5432 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: database }
+spec:
+  selector: { matchLabels: { app: database } }
+  template:
+    metadata: { labels: { app: database } }
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 1
+      securityContext: { runAsUser: 999, runAsGroup: 999, fsGroup: 999 }
+      containers:
+        - name: database
+          image: registry.acme.test/postgres:test
+          args: [-c, ssl=on, -c, ssl_cert_file=/tls/tls.crt, -c, ssl_key_file=/tls/tls.key]
+          env:
+            - { name: PGDATA, value: /var/lib/postgresql/data/rows }
+            - { name: POSTGRES_PASSWORD_FILE, value: /keys/postgres-password }
+          readinessProbe: { exec: { command: [pg_isready, -h, 127.0.0.1, -d, nexgile_agents] }, periodSeconds: 2, failureThreshold: 30 }
+          volumeMounts:
+            - { name: rows, mountPath: /var/lib/postgresql/data }
+            - { name: tls, mountPath: /tls }
+            - { name: keys, mountPath: /keys }
+            - { name: start, mountPath: /docker-entrypoint-initdb.d }
+      volumes:
+        - { name: rows, emptyDir: {} }
+        - { name: tls, secret: { secretName: tls, defaultMode: 0440 } }
+        - { name: keys, secret: { secretName: database, defaultMode: 0440 } }
+        - { name: start, configMap: { name: database } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: s3 }
+spec: { selector: { app: s3 }, ports: [{ port: 8333 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: s3 }
+spec:
+  selector: { matchLabels: { app: s3 } }
+  template:
+    metadata: { labels: { app: s3 } }
+    spec:
+      # Kubernetes would give it the variable S3_PORT, which it takes for a setting of its own
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: s3
+          image: registry.acme.test/seaweedfs:test
+          args: [mini, -s3.config=/config/s3.json, -s3.cert.file=/tls/tls.crt, -s3.key.file=/tls/tls.key, -master.telemetry=false]
+          readinessProbe: { tcpSocket: { port: 8333 }, periodSeconds: 2, failureThreshold: 60 }
+          volumeMounts:
+            - { name: rows, mountPath: /data }
+            - { name: tls, mountPath: /tls }
+            - { name: config, mountPath: /config }
+      volumes:
+        - { name: rows, emptyDir: {} }
+        - { name: tls, secret: { secretName: tls } }
+        - { name: config, secret: { secretName: s3 } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: company }
+spec:
+  selector: { app: company }
+  ports: [{ name: runtime, port: 8450 }, { name: business, port: 8451 }, { name: sign-in, port: 8452 }, { name: model, port: 8453 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: company }
+spec:
+  selector: { matchLabels: { app: company } }
+  template:
+    metadata: { labels: { app: company } }
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 1
+      securityContext: { fsGroup: 10001 }
+      containers:
+        - name: company
+          image: registry.acme.test/company:test
+          command: [bun, doors.ts]
+          env: &addresses
+            - { name: COMPANY_RUNTIME, value: "https://company.acme.svc.cluster.local:8450" }
+            - { name: COMPANY_SIGN_IN, value: "https://company.acme.svc.cluster.local:8452" }
+            - { name: LEDGERLY, value: "https://company.acme.svc.cluster.local:8451/ledgerly" }
+            - { name: RUNTIME_SERVICE, value: "http://agents.agents.svc.cluster.local" }
+            - { name: NODE_EXTRA_CA_CERTS, value: /tls/ca.crt }
+          readinessProbe: { tcpSocket: { port: 8453 }, periodSeconds: 1, failureThreshold: 60 }
+          volumeMounts: &keys
+            - { name: tls, mountPath: /tls }
+            - { name: runtime, mountPath: /keys/runtime }
+            - { name: company, mountPath: /keys/company }
+      volumes:
+        - { name: tls, secret: { secretName: tls } }
+        - { name: runtime, secret: { secretName: company, items: [{ key: sign-in-secret, path: sign-in-secret }] } }
+        - { name: company, secret: { secretName: company, items: [{ key: release.key, path: release.key }] } }
+---
+# Nodes of this company take images from its own registry only
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: own-registry-only }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules: [{ apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }]
+  validations:
+    - expression: object.spec.containers.all(one, one.image.startsWith('registry.acme.test/'))
+      message: This cluster takes images from registry.acme.test only.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: own-registry-only }
+spec:
+  policyName: own-registry-only
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector: { matchExpressions: [{ key: kubernetes.io/metadata.name, operator: In, values: [acme, agents] }] }

@@ -311,6 +311,17 @@ jobs:
           NEXGILE_IMAGE_AGENT_RUNTIME: nexgile/agent-runtime:ci
         run: bun test ./infra/tests/
 
+      # SHP-1: the chart in a cluster of three machines, which are containers here, with load and a replica that is killed. kind, kubectl
+      # and helm come with the runner's image
+      - name: The chart of the Runtime in a cluster
+        if: ${{ matrix.image == 'agent-runtime' }}
+        env:
+          NEXGILE_KIND_TESTS: agents
+          NEXGILE_IMAGE_AGENT_RUNTIME: ${{ matrix.tag }}
+        run: |
+          kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml --wait 180s
+          bun test ./infra/tests/agent-runtime-chart.test.ts
+
       - name: Smoke test (migrations task, healthy, /healthz)
         if: ${{ matrix.image == 'platform-api' }}
         env:

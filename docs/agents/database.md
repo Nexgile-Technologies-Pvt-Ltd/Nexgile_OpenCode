@@ -18,6 +18,8 @@ create role agents_owner login password '…' ;
 create role agents_program login password '…';
 grant nexgile_agents to agents_program;
 grant nexgile_agents to agents_owner with admin option;
+-- only when you are no superuser, as in Amazon RDS and Azure
+grant agents_owner to current_user;
 create database nexgile_agents owner agents_owner;
 ```
 

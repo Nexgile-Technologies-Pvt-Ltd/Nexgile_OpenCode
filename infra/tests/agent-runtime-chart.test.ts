@@ -1,0 +1,344 @@
+/**
+ * SHP-1 (#1437): infra/agent-runtime/chart. What Helm makes of it, and the whole of it in a cluster of its own, with a made-up company
+ * (infra/agent-runtime/kind) that has the rules of a strict one: no pod with rights, no image from outside its registry, a database that
+ * lets nobody in without encryption, and a certificate authority of its own.
+ *
+ *   docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
+ *   kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml
+ *   NEXGILE_KIND_TESTS=agents bun test ./infra/tests/agent-runtime-chart.test.ts     # the name of the cluster
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { generateKeys } from '../../packages/agent-spec/src/release/index.ts'
+import { DEV_LEDGERLY } from '../dev/fake-business.ts'
+import { ROOT } from '../image-rules.ts'
+
+const HERE = join(ROOT, 'infra/agent-runtime')
+const CHART = join(HERE, 'chart')
+const CLUSTER = process.env.NEXGILE_KIND_TESTS ?? ''
+const IMAGE = process.env.NEXGILE_IMAGE_AGENT_RUNTIME || 'nexgile/agent-runtime:dev'
+
+interface Result { status: number | null; stdout: string; stderr: string }
+const run = (command: string, args: string[], input?: string): Result => spawnSync(command, args, { encoding: 'utf8', input, maxBuffer: 64 << 20 })
+/** The words of a command that has to work. */
+function must(command: string, args: string[], input?: string): string {
+  const { status, stdout, stderr } = run(command, args, input)
+  if (status !== 0) throw new Error(`${command} ${args.join(' ')}\n${stdout}${stderr}`)
+  return stdout
+}
+
+interface Resource {
+  kind: string
+  metadata: { name: string; annotations?: Record<string, string> }
+  spec?: any
+  data?: Record<string, string>
+}
+
+const folder = mkdtempSync(join(tmpdir(), 'agent-runtime-chart-'))
+afterAll(() => rmSync(folder, { recursive: true, force: true }))
+const SETTINGS = join(HERE, 'kind/runtime.yaml')
+/** The least that an installation has to say. */
+const LEAST = { image: { repository: 'registry.acme.test/nexgile/agent-runtime', digest: `sha256:${'0'.repeat(64)}` }, migration: { ownerSecret: { name: 'agents-owner' } }, network: { targets: [{ name: 'database', to: [{ ipBlock: { cidr: '10.20.0.0/24' } }], ports: [5432] }] } }
+
+function values(more: object): string {
+  const file = join(folder, `values-${crypto.randomUUID()}.yaml`)
+  writeFileSync(file, JSON.stringify(more))
+  return file
+}
+
+function render(more: object, args = ['--set-file', `settings=${SETTINGS}`]): { resources: Resource[]; problem: string } {
+  const { status, stdout, stderr } = run('helm', ['template', 'agents', CHART, '--namespace', 'agents', '--values', values(more), ...args])
+  if (status !== 0) return { resources: [], problem: stderr }
+  return { resources: stdout.split(/^---$/m).map((text) => Bun.YAML.parse(text) as Resource | null).filter((one) => one !== null), problem: '' }
+}
+const find = (resources: Resource[], kind: string, name = 'agents'): Resource => {
+  const found = resources.find((one) => one.kind === kind && one.metadata.name === name)
+  if (!found) throw new Error(`There is no ${kind} ${name}.`)
+  return found
+}
+
+describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () => {
+  test('every pod runs without rights, with a file system that is only read, and with limits', () => {
+    const { resources } = render(LEAST)
+    const pods = [find(resources, 'Deployment').spec.template.spec, find(resources, 'Job', 'agents-migrate').spec.template.spec, find(resources, 'Pod', 'agents-test').spec]
+    for (const pod of pods) {
+      expect(pod).toMatchObject({ automountServiceAccountToken: false, securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: 'RuntimeDefault' } } })
+      for (const container of pod.containers) {
+        expect(container.securityContext).toEqual({ allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] } })
+        expect(container.resources.limits.memory).toBeString()
+        // its last words say why it ended
+        expect(container.terminationMessagePolicy).toBe('FallbackToLogsOnError')
+        expect(container.image).toBe(`registry.acme.test/nexgile/agent-runtime@sha256:${'0'.repeat(64)}`)
+      }
+    }
+  })
+
+  test('two replicas on two machines, which are asked whether they live and whether they can work', () => {
+    const { spec } = find(render(LEAST).resources, 'Deployment')
+    const [container] = spec.template.spec.containers
+    expect(spec).toMatchObject({ replicas: 2, strategy: { rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } } })
+    expect(spec.template.spec.topologySpreadConstraints.map((one: { topologyKey: string }) => one.topologyKey)).toEqual(['kubernetes.io/hostname', 'topology.kubernetes.io/zone'])
+    expect([container.livenessProbe.httpGet.path, container.readinessProbe.httpGet.path]).toEqual(['/health/live', '/health/ready'])
+    // docs/agents/runtime.md: 40 seconds for the end, after the 5 in which nothing new comes any more
+    expect(spec.template.spec.terminationGracePeriodSeconds).toBeGreaterThanOrEqual(45)
+  })
+
+  test('only the task of the migration gets the login of the owner', () => {
+    const { resources } = render(LEAST)
+    const holders = resources.filter((one) => JSON.stringify(one).includes('agents-owner')).map(({ kind, metadata }) => `${kind} ${metadata.name}`)
+    expect(holders).toEqual(['Job agents-migrate'])
+    expect(find(resources, 'Job', 'agents-migrate').metadata.annotations?.['helm.sh/hook']).toBe('pre-install,pre-upgrade')
+    expect(render({ ...LEAST, migration: { enabled: false } }).resources.some(({ kind }) => kind === 'Job')).toBe(false)
+  })
+
+  test('the network lets it reach what is named and the name service, and nothing else', () => {
+    const { resources } = render({ ...LEAST, network: { ...LEAST.network, from: [{ namespaceSelector: { matchLabels: { name: 'way-in' } } }] } })
+    const names = { namespaceSelector: {}, podSelector: { matchLabels: { 'k8s-app': 'kube-dns' } } }
+    const out = [{ to: [names], ports: [{ protocol: 'UDP', port: 53 }, { protocol: 'TCP', port: 53 }] }, { to: [{ ipBlock: { cidr: '10.20.0.0/24' } }], ports: [{ protocol: 'TCP', port: 5432 }] }]
+    expect(find(resources, 'NetworkPolicy').spec).toMatchObject({ policyTypes: ['Ingress', 'Egress'], egress: out })
+    expect(find(resources, 'NetworkPolicy').spec.ingress[0].from[0]).toEqual({ namespaceSelector: { matchLabels: { name: 'way-in' } } })
+    expect(find(resources, 'NetworkPolicy', 'agents-migrate').spec).toMatchObject({ policyTypes: ['Ingress', 'Egress'], egress: out })
+    expect(render({ ...LEAST, network: { enabled: false } }).resources.some(({ kind }) => kind === 'NetworkPolicy')).toBe(false)
+  })
+
+  test('other settings make other pods, and they stand in the cluster as they are in the file', () => {
+    const file = join(folder, 'other.yaml')
+    writeFileSync(file, `${readFileSync(SETTINGS, 'utf8')}# one more line\n`)
+    const [one, other] = [render(LEAST), render(LEAST, ['--set-file', `settings=${file}`])].map(({ resources }) => resources)
+    const sum = (resources: Resource[]) => find(resources, 'Deployment').spec.template.metadata.annotations['checksum/settings']
+    expect(sum(one!)).not.toBe(sum(other!))
+    expect(find(one!, 'ConfigMap').data!['runtime.yaml']!.trim()).toBe(readFileSync(SETTINGS, 'utf8').trim())
+  })
+
+  test('the choices of an installation: roles of a cloud, an own registry, own authorities, files, a folder, a way in', () => {
+    const { resources, problem } = render({
+      ...LEAST,
+      image: { ...LEAST.image, pullSecrets: ['registry'] },
+      serviceAccount: { annotations: { 'eks.amazonaws.com/role-arn': 'arn:aws:iam::123456789012:role/agents' } },
+      podLabels: { 'azure.workload.identity/use': 'true' },
+      extraAuthorities: { configMap: 'authorities' },
+      secrets: { env: ['agents-env'], files: [{ secret: 'agents-files', path: '/run/secrets/agents' }] },
+      folder: { existingClaim: 'values' },
+      ingress: { enabled: true, host: 'agents.example.com', tlsSecret: 'agents-tls', className: 'nginx' },
+    })
+    expect(problem).toBe('')
+    for (const pod of [find(resources, 'Deployment').spec.template, find(resources, 'Job', 'agents-migrate').spec.template]) {
+      expect(pod.spec.imagePullSecrets).toEqual([{ name: 'registry' }])
+      const [container] = pod.spec.containers
+      expect(container.envFrom).toEqual([{ secretRef: { name: 'agents-env' } }])
+      expect(container.env).toContainEqual({ name: 'NODE_EXTRA_CA_CERTS', value: '/etc/nexgile-agents-authorities/ca.pem' })
+      expect(container.volumeMounts.map((one: { mountPath: string }) => one.mountPath)).toEqual(['/etc/nexgile-agents', '/etc/nexgile-agents-authorities', '/run/secrets/agents', '/var/lib/nexgile-agents'])
+      expect(pod.spec.volumes.map((one: { name: string }) => one.name).sort()).toEqual(container.volumeMounts.map((one: { name: string }) => one.name).sort())
+    }
+    expect(find(resources, 'Deployment').spec.template.metadata.labels['azure.workload.identity/use']).toBe('true')
+    expect(find(resources, 'ServiceAccount').metadata.annotations).toEqual({ 'eks.amazonaws.com/role-arn': 'arn:aws:iam::123456789012:role/agents' })
+    expect(find(resources, 'Ingress').spec).toMatchObject({ ingressClassName: 'nginx', tls: [{ hosts: ['agents.example.com'], secretName: 'agents-tls' }] })
+  })
+
+  test('the examples of the guide are complete: the settings pass "check", and the chart takes the choices', async () => {
+    const guide = readFileSync(join(ROOT, 'docs/agents/install.md'), 'utf8')
+    const example = (name: string) => new RegExp(`^\`\`\`yaml\n(# ${name}\n[\\s\\S]*?)^\`\`\`$`, 'm').exec(guide)![1]!
+    const files = join(folder, 'guide')
+    mkdirSync(files)
+    writeFileSync(join(files, 'release.pub'), (await generateKeys()).public_key)
+    writeFileSync(join(files, 'ledgerly-key'), 'a made-up key')
+    writeFileSync(join(files, 'runtime.yaml'), example('runtime.yaml').replaceAll('/run/secrets/agents', files))
+    // the entries of the Secret "agents-env" in the guide
+    const env = { DATABASE_URL: 'postgres://agents_program:x@database.example.com:5432/nexgile_agents?sslmode=verify-full', SIGN_IN_SECRET: 'x', ENCRYPTION_KEY: randomBytes(32).toString('base64') }
+    for (const name of Object.keys(env)) expect(guide).toContain(`--from-literal=${name}=`)
+    const { status, stderr } = spawnSync(process.execPath, [join(ROOT, 'apps/agent-runtime/src/main.ts'), 'check', '--settings', join(files, 'runtime.yaml')], { encoding: 'utf8', env: { PATH: process.env.PATH, ...env } })
+    expect({ status, stderr }).toEqual({ status: 0, stderr: '' })
+
+    const chosen = Bun.YAML.parse(example('my-values.yaml')) as object
+    const { resources, problem } = render({ ...chosen, image: LEAST.image }, ['--set-file', `settings=${join(files, 'runtime.yaml')}`])
+    expect(problem).toBe('')
+    expect(resources.map(({ kind }) => kind)).toEqual(expect.arrayContaining(['Deployment', 'Ingress', 'Job', 'NetworkPolicy', 'ServiceAccount']))
+  }, 30_000)
+
+  test('says what is missing, and does not take a word that it does not know', () => {
+    expect(render({ ...LEAST, image: {} }).problem).toContain('image.repository is missing')
+    expect(render({ ...LEAST, image: { repository: 'r' } }).problem).toContain('image.digest is missing')
+    expect(render({ ...LEAST, migration: {} }).problem).toContain('migration.ownerSecret.name is missing')
+    expect(render({ ...LEAST, network: {} }).problem).toContain('network.targets is empty')
+    expect(render(LEAST, []).problem).toContain('settings are missing')
+    expect(render({ ...LEAST, replica: 3 }).problem).toContain('replica')
+    expect(render({ ...LEAST, image: { ...LEAST.image, digest: 'latest' } }).problem).toContain('digest')
+    expect(render({ ...LEAST, secrets: { files: [{ secret: 'one' }] } }).problem).toContain('path')
+  })
+})
+
+describe.skipIf(CLUSTER === '')(`in the cluster "${CLUSTER}" of kind (NEXGILE_KIND_TESTS)`, () => {
+  const kubectl = (...args: string[]) => run('kubectl', ['--context', `kind-${CLUSTER}`, ...args])
+  const mustKubectl = (args: string[], input?: string) => must('kubectl', ['--context', `kind-${CLUSTER}`, ...args], input)
+  const helm = (...args: string[]) => run('helm', ['--kube-context', `kind-${CLUSTER}`, '--namespace', 'agents', ...args])
+  const word = () => randomBytes(24).toString('hex')
+  const secrets = { owner: word(), program: word(), postgres: word(), signIn: word(), key: randomBytes(32).toString('base64'), s3: word() }
+
+  /** What an administrator writes: nothing but names of what they have made before. */
+  const CHOICES = {
+    image: { repository: 'registry.acme.test/nexgile/agent-runtime', tag: 'test', pullPolicy: 'Never' },
+    migration: { ownerSecret: { name: 'agents-owner' } },
+    secrets: { env: ['agents-env'], files: [{ secret: 'agents-files', path: '/run/secrets/agents' }] },
+    extraAuthorities: { configMap: 'authorities' },
+    network: {
+      targets: [{ name: 'the company', to: [{ namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': 'acme' } } }], ports: [5432, 8333, 8451, 8452, 8453] }],
+      from: [{ namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': 'acme' } } }],
+    },
+  }
+  const install = (more: object = {}, settings = SETTINGS) => helm('upgrade', '--install', 'agents', CHART, '--values', values(CHOICES), '--values', values(more), '--set-file', `settings=${settings}`, '--wait', '--timeout', '150s')
+  /** The replicas that are there and do not end. */
+  const runtimes = (): string[] =>
+    (JSON.parse(mustKubectl(['-n', 'agents', 'get', 'pods', '-l', 'app.kubernetes.io/component=runtime', '-o', 'json'])).items as Array<{ metadata: { name: string; deletionTimestamp?: string }; status: { phase: string } }>)
+      .filter(({ metadata, status }) => !metadata.deletionTimestamp && status.phase === 'Running')
+      .map(({ metadata }) => metadata.name)
+  const secret = (namespace: string, name: string, entries: Record<string, string>) =>
+    mustKubectl(['apply', '-f', '-'], JSON.stringify({ apiVersion: 'v1', kind: 'Secret', metadata: { name, namespace }, stringData: entries }))
+
+  beforeAll(async () => {
+    const [name] = must('kubectl', ['config', 'get-contexts', `kind-${CLUSTER}`, '-o', 'name']).split('\n')
+    if (name !== `kind-${CLUSTER}`) throw new Error(`There is no cluster "${CLUSTER}" of kind.`)
+    kubectl('delete', 'namespace', 'agents', 'acme', '--ignore-not-found', '--wait')
+
+    // the images, under the names of the company's own registry: what a machine of the cluster does not have, it could not get
+    const context = join(folder, 'company')
+    for (const path of ['infra/dev', 'infra/agent-runtime', 'packages/server-core/src/account/__tests__', 'packages/ui/src/styles', 'packages/agent-runtime/examples', 'apps/agent-runtime/src/__tests__/browser.ts']) {
+      mkdirSync(dirname(join(context, path)), { recursive: true })
+      cpSync(join(ROOT, path), join(context, path), { recursive: true })
+    }
+    writeFileSync(join(context, 'Dockerfile'), `FROM ${IMAGE}\nCOPY . /app/\nWORKDIR /app/infra/agent-runtime/kind\n`)
+    // a build even where nothing is added: "kind load" takes no image that names other processors, whose files are not here
+    const build = (name: string, from: string, input?: string) => must('docker', ['build', '--quiet', '--provenance=false', '--tag', `registry.acme.test/${name}:test`, from], input)
+    build('company', context)
+    const image = (file: string, what: RegExp) => what.exec(readFileSync(join(ROOT, file), 'utf8'))![0]
+    const others = { postgres: image('infra/agent-runtime/compose.yaml', /postgres:16@sha256:[0-9a-f]{64}/), seaweedfs: image('infra/compose.yaml', /chrislusf\/seaweedfs:\S+@sha256:[0-9a-f]{64}/), 'nexgile/agent-runtime': IMAGE }
+    for (const [name, from] of Object.entries(others)) build(name, '-', `FROM ${from}\n`)
+    must('kind', ['load', 'docker-image', '--name', CLUSTER, ...['company', ...Object.keys(others)].map((one) => `registry.acme.test/${one}:test`)])
+
+    const openssl = (...args: string[]) => must('openssl', args)
+    const at = (file: string) => join(folder, file)
+    openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=Acme test authority', '-keyout', at('ca.key'), '-out', at('ca.pem'), '-addext', 'keyUsage=critical,keyCertSign')
+    openssl('req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=acme', '-keyout', at('server.key'), '-out', at('server.csr'))
+    writeFileSync(at('names'), 'subjectAltName=DNS:*.acme.svc.cluster.local\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n')
+    openssl('x509', '-req', '-in', at('server.csr'), '-CA', at('ca.pem'), '-CAkey', at('ca.key'), '-CAcreateserial', '-days', '2', '-extfile', at('names'), '-out', at('server.pem'))
+    const text = (file: string) => readFileSync(at(file), 'utf8')
+
+    // pods with any right are refused in the place where the Runtime is installed, and nothing talks to anything that no rule names
+    const closed = { apiVersion: 'networking.k8s.io/v1', kind: 'NetworkPolicy', metadata: { name: 'closed', namespace: 'agents' }, spec: { podSelector: {}, policyTypes: ['Ingress', 'Egress'] } }
+    mustKubectl(['apply', '-f', '-'], [{ apiVersion: 'v1', kind: 'Namespace', metadata: { name: 'acme' } }, { apiVersion: 'v1', kind: 'Namespace', metadata: { name: 'agents', labels: { 'pod-security.kubernetes.io/enforce': 'restricted' } } }, closed].map((one) => JSON.stringify(one)).join('\n---\n'))
+    const release = await generateKeys()
+    const url = (login: 'owner' | 'program') => `postgres://agents_${login}:${secrets[login]}@database.acme.svc.cluster.local:5432/nexgile_agents?sslmode=verify-full`
+    secret('acme', 'tls', { 'tls.crt': text('server.pem'), 'tls.key': text('server.key'), 'ca.crt': text('ca.pem') })
+    secret('acme', 'database', { 'postgres-password': secrets.postgres, 'owner-password': secrets.owner, 'program-password': secrets.program })
+    secret('acme', 's3', { 's3.json': JSON.stringify({ identities: [{ name: 'agents', credentials: [{ accessKey: 'agents', secretKey: secrets.s3 }], actions: ['Read:agents', 'Write:agents', 'List:agents'] }] }) })
+    secret('acme', 'company', { 'sign-in-secret': secrets.signIn, 'release.key': release.private_key })
+    secret('agents', 'agents-owner', { url: url('owner') })
+    secret('agents', 'agents-env', { DATABASE_URL: url('program'), ENCRYPTION_KEY: secrets.key, SIGN_IN_SECRET: secrets.signIn, S3_ACCESS_KEY_ID: 'agents', S3_SECRET_ACCESS_KEY: secrets.s3 })
+    secret('agents', 'agents-files', { 'release.pub': release.public_key, 'ledgerly-key': DEV_LEDGERLY.apiKeys.clerk })
+    mustKubectl(['-n', 'agents', 'create', 'configmap', 'authorities', `--from-file=ca.pem=${at('ca.pem')}`])
+    writeFileSync(at('closed.sh'), `printf 'local all all trust\\nhostssl all all all scram-sha-256\\n' > "$PGDATA/pg_hba.conf"\n`)
+    mustKubectl(['-n', 'acme', 'create', 'configmap', 'database', `--from-file=1.sh=${join(HERE, 'compose/logins.sh')}`, `--from-file=2.sh=${at('closed.sh')}`])
+    mustKubectl(['-n', 'acme', 'apply', '-f', join(HERE, 'kind/company.yaml')])
+    for (const name of ['database', 's3', 'company']) mustKubectl(['-n', 'acme', 'rollout', 'status', `deployment/${name}`, '--timeout=120s'])
+    mustKubectl(['-n', 'acme', 'exec', 'deployment/s3', '--', 'sh', '-c', 'echo "s3.bucket.create -name agents" | weed shell'])
+  }, 600_000)
+
+  /** Runs load.ts in the company. `during` happens some seconds after the work began. */
+  async function load(name: string, count: number, firstInvoice: number, during: () => void): Promise<Record<string, unknown>> {
+    const { template } = JSON.parse(mustKubectl(['-n', 'acme', 'get', 'deployment', 'company', '-o', 'json'])).spec
+    const [container] = template.spec.containers
+    const { readinessProbe: _, ...rest } = container
+    const pod = { ...template.spec, restartPolicy: 'Never', containers: [{ ...rest, command: ['bun', 'load.ts', String(count), String(firstInvoice)] }] }
+    mustKubectl(['-n', 'acme', 'apply', '-f', '-'], JSON.stringify({ apiVersion: 'v1', kind: 'Pod', metadata: { name }, spec: pod }))
+    const words = () => kubectl('-n', 'acme', 'logs', name).stdout
+    const until = async (what: string, seconds: number) => {
+      for (const end = Date.now() + seconds * 1000; !words().includes(what); await Bun.sleep(300)) {
+        const phase = kubectl('-n', 'acme', 'get', 'pod', name, '-o', 'jsonpath={.status.phase}').stdout
+        if (Date.now() > end || phase === 'Failed') throw new Error(`"${what}" did not come: ${words().slice(-3000)}\n${kubectl('-n', 'agents', 'logs', '-l', 'app.kubernetes.io/component=runtime', '--tail', '20').stdout}`)
+      }
+    }
+    await until('The load begins.', 60)
+    await Bun.sleep(4000)
+    during()
+    await until('REPORT ', 240)
+    return JSON.parse(/^REPORT (.*)$/m.exec(words())![1]!)
+  }
+
+  test('installs in one command, although nobody has rights, no image comes from outside and the network is closed', () => {
+    const { status, stdout, stderr } = install()
+    expect({ status, stderr: status === 0 ? '' : `${stderr}${kubectl('-n', 'agents', 'describe', 'pods').stdout}` }).toEqual({ status: 0, stderr: '' })
+    expect(stdout).toContain('rollout status deployment/agents')
+    expect(runtimes()).toHaveLength(2)
+    const nodes = mustKubectl(['-n', 'agents', 'get', 'pods', '-l', 'app.kubernetes.io/component=runtime', '-o', 'jsonpath={.items[*].spec.nodeName}']).split(' ')
+    expect(new Set(nodes).size).toBe(2)
+    expect(helm('test', 'agents', '--timeout', '60s')).toMatchObject({ status: 0, stdout: expect.stringMatching(/Phase: +Succeeded/) })
+  }, 200_000)
+
+  test('reaches what is named, and nothing else', () => {
+    const reach = (namespace: string, from: string, address: string) =>
+      kubectl('-n', namespace, 'exec', `deployment/${from}`, '--', 'bun', '--no-env-file', '--config=/app/program.toml', '-e', `fetch(${JSON.stringify(address)}, { signal: AbortSignal.timeout(3000), tls: { rejectUnauthorized: false } }).then(() => console.log('answer'), () => console.log('closed'))`).stdout.trim()
+    const [model, sameMachine, controlPlane] = ['https://company.acme.svc.cluster.local:8453/v1', 'https://company.acme.svc.cluster.local:8450/health/live', 'https://kubernetes.default.svc.cluster.local/version'] as const
+    // whoever has no such rules reaches all three. When the Runtime does too, the network of this cluster enforces no rules at all: that of
+    // kind needs a kernel with NFT_QUEUE
+    for (const address of [model, sameMachine, controlPlane]) expect([address, reach('acme', 'company', address)]).toEqual([address, 'answer'])
+    for (const [address, what] of [[model, 'answer'], [sameMachine, 'closed'], [controlPlane, 'closed']]) expect([address, reach('agents', 'agents', address!)]).toEqual([address, what])
+  }, 60_000)
+
+  test('a replica that is killed under load: no run is lost, no refund is booked twice, and nobody waits longer than 10 seconds', async () => {
+    const [killed] = runtimes()
+    // as a crash does it: Kubernetes hears of it afterwards, and still sends requests there
+    const crash = () => {
+      const { spec, status } = JSON.parse(mustKubectl(['-n', 'agents', 'get', 'pod', killed!, '-o', 'json']))
+      const container = status.containerStatuses[0].containerID.replace('containerd://', '')
+      const pid = must('docker', ['exec', spec.nodeName, 'crictl', 'inspect', '--output', 'go-template', '--template', '{{.info.pid}}', container]).trim()
+      must('docker', ['exec', spec.nodeName, 'kill', '-9', pid])
+    }
+    const report = await load('load-1', 150, 1, crash)
+    console.log('one of two replicas killed:', JSON.stringify(report))
+    expect(report).toMatchObject({ runs: 150, states: { done: 150 }, booked: 150, bookedTwice: 0 })
+    expect(report.longestMs).toBeLessThan(10_000)
+    expect(mustKubectl(['-n', 'agents', 'get', 'pod', killed!, '-o', 'jsonpath={.status.containerStatuses[0].restartCount}'])).toBe('1')
+  }, 330_000)
+
+  test('a mistake in the settings: the update stops, the pod says which line it is, and the old version works on', () => {
+    const file = join(folder, 'mistake.yaml')
+    writeFileSync(file, readFileSync(SETTINGS, 'utf8').replace('timeZone: Europe/Berlin', 'timeZone: Berlin'))
+    const line = readFileSync(file, 'utf8').split('\n').findIndex((one) => one.includes('timeZone: Berlin')) + 1
+    const before = runtimes()
+    const { status, stderr } = install({}, file)
+    expect({ status, stderr }).toEqual({ status: 1, stderr: expect.stringContaining('agents-migrate') })
+    const lastWords = (component: string, state: string) => mustKubectl(['-n', 'agents', 'get', 'pods', '-l', `app.kubernetes.io/component=${component}`, '-o', `jsonpath={.items[*].status.containerStatuses[*].${state}}`])
+    const words = lastWords('migrate', 'state.terminated.message')
+    expect(words).toContain('areas.finance.timeZone')
+    expect(words).toContain(String(line))
+    // it was not tried again: the setting would be as wrong as before
+    expect(lastWords('migrate', 'state.terminated.exitCode')).toBe('2')
+    expect(runtimes().sort()).toEqual(before.sort())
+
+    // without the task, the pod of the program says the same
+    const { status: again } = helm('upgrade', 'agents', CHART, '--values', values(CHOICES), '--set', 'migration.enabled=false', '--set-file', `settings=${file}`, '--wait', '--timeout', '20s')
+    expect(again).toBe(1)
+    expect(lastWords('runtime', 'lastState.terminated.message') + lastWords('runtime', 'state.terminated.message')).toContain('areas.finance.timeZone')
+    expect(runtimes()).toEqual(expect.arrayContaining(before))
+  }, 200_000)
+
+  test('one replica only, which is killed under load: its runs wait and come to their end, each once', async () => {
+    expect(install({ replicas: 1 }).stderr).toBe('')
+    const [only, ...more] = runtimes()
+    expect(more).toEqual([])
+    const report = await load('load-2', 60, 501, () => mustKubectl(['-n', 'agents', 'delete', 'pod', only!, '--force', '--grace-period=0', '--wait=false']))
+    console.log('the only replica killed:', JSON.stringify(report))
+    expect(report).toMatchObject({ runs: 60, states: { done: 60 }, booked: 60, bookedTwice: 0 })
+  }, 400_000)
+
+  test('takes everything away again, and leaves the Secrets that it did not make', () => {
+    expect(helm('uninstall', 'agents', '--wait').status).toBe(0)
+    // its last steps get the time that they need
+    mustKubectl(['-n', 'agents', 'wait', '--for=delete', 'pod', '-l', 'app.kubernetes.io/instance=agents', '--timeout=60s'])
+    const left = mustKubectl(['-n', 'agents', 'get', 'all,configmap,secret,networkpolicy,serviceaccount,poddisruptionbudget,job', '-o', 'name']).trim().split('\n').sort()
+    expect(left).toEqual(['configmap/authorities', 'configmap/kube-root-ca.crt', 'networkpolicy.networking.k8s.io/closed', 'secret/agents-env', 'secret/agents-files', 'secret/agents-owner', 'serviceaccount/default'])
+  }, 120_000)
+})

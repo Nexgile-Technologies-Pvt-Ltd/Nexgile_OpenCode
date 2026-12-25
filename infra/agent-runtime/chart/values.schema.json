@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "words": { "type": "object", "additionalProperties": { "type": "string" } },
+    "names": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+  },
+  "properties": {
+    "global": { "type": "object" },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "pattern": "^[^@\\s]*$" },
+        "digest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
+        "tag": { "type": "string" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] },
+        "pullSecrets": { "$ref": "#/definitions/names" }
+      }
+    },
+    "settings": { "type": "string" },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "env": { "$ref": "#/definitions/names" },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["secret", "path"],
+            "properties": { "secret": { "type": "string", "minLength": 1 }, "path": { "type": "string", "pattern": "^/" } }
+          }
+        }
+      }
+    },
+    "migration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "ownerSecret": { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string" }, "key": { "type": "string", "minLength": 1 } } },
+        "resources": { "type": "object" }
+      }
+    },
+    "replicas": { "type": "integer", "minimum": 1 },
+    "extraAuthorities": { "type": "object", "additionalProperties": false, "properties": { "configMap": { "type": "string" }, "key": { "type": "string", "minLength": 1 } } },
+    "serviceAccount": { "type": "object", "additionalProperties": false, "properties": { "create": { "type": "boolean" }, "name": { "type": "string" }, "annotations": { "$ref": "#/definitions/words" } } },
+    "service": { "type": "object", "additionalProperties": false, "properties": { "type": { "enum": ["ClusterIP", "NodePort", "LoadBalancer"] }, "port": { "$ref": "#/definitions/port" }, "annotations": { "$ref": "#/definitions/words" } } },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "className": { "type": "string" },
+        "annotations": { "$ref": "#/definitions/words" },
+        "host": { "type": "string" },
+        "path": { "type": "string", "pattern": "^/" },
+        "tlsSecret": { "type": "string" }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "to", "ports"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[^\\n]+$" },
+              "to": { "type": "array", "minItems": 1, "items": { "type": "object" } },
+              "ports": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/port" } }
+            }
+          }
+        },
+        "from": { "type": "array", "items": { "type": "object" } },
+        "dns": { "type": "array", "minItems": 1, "items": { "type": "object" } }
+      }
+    },
+    "resources": { "type": "object" },
+    "folder": { "type": "object", "additionalProperties": false, "properties": { "existingClaim": { "type": "string" } } },
+    "podAnnotations": { "$ref": "#/definitions/words" },
+    "podLabels": { "$ref": "#/definitions/words" },
+    "nodeSelector": { "$ref": "#/definitions/words" },
+    "tolerations": { "type": "array", "items": { "type": "object" } },
+    "affinity": { "type": "object" },
+    "priorityClassName": { "type": "string" }
+  }
+}

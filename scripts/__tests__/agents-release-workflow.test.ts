@@ -1,0 +1,93 @@
+/**
+ * SHP-1 (#1437): .github/workflows/agents-release.yml publishes the Runtime for customers. Nothing is pushed that was not tested and
+ * scanned, everything that is pushed is signed, and the chart names the image by its digest (infra/agent-runtime/release.ts).
+ */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import yaml from 'js-yaml'
+import { imageList, writeChart } from '../../infra/agent-runtime/release.ts'
+
+const ROOT = resolve(import.meta.dir, '../..')
+const read = (file: string) => readFileSync(join(ROOT, file), 'utf8')
+
+interface Step { name?: string; run?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string> }
+interface Workflow {
+  on: Record<string, unknown>
+  permissions: Record<string, string>
+  env: Record<string, string>
+  jobs: Record<string, { if?: string; needs?: string; permissions?: Record<string, string>; strategy?: { matrix: { include: Array<Record<string, string>> } }; steps: Step[] }>
+}
+const load = (file: string) => yaml.load(read(file)) as Workflow
+const workflow = load('.github/workflows/agents-release.yml')
+const { check, image, release } = workflow.jobs as Record<'check' | 'image' | 'release', Workflow['jobs'][string]>
+const names = (job: { steps: Step[] }) => job.steps.map(({ name }) => name)
+const step = (job: { steps: Step[] }, name: string) => job.steps.find((one) => one.name === name)!
+
+describe('the workflow', () => {
+  test('is started by a person, on main only, and each job may do no more than it needs', () => {
+    expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch'])
+    expect(check.if).toBe("${{ github.ref == 'refs/heads/main' }}")
+    expect([image.needs, release.needs]).toEqual(['check', 'image'])
+    expect(workflow.permissions).toEqual({ contents: 'read' })
+    expect([check, image, release].map((job) => job.permissions)).toEqual([
+      { contents: 'read', packages: 'read' },
+      { contents: 'read', packages: 'write' },
+      { contents: 'read', packages: 'write', 'id-token': 'write' },
+    ])
+  })
+
+  test('builds for both processors, each on a machine of its own kind', () => {
+    expect(image.strategy!.matrix.include).toEqual([{ arch: 'amd64', runner: 'ubuntu-24.04' }, { arch: 'arm64', runner: 'ubuntu-24.04-arm' }])
+  })
+
+  test('pushes only what was tested and scanned, and signs what it pushed', () => {
+    const order = names(image)
+    for (const before of ['Release rules', 'Vulnerability scan', 'SBOM (CycloneDX)']) expect(order.indexOf(before)).toBeLessThan(order.indexOf('Push by digest'))
+    expect(order.indexOf('Release rules')).toBeGreaterThan(order.indexOf('Build'))
+    expect(step(image, 'Build').with).toMatchObject({ push: false, file: 'infra/Dockerfile.agent-runtime' })
+    expect(names(release).slice(-4)).toEqual(['One image for both processors', 'Sign the image and attest its SBOMs (keyless)', 'The chart, with the image by its digest', 'Keep the chart, the list of images and the SBOMs'])
+    expect(step(release, 'Sign the image and attest its SBOMs (keyless)').run).toMatch(/cosign sign --yes --recursive "\$REF"[\s\S]*cosign attest --yes --type cyclonedx/)
+    expect(step(release, 'The chart, with the image by its digest').run).toContain('cosign sign --yes "$REGISTRY/charts/nexgile-agents@$digest"')
+  })
+
+  test('scans with the same tools and stops at the same findings as the release of the cloud', () => {
+    const cloud = load('.github/workflows/cloud-deploy.yml')
+    expect(workflow.env).toMatchObject({ SYFT_IMAGE: cloud.env.SYFT_IMAGE!, TRIVY_IMAGE: cloud.env.TRIVY_IMAGE! })
+    const gate = (one: Workflow) => /image --scanners .*/.exec(step(Object.values(one.jobs).find((job) => names(job).includes('Vulnerability scan'))!, 'Vulnerability scan').run!)![0]
+    expect(gate(workflow)).toBe(gate(cloud))
+  })
+
+  test('the guide tells customers to check exactly this identity', () => {
+    const guide = read('docs/agents/install.md')
+    expect(guide).toContain('https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/.github/workflows/agents-release.yml@refs/heads/main')
+    expect(guide).toContain(`oci://${workflow.env.REGISTRY}/charts/nexgile-agents`)
+  })
+})
+
+describe('the chart of a release', () => {
+  const out = mkdtempSync(join(tmpdir(), 'agents-release-'))
+  afterAll(() => rmSync(out, { recursive: true, force: true }))
+  const digest = (one: string) => `sha256:${one.repeat(64)}`
+  const image = `ghcr.io/acme/agent-runtime@${digest('a')}`
+  const made = { version: '1.4.0', image, parts: { 'linux/amd64': digest('b'), 'linux/arm64': digest('c') } }
+
+  test('names the image by its digest, and says which images there are', () => {
+    const folder = writeChart(made, out)
+    const text = (file: string) => readFileSync(join(folder, file), 'utf8')
+    expect(yaml.load(text('Chart.yaml'))).toMatchObject({ name: 'nexgile-agents', version: '1.4.0', appVersion: '1.4.0' })
+    expect((yaml.load(text('values.yaml')) as { image: object }).image).toMatchObject({ repository: 'ghcr.io/acme/agent-runtime', digest: digest('a') })
+    expect(text('images.txt').split('\n').filter((line) => line && !line.startsWith('#'))).toEqual([image])
+    for (const part of ['b', 'c']) expect(text('images.txt')).toContain(`ghcr.io/acme/agent-runtime@${digest(part)}`)
+    // apart from that it is the chart that was tested
+    expect(text('templates/deployment.yaml')).toBe(read('infra/agent-runtime/chart/templates/deployment.yaml'))
+  })
+
+  test('takes no image without a digest, and no word that is no version', () => {
+    expect(() => writeChart({ ...made, image: 'ghcr.io/acme/agent-runtime:1.4.0' }, out)).toThrow('by its digest')
+    expect(() => writeChart({ ...made, version: 'latest' }, out)).toThrow('no version')
+    expect(() => writeChart({ ...made, parts: { 'linux/arm64': '' } }, out)).toThrow('linux/arm64')
+    expect(imageList(made)).not.toContain(':latest')
+  })
+})

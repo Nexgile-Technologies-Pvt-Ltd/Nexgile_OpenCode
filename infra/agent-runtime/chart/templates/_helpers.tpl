@@ -1,0 +1,128 @@
+{{- define "agents.name" -}}
+{{- .Release.Name | trunc 50 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "agents.selector" -}}
+app.kubernetes.io/name: {{ .Chart.Name }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{- define "agents.labels" -}}
+{{ include "agents.selector" . }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/part-of: nexgile-agents
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
+{{- end }}
+
+{{- define "agents.image" -}}
+{{- $image := .Values.image }}
+{{- $repository := required "image.repository is missing: the address of the image, from the list of images of the release or in your own registry." $image.repository }}
+{{- if $image.digest }}{{ $repository }}@{{ $image.digest }}
+{{- else }}{{ $repository }}:{{ required "image.digest is missing: \"sha256:…\" from the list of images of the release. For a trial, image.tag is enough." $image.tag }}
+{{- end }}
+{{- end }}
+
+{{- define "agents.serviceAccount" -}}
+{{ .Values.serviceAccount.name | default (.Values.serviceAccount.create | ternary (include "agents.name" .) "default") }}
+{{- end }}
+
+{{- define "agents.settings" -}}
+{{ required "settings are missing: --set-file settings=runtime.yaml. docs/agents/runtime.md explains them." .Values.settings }}
+{{- end }}
+
+{{- /* What the pods of the program and the task have in common. The root of the file system is only read, and nobody needs a right of the system */ -}}
+{{- define "agents.pod" -}}
+automountServiceAccountToken: false
+enableServiceLinks: false
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  # so that it can read the files of Secrets
+  fsGroup: 10001
+  seccompProfile: { type: RuntimeDefault }
+{{- with .Values.image.pullSecrets }}
+imagePullSecrets:
+  {{- range . }}
+  - name: {{ . }}
+  {{- end }}
+{{- end }}
+{{- with .Values.nodeSelector }}
+nodeSelector: {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.tolerations }}
+tolerations: {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.priorityClassName }}
+priorityClassName: {{ . }}
+{{- end }}
+{{- end }}
+
+{{- define "agents.container" -}}
+image: {{ include "agents.image" . | quote }}
+imagePullPolicy: {{ .Values.image.pullPolicy }}
+# when it ends, "kubectl describe pod" shows its last words, such as the settings that are wrong
+terminationMessagePolicy: FallbackToLogsOnError
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+{{- with .Values.secrets.env }}
+envFrom:
+  {{- range . }}
+  - secretRef: { name: {{ . }} }
+  {{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "agents.authorities" -}}
+{{- if .Values.extraAuthorities.configMap }}
+- name: NODE_EXTRA_CA_CERTS
+  value: /etc/nexgile-agents-authorities/{{ .Values.extraAuthorities.key }}
+{{- end }}
+{{- end }}
+
+{{- define "agents.mounts" -}}
+- { name: settings, mountPath: /etc/nexgile-agents, readOnly: true }
+{{- if .Values.extraAuthorities.configMap }}
+- { name: authorities, mountPath: /etc/nexgile-agents-authorities, readOnly: true }
+{{- end }}
+{{- range $index, $files := .Values.secrets.files }}
+- { name: secret-{{ $index }}, mountPath: {{ $files.path }}, readOnly: true }
+{{- end }}
+{{- if .Values.folder.existingClaim }}
+- { name: folder, mountPath: /var/lib/nexgile-agents }
+{{- end }}
+{{- end }}
+
+{{- define "agents.volumes" -}}
+{{- with .Values.extraAuthorities.configMap }}
+- name: authorities
+  configMap: { name: {{ . }} }
+{{- end }}
+{{- range $index, $files := .Values.secrets.files }}
+- name: secret-{{ $index }}
+  secret: { secretName: {{ $files.secret }}, defaultMode: 0440 }
+{{- end }}
+{{- with .Values.folder.existingClaim }}
+- name: folder
+  persistentVolumeClaim: { claimName: {{ . }} }
+{{- end }}
+{{- end }}
+
+{{- /* The ways out: the name service of the cluster, and what the installation names */ -}}
+{{- define "agents.egress" -}}
+{{- if not .Values.network.targets }}
+{{- fail "network.targets is empty, so the Runtime could reach nothing. Name the database, the object store, the sign-in service, the models and the business systems, or set network.enabled=false when something else guards the network." }}
+{{- end }}
+- to: {{- toYaml .Values.network.dns | nindent 4 }}
+  ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+{{- range .Values.network.targets }}
+# {{ .name }}
+- to: {{- toYaml .to | nindent 4 }}
+  ports:
+    {{- range .ports }}
+    - { protocol: TCP, port: {{ . }} }
+    {{- end }}
+{{- end }}
+{{- end }}

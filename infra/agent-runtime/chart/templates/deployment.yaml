@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "agents.name" . }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      {{- include "agents.selector" . | nindent 6 }}
+      app.kubernetes.io/component: runtime
+  strategy:
+    # the new one works before an old one ends, also when there is only one
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    metadata:
+      labels:
+        {{- include "agents.selector" . | nindent 8 }}
+        app.kubernetes.io/component: runtime
+        {{- with .Values.podLabels }}{{- toYaml . | nindent 8 }}{{- end }}
+      annotations:
+        # other settings, other pods
+        checksum/settings: {{ include "agents.settings" . | sha256sum }}
+        {{- with .Values.podAnnotations }}{{- toYaml . | nindent 8 }}{{- end }}
+    spec:
+      {{- include "agents.pod" . | nindent 6 }}
+      serviceAccountName: {{ include "agents.serviceAccount" . }}
+      # 5 seconds until nothing new comes to it, 30 for the steps that run, and the end
+      terminationGracePeriodSeconds: 45
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      topologySpreadConstraints:
+        {{- range list "kubernetes.io/hostname" "topology.kubernetes.io/zone" }}
+        - maxSkew: 1
+          topologyKey: {{ . }}
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "agents.selector" $ | nindent 14 }}
+              app.kubernetes.io/component: runtime
+        {{- end }}
+      containers:
+        - name: runtime
+          {{- include "agents.container" . | nindent 10 }}
+          args: [run]
+          {{- with include "agents.authorities" . }}
+          env: {{- . | nindent 12 }}
+          {{- end }}
+          ports: [{ name: http, containerPort: 4150 }]
+          # it waits up to a minute for the database
+          startupProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              exec: { command: [sleep, "5"] }
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts: {{- include "agents.mounts" . | nindent 12 }}
+      volumes:
+        - name: settings
+          configMap: { name: {{ include "agents.name" . }} }
+        {{- include "agents.volumes" . | nindent 8 }}

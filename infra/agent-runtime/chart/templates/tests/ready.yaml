@@ -1,0 +1,38 @@
+# helm test: whether the Service leads to a Runtime whose database, object store and engine answer
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "agents.name" . }}-test
+  labels:
+    {{- include "agents.labels" . | nindent 4 }}
+    app.kubernetes.io/component: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  {{- include "agents.pod" . | nindent 2 }}
+  restartPolicy: Never
+  containers:
+    - name: test
+      image: {{ include "agents.image" . | quote }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      terminationMessagePolicy: FallbackToLogsOnError
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+      command: [bun, --no-env-file, --config=/app/program.toml, -e]
+      args:
+        - |
+          // the network of some clusters needs a moment until it knows a new pod
+          let last = ''
+          for (const end = Date.now() + 30_000; Date.now() < end; await Bun.sleep(1000)) {
+            const answer = await fetch('http://{{ include "agents.name" . }}:{{ .Values.service.port }}/health/ready', { signal: AbortSignal.timeout(5000) }).catch((err) => ({ ok: false, status: err.code ?? err.name, text: () => '' }))
+            last = `${answer.status} ${await answer.text()}`
+            if (answer.ok) break
+          }
+          console.log(last)
+          process.exit(last.startsWith('200 ') ? 0 : 1)
+      resources:
+        requests: { cpu: 50m, memory: 128Mi }
+        limits: { memory: 256Mi }

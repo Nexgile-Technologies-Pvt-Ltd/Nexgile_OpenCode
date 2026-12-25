@@ -1,0 +1,69 @@
+{{- if .Values.migration.enabled }}
+{{- $name := printf "%s-migrate" (include "agents.name" .) }}
+{{- /* It runs before anything else of the installation is there, so it brings its own copy of the settings and its own way out */ -}}
+{{- $hook := dict "helm.sh/hook" "pre-install,pre-upgrade" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+  annotations: {{- merge (dict "helm.sh/hook-weight" "-10") $hook | toYaml | nindent 4 }}
+data:
+  runtime.yaml: |
+    {{- include "agents.settings" . | nindent 4 }}
+{{- if .Values.network.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+  annotations: {{- merge (dict "helm.sh/hook-weight" "-10") $hook | toYaml | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "agents.selector" . | nindent 6 }}
+      app.kubernetes.io/component: migrate
+  policyTypes: [Ingress, Egress]
+  egress: {{- include "agents.egress" . | nindent 4 }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+  annotations: {{- merge (dict "helm.sh/hook-weight" "-5") $hook | toYaml | nindent 4 }}
+spec:
+  backoffLimit: 2
+  # code 2 says that a setting is wrong: to try again would not help
+  podFailurePolicy:
+    rules:
+      - action: FailJob
+        onExitCodes: { containerName: migrate, operator: In, values: [2] }
+  template:
+    metadata:
+      labels:
+        {{- include "agents.selector" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      {{- include "agents.pod" . | nindent 6 }}
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          {{- include "agents.container" . | nindent 10 }}
+          args: [migrate]
+          env:
+            {{- include "agents.authorities" . | nindent 12 }}
+            - name: NEXGILE_AGENTS_DATABASE_OWNER_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "migration.ownerSecret.name is missing: the Secret with the address of the database for the owner of the tables. docs/agents/database.md says how to make this login." .Values.migration.ownerSecret.name }}
+                  key: {{ .Values.migration.ownerSecret.key }}
+          resources: {{- toYaml .Values.migration.resources | nindent 12 }}
+          volumeMounts: {{- include "agents.mounts" . | nindent 12 }}
+      volumes:
+        - name: settings
+          configMap: { name: {{ $name }} }
+        {{- include "agents.volumes" . | nindent 8 }}
+{{- end }}

@@ -310,7 +310,7 @@ It waits up to 60 seconds for a database that does not answer yet, so everything
 
 ## The image
 
-`infra/Dockerfile.agent-runtime` makes one image with the program, the migrations and the Console, for `linux/amd64` and `linux/arm64`.
+[install.md](install.md) is the guide for administrators, with the Helm chart and a trial on one machine. `infra/Dockerfile.agent-runtime` makes one image with the program, the migrations and the Console, for `linux/amd64` and `linux/arm64`.
 
 ```sh
 docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
@@ -327,3 +327,16 @@ docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
 ```sh
 NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-runtime bun test ./infra/tests/
 ```
+
+`infra/tests/agent-runtime-compose.test.ts` starts the trial of `infra/agent-runtime/compose.yaml` in the same way. `infra/tests/agent-runtime-chart.test.ts` checks what Helm makes of `infra/agent-runtime/chart`, and with a cluster of [kind](https://kind.sigs.k8s.io) installs it beside a made-up company, kills replicas under load, and takes it away again:
+
+```sh
+kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml
+NEXGILE_KIND_TESTS=agents bun test ./infra/tests/agent-runtime-chart.test.ts
+```
+
+### A new version for customers
+
+The workflow [`agents-release.yml`](../../.github/workflows/agents-release.yml) is started by hand on `main` with the number of the version. For each processor it builds the image on a machine of that kind, tests and scans it, and only then pushes it. Then it gives both one name, signs it, adds the lists of its parts (SBOM), and packs the chart, in which the image stands by its digest. A version that is published already is refused.
+
+In GitHub, the packages `agent-runtime` and `charts/nexgile-agents` are private at first. An owner of the organisation makes them public once, in the settings of each package.
