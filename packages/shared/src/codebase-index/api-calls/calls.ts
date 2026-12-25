@@ -119,6 +119,11 @@ const MAX_BRANCHES = 8
 /** A routine is at most so long where they are looked for. */
 const ROUTINE_TOKENS = 3_000
 
+/** `uri.append(…)`, `sb.Append(…)`, and `.append(…)` that goes on from one; the receiver is the first group. */
+const APPENDS = /^([\w$.]*)\.[aA]ppend$/
+/** A text of more pieces is a page or a query, and no address. */
+const MAX_APPENDED = 40
+
 /** A statement is read this far: a module that is one call (`define(…)`) is not read again for each address in it. */
 const STATEMENT_TOKENS = 1_000
 
@@ -577,11 +582,21 @@ export class SourceFile {
         const own = (name: string, within: Definition | null) => (within && within.file !== this.path ? null : this.own(name, within?.at ?? t.at)) ?? names.definitionOf(name, this.facts)
         // `exchange(url, HttpMethod.PUT)` after an `if` that gave `url` one of two addresses: each is called there
         const several = pieces.flatMap(p => (p && 'name' in p && !p.isCall ? [{ name: p.name, values: this.branches(p.name, i) }] : [])).find(x => x.values.length > 1)
-        for (const value of several?.values ?? [null]) {
-          const got = resolve(pieces, { settings: names.settings, file: this.path, definitionOf: (name, within) => (value && within === null && name === several!.name ? value : own(name, within)) })
+        // `uri.append(config.getOrdersPath())`: what the text has by then is in front of it
+        const start = this.appendedTo(i)
+        const readAs = (whole: readonly Piece[], value: LazyDefinition | null) => {
+          const as = (isOther: boolean) => {
+            const choice = { isOther, isMet: false }
+            const got = resolve(whole, { settings: names.settings, file: this.path, choice, definitionOf: (name, within) => (value && within === null && name === several!.name ? value : own(name, within)) })
+            return { got, found: this.read(got, around, { client, prefix, bases: start ? () => [] : bases, routes }), isMet: choice.isMet }
+          }
+          const first = as(false)
+          return first.isMet ? [first, as(true)] : [first]
+        }
+        const whole = start ? readAs([...start, ...pieces], null) : []
+        for (const { got, found } of whole.some(w => w.found.length > 0) ? whole : (several?.values ?? [null]).flatMap(value => readAs(pieces, value))) {
           // `.antMatchers(HttpMethod.POST, orders).hasRole(…)`: who may call the server's own route
           if (GUARDS.test(around.calls[0] ?? '')) for (const d of got.definitions) guarded.add(definitionKey(d))
-          const found = this.read(got, around, { client, prefix, bases, routes })
           covers = covers.filter(c => c.end >= t.end)
           for (const { route, isSure, how, through, isOffered } of found) {
             const line = this.lines.at(t.at)
@@ -652,6 +667,30 @@ export class SourceFile {
       out.push({ route, file: this.path, line: this.lines.at(t.at), routine: null, how: 'generated', isSure, through: null, isTest })
     }
     this.nameRoutines(out)
+    return out
+  }
+
+  /**
+   * What a text that is put together piece by piece has before the value at `i`: `uri.append(path)`, `.append(orders)`.
+   * null where the value is given to something else, or where nothing says what the text starts with.
+   */
+  private appendedTo(i: number): Piece[] | null {
+    const { tokens } = this
+    if (!isSign(tokens[i - 1], '(')) return null
+    let at = i - 2
+    while (at > 0 && tokens[at]?.kind === 'name' && isSign(tokens[at - 1], ')') && APPENDS.exec((tokens[at] as { text: string }).text)?.[1] === '') at = this.opening(at - 1) - 1
+    const receiver = tokens[at]
+    const name = receiver?.kind === 'name' ? APPENDS.exec(receiver.text)?.[1] : undefined
+    if (!name) return null
+    const start = this.byName.get(lastPart(name))?.findLast(d => d.value < at && at - d.value < ROUTINE_TOKENS && !d.isFunction && !d.isMember)
+    if (!start || this.reaches(start, at) === 'never') return null
+    const out: Piece[] = [...start.pieces]
+    for (let j = start.value; j < i - 1; j++) {
+      const t = tokens[j]!
+      if (t.kind !== 'name' || APPENDS.exec(t.text)?.[1] !== name) continue
+      for (let k = j; k < i - 2 && tokens[k]?.kind === 'name' && APPENDS.test((tokens[k] as { text: string }).text) && isSign(tokens[k + 1], '('); k = closing(tokens, k + 1)) out.push(...this.expressions.value(k + 2).pieces)
+      if (out.length > MAX_APPENDED) return null
+    }
     return out
   }
 
@@ -823,7 +862,7 @@ export class SourceFile {
   ): Array<{ route: number; isSure: boolean; how: CallKind; through: Through | null; isOffered: boolean }> {
     const isDeclared = client && around.note !== null && CLIENT_NOTES.test(around.note)
     const text = isDeclared && prefix !== '' ? `${prefix.replace(/\/$/, '')}/${got.text.replace(/^\//, '')}` : got.text
-    const through = got.through.find(t => routes.isNamedBy(t.key)) ?? got.through[0] ?? null
+    const through = got.through.find(t => routes.isNamedBy(t.key)) ?? got.through.findLast(t => !got.hosts.has(t)) ?? got.through[0] ?? null
     let address = addressOf(text, { isPattern: got.isPattern, isConfigured: through !== null })
     if (!address || address.segments.length === 0) return []
     const nearest = around.calls[0] ?? ''

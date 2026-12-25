@@ -706,3 +706,59 @@ describe('which route an address names', () => {
     expect(await callsIn('a.ts', 'await fetch(`/${b}/${k}`)\nawait fetch("/a/b")', {}, api)).toEqual([])
   })
 })
+
+/** A service of a system of many: the host, the start and the end of an address are settings of their own, read in one class. */
+describe('an address whose parts are settings of their own', () => {
+  const TAX: ApiDescription = {
+    names: ['tax-calculator'],
+    servers: ['/'],
+    routes: [
+      { method: 'post', path: '/tax-calculator/v1/_snapshot', operationId: 'snapshot' },
+      { method: 'post', path: '/tax-calculator/v1/_refresh', operationId: 'refresh' },
+    ],
+  }
+  const config = (snapshot: string) => ({
+    'src/main/java/city/config/TaxConfiguration.java':
+      'package city.config;\nclass TaxConfiguration {\n  @Value("${tax.host}")\n  private String taxHost;\n  @Value("${tax.context.path}")\n  private String taxContextPath;\n' +
+      '  @Value("${city.keep.endpoint}")\n  private String snapshotAddress;\n  @Value("${city.again.endpoint:/_refresh}")\n  private String refreshAddress;\n}\n',
+    'src/main/resources/application.properties': `tax.host=http://localhost:8280\ntax.context.path=/tax-calculator/v1\ncity.keep.endpoint=${snapshot}\ncity.again.endpoint=/_refresh\n`,
+  })
+  const calls = (body: string, snapshot = '/_snapshot') =>
+    callsIn('src/main/java/city/Taxes.java', `package city;\nimport city.config.TaxConfiguration;\nclass Taxes {\n  private TaxConfiguration configuration;\n  void load() {\n${body}\n  }\n}\n`, config(snapshot), TAX)
+
+  test.each([
+    ['joined with +', 'rest.postForObject(configuration.getTaxHost() + configuration.getTaxContextPath() + configuration.getSnapshotAddress(), body, String.class);', 'POST /tax-calculator/v1/_snapshot configured :6'],
+    ['joined by a function', 'StringBuilder uri = new StringBuilder(joinUrl(joinUrl(configuration.getTaxHost(), configuration.getTaxContextPath()), configuration.getSnapshotAddress()));\nJsonNode r = fetchJson(uri, body);', 'POST /tax-calculator/v1/_snapshot configured :7'],
+    ['put together piece by piece', 'StringBuilder uri = new StringBuilder(configuration.getTaxHost());\nuri.append(configuration.getTaxContextPath());\nuri.append(configuration.getSnapshotAddress());\nObject r = repository.fetchResult(uri, body);', 'POST /tax-calculator/v1/_snapshot configured :8'],
+    ['in one chain', 'String uri = new StringBuilder(configuration.getTaxHost()).append(configuration.getTaxContextPath()).append(configuration.getSnapshotAddress()).toString();\nrest.postForObject(uri, body, String.class);', 'POST /tax-calculator/v1/_snapshot configured :7'],
+    ['with a value that stands in for a setting', 'String end = configuration != null && !isBlank(configuration.getRefreshAddress()) ? configuration.getRefreshAddress() : "/_other";\nrest.postForObject(configuration.getTaxHost() + configuration.getTaxContextPath() + end, body, String.class);', 'POST /tax-calculator/v1/_refresh configured :7'],
+    ['put together in one line', 'StringBuilder uri = new StringBuilder();\nuri.append(configuration.getTaxHost()).append(configuration.getTaxContextPath()).append(configuration.getSnapshotAddress());\nObject r = repository.fetchResult(uri, body);', 'POST /tax-calculator/v1/_snapshot configured :7'],
+  ])('%s', async (_how, body, call) => {
+    expect(await calls(body)).toEqual([call])
+  })
+
+  test('either of two addresses that a question decides between', async () => {
+    const got = await calls('String end = isAgain ? configuration.getRefreshAddress() : configuration.getSnapshotAddress();\nrest.postForObject(configuration.getTaxHost() + configuration.getTaxContextPath() + end, body, String.class);')
+    expect(got.map(c => c.split(' ')[1]).sort()).toEqual(['/tax-calculator/v1/_refresh', '/tax-calculator/v1/_snapshot'])
+  })
+
+  test('a text that starts anew has nothing of the one before it, and a parameter is no part of the path', async () => {
+    const start = 'StringBuilder uri = new StringBuilder(configuration.getTaxHost()).append(configuration.getTaxContextPath());\n'
+    expect(await calls(`${start}uri = new StringBuilder("http://water");\nuri.append(configuration.getSnapshotAddress());\nrepository.fetchResult(uri, body);`)).toEqual([])
+    expect(await calls(`${start}uri.append("/_other?next=");\nuri.append(configuration.getSnapshotAddress());\nrepository.fetchResult(uri, body);`)).toEqual([])
+  })
+
+  test('the value of the setting decides, not its name', async () => {
+    expect(await calls('rest.postForObject(configuration.getTaxHost() + configuration.getTaxContextPath() + configuration.getSnapshotAddress(), body, String.class);', '/_archive')).toEqual([])
+  })
+
+  test('the setting that is named is the one of the path, and not the one of the server', async () => {
+    const body = 'rest.postForObject(configuration.getTaxHost() + configuration.getTaxContextPath() + configuration.getSnapshotAddress(), body, String.class);'
+    const got = await inFiles({ ...config('/_snapshot'), 'src/main/java/city/Levy.java': `package city;\nimport city.config.TaxConfiguration;\nclass Levy {\n  private TaxConfiguration configuration;\n  void load() {\n${body}\n  }\n}\n` }, { ...TAX, names: ['levy'] })
+    expect(got.calls.map(c => c.through)).toEqual([{ key: 'city.keep.endpoint', file: 'src/main/resources/application.properties', line: 3 }])
+  })
+
+  test('the end alone, on the address of another service, is no call', async () => {
+    expect(await calls('rest.postForObject("http://water/water-calculator/v1" + configuration.getSnapshotAddress(), body, String.class);')).toEqual([])
+  })
+})

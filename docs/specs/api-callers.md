@@ -18,7 +18,7 @@ to your Git host:
 |---|---|
 | The address in the code | `` fetch(`/orders/${id}`) ``, `requests.get("/orders/" + id)`, an `<a>` to a download, a `<form method="post" action="/orders">` |
 | The address on a command line | `curl -X DELETE $BASE/orders/42`, with or without quotes, in a script, a Dockerfile or a Makefile |
-| An address that a setting completes | `client.get(ordersUrl + "/" + id)`, with `orders.url` in `application.yml` or `ORDERS_URL` in `.env`, Docker or Kubernetes files. It names the setting and its line, never its value |
+| An address that a setting completes | `client.get(ordersUrl + "/" + id)`, with `orders.url` in `application.yml` or `ORDERS_URL` in `.env`, Docker or Kubernetes files. It names the setting and its line, never its value. The server, the start and the end of the address can each be a setting of its own, joined with `+`, by a function, with `uri.append(…)` or chosen with `a ? b : c` |
 | A method of a generated client | `ordersApi.getOrder(id)`, after the `operationId` of the route. The same when the code hands the method on: `useApi(ordersApi.getOrder, { id })` |
 
 - Where an `if` gives the address one of two values before the request, each of them is a call at the line of the request, with its method.

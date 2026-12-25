@@ -271,13 +271,18 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
     return address !== null && routes.match(address, null).length > 0
   }
   const whole = settings.all().filter(holdsRoute)
+  /** `/_search`, where the start of the address is a setting of its own: who reads it is looked at, and only a whole address counts. */
+  const holdsEnd = (value: string): boolean => {
+    const address = value.startsWith('/') ? addressOf(value, { isConfigured: true }) : null
+    return address !== null && routes.isEnd(address)
+  }
   // the same for a constant of another file
   const constants = [...definitions.values()].flat().filter(d => {
     const got = resolve(d.pieces, { settings, file: d.file, definitionOf: () => null })
     const address = addressOf(got.text, { isConfigured: got.through.length > 0 })
-    return address !== null && routes.match(address, null).length > 0
+    return address !== null && (routes.match(address, null).length > 0 || holdsEnd(got.text))
   })
-  const named = alternatives([...inTests.all().filter(holdsRoute).flatMap(s => spellings(s.key)), ...constants.map(d => d.name)].filter(w => w.length > 3))
+  const named = alternatives([...inTests.all().filter(s => holdsRoute(s) || holdsEnd(s.value)).flatMap(s => spellings(s.key)), ...constants.flatMap(d => [d.name, getterEnd(d.name)])].filter(w => w.length > 3))
   const hits: Array<{ call: FoundCall; constant: string | null }> = []
   const usedConstants = new Set<string>()
   const usedSettings = new Set<string>()
@@ -323,11 +328,23 @@ function spellings(key: string): string[] {
   return [key, words.join('_').toUpperCase(), camel(words), ...(last.length > 6 ? [last, camel(last.split(/[-_]/).filter(Boolean))] : [])]
 }
 
+/** `OrdersUrl` of the field `ordersUrl`, as `getOrdersUrl()` has it. */
+const getterEnd = (field: string): string => field[0]!.toUpperCase() + field.slice(1)
+
+/** `@Value("${orders.url}") private String ordersUrl`, a field or a parameter that has the value of a setting. */
+const INJECTED = /@(Value|ConfigProperty)\s*\(\s*(?:(?:value|name)\s*=\s*)?("[^"\n]{1,300}")[^()\n]{0,200}\)\s*(?:(?:private|protected|public|final|static|val|var|lateinit)\s+)*(?:[A-Z][\w<>,.?[\]]*\s+)?([A-Za-z_$][\w$]*)\s*[;=,):]/g
+
 /** `(id: string, all = false) => `, `id => `. */
 const parametersOf = (head: string): string[] => head.replace(/^async\s+/, '').replace(/^\(([^()]*)\).*$|\s*=>.*$/s, '$1').split(',').map(p => /^\s*([\w$]*)/.exec(p)![1]!)
 
 function* definitionsIn(file: string, text: string): Generator<Definition> {
   const lines = new Lines(text)
+  for (const m of text.includes('@Value') || text.includes('@ConfigProperty') ? text.matchAll(INJECTED) : []) {
+    const value = m[2]!.slice(1, -1)
+    const pieces = m[1] === 'Value' ? expressionsOf(m[2]!, file).value(0).pieces : [{ key: value }]
+    if (pieces.length === 0 || pieces.every(p => p === null)) continue
+    yield { name: m[3]!, file, at: m.index, end: m.index + m[0].length, line: lines.at(m.index), pieces, isFunction: false, parameters: [] }
+  }
   for (const m of text.matchAll(DEFINES)) {
     const value = m[2]!
     const head = ARROW.exec(value)?.[0] ?? ''

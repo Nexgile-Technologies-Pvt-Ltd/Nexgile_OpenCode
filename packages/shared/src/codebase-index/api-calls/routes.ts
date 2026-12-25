@@ -175,6 +175,12 @@ export class Routes {
     return [...new Set(this.prepared.flatMap(p => p.segments.filter(s => s !== null).sort((a, b) => b.length - a.length).slice(0, 1)))]
   }
 
+  /** Whether an address is the end of a route, whose start another setting or constant has: `/_search` of `/orders/v1/_search`. */
+  isEnd({ host, isOpen, segments }: Address): boolean {
+    if (host !== null || isOpen || segments.length === 0 || segments.some(s => s === null)) return false
+    return this.prepared.some(p => p.segments.length > segments.length && segments.every((s, i) => p.segments[p.segments.length - segments.length + i]?.toLowerCase() === s!.toLowerCase()))
+  }
+
   isNamedBy(text: string | null): boolean {
     return text !== null && this.words.size > 0 && wordsOf(text).some(w => this.words.has(w))
   }
