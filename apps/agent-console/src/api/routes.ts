@@ -993,6 +993,44 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line. */
+  'starts.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      starts: Array<{
+        id: string
+        package: string
+        workflow: string
+        name: string
+        title: string | null
+        kind: "manual" | "api" | "event" | "schedule"
+        limit: {
+          atOnce: number | null
+          perHour: number | null
+        }
+        line: {
+          waiting: number
+          since: string
+        } | null
+        event: {
+          address: string
+          proof: "signature" | "access_key"
+          hasSecret: boolean
+        } | null
+        schedule: {
+          cron: string
+          timeZone: string
+          isNeverLate: boolean
+          nextAt: string | null
+          lastAt: string | null
+        } | null
+      }>
+    }
+  }
   /** Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. With the header Idempotency-Key, the same request can be sent again. */
   'runs.start': {
     params: {
@@ -2462,6 +2500,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },
+  'starts.list': { method: 'GET', path: '/api/v1/areas/{area}/starts', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.start': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs', roles: ['operator', 'builder'] },
   'events.take': { method: 'POST', path: '/api/v1/events/{address}', roles: null, file: 'application/json' },
   'events.tell': { method: 'POST', path: '/api/v1/areas/{area}/events', roles: ['operator', 'builder'] },

@@ -5,4 +5,4 @@ export const DEV_PORT = 5182
  * What the development server leaves to the Runtime: addresses that begin with one of these. No file below `src` may begin so, because that
  * server gives each of them under its own path (`/api/client.ts`).
  */
-export const OF_THE_RUNTIME = ['/api/v1', '/health', '/sign-in', '/sign-out']
+export const OF_THE_RUNTIME = ['/api/v1', '/connect', '/health', '/sign-in', '/sign-out']

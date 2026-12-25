@@ -135,7 +135,7 @@ Several programs on one database start each time once.
 
 ## Limits and the line
 
-With `limit`, a start lets in at most `at_once` runs that are open at the same time, and `per_hour` starts in any 60 minutes. What comes above it is accepted and waits in line: its run is `queued`, and `GET /runs?state=queued` lists it. The oldest is let in first, as soon as there is a place. A run that waits for a person is open too.
+With `limit`, a start lets in at most `at_once` runs that are open at the same time, and `per_hour` starts in any 60 minutes. What comes above it is accepted and waits in line: its run is `queued`, `GET /runs?state=queued` lists it, and the page **Starts** of the [Console](console.md#starts) shows the length of the line. `GET /starts` gives the same as data. The oldest is let in first, as soon as there is a place. A run that waits for a person is open too.
 
 - The limits are those of the active release: a new release with a higher one lets more in at once.
 - When the release is retired, or the new one no longer has this start, the line is let in without a limit, and each run keeps the release that it was accepted with.

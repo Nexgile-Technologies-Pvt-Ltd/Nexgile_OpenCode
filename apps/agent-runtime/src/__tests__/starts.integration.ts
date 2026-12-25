@@ -75,7 +75,30 @@ test('a schedule whose time has come starts a run that comes to its end', async 
   expect(first!.startedBy).toMatchObject({ kind: 'schedule', id: 'orders.returns.each-minute' })
   // One for the five minutes that were missed, and at most one more when a new minute began just now
   expect((await runs()).length).toBeLessThanOrEqual(2)
-  await ordersIn(program)
+})
+
+test('the list shows what starts runs, with the address of its events, its next time and its line', async () => {
+  await activate(program, workflow({
+    triggers: `- { id: desk, kind: manual, title: Taken back at the desk, limit: { per_hour: 1 } }
+  - { id: from-shop, kind: event, proof: signature }
+  - { id: from-app, kind: event, proof: access_key }
+  - { id: nightly, kind: schedule, cron: "30 2 * * *", case_key: today(), when_missed: never, input: { order: "\${run.startedAt}" } }`,
+  }))
+  for (const order of ['L-1', 'L-2', 'L-3']) expect((await start(mia, { order })).status).toBe(201)
+  const list = () => call(program, mia, 'GET', '/api/v1/areas/finance/starts')
+  await until('one of the three has begun', async () => (await list()).body.starts[0].line?.waiting === 2)
+  const { status, body } = await list()
+  expect(status).toBe(200)
+  const none = { limit: { atOnce: null, perHour: null }, line: null, event: null, schedule: null }
+  const { address } = program.runtime.settings
+  const eventsAt = `${address.origin}${address.path}/api/v1/events/finance`
+  expect(body.starts).toEqual([
+    { ...none, id: 'orders.returns.desk', package: 'orders', workflow: 'returns', name: 'desk', title: 'Taken back at the desk', kind: 'manual', limit: { atOnce: null, perHour: 1 }, line: { waiting: 2, since: expect.any(String) } },
+    { ...none, id: 'orders.returns.from-app', package: 'orders', workflow: 'returns', name: 'from-app', title: null, kind: 'event', event: { address: `${eventsAt}.orders.returns.from-app`, proof: 'access_key', hasSecret: true } },
+    // The settings of this Runtime name no secret for it
+    { ...none, id: 'orders.returns.from-shop', package: 'orders', workflow: 'returns', name: 'from-shop', title: null, kind: 'event', event: { address: `${eventsAt}.orders.returns.from-shop`, proof: 'signature', hasSecret: false } },
+    { ...none, id: 'orders.returns.nightly', package: 'orders', workflow: 'returns', name: 'nightly', title: null, kind: 'schedule', schedule: { cron: '30 2 * * *', timeZone: 'Europe/Berlin', isNeverLate: true, nextAt: expect.any(String), lastAt: null } },
+  ])
 })
 
 test('above a limit a run waits, visible as queued, until the one before it is over', async () => {

@@ -17,9 +17,11 @@ test('the owner goes from the list to the two texts, sees what is another one, a
   // a role that only a package names sees the page, and it is the first one for them
   const page = await open(bench, context, '')
   await expect(page.getByRole('heading', { name: 'Changed tools' })).toBeVisible()
-  await expect(page.getByRole('listitem').filter({ hasText: 'pay-1' })).toContainText('Another text · pay · tools')
+  // Other tests of this Runtime may have changed tools of their own
+  const entry = page.getByRole('link', { name: 'Action pay-1 of refunds', exact: true })
+  await expect(page.getByRole('listitem').filter({ has: entry })).toContainText('Another text · pay · tools')
   await expectAccessible(page)
-  await page.getByRole('link', { name: 'Action pay-1 of refunds' }).click()
+  await entry.click()
 
   await expect(page.getByRole('heading', { name: 'Action pay-1 of refunds' })).toBeFocused()
   const [before, after] = [side(page, 'Description', 'Approved text'), side(page, 'Description', 'New text')]
@@ -36,7 +38,7 @@ test('the owner goes from the list to the two texts, sees what is another one, a
   await page.getByRole('button', { name: 'Use the new tool' }).dblclick()
   await expect(page.getByText('This tool is right again, or its owner has confirmed it.')).toBeVisible()
   await page.getByRole('link', { name: 'All changed tools' }).click()
-  await expect(page.getByRole('link', { name: 'pay-1' })).toHaveCount(0)
+  await expect(entry).toHaveCount(0)
 })
 
 test('somebody else reads it and cannot confirm it; on a phone the texts stand below each other, in German too', async ({ browser, bench }) => {

@@ -8,6 +8,7 @@
  */
 import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { addApproval, moveRun } from '@nexgile/agent-runtime/store'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
@@ -16,6 +17,7 @@ import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
 import { changedTool } from './changed-tool.ts'
 import { installedRelease } from './installed-release.ts'
+import { activate } from './orders.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation } from './test-program.ts'
 
@@ -105,6 +107,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** `ToolOptions` of changed-tool.ts: a tool that its server has changed. */
   async changedTool(options) {
     await changedTool(program!, options)
+  },
+  /** A release whose workflow `returns` has these starts, with so many runs that a person has started. `heldSince`: since when a stop of the area holds its schedule. */
+  async starts({ area = 'finance', triggers, runs = 0, heldSince }) {
+    await activate(program!, workflow({ triggers }), area)
+    for (let number = 1; number <= runs; number++) await program!.runtime.starts.start({ areaId: area, workflow: 'returns', input: { order: `S-${Bun.randomUUIDv7()}` }, by: { kind: 'person', id: 'person-1' } })
+    if (!heldSince) return
+    await program!.runtime.switches.set(area, { covers: 'area', id: null, form: 'pause', reason: 'For a test' }, { kind: 'person', id: 'person-1' })
+    await installation.owner`update triggers set next_at = ${new Date(heldSince)} where area_id = ${area} and kind = 'schedule'`
   },
   /** So many runs that are over, in one statement. */
   async manyRuns({ area, count }) {

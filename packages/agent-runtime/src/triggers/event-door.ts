@@ -46,6 +46,11 @@ export class EventDoor {
 
   constructor(private readonly options: EventDoorOptions) {}
 
+  /** Whether the settings name a secret for its events. Without one, a start that takes signatures refuses all of them. */
+  hasSecret(areaId: string, trigger: string): boolean {
+    return this.options.secretsOf(areaId, trigger).length > 0
+  }
+
   /** Rejects with `SecretUnreadable` when the key service is away: the sender comes again later. */
   async take({ areaId, trigger, body, proof }: EventFromSender): Promise<EventResult> {
     const { store, starts } = this.options

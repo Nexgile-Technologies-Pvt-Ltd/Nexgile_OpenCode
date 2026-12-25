@@ -1,13 +1,13 @@
 /** Starting a run (RTM-7): by a person, by a program with an access key, and by an event of another system. docs/agents/starts.md is the page. */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
-import { sha256 } from '@nexgile/agent-runtime/store'
-import type { EventFromSender, StartRefusal, StartRefused } from '@nexgile/agent-runtime/triggers'
+import { ROLES, sha256 } from '@nexgile/agent-runtime/store'
+import { type EventFromSender, listStarts, type StartRefusal, type StartRefused } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import { MAX_BODY } from '../http/body.ts'
 import { actorOf, keyCaller } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
-import { Id } from '../http/fields.ts'
+import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 
 const CODES: Record<StartRefusal, HttpErrorCode> = {
@@ -50,7 +50,42 @@ function placeOfEvent(address: string): { areaId: string; trigger: string } {
   return { areaId, trigger }
 }
 
+const Limit = z.int().nullable()
+const Start = z.object({
+  /** The package, the workflow and the name of the start in it. */
+  id: z.string(),
+  package: z.string(),
+  workflow: z.string(),
+  name: z.string(),
+  title: z.string().nullable(),
+  kind: z.enum(['manual', 'api', 'event', 'schedule']),
+  /** The most runs that are open at once, and that begin in an hour. Above it, runs wait in a line. */
+  limit: z.object({ atOnce: Limit, perHour: Limit }),
+  line: z.object({ waiting: z.int(), since: Time }).nullable(),
+  /** `hasSecret`: false when it takes signatures and the settings name no secret, so that all of its events are refused. */
+  event: z.object({ address: z.string(), proof: z.enum(['signature', 'access_key']), hasSecret: z.boolean() }).nullable(),
+  /** `nextAt` is over while a stop holds the schedule. */
+  schedule: z.object({ cron: z.string(), timeZone: z.string(), isNeverLate: z.boolean(), nextAt: Time.nullable(), lastAt: Time.nullable() }).nullable(),
+})
+
 export const startRoutes = [
+  route({
+    id: 'starts.list',
+    method: 'GET',
+    path: '/api/v1/areas/:area/starts',
+    who: { kind: 'roles', roles: ROLES },
+    summary: 'What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line.',
+    answer: z.object({ starts: z.array(Start) }),
+    async handle({ runtime, area }) {
+      const { origin, path } = runtime.settings.address
+      const starts = await listStarts(runtime.store, area)
+      return {
+        starts: starts.map(({ proof, ...start }) => ({
+          ...start, event: proof && { address: `${origin}${path}/api/v1/events/${area}.${start.id}`, proof, hasSecret: proof === 'access_key' || runtime.eventDoor.hasSecret(area, start.id) },
+        })),
+      }
+    },
+  }),
   route({
     id: 'runs.start',
     method: 'POST',
