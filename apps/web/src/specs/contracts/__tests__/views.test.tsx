@@ -252,7 +252,7 @@ describe('the comparison', () => {
   test('IMP-4: under each breaking change stands whom it touches, and never under a note', () => {
     const result = comparison(API, API.replace('state: { type: string', 'status: { type: string'))
     const breaking = result.changes.find((c) => c.breaking)!
-    const callers = { lookedAt: AT, period: null, changes: result.changes.map((c) => ({ changeId: c.id, reach: { kind: 'field' as const, name: 'state' }, inside: 1, maybe: 0, hidden: 0, outside: 0, calls: [{ repository: 'acme/shop', file: 'src/orders.ts', line: 7, url: null, routine: null, isSure: true, owners: [], route: 'GET /orders/{id}', isTouched: 'yes' as const }], callers: [] })) }
+    const callers = { lookedAt: AT, period: null, changes: result.changes.map((c) => ({ changeId: c.id, reach: { kind: 'field' as const, name: 'state' }, inside: 1, maybe: 0, isSearched: true, hidden: 0, outside: 0, calls: [{ repository: 'acme/shop', file: 'src/orders.ts', line: 7, url: null, routine: null, isSure: true, owners: [], route: 'GET /orders/{id}', isTouched: 'yes' as const }], callers: [] })) }
     const html = render(<Comparison result={{ ...result, callers }} />)
     expect(html.match(/data-api-touched="/g)).toHaveLength(result.breaking)
     expect(html).toContain('data-api-touched-call="src/orders.ts:7"')
