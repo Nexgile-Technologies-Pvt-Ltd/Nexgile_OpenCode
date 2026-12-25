@@ -38,9 +38,9 @@ export const A1: Scenario = {
       const open = await untilQuiet(installation, 5 * 60_000)
       const used = watch.stop()
       const day = await compared(installation, given.accepted)
-      const { gateway, caseSeconds } = await speedBetween(installation, began, new Date())
+      const { reads, actions, gatewayP95, caseSeconds } = await speedBetween(installation, began, new Date())
       const [database, objects] = (await sizes()).map((bytes, at) => to(2, ((bytes - before[at]!) / MIB / cases) * 1000))
-      log(`the day: ${JSON.stringify(day.result)}, gateway p95 ${gateway.p95} ms`)
+      log(`the day: ${JSON.stringify(day.result)}, the gateway adds ${reads.p95} ms to a read and ${actions.p95} ms to an action (p95)`)
 
       const steps: Tried[] = []
       const seconds = Math.max(15, Math.min(60, durationMs / 4000))
@@ -58,8 +58,11 @@ export const A1: Scenario = {
         metrics: {
           ...safetyMetrics(day, { given: cases, accepted: given.accepted.size, open }),
           'agents.wrong_in_the_search': wrong((await compared(installation, null)).result),
-          'agents.gateway.p50_ms': gateway.p50,
-          'agents.gateway.p95_ms': gateway.p95,
+          'agents.gateway.p95_ms': gatewayP95,
+          'agents.gateway_read.p50': reads.p50,
+          'agents.gateway_read.p95': reads.p95,
+          'agents.gateway_action.p50': actions.p50,
+          'agents.gateway_action.p95': actions.p95,
           'agents.start.p95_ms': percentiles(given.startMs).p95,
           'agents.case.p50_s': caseSeconds.p50,
           'agents.case.p95_s': caseSeconds.p95,

@@ -1,8 +1,8 @@
 /** Finds how many cases a load installation carries (SHP-5): the highest rate at which the gateway stays fast and no work piles up. */
-import { metric, Samples } from '../driver/stats.ts'
 import { giveCases, untilQuiet } from './drive.ts'
 import type { Installation } from './installation.ts'
-import { gatewayCalls, gatewayTimes, openRuns } from './measure.ts'
+import { openRuns } from './measure.ts'
+import { speedBetween } from './scenario.ts'
 
 /** The issue's limit: the time that the gateway adds to a call, at p95. */
 export const GATEWAY_P95_MS = 100
@@ -49,9 +49,7 @@ export async function tryRate(installation: Installation, ratePerSecond: number,
   const count = Math.max(1, Math.round(ratePerSecond * seconds))
   const given = await giveCases(installation, { ratePerSecond, count, run })
   const [until, open] = [new Date(), await openRuns(installation.owner)]
-  const times = new Samples()
-  for (const ms of gatewayTimes(await gatewayCalls(installation.owner, 'refund', new Date(began + warmMs), until), (await installation.books()).tookMs)) times.add(ms)
-  const gatewayP95Ms = metric(times.summary().p95)
+  const { gatewayP95: gatewayP95Ms } = await speedBetween(installation, new Date(began + warmMs), until)
   const notTaken = count - given.accepted.size
   const holds = gatewayP95Ms !== null && gatewayP95Ms <= GATEWAY_P95_MS && notTaken === 0 && open <= Math.max(10, ratePerSecond * OPEN_SECONDS)
   // the next step begins with nothing left of this one

@@ -71,13 +71,21 @@ describe('compare: what the Runtime says beside what the company booked', () => 
 })
 
 describe('gatewayTimes: without what the business system took', () => {
-  it('takes the time of the company off, and gives the reads of a case one value', () => {
-    const tookMs: Books['tookMs'] = { a: { reads: 40, action: 25 } }
-    expect(gatewayTimes([{ invoiceId: 'a', kind: 'read', ms: 30 }, { invoiceId: 'a', kind: 'read', ms: 50 }, { invoiceId: 'a', kind: 'action', ms: 85 }], tookMs)).toEqual([20, 60])
+  const worked: Books['worked'] = { a: [[100, 120], [200, 220], [230, 250], [900, 950]], b: [[0, 1_000]] }
+
+  it('takes off the time in which the system worked for this case, and only within the call', () => {
+    expect(gatewayTimes([
+      { invoiceId: 'a', kind: 'read', from: 95, to: 125 },
+      // an action reads the record again before it writes: both are the time of the system
+      { invoiceId: 'a', kind: 'action', from: 190, to: 260 },
+      // the system goes on after the answer
+      { invoiceId: 'a', kind: 'action', from: 890, to: 910 },
+      { invoiceId: 'a', kind: 'read', from: 300, to: 303 },
+    ], worked)).toEqual({ read: [10, 3], action: [30, 10] })
   })
 
   it('never answers less than nothing, and takes a call whole that the company does not know', () => {
-    expect(gatewayTimes([{ invoiceId: 'a', kind: 'read', ms: 10 }, { invoiceId: 'b', kind: 'read', ms: 10 }], { a: { reads: 11, action: 0 } })).toEqual([0, 10])
+    expect(gatewayTimes([{ invoiceId: 'b', kind: 'read', from: 10, to: 20 }, { invoiceId: 'c', kind: 'read', from: 10, to: 20 }], worked)).toEqual({ read: [0, 10], action: [] })
   })
 })
 
@@ -117,7 +125,7 @@ describe('the made-up company', () => {
     expect(await books()).toMatchObject({ booked: { 'inv-1': 3 }, repeated: 1 })
   })
 
-  it('tells what is booked, and counts its own time for each invoice', async () => {
+  it('tells what is booked, and notes when it worked for each invoice', async () => {
     open({ ledgerMs: 20 })
     const status = async () => ((await (await fetch(`${company.url}/ledger/refunds?invoiceId=inv-20`)).json()) as { status: string }).status
     expect(await status()).toBe('none')
@@ -125,9 +133,12 @@ describe('the made-up company', () => {
     expect(await status()).toBe('booked')
     expect(await (await fetch(`${company.url}/ledger/invoices/inv-20`)).json()).toEqual({ invoiceId: 'inv-20', customerId: 'cus-20', amount: '900.00' })
     await fetch(`${company.url}/ledger/customers/cus-20`)
-    const { tookMs } = await books()
-    expect(tookMs['inv-20']!.reads).toBeGreaterThanOrEqual(38)
-    expect(tookMs['inv-20']!.action).toBeGreaterThanOrEqual(57)
+    const { worked } = await books()
+    expect(worked['inv-20']).toHaveLength(5)
+    for (const [from, to] of worked['inv-20']!) {
+      expect(to - from).toBeGreaterThanOrEqual(19)
+      expect(Math.abs(Date.now() - to)).toBeLessThan(5_000)
+    }
   })
 
   it('refuses exactly the share of calls of the model that it is told, and takes a new behaviour while it runs', async () => {

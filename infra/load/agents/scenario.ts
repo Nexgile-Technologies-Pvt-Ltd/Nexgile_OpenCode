@@ -40,6 +40,8 @@ export async function withInstallation<T>(log: ScenarioContext['log'], work: (re
     const [version] = await installation.owner<Array<{ server_version: string }>>`show server_version`
     await giveCases(installation, { ratePerSecond: 5, count: 20, run: FIRST, twiceEvery: 0 })
     await untilQuiet(installation, 60_000)
+    // PostgreSQL does this by itself within the first minute of a new database. Until then its plans for empty tables are poor ones
+    await installation.owner.unsafe('analyze')
     return await work({
       installation,
       approver,
@@ -82,11 +84,22 @@ export function percentiles(values: Iterable<number>): { p50: number | null; p95
   return { p50: metric(p50), p95: metric(p95) }
 }
 
+export interface Speed {
+  reads: ReturnType<typeof percentiles>
+  actions: ReturnType<typeof percentiles>
+  /** The slower of the two kinds: one number for both would hide the actions behind the many reads. Null: one of them did not happen. */
+  gatewayP95: number | null
+  caseSeconds: ReturnType<typeof percentiles>
+}
+
 /** What the gateway added to a call, and how long a case took, for the refunds that ended between two moments: other cases may go on beside them. */
-export async function speedBetween(installation: Installation, from: Date, to: Date): Promise<{ gateway: ReturnType<typeof percentiles>; caseSeconds: ReturnType<typeof percentiles> }> {
-  const { tookMs } = await installation.books()
+export async function speedBetween(installation: Installation, from: Date, to: Date): Promise<Speed> {
+  const { read, action } = gatewayTimes(await gatewayCalls(installation.owner, 'refund', from, to), (await installation.books()).worked)
+  const [reads, actions] = [percentiles(read), percentiles(action)]
   return {
-    gateway: percentiles(gatewayTimes(await gatewayCalls(installation.owner, 'refund', from, to), tookMs)),
+    reads,
+    actions,
+    gatewayP95: reads.p95 === null || actions.p95 === null ? null : Math.max(reads.p95, actions.p95),
     caseSeconds: percentiles((await finishedCases(installation.owner, 'refund', from, to)).seconds),
   }
 }

@@ -33,7 +33,7 @@ describe('the load installation', () => {
 
     const now = new Date(Date.now() + 1)
     // each of them waited for a person, so none of them says how fast the gateway is
-    expect(gatewayTimes(await gatewayCalls(installation.owner, 'waits', from, now), books.tookMs)).toEqual([])
+    expect(gatewayTimes(await gatewayCalls(installation.owner, 'waits', from, now), books.worked)).toEqual({ read: [], action: [] })
     expect(await finishedCases(installation.owner, 'waits', from, now)).toEqual({ count: 60, seconds: [] })
     // and another workflow has its own numbers
     expect((await finishedCases(installation.owner, 'refund', from, now)).count).toBe(0)
@@ -48,8 +48,10 @@ describe('the load installation', () => {
     await approver.stop()
     expect(step).toMatchObject({ ratePerSecond: 5, notTaken: 0 })
     expect(step.gatewayP95Ms).toBeGreaterThan(0)
-    const { gateway, caseSeconds } = await speedBetween(all, from, new Date())
-    expect(gateway.p95!).toBeGreaterThanOrEqual(gateway.p50!)
+    const { reads, actions, caseSeconds } = await speedBetween(all, from, new Date())
+    expect(reads.p50!).toBeGreaterThan(0)
+    // an action has more checks than a read
+    expect(actions.p50!).toBeGreaterThan(reads.p50!)
     // three calls of a model with 20 ms each are in it
     expect(caseSeconds.p50!).toBeGreaterThan(0.06)
     const { result, repeated } = await compared(all, null)

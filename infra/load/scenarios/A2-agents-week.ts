@@ -77,7 +77,7 @@ export const A2: Scenario = {
       await look()
 
       const all = await compared(installation, given.accepted)
-      const { gateway, caseSeconds } = await speedBetween(installation, new Date(end - Math.min(durationMs, 3_600_000)), new Date())
+      const { gatewayP95, caseSeconds } = await speedBetween(installation, new Date(end - Math.min(durationMs, 3_600_000)), new Date())
       const from = began + warmupMs
       const memory = installation.programs.map((_, program) => looks.map(({ at, programs }) => ({ at, value: programs[program]!.memoryBytes })))
       const grown = memory.map((samples) => growth(samples, from, end, averageMs))
@@ -96,7 +96,7 @@ export const A2: Scenario = {
           'agents.connections.most': Math.max(...looks.map(({ connections }) => connections)),
           'agents.connections.grown': last.connections - first.connections,
           'agents.files.grown': files(last) - files(first),
-          'agents.gateway.p95_ms': gateway.p95,
+          'agents.gateway.p95_ms': gatewayP95,
           'agents.case.p95_s': caseSeconds.p95,
           'agents.database_mib': Math.round(last.databaseBytes / MIB),
           'agents.objects_mib': Math.round(folderBytes(`${installation.folder}/objects`) / MIB),

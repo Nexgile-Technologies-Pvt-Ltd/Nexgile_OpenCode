@@ -23,8 +23,8 @@ export interface Books {
   /** A call that came again with a key that was known: it gets the same answer, and nothing is booked. */
   repeated: number
   calls: { ledger: number; archive: number; model: number; model429: number }
-  /** For each invoice, what its calls took here: that is not the time of the gateway. */
-  tookMs: Record<string, { reads: number; action: number }>
+  /** For each invoice, from when to when the finance system worked for it, in milliseconds since 1970: that is not the time of the gateway. */
+  worked: Record<string, Array<[from: number, to: number]>>
 }
 
 export interface Company {
@@ -36,17 +36,15 @@ const SAID = JSON.stringify({ summary: 'The customer wants the money back, becau
 
 export function serveCompany(first: Partial<Behaviour> = {}): Company {
   const behaviour: Behaviour = { ledgerMs: 20, archiveMs: 20, modelMs: 1_000, model429: 0, ...first }
-  const books: Books = { booked: {}, repeated: 0, calls: { ledger: 0, archive: 0, model: 0, model429: 0 }, tookMs: {} }
+  const books: Books = { booked: {}, repeated: 0, calls: { ledger: 0, archive: 0, model: 0, model429: 0 }, worked: {} }
   const known = new Map<string, string>()
   let modelCalls = 0
 
-  const took = (invoiceId: string, kind: 'reads' | 'action', ms: number) => {
-    const of = (books.tookMs[invoiceId] ??= { reads: 0, action: 0 })
-    of[kind] += ms
-  }
+  const now = () => performance.timeOrigin + performance.now()
 
   async function ledger(request: Request, path: string, url: URL): Promise<Response> {
-    const began = performance.now()
+    const began = now()
+    const worked = (invoiceId: string) => (books.worked[invoiceId] ??= []).push([began, now()])
     books.calls.ledger++
     const body = request.method === 'POST' ? ((await request.json()) as { invoiceId: string }) : null
     await Bun.sleep(behaviour.ledgerMs)
@@ -59,16 +57,16 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
         known.set(key, `rf-${known.size + 1}`)
         books.booked[body.invoiceId] = (books.booked[body.invoiceId] ?? 0) + 1
       }
-      took(body.invoiceId, 'action', performance.now() - began)
+      worked(body.invoiceId)
       return Response.json({ refundId: known.get(key) }, { status: 201 })
     }
     if (kind === 'refunds') {
       const invoiceId = url.searchParams.get('invoiceId') ?? ''
-      took(invoiceId, 'action', performance.now() - began)
+      worked(invoiceId)
       return Response.json({ status: books.booked[invoiceId] ? 'booked' : 'none' })
     }
     const invoiceId = id.replace(/^cus-/, 'inv-')
-    took(invoiceId, 'reads', performance.now() - began)
+    worked(invoiceId)
     if (kind === 'customers') return Response.json({ customerId: id, since: '2022-12-01' })
     return Response.json({ invoiceId, customerId: id.replace(/^inv-/, 'cus-'), amount: paymentOf(invoiceId) })
   }

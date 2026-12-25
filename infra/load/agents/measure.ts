@@ -9,30 +9,28 @@ import type { Books } from './company.ts'
 export interface GatewayCall {
   invoiceId: string
   kind: 'read' | 'action'
-  /** From the request to the answer, in milliseconds. */
-  ms: number
+  /** When the request came and when it was answered, in milliseconds since 1970. */
+  from: number
+  to: number
 }
 
 /**
- * The time of the gateway for each case and kind: from the request to the answer, without what the business system took. The two reads of a
- * case count as one value with their mean, because the company knows only the sum. Calls that waited for a person are not in `calls`.
+ * What the gateway added to each call: from the request to the answer, without the time in which the business system worked for this case. That
+ * is more than one call of it: before an action the gateway reads again what the action rests on.
  */
-export function gatewayTimes(calls: Iterable<GatewayCall>, tookMs: Books['tookMs']): number[] {
-  const sums = new Map<string, { ms: number; count: number; kind: 'reads' | 'action'; invoiceId: string }>()
-  for (const { invoiceId, kind, ms } of calls) {
-    const of = kind === 'read' ? 'reads' : 'action'
-    const sum = sums.get(`${of} ${invoiceId}`) ?? { ms: 0, count: 0, kind: of, invoiceId }
-    sum.ms += ms
-    sum.count++
-    sums.set(`${of} ${invoiceId}`, sum)
+export function gatewayTimes(calls: Iterable<GatewayCall>, worked: Books['worked']): Record<GatewayCall['kind'], number[]> {
+  const times = { read: [] as number[], action: [] as number[] }
+  for (const { invoiceId, kind, from, to } of calls) {
+    const others = (worked[invoiceId] ?? []).reduce((sum, [began, ended]) => sum + Math.max(0, Math.min(to, ended) - Math.max(from, began)), 0)
+    times[kind].push(Math.max(0, to - from - others))
   }
-  return [...sums.values()].map(({ ms, count, kind, invoiceId }) => Math.max(0, ms - (tookMs[invoiceId]?.[kind] ?? 0)) / count)
+  return times
 }
 
 /** The calls of one workflow through the gateway that ended between two moments, without those that a person was asked about. */
 export async function gatewayCalls(owner: SQL, workflow: string, from: Date, to: Date): Promise<GatewayCall[]> {
   return owner<GatewayCall[]>`
-    select c.key as "invoiceId", a.details->'tool'->>'kind' as kind, (extract(epoch from d.at - a.at) * 1000)::float8 as ms
+    select c.key as "invoiceId", a.details->'tool'->>'kind' as kind, (extract(epoch from a.at) * 1000)::float8 as "from", (extract(epoch from d.at) * 1000)::float8 as "to"
     from run_events d
     join run_events a on a.area_id = d.area_id and a.run_id = d.run_id and a.type = 'action.asked' and a.details->>'requestKey' = d.details->>'requestKey'
     join runs r on r.area_id = d.area_id and r.id = d.run_id

@@ -116,7 +116,7 @@
         { "id": "agents-not-taken", "metric": "agents.not_taken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that the API never took" },
         { "id": "agents-capacity", "metric": "agents.cases_per_hour", "op": ">=", "value": 10000, "unit": "cases/h", "source": "driver", "describe": "most cases in an hour with the gateway under 100 ms p95" }
       ],
-      "record": ["agents.cases", "agents.start.p95_ms", "agents.case.p95_s", "agents.memory_mib", "agents.processors", "agents.postgres_processors", "agents.database_mib_per_1000_cases", "agents.objects_mib_per_1000_cases"]
+      "record": ["agents.cases", "agents.gateway_read.p95", "agents.gateway_action.p95", "agents.start.p95_ms", "agents.case.p95_s", "agents.memory_mib", "agents.processors", "agents.postgres_processors", "agents.database_mib_per_1000_cases", "agents.objects_mib_per_1000_cases"]
     },
     "A2": {
       "title": "Agent Runtime, a week: 120 cases an hour, and memory that does not grow",
