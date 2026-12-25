@@ -12,8 +12,8 @@
  * - A phone (320 px), the keyboard, axe in both themes, Arabic and emoji, code in a text.
  */
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test'
+import { buffer } from 'node:stream/consumers'
+import type { APIRequestContext, Browser, Download, Locator, Page } from '@playwright/test'
 import { verifyRelease } from '@nexgile/agent-spec/release'
 import { type TestReportFile, withDecisions, writeReport } from '@nexgile/agent-spec/test-report'
 import type { StudioRelease, StudioSigning } from '@nexgile/platform-client'
@@ -74,6 +74,8 @@ async function as<T>(email: string, use: (request: APIRequestContext) => Promise
     await request.dispose()
   }
 }
+/** Not by its path: a browser that runs on another machine has none to give. */
+const bytesOf = async (download: Download): Promise<Buffer> => buffer(await download.createReadStream())
 const chooseReport = (page: Page, content: Buffer | string, name = 'test-report.json') => page.locator('[data-report-file]').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(content) })
 
 /** A project of the editor with a map that is approved, and an organisation with a key. */
@@ -191,7 +193,7 @@ test('from what is missing to a signed file, and back again', async ({ page, org
 
   // The file, checked elsewhere with the public key alone
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-release-file]').click()])
-  const bytes = new Uint8Array(readFileSync(await download.path()))
+  const bytes = new Uint8Array(await bytesOf(download))
   expect(download.suggestedFilename()).toContain('1.0.0')
   const verified = await verifyRelease(bytes, { keys: [{ name: 'Acme', public_key: publicKey, state: 'active' }] })
   expect(verified.ok).toBe(true)
@@ -472,7 +474,7 @@ test('a key that stays with the customer signs a file, and a private key does no
   await expectAccessible(page)
   await shot(page, 'sign-elsewhere')
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-load-to-sign]').click()])
-  const toSign = readFileSync(await download.path())
+  const toSign = await bytesOf(download)
   await page.locator('[data-signature]').fill(sign(null, Buffer.from('other bytes'), keys.privateKey).toString('base64'))
   await page.locator('[data-sign-release]').click()
   await expect(part(page, 'sign')).toContainText('This signature doesn’t fit the file and the key.')
@@ -482,7 +484,7 @@ test('a key that stays with the customer signs a file, and a private key does no
   await page.locator('[data-sign-release]').click()
   await expect(state(page)).toHaveAttribute('data-state', 'published')
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-release-file]').click()])
-  expect((await verifyRelease(new Uint8Array(readFileSync(await file.path())), { keys: [{ name: 'Acme', public_key: publicText, state: 'active' }] })).ok).toBe(true)
+  expect((await verifyRelease(new Uint8Array(await bytesOf(file)), { keys: [{ name: 'Acme', public_key: publicText, state: 'active' }] })).ok).toBe(true)
 })
 
 test('two people at once, a lost connection, and a new sign-in in the middle', async ({ page, org, addMember, browser, consoleGuard }) => {

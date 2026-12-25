@@ -10,7 +10,10 @@ export class Hands {
     readonly hasMouse: boolean,
   ) {}
 
-  /** Presses Tab, and the arrows inside of a group, until the element has the focus. */
+  /**
+   * Presses Tab, and the arrows inside of a group, until the element has the focus. Whoever is behind it goes back with Shift+Tab: after the
+   * last element of the page Firefox goes on in its own bar, and a browser without one stays where it is.
+   */
   async reach(target: Locator): Promise<void> {
     await target.waitFor()
     const at = () => target.evaluate((element) => {
@@ -18,12 +21,14 @@ export class Hands {
       if (focused === element) return 'there'
       // one stop of Tab for a whole group: the other choices are reached with the arrows
       const [group, own] = [element, focused].map((one) => (one instanceof HTMLInputElement && one.type === 'radio' ? one.name : one?.closest('[role="radiogroup"], [role="tablist"], [data-canvas-picture], [data-workflow-canvas]')))
-      return group && group === own && (element as HTMLElement).tabIndex <= 0 && focused?.matches('input[type="radio"], [role="radio"], [role="tab"], [data-step]') ? 'beside' : 'away'
+      if (group && group === own && (element as HTMLElement).tabIndex <= 0 && focused?.matches('input[type="radio"], [role="radio"], [role="tab"], [data-step]')) return 'beside'
+      return focused && element.compareDocumentPosition(focused) & Node.DOCUMENT_POSITION_FOLLOWING ? 'behind' : 'before'
     })
+    const keys = { beside: 'ArrowDown', behind: 'Shift+Tab', before: 'Tab' } as const
     for (let press = 0; press < MOST_PRESSES; press++) {
       const place = await at()
       if (place === 'there') return
-      await this.page.keyboard.press(place === 'beside' ? 'ArrowDown' : 'Tab')
+      await this.page.keyboard.press(keys[place])
     }
     throw new Error(`The keyboard does not reach ${target.toString()}`)
   }

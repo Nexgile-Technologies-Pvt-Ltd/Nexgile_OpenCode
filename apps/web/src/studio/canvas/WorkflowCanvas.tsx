@@ -4,7 +4,7 @@
  *
  * The list is the same content with the same functions. It shows by itself where a picture has no room (`PICTURE_WIDTH`).
  */
-import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp, List, Maximize, Workflow, ZoomIn, ZoomOut } from 'lucide-react'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
@@ -71,8 +71,9 @@ export interface CanvasEditing {
   pulling: Pulling | null
   /** Keys and the clipboard, with the step that the person is on. */
   onKeyDown(event: KeyboardEvent, step: PictureStep | null): void
-  onCopy(event: ClipboardEvent, step: PictureStep | null): void
-  onPaste(event: ClipboardEvent, step: PictureStep | null): void
+  /** `focused`: where the keyboard is. */
+  onCopy(event: ClipboardEvent, focused: Element, step: PictureStep | null): void
+  onPaste(event: ClipboardEvent, focused: Element, step: PictureStep | null): void
 }
 export interface CanvasHandle {
   /** Brings a step into view, by the name that an address has, and with `focus` the keyboard onto it. */
@@ -231,6 +232,21 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
     if (event.target instanceof HTMLInputElement && isSearching) return setQuery('')
     close()
   }
+  // Where nothing is selected, Firefox sends these two to the page as a whole, and not to the step that has the focus
+  useEffect(() => {
+    if (!editing) return
+    const listen = (then: typeof editing.onCopy) => (event: ClipboardEvent) => {
+      const focused = document.activeElement
+      if (!event.defaultPrevented && focused && root.current?.contains(focused)) then(event, focused, activeStep)
+    }
+    const [copy, paste] = [listen(editing.onCopy), listen(editing.onPaste)]
+    document.addEventListener('copy', copy)
+    document.addEventListener('paste', paste)
+    return () => {
+      document.removeEventListener('copy', copy)
+      document.removeEventListener('paste', paste)
+    }
+  })
   const details = (step: PictureStep) => editing?.renderStep(step, heading, close) ?? <StepDetails ref={heading} step={step} context={context} files={files} path={path} onClose={close} more={marks?.about(step)} />
   const views = { picture, context, words, open: openKey, found: foundSet, onActive: setActive, onOpen, places: editing?.places, onInsert: editing?.onInsert, onStart: editing?.onStart }
   const aside = editing?.aside ?? null
@@ -238,8 +254,6 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
   return (
     <div
       ref={root} onKeyDown={onKeyDown}
-      onCopy={editing && ((event) => { if (isHere(event)) editing.onCopy(event, activeStep) })}
-      onPaste={editing && ((event) => { if (isHere(event)) editing.onPaste(event, activeStep) })}
       className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0" data-workflow-canvas={picture.id} data-canvas-form={form}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-background px-3 py-2 sm:px-4">

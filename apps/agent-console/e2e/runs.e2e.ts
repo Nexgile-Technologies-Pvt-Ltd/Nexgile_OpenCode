@@ -1,5 +1,5 @@
 /** Runs, as people read them: the list with its search, one run in three depths, live, on paper, and what a role does not see (CNS-3). */
-import { readFile } from 'node:fs/promises'
+import { text } from 'node:stream/consumers'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
@@ -322,7 +322,7 @@ test('the record is checked, saved as a file, and printed with everything open',
   await page.getByRole('link', { name: 'Save as a file for programs (JSON)' }).click()
   const file = await download
   expect(file.suggestedFilename()).toBe(`run-${id}.json`)
-  const saved = JSON.parse(await readFile(await file.path(), 'utf8'))
+  const saved = JSON.parse(await text(await file.createReadStream()))
   expect([saved.format, saved.run.id, saved.check.problem, saved.check.events]).toEqual(['nexgile.run-record/v1', id, null, 64])
 
   await page.getByRole('link', { name: 'For paper or PDF' }).click()

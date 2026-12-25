@@ -4,7 +4,7 @@
  *
  * The address keeps what is open (`?workflow=&step=&thing=`), so a link and the way back open it again.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Boxes, Plus, X } from 'lucide-react'
 import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
@@ -266,14 +266,14 @@ export default function EditWorkflows({ project, version, files: saved, findings
       removeStep(one)
     }
   }
-  const onCopy = (event: ClipboardEvent, one: PictureStep | null) => {
-    if (!one || !isCard(event.target) || String(window.getSelection() ?? '') !== '') return
+  const onCopy = (event: ClipboardEvent, focused: Element, one: PictureStep | null) => {
+    if (!one || !isCard(focused) || String(window.getSelection() ?? '') !== '') return
     event.preventDefault()
-    event.clipboardData.setData('text/plain', JSON.stringify(clipOf(files, lookAt(files, path)!.value as Record<string, unknown>, stepAt(picture, one))))
+    event.clipboardData?.setData('text/plain', JSON.stringify(clipOf(files, lookAt(files, path)!.value as Record<string, unknown>, stepAt(picture, one))))
   }
-  const onPaste = (event: ClipboardEvent, one: PictureStep | null) => {
-    if (isWriting(event.target) || isLocked) return
-    const clip = readClip(event.clipboardData.getData('text/plain'))
+  const onPaste = (event: ClipboardEvent, focused: Element, one: PictureStep | null) => {
+    if (isWriting(focused) || isLocked) return
+    const clip = readClip(event.clipboardData?.getData('text/plain') ?? '')
     if (!clip) return
     event.preventDefault()
     const title = typeof clip.step.title === 'string' ? clip.step.title : t('studio.canvas.noTitle')

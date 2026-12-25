@@ -536,6 +536,8 @@ test('5,000 entries, and one with 60 fields', async ({ page, org }) => {
 })
 
 test('on a phone, at 200%, and with long, Arabic and emoji texts', async ({ page, org }) => {
+  // A message about another test of the same person covers the buttons of a phone, and it stays while the mouse is over it
+  await page.addLocatorHandler(page.locator('[data-sonner-toast]'), (message) => message.locator('[data-close-button]').click())
   const long = 'A title that somebody made as long as the format allows, with a word like Donaudampfschifffahrtsgesellschaftskapitänswitwe in it, '.repeat(3).slice(0, 200)
   const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
   await sendDrafts(page.request, org, project, [

@@ -12,6 +12,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { copyElsewhere, pasteElsewhere } from '../support/clipboard.ts'
 import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
@@ -48,10 +49,9 @@ async function tabTo(page: Page, selector: string, most = 60): Promise<void> {
 }
 /** Puts a text into the clipboard as a spreadsheet does, and pastes it. */
 async function paste(page: Page, text: string): Promise<void> {
-  await page.evaluate((value) => navigator.clipboard.writeText(value), text)
+  await copyElsewhere(page, text)
   await page.keyboard.press('Control+v')
 }
-const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
 async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 }
@@ -136,8 +136,9 @@ test('a table is filled, corrected, saved and tried with the keyboard alone', as
   await expect(active(page)).toHaveAttribute('data-active-cell', '2:0')
 })
 
-test('a table comes from a spreadsheet and goes back into one', async ({ page, org, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('a table comes from a spreadsheet and goes back into one', async ({ page, org, context, browserName }) => {
+  // For "Copy the table". A test has no such permission in the other two, and they do not ask for one after a click
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-write'])
   const imports = tableWith(
     'duty', 'country: { type: string }, amount: { type: string, format: decimal, currency: EUR }, shipped: { type: string, format: date }', ['country', 'amount', 'shipped'],
     'by: { type: string }', ['{ id: only, when: {}, then: { by: "-" } }'],
@@ -182,7 +183,7 @@ test('a table comes from a spreadsheet and goes back into one', async ({ page, o
   // The same out again: with the names of the columns, and as a spreadsheet takes it
   await page.locator('[data-table-tool="copy-all"]').click()
   await expect(page.locator('[data-table-told]')).toHaveText(en('studio.tables.told.copied'))
-  const copied = await clipboard(page)
+  const copied = await pasteElsewhere(page)
   expect(copied.trimEnd().split(/\r?\n/)).toHaveLength(4)
   // Pasted over an empty table, it is the same table; the line with the names is no row
   const before = await Promise.all(['only', 'row-1', 'row-2'].map((row) => cells(page, row)))

@@ -13,6 +13,7 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { copyElsewhere } from '../support/clipboard.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
@@ -495,8 +496,7 @@ test('a value of an earlier step is chosen from a list with its type', async ({ 
   await isSaved(page)
 })
 
-test('a step is pasted into another project, with what is missing there', async ({ page, org, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('a step is pasted into another project, with what is missing there', async ({ page, org }) => {
   const from = await makeProject(page.request, org, 'Refund a customer', example('refund'))
   const to = await makeProject(page.request, org, 'Answer letters', [
     { path: 'agent-package.yaml', content: 'format: nexgile.agents/v1\nname: answer-letters\nversion: 0.1.0\ntitle: Answer letters\n' },
@@ -529,7 +529,7 @@ test('a step is pasted into another project, with what is missing there', async 
   await isSaved(page)
   expect([...(await filesOf(page, org, to)).files.keys()].sort()).toEqual(['agent-package.yaml', 'connections.yaml', 'workflows/answer.yaml'])
   // Any other text on the clipboard is no step
-  await page.evaluate(() => navigator.clipboard.writeText('Dear customer'))
+  await copyElsewhere(page, 'Dear customer')
   await step(page, 'invoice').focus()
   await page.keyboard.press('Control+v')
   await expect(page.locator('[data-step]')).toHaveCount(1)

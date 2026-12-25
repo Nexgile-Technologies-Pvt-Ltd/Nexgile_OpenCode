@@ -53,7 +53,8 @@ async function approve(page: Page, org: StudioOrg, project: { id: string }, [kin
 
 test('a person makes the refund example from an empty project with the canvas alone @slow', async ({ page, org, addMember, browser }) => {
   // Some 320 changes, each saved as it is made
-  test.setTimeout(300_000)
+  // Firefox needs about twice as long as Chromium
+  test.setTimeout(600_000)
   await page.setViewportSize({ width: 1440, height: 1000 })
   const wanted = packageOf(example('refund'))
   page.setDefaultTimeout(10_000)
@@ -128,6 +129,7 @@ const SOME = ['workflows/everything', 'agents/helper', 'reads/by-query', 'rules/
 
 for (const [part, id] of ALL_THINGS.filter((thing) => process.env.NEXGILE_E2E_ALL_FIELDS === '1' || SOME.includes(thing.join('/')))) {
   test(`every field of ${part}${id && `/${id}`} can be filled in @slow`, async ({ page, org }) => {
+    test.setTimeout(300_000)
     await page.setViewportSize({ width: 1440, height: 1000 })
     page.setDefaultTimeout(10_000)
     const file = filePath(part, id)
