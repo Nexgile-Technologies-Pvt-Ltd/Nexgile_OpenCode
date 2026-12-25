@@ -64,6 +64,21 @@ describe('analyzeProject', () => {
     expect(analyzeProject(root).languages).toEqual([{ language: 'Java', files: 6 }, { language: 'JavaScript', files: 1 }]);
   });
 
+  it('reads what the packages of a monorepo are built with, those of pnpm-workspace.yaml and of "workspaces"', () => {
+    const root = project();
+    write(root, 'package.json', JSON.stringify({ name: 'mill', workspaces: ['apps/*', '../outside'], devDependencies: { prettier: '^3' } }));
+    write(root, 'pnpm-workspace.yaml', "packages:\n  - 'packages/server'\n  # - 'packages/left-out'\n  - '!packages/old'\n");
+    write(root, 'apps/shop/package.json', JSON.stringify({ dependencies: { react: '^19' } }));
+    write(root, 'packages/server/package.json', JSON.stringify({ dependencies: { '@hapi/hapi': '^21' } }));
+    write(root, 'packages/left-out/package.json', JSON.stringify({ dependencies: { vue: '^3' } }));
+    write(root, 'packages/old/package.json', '{ not json');
+    const a = analyzeProject(root);
+    expect(a.frameworks).toEqual(['Prettier', 'React', 'hapi']);
+    expect(a.workspaces).toEqual(['apps/*', '../outside', 'packages/server', '!packages/old']);
+    write(root, 'pnpm-workspace.yaml', 'packages: [unclosed');
+    expect(analyzeProject(root).frameworks).toEqual(['Prettier', 'React']);
+  });
+
   it('reads Python projects', () => {
     const root = project();
     write(root, 'pyproject.toml', '[project]\nname = "ml-tool"\ndescription = "Trains models"\ndependencies = ["fastapi>=0.1", "pydantic"]\n');
@@ -78,6 +93,9 @@ describe('analyzeProject', () => {
   it('summarizes a README', () => {
     expect(readmeSummary('# T\n\n<p>x</p>\n\nFirst   real\nparagraph.\n\nSecond.')).toBe('First real paragraph.');
     expect(readmeSummary('# Only a title')).toBeUndefined();
+    // a table of contents says nothing of the purpose; a list of what the product does does
+    expect(readmeSummary('# T\n\n- [Install](#install)\n  - [On Linux](#on-linux)\n1. [License](#license)\n\nMills flour for bakeries.')).toBe('Mills flour for bakeries.');
+    expect(readmeSummary('# T\n\n- [Flour](x) of three kinds\n- Bread')).toBe('- [Flour](x) of three kinds - Bread');
   });
 });
 
@@ -97,7 +115,7 @@ describe('generateSteeringDocs (KR-96)', () => {
     expect(tech).toContain('- `test` (package.json): `vitest run`');
     expect(tech).not.toContain('release');
     expect(structure).toContain('- `src/`: source code (3 files)');
-    expect(structure).toContain('- `tests/`: tests (1 files)');
+    expect(structure).toContain('- `tests/`: tests (1 file)');
   });
 
   it('keeps existing files unless asked to overwrite', () => {

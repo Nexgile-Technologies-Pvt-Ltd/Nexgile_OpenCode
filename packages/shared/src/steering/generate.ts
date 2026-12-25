@@ -17,6 +17,7 @@
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { basename, extname, join } from 'path';
+import { parse as parseYaml } from 'yaml';
 import { getProjectSteeringDir } from '../nexgile-project/paths.ts';
 
 export const FOUNDATION_STEERING_DOCS = ['product', 'tech', 'structure'] as const;
@@ -37,6 +38,8 @@ const LANGUAGE_BY_EXTENSION: Record<string, string> = {
 const KNOWN_PACKAGES: Record<string, string> = {
   react: 'React', next: 'Next.js', vue: 'Vue', nuxt: 'Nuxt', svelte: 'Svelte', '@angular/core': 'Angular',
   electron: 'Electron', express: 'Express', fastify: 'Fastify', koa: 'Koa', '@nestjs/core': 'NestJS', hono: 'Hono',
+  '@hapi/hapi': 'hapi', '@trpc/server': 'tRPC', lerna: 'Lerna', nx: 'Nx', turbo: 'Turborepo', storybook: 'Storybook',
+  'styled-components': 'styled-components', knex: 'Knex', kysely: 'Kysely', typeorm: 'TypeORM', mongoose: 'Mongoose',
   vite: 'Vite', webpack: 'webpack', esbuild: 'esbuild', tailwindcss: 'Tailwind CSS', typescript: 'TypeScript compiler',
   jest: 'Jest', vitest: 'Vitest', mocha: 'Mocha', '@playwright/test': 'Playwright', cypress: 'Cypress',
   eslint: 'ESLint', prettier: 'Prettier', '@biomejs/biome': 'Biome', prisma: 'Prisma', 'drizzle-orm': 'Drizzle ORM',
@@ -91,13 +94,17 @@ function listDir(dir: string): import('fs').Dirent[] {
   }
 }
 
-/** First real paragraph of a README (skips headings, badges and HTML). */
+/** A line of a table of contents: a list item that is one link. */
+const CONTENTS_LINE = /^\s*(?:[-*+]|\d+[.)])\s+\[[^\]]*\]\([^)]*\)\s*$/;
+
+/** First real paragraph of a README (skips headings, badges, HTML and a table of contents). */
 export function readmeSummary(markdown: string): string | undefined {
   const paragraphs = markdown.replace(/\r\n/g, '\n').split(/\n\s*\n/);
   for (const raw of paragraphs) {
     const text = raw.trim();
     if (!text || text.startsWith('#') || text.startsWith('<') || text.startsWith('[![') || text.startsWith('![') || text.startsWith('```')) continue;
     if (/^[-*=_]{3,}$/.test(text)) continue;
+    if (raw.split('\n').every(line => !line.trim() || CONTENTS_LINE.test(line))) continue;
     return text.replace(/\s+/g, ' ').slice(0, 600);
   }
   return undefined;
@@ -163,6 +170,36 @@ function dependencyNames(pkg: Record<string, unknown>): string[] {
   return names;
 }
 
+/** The folders that pnpm-workspace.yaml names. */
+function pnpmWorkspaces(root: string): string[] {
+  const text = readTextFile(join(root, 'pnpm-workspace.yaml'));
+  if (text === null) return [];
+  try {
+    const packages = (parseYaml(text) as { packages?: unknown } | null)?.packages;
+    return Array.isArray(packages) ? packages.filter((p): p is string => typeof p === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The packages of a monorepo, 200 at most: a folder that is named, or each folder below `packages/*`. */
+function workspaceFolders(root: string, patterns: readonly string[]): string[] {
+  const folders = new Set<string>();
+  for (const pattern of patterns) {
+    const named = pattern.replace(/^\.\//, '').replace(/\/+$/, '');
+    if (named.startsWith('!') || named.split('/').includes('..')) continue;
+    const parent = /^([^*]*)\/\*{1,2}$/.exec(named)?.[1];
+    if (parent === undefined) {
+      if (!named.includes('*')) folders.add(named);
+      continue;
+    }
+    for (const entry of listDir(join(root, parent))) {
+      if (entry.isDirectory() && !SKIPPED_DIRS.has(entry.name)) folders.add(`${parent}/${entry.name}`);
+    }
+  }
+  return [...folders].slice(0, 200);
+}
+
 /** Read what can be known about a project without a model. */
 export function analyzeProject(projectRoot: string): ProjectAnalysis {
   const manifests: string[] = [];
@@ -191,6 +228,14 @@ export function analyzeProject(projectRoot: string): ProjectAnalysis {
         ? (pkg.workspaces as { packages: unknown[] }).packages : [];
     for (const entry of ws) if (typeof entry === 'string') workspaces.push(entry);
     if (typeof pkg.packageManager === 'string') packageManager = pkg.packageManager.split('@')[0];
+  }
+  for (const entry of pnpmWorkspaces(projectRoot)) if (!workspaces.includes(entry)) workspaces.push(entry);
+  // what a monorepo is built with stands in its packages, not at its root
+  for (const folder of workspaceFolders(projectRoot, workspaces)) {
+    for (const dep of dependencyNames(readJson(join(projectRoot, folder, 'package.json')) ?? {})) {
+      const known = KNOWN_PACKAGES[dep];
+      if (known) frameworks.add(known);
+    }
   }
   if (!packageManager) {
     if (existsSync(join(projectRoot, 'bun.lock')) || existsSync(join(projectRoot, 'bun.lockb'))) packageManager = 'bun';
@@ -276,6 +321,8 @@ const FOLDER_HINTS: Record<string, string> = {
   examples: 'examples', tools: 'developer tools', infra: 'infrastructure', deploy: 'deployment', workers: 'background workers',
 };
 
+const filesOf = (count: number) => (count === 1 ? '1 file' : `${count} files`);
+
 const FRONT_MATTER = '---\ninclusion: always\n---\n';
 
 const DRAFT_NOTE = '<!-- Draft written by Nexgile Code from the project files. Edit freely: this file is included in every chat in this project. -->';
@@ -292,7 +339,7 @@ export function renderProductDoc(a: ProjectAnalysis): string {
 
 export function renderTechDoc(a: ProjectAnalysis): string {
   const lines = [FRONT_MATTER, '# Technology', '', DRAFT_NOTE, '', '## Stack', ''];
-  if (a.languages.length) lines.push(`- Languages: ${a.languages.slice(0, 6).map(l => `${l.language} (${l.files} files)`).join(', ')}`);
+  if (a.languages.length) lines.push(`- Languages: ${a.languages.slice(0, 6).map(l => `${l.language} (${filesOf(l.files)})`).join(', ')}`);
   if (a.frameworks.length) lines.push(`- Frameworks and libraries: ${a.frameworks.join(', ')}`);
   if (a.packageManager) lines.push(`- Package manager / build tool: ${a.packageManager}`);
   if (a.manifests.length) lines.push(`- Project files: ${a.manifests.join(', ')}`);
@@ -313,7 +360,7 @@ export function renderStructureDoc(a: ProjectAnalysis): string {
   const lines = [FRONT_MATTER, '# Project structure', '', DRAFT_NOTE, '', '## Top-level layout', ''];
   for (const entry of a.topLevel.filter(e => e.type === 'dir')) {
     const hint = FOLDER_HINTS[entry.name.toLowerCase()];
-    lines.push(`- \`${entry.name}/\`${hint ? `: ${hint}` : ''}${entry.files ? ` (${entry.files} files)` : ''}`);
+    lines.push(`- \`${entry.name}/\`${hint ? `: ${hint}` : ''}${entry.files ? ` (${filesOf(entry.files)})` : ''}`);
   }
   if (a.workspaces.length) lines.push('', `Workspace packages: ${a.workspaces.map(w => `\`${w}\``).join(', ')}`);
   lines.push('', '## Tree', '', '```', ...a.tree, '```');
