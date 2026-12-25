@@ -266,6 +266,17 @@ describe('room for new versions', () => {
     expect(await lines(id)).toEqual(['20-21', '19', '2-18', '1'])
   })
 
+  test('a long sitting stays one line when its middle is gone, although its ends are hours apart now', async () => {
+    const id = await project()
+    await several(id, 12, { after: 9 * MINUTE })
+    now += 2 * DAY
+    expect(await room(id)).toMatchObject({ versions: 10 })
+    expect(await sittings(id)).toMatchObject([{ first: 2, last: { version: 13, standsFor: 11 }, versions: 2, changes: 12 }, { first: 1, versions: 1, changes: 1 }])
+    // what comes a day later is another sitting, also of the same person
+    await save(id)
+    expect(await lines(id)).toEqual(['14', '2-13', '1'])
+  })
+
   test('whose words came in with a version that went is still known, so none of them approves the release', async () => {
     const id = await project()
     const made = await several(id, 6)

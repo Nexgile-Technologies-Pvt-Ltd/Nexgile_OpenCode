@@ -178,6 +178,22 @@ describe('versions that were put together', () => {
     expect(g.git(['log', '-1', '--format=%B', 'main'])).not.toContain('in this commit too')
   })
 
+  test('where the branch and the pull request stand has a line of its own, and one that a join or a problem is about only stays', async () => {
+    const id = await g.project([file('agents/a.yaml', agent('a', 'Number 1'))])
+    await several(id, 2, 10)
+    await g.connect(id, { folder: 'named' })
+    const commit = 'c'.repeat(40)
+    const link = (place: object, request: object, problem: object | null) => g.w.t.admin`update studio_git_links set place = ${place}::jsonb, request = ${request}::jsonb, problem = ${problem}::jsonb where project_id = ${id}`
+    await link({ version: 3, commit, together: null }, { version: 7, commit, together: null }, null)
+    expect(await g.sittings(id)).toEqual(['8-10', '7 git', '4-6', '3 git', '2', '1'])
+    // nothing is in Git yet, the request holds a state of both sides, and somebody has to decide about version 5
+    await link({ version: 3, commit: null, together: null }, { version: 7, commit, together: 8 }, { code: 'both_changed', version: 5 })
+    expect(await g.sittings(id)).toEqual(['2-10', '1'])
+    expect(await thin(id)).toMatchObject({ versions: 4 })
+    expect((await g.versions(id)).map(({ version }) => version)).toEqual([10, 7, 5, 3, 2, 1])
+    await g.w.t.admin`delete from studio_git_links where project_id = ${id}`
+  })
+
   test('before a project was connected with its history: each one that is left is a commit', async () => {
     const id = await g.project([file('agents/a.yaml', agent('a', 'Number 1'))])
     await several(id, 2, 8)
