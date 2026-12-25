@@ -1,4 +1,4 @@
-/** Whose line it is: a run that a step of another one started has the same case as that one, and there can be many of them at the same time. */
+/** What a run waits for, and whose line it is: a run that a step of another one started has the same case as that one, and there can be many of them at the same time. */
 import { expect, test } from 'bun:test'
 import type { Person } from '../people.ts'
 import { Runs, type Waiting } from '../runs.ts'
@@ -8,6 +8,8 @@ interface Made {
   workflow: string
   parent: string | null
   events: Array<Record<string, unknown>>
+  state?: string
+  waitsFor?: object[]
 }
 
 /** The Runtime as the lines need it: the newest run first, and all events of a run at once. */
@@ -16,8 +18,8 @@ const runtimeWith = (made: Made[]) =>
     call: (route: string, { params, query }: { params?: { run?: string }; query?: { after?: string } } = {}) => {
       const run = made.find(({ id }) => id === params?.run)
       if (route.endsWith('/runs')) return Promise.resolve({ runs: made.map(({ id, workflow, parent }) => ({ id, caseKey: 'INV-1', package: 'reminders', workflow, startedBy: { kind: parent ? 'workflow' : 'person' }, state: 'running', endedAt: null })).reverse(), next: null })
-      if (route.endsWith('/events')) return Promise.resolve({ events: run!.events.map((event, i) => ({ number: i + 1, at: '', event })).slice(Number(query!.after)), people: {}, state: 'done', more: false })
-      return Promise.resolve({ parentRunId: run!.parent })
+      if (route.endsWith('/events')) return Promise.resolve({ events: run!.events.map((event, i) => ({ number: i + 1, at: '', event })).slice(Number(query!.after)), people: {}, state: run!.state ?? 'done', more: false })
+      return Promise.resolve({ parentRunId: run!.parent, waitsFor: run!.waitsFor ?? [] })
     },
   }) as unknown as Person
 
@@ -53,4 +55,34 @@ test('the runs inside a run are told apart by their number in it, also those ins
     'INV-1: round begins with {}',
   ])
   expect(waiting.get('a1')).toMatchObject({ place: 'INV-1/2 look', run: 'r3' })
+})
+
+test('what a run waits for is said once when it is no person, also of a run from before, and again for the next one', async () => {
+  const wait = (about: string, id: string, more: object) => ({ about, id, role: null, people: [], name: null, key: null, since: '2027-01-01T09:00:00.000Z', until: '2027-01-08T09:00:00.000Z', ...more })
+  const one: Made = {
+    id: 'r1', workflow: 'chase', parent: null, state: 'waiting', events: [began({}), { type: 'step.started', step: 'money/1', kind: 'wait' }],
+    waitsFor: [
+      wait('event', 'money/1', { name: 'invoice-paid', key: 'INV-1' }), wait('event', 'other', { name: 'hidden-one' }), wait('time', 'rest', {}), wait('worker', 'call-1', { name: 'shop', key: 'get-order', until: null }),
+      wait('approval', 'a1', { role: 'lead' }), wait('mood', 'b', {}),
+    ],
+  }
+  const lines: string[] = []
+  const runs = new Runs(runtimeWith([one]), (line) => lines.push(line), new Map(), () => {})
+  await runs.begin()
+  expect(lines).toEqual(['One run of before goes on: INV-1'])
+  const stop = new AbortController()
+  const following = runs.follow(stop.signal)
+  while (lines.length < 5) await Bun.sleep(5)
+  one.events.push({ type: 'step.started', step: 'money/2', kind: 'wait' })
+  one.waitsFor = [wait('event', 'money/2', { name: 'invoice-paid', key: 'INV-1' }), wait('time', 'rest', {})]
+  while (lines.length < 6) await Bun.sleep(5)
+  stop.abort()
+  await following
+  expect(lines.slice(1)).toEqual([
+    'INV-1 money/1: waits for the event invoice-paid with the key INV-1, at the latest until 2027-01-08T09:00:00Z',
+    'INV-1 other: waits for the event hidden-one, at the latest until 2027-01-08T09:00:00Z',
+    'INV-1 rest: goes on by itself at 2027-01-08T09:00:00Z',
+    'INV-1: waits for a worker of the connection shop that can do get-order',
+    'INV-1 money/2: waits for the event invoice-paid with the key INV-1, at the latest until 2027-01-08T09:00:00Z',
+  ])
 })

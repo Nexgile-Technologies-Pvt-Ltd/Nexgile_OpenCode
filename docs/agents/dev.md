@@ -20,7 +20,7 @@ Model: claude-haiku-5-5, with the key in ANTHROPIC_API_KEY
 my-agent 0.1.0-dev.1782375600000 is active: 5 files, no findings.
 Open http://127.0.0.1:4170/sign-in/development?key=...
 A saved file is in use for the next run. Ctrl+C ends everything.
-Type "run <test>" to start a run with the input of a test, "run" for the same again, or "answer" for what waits for a person.
+Type "run <test>" to start a run with the input of a test, "run" for the same again, "answer" for what waits for a person, or "event <name> <key>" for what a step waits for.
 > run broken-lamp
 L-1: sort-letter begins with {"letter":"The lamp arrived broken. I want my money back.","letterId":"L-1"}
 L-1 read: claude-haiku-5-5 answered, 412 tokens in and 12 out, 0.0005 USD
@@ -41,6 +41,7 @@ The first start downloads two images, once, and says how long that took. The lin
 - **A run inside a run** has the same case, so its lines also have its number there: `INV-1/2` is the second run that a step of `INV-1` started.
 - **The same case again** begins anew here, with new actions. Everywhere else, a case that has a run keeps it.
 - **An approval or a question** is shown with who is asked, and you type the answer: `yes`, `no` and why, or one field of the form after the other. An empty line leaves it open. `answer` asks again. When the output goes into a file or a pipe, nobody is asked: answer in the Console.
+- **A step that waits** for an event, for a time or for one of your own functions says so, and until when: `INV-1 money: waits for the event invoice-paid with the key INV-1, at the latest until 2027-01-08T09:00:00Z`. Bring the event yourself: `event invoice-paid INV-1`, or with what it brings, `event invoice-paid INV-1 {"amount": "119.00"}`.
 
 ## Show a colleague what you saw
 

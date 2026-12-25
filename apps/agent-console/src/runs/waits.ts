@@ -1,0 +1,29 @@
+/** Whom or what a run waits for, as sentences: `Waits for “finance lead” or Ada since 4 Dec 2026, 10:02`. */
+import type { Answer } from '../api/client.ts'
+import type { Texts } from '../i18n/index.ts'
+
+export type WaitsFor = Answer<'runs.list'>['runs'][number]['waitsFor'][number]
+
+/** One sentence for each approval, question, event, time and worker, in the order of the answer. `moment` writes a time for people. */
+export function waitSentences({ t, language }: Pick<Texts, 't' | 'language'>, waitsFor: readonly WaitsFor[], moment: (at: string) => string): Array<{ id: string; text: string }> {
+  const either = new Intl.ListFormat(language, { type: 'disjunction' })
+  const quoted = (text: string | null): string => t('runs.quoted', { text: text ?? '' })
+  // a role and its stand-in are two entries of the same approval
+  return [...Map.groupBy(waitsFor, ({ about, id }) => `${about} ${id}`)].map(([id, asked]) => {
+    const { about, name, key, since: at, until: end } = asked[0]!
+    const [since, until] = [moment(at), end === null ? '' : moment(end)]
+    switch (about) {
+      case 'time':
+        return { id, text: t('runs.waits.time', { until }) }
+      case 'event':
+        return { id, text: key === null ? t('runs.waits.event', { event: quoted(name), since, until }) : t('runs.waits.eventWithKey', { event: quoted(name), key: quoted(key), since, until }) }
+      case 'worker':
+        return { id, text: t('runs.waits.worker', { connection: quoted(name), name: quoted(key), since }) }
+      case 'approval':
+      case 'question': {
+        const who = either.format(new Set(asked.flatMap(({ role, people }) => (role === null ? people : [quoted(role.replaceAll('-', ' '))]))))
+        return { id, text: t(about === 'approval' ? 'runs.waits.approval' : 'runs.waits.question', { who, since }) }
+      }
+    }
+  })
+}

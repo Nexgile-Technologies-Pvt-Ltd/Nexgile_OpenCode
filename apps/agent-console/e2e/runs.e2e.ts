@@ -35,6 +35,12 @@ test('the list: from a search to a run and back, by hand and by keyboard', async
   await expect(rows).toHaveCount(2)
   await expect(rows.filter({ hasText: `${key}-open` }).first()).toContainText('Under way')
   await expect(page.getByText(/^Waits for an approval by “finance lead” since /)).toBeVisible()
+  // what is no person stands there too, with until when
+  await bench.tell('waits', { run: waits, event: 'invoice-paid', key: 'INV-1' })
+  await page.reload()
+  await expect(page.getByText(/^Waits for the event “invoice-paid” with the key “INV-1” since .+, at the latest until .+$/)).toBeVisible()
+  await expect(page.getByText(/^Goes on by itself on .+$/)).toBeVisible()
+  await expectAccessible(page)
   await page.getByRole('combobox', { name: 'State' }).selectOption('Done')
   await page.getByRole('button', { name: 'Find' }).click()
   await expect(rows).toHaveCount(1)

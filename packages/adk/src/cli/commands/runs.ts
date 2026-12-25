@@ -3,6 +3,18 @@ import { EXIT, wrongUse } from '../exit.ts'
 import { connect, limitFrom, MOST_LISTED, RUNTIME_EXITS, RUNTIME_OPTIONS, type Runtime } from '../runtime.ts'
 import { columns, time } from '../text.ts'
 
+export interface WaitsFor {
+  about: string
+  /** Of an event and a time, the step. */
+  id: string
+  role: string | null
+  people: string[]
+  name?: string | null
+  key?: string | null
+  since: string
+  until: string | null
+}
+
 /** What this command reads of a run. A newer Runtime can say more, and other states. */
 interface Run {
   id: string
@@ -15,7 +27,7 @@ interface Run {
   createdAt: string
   endedAt: string | null
   costUsd: string
-  waitsFor: Array<{ about: string; role: string | null; people: string[]; since: string; until: string }>
+  waitsFor: WaitsFor[]
 }
 interface OneRun extends Run {
   release: { version: string; digest: string; state: string }
@@ -27,7 +39,14 @@ interface RunEventLine {
   event: { type: string; [field: string]: unknown }
 }
 
-const waits = ({ waitsFor }: Run): string[] => waitsFor.map(({ about, role, people, until }) => `${about} by ${[...(role ? [role] : []), ...people].join(' or ')} until ${time(until)}`)
+/** Without the key of an event, which is a value of the case: the list goes into logs, and the case stands beside it. */
+const waits = ({ waitsFor }: Run): string[] => waitsFor.map(({ about, role, people, name, key, until }) => {
+  const end = until === null ? '' : ` until ${time(until)}`
+  if (about === 'time') return `the time ${time(until!)}`
+  if (about === 'event') return `event ${name}${end}`
+  if (about === 'worker') return `a worker for ${name}/${key}${end}`
+  return `${about} by ${[...(role ? [role] : []), ...people].join(' or ')}${end}`
+})
 
 /** The fields that name something. What came in, what went out and what people wrote stay out of a terminal and of a log: `--json` has them. */
 const NAMES = ['workflow', 'step', 'kind', 'rule', 'row', 'role', 'model', 'tool', 'requestKey', 'attemptId', 'receipt', 'approvalId', 'questionId', 'result', 'verdict', 'form', 'failure', 'problem', 'costUsd']
@@ -61,9 +80,9 @@ export const runs: Command = {
     package: { value: '<name>', says: 'Only those of this package.' },
     limit: { value: '<number>', says: `At most so many, the newest first: 20, up to ${MOST_LISTED}.` },
   },
-  more: 'The area is that of the access key. A line has the id of the run, its state, its case, its package and workflow, when it began and for\nwhom it waits. For one run come its events, without what came in and went out: --json has that, when the role of the key may see it.',
+  more: 'The area is that of the access key. A line has the id of the run, its state, its case, its package and workflow, when it began and for\nwhom or what it waits. For one run come its events, without what came in and went out: --json has that, when the role of the key may see it.',
   examples: [
-    { line: 'nexgile-agents runs --state waiting', says: 'What waits for a person now, and for whom.' },
+    { line: 'nexgile-agents runs --state waiting', says: 'What waits now, and for whom or for what.' },
     { line: 'nexgile-agents runs 0199d2c4-7a51-7c3e-9b7e-2f6d1a5b8c90 --json', says: 'One run with every event, for a program.' },
   ],
   exits: { 0: 'The runs are printed, also when there are none.', 1: 'There is no such run, or the Runtime has another version that does not know this.', 2: 'Wrong use, or no address or access key.', ...RUNTIME_EXITS },

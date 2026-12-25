@@ -78,7 +78,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
                     {run.isTest && ` · ${t('runs.test')}`}
                     {run.door && ` · ${t(run.door.namedCase ? 'runs.door' : 'runs.door.noCase')}`}
                   </p>
-                  <Waits waitsFor={run.waitsFor} since={times.moment} />
+                  <Waits waitsFor={run.waitsFor} moment={times.moment} />
                 </div>
                 <div>
                   <StateMark state={run.state} />

@@ -66,6 +66,22 @@ test('two people are asked one after the other, and nobody is asked who may not'
   expect(await o.settled()).toBe('> ')
 })
 
+test('an event is brought to the steps that wait for it, as the one who starts the runs', async () => {
+  const o = office({}, [{ heard: 1 }, { heard: 1 }, { heard: 0 }])
+  await o.type('event invoice-paid INV-1', 'event invoice-paid  INV 2  {"amount": "10.00", "in": { "a": [1] }}')
+  expect(o.said).toHaveLength(1)
+  await o.type('event invoice-paid INV-3')
+  expect(o.said.at(-1)).toBe('No step waits for the event invoice-paid with the key INV-3. Nobody keeps it: bring it again when one does.')
+  expect(o.sent).toEqual([
+    { person: 'Ann', route: 'events', body: { event: 'invoice-paid', key: 'INV-1', value: {} } },
+    { person: 'Ann', route: 'events', body: { event: 'invoice-paid', key: 'INV 2', value: { amount: '10.00', in: { a: [1] } } } },
+    { person: 'Ann', route: 'events', body: { event: 'invoice-paid', key: 'INV-3', value: {} } },
+  ])
+  await o.type('event', 'event invoice-paid', 'event invoice-paid INV-1 {amount: 10}')
+  expect(o.said.slice(-3)).toEqual([expect.stringMatching(/^Type event, its name, its key/), expect.stringMatching(/^Type event, its name, its key/), expect.stringMatching(/^What it brings is no JSON\. Type event/)])
+  expect(o.sent).toHaveLength(3)
+})
+
 test('what nobody here may answer is said once, and what the Runtime refuses is asked again', async () => {
   const alone = office({ a1: () => approval(false), a2: () => null })
   expect(await alone.settled()).toBe('> ')

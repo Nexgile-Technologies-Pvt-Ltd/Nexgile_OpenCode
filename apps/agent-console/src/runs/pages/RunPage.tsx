@@ -197,7 +197,7 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
         )}
       </dl>
       <div className="mt-3 max-w-3xl space-y-3">
-        <Waits waitsFor={run.waitsFor} since={times.moment} />
+        <Waits waitsFor={run.waitsFor} moment={times.moment} />
         {run.isTest && <Notice>{t('runs.head.test')}</Notice>}
         {run.door && <Notice title={t(run.door.namedCase ? 'runs.head.door' : 'runs.head.door.noCase')}>{t(run.door.namedCase ? 'runs.head.door.more' : 'runs.head.door.noCase.more', { agent: agentName })}</Notice>}
         {isQuiet && <Notice title={t('runs.head.quiet', { at: times.moment(run.lastEventAt!), ago: agoIn(language, now - Date.parse(run.lastEventAt!)) })}>{t('runs.head.quiet.more')}</Notice>}

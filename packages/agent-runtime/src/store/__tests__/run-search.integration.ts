@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
-  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, appendRunEvent, destroyCaseKey, endApproval, getRun, getRunFacts, listRuns, listWaitsFor, moveApproval, namesOfIds, putPerson, searchRuns, setReleaseState, takeCase,
+  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, appendRunEvent, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listWaitsFor, moveApproval, moveStep, namesOfIds, putEventWait, putPerson, searchRuns, setReleaseState, startStep, takeCase,
   type InboxTimes, type RunSearch,
 } from '../index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
@@ -104,12 +104,48 @@ test('whom a run waits for: the role, the stand-in once it was asked, or persons
     await addQuestion(tx, { ...times({ askedAt: minute(2) }), id: 'q1', runId: 'waits', requestKey: 'q1', title: 't', request: { inline: {} }, role: null, toPeople: ['p1', 'p2'], standIn: null, about: { approvalId: 'a1', askedBy: 'p2' } })
   })
   const found = await t.store.inArea('finance', (tx) => listWaitsFor(tx, ['waits not', 'waits']))
+  const nothing = { name: null, key: null }
   expect(found).toEqual([
-    { runId: 'waits', about: 'approval', id: 'a1', role: 'finance-lead', standIn: null, people: [], since: at, until: minute(3) },
-    { runId: 'waits', about: 'approval', id: 'a2', role: 'finance-lead', standIn: 'finance-head', people: [], since: minute(1), until: minute(3) },
-    { runId: 'waits', about: 'question', id: 'q1', role: null, standIn: null, people: ['p1', 'p2'], since: minute(2), until: minute(3) },
+    { runId: 'waits', about: 'approval', id: 'a1', role: 'finance-lead', standIn: null, people: [], ...nothing, since: at, until: minute(3) },
+    { runId: 'waits', about: 'approval', id: 'a2', role: 'finance-lead', standIn: 'finance-head', people: [], ...nothing, since: minute(1), until: minute(3) },
+    { runId: 'waits', about: 'question', id: 'q1', role: null, standIn: null, people: ['p1', 'p2'], ...nothing, since: minute(2), until: minute(3) },
   ])
   expect(await t.store.inArea('finance', (tx) => listWaitsFor(tx, []))).toEqual([])
+})
+
+test('what a run waits for when it is no person: events with their key, the time that comes first, and a worker that is not there', async () => {
+  for (const id of ['outside', 'over', 'old']) await run(id, id)
+  const step = async (runId: string, key: string, until?: Date) =>
+    t.store.inArea('finance', async (tx) => {
+      await startStep(tx, { runId, key, step: key.split('/')[0]!, kind: 'wait', at: minute(1) })
+      await moveStep(tx, { runId, key, to: 'waiting', ...(until && { until }) })
+    })
+  const event = (runId: string, name: string, key: string, since: Date) => t.store.inArea('finance', (tx) => putEventWait(tx, { runId, step: name, event: 'invoice-paid', key, until: minute(90), at: since }))
+  const call = (id: string, state: string, more = '') =>
+    owner.unsafe(`insert into worker_calls (area_id, id, run_id, question, step, connection, function, version, kind, state, ends_with_run, input, input_key, asked_at, ended_at) values ('finance', $1, 'outside', $1, 'look', 'shop', 'get-order', '1', 'read', $2, true, '', 'k', $3, ${more || 'null'})`, [id, state, minute(4)])
+  // many steps that wait at the same time, the one that goes on first in the middle
+  for (let n = 0; n < 20; n++) await step('outside', `sleep/${n}`, minute(n === 7 ? 30 : 60 + n))
+  await step('outside', 'waits for a run')
+  for (let n = 0; n < 12; n++) await event('outside', `money/${String(n).padStart(2, '0')}`, n === 1 ? `sha256:${'a'.repeat(64)}` : `INV-${n}`, minute(2))
+  await call('wanted', 'wanted')
+  await call('invited', 'invited', 'now()')
+  // a run that is over, and one from before the time was written down
+  await step('over', 'sleep', minute(5))
+  await event('over', 'money', 'INV-1', at)
+  await owner`update runs set state = 'canceled', ended_at = now() where id = 'over'`
+  await step('old', 'sleep')
+
+  const of = (id: string) => t.store.inArea('finance', (tx) => listWaitsFor(tx, [id]))
+  const found = await of('outside')
+  const nobody = { runId: 'outside', role: null, standIn: null, people: [] }
+  expect(found[0]).toEqual({ ...nobody, about: 'time', id: 'sleep/7', name: null, key: null, since: minute(1), until: minute(30) })
+  expect(found.slice(1, 11).map(({ id, name, key, until }) => [id, name, key, until])).toEqual(Array.from({ length: 10 }, (_, n) => [`money/0${n}`, 'invoice-paid', n === 1 ? null : `INV-${n}`, minute(90)]))
+  expect(found.slice(11)).toEqual([{ ...nobody, about: 'worker', id: 'wanted', name: 'shop', key: 'get-order', since: minute(4), until: null }])
+  expect([await of('over'), await of('old')]).toEqual([[], []])
+
+  // the step goes on
+  await t.store.inArea('finance', (tx) => endStep(tx, { runId: 'outside', key: 'sleep/7', state: 'done', at: minute(30) }))
+  expect((await of('outside'))[0]).toMatchObject({ about: 'time', id: 'sleep/0', until: minute(60) })
 })
 
 test('what is known of a run before its events: its release, how many there are, what was deleted, and its own runs', async () => {

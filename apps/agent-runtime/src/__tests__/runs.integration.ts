@@ -4,7 +4,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Actor, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData, keepRecords, signersOf, verifyRecord } from '@nexgile/agent-runtime/record'
-import { addApproval, addAttempt, FolderObjects } from '@nexgile/agent-runtime/store'
+import { addApproval, addAttempt, FolderObjects, moveStep, putEventWait, startStep } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { addEvents, recordedRun, refundEvents, scopeOf } from './recorded-run.ts'
@@ -41,7 +41,7 @@ describe('the list', () => {
     expect(body.runs).toEqual([
       {
         id: waits, caseKey: 'INV-2', package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'api', id: who.key.id, name: 'auditor of finance' }, isTest: false, createdAt: expect.any(String), endedAt: null, deadlineAt: null, costUsd: '0',
-        waitsFor: [{ about: 'approval', id: 'approval of 2', role: 'finance-lead', people: [], since: at.toISOString(), until: until.toISOString() }],
+        waitsFor: [{ about: 'approval', id: 'approval of 2', role: 'finance-lead', people: [], name: null, key: null, since: at.toISOString(), until: until.toISOString() }],
         // no run of an agent of another kit (ADK-7); door.integration.ts has those
         door: null,
       },
@@ -49,6 +49,27 @@ describe('the list', () => {
     ])
     // neither what came in nor the title of the approval is in the list
     expect(JSON.stringify(body)).not.toContain('Ada')
+  })
+
+  test('says for what a run waits when it is no person, and the key of an event only to who may see the values', async () => {
+    const waits = await recordedRun(program, { caseKey: 'EVENT-1', isOver: false, events: [] })
+    const [since, until] = [new Date(), new Date(Date.now() + 86_400_000)]
+    await program.runtime.store.inArea('finance', async (tx) => {
+      await putEventWait(tx, { runId: waits, step: 'money/1', event: 'invoice-paid', key: 'Ada-1', until, at: since })
+      await startStep(tx, { runId: waits, key: 'rest', step: 'rest', kind: 'wait', at: since })
+      await moveStep(tx, { runId: waits, key: 'rest', to: 'waiting', until })
+    })
+    const [event, time] = [{ about: 'event', id: 'money/1', name: 'invoice-paid' }, { about: 'time', id: 'rest', name: null, key: null }].map((one) => ({ role: null, people: [], since: since.toISOString(), until: until.toISOString(), ...one }))
+    for (const [caller, key] of [[who.auditor, 'Ada-1'], [who.operator, 'Ada-1'], [who.approver, null], [who.builder, null]] as const) {
+      const { body: list } = await get('?search=EVENT-1', caller)
+      const { body: one } = await get(`/${waits}`, caller)
+      const seen = one.values === 'shown'
+      expect([list.runs[0].waitsFor, seen]).toEqual([[{ ...event, key: seen ? 'Ada-1' : null }, time], key !== null])
+      expect(one.waitsFor).toEqual(list.runs[0].waitsFor)
+    }
+    const file = await get(`/${waits}/export`, who.builder)
+    expect(JSON.stringify(file.body)).toContain('invoice-paid')
+    expect(JSON.stringify(file.body)).not.toContain('Ada-1')
   })
 
   test('finds a run by its case in any letters and by a receipt', async () => {

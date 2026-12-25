@@ -2,6 +2,8 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { listed } from '../releases.ts'
+import { time } from '../text.ts'
+import type { WaitsFor } from '../commands/runs.ts'
 import type { Person } from './people.ts'
 
 /** How often it looks for something new. */
@@ -60,6 +62,10 @@ interface Followed {
   startsOthers: boolean
   /** How many runs it has started. */
   inside: number
+  /** The number of the last event when it was asked what the run waits for. */
+  asked: number | null
+  /** What it waits for that was printed. */
+  waits: Set<string>
   /** By the key of a request to a business system, and by the id of a question: the step. */
   steps: Map<string, string>
   /** By the step: what was printed last as its output, or as what went wrong. */
@@ -140,7 +146,7 @@ export class Runs {
       const parent = startedBy.kind === 'workflow' ? (await this.developer.call<{ parentRunId: string | null }>('/api/v1/areas/:area/runs/:run', { params: { run: id } })).parentRunId : null
       const outer = parent === null ? undefined : this.open.get(parent)
       const name = outer ? `${outer.name}/${++outer.inside}` : cut(caseKey, MOST_OF_A_CASE)
-      this.open.set(id, { id, name, workflow, parent, last: 0, isOld, startsOthers: false, inside: 0, began: performance.now(), steps: new Map(), said: new Map() })
+      this.open.set(id, { id, name, workflow, parent, last: 0, isOld, startsOthers: false, inside: 0, asked: null, waits: new Set(), began: performance.now(), steps: new Map(), said: new Map() })
     }
   }
 
@@ -165,9 +171,28 @@ export class Runs {
         if (line !== null) this.tell(line)
         this.hear(run, event, stepOf(run, event))
       }
+      if (!page.more && page.state === 'waiting' && run.asked !== run.last && !run.isOld) await this.tellWaits(run)
       if (!page.more && page.events.length === 0 && ['done', 'failed', 'canceled', 'overdue'].includes(page.state)) this.open.delete(run.id)
     }
     return isOther
+  }
+
+  /** No event says what a step waits for when it is no person. An older Runtime does not say it either. */
+  private async tellWaits(run: Followed): Promise<void> {
+    const { waitsFor } = await this.developer.call<{ waitsFor: WaitsFor[] }>('/api/v1/areas/:area/runs/:run', { params: { run: run.id } })
+    run.asked = run.last
+    for (const { about, id, name, key, until } of waitsFor) {
+      const end = until === null ? '' : `, at the latest until ${time(until)}`
+      const words =
+        about === 'event' ? `waits for the event ${name}${key === null ? '' : ` with the key ${key}`}${end}`
+        : about === 'time' ? `goes on by itself at ${time(until!)}`
+        : about === 'worker' ? `waits for a worker of the connection ${name} that can do ${key}${end}`
+        : null
+      const known = `${about} ${id} ${until}`
+      if (words === null || run.waits.has(known)) continue
+      run.waits.add(known)
+      this.tell(`${about === 'worker' ? run.name : `${run.name} ${id}`}: ${words}`)
+    }
   }
 
   private async readInside({ id }: Followed): Promise<boolean> {

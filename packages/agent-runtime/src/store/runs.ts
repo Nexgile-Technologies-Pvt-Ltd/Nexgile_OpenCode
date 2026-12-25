@@ -332,10 +332,10 @@ export async function startStep(tx: AreaTx, step: NewStep): Promise<boolean> {
   return rows.length > 0
 }
 
-/** Marks an open step as waiting (for a person, an event, a time) or as running again. */
-export async function moveStep(tx: AreaTx, step: { runId: string; key: string; attempt?: number; to: 'running' | 'waiting' }): Promise<boolean> {
+/** Marks an open step as waiting (for a person, an event, a time) or as running again. `until`: the time for which it waits, when it waits for one. */
+export async function moveStep(tx: AreaTx, step: { runId: string; key: string; attempt?: number; to: 'running' | 'waiting'; until?: Date }): Promise<boolean> {
   const rows = await sqlOf(tx)`
-    update run_steps set state = ${step.to}
+    update run_steps set state = ${step.to}, waits_until = ${step.until ?? null}
     where area_id = ${tx.area} and run_id = ${step.runId} and key = ${step.key} and attempt = ${step.attempt ?? 1} and ended_at is null returning key`
   return rows.length > 0
 }
@@ -350,7 +350,7 @@ export async function endStep(
   const cost = step.costUsd ?? '0'
   const rows = await sql`
     update run_steps set state = ${step.state}, output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
-      error = ${step.error ? JSON.stringify(step.error) : null}::text::jsonb, cost_usd = cost_usd + ${cost}::numeric, ended_at = ${step.at}
+      error = ${step.error ? JSON.stringify(step.error) : null}::text::jsonb, cost_usd = cost_usd + ${cost}::numeric, waits_until = null, ended_at = ${step.at}
     where area_id = ${tx.area} and run_id = ${step.runId} and key = ${step.key} and attempt = ${step.attempt ?? 1} and ended_at is null returning key`
   if (rows.length === 0) return false
   // a run with many branches is one row: it is not touched for nothing

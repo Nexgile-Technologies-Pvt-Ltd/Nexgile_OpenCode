@@ -10,7 +10,7 @@ import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import { activateRelease, addApproval, addTrouble, deleteConnection, getRun, moveRun, noteSeenVersions, putConnection, revokeAccessKey } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addTrouble, deleteConnection, getRun, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
@@ -162,6 +162,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async events({ run, events = [], to }) {
     await addEvents(program!, await scopeOf(program!, run), events)
     if (to) await program!.runtime.store.inArea('finance', (tx) => moveRun(tx, run, { from: ['running'], to, at: new Date(), output: { inline: null } }))
+  },
+  /** A run waits for an event and for a time, which are both a day away. */
+  async waits({ run, event, key }) {
+    const [at, until] = [new Date(), new Date(Date.now() + 86_400_000)]
+    await program!.runtime.store.inArea('finance', async (tx) => {
+      await putEventWait(tx, { runId: run, step: 'money', event, key, until, at })
+      await startStep(tx, { runId: run, key: 'rest', step: 'rest', kind: 'wait', at })
+      await moveStep(tx, { runId: run, key: 'rest', to: 'waiting', until })
+    })
   },
   /** An approval of a run that nobody has given yet. */
   async approval({ run, role, standIn = null }) {

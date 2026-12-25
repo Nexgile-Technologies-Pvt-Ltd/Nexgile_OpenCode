@@ -459,6 +459,8 @@ describe('time', () => {
     expect(times[0]! - begun).toBe(1.5 * HOUR)
     // Midnight in Berlin
     expect(times.slice(1).map(time => new Date(time).toISOString())).toEqual(['2027-01-19T23:00:00.000Z', '2027-01-19T23:00:00.000Z'])
+    // the same times stood in the rows while they waited, for the pages
+    expect([...workflows.journal.steps.values()].map(({ until }) => until?.toISOString())).toEqual([new Date(begun + 1.5 * HOUR).toISOString(), '2027-01-19T23:00:00.000Z', '2026-12-31T23:00:00.000Z'])
   })
 
   test('the deadline ends a wait: the run is overdue, does its "on_failure", and nothing else begins', async () => {
@@ -467,6 +469,8 @@ describe('time', () => {
     expect(await workflows.run('flow')).toMatchObject({ result: 'overdue', problem: { code: 'overdue' }, engine: { state: 'done' } })
     expect(workflows.clock.now().getTime() - begun).toBe(2 * HOUR)
     expect(ends(workflows)).toEqual({ first: 'done', rest: 'canceled', tell: 'done' })
+    // the row named the time that came first
+    expect([...workflows.journal.steps.values()].find(({ key }) => key === 'rest')!.until!.getTime() - begun).toBe(2 * HOUR)
   })
 
   test('an action that is at the business system when the time is over comes to its end, and the next step does not begin', async () => {

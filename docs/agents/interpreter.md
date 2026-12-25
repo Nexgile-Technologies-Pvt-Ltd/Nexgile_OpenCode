@@ -30,7 +30,7 @@ The code is in `packages/agent-runtime/src/interpreter`. It runs on the [durable
 | `workflow` | The other run is done. It is a run of its own, on the same release and in the same case | The other run failed. Runs inside runs go 5 levels deep, then: `too_deep` |
 | `end` | Always: the run ends here with `result`, as `done` or `failed` | |
 
-An event that comes before the step waits for it is heard by nobody. Let the event start a workflow, or begin the wait beside the step that causes the event.
+An event that comes before the step waits for it is heard by nobody. Let the event start a workflow, or begin the wait beside the step that causes the event. For which event a run waits, with which key and until when, is in the [list of the runs](console.md#runs).
 
 ## When a step fails
 

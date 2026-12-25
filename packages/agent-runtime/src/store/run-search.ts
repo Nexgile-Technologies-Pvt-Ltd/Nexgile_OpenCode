@@ -37,10 +37,15 @@ export async function searchRuns(tx: AreaTx, search: RunSearch): Promise<string[
   return rows.map(({ id }) => id)
 }
 
-/** Whom a run waits for now. */
+/** How many events and workers are named for one run: a loop can wait for thousands. */
+const MOST_NAMED = 10
+
+/** Whom or what a run waits for now. */
 export interface RunWaitsFor {
   runId: string
-  about: 'approval' | 'question'
+  /** `time`: a step that goes on by itself. `worker`: no action worker is there that can take a call. */
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker'
+  /** Of an event and a time, the key of the step. */
   id: string
   /** The role that was asked, or null when an approver asked somebody back. */
   role: string | null
@@ -48,21 +53,40 @@ export interface RunWaitsFor {
   standIn: string | null
   /** The ids of the persons who were asked in place of a role. */
   people: string[]
+  /** Of an event its id, of a worker the connection. */
+  name: string | null
+  /** Of an event which one of them, of a worker the function. Null also when the area hides the key of the event, or it is too long. */
+  key: string | null
   since: Date
-  /** When it is over without an answer. */
-  until: Date
+  /** When it is over without an answer. Of a time: when the step goes on. Null: only the end of the run ends it. */
+  until: Date | null
 }
 
-/** What is open for these runs, the oldest first. */
+/** What is open for these runs, the oldest first. Of the steps of a run that wait for a time, only the one that goes on first. */
 export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promise<RunWaitsFor[]> {
   if (runIds.length === 0) return []
   const ids = JSON.stringify(runIds)
   const rows = await sqlOf(tx)<Omit<RunWaitsFor, 'people'> & { people: string }>`
-    select run_id as "runId", 'approval' as about, id, role, case when stand_in_asked_at is null then null else stand_in_role end as "standIn", '[]' as people, created_at as since, ends_at as until
+    with asked as (select id from runs where area_id = ${tx.area} and ended_at is null and id = any(array(select jsonb_array_elements_text(${ids}::text::jsonb)))),
+    outside as (
+      select *, row_number() over (partition by run_id, about order by since, id) as place from (
+        select run_id, 'event' as about, step as id, event as name, case when key like 'sha256:%' then null else key end as key, created_at as since, until
+          from event_waits where area_id = ${tx.area} and run_id in (select id from asked)
+        union all
+        select run_id, 'worker', id, connection, function, asked_at, begin_by from worker_calls where area_id = ${tx.area} and state = 'wanted' and run_id in (select id from asked)
+      ) one
+    )
+    select run_id as "runId", 'approval' as about, id, role, case when stand_in_asked_at is null then null else stand_in_role end as "standIn", '[]' as people, null as name, null as key, created_at as since, ends_at as until
       from approvals where area_id = ${tx.area} and state = 'open' and run_id = any(array(select jsonb_array_elements_text(${ids}::text::jsonb)))
     union all
-    select run_id, 'question', id, role, case when stand_in_asked_at is null then null else stand_in_role end, to_jsonb(coalesce(to_people, '{}'))::text, created_at, ends_at
+    select run_id, 'question', id, role, case when stand_in_asked_at is null then null else stand_in_role end, to_jsonb(coalesce(to_people, '{}'))::text, null, null, created_at, ends_at
       from questions where area_id = ${tx.area} and state = 'open' and run_id = any(array(select jsonb_array_elements_text(${ids}::text::jsonb)))
+    union all
+    select run_id, about, id, null, null, '[]', name, key, since, until from outside where place <= ${MOST_NAMED}
+    union all
+    (select distinct on (run_id) run_id, 'time', key, null, null, '[]', null, null, started_at, waits_until
+      from run_steps where area_id = ${tx.area} and ended_at is null and state = 'waiting' and waits_until is not null and run_id in (select id from asked)
+      order by run_id, waits_until, key)
     order by since, id`
   return rows.map((row) => ({ ...row, people: JSON.parse(row.people) as string[] }))
 }

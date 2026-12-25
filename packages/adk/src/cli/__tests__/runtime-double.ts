@@ -9,7 +9,10 @@ export const RUN = '0199d2c4-7a51-7c3e-9b7e-2f6d1a5b8c90'
 
 const run = {
   id: RUN, caseKey: 'INV-1\u001b[2J\u202e', package: 'refund', workflow: 'refund', state: 'waiting', startedBy: { kind: 'schedule', id: 'nightly', name: null }, isTest: true, createdAt: '2026-12-25T05:00:00.000Z', endedAt: null, deadlineAt: null, costUsd: '0.12',
-  waitsFor: [{ about: 'approval', id: 'a', role: 'finance-lead', people: ['Mia'], since: '2026-12-25T05:00:01.000Z', until: '2026-12-27T05:00:01.000Z' }],
+  waitsFor: [
+    { about: 'approval', id: 'a', role: 'finance-lead', people: ['Mia'], name: null, key: null }, { about: 'event', id: 'money', role: null, people: [], name: 'invoice-paid', key: 'INV-1' }, { about: 'time', id: 'rest', role: null, people: [], name: null, key: null },
+    { about: 'worker', id: 'c', role: null, people: [], name: 'shop', key: 'get-order', until: null },
+  ].map((one) => ({ since: '2026-12-25T05:00:01.000Z', until: '2026-12-27T05:00:01.000Z', ...one })),
 }
 const events = Array.from({ length: 3 }, (_, at) => ({ number: at + 1, at: '2026-12-25T05:00:00.000Z', actor: { kind: 'workflow' }, event: { type: 'step.started', v: 1, step: `s${at + 1}`, kind: 'read' }, values: 'shown' }))
 const error = (status: number, code: string, message: string): Answer => ({ status, body: { error: { code, message, requestId: 'request-1' } } })

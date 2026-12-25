@@ -4,7 +4,7 @@ import { type ActionGateway, approvalSignal, type JsonObject } from '../../contr
 import { packageWith, workflowFile } from '../../interpreter/__tests__/made-up.ts'
 import { flow } from '../../interpreter/__tests__/made-up.ts'
 import { verifyRecord } from '../../record/index.ts'
-import { sha256 } from '../../store/index.ts'
+import { listWaitsFor, sha256 } from '../../store/index.ts'
 import { MemoryGateway, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import { innerRunId, RunIsOver } from '../index.ts'
 import { RunsWorld } from './world.ts'
@@ -375,6 +375,47 @@ describe('events from outside', () => {
     expect(await w.waits.tell(event)).toBe(0)
     expect((await w.states(ids[2]!)).it).toBe('waiting')
     await w.cancel(ids[2]!)
+  }, 30_000)
+
+  test('and what a run waits for is there until the wait is over, whatever ends it', async () => {
+    const waitsFor = async (runId: string) => (await w.t.store.inArea('finance', tx => listWaitsFor(tx, [runId]))).map(({ about, name, key, until }) => ({ about, name, key, until }))
+    /** Until it is there: a run says so with its step, the row of the event comes a moment later. */
+    const isThere = async (runId: string, about: 'event' | 'time', days: number) => {
+      const before = w.clock.now().getTime()
+      await w.until(async () => (await waitsFor(runId)).length === 1)
+      const [one] = await waitsFor(runId)
+      expect(one!.about).toBe(about)
+      expect(Math.abs(one!.until!.getTime() - before - days * 24 * HOUR)).toBeLessThan(10_000)
+      return one!
+    }
+    const heard = await w.start(flow(waits("'R-1'")))
+    expect(await isThere(heard, 'event', 2)).toMatchObject({ name: 'paid', key: 'R-1' })
+    await w.until(async () => (await w.waits.tell({ areaId: 'finance', event: 'paid', key: 'R-1', value: { amount: '1.00' }, eventId: 'e-1' })) === 1)
+    expect((await w.over(heard)).result).toBe('done')
+
+    const canceled = await w.start(flow(waits("'R-2'")))
+    await isThere(canceled, 'event', 2)
+    await w.cancel(canceled, 'Enough.')
+
+    // the time that comes first ends the wait: here the one of the workflow
+    const late = await w.start(packageWith(workflowFile('flow', '- { id: it, title: It, kind: wait, for: 3d }', 'deadline: 1d')))
+    expect(await isThere(late, 'time', 1)).toMatchObject({ name: null, key: null })
+    const unheard = await w.start(packageWith(workflowFile('flow', waits("'R-3'"), 'deadline: 1d')))
+    await isThere(unheard, 'event', 1)
+    const slept = await w.start(flow('- { id: it, title: It, kind: wait, for: 1d }\n- { id: next, title: Next, kind: wait, for: 2d }'))
+    await isThere(slept, 'time', 1)
+    await w.until(async () => (await w.engine.activity(slept))?.waits.length === 1 && (await w.engine.activity(late))?.waits.length === 1 && (await w.engine.activity(unheard))?.waits.length === 1)
+    await w.forward(24 * HOUR)
+    expect((await w.over(late)).result).toBe('overdue')
+    expect((await w.over(unheard)).result).toBe('overdue')
+    await w.until(async () => (await w.states(slept)).next === 'waiting')
+    // the time of the step before is not there any more
+    await isThere(slept, 'time', 2)
+    await w.cancel(slept, 'Enough.')
+
+    for (const runId of [heard, canceled, late, unheard, slept]) expect(await waitsFor(runId)).toEqual([])
+    // not only hidden: nothing of it is left in the rows
+    expect(await w.sql`select * from run_steps where run_id in ${w.sql([heard, canceled, late, unheard, slept])} and waits_until is not null`).toHaveLength(0)
   }, 30_000)
 
   test('a key that is empty would be the key of every case without one: the step fails', async () => {

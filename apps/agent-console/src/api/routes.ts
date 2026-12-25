@@ -1820,12 +1820,14 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question"
+          about: "approval" | "question" | "event" | "time" | "worker"
           id: string
           role: string | null
           people: Array<string>
+          name: string | null
+          key: string | null
           since: string
-          until: string
+          until: string | null
         }>
         door: {
           agent: string
@@ -1860,12 +1862,14 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question"
+        about: "approval" | "question" | "event" | "time" | "worker"
         id: string
         role: string | null
         people: Array<string>
+        name: string | null
+        key: string | null
         since: string
-        until: string
+        until: string | null
       }>
       door: {
         agent: string

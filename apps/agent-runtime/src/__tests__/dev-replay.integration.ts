@@ -9,8 +9,8 @@ import { change, openShop, type Shop } from './dev-shop.ts'
 const LINK = /^Open (http:\/\/\S+)$/
 const READY = /^A saved file is in use for the next run\./
 const IDLE = /^> $/
-/** What stands in a line of a run, without the time that it took and without the place to type before it. */
-const linesOf = (text: string, name: string): string[] => text.split('\n').map((line) => line.replace(/^(?:> )+/, '').replace(/after \d+\.\d s/, 'after a while')).filter((line) => line.startsWith(name) && !/ is in .* now, which has |as in the recording/.test(line))
+/** What stands in a line of a run, without the time that it took and without the place to type before it. In a replay, an event is there at once, so nobody is told that a step waits for it. */
+const linesOf = (text: string, name: string): string[] => text.split('\n').map((line) => line.replace(/^(?:> )+/, '').replace(/after \d+\.\d s/, 'after a while')).filter((line) => line.startsWith(name) && !/ is in .* now, which has |as in the recording|: waits for the event /.test(line))
 
 let folders: DevFolders
 let finance: Shop
@@ -197,6 +197,7 @@ test('a workflow in a workflow, an event, a tool of the model, a card number and
   const dev = folders.start(folder, ['--record', recording, '--run', 'small-refund'])
   const link = (await dev.line(LINK))[1]!
   await dev.line(/^INV-1 invoice: done/)
+  await dev.line(/^INV-1 goods: waits for the event goods-back with the key INV-1, at the latest until \d{4}-\S+Z$/)
   const developer = await comeIn(link, 'developer@localhost')
   while ((await developer.call('POST', '/events', { event: 'goods-back', key: 'INV-1', value: { place: 'Hall 3' } })).body.heard === 0) await Bun.sleep(50)
   await dev.line(/^INV-1\/1 sure: waits for an answer of finance-lead: /)

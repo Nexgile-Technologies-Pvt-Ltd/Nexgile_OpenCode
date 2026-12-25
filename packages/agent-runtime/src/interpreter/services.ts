@@ -213,8 +213,8 @@ export interface Journal {
   /** Ends an open run that was canceled, with every step of it that is open. False: it had ended before. */
   runIsCanceled(areaId: string, runId: string, reason: string): Promise<boolean>
   stepBegins(scope: RunScope, step: StepName & { input: Json }): Promise<void>
-  /** The step waits for a person, an event, a time or another run. */
-  stepWaits(scope: RunScope, step: StepName): Promise<void>
+  /** The step waits for a person, an event, a time or another run. `until`: that time, for a page. */
+  stepWaits(scope: RunScope, step: StepName, until?: Date): Promise<void>
   /** Gives what is kept: when the step was done before a stop and once more after it, the first end counts. */
   stepEnds(scope: RunScope, ending: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>>
 }

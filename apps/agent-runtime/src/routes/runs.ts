@@ -37,8 +37,19 @@ const Run = z.object({
   deadlineAt: Time.nullable(),
   /** Of the models, in US dollars. */
   costUsd: z.string(),
-  /** Whom it waits for now. `role`: whoever has it; `people`: these persons. */
-  waitsFor: z.array(z.object({ about: z.enum(['approval', 'question']), id: Id, role: z.string().nullable(), people: z.array(z.string()), since: Time, until: Time })),
+  /**
+   * Whom or what it waits for now. `role`: whoever has it; `people`: these persons. `name` and `key`: of an `event`, its id and which one of
+   * them, such as the number of an invoice; of a `worker`, the connection and the function that no action worker takes at the moment. The key
+   * of an event is null for whoever may not see the values of a case, and when the area hides it. Whoever may has to know it, as they have to
+   * know what an action was called with. `until`: when nobody is asked or waited for
+   * any longer, and of a `time` when the step goes on by itself. Of many steps that wait at the same time, the first ones stand here.
+   */
+  waitsFor: z.array(
+    z.object({
+      about: z.enum(['approval', 'question', 'event', 'time', 'worker']), id: Id, role: z.string().nullable(), people: z.array(z.string()), name: z.string().nullable(), key: z.string().nullable(), since: Time,
+      until: Time.nullable(),
+    }),
+  ),
   /**
    * The run of an agent of another kit, which works through the open door (docs/agents/open-door.md): it has no steps, only the calls of
    * the agent. `namedCase` false: the agent named no case, so the run is one call, and limits for a case do not hold for it.
@@ -47,7 +58,7 @@ const Run = z.object({
 })
 
 /** Runs with the names of those who started them and of those they wait for. */
-async function described(tx: AreaTx, runs: readonly RunSummary[]): Promise<Array<z.input<typeof Run>>> {
+async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: boolean): Promise<Array<z.input<typeof Run>>> {
   const waits = await listWaitsFor(tx, runs.map(({ id }) => id))
   const starters = (kind: string): string[] => runs.filter(({ startedBy }) => startedBy.kind === kind).map(({ startedBy }) => startedBy.id)
   const names = await namesOfIds(tx, { people: [...new Set([...starters('person'), ...waits.flatMap(({ people }) => people)])], keys: [...new Set(starters('api'))] })
@@ -56,13 +67,16 @@ async function described(tx: AreaTx, runs: readonly RunSummary[]): Promise<Array
   return runs.map((run) => {
     const { id, caseKey, package: pack, workflow, state, startedBy, isTest, createdAt, endedAt, deadlineAt, costUsd } = run
     const name = startedBy.kind === 'person' ? names.people[startedBy.id] : startedBy.kind === 'api' ? names.keys[startedBy.id] : undefined
-    return { id, caseKey, package: pack, workflow, state, startedBy: { ...startedBy, name: name ?? null }, isTest, createdAt, endedAt, deadlineAt, costUsd, waitsFor: (byRun.get(id) ?? []).flatMap((wait) => whom(wait, names.people)), door: doors.get(id) ?? null }
+    return { id, caseKey, package: pack, workflow, state, startedBy: { ...startedBy, name: name ?? null }, isTest, createdAt, endedAt, deadlineAt, costUsd, waitsFor: (byRun.get(id) ?? []).flatMap((wait) => whom(wait, names.people, seesValues)), door: doors.get(id) ?? null }
   })
 }
 
 /** The stand-in is asked beside the role, not in its place. */
-const whom = ({ about, id, role, standIn, people, since, until }: RunWaitsFor, names: Record<string, string>) =>
-  [role, standIn].filter((one, index) => one !== null || (index === 0 && people.length > 0)).map((one) => ({ about, id, role: one, people: people.map((person) => names[person] ?? person), since, until }))
+const whom = ({ about, id, role, standIn, people, name, key, since, until }: RunWaitsFor, names: Record<string, string>, seesValues: boolean) => {
+  const same = { about, id, name, key: about === 'event' && !seesValues ? null : key, since, until }
+  if (about !== 'approval' && about !== 'question') return [{ ...same, role: null, people: [] }]
+  return [role, standIn].filter((one, index) => one !== null || (index === 0 && people.length > 0)).map((one) => ({ ...same, role: one, people: people.map((person) => names[person] ?? person) }))
+}
 
 const RunPath = z.object({ area: z.string(), run: Id })
 const noSuchRun = () => new HttpError('not_found', 'There is no such run in this area.')
@@ -129,13 +143,13 @@ export const runRoutes = [
       limit: z.coerce.number().int().min(1).max(200).default(50),
     }),
     answer: z.object({ runs: z.array(Run), next: z.string().nullable() }),
-    handle: ({ runtime, area, query }) =>
+    handle: ({ runtime, area, caller, query }) =>
       runtime.store.inArea(area, async (tx) => {
         const { search, state: states, package: pack, workflow, before, limit } = query
         const filter = { package: pack, workflow, states, before, limit }
         const runs = search === undefined ? await listRuns(tx, filter) : await listRuns(tx, { ids: await searchRuns(tx, { ...filter, text: search }), limit })
         const last = runs.length === limit ? runs.at(-1) : undefined
-        return { runs: await described(tx, runs), next: last ? cursorOf(last.createdAt, last.id) : null }
+        return { runs: await described(tx, runs, maySeeValues(caller, area)), next: last ? cursorOf(last.createdAt, last.id) : null }
       }, 'runs.list'),
   }),
   route({
@@ -172,7 +186,7 @@ export const runRoutes = [
       const found = await runtime.store.inArea(area, async (tx) => {
         const [run] = await listRuns(tx, { ids: [params.run], limit: 1 })
         const facts = run && (await getRunFacts(tx, run.id))
-        return facts ? { run, facts, described: (await described(tx, [run]))[0]! } : null
+        return facts ? { run, facts, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! } : null
       }, 'runs.get')
       if (!found) throw noSuchRun()
       const { run, facts } = found
@@ -257,7 +271,7 @@ export const runRoutes = [
     answer: { own: 'A file: `{ "format": "nexgile.run-record/v1", "run", "check", "record": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, or some of them, these are left out, and the line says so' },
     handle: async ({ runtime, area, caller, params }) => {
       const runId = params.run
-      const [run] = await runtime.store.inArea(area, async (tx) => described(tx, await listRuns(tx, { ids: [runId], limit: 1 })), 'runs.export')
+      const [run] = await runtime.store.inArea(area, async (tx) => described(tx, await listRuns(tx, { ids: [runId], limit: 1 }), maySeeValues(caller, area)), 'runs.export')
       if (!run) throw noSuchRun()
       const check = Check.parse(await checked(runtime, area, runId))
       const { store, settings } = runtime

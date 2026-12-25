@@ -14,6 +14,8 @@ export interface MemoryStep extends StepName {
   runId: string
   input: Json
   state: 'running' | 'waiting' | StepEnding['result']
+  /** The time for which it waited, when it waited for one. */
+  until?: Date
   output: Json
   costUsd: string
 }
@@ -63,9 +65,9 @@ export class MemoryJournal implements Journal {
     await this.record.append({ scope, eventKey: `step.started:${step.key}:${step.retries}`, actor: this.workflow(this.runs.get(scope.runId)!), event: { type: 'step.started', v: 1, step: step.key, kind: step.kind } })
   }
 
-  async stepWaits(scope: RunScope, step: StepName): Promise<void> {
+  async stepWaits(scope: RunScope, step: StepName, until?: Date): Promise<void> {
     const row = this.steps.get(rowOf(scope, step))
-    if (row?.state === 'running') row.state = 'waiting'
+    if (row?.state === 'running') Object.assign(row, { state: 'waiting', ...(until && { until }) })
   }
 
   async stepEnds(scope: RunScope, { result, output, problem, observationIds, costUsd, ...step }: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>> {

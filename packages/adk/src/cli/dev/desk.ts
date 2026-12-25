@@ -7,7 +7,8 @@ import { CommandError } from '../exit.ts'
 import type { Person } from './people.ts'
 import type { Waiting } from './runs.ts'
 
-const HELP = 'Type "run <test>" to start a run with the input of a test, "run" for the same again, or "answer" for what waits for a person.'
+const HELP = 'Type "run <test>" to start a run with the input of a test, "run" for the same again, "answer" for what waits for a person, or "event <name> <key>" for what a step waits for.'
+const EVENT_HELP = 'Type event, its name, its key and what it brings, such as: event invoice-paid INV-1 {"amount": "10.00"}'
 const IDLE = '> '
 const NOT_TAKEN = 'The Runtime does not take this answer.'
 
@@ -112,7 +113,24 @@ export class Desk {
       if (this.options.waiting.size === 0) this.options.tell('Nothing waits for a person.')
       return this.ask()
     }
+    if (word === 'event') return this.bring(rest!)
     if (line !== '') this.options.tell(HELP)
+  }
+
+  /** An event of another system, to the steps that wait for it. */
+  private async bring(typed: string): Promise<void> {
+    const { people, tell } = this.options
+    const [, event, key, json] = /^(\S+)\s+(.+?)(?:\s+(\{.*\}))?$/.exec(typed) ?? []
+    if (event === undefined || key === undefined) return tell(EVENT_HELP)
+    let value: unknown = {}
+    try {
+      if (json !== undefined) value = JSON.parse(json)
+    } catch {
+      return tell(`What it brings is no JSON. ${EVENT_HELP}`)
+    }
+    const { heard } = await people[0]!.call<{ heard: number }>('/api/v1/areas/:area/events', { method: 'POST', body: { event, key, value } })
+    // whoever heard it goes on, and that stands in the lines of the run
+    if (heard === 0) tell(`No step waits for the event ${event} with the key ${key}. Nobody keeps it: bring it again when one does.`)
   }
 
   /** Takes the oldest thing that somebody here may answer. */

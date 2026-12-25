@@ -383,13 +383,16 @@ async function wait(run: WorkflowRun, work: Work<WaitStep>): Promise<Done> {
     const read = run.expression(step, frame, 'until')
     until = 'problem' in read ? read : { value: momentOf(read.value as string, read.type === 'date' ? run.checked.workflow.time_zone : null), rests: read.rests }
   }
+  const endOf = (now: Date): Date => {
+    const { value } = until as { value: string | null }
+    return value === null ? later(now, lengthOf(step.for!)) : new Date(value)
+  }
   const begun = await run.first(work, until, async () => {
-    await services.journal.stepWaits(scope, name)
+    await services.journal.stepWaits(scope, name, earlier(frame.deadline, endOf(services.clock.now())))
     return null
   })
   if (begun === null) return OVERDUE
-  const { value } = until as { value: string | null }
-  const time = value === null ? later(ctx.now(), lengthOf(step.for!)) : new Date(value)
+  const time = endOf(ctx.now())
   const isShort = frame.deadline !== null && frame.deadline < time
   const end = isShort ? frame.deadline! : time
   if (run.start.trial) {
@@ -412,7 +415,7 @@ async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: strin
   const expect = async () => {
     const { value: said } = key as { value: Json }
     const { value } = await knownValues(services.content, scope, said)
-    await services.events.expect({ scope, step: name.key, event, key: typeof value === 'string' ? value : JSON.stringify(value), isHidden: value !== said, until: later(services.clock.now(), longestMs) })
+    await services.events.expect({ scope, step: name.key, event, key: typeof value === 'string' ? value : JSON.stringify(value), isHidden: value !== said, until: earlier(frame.deadline, later(services.clock.now(), longestMs)) })
     await services.journal.stepWaits(scope, name)
     return { retries: ctx.retries }
   }
@@ -440,6 +443,9 @@ async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: strin
     if (kept !== null) return { kind: 'done', ...kept, passed: restsOf(key) }
   }
 }
+
+/** What ends a wait: its own time, or the deadline of the run when that comes first. */
+const earlier = (deadline: Date | null, own: Date): Date => (deadline !== null && deadline < own ? deadline : own)
 
 /** A day begins at midnight in the time zone of the workflow. */
 function momentOf(value: string, timeZone: string | null): string {

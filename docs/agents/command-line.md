@@ -206,6 +206,7 @@ nexgile-agents runs --state waiting
 nexgile-agents stop tool book-refund --reason "Odd amounts"
 ```
 
+- **What a run waits for** stands behind its state in `runs`: a role with the end of its time, an event with its key, a time, or the function that no action worker takes.
 - **The address** needs `https://`. Only a Runtime on the same machine may do without. The key goes to this address alone: the command follows no redirect.
 - **A proxy** is taken from `HTTPS_PROXY` and `NO_PROXY`, with Node.js 22.21 or later.
 - **The certificate of a company** is trusted when the system trusts it. Otherwise set `NODE_EXTRA_CA_CERTS` to its PEM file.
