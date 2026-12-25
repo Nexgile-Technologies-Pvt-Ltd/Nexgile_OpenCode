@@ -14,6 +14,10 @@ export type Weight = 'does' | 'guards' | 'both' | 'none'
 export interface Around {
   /** Of the step, with everything inside it. */
   weight: Weight
+  /** What a step gives reaches an action, or what decides about one. Of a whole workflow: another one gets its output. */
+  feeds: boolean
+  /** The step acts or decides, or it feeds one that does. */
+  matters: boolean
   /** Inside the input of an action: what is possible there reaches a business system. */
   wide: boolean
 }
@@ -83,12 +87,16 @@ export const bringsIn: RiskRule = (before, after, around) => flip(letsThrough(be
 
 /** Whether a step is done, by what it does. */
 export const whenDone: RiskRule = (before, after, around) => {
-  if (around.weight === 'none') return 'neutral'
+  if (around.weight === 'none') return around.matters ? 'unclear' : 'neutral'
   if (around.weight === 'both') return 'unclear'
   return (around.weight === 'does' ? letsThrough : bringsIn)(before, after, around)
 }
-/** What a step does it with. For a step that changes nothing, that is neutral. */
-export const forAction: RiskRule = (_before, _after, around) => (around.weight === 'none' || around.weight === 'guards' ? 'neutral' : 'unclear')
+/** What a step does it with, or decides from. For a step that has nothing to do with an action, that is neutral. */
+export const forAction: RiskRule = (_before, _after, around) => (around.matters ? 'unclear' : 'neutral')
+/** What a step gives to others. */
+export const forOthers: RiskRule = (_before, _after, around) => (around.feeds ? 'unclear' : 'neutral')
+/** A rule that only counts for a step that has to do with an action. */
+export const ifMatters = (rule: RiskRule): RiskRule => (before, after, around) => (around.matters ? rule(before, after, around) : 'neutral')
 
 /** A rule that only counts inside the input of an action. */
 export const inInput = (rule: RiskRule): RiskRule => (before, after, around) => (around.wide ? rule(before, after, around) : 'neutral')

@@ -5,7 +5,7 @@
 import { compareDecimals } from '../schema/data.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
 import {
-  bringsIn, count, duration, flip, forAction, gives, guards, inInput, largest, least, less, letsThrough, level, money, more, neutral, rank, smallest, unclear, whenDone, yes,
+  bringsIn, count, duration, flip, forAction, forOthers, gives, guards, ifMatters, inInput, largest, least, less, letsThrough, level, money, more, neutral, rank, smallest, unclear, whenDone, yes,
   type Compare, type RiskRule,
 } from './risk.ts'
 import type { ChangeKind, Thing } from './types.ts'
@@ -25,7 +25,7 @@ export type Field =
   /** One value, compared as a whole. `covers`: the fields inside it. `means`: what a page shows of it. `same`: `24h` is `1d`. `only`: it has one value, and is there or not. */
   | ({ as: 'value'; risk: RiskRule; covers?: readonly string[]; means?: (value: Json | undefined) => Json | undefined; same?: (a: Json, b: Json) => boolean; only?: true } & Optional)
   /** A text for people or for a model, in which single words change. */
-  | ({ as: 'text' } & Optional)
+  | ({ as: 'text'; risk?: RiskRule } & Optional)
   /** A condition or a calculation. The same one with other spaces is no change. */
   | ({ as: 'expression'; risk: RiskRule } & Optional)
   /** A group of fields. */
@@ -131,8 +131,8 @@ const ENTRY: Shape = {
     approved: value(neutral, { ...optional, covers: ['by', 'at', 'digest', 'tested', 'note'] }),
   },
 }
-/** Only an approved entry leads to an action, so for an action the state and the days are a part of what it may do. */
-const ACTION_ENTRY: Shape = {
+/** Only what is approved and holds today leads to an action: the gateway refuses it when the action, its rule, its object or its read does not. */
+const HOLDING_ENTRY: Shape = {
   name: 'entry',
   fields: {
     ...ENTRY.fields,
@@ -178,7 +178,7 @@ const READ_CALL: Shape = {
         name: 'call',
         fields: {
           table: value(unclear),
-          columns: { as: 'values', one: neutral },
+          columns: { as: 'values', one: unclear },
           where: { as: 'items', covers: ['column', 'is', 'value'], like: (item) => String(item.column), one: guards(), optional: true },
           person: value(guards(), { ...optional, covers: ['column'] }),
           order: value(neutral, { ...optional, covers: ['column', 'direction'] }),
@@ -263,7 +263,7 @@ const keyParts: RiskRule = (before, after) => {
 
 const ACTION: Shape = {
   name: 'action',
-  and: ACTION_ENTRY,
+  and: HOLDING_ENTRY,
   fields: {
     object: value(unclear),
     connection: value(unclear),
@@ -285,7 +285,7 @@ const ACTION: Shape = {
 
 const OBJECT: Shape = {
   name: 'object',
-  and: ENTRY,
+  and: HOLDING_ENTRY,
   fields: { table: value(neutral, optional), key: value(unclear), fields: { as: 'things', by: 'name', shape: OBJECT_FIELD, one: neutral } },
 }
 const linkEnd = (side: string): Field => ({ as: 'group', shape: { name: `link.${side}`, fields: { object: value(), fields: value() } } })
@@ -296,7 +296,7 @@ const LINK: Shape = {
 }
 const READ: Shape = {
   name: 'read',
-  and: ENTRY,
+  and: HOLDING_ENTRY,
   fields: { object: value(neutral, optional), connection: value(unclear), call: { as: 'group', shape: READ_CALL }, use: value(less(level((use) => (use === 'decide' ? 1 : 0))), absent('explain')), input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' } },
 }
 
@@ -311,7 +311,7 @@ const TABLE: Shape = {
 }
 const RULE: Shape = {
   name: 'rule',
-  and: ENTRY,
+  and: HOLDING_ENTRY,
   fields: { input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' } },
   forms: {
     of: (rule) => (rule.decided_by !== undefined ? 'decided_by' : rule.table !== undefined ? 'table' : 'expressions'),
@@ -387,10 +387,10 @@ const TRIGGER_KINDS: Record<string, Shape> = {
     name: 'trigger',
     fields: {
       kind: id,
-      cron: value(),
+      cron: value(forAction),
       time_zone: value(neutral, optional),
       when_missed: value(neutral, absent('once')),
-      input: { as: 'values', one: neutral, optional: true },
+      input: { as: 'values', one: forAction, optional: true },
     },
   },
 }
@@ -406,7 +406,7 @@ const TRIGGER: Shape = {
   forms: { of: (trigger) => trigger.kind as string, shapes: TRIGGER_KINDS, risk: unclear },
 }
 
-const formHead: Shape['fields'] = { id, label: value(), help: optionalText, required: value(neutral, absent(false)) }
+const formHead: Shape['fields'] = { id, label: value(forOthers), help: optionalText, required: value(neutral, absent(false)) }
 const FORM_FIELD: Shape = {
   name: 'form_field',
   what: 'form_field',
@@ -415,9 +415,9 @@ const FORM_FIELD: Shape = {
     of: (field) => field.kind as string,
     risk: neutral,
     shapes: {
-      choice: { name: 'form_field', fields: { kind: id, options: value(neutral, { covers: ['value', 'label'] }) } },
-      number: { name: 'form_field', fields: { kind: id, min: value(neutral, { ...optional, ...sameAmount }), max: value(neutral, { ...optional, ...sameAmount }) } },
-      date: { name: 'form_field', fields: { kind: id, min: value(neutral, optional), max: value(neutral, optional) } },
+      choice: { name: 'form_field', fields: { kind: id, options: value(forOthers, { covers: ['value', 'label'] }) } },
+      number: { name: 'form_field', fields: { kind: id, min: value(forOthers, { ...optional, ...sameAmount }), max: value(forOthers, { ...optional, ...sameAmount }) } },
+      date: { name: 'form_field', fields: { kind: id, min: value(forOthers, optional), max: value(forOthers, optional) } },
       text: { name: 'form_field', fields: { kind: id, max_length: value(neutral, optional) } },
       file: { name: 'form_field', fields: { kind: id, max_bytes: value(neutral, optional), types: { as: 'set', one: neutral, whole: neutral, optional: true } } },
     },
@@ -467,12 +467,13 @@ export const STEP: Shape = {
     risk: otherKind,
     shapes: {
       agent: step({ agent: value(unclear), ...working }),
-      read: step({ read: value(), ...working }),
+      read: step({ read: value(forAction), ...working }),
       rule: step({ rule: value(unclear), with: with_, on_failure }),
       action: step({ action: value(unclear), ...working }),
       ask: step({
         to: value(unclear),
-        question: text,
+        // what a person reads before they decide
+        question: { as: 'text', risk: unclear },
         form: { as: 'things', by: 'id', shape: FORM_FIELD, one: neutral, ordered: () => true, moved: neutral },
         deadline: time(more(duration)),
         stand_in: value(guards(), optional),
@@ -485,13 +486,13 @@ export const STEP: Shape = {
         on_failure,
       }),
       parallel: step({ branches: { as: 'things', by: 'id', shape: branch({}), one: byWeight }, at_once: value(neutral, optional), on_failure }),
-      each: step({ items: { as: 'expression', risk: forAction }, at_once: value(), max: value(more(count)), steps: inner, output: { as: 'values', one: neutral, optional: true }, on_failure }),
-      repeat: step({ until: { as: 'expression', risk: forAction }, max: value(more(count)), steps: inner, output: { as: 'values', one: neutral, optional: true }, on_failure }),
+      each: step({ items: { as: 'expression', risk: forAction }, at_once: value(), max: value(more(count)), steps: inner, output: { as: 'values', one: forOthers, optional: true }, on_failure }),
+      repeat: step({ until: { as: 'expression', risk: forAction }, max: value(more(count)), steps: inner, output: { as: 'values', one: forOthers, optional: true }, on_failure }),
       wait: step({
-        for: time(neutral, optional),
-        until: { as: 'expression', risk: neutral, optional: true },
-        event: value(neutral, optional),
-        key: { as: 'expression', risk: neutral, optional: true },
+        for: time(ifMatters(less(duration)), optional),
+        until: { as: 'expression', risk: forAction, optional: true },
+        event: value(forAction, optional),
+        key: { as: 'expression', risk: forAction, optional: true },
         deadline: time(more(duration), optional),
         output: { as: 'data', in: 'output', optional: true },
         on_failure,
@@ -520,7 +521,7 @@ const WORKFLOW: Shape = {
     triggers: { as: 'things', by: 'id', shape: TRIGGER, one: gives() },
     input: { as: 'data', in: 'input' },
     steps: inner,
-    output: { as: 'values', one: neutral, optional: true },
+    output: { as: 'values', one: forOthers, optional: true },
     deadline: time(more(duration)),
     budget: { as: 'group', shape: budget('workflow.budget'), risk: guards(), optional: true },
     on_failure: { as: 'steps', optional: true },

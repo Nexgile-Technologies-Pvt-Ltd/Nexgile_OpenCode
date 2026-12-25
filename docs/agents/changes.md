@@ -67,7 +67,7 @@ By their id, never by their place.
 | `riskier` | The package may do more, or fewer people and checks look at it |
 | `safer` | The opposite. Swapping the two versions turns each `riskier` into `safer` |
 | `unclear` | Something that guards an action is different, and the file does not show whether it is more or less. Show it beside `riskier` |
-| `neutral` | It gives nothing and takes nothing. A title, a text for an agent, a read, another name of a rule or a step |
+| `neutral` | It gives nothing and takes nothing, and nothing that acts or decides uses it. A title, a text for an agent, a read, another name of a rule or a step |
 
 What makes a change riskier:
 
@@ -78,15 +78,23 @@ What makes a change riskier:
   person.
 - **Agents.** `act` instead of `read`, an action among the tools, more money, tokens, calls or time.
 - **Actions.** A new one, a wider input, an effect that cannot be taken back, a key with more parts, a check that accepts more, fewer fields in
-  `depends_on`, a longer validity, the state `approved`.
+  `depends_on`.
 - **Workflows.** A new start, a longer deadline, `continue` after a failure, a new step that acts, a question or a rule less, an action whose
   condition holds more often. An action that passes a question or a rule on its way is `unclear`.
+- **What keeps an action from being done.** An `end` in a branch and a wait, when an action comes behind them: without them, less often or
+  shorter is riskier. An `end` or a wait behind which nothing is done is `neutral`.
+- **How long an entry holds.** A later last day, and the state `approved`, of an action, a rule, a read and an object: the gateway refuses
+  an action when one of them does not hold today.
 - **Another name.** An action, an agent or a workflow with another id is `unclear`, although it says the same. For a Runtime it is a new
   one: what an action did under the old name counts no more, so the [same work](gateway.md#the-same-work-is-done-once) can be done a second
   time; its limits begin anew; a [stop](stops.md) for the old name does not hold for it; and an agent and a workflow need an
   [identity](identities.md) again. When only the name on the page should be another one, change the `title` and leave the `id`.
 - **Connections, policies and tests.** A new connection, one with an account of its own, a `permit` that fits more or a `forbid` that fits
   less, a test or an expectation less.
+
+What an action, a rule or a person decides *from* is `unclear`: the input of a rule, the question and its choices, the columns of a table. The
+same holds for what a step hands on, when it reaches one of them, also through other steps, the result of a loop or the output of a workflow
+that another one starts. A read for the letter at the end stays `neutral`.
 
 Whether a condition holds more often is read from its text: `amount > 500` became `amount > 800`, or one more part joined with `and`.
 Everything else is `unclear`. The values of a decision table and the expressions of a rule are always `unclear`, because only a person knows

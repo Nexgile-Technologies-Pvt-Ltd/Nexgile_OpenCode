@@ -7,12 +7,18 @@ import type { PackageTest } from '../schema/tests.ts'
 import type { Json } from '../schema/values.ts'
 import { listsInside, stepsBefore, walkSteps, type Step, type Workflow } from '../schema/workflows.ts'
 import { byId, compareFields, note, pairNamed, thing, type At, type Sink } from './compare.ts'
+import { holdingSteps, reachOf, type Reach } from './reach.ts'
 import type { Weight } from './risk.ts'
 import { STEP, type JsonObject } from './table.ts'
 import type { Risk, Standing, Thing, ValuePath } from './types.ts'
 import { canonical, movedAmong } from './values.ts'
 
 type Agents = AgentPackage['agents']
+/** What the two versions say together about each step. */
+interface Sides {
+  agents: readonly Agents[]
+  holding: ReadonlySet<string>
+}
 
 /** One list of steps: that of the workflow, of a branch, of a loop, or what is done after a failure. */
 interface List {
@@ -57,19 +63,19 @@ function find(workflow: Workflow): Map<string, Found> {
 
 /**
  * What steps do to the world, with everything inside them that is not in `except`. What is done after a failure only counts for a step
- * that does nothing itself: a question after a failed booking does not guard the booking.
+ * that does nothing itself: a question after a failed booking does not guard the booking. `holding`: the steps that keep others from being done.
  */
-function weightOf(steps: readonly Step[], agents: readonly Agents[], except?: ReadonlyMap<string, unknown>): Weight {
+function weightOf(steps: readonly Step[], { agents, holding }: Sides, except?: ReadonlyMap<string, unknown>): Weight {
   let all: Weight = 'none'
   for (const step of steps) {
     let own: Weight = 'none'
     if (!except?.has(step.id)) {
       if (step.kind === 'action' || step.kind === 'workflow' || (step.kind === 'agent' && agents.some((side) => mayAct(side, step.agent)))) own = 'does'
-      else if (step.kind === 'ask' || step.kind === 'rule') own = 'guards'
+      else if (step.kind === 'ask' || step.kind === 'rule' || holding.has(step.id)) own = 'guards'
     }
     const inside = listsInside(step)
-    for (const { steps, path } of inside) if (path[0] !== 'on_failure') own = together(own, weightOf(steps, agents, except))
-    if (own === 'none') for (const { steps, path } of inside) if (path[0] === 'on_failure') own = weightOf(steps, agents, except)
+    for (const { steps, path } of inside) if (path[0] !== 'on_failure') own = together(own, weightOf(steps, { agents, holding }, except))
+    if (own === 'none') for (const { steps, path } of inside) if (path[0] === 'on_failure') own = weightOf(steps, { agents, holding }, except)
     all = together(all, own)
   }
   return all
@@ -79,15 +85,22 @@ const mayAct = (agents: Agents, id: string): boolean => [id, ...(agents[id]?.tea
 const together = (a: Weight, b: Weight): Weight => (a === b || b === 'none' ? a : a === 'none' ? b : 'both')
 
 export function weightOfWorkflow(workflow: Workflow, agents: readonly Agents[]): Weight {
-  return weightOf([...workflow.steps, ...(workflow.on_failure?.steps ?? [])], agents)
+  return weightOf([...workflow.steps, ...(workflow.on_failure?.steps ?? [])], { agents, holding: new Set() })
+}
+const sidesOf = (workflows: readonly Workflow[], agents: readonly Agents[]): Sides => {
+  const acts = (step: Step) => ['does', 'both'].includes(weightOf([step], { agents, holding: new Set() }))
+  return { agents, holding: new Set(workflows.flatMap((workflow) => [...holdingSteps(workflow, acts)])) }
 }
 
-/** `names`: the older workflow with the ids that its steps have now. */
-export function compareSteps(out: Sink, at: At, names: RenamedSteps, after: Workflow, agents: readonly Agents[]): void {
+/** `names`: the older workflow with the ids that its steps have now. `isUsed`: another workflow gets its output. */
+export function compareSteps(out: Sink, at: At, names: RenamedSteps, after: Workflow, agents: readonly Agents[], isUsed: boolean): void {
   const before = names.workflow
+  const sides = sidesOf([before, after], agents)
+  const reach = [before, after].map((workflow) => reachOf(workflow, (step) => weightOf([step], sides), isUsed))
+  const reaches = (how: keyof Reach, id: string) => reach.some((side) => side[how].has(id))
   const [was, is] = [find(before), find(after)]
   /** Of the two sides of a step that both have. */
-  const weights = new Map([...is].flatMap(([id, { step }]) => (was.has(id) ? [[id, together(weightOf([was.get(id)!.step], agents), weightOf([step], agents))] as const] : [])))
+  const weights = new Map([...is].flatMap(([id, { step }]) => (was.has(id) ? [[id, together(weightOf([was.get(id)!.step], sides), weightOf([step], sides))] as const] : [])))
 
   for (const [side, other, kind] of [[was, is, 'removed'], [is, was, 'added']] as const) {
     const branches = new Set([...other.values()].flatMap(({ step }) => ('branches' in step ? step.branches.map((branch) => `${step.id}/${branch.id}`) : [])))
@@ -95,7 +108,7 @@ export function compareSteps(out: Sink, at: At, names: RenamedSteps, after: Work
       if (other.has(id)) continue
       // a step inside a new step, or in a new branch, is a part of it
       if (around.some((outer) => (outer.includes('/') ? !branches.has(outer) : !other.has(outer)))) continue
-      const weight = weightOf([step], agents, other)
+      const weight = weightOf([step], sides, other)
       const gives: Risk = weight === 'none' ? 'neutral' : weight === 'both' ? 'unclear' : (weight === 'does') === (kind === 'added') ? 'riskier' : 'safer'
       const [whole, isNew] = [step as unknown as Json, kind === 'added']
       const here = { ...at, inside: [...at.inside, thing('step', id, step.title)], ...(isNew ? { after: [...at.after, ...path] } : { before: [...at.before, ...path] }) }
@@ -114,8 +127,8 @@ export function compareSteps(out: Sink, at: At, names: RenamedSteps, after: Work
       inside: [...at.inside, thing('step', id, now.step.title)],
       before: [...at.before, ...old.path],
       after: [...at.after, ...now.path],
-      around: { ...at.around, weight },
-      weigh: (b, a) => weightOfBranch(b, a, weight, agents, was, is),
+      around: { ...at.around, weight, feeds: reaches('feeds', id), matters: reaches('matters', id) },
+      weigh: (b, a) => weightOfBranch(b, a, weight, sides, was, is),
     }
     const formerId = former.get(id)
     if (formerId !== undefined) note(out, here, 'step', 'renamed', 'neutral', formerId, id)
@@ -132,8 +145,8 @@ export function compareSteps(out: Sink, at: At, names: RenamedSteps, after: Work
   }
 }
 
-function weightOfBranch(before: JsonObject | undefined, after: JsonObject | undefined, whole: Weight, agents: readonly Agents[], was: ReadonlyMap<string, unknown>, is: ReadonlyMap<string, unknown>): Weight {
-  const of = (branch: JsonObject | undefined, other?: ReadonlyMap<string, unknown>) => (branch ? weightOf(branch.steps as unknown as Step[], agents, other) : 'none')
+function weightOfBranch(before: JsonObject | undefined, after: JsonObject | undefined, whole: Weight, sides: Sides, was: ReadonlyMap<string, unknown>, is: ReadonlyMap<string, unknown>): Weight {
+  const of = (branch: JsonObject | undefined, other?: ReadonlyMap<string, unknown>) => (branch ? weightOf(branch.steps as unknown as Step[], sides, other) : 'none')
   if (!before) return of(after, was)
   if (!after) return of(before, is)
   const own = together(of(before), of(after))

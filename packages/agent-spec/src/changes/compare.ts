@@ -94,7 +94,7 @@ function compareField(out: Sink, at: At, key: string, name: string, field: Field
       if (b !== undefined && a !== undefined && field.same?.(b, a)) return
       return noteValue(out, here, key, field.risk, b, a)
     case 'text':
-      return noteValue(out, here, key, neutral, b, a)
+      return noteValue(out, here, key, field.risk ?? neutral, b, a)
     case 'expression':
       if (typeof b === 'string' && typeof a === 'string' && sameExpression(b, a)) return
       return noteValue(out, here, key, field.risk, b, a)

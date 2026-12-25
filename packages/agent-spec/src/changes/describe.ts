@@ -1,6 +1,7 @@
 import type { OpenPackage } from '../files/read.ts'
 import { PACKAGE_PARTS, PART_NAMES, filePath, type PartName } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
+import { walkSteps, type Workflow } from '../schema/workflows.ts'
 import { compareFields, note, type At, type Sink } from './compare.ts'
 import { comparePolicies, riskOfPolicy } from './policies.ts'
 import { withNewNames } from './references.ts'
@@ -20,7 +21,7 @@ interface File {
 type Files = Map<string, File>
 
 const EMPTY: Version = { model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, tests: {} }, files: new Map(), broken: new Set() }
-const NOTHING: Around = { weight: 'none', wide: false }
+const NOTHING: Around = { weight: 'none', feeds: false, matters: false, wide: false }
 /**
  * The Runtime knows by these ids what was done: the key and the limits of an action, the limits of an agent, the cases of a workflow, and the
  * stops of all three. With another id all of it begins anew, and neither side of the comparison allows more than the other one.
@@ -50,6 +51,8 @@ export function describeChanges(before: Version | null, after: Version | null): 
     return to === undefined ? undefined : now.get(to)!.id
   }
 
+  /** The workflows that another one starts. It gets their output. */
+  const started = new Set([was, is].flatMap(({ model }) => Object.values(model.workflows).flatMap(startedBy)))
   for (const [path, file] of old) if (!now.has(path) && !renamed.has(path)) whole(out, 'removed', path, file, was)
   for (const [path, file] of now) {
     const from = oldPath.get(path) ?? path
@@ -71,8 +74,12 @@ export function describeChanges(before: Version | null, after: Version | null): 
     if (part === 'tests') then = withStepIds(then as never, stepIds, value as never) as unknown as Json
     if (part === 'workflows') {
       const names = renamedSteps(then as never, value as never)
-      compareSteps(out, at, names, value as never, [was.model.agents, is.model.agents])
+      const agents = [was.model.agents, is.model.agents]
+      const isUsed = started.has(id!)
+      compareSteps(out, at, names, value as never, agents, isUsed)
       then = names.workflow as unknown as Json
+      const matters = [then, value].some((side) => weightOfWorkflow(side as never, agents) !== 'none')
+      at.around = { ...NOTHING, feeds: isUsed, matters }
     }
     compareFields(out, at, shape, then as JsonObject, value as JsonObject)
   }
@@ -80,6 +87,14 @@ export function describeChanges(before: Version | null, after: Version | null): 
   const changed = new Set(out.map(({ file }) => file))
   const form = [...now].filter(([path]) => !changed.has(path) && old.has(path) && !sameBytes(was.files.get(path), is.files.get(path))).map(([path]) => path).sort()
   return { changes: inOrder(out), form, unreadable }
+}
+
+function startedBy(workflow: Workflow): string[] {
+  const ids: string[] = []
+  walkSteps(workflow, (step) => {
+    if (step.kind === 'workflow') ids.push(step.workflow)
+  })
+  return ids
 }
 
 /** A file that is only on one side. */
