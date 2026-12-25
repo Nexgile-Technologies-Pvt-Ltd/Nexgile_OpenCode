@@ -46,6 +46,14 @@
   line-height: 1.2;
 }
 
+.legal-action.legal-accept {
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+
+.legal-accept h1 {
+  font-size: clamp(1.25rem, 5vw, 1.75rem);
+}
+
 .legal-action button {
   min-height: 2.75rem;
 }

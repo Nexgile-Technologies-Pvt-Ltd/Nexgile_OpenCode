@@ -10,7 +10,7 @@
 import { SPECS_LIST, SPECS_SECTION as SECTION } from '../components/specs-styles'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Scale } from 'lucide-react'
+import { BookOpen, Scale } from 'lucide-react'
 import type { PlatformClient, StandardException, StandardRule, Standards, StandardsFile, StandardsOverview } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -20,7 +20,7 @@ import { platform } from '../../shell/platform'
 import { useShellTitle } from '../../shell/titles'
 import type { PeopleLoad } from '../components/PersonPicker'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { SpecsScreen } from '../components/SpecsScreen'
+import { SpecsScreen, SpecsSectionHeading } from '../components/SpecsScreen'
 import { loadOrgPeople } from '../org-people'
 import { orgKnowledgePath } from '../paths'
 import { DecideExceptionDialog, WithdrawExceptionDialog } from './exception-dialogs'
@@ -167,14 +167,16 @@ export function StandardsView(p: StandardsViewProps) {
       {overview && <OverviewSections {...p} overview={overview} />}
       <section aria-labelledby="standards-files" className={SECTION} data-standards-files={standards.files.length}>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <h2 id="standards-files" className="text-lg font-semibold tracking-tight">{t('specs.standards.file.title')}</h2>
+          <SpecsSectionHeading id="standards-files" icon={Scale}>{t('specs.standards.file.title')}</SpecsSectionHeading>
           {standards.mayManage && <PrimaryButton onClick={p.onAdd} disabled={p.busy} data-standards-add="">{t('specs.standards.file.add')}</PrimaryButton>}
         </div>
         {standards.files.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 px-4 py-6 text-center" data-standards-empty="">
-            <Scale aria-hidden="true" className="size-10 rounded-xl bg-accent-tint p-2.5 text-accent" />
-            <p className="max-w-xl text-label-sm text-muted-foreground">{t(standards.mayManage ? 'specs.standards.file.emptyManage' : 'specs.standards.file.empty')}</p>
-            <ShellLink href={orgKnowledgePath(p.orgSlug)} className="text-label-sm underline underline-offset-2">{t('specs.standards.file.openKnowledge')}</ShellLink>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-sunken p-3" data-standards-empty="">
+            <p className="min-w-0 grow basis-64 text-label-sm text-muted-foreground">{t(standards.mayManage ? 'specs.standards.file.emptyManage' : 'specs.standards.file.empty')}</p>
+            <ShellLink href={orgKnowledgePath(p.orgSlug)} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 text-label-sm font-medium hover:bg-accent-tint">
+              <BookOpen aria-hidden="true" className="size-4 shrink-0" />
+              {t('specs.standards.file.openKnowledge')}
+            </ShellLink>
           </div>
         ) : (
           standards.files.map((file) => (

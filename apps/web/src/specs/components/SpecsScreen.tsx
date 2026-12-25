@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { specsHomePath } from '../paths'
@@ -7,6 +7,15 @@ import { SPECS_PAGE } from './specs-styles'
 import { ShellLink } from './parts'
 
 export { SPECS_PAGE, SPECS_PANEL, SPECS_CONTROL, SPECS_FIELD } from './specs-styles'
+
+export function SpecsSectionHeading({ icon: Icon, children, className = '', ...props }: HTMLAttributes<HTMLHeadingElement> & { icon: LucideIcon }) {
+  return (
+    <h2 className={`flex min-w-0 items-center gap-2.5 text-lg font-semibold tracking-tight text-foreground ${className}`} {...props}>
+      <Icon aria-hidden="true" className="size-8 shrink-0 rounded-lg bg-accent-tint p-2 text-accent" />
+      {children}
+    </h2>
+  )
+}
 
 export function SpecsScreen({ orgSlug, title, description, search, children, ...attributes }: HTMLAttributes<HTMLDivElement> & { orgSlug: string; title: string; description?: string; search?: ReactNode }) {
   const { t } = useTranslation()

@@ -71,13 +71,13 @@ export default function AcceptScreen() {
   }
 
   return (
-    <LegalAction className="my-2 sm:my-6">
-      <header className="flex flex-col gap-2.5" data-legal-accept="">
-        <span aria-hidden="true" className="mb-1 grid size-11 place-items-center rounded-xl border border-accent/15 bg-accent-tint text-accent">
+    <LegalAction className="legal-accept">
+      <header className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2 sm:gap-x-3 sm:gap-y-1" data-legal-accept="">
+        <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-accent-tint text-accent sm:size-10">
           <FileCheck2 className="size-5" strokeWidth={1.75} />
         </span>
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.legal.accept.title')}</h1>
-        <p className="max-w-xl text-label leading-relaxed text-secondary">{t('web.legal.accept.body')}</p>
+        <p className="col-span-full text-label leading-relaxed text-secondary sm:col-start-2">{t('web.legal.accept.body')}</p>
       </header>
       {load.status === 'loading' && (
         <p role="status" className="flex min-h-20 items-center justify-center gap-2 rounded-xl border border-border bg-sunken px-4 text-center text-label-sm text-secondary">
@@ -111,7 +111,7 @@ export default function AcceptScreen() {
                   href={item.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="col-start-2 row-start-1 w-fit font-semibold text-accent underline decoration-accent/35 underline-offset-4 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+                  className="col-start-2 row-start-1 w-fit max-w-full font-semibold text-accent after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
                 >
                   {t(LEGAL_LINK_LABELS[item.document])}
                 </a>
@@ -123,16 +123,16 @@ export default function AcceptScreen() {
             ))}
           </ul>
           {problem && <Notice>{t(problem === 'outdated' ? 'web.legal.accept.outdated' : 'web.legal.accept.failed')}</Notice>}
-          <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border bg-sunken px-3 py-3 text-label-sm font-medium has-[:checked]:border-accent/40">
+          <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border bg-sunken p-3 text-label-sm font-medium has-[:checked]:border-accent/40 has-[:checked]:bg-accent-tint sm:px-4">
             <input
               type="checkbox"
               checked={checked}
               onChange={(event) => setChecked(event.target.checked)}
-              className="mt-0.5 size-4 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+              className="size-4 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
             />
             <span>{t('web.legal.accept.checkbox')}</span>
           </label>
-          <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <PrimaryButton type="submit" className="rounded-lg font-semibold" disabled={!checked || sending}>{t('web.legal.accept.submit')}</PrimaryButton>
             <SecondaryButton className="rounded-lg" onClick={() => void sessionStore.signOut()}>{t('web.legal.accept.signOut')}</SecondaryButton>
           </div>

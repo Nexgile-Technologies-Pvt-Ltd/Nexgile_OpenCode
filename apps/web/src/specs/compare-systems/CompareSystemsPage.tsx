@@ -9,6 +9,7 @@
  */
 import { useCallback, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ArrowLeft, Columns2, GitCompare, Info } from 'lucide-react'
 import { type ComparisonCandidates, type ComparisonList, type SpecProjectListItem } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
@@ -18,9 +19,10 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useShellTitle } from '../../shell/titles'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
+import { SPECS_FIELD, SpecsScreen, SpecsSectionHeading } from '../components/SpecsScreen'
+import { SPECS_SECTION } from '../components/specs-styles'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
-import { compareSystemsPath, comparisonPath } from '../paths'
+import { compareSystemsPath, comparisonPath, specsHomePath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { Candidates } from './Candidates'
 import { keysOfSearch, titleOf } from './model'
@@ -33,16 +35,16 @@ export function SystemChoice({ projects, chosen, onChoose }: { projects: readonl
   const { t } = useTranslation()
   const id = useId()
   return (
-    <fieldset className={`${SPECS_PANEL} min-w-0 p-4`} data-compare-choice="">
+    <fieldset className="min-w-0" data-compare-choice="">
       <legend className="sr-only">{t('specs.compareSystems.choose.heading')}</legend>
-      <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+      <div className="grid min-w-0 gap-3 md:grid-cols-3">
         {PLACES.map((label, place) => {
           const own = chosen[place] ?? null
           const others = new Set(chosen.filter((_, i) => i !== place).map((p) => p?.id))
           return (
             <div key={label} className="flex min-w-0 flex-col gap-1.5">
               <label htmlFor={`${id}-${place}`} className="text-label-sm font-medium">{t(label)}</label>
-              <select id={`${id}-${place}`} className={SPECS_FIELD} value={own?.id ?? ''} onChange={(event) => onChoose(place, projects.find((p) => p.id === event.target.value) ?? null)} data-compare-system={place + 1}>
+              <select id={`${id}-${place}`} className={`${SPECS_FIELD} select-long-label`} title={own ? `${own.name} (${own.key})` : undefined} value={own?.id ?? ''} onChange={(event) => onChoose(place, projects.find((p) => p.id === event.target.value) ?? null)} data-compare-system={place + 1}>
                 <option value="">{t('specs.compareSystems.choose.none')}</option>
                 {projects.filter((p) => !others.has(p.id)).map((p) => <option key={p.id} value={p.id}>{`${p.name} (${p.key})`}</option>)}
               </select>
@@ -58,9 +60,9 @@ export function SystemChoice({ projects, chosen, onChoose }: { projects: readonl
 export function ComparisonRows({ orgSlug, list }: { orgSlug: string; list: ComparisonList }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
-  if (list.items.length === 0) return <p className="text-label-sm text-foreground/70" data-comparisons-none="">{t('specs.compareSystems.list.none')}</p>
+  if (list.items.length === 0) return <p className="rounded-lg border border-dashed border-border bg-sunken px-4 py-6 text-center text-label-sm text-muted-foreground" data-comparisons-none="">{t('specs.compareSystems.list.none')}</p>
   return (
-    <ul role="list" className={`${SPECS_PANEL} divide-y divide-border`} data-comparisons={list.items.length}>
+    <ul role="list" className="divide-y divide-border rounded-lg border border-border" data-comparisons={list.items.length}>
       {list.items.map((c) => (
         <li key={c.id} className="flex min-w-0 flex-col gap-1.5 p-4 text-label-sm sm:flex-row sm:items-start sm:justify-between sm:gap-4" data-comparison={c.id}>
           <div className="flex min-w-0 flex-col gap-0.5">
@@ -114,11 +116,22 @@ export default function CompareSystemsPage({ client = platform }: { client?: Spe
   return (
     <SpecsScreen orgSlug={slug} title={t('specs.compareSystems.title')} description={t('specs.compareSystems.intro')} data-compare-systems="">
       {isOff && <div data-compare-off=""><Notice tone="info">{t('specs.compareSystems.off')}</Notice></div>}
-      <section className="flex min-w-0 flex-col gap-3" aria-labelledby="compare-choose">
-        <h2 id="compare-choose" className="text-lg font-semibold tracking-tight">{t('specs.compareSystems.choose.heading')}</h2>
+      <section className={SPECS_SECTION} aria-labelledby="compare-choose">
+        <SpecsSectionHeading id="compare-choose" icon={Columns2}>{t('specs.compareSystems.choose.heading')}</SpecsSectionHeading>
         {snapshot.status === 'loading' && <SkeletonRows rows={1} label={t('specs.project.home.loading')} />}
         {snapshot.status === 'error' && <SpecsProblemNotice problem={specsProblem(snapshot.error)} onRetry={() => void store.refresh()} />}
-        {isKnown && projects.length < 2 && <p className="text-label-sm text-foreground/70" data-compare-too-few="">{t('specs.compareSystems.choose.tooFew')}</p>}
+        {isKnown && projects.length < 2 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-sunken p-3 text-label-sm">
+            <p className="flex items-center gap-2" data-compare-too-few="">
+              <Info aria-hidden="true" className="size-4 shrink-0 text-accent" />
+              {t('specs.compareSystems.choose.tooFew')}
+            </p>
+            <ShellLink href={specsHomePath(slug)} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 font-medium hover:bg-accent-tint">
+              <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
+              {t('specs.project.backToProjects')}
+            </ShellLink>
+          </div>
+        )}
         {isKnown && projects.length > 1 && (
           <>
             {places.some((p, i) => !p && keys[i]) && <p role="alert" className="text-label-sm text-destructive" data-compare-gone="">{t('specs.compareSystems.choose.gone')}</p>}
@@ -130,8 +143,8 @@ export default function CompareSystemsPage({ client = platform }: { client?: Spe
       {isReady && !found.value && !found.problem && <SkeletonRows rows={3} label={t('specs.compareSystems.loading')} />}
       {isReady && found.problem && <SpecsProblemNotice problem={found.problem} onRetry={lookAgain} />}
       {isReady && found.value && <Candidates key={ids.join()} orgId={orgId} orgSlug={slug} client={client} value={found.value} onChange={found.keep} onAgain={lookAgain} onAnswered={listAgain} />}
-      <section className="flex min-w-0 flex-col gap-3" aria-labelledby="compare-list">
-        <h2 id="compare-list" className="text-lg font-semibold tracking-tight">{t('specs.compareSystems.list.heading')}</h2>
+      <section className={SPECS_SECTION} aria-labelledby="compare-list">
+        <SpecsSectionHeading id="compare-list" icon={GitCompare}>{t('specs.compareSystems.list.heading')}</SpecsSectionHeading>
         {list.value ? <ComparisonRows orgSlug={slug} list={list.value} /> : list.problem ? <SpecsProblemNotice problem={list.problem} onRetry={listAgain} /> : <SkeletonRows rows={2} label={t('specs.compareSystems.loading')} />}
       </section>
     </SpecsScreen>

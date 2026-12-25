@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BookOpen, FolderOpen, Plus } from 'lucide-react'
 import { roleAllows, type OwnTopic, type OwnTopicList, type PlatformClient } from '@nexgile/platform-client'
 import { QUALITY_SYSTEMS, type QualitySystem } from '@nexgile/spec-model/quality-catalogue'
 import { formatDate } from '../../format'
@@ -14,7 +15,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellTitle } from '../../shell/titles'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
+import { SPECS_FIELD, SPECS_PANEL, SpecsScreen, SpecsSectionHeading } from '../components/SpecsScreen'
 import { SYSTEM_KEYS } from '../quality/labels'
 import { topicsProblem } from './model'
 import { OwnTopicDialog } from './OwnTopicDialog'
@@ -32,13 +33,17 @@ interface Words {
 function TopicWords({ topic, children, ...attributes }: { topic: Words; children?: React.ReactNode } & { 'data-org-topic': string }) {
   const { t } = useTranslation()
   return (
-    <li className="flex min-w-0 flex-col gap-2 px-4 py-4 text-label-sm sm:px-5" {...attributes}>
+    <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-4 text-label-sm" {...attributes}>
       <h3 className="text-label font-semibold wrap-anywhere" dir="auto">{topic.name}</h3>
       <p className="wrap-anywhere" dir="auto">{topic.question}</p>
-      <ul className="ms-4 list-disc text-foreground/70">
+      <ul className="ms-4 list-disc space-y-1 text-muted-foreground marker:text-accent">
         {topic.examples.map((example, i) => <li key={i} className="wrap-anywhere" dir="auto">{example}</li>)}
       </ul>
-      <p className="text-foreground/70 wrap-anywhere">{t('specs.quality.entries.for', { systems: topic.systems.map((s) => t(SYSTEM_KEYS[s])).join(', ') })}</p>
+      <ul aria-label={t('specs.quality.kindOfSystem')} className="mt-auto flex flex-wrap gap-1.5 pt-2">
+        {topic.systems.map((system) => (
+          <li key={system} className="rounded-full border border-border bg-sunken px-2 py-0.5 text-xs text-muted-foreground wrap-anywhere">{t(SYSTEM_KEYS[system])}</li>
+        ))}
+      </ul>
       {children}
     </li>
   )
@@ -63,22 +68,22 @@ export function OwnTopicsView({ value, system, mayManage, onSystem, onAdd, onCha
     <>
       {!value.enabled && <Notice tone="info">{t('specs.topics.off')}</Notice>}
       <div className={`${SPECS_PANEL} flex min-w-0 flex-wrap items-end justify-between gap-3 p-4`}>
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex w-full min-w-0 flex-col gap-1.5 sm:w-64">
           <label htmlFor="topics-system" className="text-label-sm font-medium">{t('specs.quality.kindOfSystem')}</label>
           <select id="topics-system" value={system} onChange={(event) => onSystem(event.target.value as QualitySystem | '')} className={SPECS_FIELD} data-org-topics-system="">
             <option value="">{t('specs.quality.entries.everySystem')}</option>
             {QUALITY_SYSTEMS.map((s) => <option key={s} value={s}>{t(SYSTEM_KEYS[s])}</option>)}
           </select>
         </div>
-        <p className="me-auto pb-3 text-label-sm text-foreground/70" role="status" data-org-topics-count={own.length + product.length}>{t('specs.topics.own.count', { count: own.length + product.length })}</p>
-        {manage && <PrimaryButton onClick={onAdd} data-org-topic-add="">{t('specs.topics.own.add')}</PrimaryButton>}
+        <p className="me-auto flex min-h-11 items-center text-label-sm text-muted-foreground" role="status" data-org-topics-count={own.length + product.length}>{t('specs.topics.own.count', { count: own.length + product.length })}</p>
+        {manage && <PrimaryButton className="min-h-11 gap-2" onClick={onAdd} data-org-topic-add=""><Plus aria-hidden="true" className="size-4" />{t('specs.topics.own.add')}</PrimaryButton>}
       </div>
       <section aria-labelledby="own-topics-title" className={`${SPECS_PANEL} flex min-w-0 flex-col`} data-org-topics="own">
-        <h2 id="own-topics-title" tabIndex={-1} className="border-b border-border px-4 py-3 text-lg font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-5">{t('specs.topics.own.heading')}</h2>
+        <SpecsSectionHeading id="own-topics-title" icon={FolderOpen} tabIndex={-1} className="px-4 pt-4 outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-5 sm:pt-5">{t('specs.topics.own.heading')}</SpecsSectionHeading>
         {own.length === 0 ? (
           <p className="px-4 py-4 text-label-sm text-foreground/70 sm:px-5" data-org-topics-none="">{t(value.own.length > 0 ? 'specs.topics.own.noneForSystem' : manage ? 'specs.topics.own.noneYet' : 'specs.topics.own.none')}</p>
         ) : (
-          <ul className="flex min-w-0 flex-col divide-y divide-border">
+          <ul className="grid min-w-0 gap-3 p-4 sm:p-5 lg:grid-cols-2">
             {own.map((o) => (
               <TopicWords key={o.id} topic={o.topic} data-org-topic={o.id}>
                 {o.topic.words.length > 0 && <p className="text-foreground/70 wrap-anywhere" dir="auto">{t('specs.topics.own.wordsAre', { words: o.topic.words.join(', ') })}</p>}
@@ -95,8 +100,8 @@ export function OwnTopicsView({ value, system, mayManage, onSystem, onAdd, onCha
         )}
       </section>
       <section aria-labelledby="product-topics-title" className={`${SPECS_PANEL} flex min-w-0 flex-col`} data-org-topics="product">
-        <h2 id="product-topics-title" className="border-b border-border px-4 py-3 text-lg font-semibold tracking-tight sm:px-5">{t('specs.topics.own.product')}</h2>
-        <ul className="flex min-w-0 flex-col divide-y divide-border">
+        <SpecsSectionHeading id="product-topics-title" icon={BookOpen} className="px-4 pt-4 sm:px-5 sm:pt-5">{t('specs.topics.own.product')}</SpecsSectionHeading>
+        <ul className="grid min-w-0 gap-3 p-4 sm:p-5 lg:grid-cols-2">
           {product.map((p) => <TopicWords key={p.id} topic={p} data-org-topic={p.id} />)}
         </ul>
       </section>
