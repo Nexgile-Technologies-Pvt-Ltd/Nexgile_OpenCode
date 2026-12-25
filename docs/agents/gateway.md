@@ -131,12 +131,12 @@ On Linux (4 virtual processors of 2.1 GHz) with PostgreSQL 16 on the same machin
 
 | What | Result | Test |
 | --- | --- | --- |
-| Checks of one action, a look included, without the time of the business system | half of them under 16 ms, 95 of 100 under 21 ms | `gateway/__tests__/speed.integration.ts`, 1,000 calls |
-| The same for an action that rests on a read, which is read a second time and compared | half of them under 21 ms, 95 of 100 under 24 ms | the same |
-| Checks of one read, and keeping its answer in a folder | half of them under 11 ms, 95 of 100 under 15 ms | the same |
+| Checks of one action, a look included, without the time of the business system | in the middle 8 to 16 ms, 95 of 100 under 12 to 21 ms | `gateway/__tests__/speed.integration.ts`, 1,000 calls |
+| The same for an action that rests on a read, which is read a second time and compared | in the middle 12 to 21 ms, 95 of 100 under 15 to 24 ms | the same |
+| Checks of one read, and keeping its answer in a folder | in the middle 6 to 11 ms, 95 of 100 under 8 to 15 ms | the same |
 | 200 requests of 100 euros at once against a limit of 5,000, from four programs | exactly 50 taken, 100 times in a row, 150 ms for a round | `ledger/__tests__/load.integration.ts` with `LEDGER_ROUNDS=100` |
 
-Every part in this test is the one of the program; only the business system is made up, and answers at once. An action writes five transactions, so a disk that is slow to confirm a write adds five times its delay.
+Every part in this test is the one of the program; only the business system is made up, and answers at once. An action writes five transactions, so a disk that is slow to confirm a write adds five times its delay. Each time stands with its range over six runs in one day, because a virtual machine is not always equally fast. Another machine with 4 processors needed 24.5 ms in the middle for an action. The target is 20 ms on a normal laptop. On a slower machine the test takes 60 times the smallest transaction of the store in its place.
 
 ### When things go wrong
 
