@@ -9,10 +9,16 @@ const READY: ReleaseFacts = {
 }
 const needs = (change: Partial<ReleaseFacts> = {}, forTests = false) => needsFor({ ...READY, ...change }, forTests)
 const missing = (change: Partial<ReleaseFacts>, forTests = false) => needs(change, forTests).filter(({ ok }) => !ok).map((need) => (StudioReleaseNeed.parse(need), expect(need.message).toMatch(/\.$/), need.code))
-const number = (version: string, numbers: ReleaseFacts['numbers'] = [], forTests = false) => {
-  const need = needs({ package: { name: 'refund', version }, numbers }, forTests).find(({ code }) => code === 'number')
+type Number = Partial<ReleaseFacts['numbers'][number]> & { version: string }
+const HERE = { digest: 'b'.repeat(64), forTests: false, isOurs: true, project: 'Refund a customer' }
+const numberNeed = (version: string, numbers: Number[] = [], forTests = false) => {
+  const need = needs({ package: { name: 'refund', version }, numbers: numbers.map((one) => ({ ...HERE, ...one })) }, forTests).find(({ code }) => code === 'number')
   if (need?.code !== 'number') throw new Error('no need')
-  return [need.problem, need.lowerThan]
+  return StudioReleaseNeed.parse(need) as typeof need
+}
+const number = (...asked: Parameters<typeof numberNeed>) => {
+  const { problem, lowerThan } = numberNeed(...asked)
+  return [problem, lowerThan]
 }
 
 describe('what a release needs', () => {
@@ -66,6 +72,25 @@ describe('what a release needs', () => {
     expect(number('1.4.0', [{ version: '1.4.0', digest, forTests: true }])).toEqual(['none', null])
     expect(number('1.4.0', [{ version: '1.4.0', digest, forTests: true }], true)).toEqual(['taken', null])
     expect(number('1.4.0', [{ version: '1.4.0', digest, forTests: false }], true)).toEqual(['taken', null])
+  })
+
+  test('what Runtimes have now under the name came from another project: the need says so, and stops nothing', () => {
+    const elsewhere = (...asked: Parameters<typeof numberNeed>) => numberNeed(...asked).elsewhere
+    const theirs = { isOurs: false, project: 'Refunds' }
+    expect(numberNeed('2.0.0', [{ version: '1.0.0', ...theirs }])).toMatchObject({ ok: true, message: '', problem: 'none', elsewhere: { version: '1.0.0', project: 'Refunds' } })
+    expect(elsewhere('2.0.0', [{ version: '1.0.0', isOurs: false, project: null }])).toEqual({ version: '1.0.0', project: null })
+    expect([elsewhere('1.0.0'), elsewhere('2.0.0', [{ version: '1.0.0' }]), elsewhere('2.0.0', [{ version: '1.9.0' }, { version: '1.0.0' }])]).toEqual([null, null, null])
+    // the first one is what they have now: a release of here has taken its place already, or theirs has taken the place of ours
+    expect(elsewhere('2.1.0', [{ version: '2.0.0' }, { version: '1.0.0', ...theirs }])).toBeNull()
+    expect(elsewhere('2.1.0', [{ version: '1.0.0', ...theirs }, { version: '2.0.0' }])).toEqual({ version: '1.0.0', project: 'Refunds' })
+    // also when the number is not right yet
+    expect(numberNeed('1.0.0', [{ version: '1.0.0', ...theirs }])).toMatchObject({ problem: 'taken', elsewhere: { version: '1.0.0' } })
+    expect(numberNeed('2.0.0-draft', [{ version: '1.0.0', ...theirs }])).toMatchObject({ problem: 'draft', elsewhere: { version: '1.0.0' } })
+    // a release that was only for tests takes no place in the real work, and its place in an area for tests is taken
+    expect(elsewhere('2.0.0', [{ version: '1.0.0', forTests: true, ...theirs }])).toBeNull()
+    expect(elsewhere('2.0.0', [{ version: '1.1.0', forTests: true }, { version: '1.0.0', ...theirs }])).toEqual({ version: '1.0.0', project: 'Refunds' })
+    expect(elsewhere('2.0.0', [{ version: '1.0.0', forTests: true, ...theirs }], true)).toEqual({ version: '1.0.0', project: 'Refunds' })
+    expect(elsewhere('2.0.0', [{ version: '1.1.0', forTests: true }, { version: '1.0.0', ...theirs }], true)).toBeNull()
   })
 
   test('a draft has a word behind its number, and is only for tests', () => {

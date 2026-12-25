@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { createHash, generateKeyPairSync, sign as signWithNode, type KeyObject } from 'node:crypto'
 import { readPublicKey, unpackPackage, verifyRelease } from '@nexgile/agent-spec/release'
 import { checkReport } from '@nexgile/agent-spec/test-report'
-import { StudioRelease, StudioReleaseStatement, StudioSigning, type StudioFileInput } from '@nexgile/platform-client'
+import { StudioProject, StudioRelease, StudioReleasePage, StudioReleaseStatement, StudioSigning, type StudioFileInput, type StudioReleaseNeed } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { unpackEncrypted } from '../../../notifications/email-data.ts'
 import { REFUND } from '../../ontology/__tests__/map-world.ts'
@@ -270,8 +270,59 @@ test('a project with a published release stays, and what was taken back leaves i
   expect(rows.map((row: object) => ({ ...row }))).toEqual([{ state: 'taken_back', project_id: null, release_id: null }])
   expect((await listOf()).find(({ digest }) => digest === release.digest)).toMatchObject({ state: 'taken_back' })
   expect(await r.m.inA((tx) => RELEASES.file(tx, release.digest))).toBeNull()
-  // nobody gives the number to other files
+  // nobody gives the number to other files, and the page still says that it came from another project
   const head = textOf(new Map((await r.files(await r.m.project(named()))).files), HEAD)
   const next = await r.m.project(REFUND.map((file) => (file.path === HEAD ? { ...file, content: head.replace(/^name: .*$/m, `name: ${release.package}`) } : file)))
-  expect((await r.page(next)).needs.find(({ code }) => code === 'number')).toMatchObject({ problem: 'taken' })
+  expect((await r.page(next)).needs.find(({ code }) => code === 'number')).toMatchObject({ problem: 'taken', elsewhere: { version: '1.0.0', project: null } })
+})
+
+test('two projects release one package name: each page says that what Runtimes have came from the other project, and nobody is stopped', async () => {
+  await r.haveKey()
+  const files = (version: string): StudioFileInput[] => REFUND.map((file) => (file.path === HEAD ? { ...file, content: file.content.replace('name: refund', 'name: two-projects').replace('"1.0.0"', `"${version}"`) } : file))
+  const elsewhereOf = (needs: readonly StudioReleaseNeed[]) => needs.map((need) => need.code === 'number' ? need.elsewhere : undefined).find((one) => one !== undefined)
+  const both = async (id: string) => {
+    const page = await r.page(id)
+    return [elsewhereOf(page.needs), elsewhereOf(page.needsForTests)]
+  }
+  const titled = async (id: string, title: string) => expect((await r.m.w.call(A.editor, 'PATCH', `/api/v1/orgs/${r.m.c.orgA.id}/studio/projects/${id}`, { title })).status).toBe(200)
+  const [first, second] = [await r.ready(files('1.0.0')), await r.ready(files('2.0.0'))]
+  await titled(first, 'Refunds <b>of</b> 2026')
+  await titled(second, 'Refunds, again')
+  // a request takes no place yet, and neither does an approval
+  const one = await r.ask(first)
+  expect(await both(second)).toEqual([null, null])
+  await r.approve(first, one.id)
+  expect(await both(second)).toEqual([null, null])
+  await r.sign(first, one.id)
+  const fromFirst = { version: '1.0.0', project: 'Refunds <b>of</b> 2026' }
+  expect(await both(first)).toEqual([null, null])
+  expect(await both(second)).toEqual([fromFirst, fromFirst])
+
+  // another organisation with the same name hears nothing of it
+  const theirs = `/api/v1/orgs/${r.m.c.orgB.id}/studio/projects`
+  const other = StudioProject.parse((await r.m.w.call(r.m.c.members.B.editor, 'POST', theirs, { title: 'Theirs', files: files('2.0.0') })).body)
+  expect(elsewhereOf(StudioReleasePage.parse((await r.m.w.call(r.m.c.members.B.editor, 'GET', `${theirs}/${other.id}/release`)).body).needs)).toBeNull()
+
+  // the second person reads it on the page of the release, and so does whoever signs
+  const asked = await r.ask(second)
+  expect((await r.get(second, asked.id)).before).toBeNull()
+  expect(elsewhereOf((await r.get(second, asked.id)).needs)).toEqual(fromFirst)
+  await r.approve(second, asked.id)
+  expect(elsewhereOf((await r.get(second, asked.id, A.owner)).needs)).toEqual(fromFirst)
+  r.m.w.clock.now += 1_000
+  expect(await r.sign(second, asked.id)).toMatchObject({ state: 'published' })
+
+  // now it is the other way round
+  const fromSecond = { version: '2.0.0', project: 'Refunds, again' }
+  expect(await both(second)).toEqual([null, null])
+  expect(await both(first)).toEqual([fromSecond, fromSecond])
+  // what was taken back gives the place back to the one that is still published
+  expect((await r.call(A.owner, 'POST', second, `/releases/${asked.id}/take-back`, { words: 'Wrong limit.' })).status).toBe(200)
+  expect(await both(second)).toEqual([fromFirst, fromFirst])
+  expect(await both(first)).toEqual([null, null])
+  // a deleted project has no title any more, also while somebody can still bring it back
+  expect((await r.call(A.owner, 'POST', first, `/releases/${one.id}/take-back`, { words: 'Nobody uses it.' })).status).toBe(200)
+  expect(await both(first)).toEqual([fromSecond, fromSecond])
+  expect((await r.m.w.call(A.owner, 'DELETE', `/api/v1/orgs/${r.m.c.orgA.id}/studio/projects/${second}`)).status).toBeLessThan(300)
+  expect(await both(first)).toEqual([{ version: '2.0.0', project: null }, { version: '2.0.0', project: null }])
 })

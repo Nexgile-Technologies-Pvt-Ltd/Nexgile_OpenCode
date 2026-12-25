@@ -1,5 +1,6 @@
 /** What a release still needs, and what to do about it (STU-8). Pure: `service.ts` finds the facts, and asks again at every step. */
 import { STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReleaseNeed } from '@nexgile/platform-client'
+import type { ReleasedNumber } from './store.ts'
 import type { Looked } from './tasks.ts'
 
 export interface ReleaseFacts {
@@ -13,8 +14,8 @@ export interface ReleaseFacts {
   map: { approved: readonly string[]; notApproved: readonly string[] }
   /** Null: nobody ran the tests with these files. */
   reasons: Looked['reasons'] | null
-  /** The numbers that the organisation gave this package. */
-  numbers: ReadonlyArray<{ version: string; digest: string; forTests: boolean }>
+  /** The numbers that the organisation gave this package, the one that Runtimes have now first. */
+  numbers: readonly ReleasedNumber[]
   isPersonal: boolean
   /** How many people may approve a release and changed nothing in this one. */
   others: number
@@ -61,7 +62,11 @@ function testsNeed({ reasons }: ReleaseFacts): StudioReleaseNeed {
 }
 
 function numberNeed({ package: named, numbers, digest }: ReleaseFacts, forTests: boolean): StudioReleaseNeed {
-  const need = (problem: 'none' | 'taken' | 'draft' | 'missing', message = '', lowerThan: string | null = null): StudioReleaseNeed => ({ code: 'number', ok: problem === 'none', message, problem, lowerThan })
+  // a release for tests is none that others are compared with, except by those that are only for tests too
+  const counted = numbers.filter((one) => forTests || !one.forTests)
+  const now = counted[0]
+  const elsewhere = now && !now.isOurs ? { version: now.version, project: now.project } : null
+  const need = (problem: 'none' | 'taken' | 'draft' | 'missing', message = '', lowerThan: string | null = null): StudioReleaseNeed => ({ code: 'number', ok: problem === 'none', message, problem, lowerThan, elsewhere })
   if (!named) return need('missing', 'The package does not say its name and its version. Write both into "agent-package.yaml", for example version: "1.0.0".')
   const { name, version } = named
   if (!forTests && !NUMBER.test(version)) return need('draft', `"${version}" is the number of a draft. Write three numbers without a word behind them into "agent-package.yaml", for example "${version.replace(/[-+].*$/, '')}".`)

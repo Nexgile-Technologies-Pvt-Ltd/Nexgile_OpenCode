@@ -152,8 +152,12 @@ export const StudioReleaseNeed = z.discriminatedUnion('code', [
   need('map', { /** The files of those that wait, the first ones. */ waiting: z.array(z.string()).max(L.entries), left: Count, total: Count }),
   /** The newest test report about these files proves them. */
   need('tests', { reasons: z.array(Reason).max(20) }),
-  /** The version number of the package is free, and has no word behind it. `lowerThan`: a newer number was published before, which is no mistake. */
-  need('number', { problem: z.enum(['none', 'taken', 'draft', 'missing']), lowerThan: PackageVersion.nullable() }),
+  /**
+   * The version number of the package is free, and has no word behind it. `lowerThan`: a newer number was published before, which is no
+   * mistake. `elsewhere`: what Runtimes have now under this name was released from another project, and this version takes its place there.
+   * Two projects may do that, and whoever approves has to know it. `project`: its title, null when the project is deleted.
+   */
+  need('number', { problem: z.enum(['none', 'taken', 'draft', 'missing']), lowerThan: PackageVersion.nullable(), elsewhere: z.strictObject({ version: PackageVersion, project: z.string().nullable() }).nullable() }),
   /** Somebody may approve it who changed nothing since the last release. `people`: how many there are. */
   need('second_person', { people: Count }),
   /** The organisation has a key to sign with. */

@@ -100,10 +100,23 @@ export function publishedOf(tx: OrgTx, projectId: string): Promise<Published[]> 
     where org_id = ${tx.orgId} and project_id = ${projectId} and state = 'published' and not for_tests order by project_version, id`
 }
 
-/** Every number that the organisation gave a package, also one that was taken back. */
-export function numbersOf(tx: OrgTx, name: string): Promise<Array<{ version: string; digest: string; forTests: boolean }>> {
-  return tx.named('studio.releases.numbers')<{ version: string; digest: string; forTests: boolean }>`
-    select version, digest, for_tests as "forTests" from studio_releases where org_id = ${tx.orgId} and package = ${name} and state in ('published', 'taken_back')`
+/** A number that the organisation gave a package, and the project that it was released from. */
+export interface ReleasedNumber {
+  version: string
+  digest: string
+  forTests: boolean
+  /** It was released from the project that is asked about. */
+  isOurs: boolean
+  /** The title of the project. Null: the project is deleted. */
+  project: string | null
+}
+/** Every number that the organisation gave a package, also one that was taken back. The first one is what Runtimes have now: the newest that is still published. */
+export function numbersOf(tx: OrgTx, name: string, projectId: string): Promise<ReleasedNumber[]> {
+  return tx.named('studio.releases.numbers')<ReleasedNumber>`
+    select r.version, r.digest, r.for_tests as "forTests", coalesce(r.project_id = ${projectId}, false) as "isOurs", p.title as project
+    from studio_releases r left join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
+    where r.org_id = ${tx.orgId} and r.package = ${name} and r.state in ('published', 'taken_back')
+    order by r.state = 'published' desc, r.published_at desc, r.id desc`
 }
 
 /** One signature at a time in an organisation, so that two projects never give one number to different files. */
