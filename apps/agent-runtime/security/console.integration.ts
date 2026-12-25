@@ -88,8 +88,8 @@ test('W1 no answer lets another site read it or show it in a frame', async () =>
 })
 
 test('R4 the numbers of things of another area, on every route: they are not there, and nobody learns that they are somewhere else', async () => {
-  // a person belongs to no area, and an identity is put under a name that is new
-  const own = new Set(['people.give_role', 'people.take_role', 'identities.put'])
+  // a person and a release in Studio belong to no area, and an identity is put under a name that is new
+  const own = new Set(['people.give_role', 'people.take_role', 'identities.put', 'studio.install'])
   let tried = 0
   for (const { id, method, path: form } of ROUTES) {
     const { path, body } = await ROUTE_FIXTURES[id]!.request(program, ROLES)

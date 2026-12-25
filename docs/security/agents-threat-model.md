@@ -402,6 +402,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** Who breaks into the sign-in service is everybody. Fifteen minutes are fifteen minutes. The Runtime itself does not count failed tries: a session and an access key are random and too long to be guessed, and passwords are the business of the sign-in service.
 - **Owner:** RTM-9
 
+#### W4. Somebody else reaches the Runtime on the machine of a developer
+
+- **Who:** A1, A3
+- **Holds it back:** With `development` in the settings the Runtime listens on its own machine and nowhere else. A page of another site, and another person at the same machine, need the key of the settings: without it nobody is told who there is. The database of a Runtime in which people work is refused, so nothing real is ever behind it. In every other installation the way in without a sign-in service does not exist.
+- **Tested by:** [development](../../apps/agent-runtime/src/__tests__/development.integration.ts) "a form of another page is refused, also of one on this machine, which has the same cookies"; [development](../../apps/agent-runtime/src/__tests__/development.integration.ts) "without the link nobody is told who there is, also not with a wrong key"; [development](../../apps/agent-runtime/src/__tests__/development.integration.ts) "that of a Runtime in which people work is refused, and nothing in it changes; and the other way round"; [development](../../apps/agent-runtime/src/__tests__/development.integration.ts) "an installation in which people work does not have these routes, and says so"
+- **Left:** A program that runs under the name of the developer can read the key. It can do everything else that the developer can do, too.
+- **Owner:** ADK-3
+
 ### Size, time and the stop
 
 #### D1. An answer, a text or a number that is too large
