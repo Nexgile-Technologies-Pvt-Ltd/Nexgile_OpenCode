@@ -66,6 +66,16 @@ describe('limitsOfRule', () => {
     expect(values('Seit dem 3. März 2024 gelten 14 Tage.')).toEqual(['13 14 15']);
   });
 
+  test('each version of a list is a name, wherever the rule has it', () => {
+    // it said "Values to test: 1.9, 2.0 and 2.1"
+    expect(values('Catalog routes are versioned: a shared group serves API versions 1.0 and 2.0, and separate 1.0 and 2.0 groups serve item routes.')).toEqual([]);
+    expect(values('It exits with codes 1, 2 and 3.')).toEqual([]);
+    expect(values('The API answers with status 404 or 410 after 3 tries.')).toEqual(['2 3 4']);
+    // what is counted, and what is compared, is an amount all the same
+    expect(values('It ends with code 1 and 2 retries.')).toEqual(['1 2 3']);
+    expect(values('Version 2.0 takes a discount of 2.5 percent.')).toEqual(['2.4 2.5 2.6']);
+  });
+
   test('a code of HTTP beside its name is no limit', () => {
     // it said "Values to test: 200, 201 and 202 (201 Created)"
     expect(values('An update of an item answers 201 Created although nothing was created.')).toEqual([]);

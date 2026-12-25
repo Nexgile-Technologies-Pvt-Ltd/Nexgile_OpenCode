@@ -101,7 +101,19 @@ function numbersIn(text: string): Found[] {
   const isAboutPorts = ABOUT_PORTS.test(text);
   // "HTTP 400 … when missing, hotelId (400 …)": what was a code once is that code in the whole rule. A short one is not:
   // "exits with code 1 after 1 minute"
-  const codes = new Set([...text.matchAll(NUMBERS)].filter((m) => /^\d{3,}$/.test(m[0]) && NAMED.test(text.slice(0, m.index))).map((m) => m[0]));
+  const codes = new Set<string>();
+  /** Where a name stands, also as a later one of a list: `versions 1.0 and 2.0`, but not `code 1 and 2 retries`. */
+  const names = new Set<number>();
+  let named = -1;
+  for (const m of text.matchAll(NUMBERS)) {
+    const to = m.index + m[0].length;
+    const isLong = /^(?:\d{3,}|\d+\.\d+)$/.test(m[0]);
+    if (NAMED.test(text.slice(0, m.index)) || (named >= 0 && LISTED.test(text.slice(named, m.index)) && (isLong || !COUNTED.test(text.slice(to))))) {
+      named = to;
+      names.add(m.index);
+      if (isLong) codes.add(m[0]);
+    } else named = -1;
+  }
   let read = 0;
   for (const m of text.matchAll(NUMBERS)) {
     const from = m.index;
@@ -126,7 +138,7 @@ function numbersIn(text: string): Found[] {
     const inRange = last !== undefined && !isListed && (RANGE.test(between!) || LISTED.test(between!)) && between!.length <= 20;
     if (inRange && !last.isLimit) last.isLimit = true;
     const isLimit = inRange || BEFORE.test(before) || AFTER.test(after);
-    if (!isLimit && (NAMED.test(before) || codes.has(m[0]) || (/^[1-5]\d\d$/.test(m[0]) && MESSAGE_AFTER.test(after)) || isAnswerCode(m[0], before, after) || (isAboutPorts && isPort(m[0], after)))) continue;
+    if (!isLimit && (names.has(from) || codes.has(m[0]) || (/^[1-5]\d\d$/.test(m[0]) && MESSAGE_AFTER.test(after)) || isAnswerCode(m[0], before, after) || (isAboutPorts && isPort(m[0], after)))) continue;
     out.push({ from, to, number, isMoney: coin !== undefined, isWhole: coin !== undefined && WHOLE_MONEY.test(coin), isLimit, isListed: isListed && !isLimit });
   }
   // "between 1 and 10 EUR": the coin is said once
