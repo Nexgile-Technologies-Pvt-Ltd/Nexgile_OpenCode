@@ -9,7 +9,8 @@ import { type Installation, until, type Who } from '../../load/agents/installati
 import type { Company } from './company.ts'
 import type { Place } from './package.ts'
 
-const DAY = 86_400_000
+const MINUTE = 60_000
+const DAY = 1440 * MINUTE
 const PDF = new TextEncoder().encode('%PDF-1.4 a paper for the test of an update')
 
 interface Case {
@@ -28,17 +29,25 @@ interface Move {
   make(id: string): Promise<void>
 }
 
+export interface Around {
+  /** A program of the older version answers 500 to who acts on a case that the newer one goes on with (#1533). People press once more. */
+  oldAnswersWithErrors?: boolean
+  /** Programs are killed, and the database goes away (./bad-day.ts): whoever gets no answer asks once more, and an operator lets go again what failed. */
+  isBadDay?: boolean
+}
+
 export class OpenCases {
   private readonly cases: Case[] = []
   private readonly behind: Case[] = []
+  /** What failed on a bad day, until an operator let it go again. */
+  readonly failures: string[] = []
   private doorKey: Promise<string> | null = null
   private turn = 0
 
   constructor(
     private readonly world: Installation,
     private readonly company: Company,
-    /** A program of the older version answers 500 to who acts on a case that the newer one goes on with (#1533). People press once more. */
-    private readonly oldAnswersWithErrors = false,
+    private readonly around: Around = {},
   ) {}
 
   /** One new case for each place. Those that wait for a time go on after `seconds`. */
@@ -71,7 +80,7 @@ export class OpenCases {
   async finish(groups: readonly string[]): Promise<void> {
     await Promise.all(this.of(groups).map(async (one) => {
       while (one.moves.length > 0) await this.moveOne(one)
-      await this.see(one, 'its end', async () => (await this.run(one)).ended)
+      await this.end(one)
     }))
   }
 
@@ -79,7 +88,26 @@ export class OpenCases {
   async finishTheLine(): Promise<void> {
     for (const one of this.behind) {
       while (one.moves.length > 0) await this.moveOne(one)
-      await this.see(one, 'its end', async () => (await this.run(one)).ended)
+      await this.end(one)
+    }
+  }
+
+  private async end(one: Case): Promise<void> {
+    await this.see(one, 'its end', async () => {
+      const { ended } = await this.run(one)
+      return ended === 'failed' && this.around.isBadDay ? null : ended
+    })
+  }
+
+  /** On a bad day a run fails when what it needs is away for too long. Then an operator lets it go again, and the run inside it too. */
+  private async goAgain(one: Case): Promise<void> {
+    if (one.place === 'failed' && one.moves.length > 0) return
+    const failed = await this.world.owner<Array<{ id: string; key: string; error: { code: string } | null }>>`
+      select r.id, s.key, s.error from runs r join lateral (select key, error from run_steps where run_id = r.id and state = 'failed' order by ended_at desc limit 1) s on true
+      where r.state = 'failed' and r.case_id = (select case_id from runs where id = ${one.runId})`
+    for (const { id, key, error } of failed) {
+      const { status } = await this.ask('operator', 'POST', `/runs/${id}/retry-step`, { step: key, reason: 'What it needs is there again.' })
+      if (status > 0 && status < 300) this.failures.push(`${one.id} ${key}: ${error?.code}`)
     }
   }
 
@@ -135,12 +163,16 @@ export class OpenCases {
   }
 
   private async moveOne(one: Case): Promise<void> {
-    const next = one.moves.shift()
-    if (next) await next.make(await this.see(one, 'its next place', () => next.ready()))
+    const [next] = one.moves
+    if (!next) return
+    await next.make(await this.see(one, 'its next place', () => next.ready()))
+    one.moves.shift()
   }
 
   private async see(one: Case, what: string, look: () => Promise<string | null>): Promise<string> {
-    return until(`${what}: ${one.id}`, look, 90_000).catch(async (error: Error) => {
+    const { isBadDay } = this.around
+    const orAgain = async () => (await look()) ?? (await this.goAgain(one), null)
+    return until(`${what}: ${one.id}`, isBadDay ? orAgain : look, isBadDay ? 10 * MINUTE : 1.5 * MINUTE).catch(async (error: Error) => {
       const steps = await this.world.owner`select key, state, attempt, error from run_steps where run_id in (select id from runs where case_id = (select case_id from runs where id = ${one.runId})) order by started_at`
       throw new Error(`${error.message}. ${JSON.stringify({ run: await this.run(one), steps })}`)
     })
@@ -155,11 +187,25 @@ export class OpenCases {
   // ── What somebody does ──────────────────────────────────────────────────────────────────────────────────────────────
 
   private async post(who: Who, path: string, body: unknown, holds: (body: any) => boolean = () => true): Promise<any> {
-    let answer = await this.world.call(who, 'POST', path, body)
-    // the programs are asked in turn, and other cases ask between
-    for (let more = 0; more < 10 && this.oldAnswersWithErrors && answer.status === 500; more++) answer = await this.world.call(who, 'POST', path, body)
-    if (answer.status >= 300 || !holds(answer.body)) throw new Error(`${path} answered ${answer.status} ${JSON.stringify(answer.body)}`)
-    return answer.body
+    const { isBadDay, oldAnswersWithErrors } = this.around
+    for (let more = 0; ; more++) {
+      const { status, body: answer } = await this.ask(who, 'POST', path, body)
+      // the programs are asked in turn, and other cases ask between
+      const isLost = isBadDay ? status === 0 || status === 429 || status >= 500 : oldAnswersWithErrors && status === 500
+      if (isLost && more < (isBadDay ? 500 : 10)) {
+        if (isBadDay) await Bun.sleep(300)
+        continue
+      }
+      // whoever asks once more can hear that it was done the first time
+      if (status > 0 && status < 300 && (holds(answer) || (isBadDay && more > 0))) return answer
+      throw new Error(`${path} answered ${status} ${JSON.stringify(answer)}`)
+    }
+  }
+
+  /** On a bad day, the status 0 says that no answer came. */
+  private ask(who: Who, method: string, path: string, body?: unknown): Promise<{ status: number; body: unknown }> {
+    const asked = this.world.call(who, method, path, body)
+    return this.around.isBadDay ? asked.catch((error) => ({ status: 0, body: String(error) })) : asked
   }
 
   /** The open entry of a table that belongs to the case, also to a run that its run has started. */
@@ -231,8 +277,10 @@ export class OpenCases {
             make: async () => {
               this.company.setBroken(id, false)
               // in the first moment after its end, a run cannot go on yet
-              await until(`${id} let go again`, async () => (await this.world.call('operator', 'POST', `/runs/${one.runId}/retry-step`, { step: 'entry', reason: 'The register is open again.' })).status < 300, 10_000)
-              await until(`${id} going on`, async () => (await this.run(one)).state !== 'failed')
+              await until(`${id} going on`, async () => {
+                await this.ask('operator', 'POST', `/runs/${one.runId}/retry-step`, { step: 'entry', reason: 'The register is open again.' })
+                return (await this.run(one)).state !== 'failed'
+              })
             },
           }],
           expected: { output: { entry: `entry of ${id}` }, paid: { failed: ['20.00'] } },
@@ -275,27 +323,42 @@ export class OpenCases {
     return run!.id
   }
 
-  /** One call of a tool, at one program after the other, as a balancer gives it on. */
+  /** One call of a tool, at one program after the other, as a balancer gives it on. On a bad day, the agent asks until it is as it must be. */
   private async atTheDoor(caseKey: string, tool: string, input: object, must: string): Promise<void> {
     this.doorKey ??= this.post('operator', '/access-keys', { name: 'The clerk of another kit', role: 'agent', agent: { package: 'every-kind', agent: 'clerk', workflow: 'door' }, endsAt: new Date(Date.now() + DAY).toISOString() }).then(({ key }) => key as string)
-    const { programs } = this.world
-    const response = await fetch(`${programs[this.turn++ % programs.length]!.address}/api/v1/door/mcp`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${await this.doorKey}`, 'nexgile-case': caseKey, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: input } }),
-    })
-    const text = await response.text()
-    if (answerIn(text)?.state !== must) throw new Error(`${tool} in ${caseKey} was not "${must}" at the door: ${response.status} ${text.slice(0, 500)}`)
+    const headers = { authorization: `Bearer ${await this.doorKey}`, 'nexgile-case': caseKey, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }
+    const call = async (): Promise<string> => {
+      const { programs } = this.world
+      const response = await fetch(`${programs[this.turn++ % programs.length]!.address}/api/v1/door/mcp`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: input } }),
+        signal: AbortSignal.timeout(MINUTE),
+      })
+      const text = await response.text()
+      return answerIn(text)?.state === must ? 'as it must be' : `${response.status} ${text.slice(0, 500)}`
+    }
+    const { isBadDay } = this.around
+    for (const end = performance.now() + 5 * MINUTE; ; await Bun.sleep(500)) {
+      const heard = await (isBadDay ? call().catch(String) : call())
+      if (heard === 'as it must be') return
+      if (!isBadDay || performance.now() > end) throw new Error(`${tool} in ${caseKey} was not "${must}" at the door: ${heard}`)
+    }
   }
 
   /** The action worker of the customer is there for a while. */
   private async withWorker(work: () => Promise<void>): Promise<void> {
     const { key } = await this.post('operator', '/access-keys', { name: 'The worker', role: 'worker', worker: { connection: 'own', functions: ['tax'] }, endsAt: new Date(Date.now() + DAY).toISOString() })
     const tax = defineFunction({ name: 'tax', version: '1', kind: 'read', input: { amount: decimal() }, output: { tax: 'decimal' }, run: async () => ({ tax: '9.50' }) })
-    const worker = startWorker({ address: this.world.programs.at(-1)!.address, key, connection: 'own', functions: [tax], log: () => {}, stopsAtSignals: false, blockedSeconds: 0 })
+    const start = () => startWorker({ address: this.world.programs.at(-1)!.address, key, connection: 'own', functions: [tax], log: () => {}, stopsAtSignals: false, blockedSeconds: 0 })
+    let worker = start()
+    const { isBadDay } = this.around
+    // on a bad day its program can be gone, and a balancer would lead it to another one
+    const change = isBadDay && setInterval(() => void (void worker.stop({ withinSeconds: 1 }), (worker = start())), 8_000)
     try {
-      await Promise.race([work(), worker.ended.then(() => Promise.reject(new Error('The worker ended.')))])
+      await (isBadDay ? work() : Promise.race([work(), worker.ended.then(() => Promise.reject(new Error('The worker ended.')))]))
     } finally {
+      if (change) clearInterval(change)
       await worker.stop({ withinSeconds: 1 })
     }
   }

@@ -93,6 +93,21 @@ comes ([what such a run found](../../docs/agents/open-door.md#on-a-bad-day)).
 `--keep` writes `agents/faults/results/<yyyy-mm-dd>-<actions>-seed-<seed>.json` with the numbers, the options, the commit
 and the machine. What the numbers mean is in [docs/agents/gateway.md](../../docs/agents/gateway.md#when-things-go-wrong).
 
+That run knows one kind of work, an order. **Every kind of work** has a run of its own:
+
+```bash
+bun run load:bad-day --groups 2                                      # small, 32 cases, 3 to 5 minutes
+bun run load:bad-day --groups 5 --seed 3 --pace 2000                 # 80 cases, something goes wrong every 2 seconds
+```
+
+A case stands at each of 16 places at which one can wait: a time, an event, a form, one person, two people, another run, an
+item of a list, an agent, a worker and so on ([the package](../agent-runtime/every-kind/package.ts)). Meanwhile programs are
+killed, stand still for up to 25 seconds, or are replaced as in an update, the database goes away for up to 6 seconds, and
+the business system refuses, says nothing about what it did, breaks off, or is slow. People press again when no answer comes,
+and an operator lets go again what failed. At the end each case has to be as on a good day, with each payment made once, and
+every page has to open. It prints what is not, why runs failed on the way, and ends with 1 when something is wrong
+(`agents/faults/bad-day.ts`; the small one is part of `bun run test:platform infra/load/agents/faults`).
+
 ### What a local run uses
 
 - **People**: `load-0001@load.test` … (the reserved `.test` domain), added as editors of Acme Dev and Globex Dev the

@@ -21,7 +21,11 @@ export interface Company {
 
 export const FIRST_AMOUNT = '40.00'
 
-export function openCompany(): Company {
+/** What happens to a call instead of a quick answer: refused before anything was done, done without a word about it, broken off in the answer, or slow. */
+export type Loss = 'refused' | 'not_told' | 'broken_off' | 'slow'
+
+/** `lossOf`: on a bad day, what happens to the next call. */
+export function openCompany({ lossOf = () => null }: { lossOf?: () => Loss | null } = {}): Company {
   const amounts = new Map<string, string>()
   const broken = new Set<string>()
   /** The keys that it knows, each with its answer. */
@@ -39,33 +43,48 @@ export function openCompany(): Company {
     return Response.json({ refundId: known.get(key) }, { status: 201 })
   }
 
-  /** It uses its tools one after the other, each once, and then gives the answer that the last one leads to. */
+  /** It uses its tools one after the other, each until it has worked, and then gives the answer that the last one leads to. */
   async function model(request: Request): Promise<Response> {
     const { messages, tools = [] } = (await request.json()) as { messages: Message[]; tools?: Array<{ function: { name: string } }> }
     const task = JSON.stringify(messages.find(({ role }) => role === 'user')?.content ?? '')
     const caseKey = /\b[a-z]+-[a-z0-9]+-\d+\b/.exec(task)?.[0] ?? 'nobody'
-    const heard = messages.filter(({ role }) => role === 'tool').length
+    const heard = messages.filter(({ role, content }) => role === 'tool' && !/^\W*(?:Refused|Failed) \(/.test(JSON.stringify(content))).length
+    const calls = messages.filter(({ role }) => role === 'tool').length
     const plan: Array<{ name: string; input: object }> = tools.some(({ function: { name } }) => name === 'pay')
       ? [{ name: 'get-invoice', input: { invoiceId: caseKey } }, { name: 'worth', input: { invoiceId: caseKey } }, { name: 'pay', input: { invoiceId: caseKey, part: 'agent', amount: '600.00' } }]
       : []
     const next = plan[heard]
-    if (next) return stream({ tool_calls: [{ index: 0, id: `call_${heard + 1}`, type: 'function', function: { name: next.name, arguments: JSON.stringify(next.input) } }] }, 'tool_calls')
+    if (next) return stream({ tool_calls: [{ index: 0, id: `call_${calls + 1}`, type: 'function', function: { name: next.name, arguments: JSON.stringify(next.input) } }] }, 'tool_calls')
     return stream({ content: JSON.stringify({ said: `${heard} tools for ${caseKey}` }) }, 'stop')
+  }
+
+  async function answerTo(request: Request): Promise<Response> {
+    const { pathname, searchParams } = new URL(request.url)
+    const id = pathname.split('/').at(-1)!
+    if (pathname === '/ledger/refunds' && request.method === 'POST') return pay(request)
+    if (pathname === '/ledger/refunds') return Response.json({ status: paid.has(`${searchParams.get('invoiceId')}/${searchParams.get('part')}`) ? 'booked' : 'none' })
+    if (pathname.startsWith('/ledger/invoices/')) return Response.json({ invoiceId: id, amount: amounts.get(id) ?? FIRST_AMOUNT })
+    if (pathname.startsWith('/ledger/register/')) return broken.has(id) ? Response.json({ message: 'The register is closed.' }, { status: 404 }) : Response.json({ invoiceId: id, entry: `entry of ${id}` })
+    if (pathname === '/model/v1/chat/completions') return model(request)
+    return Response.json({ message: 'There is nothing here.' }, { status: 404 })
   }
 
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
     idleTimeout: 255,
-    async fetch(request) {
-      const { pathname, searchParams } = new URL(request.url)
-      const id = pathname.split('/').at(-1)!
-      if (pathname === '/ledger/refunds' && request.method === 'POST') return pay(request)
-      if (pathname === '/ledger/refunds') return Response.json({ status: paid.has(`${searchParams.get('invoiceId')}/${searchParams.get('part')}`) ? 'booked' : 'none' })
-      if (pathname.startsWith('/ledger/invoices/')) return Response.json({ invoiceId: id, amount: amounts.get(id) ?? FIRST_AMOUNT })
-      if (pathname.startsWith('/ledger/register/')) return broken.has(id) ? Response.json({ message: 'The register is closed.' }, { status: 404 }) : Response.json({ invoiceId: id, entry: `entry of ${id}` })
-      if (pathname === '/model/v1/chat/completions') return model(request)
-      return Response.json({ message: 'There is nothing here.' }, { status: 404 })
+    async fetch(request, server) {
+      const loss = lossOf()
+      if (loss === 'refused') return Response.json({ message: 'Not now.' }, { status: 503 })
+      const answer = await answerTo(request)
+      if (loss === 'not_told') return Response.json({ message: 'The answer was lost.' }, { status: 502 })
+      if (loss === 'broken_off') {
+        // the beginning of an answer, and no more of it: then the server cuts the connection
+        server.timeout(request, 1)
+        return new Response(new ReadableStream({ start: (controller) => controller.enqueue(new TextEncoder().encode('{"ref')) }), { status: answer.status, headers: answer.headers })
+      }
+      if (loss === 'slow') await Bun.sleep(5_000)
+      return answer
     },
   })
   return {

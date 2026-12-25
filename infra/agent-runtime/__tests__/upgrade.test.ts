@@ -169,7 +169,7 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
         files: everyKind(ALL_PLACES),
         around: { connections: `      ledger: { kind: http, settings: { url: "${company.url}/ledger", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }\n      own: { kind: worker }\n`, modelUrl: `${company.url}/model/v1`, env: {} },
       })
-      const cases = new OpenCases(world, company, !older.readsNewer)
+      const cases = new OpenCases(world, company, { oldAnswersWithErrors: !older.readsNewer })
       const canBeRead = async (by: 'the version that wrote it' | 'an older one'): Promise<void> => expect(await cases.unreadable(by)).toEqual([])
       /** Nothing goes on while the programs change. */
       const paused = async (change: () => Promise<void>): Promise<void> => {

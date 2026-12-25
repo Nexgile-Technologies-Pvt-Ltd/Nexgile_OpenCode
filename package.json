@@ -61,6 +61,7 @@
     "load:weekly": "bun infra/load/weekly.ts",
     "load:cost": "bun infra/load/cost.ts",
     "load:faults": "bun infra/load/agents/faults/main.ts",
+    "load:bad-day": "bun infra/load/agents/faults/bad-day.ts",
     "benchmark:artifacts": "bun scripts/benchmark-artifacts.ts",
     "perf:bundle": "bun run scripts/check-bundle-budgets.ts",
     "perf:bundle:web": "bun run scripts/check-web-bundle-budgets.ts",
