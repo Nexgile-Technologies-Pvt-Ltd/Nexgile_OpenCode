@@ -1,5 +1,5 @@
 /** Releases of an area: install, activate, step back, retire, delete (RTM-6). docs/agents/releases.md says what each of them means. */
-import { explainReport } from '@nexgile/agent-runtime/evals/gate'
+import { explainReport } from '@nexgile/agent-spec/test-report'
 import { LARGEST_RELEASE, type ChangeRefusal, type InstallRefusal, type InstallResult, type Refused, type ReleaseProblem } from '@nexgile/agent-runtime/releases'
 import { countOpenRuns, getRelease, listActiveReleases, listReleases, namesOfIds, releaseSpace, ROLES, type ActiveRelease, type AreaTx, type ReleaseRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'

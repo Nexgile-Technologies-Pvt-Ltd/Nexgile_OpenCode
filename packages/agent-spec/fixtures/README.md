@@ -9,3 +9,8 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/refund` | A complete small process: read, decide by a table, ask a person above a limit, book. It is the example of [the page about the format](../../../docs/agents/package-format.md) |
 | `v1/credit` | A team: an agent that asks four helpers, one of which may write, with one budget for the case |
 | `v1/everything` | Every field of the format at least once. Its content makes no sense as a process |
+
+`test-reports` holds reports about a release (EVL-3), for pages and tests that need one. `*.json` is the file `.release/test-report.json` of a
+release, and `*.md` is what `explainReport` says about it. The results are made up. [The page about the report](../../../docs/agents/test-report.md)
+explains them. `UPDATE_FIXTURES=1 bun test ./packages/agent-spec/src/test-report/__tests__/examples.test.ts` writes them again after the
+format or a sentence changed.

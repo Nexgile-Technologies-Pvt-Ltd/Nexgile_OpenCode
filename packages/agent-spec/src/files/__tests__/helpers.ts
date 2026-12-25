@@ -10,7 +10,7 @@ export const textOf = (files: PackageFiles, path: string) => new TextDecoder('ut
 
 /** Every example package of every version: `v1/refund`. */
 export const examples = readdirSync(fixtures, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
+  .filter((entry) => entry.isDirectory() && /^v\d+$/.test(entry.name))
   .flatMap((version) => readdirSync(join(fixtures, version.name)).map((name) => `${version.name}/${name}`))
 export const example = (name: string): Map<string, Uint8Array> => filesOf(join(fixtures, name))
 

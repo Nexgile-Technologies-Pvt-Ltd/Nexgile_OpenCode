@@ -40,6 +40,12 @@ export async function prepareRelease({ files, report, released_by, time = new Da
   return { ok: true, statement: statement.value, envelope: writeEnvelope({ type: STATEMENT_TYPE, body, signatures: [] }), to_sign: signedBytes(STATEMENT_TYPE, body) }
 }
 
+/** The bytes that have to be signed for an envelope of `prepareRelease` that was stored, or null when this is none. */
+export function bytesToSign(envelope: Uint8Array): Uint8Array | null {
+  const read = readEnvelope(envelope)
+  return read && signedBytes(read.type, read.body)
+}
+
 export type SignatureResult = { ok: true; envelope: Uint8Array } | { ok: false; message: string }
 
 /** Puts a signature into the envelope of `prepareRelease`, or a further one into that of a release. A signature that does not fit is refused. */

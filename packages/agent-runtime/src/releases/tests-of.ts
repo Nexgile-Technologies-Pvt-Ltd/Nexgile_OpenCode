@@ -3,7 +3,7 @@
  * when the tests passed with it, and the operators are told what time or the settings did to the report of the active one.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { checkReport, passedWithReserve, type Reason, type TestReportFile } from '../evals/gate/index.ts'
+import { checkReport, passedWithReserve, type Reason, type TestReportFile } from '@nexgile/agent-spec/test-report'
 
 /** Why the tests of a release are no proof here: a reason of `checkReport`, or that there are none. */
 export interface TestsReason {

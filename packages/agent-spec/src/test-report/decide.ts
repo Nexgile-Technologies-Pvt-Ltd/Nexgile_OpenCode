@@ -1,5 +1,5 @@
 /** What the rules say to the results. Pure: the same results, rules and exceptions give the same decision, wherever it is worked out. */
-import { compareVersions, type CaseRuns, type Comparison } from '@nexgile/agent-spec/compare'
+import { compareVersions, type CaseRuns, type Comparison } from '../compare/index.ts'
 import { type Decision, type GateException, type GateRules, type ReportCase, type ReportPart, type Rule, type RuleResult, RULES, WITHOUT_EXCEPTION } from './report.ts'
 
 export type PartResults = Pick<ReportPart, 'cases' | 'before'>

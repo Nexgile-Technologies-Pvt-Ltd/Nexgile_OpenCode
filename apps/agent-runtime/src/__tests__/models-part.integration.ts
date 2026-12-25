@@ -1,6 +1,6 @@
 /** The models of the settings in the running program: made-up vendors on this machine, a key that nobody may see, and what operators are told. */
 import type { ModelRequest } from '@nexgile/agent-runtime/contracts'
-import type { PartInput } from '@nexgile/agent-runtime/evals/gate'
+import type { PartInput } from '@nexgile/agent-spec/test-report'
 import { madeUpPart, refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { addStop, getRelease } from '@nexgile/agent-runtime/store'
 import { startVendors, type MadeUpVendors } from '@nexgile/agent-runtime/testing'

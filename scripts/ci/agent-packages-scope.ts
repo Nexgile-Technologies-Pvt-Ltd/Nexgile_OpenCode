@@ -76,7 +76,6 @@ export const INNER_RULES: InnerRule[] = [
 
 export const SELF_CONTAINED: SelfContained[] = [
   { path: 'packages/agent-runtime/src/contracts', may: [], why: 'the shared interfaces know no engine, no vendor and no database' },
-  { path: 'packages/agent-runtime/src/evals/gate', may: ['@nexgile/agent-spec', 'zod'], why: 'the page of a release, the server of Studio and the Runtime decide about a test report with the same rules, also in a browser' },
   { path: 'packages/agent-runtime/src/interpreter/next.ts', may: ['@nexgile/agent-spec'], why: 'the next steps follow from the package and the finished steps alone, without an engine, a clock or a network' },
 ]
 

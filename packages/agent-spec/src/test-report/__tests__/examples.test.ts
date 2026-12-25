@@ -2,11 +2,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
-import type { PackageTest } from '@nexgile/agent-spec/schema'
+import type { PackageTest } from '../../schema/index.ts'
 import { checkReport, explainReport, makeReport, type PartInput, readReport, START_RULES, type TestedRun, type TestReportFile, withException, writeReport } from '../index.ts'
 import { MODELS, NOW, PACKAGE, type Runs, runsOf } from './made-up.ts'
 
-const FOLDER = join(import.meta.dir, '../../../../fixtures/test-reports')
+const FOLDER = join(import.meta.dir, '../../../fixtures/test-reports')
 
 const TITLES: Record<string, string> = {
   'large-refund-refused': 'Above 500 euros a person decides, and a no is a no',

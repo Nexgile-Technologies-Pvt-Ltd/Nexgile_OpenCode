@@ -1,6 +1,6 @@
 /** Makes a report from what the runs gave (EVL-1), and adds an exception to one. */
-import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
-import { COMPARE_DEFAULTS } from '@nexgile/agent-spec/compare'
+import type { AgentPackage, PackageTest } from '../schema/index.ts'
+import { COMPARE_DEFAULTS } from '../compare/index.ts'
 import { decide } from './decide.ts'
 import { casesOf, testSetDigest, toolDigests } from './digests.ts'
 import { type GateException, type GateRules, LONGEST_MESSAGE, mainPart, REPORT_FORMAT, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'

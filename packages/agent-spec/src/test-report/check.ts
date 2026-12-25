@@ -4,7 +4,7 @@
  *
  * That nobody changed the file is said by the signature of the release, which names the digest of the report (`verifyRelease`, PKG-5).
  */
-import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, PackageTest } from '../schema/index.ts'
 import { decide } from './decide.ts'
 import { casesOf, rolesAtWork, testSetDigest, toolDigests } from './digests.ts'
 import { mainPart, readReport, type ReportPart, type TestReportFile } from './report.ts'

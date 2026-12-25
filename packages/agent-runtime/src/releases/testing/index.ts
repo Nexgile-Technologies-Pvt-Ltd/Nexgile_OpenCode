@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { digestPackage, generateKeys, keySigner, packPackage, prepareRelease, signRelease, STATEMENT_TYPE, type Signer, type TrustedKey, withSignature } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { makeReport, type PartInput, type ReportInput, writeReport } from '../../evals/gate/index.ts'
+import { makeReport, type PartInput, type ReportInput, writeReport } from '@nexgile/agent-spec/test-report'
 
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/refund')
 const encoder = new TextEncoder()

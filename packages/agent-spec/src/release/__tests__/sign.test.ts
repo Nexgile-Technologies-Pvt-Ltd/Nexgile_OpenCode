@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { createPublicKey, generateKeyPairSync, verify } from 'node:crypto'
 import { bytesOf, fromBase64, join, textOf, toBase64 } from '../bytes.ts'
 import { readEnvelope, signedBytes, writeEnvelope } from '../envelope.ts'
-import { digestPackage, generateKeys, keySigner, prepareRelease, readPublicKey, signRelease, STATEMENT_PATH, STATEMENT_TYPE, unpackPackage, verifyRelease, withSignature, packPackage, type Signer } from '../index.ts'
+import { bytesToSign, digestPackage, generateKeys, keySigner, prepareRelease, readPublicKey, signRelease, STATEMENT_PATH, STATEMENT_TYPE, unpackPackage, verifyRelease, withSignature, packPackage, type Signer } from '../index.ts'
 import { hex, release, REPORT, signerOf, small, testKey, TIME, trusted } from './helpers.ts'
 
 const input = { files: small(), report: REPORT, released_by: 'person:mia@acme.test', time: TIME }
@@ -115,6 +115,9 @@ describe('a release', () => {
     const prepared = await prepareRelease(input)
     if (!prepared.ok) throw new Error(JSON.stringify(prepared.problems))
     const service: Signer = await signerOf(5)
+    // the statement was stored meanwhile, and what has to be signed follows from it
+    expect(bytesToSign(prepared.envelope)).toEqual(prepared.to_sign)
+    expect(bytesToSign(bytesOf('{}'))).toBeNull()
     const signed = await withSignature(prepared.envelope, { public_key: service.public_key, signature: await service.sign(prepared.to_sign) })
     if (!signed.ok) throw new Error(signed.message)
     const packed = packPackage(input.files, { statement: signed.envelope, report: REPORT })

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { example, examples } from '../../files/__tests__/helpers.ts'
 import { PACKAGE_LIMITS } from '../../schema/index.ts'
 import { bytesOf } from '../bytes.ts'
-import { digestPackage } from '../index.ts'
+import { digestOfSums, digestPackage } from '../index.ts'
 import { large, small } from './helpers.ts'
 
 const digestOf = async (files: Map<string, Uint8Array>) => {
@@ -17,6 +17,14 @@ const problemsOf = async (files: Map<string, Uint8Array>) => {
 }
 
 describe('the digest', () => {
+  test('is the same for somebody who knows only the size and the sum of each file', async () => {
+    for (const files of [small(), large(), ...examples.map(example)]) {
+      const sums = [...files].map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }))
+      expect(await digestOfSums(sums)).toBe(await digestOf(files))
+      expect(await digestOfSums(sums.toReversed())).toBe(await digestOf(files))
+    }
+  })
+
   test('is the same everywhere, for ever: it is compared with stored values', async () => {
     const result = await digestPackage(small())
     expect(result).toEqual({

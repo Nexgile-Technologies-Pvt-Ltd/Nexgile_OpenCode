@@ -1,7 +1,7 @@
 /** The runs that a release needs: the new version and the active one on the same cases with the same models, and the report from them (EVL-3). */
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../contracts/index.ts'
-import { type GateRules, makeReport, type PartInput, START_RULES, type TestReportFile } from './gate/index.ts'
+import { type GateRules, makeReport, type PartInput, START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { runTests, type RunTestsOptions } from './run-tests.ts'
 import type { Bench } from './types.ts'
 

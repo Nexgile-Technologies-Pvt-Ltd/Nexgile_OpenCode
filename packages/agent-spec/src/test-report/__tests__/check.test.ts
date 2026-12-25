@@ -1,7 +1,7 @@
 /** Whether a report proves a release: every way in which it does not, and the signed file around it. */
 import { beforeAll, describe, expect, test } from 'bun:test'
-import { generateKeys, keySigner, packPackage, prepareRelease, REPORT_PATH, signRelease, unpackPackage, verifyRelease, withSignature } from '@nexgile/agent-spec/release'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { generateKeys, keySigner, packPackage, prepareRelease, REPORT_PATH, signRelease, unpackPackage, verifyRelease, withSignature } from '../../release/index.ts'
+import type { AgentPackage } from '../../schema/index.ts'
 import { checkReport, endedOf, makeReport, passedWithReserve, readReport, type ReportQuestion, START_RULES, type TestReportFile, withException, writeReport } from '../index.ts'
 import { DIGEST, FILES, good, lockedOf, NOW, PACKAGE, packageOf, reportOf } from './made-up.ts'
 

@@ -14,7 +14,7 @@ import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, listActiveReleases, listConnections, listReleases,
   listReleasesInUse, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, StoreError, wasReleaseActive,
 } from '../store/index.ts'
-import { readReport, type TestReportFile, withDecisions } from '../evals/gate/index.ts'
+import { readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
 import { connectionsOf, modelsOf, problemsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'

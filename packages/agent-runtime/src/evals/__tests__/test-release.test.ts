@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
 import { ManualClock, type Reply } from '../../testing/index.ts'
-import { mainPart, passedWithReserve, START_RULES, type TestReportFile } from '../gate/index.ts'
+import { mainPart, passedWithReserve, START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { testRelease, type TestReleaseOptions } from '../index.ts'
 import { MemoryBench, type MemoryBenchOptions } from './memory-bench.ts'
 

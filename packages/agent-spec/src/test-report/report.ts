@@ -5,7 +5,7 @@
  * It holds the result of every run and not only the counts, so everybody can work out the decision again. Of a locked case (EVL-4) it holds
  * a number and the results, and nothing that says what the case is about: whoever gets the release gets this file too.
  */
-import { IdSchema, PersonSchema, ToolRefSchema, VersionSchema } from '@nexgile/agent-spec/schema'
+import { IdSchema, PersonSchema, ToolRefSchema, VersionSchema } from '../schema/index.ts'
 import { z } from 'zod'
 
 export const REPORT_FORMAT = 'nexgile.test-report/v1'

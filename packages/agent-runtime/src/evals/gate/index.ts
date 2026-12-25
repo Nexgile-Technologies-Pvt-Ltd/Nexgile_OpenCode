@@ -1,21 +1,2 @@
-/**
- * The gate before a release (EVL-3): rules decide about the results of the tests, and the report keeps the proof. docs/agents/test-report.md
- * is the guide.
- *
- *   const report = await makeReport({ package: pkg, digest, parts, madeAt, madeBy: 'person:mia@acme.test', program })
- *   const signed = await signRelease({ files, report: writeReport(report), released_by, signers })
- *
- *   const answer = await checkReport({ report: release.report, package: pkg, digest, models: { main: 'made-up-1' }, now: new Date() })
- *   if (!answer.ok) for (const { code, message } of answer.reasons) ...
- *
- * Pure: it runs in a browser, in Node.js and in Bun, so the page, the server of Studio and the Runtime decide in the same way.
- */
-export { checkReport, endedOf, passedWithReserve, REPORT_REFUSALS, withDecisions, type Reason, type ReportAnswer, type ReportQuestion, type ReportRefusal } from './check.ts'
-export { decide, type PartResults } from './decide.ts'
-export { testSetDigest, toolDigests, type SetCase } from './digests.ts'
-export { explainReport } from './explain.ts'
-export { makeReport, withException, type PartInput, type ReportInput, type TestedRun } from './make.ts'
-export {
-  ExceptionSchema, GateRulesSchema, mainPart, readReport, REPORT_FORMAT, ReportSchema, RULES, START_RULES, WITHOUT_EXCEPTION, writeReport,
-  type Decision, type GateException, type GateRules, type ReportCase, type ReportPart, type ReportRun, type Rule, type RuleResult, type TestReportFile,
-} from './report.ts'
+/** The gate before a release (EVL-3) is in `@nexgile/agent-spec/test-report`, where the server of Studio and a page can have it without the Runtime. */
+export * from '@nexgile/agent-spec/test-report'

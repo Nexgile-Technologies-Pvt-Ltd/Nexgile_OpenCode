@@ -44,11 +44,18 @@ export const inOrder = (files: PackageFiles): [string, Uint8Array][] =>
 
 export type DigestResult = { ok: true; digest: string; list: string } | { ok: false; problems: FileProblem[] }
 
+const listOf = (lines: ReadonlyArray<readonly [path: string, bytes: number, sha256: string]>): string => lines.map(([path, bytes, sum]) => `${sum} ${bytes} ${path}\n`).join('')
+
 /** The digest, and the list that was hashed for it. It does not look into the files: a package with a mistake has a digest too. */
 export async function digestPackage(files: PackageFiles): Promise<DigestResult> {
   const problems = releaseProblems(files)
   if (problems.length > 0) return { ok: false, problems }
-  const lines = await Promise.all(inOrder(files).map(async ([path, bytes]) => `${await sha256(bytes)} ${bytes.length} ${path}\n`))
-  const list = lines.join('')
+  const list = listOf(await Promise.all(inOrder(files).map(async ([path, bytes]) => [path, bytes.length, await sha256(bytes)] as const)))
   return { ok: true, digest: await sha256(bytesOf(list)), list }
+}
+
+/** The same digest for somebody who knows the size and the SHA-256 of each file, and has not the files at hand. It checks nothing. */
+export function digestOfSums(files: ReadonlyArray<{ path: string; bytes: number; sha256: string }>): Promise<string> {
+  const sorted = files.map((file) => ({ file, key: bytesOf(file.path) })).sort((a, b) => compareBytes(a.key, b.key))
+  return sha256(bytesOf(listOf(sorted.map(({ file: { path, bytes, sha256: sum } }) => [path, bytes, sum]))))
 }

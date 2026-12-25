@@ -2,12 +2,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Glob } from 'bun'
-import { readPackage } from '@nexgile/agent-spec/files'
-import { digestPackage } from '@nexgile/agent-spec/release'
-import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import { readPackage } from '../../files/index.ts'
+import { digestPackage } from '../../release/index.ts'
+import type { AgentPackage, PackageTest } from '../../schema/index.ts'
 import { makeReport, type PartInput, type ReportInput, type TestedRun, type TestReportFile } from '../index.ts'
 
-const FOLDER = join(import.meta.dir, '../../../../../agent-spec/fixtures/v1/refund')
+const FOLDER = join(import.meta.dir, '../../../fixtures/v1/refund')
 export const FILES: ReadonlyMap<string, Uint8Array> = new Map([...new Glob('**/*').scanSync({ cwd: FOLDER })].map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(FOLDER, path)))]))
 
 const read = readPackage(FILES)

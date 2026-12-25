@@ -1,6 +1,6 @@
 /** What a report names by a digest: the test set, and what the tools say. */
-import { sha256 } from '@nexgile/agent-spec/release'
-import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import { sha256 } from '../release/index.ts'
+import type { AgentPackage, PackageTest } from '../schema/index.ts'
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 /** One text for one value, in whatever order its fields were written. */

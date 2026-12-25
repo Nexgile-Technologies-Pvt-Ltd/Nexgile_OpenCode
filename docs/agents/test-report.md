@@ -5,7 +5,7 @@ the rules say to it (EVL-3, #1425). It lies in the signed release as `.release/t
 [signature](release.md) names its digest.
 
 ```ts
-import { checkReport, explainReport, writeReport } from '@nexgile/agent-runtime/evals/gate'
+import { checkReport, explainReport, writeReport } from '@nexgile/agent-spec/test-report'
 import { testRelease } from '@nexgile/agent-runtime/evals'
 
 const report = await testRelease({ package: pkg, digest, active, benches: [{ bench, models: { main: { name: 'made-up-large-2', version: null } } }], madeBy: 'person:mia@acme.test', program })
@@ -15,10 +15,10 @@ explainReport(report) // Markdown for somebody who was not there
 await signRelease({ files, report: writeReport(report), released_by: 'person:mia@acme.test', signers })
 ```
 
-Four examples with made-up results are in `packages/agent-runtime/fixtures/test-reports`: a [release that passed](../../packages/agent-runtime/fixtures/test-reports/passed.md),
-a [first release](../../packages/agent-runtime/fixtures/test-reports/first-release.md), one with an
-[exception](../../packages/agent-runtime/fixtures/test-reports/passed-with-exception.md) and one that
-[failed](../../packages/agent-runtime/fixtures/test-reports/failed.md).
+Four examples with made-up results are in `packages/agent-spec/fixtures/test-reports`: a [release that passed](../../packages/agent-spec/fixtures/test-reports/passed.md),
+a [first release](../../packages/agent-spec/fixtures/test-reports/first-release.md), one with an
+[exception](../../packages/agent-spec/fixtures/test-reports/passed-with-exception.md) and one that
+[failed](../../packages/agent-spec/fixtures/test-reports/failed.md).
 
 ## The rules
 
