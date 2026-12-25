@@ -31,8 +31,11 @@ const MB = 1024 * 1024
 const paste = (page: Page, file: string, pasted: string) => text(page, file).evaluate(async (editor, pasted) => {
   const data = new DataTransfer()
   data.setData('text/plain', pasted)
+  const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+  // Firefox leaves out what a made-up event is given
+  if (event.clipboardData !== data) Object.defineProperty(event, 'clipboardData', { value: data })
   const from = performance.now()
-  editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  editor.dispatchEvent(event)
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)))
   return Math.round(performance.now() - from)
 }, pasted)

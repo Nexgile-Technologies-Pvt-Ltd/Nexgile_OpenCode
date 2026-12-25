@@ -190,17 +190,24 @@ test('files are attached with the picker, by dropping and by pasting, and the on
   }
 
   // Dropped and pasted
-  const bring = (type: 'drop' | 'paste', name: string, text: string) => page.evaluate(([type, name, text]) => {
+  const bring = (type: 'drop' | 'paste', name: string, text: string, words = '') => page.evaluate(([type, name, text, words]) => {
     const data = new DataTransfer()
     data.items.add(new File([text!], name!, { type: 'text/plain' }))
-    const target = document.querySelector(type === 'drop' ? '[data-assistant-form]' : '[data-assistant-text]')!
-    target.dispatchEvent(type === 'drop' ? new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }) : new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
-  }, [type, name, text] as const)
+    if (words !== '') data.setData('text/plain', words!)
+    if (type === 'drop') return void document.querySelector('[data-assistant-form]')!.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }))
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
+    // Firefox leaves out what a made-up event is given
+    if (event.clipboardData !== data) Object.defineProperty(event, 'clipboardData', { value: data })
+    document.querySelector('[data-assistant-text]')!.dispatchEvent(event)
+  }, [type, name, text, words] as const)
   await bring('drop', 'Rückgabe معاملة.txt', 'Returns are refused.')
   await expect(files).toHaveCount(1)
   await expect(files.first()).toContainText('Rückgabe معاملة.txt')
   await expect(files.first()).toContainText('20 characters')
-  await bring('paste', 'gifts.txt', 'Gifts are allowed.')
+  // A table that was copied brings a picture of itself: its words count, and they are not taken away
+  await bring('paste', 'table.txt', 'A picture', 'Amount\tWho decides')
+  // A Mac gives the name of a copied file beside the file
+  await bring('paste', 'gifts.txt', 'Gifts are allowed.', 'gifts.txt')
   await expect(page.locator('[data-assistant-document="ready"]')).toHaveCount(2)
   await expect(box(page)).toHaveValue('')
 

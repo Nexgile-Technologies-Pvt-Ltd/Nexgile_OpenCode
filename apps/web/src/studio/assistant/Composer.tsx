@@ -30,6 +30,12 @@ export interface ComposerProps {
 }
 const hasFiles = ({ dataTransfer }: DragEvent) => dataTransfer.types.includes('Files')
 
+/** A copied table brings a picture of itself beside its words, and then the words count. Beside a file that was copied on a Mac stands its name. */
+const isOnlyNames = (words: string, files: readonly File[]): boolean => {
+  const names = new Set(files.map(({ name }) => name.normalize()))
+  return words.split(/[\r\n]+/).every((line) => line.trim() === '' || names.has(line.trim().normalize()))
+}
+
 export function Composer({ text, onText, isFirst, isWriting, isSending, isStopping, box, documents, onDocuments, onRemoveDocument, onSend, onStop }: ComposerProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -92,8 +98,7 @@ export function Composer({ text, onText, isFirst, isWriting, isSending, isStoppi
         }}
         onPaste={(event) => {
           const files = [...event.clipboardData.files]
-          // A copied table brings a picture of itself beside its words
-          if (files.length === 0 || isSending || event.clipboardData.getData('text/plain') !== '') return
+          if (files.length === 0 || isSending || !isOnlyNames(event.clipboardData.getData('text/plain'), files)) return
           event.preventDefault()
           onDocuments(files)
         }}

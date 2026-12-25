@@ -613,7 +613,9 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     headers.set('Accept', 'text/event-stream')
     if (opts.lastEventId) headers.set('Last-Event-ID', opts.lastEventId)
     const credentials: NonNullable<RequestInit['credentials']> = options.auth.type === 'cookie' ? 'include' : 'omit'
-    const outcome = await attemptStream(url, { method: 'GET', headers, credentials }, opts.signal)
+    // Firefox holds back a request while another tab still reads from the same address, because that answer may go into its cache.
+    // A stream does not end, so the second tab would wait for good: neither ask the cache nor write into it
+    const outcome = await attemptStream(url, { method: 'GET', headers, credentials, cache: 'no-store' }, opts.signal)
     if (outcome.kind !== 'response') throw new PlatformApiError({ status: 0, code: outcome.kind, message: `${id}: ${outcome.kind === 'timeout' ? `no answer within ${timeoutMs} ms` : 'the request failed'}`, routeId: id })
     const { res, text } = outcome
     if (res.ok) {

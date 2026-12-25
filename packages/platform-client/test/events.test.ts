@@ -54,6 +54,13 @@ async function failure(p: Promise<unknown>): Promise<PlatformApiError> {
 }
 
 describe('events()', () => {
+  test('neither asks the cache nor writes into it: Firefox would let the second tab wait until the first one has read to the end', async () => {
+    const seen: (RequestInit | undefined)[] = []
+    const c = createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: (async (_url: unknown, init?: RequestInit) => (seen.push(init), stream())) as unknown as typeof fetch, routes: ROUTES, clientName: 'web' })
+    await c.events('things.stream', {})
+    expect(seen.map((init) => init?.cache)).toEqual(['no-store'])
+  })
+
   test('opens the stream with cookies, the client name, Accept and Last-Event-ID; the body is unread', async () => {
     const { c, calls } = client(() => stream())
     const res = await c.events('things.stream', { query: { kind: 'a' } }, { lastEventId: '01934f5e-7a1b-7c3d-8e9f-0a1b2c3d4e5f' })
