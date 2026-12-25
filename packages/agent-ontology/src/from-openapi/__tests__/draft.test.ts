@@ -9,7 +9,7 @@ const id = answers(group({ id: text }))
 
 describe('a GET that changes something', () => {
   test.each([
-    ['/orders/{id}/cancel', undefined, 'cancel'], ['/orders/{id}:approve', undefined, 'approve'], ['/x', 'deleteOrder', 'delete'], ['/orders/5/cancel', 'cancelOrder', 'cancel'], ['/jobs/{id}/restart', 'jobs_restart', 'restart'],
+    ['/orders/{id}/cancel', undefined, 'cancel'], ['/orders/{id}:approve', undefined, 'approve'], ['/x', 'deleteOrder', 'delete'], ['/orders/5/cancel', undefined, 'cancel'], ['/orders/5/cancel', 'cancelOrder', 'cancel'], ['/jobs/{id}/restart', 'jobs_restart', 'restart'],
   ])('%s, called %p: the name says %p, and the reviewer sees it first', async (path, operationId, word) => {
     const drafts = await draftsOf(fileOf({ [path]: { get: { operationId, ...id } } }), { owner: 'role:a', valid: { from: '2027-01-01', until: null } })
     expect(drafts.open[0]).toMatchObject({ kind: 'warning', code: 'get_that_changes', risk: 'high' })

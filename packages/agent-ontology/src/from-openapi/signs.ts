@@ -30,15 +30,18 @@ const READING = new Set(['get', 'list', 'read', 'find', 'search', 'show', 'fetch
 /** `close-date` and `start-time` are things, although they begin with such a word. */
 const THINGS = new Set(['at', 'by', 'count', 'counts', 'date', 'dates', 'detail', 'details', 'event', 'events', 'history', 'info', 'list', 'log', 'logs', 'reason', 'reasons', 'status', 'time', 'times', 'type', 'types'])
 
+/** A word behind one thing: `/orders/{id}/cancel`, and `/orders/5/cancel` in a file that somebody wrote from a log. */
+const behindOne = (path: string): boolean => /(?:\}|\/\d+)[/:][^/{}]+$/.test(path)
+
 /** The word that says that a `GET` changes something: `/orders/{id}/cancel`, `cancelOrder`. */
 export function changingWord(path: string, name: string | null): string | null {
   const last = path.split(/[/:]/).filter((part) => part !== '' && !part.includes('{')).at(-1)
   const first = wordsOf(name ?? '')[0]
   if (first !== undefined && CHANGING.has(first)) return first
-  if (first !== undefined && READING.has(first) && !/\}[/:][^/{}]+$/.test(path)) return null
+  if (first !== undefined && READING.has(first) && !behindOne(path)) return null
   // A word alone at the end of a path, behind the thing that it is done to.
   const words = wordsOf(last ?? '')
-  return words.length > 0 && CHANGING.has(words[0]!) && !THINGS.has(words.at(-1)!) && /\}[/:][^/{}]+$/.test(path) ? words[0]! : null
+  return words.length > 0 && CHANGING.has(words[0]!) && !THINGS.has(words.at(-1)!) && behindOne(path) ? words[0]! : null
 }
 
 /** A `POST` that may only search. */
