@@ -30,13 +30,14 @@
  * The cloud entries (OPS-14, #475): `--entry apps/platform-api`, `apps/cloud-runner`, `apps/web`, `apps/relay` (SRC-10),
  * `apps/agent-runtime` and `apps/agent-console` (AFD-2).
  *
- *   bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/agent-runtime --entry apps/agent-console --check
+ *   bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/agent-runtime --entry apps/agent-console --entry sdks/python --check
  *   bun scripts/licenses/collect.ts --entry apps/platform-api --out /licenses     (infra/Dockerfile.api)
  *
  * An image's list is the production dependency tree of what its Dockerfile installs (CLOUD_ENTRIES); `--out` writes
  * LICENSE, NOTICE, TRADEMARK.md and THIRD_PARTY_LICENSES.txt, which the image copies to /usr/share/doc/nexgile/.
  * The web app's list is its bundle's packages: apps/web/vite-plugins/third-party-licenses.ts writes it into the build
  * output during `vite build`; `--check` alone walks apps/web's tree, so `bun run licenses:check` needs no build.
+ * `--entry sdks/python` (ADK-5) has no list: the kit for Python needs no other package, and python-kit.ts keeps it so.
  * `productionDependencies()` is the same walk for OPS-05's dependency audit (scripts/security/audit-deployables.ts).
  */
 import { spawnSync } from 'node:child_process'
@@ -44,6 +45,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSy
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { PYTHON_KIT, pythonKitProblems } from './python-kit'
 import { evaluateLicence, licenceFromPackageJson, type LicencePolicy, type LicencePolicyException, type LicenceVerdict } from './spdx'
 
 export interface LicenceEntry {
@@ -1108,7 +1110,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
 }
 
 /** What --entry takes. */
-export const ENTRY_NAMES = ['apps/electron', ...Object.keys(CLOUD_ENTRIES)]
+export const ENTRY_NAMES = ['apps/electron', ...Object.keys(CLOUD_ENTRIES), PYTHON_KIT]
 
 export function main(argv: string[], root = REPO_ROOT): number {
   let args: CliArgs
@@ -1130,6 +1132,13 @@ export function main(argv: string[], root = REPO_ROOT): number {
         check: args.check, requireApproved: args.requireApproved,
       })
       code = Math.max(code, reportCollect(result))
+      continue
+    }
+    if (name === PYTHON_KIT) {
+      const problems = args.out ? [`--entry ${PYTHON_KIT} has no list to write: the kit includes no other package`] : pythonKitProblems(root)
+      for (const problem of problems) console.error(`✗ ${problem}`)
+      if (problems.length === 0) console.log('the kit for Python: our own files alone\n✓ Licence policy: Apache-2.0, with its texts')
+      else code = 1
       continue
     }
     if (name !== 'apps/electron') {

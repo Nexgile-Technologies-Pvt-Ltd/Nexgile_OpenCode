@@ -1482,10 +1482,11 @@ asset copy fails a build whose `main.cjs` contains it again.
 | Web app | `LICENSE.txt`, `NOTICE.txt` and `THIRD_PARTY_LICENSES.txt` at the root of `apps/web/dist`, shown on `/legal/notices` | `apps/web/vite-plugins/third-party-licenses.ts` during `vite build`: the packages of every chunk's module ids and asset files, workers included (`dist/meta/web-bundle.json`). The build fails on a licence the policy refuses. |
 | `platform-api` and `knowledge-extract` images | `/usr/share/doc/nexgile/` holds `LICENSE`, `NOTICE`, `TRADEMARK.md` and `THIRD_PARTY_LICENSES.txt` | The `notices` stage of `infra/Dockerfile.api` runs `collect.ts --entry apps/platform-api --check --out /licenses` on the image's own production install, then `infra/notices/debian-packages.sh` appends the image's Debian packages, each pointing to its `/usr/share/doc/<package>/copyright` |
 | `cloud-runner` image | the same, in `/usr/share/doc/nexgile/` | The same in `infra/Dockerfile.runner`, on `/prod` (the root package, `apps/cloud-runner` and `packages/pi-agent-server`), so the Claude Agent SDK's terms are in the list |
+| The kit for Python, `sdks/python` | `LICENSE` and `NOTICE`, copies of the repository's two, which an installed kit has in its `dist-info/licenses` | None: the kit needs nothing outside the standard library, and `scripts/licenses/python-kit.ts` fails when that changes |
 | `code.nexgile.com` | `LICENSE.txt` and `NOTICE.txt` at the root, linked from every docs and policy page's footer | `scripts/build-nexgile-site.ts` |
 
 Each list follows the policy above. `bun run licenses:check` (Cloud CI's `licenses` job) checks the
-installed dependency trees of the three entries in under a second, without a build, so a refused
+installed dependency trees of the six cloud entries and the kit for Python in a few seconds, without a build, so a refused
 licence fails before any image or bundle holds it. The images also carry the OCI labels `licenses`
 (`Apache-2.0`), `vendor` (`Nexgile Technologies Pvt Ltd`), `source` and `title`
 (`infra/tests/image-notices.test.ts`). Terms that go beyond a licence (the Agent SDK's, the

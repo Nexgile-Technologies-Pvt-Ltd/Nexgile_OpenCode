@@ -1,0 +1,59 @@
+Nexgile Code
+Copyright 2026 Nexgile Technologies Pvt Ltd.
+
+Nexgile Code is based on Craft Agents (https://github.com/craft-ai-agents/craft-agents-oss),
+which is licensed under the Apache License, Version 2.0.
+
+Craft Agents
+Copyright 2026 Craft Docs Ltd.
+
+This product includes software developed by Craft Docs Ltd.
+https://craft.do
+
+Nexgile Code is not affiliated with, sponsored by or endorsed by Craft Docs Ltd.
+"Craft" and "Craft Agents" are trademarks of Craft Docs Ltd. (see TRADEMARK.md).
+Files from Craft Agents have been modified by Nexgile Technologies Pvt Ltd.
+
+---
+
+This project uses the Claude Agent SDK, which is subject to Anthropic's
+Commercial Terms of Service: https://www.anthropic.com/legal/commercial-terms
+
+---
+
+The open-source packages and programs included in Nexgile Code, with their
+licences, are listed in THIRD_PARTY_LICENSES.txt, which ships with the desktop
+app (Settings > App > About > Open-source notices), with each container image
+(/usr/share/doc/nexgile/) and with the web app (/legal/notices).
+
+---
+
+Country flag emoji on systems without them (Windows) are drawn with the
+"Twemoji Country Flags" font from country-flag-emoji-polyfill
+(https://github.com/talkjs/country-flag-emoji-polyfill, MIT, Copyright (c) 2022 TalkJS).
+Its flag art comes from Twemoji (https://github.com/twitter/twemoji),
+Copyright Twitter, Inc. and other contributors, licensed under CC-BY 4.0
+(https://creativecommons.org/licenses/by/4.0/); TalkJS made it into a font of
+the flag characters only. Nexgile Code uses that font unchanged.
+
+---
+
+The container image of the platform API holds the model
+"granite-embedding-311m-multilingual-r2" (https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2),
+made by IBM and licensed under the Apache License, Version 2.0. It turns the passages of Knowledge into vectors for the
+search by meaning. Its files are used unchanged.
+
+---
+
+The container image "knowledge-extract" holds the models that write recorded meetings down:
+
+- "parakeet-tdt-0.6b-v3" (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), made by NVIDIA and licensed under CC-BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/), in the 8-bit ONNX form of
+  https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8. It gives the words.
+- "speaker-diarization segmentation-3.0" of pyannote.audio (https://huggingface.co/pyannote/segmentation-3.0), MIT,
+  Copyright (c) 2022 CNRS, in the ONNX form of https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0.
+  It says who speaks when.
+- Two models of WeSpeaker (https://github.com/wenet-e2e/wespeaker), "CAM++" and "ResNet34", trained on VoxCeleb and licensed
+  under CC-BY 4.0, as ONNX files. They tell voices apart.
+
+Their files are used unchanged from those pages.

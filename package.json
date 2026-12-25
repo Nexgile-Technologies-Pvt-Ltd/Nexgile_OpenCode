@@ -98,7 +98,7 @@
     "lint:i18n:sorted": "bun scripts/sort-locales.ts --check",
     "lint": "bun run lint:electron && bun run lint:app-ui && bun run lint:shared && bun run lint:protocol && bun run lint:ui && bun run lint:platform",
     "licenses:desktop": "bun scripts/licenses/collect.ts --entry apps/electron --check",
-    "licenses:check": "bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/agent-runtime --entry apps/agent-console --check",
+    "licenses:check": "bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/agent-runtime --entry apps/agent-console --entry sdks/python --check",
     "launch:check": "bun scripts/launch/check.ts",
     "link": "bun link",
     "electron:clean": "bun run scripts/electron-clean.ts",

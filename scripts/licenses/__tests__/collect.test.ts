@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CLOUD_ENTRIES, CLOUD_NOTICE_FILES, collectCloudLicences, main, parseCliArgs, parseThirdPartyList, REPO_ROOT } from '../collect'
+import { pythonKitProblems } from '../python-kit'
 import { CLOUD, REPO, WEB_BUNDLE_FILES, writeTree } from '../../__tests__/fixtures/licenses/tree'
 
 let root: string
@@ -189,17 +190,66 @@ describe('the command line (bun run licenses:check)', () => {
     expect(out).toContain('✓ THIRD_PARTY_LICENSES.txt and 3 notice files written')
     expect(readFileSync(join(root, 'out', 'licenses', 'NOTICE'), 'utf8')).toBe('Fixture NOTICE\n')
     expect(() => parseCliArgs(['--entry', 'apps/web', '--entry', 'apps/platform-api', '--out', 'x'])).toThrow('--out takes one --entry')
-    expect(() => parseCliArgs([])).toThrow('Name the app with --entry (apps/electron, apps/platform-api, apps/cloud-runner, apps/relay, apps/agent-runtime, apps/agent-console, apps/web)')
+    expect(() => parseCliArgs([])).toThrow('Name the app with --entry (apps/electron, apps/platform-api, apps/cloud-runner, apps/relay, apps/agent-runtime, apps/agent-console, apps/web, sdks/python)')
     const unknown = run(['--entry', 'apps/cli'])
     expect(unknown.code).toBe(1)
     expect(unknown.out).toContain('--entry apps/cli: not an app this script lists')
   })
 })
 
+describe('the kit for Python (sdks/python, ADK-5)', () => {
+  /** The project file of the kit, with changes, in the fixture's tree. */
+  const writeKit = (change: (text: string) => string = (text) => text): void => {
+    const kit = join(root, 'sdks', 'python')
+    mkdirSync(kit, { recursive: true })
+    writeFileSync(join(kit, 'pyproject.toml'), change(readFileSync(join(REPO_ROOT, 'sdks/python/pyproject.toml'), 'utf8')))
+    for (const name of ['LICENSE', 'NOTICE']) writeFileSync(join(kit, name), readFileSync(join(root, name)))
+  }
+  const check = () => run(['--entry', 'sdks/python', '--check'])
+
+  it('passes with no dependency, our licence and its texts', () => {
+    writeKit()
+    expect(check()).toEqual({ code: 0, out: 'the kit for Python: our own files alone\n✓ Licence policy: Apache-2.0, with its texts' })
+    expect(pythonKitProblems(REPO_ROOT)).toEqual([])
+  })
+
+  it.each([
+    ['a dependency', 'dependencies = []', 'dependencies = ["httpx>=0.28"]', 'needs "httpx>=0.28" at run time'],
+    ['an optional one', 'dependencies = []', 'dependencies = []\noptional-dependencies = { fast = ["orjson"] }', 'needs "orjson" at run time'],
+    ['one that the build decides', 'dependencies = []', 'dynamic = ["dependencies"]', 'lets the build decide "dependencies"'],
+    ['another licence', 'license = "Apache-2.0"', 'license = "MIT"', 'names the licence "MIT"'],
+    ['no licence', 'license = "Apache-2.0"\n', '', 'names the licence "none"'],
+    ['a licence text that is not named', '"LICENSE", "NOTICE"', '"LICENSE"', 'does not name NOTICE'],
+  ])('fails with %s', (_, from, to, said) => {
+    writeKit((text) => {
+      expect(text).toContain(from)
+      return text.replace(from, to)
+    })
+    const { code, out } = check()
+    expect(code).toBe(1)
+    expect(out).toContain(said)
+    expect(out.split('\n')).toHaveLength(1)
+  })
+
+  it('fails when a copy of a licence text is old or missing, and when the kit is not there', () => {
+    writeKit()
+    writeFileSync(join(root, 'sdks/python/NOTICE'), 'an older one')
+    rmSync(join(root, 'sdks/python/LICENSE'))
+    expect(check()).toEqual({ code: 1, out: '✗ sdks/python/LICENSE is not the one of the repository: copy LICENSE there\n✗ sdks/python/NOTICE is not the one of the repository: copy NOTICE there' })
+    rmSync(join(root, 'sdks'), { recursive: true })
+    expect(check()).toEqual({ code: 1, out: '✗ sdks/python/pyproject.toml is missing' })
+  })
+
+  it('has no list to write', () => {
+    writeKit()
+    expect(run(['--entry', 'sdks/python', '--out', 'x'])).toEqual({ code: 1, out: '✗ --entry sdks/python has no list to write: the kit includes no other package' })
+  })
+})
+
 describe('the repository', () => {
-  it('has the root script licenses:check for the six cloud entries', () => {
+  it('has the root script licenses:check for the six cloud entries and the kit for Python', () => {
     const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
-    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/agent-runtime --entry apps/agent-console --check')
+    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/agent-runtime --entry apps/agent-console --entry sdks/python --check')
   })
 
   it("walks the folders each image's Dockerfile installs", () => {
