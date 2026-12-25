@@ -144,6 +144,8 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
       return 'specs.agent.errors.runnerUnavailable'
     case 'running_limit':
       return 'specs.agent.errors.runningLimit'
+    case 'runner_time_limit':
+      return 'specs.agent.errors.runnerTimeLimit'
     case 'plan_limit':
       return 'specs.agent.errors.planLimit'
     case 'lost':

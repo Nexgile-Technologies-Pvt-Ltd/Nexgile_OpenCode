@@ -18,7 +18,8 @@
  * - Every 2 s the answer's status is read (cancel and delete end it in the database; the runner is then told to
  *   stop), every 10 s the kill switch `specs.agent_chat` (off: the answer ends `canceled` with `feature_disabled`).
  *   The instance's own deadline is the turn's timeout plus 30 s (`timeout`); a lost runner connection ends the answer
- *   `runner_unavailable`, or `running_limit` / `plan_limit` when a limit of the organisation's plan refused its start.
+ *   `runner_unavailable`, or `running_limit` / `runner_time_limit` / `plan_limit` when a limit of the organisation's plan
+ *   refused its start.
  * - AGT-7: a chat that names a model (models.ts) gets that connection (`org-<slug>`) and model for its session, when
  *   the model is still offered; otherwise the default, and the answer is marked `model_fallback`.
  * - The PLT-02 job `agent_chat.watchdog`, enqueued with the answer (service.ts), ends an answer still streaming two

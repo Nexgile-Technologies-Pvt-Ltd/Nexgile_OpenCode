@@ -57,6 +57,8 @@ export const AGENT_JOB_ERRORS = {
   runner_unavailable: 'specs.agent.errors.runnerUnavailable',
   /** The agent's workspace could not start: as many run as the plan allows (`runners.running.max`). */
   running_limit: 'specs.agent.errors.runningLimit',
+  /** The agent's workspace could not start: the month's runner time of the plan is used (`runner.seconds.monthly`). */
+  runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   /** The agent's workspace could not start because of another limit of the plan. */
   plan_limit: 'specs.agent.errors.planLimit',
   /** The model or the runner failed the turn (`errorDetail` holds the provider's or runner's code only). */

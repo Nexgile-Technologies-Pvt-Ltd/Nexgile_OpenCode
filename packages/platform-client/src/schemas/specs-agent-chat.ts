@@ -270,11 +270,12 @@ export type AgentChatDelivered = (typeof AGENT_CHAT_DELIVERED)[number]
  * Why an answer failed: the turn passed `SPECS_AGENT_CHAT_MAX_COST_USD` or `SPECS_AGENT_CHAT_TIMEOUT_MS`, the runner
  * could not be reached or the turn broke, the kill switch `specs.agent_chat` stopped it, or the instance that held it
  * went away (`lost`). A canceled answer has status `canceled` and no code, except `feature_disabled` when the kill switch
- * stopped it while it streamed. `running_limit` and `plan_limit`: the agent's workspace could not start, because as many
- * run as the plan allows, or because of another limit of the plan. `code_unavailable`: the workspace could not get the one
- * repository that the answer had to read (an area of a long recovery run).
+ * stopped it while it streamed. `running_limit`, `runner_time_limit` and `plan_limit`: the agent's workspace could not
+ * start, because as many run as the plan allows, because the month's runner time is used, or because of another limit of
+ * the plan. `code_unavailable`: the workspace could not get the one repository that the answer had to read (an area of a
+ * long recovery run).
  */
-export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'plan_limit', 'code_unavailable'] as const
+export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'code_unavailable'] as const
 export type AgentChatErrorCode = (typeof AGENT_CHAT_ERROR_CODES)[number]
 
 /** The markers an answer cites with, as the prompt asks for them (`item`: a work item of the project, AGT-1; `file`: an attachment of the chat, AGT-4.2). */

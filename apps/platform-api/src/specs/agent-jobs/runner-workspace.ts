@@ -26,9 +26,10 @@ export function forgetRunnerWorkspace(workspaceId?: string): void {
 }
 
 /** The code a job or an answer ends with when its runner could not be reached: what the person can do differs when the plan refused the start. */
-export function unreachableCode(err: unknown): 'running_limit' | 'plan_limit' | 'runner_unavailable' {
+export function unreachableCode(err: unknown): 'running_limit' | 'runner_time_limit' | 'plan_limit' | 'runner_unavailable' {
   const limit = planLimitOf(err)
-  return limit === null ? 'runner_unavailable' : limit === 'runners.running.max' ? 'running_limit' : 'plan_limit'
+  if (limit === null) return 'runner_unavailable'
+  return limit === 'runners.running.max' ? 'running_limit' : limit === 'runner.seconds.monthly' ? 'runner_time_limit' : 'plan_limit'
 }
 
 /** The first engine workspace the runner lists, or `runner_error` / `no_workspace` when it lists none. */

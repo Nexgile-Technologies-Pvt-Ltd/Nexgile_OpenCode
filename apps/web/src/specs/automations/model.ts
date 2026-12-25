@@ -358,6 +358,7 @@ const WORK_ERROR_KEYS: Readonly<Record<string, string>> = {
   turn_failed: 'specs.automations.runErrors.turnFailed',
   runner_unavailable: 'specs.automations.runErrors.runnerUnavailable',
   running_limit: 'specs.agent.errors.runningLimit',
+  runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   plan_limit: 'specs.agent.errors.planLimit',
   invalid_target: 'specs.automations.runErrors.invalidTarget',
   refused: 'specs.automations.runErrors.refused',
@@ -554,6 +555,7 @@ const AGENT_ANSWER_ERROR_KEYS: Readonly<Record<string, string>> = {
   turn_failed: 'specs.automations.runErrors.agentFailed',
   runner_unavailable: 'specs.automations.runErrors.runnerUnavailable',
   running_limit: 'specs.agent.errors.runningLimit',
+  runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   plan_limit: 'specs.agent.errors.planLimit',
 }
 
