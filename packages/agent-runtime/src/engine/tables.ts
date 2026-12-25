@@ -40,8 +40,9 @@ export class EngineTables {
     private readonly patiently: Patiently,
   ) {}
 
-  private async rows<R extends Record<string, unknown>>(text: string, values: unknown[]): Promise<R[]> {
-    return (await this.pool.query<R>(text, values)).rows
+  /** `name`: each connection keeps the statement and its plan. To plan one that every step needs took longer than to do it. */
+  private async rows<R extends Record<string, unknown>>(text: string, values: unknown[], name?: string): Promise<R[]> {
+    return (await this.pool.query<R>({ name, text, values })).rows
   }
 
   private async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -77,6 +78,7 @@ export class EngineTables {
            set attempt = s.attempt + 1, worker_id = $3, started_at = now(), ended_at = null, done = false
          returning attempt, failures, away`,
         [runId, stepKey, workerId, holder],
+        'agent_begin_step',
       )
       return row ?? null
     })
@@ -90,10 +92,11 @@ export class EngineTables {
   /** `final`: there is no other attempt. `isAway`: it found something away, and does not count as a failure. */
   async endStep(runId: string, stepKey: string, attempt: number, { error, final, isAway = false }: { error: string | null; final: boolean; isAway?: boolean }): Promise<void> {
     await this.patiently(() =>
-      this.pool.query(
+      this.rows(
         `update ${ENGINE_SCHEMA}.steps set ended_at = now(), done = $4, error = $5, failures = failures + $6, away = away + $7
          where run_id = $1 and step_key = $2 and attempt = $3 and ended_at is null`,
         [runId, stepKey, attempt, final, error === null ? null : withoutNull(error).slice(0, 2000), error === null || isAway ? 0 : 1, isAway ? 1 : 0],
+        'agent_end_step',
       ),
     )
   }
