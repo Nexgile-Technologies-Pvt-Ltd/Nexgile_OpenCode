@@ -252,7 +252,7 @@ export async function handleGraphql(
       mustWrite(p)
       state.mergePull(p, { expectedHeadOid: input.expectedHeadOid as string | undefined, method: input.mergeMethod as string | undefined })
       // As on GitHub, the base holds the merged files afterwards (with a merge commit, whatever the method)
-      p.mergeCommitSha = mergeIntoBase(state, p.repo, p.base, p.frozenHeadSha!, `Merge pull request #${p.number} from ${p.repo.split('/')[0]}/${p.head}\n\n${p.title}`) ?? p.mergeCommitSha
+      p.mergeCommitSha = mergeIntoBase(state, p.repo, { ...p, headSha: p.frozenHeadSha! }) ?? p.mergeCommitSha
       return payload(input, p)
     },
     closePullRequest: ({ input }: { input: Args }) => { const p = mustPull(input.pullRequestId); mustWrite(p); state.updatePull(p, { state: 'closed' }); return payload(input, p) },

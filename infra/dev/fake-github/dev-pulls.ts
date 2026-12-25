@@ -11,7 +11,7 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
  * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED' }` | a review of the first fixture user | `pull_request_review` `submitted` |
  * | `POST /_dev/pulls/:owner/:repo/:number/close`              | closed, not merged              | `pull_request` `closed`, `merged: false` |
- * | `POST /_dev/pulls/:owner/:repo/:number/merge`              | merged; the base branch moves to a merge commit (SPC-13) | `pull_request` `closed`, `merged: true` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/merge` `{ method?: 'merge' \| 'squash' \| 'rebase' }` | merged; the base branch moves to a merge commit, to one commit with all changes, or to a copy of each commit (SPC-13) | `pull_request` `closed`, `merged: true` |
  * | `POST /_dev/pulls/:owner/:repo/:number/push` `{ files?: { [path]: text \| null }, message? }` | one commit on the head branch (null deletes a path); `refs/pull/<n>/head` follows (SAG-06) | `pull_request` `synchronize` |
  * | `POST /_dev/pulls/:owner/:repo/:number/rerequest` `{ name? }` | nothing: Re-run of the check run `name` (default "Nexgile drift check") on the head (SAG-06) | `check_run` `rerequested` |
  * | `POST /_dev/pulls/:owner/:repo/:number/comment` `{ body, login?, onIssue? }` | a comment by `login` (the first fixture user by default; a login ending in `[bot]` is a bot); `onIssue` sends it as on an issue, not a pull request (SYNC-6) | `issue_comment` `created` |
@@ -28,7 +28,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { mergeIntoBase } from './git-data.ts'
+import { mergedCommit, mergeIntoBase } from './git-data.ts'
 import { git, gitEnv } from './repos.ts'
 import { authorJson, checkRunJson, pullJson, repoJson, type Bases } from './rest.ts'
 import { FakeGitHubError, type Actor, type CheckRun, type FakeState, type Pull } from './state.ts'
@@ -276,9 +276,12 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     return send(ctx, 'issue_comment', payload, p.number)
   }
   if (what === 'merge') {
+    const method = body.method === 'squash' || body.method === 'rebase' ? body.method : 'merge'
+    // two branches that merge can still have a commit in between that conflicts
+    if (method === 'rebase' && !mergedCommit(s, repo.fullName, { ...p, headSha: s.headSha(p)! }, method)) return json({ message: "This branch can't be rebased" }, 405)
     s.mergePull(p, {})
-    // SPC-13 step 11: the base branch moves to a merge commit, so it holds the merged files
-    const merge = mergeIntoBase(s, repo.fullName, p.base, p.frozenHeadSha!, `Merge pull request #${p.number} from ${repo.fullName.split('/')[0]}/${p.head}\n\n${p.title}`)
+    // SPC-13 step 11: the base branch holds the merged files
+    const merge = mergeIntoBase(s, repo.fullName, { ...p, headSha: p.frozenHeadSha! }, method)
     if (merge) p.mergeCommitSha = merge
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'closed', b, ctx.author), p.number)
   }

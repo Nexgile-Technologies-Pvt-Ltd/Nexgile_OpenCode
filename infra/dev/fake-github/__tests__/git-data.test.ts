@@ -267,4 +267,46 @@ describe('pull requests of an export', () => {
     expect(fileAt('main', 'NOTES.md').stdout).toBe('meanwhile\n')
     expect((await api(`/pulls/${number}`)).body).toMatchObject({ merged: true, merge_commit_sha: newMain })
   })
+
+  it('one commit for all, and each commit made again: the base holds the files, with the texts of the commits', async () => {
+    const ask = async (branch: string, files: Array<Record<string, string>>, meanwhile: Record<string, string>): Promise<{ number: number; main: string }> => {
+      let head = gh.state.sha(REPO, 'main')!
+      for (const one of files) head = await commitOn(head, one)
+      expect((await api('/git/refs', { method: 'POST', body: { ref: `refs/heads/${branch}`, sha: head } })).status).toBe(201)
+      const { number } = (await api('/pulls', { method: 'POST', body: { title: `The changes of ${branch}`, head: branch, base: 'main' } })).body
+      const main = await commitOn(gh.state.sha(REPO, 'main')!, meanwhile)
+      expect((await api('/git/refs/heads/main', { method: 'PATCH', body: { sha: main } })).status).toBe(200)
+      return { number, main }
+    }
+    const merge = async (number: number, method: string): Promise<number> => (await fetch(`${gh.apiUrl}/_dev/pulls/${REPO}/${number}/merge`, { method: 'POST', body: JSON.stringify({ method }) })).status
+    const about = async (sha: string): Promise<[string[], string]> => {
+      const { parents, message } = (await api(`/git/commits/${sha}`)).body
+      return [parents.map((one: { sha: string }) => one.sha), message]
+    }
+
+    const squashed = await ask('two', [{ 'a.md': 'a\n' }, { 'b.md': 'b\n' }], { 'NOTES.md': 'once more\n' })
+    const text = (await about(gh.state.headSha(gh.state.pull(REPO, squashed.number)!)!))[1]
+    expect(await merge(squashed.number, 'squash')).toBe(200)
+    const one = gh.state.sha(REPO, 'main')!
+    expect(gh.state.pull(REPO, squashed.number)!.mergeCommitSha).toBe(one)
+    const [parents, message] = await about(one)
+    expect([parents, message.trim()]).toEqual([[squashed.main], `The changes of two (#${squashed.number})\n\n* ${text}\n\n* ${text}`])
+    expect(['a.md', 'b.md', 'NOTES.md'].map((path) => fileAt('main', path).stdout)).toEqual(['a\n', 'b\n', 'once more\n'])
+
+    const again = await ask('again', [{ 'a.md': 'a 2\n' }, { 'b.md': 'b 2\n' }], { 'NOTES.md': 'and again\n' })
+    const head = gh.state.headSha(gh.state.pull(REPO, again.number)!)!
+    expect(await merge(again.number, 'rebase')).toBe(200)
+    const last = gh.state.sha(REPO, 'main')!
+    const [[before]] = await about(last)
+    expect([gh.state.pull(REPO, again.number)!.mergeCommitSha, last === head, (await about(before!))[0]]).toEqual([last, false, [again.main]])
+    expect([fileAt(before!, 'a.md').stdout, fileAt(before!, 'b.md').stdout]).toEqual(['a 2\n', 'b\n'])
+    expect(['a.md', 'b.md', 'NOTES.md'].map((path) => fileAt('main', path).stdout)).toEqual(['a 2\n', 'b 2\n', 'and again\n'])
+
+    // the branch goes back to what it had, so the two merge; made again, the first commit conflicts
+    const both = await ask('there-and-back', [{ 'a.md': 'a 3\n' }, { 'a.md': 'a 2\n', 'c.md': 'c\n' }], { 'a.md': 'a 4\n' })
+    expect(await merge(both.number, 'rebase')).toBe(405)
+    expect([gh.state.pull(REPO, both.number)!.state, gh.state.sha(REPO, 'main')]).toEqual(['open', both.main])
+    expect(await merge(both.number, 'merge')).toBe(200)
+    expect(['a.md', 'c.md'].map((path) => fileAt('main', path).stdout)).toEqual(['a 4\n', 'c\n'])
+  })
 })

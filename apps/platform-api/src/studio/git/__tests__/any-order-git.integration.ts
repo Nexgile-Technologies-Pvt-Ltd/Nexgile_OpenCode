@@ -2,7 +2,8 @@
  * A project and its folder in Git, in any order (STU-11, docs/agents/git.md).
  *
  * People save in Studio, also on a version that is not the newest any more, and restore old versions. Others push to the branch and to the
- * branch of the pull request, now and then with force, and GitHub does not always tell of it. Requests are merged, squashed and closed.
+ * branch of the pull request, now and then with force, and GitHub does not always tell of it. Requests are merged in each way of GitHub,
+ * and closed.
  * Meanwhile the job works, and at any of its calls to the host it can fail, somebody can save or push, or it can stand still for so long
  * that another job takes over, and go on after that. All of it in random order, and nothing may be lost:
  *
@@ -54,7 +55,7 @@ class Story {
   private readonly words = new Words()
   private readonly versions = new Map<number, Kept>()
   private readonly commits = new Map<string, Kept>()
-  /** Commits of people in main that a forced push has not taken away. */
+  /** Commits that people pushed to main, or that the host made there, and that no forced push has taken away. */
   private theirs: string[] = []
   private beside: Record<string, string> = {}
   private wasForced = false
@@ -240,34 +241,33 @@ class Story {
     return Object.fromEntries(there.map((path) => [path, g.git(['show', `${ref}:${path}`])]))
   }
 
-  /** Somebody merges, squashes or closes the request at the host. */
-  private async endsRequest(how = this.random.one(['merge', 'merge', 'merge', 'squash', 'close'] as const)): Promise<void> {
+  /** Somebody merges the request at the host, in one of its three ways, or closes it. */
+  private async endsRequest(how = this.random.one(['merge', 'merge', 'squash', 'rebase', 'close'] as const)): Promise<void> {
     const [pull] = this.pulls()
     if (!pull) return this.pushes()
     const newest = await this.newest()
-    const sha = this.headOf(pull)
+    const [sha, main] = [this.headOf(pull), g.head()]
     const branch = this.commit(sha)
-    const send = async (what: string): Promise<number> => (await fetch(`${g.gh.apiUrl}/_dev/pulls/${REPO}/${pull.number}/${what}`, { method: 'POST', body: '{}' })).status
+    const send = async (what: string): Promise<number> => (await fetch(`${g.gh.apiUrl}/_dev/pulls/${REPO}/${pull.number}/${what}`, { method: 'POST', body: JSON.stringify({ method: how }) })).status
     if (how === 'close') {
       expect(await send('close')).toBe(200)
       // what a reviewer pushed there and nobody has taken over yet is closed with it
       this.words.drop(branch.spots, [this.versions.get(newest)!.spots, this.main().spots])
-      this.say(`Git: request ${pull.number} is closed`)
-    } else if (how === 'squash' && this.inMain(sha).has(g.head())) {
-      // one commit with the files of the request, as the hosts make it
-      g.gh.state.mergePull(pull, {})
-      const files = Object.fromEntries([...Object.keys(this.main().files).map((path) => [path, null]), ...Object.entries(branch.files)].map(([path, text]) => [`${this.folder}/${path}`, text]))
-      const commit = await g.push(files, { message: `Squashed ${pull.number}`, told: this.random.chance(0.75) })
-      pull.mergeCommitSha = commit
-      this.commits.set(commit, branch)
-      this.theirs.push(commit)
-      this.say(`Git: request ${pull.number} is squashed: ${commit.slice(0, 7)}`)
-    } else {
-      const status = await send('merge')
-      expect([200, 405]).toContain(status)
-      this.say(`Git: request ${pull.number} ${status === 200 ? `is merged: ${g.head().slice(0, 7)}` : 'conflicts with main'}`)
-      if (status === 200) this.main()
+      return this.say(`Git: request ${pull.number} is closed`)
     }
+    const status = await send('merge')
+    expect([200, 405]).toContain(status)
+    this.say(`Git: request ${pull.number} ${status === 200 ? `is merged (${how}): ${g.head().slice(0, 7)}` : 'conflicts with main'}`)
+    if (status !== 200) return
+    if (how === 'merge') return void this.main()
+    // the host makes other commits of those on the branch
+    const list = (range: string): string[] => g.git(['rev-list', '--reverse', '--no-merges', range]).split('\n').filter(Boolean)
+    const of = how === 'squash' ? [sha] : list(`${main}..${sha}`)
+    list(`${main}..${g.head()}`).forEach((commit, at, all) => {
+      const [before, made] = [this.commit(all[at - 1] ?? main), this.commit(of[at]!)]
+      this.commits.set(commit, this.keptOf(this.read(commit), (side) => this.words.joined(before.spots, made.spots, side, `the ${how}`)))
+      this.theirs.push(commit)
+    })
   }
 
   private async somebody(): Promise<void> {
@@ -378,7 +378,8 @@ class Story {
       const [about = '', text = ''] = one.trim().split('\0')
       const [commit, tree, parent, other] = about.split(' ')
       const version = Number(/^Nexgile-Studio-Version: (\d+)$/m.exec(text)?.[1] ?? 0)
-      if (!commit || version === 0 || other) continue
+      // a commit that the host made of others has their text
+      if (!commit || version === 0 || other || this.theirs.includes(commit)) continue
       expect([version, this.commit(commit).files]).toEqual([version, this.versions.get(version)!.files])
       if (g.git(['rev-parse', `${parent}^{tree}`]).trim() === tree) throw new Error(`the commit of version ${version} changes nothing`)
     }

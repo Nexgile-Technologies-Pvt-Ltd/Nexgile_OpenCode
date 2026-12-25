@@ -392,27 +392,65 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
   return null
 }
 
+/** The tree of `ours` with what `theirs` changed since `from` (since the two parted, when it is not said), or null when they conflict. */
+function joinedTree(dir: string, ours: string, theirs: string, from?: string): string | null {
+  if (!from && isAncestor(dir, ours, theirs)) return ok(dir, ['rev-parse', `${theirs}^{tree}`])
+  const merged = gitBytes(dir, ['merge-tree', '--write-tree', ...(from ? [`--merge-base=${from}`] : []), ours, theirs])
+  return merged.code === 0 ? merged.stdout.toString('utf8').split('\n')[0]!.trim() : null
+}
+
+/** What a merge at GitHub is made of. */
+export interface MergeOf {
+  base: string
+  headSha: string
+  number: number
+  title: string
+  /** The name of the head branch, for the text of the merge commit. */
+  head: string
+}
+
+export type MergeMethod = 'merge' | 'squash' | 'rebase'
+
 /**
- * Moves the base branch to a merge commit of the pull request's head (SPC-13 step 11: after
- * `POST /_dev/pulls/:owner/:repo/:number/merge`, `main` holds the merged files): the head's tree when the base has
- * not moved since the branch was made, else `git merge-tree`'s result, with the base and the head as parents. Returns
- * the merge commit, or null when the two conflict or a branch is gone (the base is left as it was).
+ * The merged pull request as a commit that no branch has yet, in one of the three ways of GitHub: a merge commit with the base and the head
+ * as parents; one commit with the texts of all of them (`squash`); or each commit made again on the base, with its author and its text
+ * (`rebase`). Null when the two conflict or a branch is gone.
  */
-export function mergeIntoBase(s: FakeState, fullName: string, base: string, headSha: string, message: string): string | null {
+export function mergedCommit(s: FakeState, fullName: string, of: MergeOf, method: MergeMethod): { sha: string; onto: string } | null {
   const dir = s.gitDir(fullName)
-  const baseSha = revParse(dir, `refs/heads/${base}`)
-  if (!baseSha || typeOf(dir, headSha) !== 'commit') return null
-  let tree: string
-  if (isAncestor(dir, baseSha, headSha)) tree = ok(dir, ['rev-parse', `${headSha}^{tree}`])
-  else {
-    const merged = gitBytes(dir, ['merge-tree', '--write-tree', baseSha, headSha])
-    if (merged.code !== 0) return null
-    tree = merged.stdout.toString('utf8').split('\n')[0]!.trim()
-  }
+  const baseSha = revParse(dir, `refs/heads/${of.base}`)
+  if (!baseSha || typeOf(dir, of.headSha) !== 'commit') return null
   const date = `${Math.floor(s.now() / 1000)} +0000`
-  const env = { GIT_AUTHOR_NAME: 'GitHub', GIT_AUTHOR_EMAIL: 'noreply@github.com', GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@github.com', GIT_COMMITTER_DATE: date }
-  const sha = ok(dir, ['commit-tree', tree, '-p', baseSha, '-p', headSha, '-F', '-'], { input: message, env })
+  const byGitHub = { GIT_AUTHOR_NAME: 'GitHub', GIT_AUTHOR_EMAIL: 'noreply@github.com', GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@github.com', GIT_COMMITTER_DATE: date }
+  const commitOf = (tree: string, parents: string[], message: string, env = byGitHub): string => ok(dir, ['commit-tree', tree, ...parents.flatMap((parent) => ['-p', parent]), '-F', '-'], { input: message, env })
+  const commits = method === 'merge' ? [] : ok(dir, ['rev-list', '--reverse', '--no-merges', `${baseSha}..${of.headSha}`]).split('\n').filter(Boolean)
+  const textOf = (commit: string): string => ok(dir, ['show', '-s', '--format=%B', commit]).trim()
+
+  let sha = baseSha
+  if (method === 'rebase') {
+    for (const commit of commits) {
+      const tree = joinedTree(dir, sha, commit, `${commit}^`)
+      if (!tree) return null
+      const [name = '', email = '', at = ''] = ok(dir, ['show', '-s', '--format=%an%x00%ae%x00%ad', '--date=raw', commit]).split('\0')
+      sha = commitOf(tree, [sha], textOf(commit), { ...byGitHub, GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: at })
+    }
+  } else {
+    const tree = joinedTree(dir, baseSha, of.headSha)
+    if (!tree) return null
+    const [first = '', ...more] = commits.length === 1 ? textOf(commits[0]!).split('\n') : [of.title, '', ...commits.flatMap((commit) => [`* ${textOf(commit)}`, ''])]
+    sha = method === 'squash'
+      ? commitOf(tree, [baseSha], `${first} (#${of.number})\n${more.join('\n')}`)
+      : commitOf(tree, [baseSha, of.headSha], `Merge pull request #${of.number} from ${fullName.split('/')[0]}/${of.head}\n\n${of.title}`)
+  }
+  return { sha, onto: baseSha }
+}
+
+/**
+ * Moves the base branch to the merged pull request (SPC-13 step 11: after `POST /_dev/pulls/:owner/:repo/:number/merge`, `main` holds the
+ * merged files). Returns its new head, or null when there is none (the base is left as it was).
+ */
+export function mergeIntoBase(s: FakeState, fullName: string, of: MergeOf, method: MergeMethod = 'merge'): string | null {
+  const merged = mergedCommit(s, fullName, of, method)
   // the old value: a base that moved meanwhile is not overwritten
-  if (gitBytes(dir, ['update-ref', `refs/heads/${base}`, sha, baseSha]).code !== 0) return null
-  return sha
+  return merged && gitBytes(s.gitDir(fullName), ['update-ref', `refs/heads/${of.base}`, merged.sha, merged.onto]).code === 0 ? merged.sha : null
 }
