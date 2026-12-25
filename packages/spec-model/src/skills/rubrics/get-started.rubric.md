@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 6
+version: 7
 points: 20
 pass: 15
 ---
@@ -26,6 +26,10 @@ Version 4 (RPL-4, #1040) adds a third answer to the first card, **Partly built, 
 with each area of the product, and the next step of each. This scenario answers "A new product", so its criteria are the
 same. The third answer has its own scripted runs in `apps/platform-api/test/skill-harness/builtin-skills.test.ts`, on
 `brownfield-shop` with one new area, and its checks are `partlyBuiltProblems` in `rubric-checks.ts`.
+
+Version 7 lists the organisation's files too when the folders tool says that some count in the project: a new project
+without files of its own was told that it has no knowledge. This scenario's notes are the project's own, so its criteria
+are the same.
 
 ## Scenario
 
