@@ -1,4 +1,7 @@
-/** How far a try is, step by step, for the person who watches it: made of the rows of its steps and of the events of its record. */
+/**
+ * How far a try is, step by step, for the person who watches it: made of the rows of its steps and of the events of its record. A helper of an
+ * agent has no row. All that is known of it stands in the record, under a key below that of the step: `assess/clerk/1`.
+ */
 import type { AgentPackage, ObjectData, Step } from '@nexgile/agent-spec/schema'
 import { walkSteps } from '@nexgile/agent-spec/schema'
 import { TRY_LIMITS as L, type TryAsk, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
@@ -39,9 +42,19 @@ interface Told {
 }
 const nothingTold = (): Told => ({ rules: [], models: [], tools: new Map(), asks: new Map(), leftOut: 0, hasBegun: false })
 
+/** An agent that another one asked. */
+type Helper = Pick<TryStep, 'id' | 'input' | 'startedAt' | 'costUsd'> & { end: Pick<TryStep, 'state' | 'endedAt' | 'output' | 'problem'> | null }
+
+/** An agent that begins anew after an error writes under a key of its own, `assess/attempt-2`, and its helper under `assess/attempt-2/clerk/1`. */
+const withoutAttempt = (key: string): string => key.replace(/\/attempt-\d+$/, '')
+/** The step whose agent asked this helper. */
+const askedAt = (helper: string): string => withoutAttempt(helper.split('/').slice(0, -2).join('/'))
+
 export class TrySteps {
   private after = 0
   private readonly told = new Map<string, Told>()
+  /** By the step whose agent asked them, in the order in which it did. */
+  private readonly helpers = new Map<string, Map<string, Helper>>()
   /** The step of each request to the gateway. */
   private readonly stepOf = new Map<string, string>()
   private readonly open = new Map<string, { kind: 'approval' | 'question'; step: string; /** The one of the package: the request went to the testers. */ role: string }>()
@@ -85,6 +98,15 @@ export class TrySteps {
         this.given.set(row.key, sign)
         steps.push(await this.view(row, `${prefix}${row.key}`))
       }
+      for (const [key, helper] of this.helpers.get(row.key) ?? []) {
+        // nobody writes the end of a helper when its step ends without it, as in a try that a person ended
+        const end = helper.end ?? (row.endedAt && { state: 'canceled' as const, endedAt: row.endedAt.toISOString(), output: null, problem: null })
+        const sign = JSON.stringify(end)
+        if (!touched.has(key) && this.given.get(key) === sign) continue
+        this.given.set(key, sign)
+        const { id, input, startedAt, costUsd } = helper
+        steps.push({ key: `${prefix}${key}`, id, kind: 'agent', input, startedAt, costUsd, waits: null, ...(end ?? { state: 'running', endedAt: null, output: null, problem: null }), ...toldOf(this.told.get(key)) })
+      }
       if (row.kind !== 'workflow') continue
       const step = this.defined.get(row.step)
       const innerId = innerRunId(runId, row.key)
@@ -112,8 +134,9 @@ export class TrySteps {
 
   // --- Events -----------------------------------------------------------------------------------------------------------------------------
 
-  private take({ event }: KeptEvent, touched: Set<string>): void {
-    const about = (step: string): Told => {
+  private take({ event, at }: KeptEvent, touched: Set<string>): void {
+    const about = (written: string): Told => {
+      const step = withoutAttempt(written)
       touched.add(step)
       let told = this.told.get(step)
       if (!told) this.told.set(step, (told = nothingTold()))
@@ -124,24 +147,44 @@ export class TrySteps {
       const tool = step === undefined ? undefined : this.told.get(step)?.tools.get(requestKey)
       return tool ? { told: about(step!), tool } : null
     }
+    const helperAt = (key: string): Helper | undefined => this.helpers.get(askedAt(key))?.get(key)
     switch (event.type) {
-      case 'step.started':
-        about(event.step).hasBegun = true
+      case 'helper.asked': {
+        about(event.step)
+        const step = askedAt(event.step)
+        const asked = this.helpers.get(step) ?? new Map<string, Helper>()
+        this.helpers.set(step, asked.set(event.step, { id: event.helper, input: shown(event.input, L.valueBytes), startedAt: at, costUsd: '0', end: null }))
         return
+      }
+      case 'step.started': {
+        about(event.step).hasBegun = true
+        // a person let the step go again, and the helper with it
+        const helper = helperAt(event.step)
+        if (helper) helper.end = null
+        return
+      }
       case 'step.retried':
-      case 'step.finished':
         about(event.step)
         return
+      case 'step.finished': {
+        about(event.step)
+        const helper = helperAt(event.step)
+        if (helper) helper.end = { state: event.result, endedAt: at, output: event.output === null ? null : shown(event.output, L.valueBytes), problem: event.problem && said(event.problem) }
+        return
+      }
       case 'rule.decided':
         return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, output: shown(event.output, L.toolValueBytes) })
-      case 'model.called':
+      case 'model.called': {
+        const helper = helperAt(event.step)
+        if (helper && event.costUsd !== null) helper.costUsd = sum([helper.costUsd, event.costUsd])
         return add(about(event.step), 'models', {
           role: event.role, model: event.model && event.model.model, costUsd: event.costUsd, failure: event.failure,
           inputTokens: event.usage ? event.usage.input + event.usage.cacheRead + event.usage.cacheWrite : 0, outputTokens: event.usage?.output ?? 0,
         })
+      }
       case 'action.asked': {
         const told = about(event.step)
-        this.stepOf.set(event.requestKey, event.step)
+        this.stepOf.set(event.requestKey, withoutAttempt(event.step))
         told.tools.set(event.requestKey, { key: event.requestKey, kind: event.tool.kind, id: event.tool.id, input: shown(event.input, L.toolValueBytes), state: 'asked', output: null, problem: null })
         keepNewest(told, told.tools)
         return
@@ -201,15 +244,14 @@ export class TrySteps {
   // --- One step ---------------------------------------------------------------------------------------------------------------------------
 
   private async view(row: StepRow, key: string): Promise<TryStep> {
-    const told = this.told.get(row.key) ?? nothingTold()
-    const { rules, models, tools, asks, leftOut, hasBegun } = told
+    const told = this.told.get(row.key)
     const step = this.defined.get(row.step)
     // what is done and has never begun was taken over: only a step that is skipped has no begin in a run of its own
-    const state = row.state === 'done' && !hasBegun ? 'taken_over' : row.state
+    const state = row.state === 'done' && !told?.hasBegun ? 'taken_over' : row.state
     return {
       key, id: row.step, kind: row.kind, state, startedAt: state === 'taken_over' || state === 'skipped' ? null : row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString() ?? null,
       input: await this.value(row.input), output: row.state === 'done' || row.state === 'failed' ? await this.value(row.output) : null,
-      problem: row.error && said(row.error), costUsd: row.costUsd, rules: [...rules], models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], leftOut,
+      problem: row.error && said(row.error), costUsd: row.costUsd, ...toldOf(told),
       waits: row.state !== 'waiting' || step?.kind !== 'wait' ? null : step.event === undefined ? { for: 'time' } : { for: 'event', event: step.event, brings: (step.output ?? NOTHING) as unknown as Record<string, unknown> },
     }
   }
@@ -220,6 +262,9 @@ export class TrySteps {
 }
 
 const NOTHING: ObjectData = { type: 'object', properties: {} }
+
+const toldOf = ({ rules, models, tools, asks, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'models' | 'tools' | 'asks' | 'leftOut'> =>
+  ({ rules: [...rules], models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], leftOut })
 
 /** A value to look at: whole, or its beginning. */
 export function shown(value: Json, most: number): TryValue {

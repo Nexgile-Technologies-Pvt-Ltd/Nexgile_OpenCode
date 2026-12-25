@@ -47,7 +47,7 @@ function lineOfStep(t: TFunction, { step, name, model }: Pick<StepCardProps, 'st
   if (step.problem) return step.problem.message
   const rule = step.kind === 'rule' ? step.rules.at(-1) : undefined
   if (rule) return lineOf(t, rule.output, wordsOfRule(model, rule.rule).output)
-  return step.output && step.state !== 'skipped' ? lineOf(t, step.output, fieldsOfStep(model, name.step).output) : null
+  return step.output && step.state !== 'skipped' ? lineOf(t, step.output, fieldsOfStep(model, name).output) : null
 }
 
 export const StepCard = memo(function StepCard({ tryId, step, name, model, now, said, onSay, againHref, onMove }: StepCardProps) {
@@ -91,7 +91,7 @@ export const StepCard = memo(function StepCard({ tryId, step, name, model, now, 
 
 function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id }: Omit<StepCardProps, 'now'> & { id: string }) {
   const { t } = useTranslation()
-  const fields = fieldsOfStep(model, name.step)
+  const fields = fieldsOfStep(model, name)
   const isOne = step.kind === 'read' || step.kind === 'action'
   // Of a step that is one read or one action, the step itself says what went in and came out
   const tools = step.tools.filter((tool) => !isOne || tool.problem !== null || tool.state === 'asked')

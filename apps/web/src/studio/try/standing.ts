@@ -5,7 +5,8 @@ import type { StudioTryStart } from '@nexgile/platform-client'
 
 /**
  * `look/2/1`: the step "look", in the second round and there for the first item. `pay>look`: that of the workflow that the step "pay"
- * started. `assess/clerk/1`: the first call of the helper "clerk" by the agent of the step "assess". `look/2/back-1`: the run came back to it.
+ * started. `assess/clerk/1`: the first call of the helper "clerk" by the agent of the step "assess", and `assess/attempt-2/clerk/1` after that
+ * agent had begun anew. `look/2/back-1`: the run came back to it.
  */
 export interface Standing {
   /** The key of the step that started the run it is in. Null for the run of the try itself. */
@@ -14,7 +15,7 @@ export interface Standing {
   askedBy: string | null
   /** Which item or round it is, the outer one first. Empty outside of loops. */
   places: readonly number[]
-  /** How often the run came back to it. */
+  /** How often the run came back to it, for a helper how often its agent had begun anew. */
   again: number
   /** How far it stands inside of others. 0: a step of the workflow itself. */
   depth: number
@@ -26,6 +27,8 @@ export interface Standing {
 
 const INSIDE = '>'
 const AGAIN = /(?<=.)\/back-(\d+)$/
+/** Behind it come the id of a helper and a number. A helper can have such an id too, and then only the number follows. */
+const ATTEMPT = /\/attempt-(\d+)(?=\/[^/]+\/\d+$)/
 const NUMBER = /^\d+$/
 const firstTime = (key: string): string => key.replace(AGAIN, '')
 
@@ -64,19 +67,20 @@ export function standingsIn(model: PackageModel, start: StudioTryStart): (key: s
     let depth = 0
     const runs = firstTime(key).split(INSIDE)
     const outer = runs.slice(0, -1)
+    const own = runs.at(-1)!
     for (const one of outer) {
       const at = known(workflow, one.split('/')[0]!)
       depth += (at?.around.length ?? 0) + 1
       workflow = at?.step.kind === 'workflow' ? at.step.workflow : null
     }
-    const parts = runs.at(-1)!.split('/')
+    const parts = own.replace(ATTEMPT, '').split('/')
     let end = parts.length
     while (end > 1 && NUMBER.test(parts[end - 1]!)) end--
     const at = known(workflow, parts[0]!)
     const isHelper = end > 1
     return {
       startedBy: outer.length === 0 ? null : outer.join(INSIDE), askedBy: isHelper ? [...outer, parts.slice(0, end - 1).join('/')].join(INSIDE) : null,
-      places: parts.slice(end).map(Number), again: Number(AGAIN.exec(key)?.[1] ?? 0), depth: depth + (at?.around.length ?? 0) + (isHelper ? 1 : 0), step: at?.step ?? null, around: at?.around ?? [],
+      places: parts.slice(end).map(Number), again: Number(AGAIN.exec(key)?.[1] ?? Number(ATTEMPT.exec(own)?.[1] ?? 1) - 1), depth: depth + (at?.around.length ?? 0) + (isHelper ? 1 : 0), step: at?.step ?? null, around: at?.around ?? [],
     }
   }
 }

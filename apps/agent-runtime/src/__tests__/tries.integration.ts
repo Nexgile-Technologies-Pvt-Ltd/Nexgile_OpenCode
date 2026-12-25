@@ -264,6 +264,147 @@ describe('one run of a draft', () => {
   }, 60_000)
 })
 
+describe('an agent with helpers', () => {
+  /** The lead asks the clerk, and only the clerk pays back. From 500 euros on, the head of finance has to agree. */
+  const withTeam = (change: (files: Map<string, string>) => void = () => {}) =>
+    draft((files) => {
+      const agent = (id: string, more: string) => files.set(`agents/${id}.yaml`, `id: ${id}\ntitle: ${id}\nrole: You pay money back.\ninstructions: Do it.\nmodel: main\nmode: act\n${more}
+input: { type: object, properties: { invoiceId: { type: string }, amount: { type: string, format: decimal, currency: EUR }, reason: { type: string } }, required: [invoiceId, amount, reason] }
+output: { type: object, properties: { refund: { type: string } }, required: [refund] }\nbudget: { money: { amount: "1.00", currency: EUR } }\nmax_model_calls: 6\nmax_answer_tokens: 1000\nmax_tool_calls: 6\ntimeout: 5m\n`)
+      agent('lead', 'tools: []\nteam: { helpers: [{ agent: clerk, hands_over: [invoice] }], tools: [action:book-refund] }')
+      agent('clerk', 'tools: [action:book-refund]')
+      files.set('policies/team.cedar', ['lead', 'clerk'].map((id) => `permit (principal == Agent::"${id}", action == Action::"book-refund", resource);\n`).join(''))
+      const workflow = (id: string, step: string) => files.set(`workflows/${id}.yaml`, `id: ${id}\ntitle: ${id}\ntime_zone: UTC\ncase: { key: "\${run.id}" }\ntriggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { invoiceId: { type: string }, amount: { type: string, format: decimal, currency: EUR } }, required: [invoiceId, amount] }\nsteps: [{ id: assess, title: Assess, ${step} }]\noutput: { refund: "\${steps.assess.output.refund}" }\ndeadline: 1d\n`)
+      workflow('team', 'kind: agent, agent: lead, with: { invoiceId: "${input.invoiceId}", amount: "${input.amount}", reason: late }, retry: { attempts: 2, wait: 1s, errors: any_error }')
+      workflow('alone', 'kind: agent, agent: clerk, with: { invoiceId: "${input.invoiceId}", amount: "${input.amount}", reason: late }, retry: { attempts: 2, wait: 1s, errors: any_error }')
+      workflow('around', 'kind: workflow, workflow: team, with: { invoiceId: "${input.invoiceId}", amount: "${input.amount}" }')
+      change(files)
+    })
+  const says = (refund: string) => ({ kind: 'text' as const, text: [JSON.stringify({ refund })] })
+  const calls = (name: string, invoiceId: string, amount = '900.00') => ({ kind: 'tool' as const, name, input: JSON.stringify({ invoiceId, amount, reason: 'late' }) })
+  const asks = (id: string, key: string) => comesTo(id, `${key} asks`, () => (step(id, key)?.asks ?? []).some(({ state }) => state === 'open'))
+  const decides = (id: string, key: string, answer: 'yes' | 'no', reason: string | null = null) => say(id, { do: 'decide', ask: openAsk(id, key).id, answer, reason })
+  const [ONE_CALL, NO_ANSWER] = ['0.001125', { kind: 'error' as const, status: 400, message: 'made up' }]
+
+  test('a helper is told as an entry of its own, and what it asks for is asked there', async () => {
+    const invoiceId = await newInvoice(business)
+    vendors.plan(calls('clerk', invoiceId), calls('book-refund', invoiceId), says('booked'), says('all is done'))
+    const id = order({ start: { agent: 'lead' }, input: { invoiceId, amount: '900.00', reason: 'late' } }, withTeam())
+    await asks(id, 'agent/clerk/1')
+    expect([...stepsOf(id).keys()]).toEqual(['agent', 'agent/clerk/1'])
+    expect(step(id, 'agent')).toMatchObject({ state: 'running', asks: [], tools: [] })
+    const input = { value: { invoiceId, amount: '900.00', reason: 'late' } }
+    const open = step(id, 'agent/clerk/1')!
+    expect(open).toMatchObject({
+      id: 'clerk', kind: 'agent', state: 'running', endedAt: null, input, output: null, problem: null, costUsd: ONE_CALL, waits: null, leftOut: 0,
+      models: [{ role: 'main', model: 'careful-1', costUsd: ONE_CALL }], tools: [{ id: 'book-refund', state: 'asked' }], asks: [{ role: 'finance-lead', state: 'open', about: { kind: 'approval', given: 0, needed: 1 } }],
+    })
+    expect(Date.parse(open.startedAt!)).toBeGreaterThanOrEqual(Date.parse(step(id, 'agent')!.startedAt!))
+    expect(refundsOf(business, invoiceId)).toEqual([])
+    // it waits for no time and no event
+    expect(await say(id, { do: 'go_on', step: 'agent/clerk/1' })).toBe('The step "agent/clerk/1" waits for no time and no event.')
+    expect(await decides(id, 'agent/clerk/1', 'yes')).toBeNull()
+    expect(await resultOf(id)).toMatchObject({ state: 'done', output: { value: { answer: { refund: 'all is done' } } } })
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+    const ended = step(id, 'agent/clerk/1')!
+    expect(ended).toMatchObject({ state: 'done', startedAt: open.startedAt, input, output: { value: { refund: 'booked' } }, problem: null, costUsd: '0.00225', tools: [{ id: 'book-refund', state: 'done' }], asks: [{ state: 'given' }] })
+    expect(Date.parse(ended.endedAt!)).toBeGreaterThanOrEqual(Date.parse(ended.startedAt!))
+    // the step costs what its agent and the helper cost together
+    expect(step(id, 'agent')).toMatchObject({ state: 'done', costUsd: '0.0045', asks: [], tools: [] })
+  }, 60_000)
+
+  test('each call of a helper has its own entry, in a run that another workflow started, and a "no" goes to the one that was asked', async () => {
+    const invoiceId = await newInvoice(business)
+    vendors.plan(calls('clerk', invoiceId), calls('book-refund', invoiceId), says('refused'), calls('clerk', invoiceId, '20.00'), calls('book-refund', invoiceId, '20.00'), says('booked'), says('half of it'))
+    const id = order({ start: { workflow: 'around' }, input: { invoiceId, amount: '900.00' } }, withTeam())
+    await asks(id, 'assess>assess/clerk/1')
+    expect(await decides(id, 'assess>assess/clerk/1', 'no', 'Not so much')).toBeNull()
+    expect(await resultOf(id)).toMatchObject({ state: 'done', output: { value: { refund: 'half of it' } } })
+    expect([...stepsOf(id).values()].map(({ key, id: name, state }) => [key, name, state])).toEqual([
+      ['assess', 'assess', 'done'], ['assess>assess', 'assess', 'done'], ['assess>assess/clerk/1', 'clerk', 'done'], ['assess>assess/clerk/2', 'clerk', 'done'],
+    ])
+    expect(step(id, 'assess>assess/clerk/1')).toMatchObject({ output: { value: { refund: 'refused' } }, asks: [{ state: 'refused' }], tools: [{ state: 'refused' }] })
+    expect(step(id, 'assess>assess/clerk/2')).toMatchObject({ input: { value: { amount: '20.00' } }, output: { value: { refund: 'booked' } }, asks: [], tools: [{ state: 'done' }] })
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+  }, 60_000)
+
+  test('an agent that begins anew after an error: what it and its helper do then is told and asked too', async () => {
+    const [invoiceId, other] = [await newInvoice(business), await newInvoice(business)]
+    vendors.plan(calls('clerk', invoiceId, '20.00'), says('nothing to do'), NO_ANSWER, calls('clerk', invoiceId), calls('book-refund', invoiceId), says('booked'), says('all is done'))
+    const id = order({ start: { workflow: 'team' }, input: { invoiceId, amount: '900.00' } }, withTeam())
+    await asks(id, 'assess/attempt-2/clerk/1')
+    expect(await decides(id, 'assess/attempt-2/clerk/1', 'yes')).toBeNull()
+    expect(await resultOf(id)).toMatchObject({ state: 'done' })
+    expect([...stepsOf(id).values()].map(({ key, id: name, state }) => [key, name, state])).toEqual([['assess', 'assess', 'done'], ['assess/clerk/1', 'clerk', 'done'], ['assess/attempt-2/clerk/1', 'clerk', 'done']])
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+    expect(step(id, 'assess')!.models.map(({ failure }) => failure !== null)).toEqual([false, true, false, false])
+
+    vendors.plan(NO_ANSWER, calls('book-refund', other), says('booked'))
+    const alone = order({ start: { workflow: 'alone' }, input: { invoiceId: other, amount: '900.00' } }, withTeam())
+    await asks(alone, 'assess')
+    expect(await decides(alone, 'assess', 'yes')).toBeNull()
+    expect(await resultOf(alone)).toMatchObject({ state: 'done' })
+    expect([...stepsOf(alone).keys()]).toEqual(['assess'])
+    expect(step(alone, 'assess')).toMatchObject({ tools: [{ id: 'book-refund', state: 'done' }], asks: [{ state: 'given' }] })
+    expect(step(alone, 'assess')!.models.length).toBe(3)
+    expect(refundsOf(business, other)).toEqual(['booked'])
+  }, 60_000)
+
+  test('a helper that is refused before it begins, one that fails, and one whose try is ended', async () => {
+    const invoiceId = await newInvoice(business)
+    vendors.plan({ kind: 'tool', name: 'clerk', input: '{ "invoiceId": 5 }' }, calls('clerk', invoiceId), NO_ANSWER, says('no refund'))
+    const id = order({ start: { workflow: 'team' }, input: { invoiceId, amount: '900.00' } }, withTeam())
+    expect(await resultOf(id)).toMatchObject({ state: 'done' })
+    const [refused, failed] = [step(id, 'assess/clerk/1')!, step(id, 'assess/clerk/2')!]
+    expect(refused).toMatchObject({ state: 'failed', input: { value: { invoiceId: 5 } }, output: null, costUsd: '0', models: [] })
+    expect(refused.problem!.message).not.toBe('')
+    expect(failed).toMatchObject({ state: 'failed', output: null, costUsd: '0' })
+    expect(failed.problem!.message).not.toBe('')
+    expect(failed.models.length).toBe(1)
+
+    vendors.reset()
+    vendors.plan(calls('clerk', invoiceId), calls('book-refund', invoiceId))
+    const left = order({ start: { workflow: 'team' }, input: { invoiceId, amount: '900.00' } }, withTeam())
+    await asks(left, 'assess/clerk/1')
+    expect(await stopped(left)).toBe('canceled')
+    expect(refundsOf(business, invoiceId)).toEqual([])
+  }, 60_000)
+
+  test('a try that nobody ended in time: its step and the helper in it are told as ended, and what was asked is withdrawn', async () => {
+    const invoiceId = await newInvoice(business)
+    await program.stop()
+    program = await start({ longestMs: 4_000 })
+    try {
+      vendors.plan(calls('clerk', invoiceId), calls('book-refund', invoiceId))
+      const id = order({ start: { workflow: 'around' }, input: { invoiceId, amount: '900.00' } }, withTeam())
+      await asks(id, 'assess>assess/clerk/1')
+      expect(await resultOf(id)).toMatchObject({ state: 'canceled', problem: { message: 'Nobody ended this try within a day.' } })
+      expect([...stepsOf(id).values()].map(({ key, state }) => [key, state])).toEqual([['assess', 'canceled'], ['assess>assess', 'canceled'], ['assess>assess/clerk/1', 'canceled']])
+      const { endedAt, output, problem, asks: asked } = step(id, 'assess>assess/clerk/1')!
+      expect({ endedAt, output, problem, asked }).toMatchObject({ endedAt: step(id, 'assess>assess')!.endedAt, output: null, problem: null, asked: [{ state: 'withdrawn' }] })
+      expect(refundsOf(business, invoiceId)).toEqual([])
+    } finally {
+      await program.stop()
+      program = await start()
+    }
+  }, 90_000)
+
+  test('two people for what a helper asks', async () => {
+    const invoiceId = await newInvoice(business)
+    vendors.plan(calls('clerk', invoiceId), calls('book-refund', invoiceId), says('booked'), says('all is done'))
+    const id = order({ start: { workflow: 'team' }, input: { invoiceId, amount: '900.00' } }, withTeam(replaced('ontology/actions/book-refund.yaml', 'by: role:finance-lead,', 'by: role:finance-lead, people: 2,')))
+    await asks(id, 'assess/clerk/1')
+    expect(openAsk(id, 'assess/clerk/1').about).toMatchObject({ given: 0, needed: 2 })
+    expect(await decides(id, 'assess/clerk/1', 'yes')).toBeNull()
+    await comesTo(id, 'one yes is told', () => (step(id, 'assess/clerk/1')!.asks[0]!.about as { given: number }).given === 1)
+    expect(refundsOf(business, invoiceId)).toEqual([])
+    expect(await decides(id, 'assess/clerk/1', 'yes')).toBeNull()
+    expect(await resultOf(id)).toMatchObject({ state: 'done' })
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+  }, 60_000)
+})
+
 describe('what a draft reaches', () => {
   const refusal = (name: string) => `The connection "${name}" is not marked as one for tests in this area, and a draft that somebody tries reaches no other.`
 

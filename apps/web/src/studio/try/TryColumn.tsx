@@ -12,7 +12,7 @@ import type { TryPlace } from './place'
 import { inPlace, standingsIn } from './standing'
 import { stepToBeginAt } from './start'
 import { StepCard } from './StepCard'
-import { needsSomebody, tookMs, type StepName } from './steps'
+import { endedWith, needsSomebody, tookMs, type StepName } from './steps'
 import { isForGood, type SaidToTry, type SeenTry, type TryStore } from './try-store'
 import type { Say } from './use-saying'
 import { failureWords, stepTitle, tookWords, TRY_STATES } from './words'
@@ -48,7 +48,12 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
   const tryId = store.tryId
   const [kind, id] = [seen?.try.start.kind ?? 'workflow', seen?.try.start.id ?? '']
   const standingOf = useMemo(() => standingsIn(model, { kind, id }), [model, kind, id])
-  const steps = useMemo(() => inPlace(seen?.steps ?? [], standingOf), [seen?.steps, standingOf])
+  const isOver = seen !== null && seen.isWhole && seen.try.state !== 'waiting' && seen.try.state !== 'running'
+  const endedAt = seen?.try.endedAt ?? null
+  const steps = useMemo(() => {
+    const all = seen?.steps ?? []
+    return inPlace(isOver ? all.map((step) => endedWith(step, endedAt)) : all, standingOf)
+  }, [seen?.steps, isOver, endedAt, standingOf])
   const say = useCallback<Say>(async (what) => {
     const { number } = await client.call('studio.tries.say', { params: { ...params, tryId }, body: { what } })
     store.now()

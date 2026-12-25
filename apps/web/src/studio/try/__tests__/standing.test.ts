@@ -80,6 +80,10 @@ describe('the steps of a try', () => {
     expect(put('look/1/1', 'look/2/1', 'read', 'last', 'look/2/1/clerk/1', 'read/clerk/1', 'look/1/1/clerk/1', 'read/clerk/1/scout/1', 'read/clerk/2', 'look/1/1/back-1', 'look/1/1/clerk/1/back-1')).toEqual([
       'look/1/1', 'look/1/1/clerk/1', 'look/2/1', 'look/2/1/clerk/1', 'read', 'read/clerk/1', 'read/clerk/1/scout/1', 'read/clerk/2', 'last', 'look/1/1/back-1', 'look/1/1/clerk/1/back-1',
     ])
+    // the agent began anew after an error, and what its helpers do then has another key
+    expect(put('look/1/1', 'read', 'look/1/1/clerk/1', 'read/clerk/1', 'last', 'look/1/1/attempt-2/clerk/1', 'read/attempt-2/clerk/1', 'read/attempt-3/clerk/1', 'look/1/1/back-1', 'look/1/1/back-1/attempt-2/clerk/1')).toEqual([
+      'look/1/1', 'look/1/1/clerk/1', 'look/1/1/attempt-2/clerk/1', 'read', 'read/clerk/1', 'read/attempt-2/clerk/1', 'read/attempt-3/clerk/1', 'last', 'look/1/1/back-1', 'look/1/1/back-1/attempt-2/clerk/1',
+    ])
   })
 
   test('of which the holder is missing stand below the next one that is there', () => {

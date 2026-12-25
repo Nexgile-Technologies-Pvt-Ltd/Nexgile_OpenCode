@@ -8,7 +8,7 @@ import { canBeTest, idFrom, testOf } from '../as-test'
 import { asJson, draftOf, LONGEST_TYPED, readInput, type InputDraft } from '../input'
 import { placeOf, queryOf } from '../place'
 import { areasFor, inputOfStep, stepToBeginAt, thingOf, thingsOf } from '../start'
-import { fieldsOfStep, isOfInterest, namesOf, needsSomebody, tookMs, wordsOfTool } from '../steps'
+import { fieldsOfStep, endedWith, isOfInterest, namesOf, needsSomebody, tookMs, wordsOfTool } from '../steps'
 import { approval, area, AT, DONE, EVERYTHING, INPUT, LATER, MODEL, OTHER, ours, question, REFUND, runtime, said, seen, START, step, tried, TRY } from './made-up'
 
 describe('the address', () => {
@@ -138,23 +138,31 @@ describe('the names of steps', () => {
   })
   test('a helper stands below the step of its agent', () => {
     expect(named('think/helper/1', 'helper')).toEqual([EVERYTHING.agents.helper!.title, '1', 0, 1, null])
+    // its agent had begun anew after an error, in the second round and after the run came back to it
+    expect(named('think/attempt-3/helper/2', 'helper')).toEqual([EVERYTHING.agents.helper!.title, '2', 2, 1, null])
+    expect(named('more>every-look/2/back-1/attempt-2/helper/1', 'helper')).toEqual([EVERYTHING.agents.helper!.title, '1', 1, 3, null])
+    expect(named('think/attempt-2/1', 'attempt-2')).toEqual(['attempt-2', '1', 0, 1, null])
+    expect(named('think/attempt-2/3-way/1', '3-way')).toEqual(['3-way', '1', 1, 1, null])
   })
   test('a step that the package does not have any more keeps its id', () => {
     expect(named('was-here/2')).toEqual(['was-here', '2', 0, 0, null])
     expect(named('was-here>look')).toEqual(['look', '', 0, 1, null])
-    expect(namesOf(MODEL, { kind: 'workflow', id: 'gone' })({ key: 'constructor', id: 'constructor' })).toEqual({ title: 'constructor', places: [], again: 0, depth: 0, step: null })
+    expect(namesOf(MODEL, { kind: 'workflow', id: 'gone' })({ key: 'constructor', id: 'constructor' })).toEqual({ title: 'constructor', places: [], again: 0, depth: 0, step: null, agent: null })
   })
   test('an agent alone is its own step', () => {
-    expect(namesOf(MODEL, { kind: 'agent', id: 'letter-reader' })({ key: 'agent', id: 'letter-reader' })).toEqual({ title: 'Reads the letter of the customer', places: [], again: 0, depth: 0, step: null })
+    expect(namesOf(MODEL, { kind: 'agent', id: 'letter-reader' })({ key: 'agent', id: 'letter-reader' })).toEqual({ title: 'Reads the letter of the customer', places: [], again: 0, depth: 0, step: null, agent: 'letter-reader' })
   })
   test('the fields of what a step got and gave are those of the package', () => {
     const steps = Object.fromEntries(MODEL.workflows.refund!.steps.map((one) => [one.id, one]))
-    const names = (id: string) => { const { input, output } = fieldsOfStep(MODEL, steps[id]!); return [input.map(({ id }) => id), output.map(({ id }) => id)] }
+    const names = (id: string) => { const { input, output } = fieldsOfStep(MODEL, { step: steps[id]!, agent: null }); return [input.map(({ id }) => id), output.map(({ id }) => id)] }
     expect(names('invoice')).toEqual([['invoiceId'], ['invoiceId', 'customerId', 'amount', 'status']])
     expect(names('decide')).toEqual([['amount', 'status'], ['allowed', 'reason']])
     expect(names('read-letter')).toEqual([['invoiceId', 'letter'], ['amount', 'reason']])
     expect(names('allowed')).toEqual([[], []])
-    expect(fieldsOfStep(MODEL, null)).toEqual({ input: [], output: [] })
+    for (const agent of [null, 'gone', 'constructor']) expect(fieldsOfStep(MODEL, { step: null, agent })).toEqual({ input: [], output: [] })
+    // a helper, or an agent that is tried alone
+    const { input, output } = fieldsOfStep(MODEL, { step: null, agent: 'letter-reader' })
+    expect([input.map(({ id }) => id), output.map(({ id }) => id)]).toEqual(names('read-letter'))
     expect(wordsOfTool(MODEL, { kind: 'action', id: 'gone' })).toEqual({ title: 'gone', input: [], output: [] })
   })
 })
@@ -169,6 +177,16 @@ test('what stands open on the page, and how long a step took', () => {
   // the clock of this computer is behind that of the Runtime
   expect(tookMs({ startedAt: AT, endedAt: null }, Date.parse(AT) - 2_000)).toBe(0)
   expect(tookMs({ startedAt: null, endedAt: null }, 0)).toBeNull()
+})
+
+test('a step that was open when the try was over goes on no more, and nobody is asked there any more', () => {
+  const asked = step({ key: 'a', state: 'running', startedAt: AT, endedAt: null, asks: [approval({}, { id: 'one', state: 'given' }), approval({}, { id: 'two' })] })
+  const ended = endedWith(asked, LATER)
+  expect(ended).toEqual({ ...asked, state: 'canceled', endedAt: LATER, asks: [asked.asks[0]!, { ...asked.asks[1]!, state: 'withdrawn' }] })
+  expect([needsSomebody(asked), needsSomebody(ended), isOfInterest(ended)]).toEqual([true, false, false])
+  const waits = step({ key: 'b', state: 'waiting', startedAt: AT, endedAt: null, waits: { for: 'time' } })
+  expect(endedWith(waits, null)).toEqual({ ...waits, state: 'canceled', endedAt: AT, waits: null })
+  for (const state of ['done', 'failed', 'skipped', 'canceled', 'taken_over'] as const) { const one = step({ key: 'c', state }); expect(endedWith(one, LATER)).toBe(one) }
 })
 
 describe('a test case of a try', () => {

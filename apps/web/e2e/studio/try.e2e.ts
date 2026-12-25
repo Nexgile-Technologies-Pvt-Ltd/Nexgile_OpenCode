@@ -8,7 +8,8 @@
  *   middle. Several letters at the same time.
  * - Up to four models side by side. Stopped from the page. An input of 5 MB. A newer version while it runs.
  * - No Runtime, one that is too old or away, one that refuses; two people with one try; a viewer; another organisation.
- * - Somebody without a Runtime, in the test Runtime of ours: the real program, a scripted model and a made-up finance system.
+ * - Somebody without a Runtime, in the test Runtime of ours: the real program, a scripted model and a made-up finance system. There, too, an
+ *   agent whose helper needs an approval.
  * - A phone (320 px), the keyboard, axe in both themes, reload and back.
  */
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
@@ -21,7 +22,7 @@ import { stack } from '../support/stack.ts'
 import { example, makeProject, runnableExample } from './support/projects.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
 import { startTestRuntime } from './support/test-runtime.ts'
-import { ASK, BOOK, BOOKED, column, DECIDE, FOUR_MODELS, INVOICE, LETTER, READ_LETTER, REAL_AREA, refundWithPause, REST, stepOf, triesPath, tryArea, TryRuntime, value } from './support/tries.ts'
+import { ASK, BOOK, BOOKED, column, DECIDE, FOUR_MODELS, INVOICE, LETTER, READ_LETTER, REAL_AREA, refundWithPause, REST, stepOf, triesPath, tryArea, TryRuntime, value, withClerk } from './support/tries.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -390,6 +391,8 @@ test('stopped from the page, by hand at each moment; and an input of 5 MB', asyn
   // The run that never ends is stopped, and the Runtime hears it
   await page.locator('[data-stop-try]').click()
   await expect(page.locator('[data-try-state="stopped"]')).toBeVisible()
+  // nobody tells its end any more, and it does not say "Running" for ever
+  await expect(stepOf(page, 'read-letter')).toHaveAttribute('data-step-state', 'canceled')
   expect((await runtime.news({ busy: [order!.id], free: 0 })).stopped).toEqual([order!.id])
   await expect(page.locator('[data-make-test]')).toHaveCount(0)
   // again with the same 5 MB, which stand in no field
@@ -562,6 +565,55 @@ test('somebody without a Runtime tries a draft in ours: the real program, from t
   // nobody lends one any more
   await page.goto(triesPath(org, project))
   await expect(page.locator('[data-no-area="0"]')).toContainText('Connect one first.')
+})
+
+test('an agent whose helper needs an approval, in ours: it is asked below the agent, and a test case of it knows the step', async ({ page, org }) => {
+  test.slow()
+  const project = await makeProject(page.request, org, 'Refund a customer', withClerk(runnableExample('refund')))
+  const operator = await signedInRequestContext('owner@globex.test')
+  const ours = await startTestRuntime(operator.request, 'Test Runtime')
+  try {
+    const begin = async (amount: string) => {
+      await page.goto(triesPath(org, project))
+      await page.locator('[data-try-what]').selectOption({ label: 'Leads the clerks' })
+      await field(page, 'letter').fill(`inv-1002 arrived broken, pay back ${amount}`)
+      await startButton(page).click()
+    }
+    const [lead, clerk] = [stepOf(page, 'agent'), stepOf(page, 'agent/clerk/1')]
+    await begin('600.00')
+    await expect(clerk.locator('[data-try-ask]')).toContainText('EUR 600', { timeout: 15_000 })
+    await expect(clerk).toHaveAttribute('data-step-state', 'running')
+    await expect(clerk.getByRole('heading', { level: 3 })).toContainText('Books the refund (1)')
+    await expect(page.locator('[data-try-now]')).toContainText('Books the refund (1)')
+    // the letter that its agent has given it, with the name of the field
+    await expect(clerk.locator('[data-step-details]')).toContainText('inv-1002 arrived broken, pay back 600.00')
+    await expect(clerk.locator('[data-step-details]')).toContainText('The letter')
+    await expect(lead.locator('[data-try-ask]')).toHaveCount(0)
+    await expectAccessible(page)
+    await shot(page, 'helper-asks')
+    await page.setViewportSize({ width: 320, height: 800 })
+    await expectNoSidewaysScroll(page, 'a helper that asks at 320 px')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await clerk.locator('[data-say-yes]').click()
+    await expect(page.locator('[data-try-result="done"]')).toContainText('booked', { timeout: 15_000 })
+    await expect(clerk).toHaveAttribute('data-step-state', 'done')
+    await shot(page, 'helper-done')
+    await page.locator('[data-make-test]').click()
+    await expect(page.locator('[data-settings-dialog="studio-try-test"] pre')).toContainText('step: agent')
+    await page.keyboard.press('Escape')
+
+    // stopped while the helper waits for the yes: neither goes on, and nobody is asked there any more
+    await begin('700.00')
+    await expect(clerk.locator('[data-say-yes]')).toBeVisible({ timeout: 15_000 })
+    await page.locator('[data-stop-try]').click()
+    await expect(page.locator('[data-try-state="stopped"]')).toBeVisible()
+    for (const one of [lead, clerk]) await expect(one).toHaveAttribute('data-step-state', 'canceled')
+    await expect(clerk.locator('[data-say-yes]')).toHaveCount(0)
+    await shot(page, 'helper-stopped')
+  } finally {
+    await ours.close()
+    await operator.request.dispose()
+  }
 })
 
 test('a viewer looks and starts nothing, and another organisation sees nothing', async ({ page, org, addMember, browser }) => {

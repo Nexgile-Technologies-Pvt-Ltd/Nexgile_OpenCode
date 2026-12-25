@@ -27,6 +27,8 @@ export async function startTestRuntime(request: APIRequestContext, name: string)
     await mark('--off')
     await program.close()
     await closeStudio(request, home)
+    // one person may have ten organisations: the eleventh run on a stack would find no place
+    await client.call('orgs.delete', { params: { orgId: org.id }, body: { confirmSlug: slug } })
   }
   try {
     await program.says('ready')

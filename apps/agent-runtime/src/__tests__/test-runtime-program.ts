@@ -1,7 +1,7 @@
 /**
  * The test Runtime of ours (STU-10, docs/agents/try-a-draft.md) as a program for apps/web/e2e/studio/try.e2e.ts: the real Runtime with one area
  * for tests, the made-up finance system, one for each try, and a scripted model that reads a letter of the example `refund`. It has a database of
- * its own on the server of TEST_DATABASE_URL, which goes with it.
+ * its own on the server of TEST_DATABASE_URL, which goes with it. An agent with the helper "clerk" asks it, and the clerk books the refund.
  *
  *     bun apps/agent-runtime/src/__tests__/test-runtime-program.ts <address of Studio> <pairing code>
  *
@@ -20,7 +20,13 @@ const vendors = await startVendors()
 /** It finds the invoice and the amount in a letter such as "inv-1009 arrived broken, pay back 520.00". */
 vendors.plan(...Array.from({ length: 1_000 }, () => ({ body }: { body: Record<string, unknown> }) => {
   const [, invoiceId = 'none', amount = '0.00'] = /(inv-\d+) arrived broken, pay back (\d+\.\d\d)/.exec(JSON.stringify(body)) ?? []
-  return { kind: 'text' as const, text: [JSON.stringify({ invoiceId, amount, reason: 'broken' })] }
+  const names = ((body.tools ?? []) as Array<{ function: { name: string } }>).map((tool) => tool.function.name)
+  const name = ['clerk', 'book-refund'].find((one) => names.includes(one))
+  if (name === undefined) return { kind: 'text' as const, text: [JSON.stringify({ invoiceId, amount, reason: 'broken' })] }
+  const isDone = (body.messages as Array<{ role: string }>).some(({ role }) => role === 'tool')
+  if (isDone) return { kind: 'text' as const, text: [JSON.stringify({ refund: 'booked' })] }
+  const letter = `${invoiceId} arrived broken, pay back ${amount}`
+  return { kind: 'tool' as const, name, input: JSON.stringify(name === 'clerk' ? { letter } : { invoiceId, amount, reason: 'broken' }) }
 }))
 const model = (name: string) => `{ connection: scripted, model: ${name}, prices: { input: "1.00", output: "5.00" } }`
 const t = await createInstallation(

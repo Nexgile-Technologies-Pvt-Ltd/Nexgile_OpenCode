@@ -10,8 +10,10 @@ import { inputOfStep } from './start'
 
 export interface StepName extends Pick<Standing, 'places' | 'again' | 'depth'> {
   title: string
-  /** Null for a helper, and when the package does not have it any more. */
+  /** Null for a helper, for an agent that is tried alone, and when the package does not have it any more. */
   step: Step | null
+  /** The agent, when that is a helper or is tried alone. */
+  agent: string | null
 }
 
 /** The names of all steps of a package. `start` is what was tried. */
@@ -22,8 +24,9 @@ export function namesOf(model: PackageModel, start: StudioTryStart): (step: Pick
   const name = ({ key, id }: Pick<TryStep, 'key' | 'id'>): StepName => {
     const { places, again, depth, step, askedBy } = standingOf(key)
     // a helper of an agent stands below its step. An agent that is tried alone is the step "agent"
-    if (askedBy !== null) return { title: agentTitle(id), places, again, depth, step: null }
-    return { title: start.kind === 'agent' ? agentTitle(start.id) : (step?.title ?? id), places, again, depth, step }
+    if (askedBy !== null) return { title: agentTitle(id), places, again, depth, step: null, agent: id }
+    const agent = start.kind === 'agent' ? start.id : null
+    return { title: agent === null ? (step?.title ?? id) : agentTitle(agent), places, again, depth, step, agent }
   }
   return (one) => {
     const known = names.get(one.key)
@@ -55,8 +58,11 @@ export function wordsOfRule(model: PackageModel, id: string): { title: string; o
   return { title: rule?.title ?? id, output: placesOf(rule?.output) }
 }
 /** The fields of what a step got and gave, when the package names them. */
-export function fieldsOfStep(model: PackageModel, step: Step | null): { input: readonly Field[]; output: readonly Field[] } {
-  if (!step) return { input: NO_FIELDS, output: NO_FIELDS }
+export function fieldsOfStep(model: PackageModel, { step, agent }: Pick<StepName, 'step' | 'agent'>): { input: readonly Field[]; output: readonly Field[] } {
+  if (!step) {
+    const alone = agent === null ? undefined : entry(model.agents, agent)
+    return { input: placesOf(alone?.input), output: placesOf(alone?.output) }
+  }
   const input = placesOf(inputOfStep(model, step))
   switch (step.kind) {
     case 'read': return { input, output: wordsOfTool(model, { kind: 'read', id: step.read }).output }
@@ -72,6 +78,10 @@ export const isOpen = ({ state }: Pick<TryAsk, 'state'>): boolean => state === '
 export const needsSomebody = (step: TryStep): boolean => step.waits !== null || step.asks.some(isOpen)
 /** Shown open without a press: where somebody is asked, what goes on now, and what went wrong. */
 export const isOfInterest = (step: TryStep): boolean => needsSomebody(step) || step.state === 'running' || step.state === 'failed'
+
+/** A step that was open when the try was over: a person stopped it, or its Runtime was lost. Nobody tells its end any more, and nothing goes on in it. */
+export const endedWith = (step: TryStep, endedAt: string | null): TryStep =>
+  step.state !== 'running' && step.state !== 'waiting' ? step : { ...step, state: 'canceled', endedAt: endedAt ?? step.startedAt, waits: null, asks: step.asks.map((ask) => (isOpen(ask) ? { ...ask, state: 'withdrawn' } : ask)) }
 
 /** The milliseconds that a step took. `now` for one that has no end yet. */
 export function tookMs({ startedAt, endedAt }: { startedAt: string | null; endedAt: string | null }, now: number): number | null {

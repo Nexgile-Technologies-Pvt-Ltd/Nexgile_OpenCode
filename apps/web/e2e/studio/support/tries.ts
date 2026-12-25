@@ -64,6 +64,18 @@ export function refundWithPause(): TextFile[] {
   return example('refund').map((file) => (file.path === 'workflows/refund.yaml' ? { ...file, content: file.content.replace('  - id: allowed\n', '  - { id: rest, title: Wait two days, kind: wait, for: 48h }\n\n  - id: allowed\n') } : file))
 }
 
+/** Two more agents: the lead has a helper, the clerk, and only the clerk books. From 500 euros on, finance has to agree. */
+export function withClerk(files: TextFile[]): TextFile[] {
+  const agent = (id: string, title: string, more: string) => ({ path: `agents/${id}.yaml`, content: `id: ${id}\ntitle: ${title}\nrole: You pay money back.\ninstructions: Do what the letter asks for.\nmodel: main\nmode: act\n${more}
+input: { type: object, properties: { letter: { type: string, title: The letter } }, required: [letter] }\noutput: { type: object, properties: { refund: { type: string, title: The refund } }, required: [refund] }
+budget: { money: { amount: "1.00", currency: EUR } }\nmax_model_calls: 4\nmax_answer_tokens: 1000\nmax_tool_calls: 4\ntimeout: 5m\n` })
+  return [
+    ...files,
+    agent('lead', 'Leads the clerks', 'tools: []\nteam: { helpers: [{ agent: clerk, hands_over: [invoice] }], tools: [action:book-refund] }'), agent('clerk', 'Books the refund', 'tools: [action:book-refund]'),
+    { path: 'policies/clerks.cedar', content: ['lead', 'clerk'].map((id) => `permit (principal == Agent::"${id}", action == Action::"book-refund", resource);\n`).join('') },
+  ]
+}
+
 export const value = (value: unknown) => ({ value })
 export const LETTER = 'The lamp arrived broken. I want my money back. مرحبا 👋'
 const DONE = { state: 'done', endedAt: '2026-12-25T10:00:02.500Z' } as const

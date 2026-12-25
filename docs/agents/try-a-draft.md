@@ -83,6 +83,7 @@ A release that is activated in an area for tests is something else. It was signe
 | Approvals and questions | Nobody of the area is asked, and nothing stands in an inbox. The person who tries the draft answers for everybody. When two people have to say yes, they say it twice |
 | Waits | They wait as in a real run. The person can say "go on now": then a wait for time ends, and a wait for an event goes on with what the person says the event brings. That has to fit what the step expects |
 | An agent alone | A draft can be tried with one agent and no workflow. It is then the only step, `agent` |
+| A helper of an agent | It stands below the step of the agent that asked it, once for each call, with what it was given, what it did and what it cost. When it needs an approval, you are asked there. The cost of the step holds that of its helpers |
 | Its version | The run stays on the draft with which it began. Two people can try two versions at the same time |
 | Its end | The person stops it, or it ends by itself. When nobody has ended it after a day, it is canceled. So is a try that was stopped while the Runtime was off, five minutes after its next start |
 
@@ -204,6 +205,8 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
 - **What is told.** `POST /api/v1/studio-link/orders/:orderId/progress` brings whole steps, whenever one has changed; a step that comes again
   takes the place of the one before (`TryProgress` in `packages/agent-spec/src/studio-link/tries.ts`). Values longer than 100 KB come as their
   beginning. The answer to the order says how the run ended (`TryResult`).
+  A helper is no step of the workflow: it is told under the key of its step and its own call, such as `assess/clerk/1`, or
+  `assess/attempt-2/clerk/1` after its agent had begun anew. All that is known of it comes from the record of the run.
 - **What the person says** comes with Studio's news (`said`), each with a number from 1 on. The Runtime tells what became of each number.
   After a restart it hears all of them again, and what was done is not done twice.
 - **The id of the order is the id of the run.** A Runtime that stops in the middle goes on with the same run at its next start, or another
