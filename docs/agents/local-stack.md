@@ -94,6 +94,20 @@ An order holds for the next `times` calls that match its `system`, `method` and 
 
 `GET /_dev/state` shows everything that is in the systems now, and what still waits. A test compares it with what an agent said: after `lost_answer` the agent got no answer, and the refund is in the state all the same. `GET /_dev/calls` lists the last 500 calls with the fault that each met.
 
+### A world for each test
+
+Tests that run side by side must not see each other. `POST /_dev/worlds` makes all systems once more, below an address of its own, with their own state, faults and calls:
+
+```sh
+curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/json' \
+  -d '{ "start": { "ledgerly": { "customers": [{ "id": "cus-1" }], "invoices": [{ "id": "inv-1", "customerId": "cus-1", "total": "120.00" }] } } }'
+# { "id": "…", "url": "http://127.0.0.1:4151/_worlds/…", "urls": { "ledgerly": "http://127.0.0.1:4151/_worlds/…/ledgerly" } }
+```
+
+- A system that `start` does not name begins as always. In one that it names, a list that is left out is empty. A field that is left out gets a plain value (`EUR`, `paid`), and a row that the system could not hold is refused with a sentence.
+- All commands of `/_dev` are there again below `url`, for this world alone: `<url>/_dev/faults`, `<url>/_dev/state`, `<url>/_dev/settle`.
+- `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
+
 ## Stockly, a made-up database
 
 Stockly is the database of a made-up company that keeps tools in four warehouses, as a customer's own database looks after twenty years: tables with keys and comments, tables that point to others without saying so, names that nobody explains, rights for each row, and data that is wrong on purpose. It is the database `stockly` in the cluster of the command. Nothing in it is a real company, person or account.

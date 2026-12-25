@@ -299,11 +299,105 @@ describe('the true state', () => {
     const { body } = await dev('GET', '/_dev')
     expect(body.systems.ledgerly).toMatchObject({ url: business.urls.ledgerly, description: `${business.urls.ledgerly}/openapi.json`, signIn: { 'X-Api-Key': DEV_LEDGERLY.apiKeys, basic: DEV_LEDGERLY.basic } })
     expect(body.faults).toEqual(FAULTS)
-    expect(Object.keys(body.commands)).toEqual(['POST /_dev/faults', 'GET /_dev/faults', 'DELETE /_dev/faults', 'GET /_dev/state', 'GET /_dev/calls', 'POST /_dev/settle', 'POST /_dev/expire_tokens', 'POST /_dev/reset'])
+    expect(Object.keys(body.commands)).toEqual(['POST /_dev/faults', 'GET /_dev/faults', 'DELETE /_dev/faults', 'GET /_dev/state', 'GET /_dev/calls', 'POST /_dev/settle', 'POST /_dev/expire_tokens', 'POST /_dev/reset', 'POST /_dev/worlds', 'GET /_dev/worlds', 'DELETE /_dev/worlds/<id>'])
     expect((await dev('GET', '/_dev/nothing')).status).toBe(404)
     expect([(await dev('POST', '/_dev/state')).status, (await dev('GET', '/_dev/reset')).status, (await dev('GET', '/_dev/settle')).status]).toEqual([405, 405, 405])
     expect((await dev('GET', '/sap/orders')).body.error).toContain('no system answers at /sap/orders')
     expect((await dev('GET', '/healthz')).body).toEqual({ ok: true, name: 'fake-business', pid: process.pid })
+  })
+})
+
+describe('worlds: all systems once more, for one test alone', () => {
+  const START = { ledgerly: { customers: [{ id: 'cus-1' }], invoices: [{ id: 'inv-1', customerId: 'cus-1', total: '480.00' }, { id: 'inv-2', customerId: 'cus-1', total: '20.00', status: 'open', currency: 'USD', description: 'Lamp' }], refunds: [{ id: 'ref-000002', invoiceId: 'inv-1', amount: '80.00' }] } }
+  const open = async (start?: unknown): Promise<{ id: string; url: string; urls: { ledgerly: string } }> => {
+    const { status, body } = await dev('POST', '/_dev/worlds', start === undefined ? undefined : { start })
+    expect(status).toBe(201)
+    return body
+  }
+  const bookIn = (world: { urls: { ledgerly: string } }, key = 'k', amount = '100.00') => ask(`${world.urls.ledgerly}/refunds`, 'POST', { invoiceId: 'inv-1', amount, currency: 'EUR' }, { ...CLERK, 'idempotency-key': key })
+  const stateOf = async (world: { url: string }) => (await ask(`${world.url}/_dev/state`, 'GET')).body
+
+  it('begins with the rows that the test names, and with nothing else', async () => {
+    const world = await open(START)
+    const { ledgerly } = await stateOf(world)
+    expect(ledgerly.customers).toEqual([{ id: 'cus-1', name: 'Customer cus-1', email: 'customer@example.test', country: 'DE', segment: 'standard', createdAt: '2026-11-02T09:00:00.000Z' }])
+    expect(ledgerly.invoices.map((i: any) => [i.id, i.total, i.currency, i.status, i.refunded, i.refundable])).toEqual([['inv-1', '480.00', 'EUR', 'paid', '80.00', '400.00'], ['inv-2', '20.00', 'USD', 'open', '0.00', '0.00']])
+    expect([ledgerly.suppliers, ledgerly.tokensIssued]).toEqual([[], 0])
+    // without a start it is the company of the guide
+    expect((await stateOf(await open())).ledgerly.invoices).toHaveLength(12)
+    expect((await stateOf(await open({ ledgerly: {} }))).ledgerly).toEqual({ customers: [], invoices: [], refunds: [], suppliers: [], tokensIssued: 0 })
+  })
+
+  it('20 at the same time do not see each other: not the state, not the faults, not the calls, not a key that was used', async () => {
+    const worlds = await Promise.all(Array.from({ length: 20 }, () => open(START)))
+    // every second one loses its answer
+    await Promise.all(worlds.map((world, i) => (i % 2 ? ask(`${world.url}/_dev/faults`, 'POST', { fault: 'error_500' }) : null)))
+    const answers = await Promise.all(worlds.map((world) => bookIn(world, 'the same key')))
+    expect(answers.map(({ status }) => status)).toEqual(worlds.map((_, i) => (i % 2 ? 500 : 201)))
+    // the number of a row that the test named is not given away twice
+    expect(answers[0]!.body.id).toBe('ref-000003')
+    expect(answers[0]!.headers.get('location')).toBe(`${worlds[0]!.urls.ledgerly}/refunds/ref-000003`)
+    const states = await Promise.all(worlds.map(stateOf))
+    expect(states.map((state) => [state.ledgerly.refunds.length, state.calls])).toEqual(worlds.map((_, i) => (i % 2 ? [1, { total: 1, worked: 0 }] : [2, { total: 1, worked: 1 }])))
+    expect([business.calls, (business.state().ledgerly as any).refunds.length]).toEqual([[], 2])
+    // back to its own start, and not to that of the server
+    await ask(`${worlds[0]!.url}/_dev/reset`, 'POST')
+    expect((await stateOf(worlds[0]!)).ledgerly.refunds.map((r: any) => r.id)).toEqual(['ref-000002'])
+  })
+
+  it('what is late is done by the command of its own world, and never after the world was taken away', async () => {
+    const [one, two] = [await open(START), await open(START)]
+    for (const world of [one, two]) {
+      await ask(`${world.url}/_dev/faults`, 'POST', { fault: 'late', after_ms: 600_000 })
+      expect((await bookIn(world)).status).toBe(504)
+    }
+    expect((await ask(`${one.url}/_dev/settle`, 'POST')).body).toEqual({ done: 1 })
+    expect([(await stateOf(one)).ledgerly.refunds.length, (await stateOf(two)).ledgerly.refunds.length]).toEqual([2, 1])
+    expect((await dev('GET', '/_dev/worlds')).body.worlds.map(({ id }: any) => id)).toContain(one.id)
+    expect((await dev('DELETE', `/_dev/worlds/${one.id}`)).status).toBe(200)
+    expect((await dev('DELETE', `/_dev/worlds/${one.id}`)).status).toBe(404)
+    expect((await bookIn(one)).status).toBe(404)
+    expect((await dev('GET', '/_dev/worlds')).body.worlds.map(({ id }: any) => id)).not.toContain(one.id)
+    // `..` leaves neither the world nor the system
+    expect((await raw('GET', `/_worlds/${two.id}/../../_dev/state`)).status).toBe(404)
+    // a reset of the server leaves the tests that are at work alone
+    await dev('POST', '/_dev/reset')
+    expect((await stateOf(two)).waiting.late).toBe(1)
+  })
+
+  it('nothing waits for its time in a world that was taken away', async () => {
+    const world = business.openWorld(START)
+    await ask(`${world.url}/_dev/faults`, 'POST', { fault: 'late', after_ms: 600_000 })
+    await bookIn(world)
+    expect(world.state().waiting.late).toBe(1)
+    world.close()
+    expect(world.state().waiting.late).toBe(0)
+  })
+
+  it('its description and its help name the addresses of this world', async () => {
+    const world = await open(START)
+    expect((await ask(`${world.urls.ledgerly}/openapi.json`, 'GET')).body.servers).toEqual([{ url: world.urls.ledgerly }])
+    const { body } = await ask(`${world.url}/_dev`, 'GET')
+    expect(body.systems.ledgerly.url).toBe(world.urls.ledgerly)
+    expect(Object.keys(body.commands).filter((name) => name.includes('worlds'))).toEqual([])
+  })
+
+  it.each([
+    ['a system that nobody knows', { ledger: {} }, 'no system is called "ledger"'],
+    ['a list that nobody knows', { ledgerly: { bills: [] } }, 'The field "bills" is not known here'],
+    ['no list', { ledgerly: { invoices: {} } }, 'invoices is a list'],
+    ['a field that nobody knows', { ledgerly: { customers: [{ id: 'c', nmae: 'x' }] } }, 'The field "nmae" is not known here'],
+    ['a row without its id', { ledgerly: { customers: [{}] } }, 'The field id is missing'],
+    ['the same id twice', { ledgerly: { customers: [{ id: 'c' }, { id: 'c' }] } }, 'customers has "c" twice'],
+    ['a customer who is not there', { ledgerly: { invoices: [{ id: 'i', customerId: 'c', total: '1.00' }] } }, 'who is not in customers'],
+    ['an amount as a number', { ledgerly: { customers: [{ id: 'c' }], invoices: [{ id: 'i', customerId: 'c', total: 1 }] } }, 'is text with two decimals'],
+    ['more paid back than was paid', { ledgerly: { customers: [{ id: 'c' }], invoices: [{ id: 'i', customerId: 'c', total: '1.00' }], refunds: [{ id: 'r', invoiceId: 'i', amount: '1.01' }] } }, 'are more than its total'],
+    ['no object', [], 'start is a JSON object'],
+  ])('refuses %s, and makes no world', async (_, start, message) => {
+    const before = (await dev('GET', '/_dev/worlds')).body.worlds.length
+    const { status, body } = await dev('POST', '/_dev/worlds', { start })
+    expect([status, body.error]).toEqual([400, expect.stringContaining(message)])
+    expect((await dev('GET', '/_dev/worlds')).body.worlds).toHaveLength(before)
   })
 })
 

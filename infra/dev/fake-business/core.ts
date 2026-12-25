@@ -44,6 +44,9 @@ export interface MadeUpSystem {
   reset(): void
 }
 
+/** A state to start with that a system cannot have. */
+export class BadStart extends Error {}
+
 /** JSON text of a value. A bigint is written as a bare number, which `JSON.stringify` refuses to do. */
 export function toJson(value: unknown): string {
   const text = JSON.stringify(value, (_key, v: unknown) => (typeof v === 'bigint' ? `\u0001${v}\u0001` : v))

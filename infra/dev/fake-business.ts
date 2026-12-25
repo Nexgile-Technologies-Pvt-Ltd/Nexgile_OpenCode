@@ -16,6 +16,10 @@
  *   POST   /_dev/settle         does the work of every `late` call now, so that a test need not wait
  *   POST   /_dev/expire_tokens  every access token of Ledgerly ends now
  *   POST   /_dev/reset          back to what it starts with
+ *   POST   /_dev/worlds         { "start"?: { "ledgerly": { "customers": […], "invoices": […] } } } makes a world: a set of all systems
+ *                               below an address of its own (`url`), with its own state, faults, calls and `/_dev`
+ *   GET    /_dev/worlds         the worlds that there are
+ *   DELETE /_dev/worlds/<id>    takes one away
  *   GET    /_dev                all of this, the sign-ins and the faults, as JSON
  *
  * Usage: bun infra/dev/fake-business.ts [--port 4151] [--host 127.0.0.1] [--json]
@@ -24,7 +28,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { BadOrder, FAULTS, FaultQueue, isRecord, jsonOf, SYSTEM_NAMES, toJson, wrongShape, type Answer, type Call, type FaultKind, type FaultOrder, type MadeUpSystem, type SystemName } from './fake-business/core.ts'
+import { BadOrder, BadStart, FAULTS, FaultQueue, isRecord, jsonOf, SYSTEM_NAMES, toJson, wrongShape, type Answer, type Call, type FaultKind, type FaultOrder, type MadeUpSystem, type SystemName } from './fake-business/core.ts'
 import { createLedgerly, DEV_LEDGERLY, type Ledgerly } from './fake-business/ledgerly.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
@@ -37,6 +41,7 @@ export const FAKE_BUSINESS_PORT_VARIABLE = 'NEXGILE_DEV_BUSINESS_PORT'
 const CALLS_KEPT = 20_000
 const CALLS_SHOWN = 500
 const LARGEST_BODY = 1024 * 1024
+export const MOST_WORLDS = 1000
 
 /** One call to a system, as `GET /_dev/calls` shows it. It never holds a credential. */
 export interface SeenCall {
@@ -79,8 +84,25 @@ export interface FakeBusiness {
   /** Does the work of every `late` call now; the answer is how many there were. */
   settle(): number
   expireTokens(): number
+  /** Back to what it starts with. A world stays as it is: a test may be at work in it. */
   reset(): void
+  /** Makes a world, as `POST /_dev/worlds` does. Throws `BadStart` for a state that its systems cannot have. */
+  openWorld(start?: WorldStart): World
   stop(): Promise<void>
+}
+
+/** What systems of a world start with; a system that is not named starts as always. */
+export type WorldStart = Partial<Record<SystemName, unknown>>
+
+/** All systems once more, for one test alone. */
+export interface World {
+  readonly id: string
+  /** `http://127.0.0.1:<port>/_worlds/<id>`: the systems are below it, and `/_dev` with the commands for this world alone. */
+  readonly url: string
+  readonly urls: Readonly<Record<SystemName, string>>
+  readonly calls: SeenCall[]
+  state(): BusinessState
+  close(): void
 }
 
 export interface FakeBusinessOptions {
@@ -104,26 +126,26 @@ async function bodyOf(request: IncomingMessage): Promise<Uint8Array | null> {
   return Buffer.concat(parts)
 }
 
-export async function startFakeBusiness(options: FakeBusinessOptions = {}): Promise<FakeBusiness> {
+function send(response: ServerResponse, answer: Answer, head = false): void {
+  const isText = typeof answer.body === 'string'
+  const bytes = Buffer.from(answer.body === undefined ? '' : isText ? (answer.body as string) : toJson(answer.body))
+  // A connection of its own for each call: a client sends a call again by itself when a connection that it used before is cut
+  const headers: Record<string, string> = { connection: 'close', ...(answer.body === undefined ? {} : { 'content-type': isText ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8' }), ...answer.headers }
+  if (answer.status !== 204 && answer.status !== 304) headers['content-length'] = String(bytes.byteLength)
+  response.writeHead(answer.status, headers)
+  response.end(head ? undefined : bytes)
+}
+
+/** One set of the systems with its faults, its calls and its commands. `base` is where it is reached. */
+function createSystems(options: FakeBusinessOptions, base: () => string, start: WorldStart = {}, more: Record<string, string> = {}) {
   const now = options.now ?? (() => new Date())
-  const ledgerly: Ledgerly = createLedgerly()
+  const ledgerly: Ledgerly = createLedgerly(start.ledgerly)
   const systems: Record<SystemName, MadeUpSystem> = { ledgerly }
   const faults = new FaultQueue()
   const calls: SeenCall[] = []
   let total = 0
   let worked = 0
   const late = new Set<{ timer: ReturnType<typeof setTimeout>; run(): void }>()
-  let origin = ''
-
-  function send(response: ServerResponse, answer: Answer, head = false): void {
-    const isText = typeof answer.body === 'string'
-    const bytes = Buffer.from(answer.body === undefined ? '' : isText ? (answer.body as string) : toJson(answer.body))
-    // A connection of its own for each call: a client sends a call again by itself when a connection that it used before is cut
-    const headers: Record<string, string> = { connection: 'close', ...(answer.body === undefined ? {} : { 'content-type': isText ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8' }), ...answer.headers }
-    if (answer.status !== 204 && answer.status !== 304) headers['content-length'] = String(bytes.byteLength)
-    response.writeHead(answer.status, headers)
-    response.end(head ? undefined : bytes)
-  }
 
   function settle(): number {
     const waiting = [...late]
@@ -150,7 +172,7 @@ export async function startFakeBusiness(options: FakeBusinessOptions = {}): Prom
   const help = () => ({
     what: 'Made-up business systems for tests of agents. Nothing here is a real company, person or account.',
     systems: {
-      ledgerly: { url: `${origin}/ledgerly`, description: `${origin}/ledgerly/openapi.json`, signIn: { 'X-Api-Key': DEV_LEDGERLY.apiKeys, basic: DEV_LEDGERLY.basic, oauthClientCredentials: { ...DEV_LEDGERLY.oauth, tokenUrl: `${origin}/ledgerly${DEV_LEDGERLY.oauth.tokenPath}` } } },
+      ledgerly: { url: `${base()}/ledgerly`, description: `${base()}/ledgerly/openapi.json`, signIn: { 'X-Api-Key': DEV_LEDGERLY.apiKeys, basic: DEV_LEDGERLY.basic, oauthClientCredentials: { ...DEV_LEDGERLY.oauth, tokenUrl: `${base()}/ledgerly${DEV_LEDGERLY.oauth.tokenPath}` } } },
     },
     faults: FAULTS,
     commands: {
@@ -162,6 +184,7 @@ export async function startFakeBusiness(options: FakeBusinessOptions = {}): Prom
       'POST /_dev/settle': 'does the work of every late call now',
       'POST /_dev/expire_tokens': 'every access token of Ledgerly ends now',
       'POST /_dev/reset': 'back to what it starts with',
+      ...more,
     },
   })
 
@@ -200,29 +223,21 @@ export async function startFakeBusiness(options: FakeBusinessOptions = {}): Prom
           return { status: 200, body: { ok: true } }
         })
       default:
-        return { status: 404, body: { error: `not here: GET ${origin}/_dev lists the commands` } }
+        return { status: 404, body: { error: `not here: GET ${base()}/_dev lists the commands` } }
     }
   }
 
-  async function answer(incoming: IncomingMessage, response: ServerResponse): Promise<void> {
-    const method = (incoming.method ?? 'GET').toUpperCase()
-    // The path as it was sent: `..` is not resolved, so a call cannot leave the system that it names
-    const raw = incoming.url ?? '/'
-    const mark = raw.indexOf('?')
-    const path = mark < 0 ? raw : raw.slice(0, mark)
-    const search = mark < 0 ? '' : raw.slice(mark + 1)
-    const body = await bodyOf(incoming)
-    if (body === null) return send(response, { status: 413, body: { error: `a body has at most ${LARGEST_BODY} bytes` } })
-
+  /** `path` stands below `base`. */
+  async function answer(incoming: IncomingMessage, response: ServerResponse, { method, path, search, body }: Asked): Promise<void> {
     const own = dev(method, path, body)
     if (own) return send(response, own, method === 'HEAD')
 
     const name = SYSTEM_NAMES.find(n => path === `/${n}` || path.startsWith(`/${n}/`))
-    if (!name) return send(response, { status: 404, body: { error: `no system answers at ${path.slice(0, 120)}: there is ${SYSTEM_NAMES.map(n => `/${n}`).join(', ')}, and GET ${origin}/_dev says more` } })
+    if (!name) return send(response, { status: 404, body: { error: `no system answers at ${path.slice(0, 120)}: there is ${SYSTEM_NAMES.map(n => `/${n}`).join(', ')}, and GET ${base()}/_dev says more` } })
     const system = systems[name]
     const headers: Record<string, string> = {}
     for (const [key, value] of Object.entries(incoming.headers)) headers[key] = Array.isArray(value) ? value.join(', ') : (value ?? '')
-    const call: Call = { system: name, method, path: path.slice(name.length + 1) || '/', query: new URLSearchParams(search), headers, body, now: now(), base: `${origin}/${name}` }
+    const call: Call = { system: name, method, path: path.slice(name.length + 1) || '/', query: new URLSearchParams(search), headers, body, now: now(), base: `${base()}/${name}` }
     const entry: SeenCall = { seq: ++total, at: call.now.toISOString(), system: name, method, path: call.path + (search ? `?${search}` : ''), signIn: signInOf(headers), key: headers['idempotency-key'] ?? null, fault: null, worked: 0, status: 0 }
     calls.push(entry)
     if (calls.length > CALLS_KEPT) calls.splice(0, calls.length - CALLS_KEPT)
@@ -280,6 +295,89 @@ export async function startFakeBusiness(options: FakeBusinessOptions = {}): Prom
     }
   }
 
+  return { faults, calls, state, settle, reset, expireTokens: () => ledgerly.expireTokens(), answer }
+}
+
+interface Asked { method: string; path: string; search: string; body: Uint8Array }
+
+const WORLD_COMMANDS = {
+  'POST /_dev/worlds': '{ start? } makes a world: a set of all systems for one test, below an address of its own, with its own state, faults, calls and commands. `start` names what a system begins with: { ledgerly: { customers, invoices, refunds, suppliers } }',
+  'GET /_dev/worlds': 'the worlds that there are',
+  'DELETE /_dev/worlds/<id>': 'takes one away',
+}
+
+export async function startFakeBusiness(options: FakeBusinessOptions = {}): Promise<FakeBusiness> {
+  let origin = ''
+  const main = createSystems(options, () => origin, {}, WORLD_COMMANDS)
+  const worlds = new Map<string, { world: World; systems: ReturnType<typeof createSystems> }>()
+
+  function openWorld(start: WorldStart = {}): World {
+    if (!isRecord(start)) throw new BadStart('start is a JSON object such as { "ledgerly": { "customers": [], "invoices": [] } }')
+    const unknown = Object.keys(start).filter(name => !(SYSTEM_NAMES as readonly string[]).includes(name))
+    if (unknown.length > 0) throw new BadStart(`no system is called ${unknown.map(name => JSON.stringify(name.slice(0, 60))).join(', ')}: there is ${SYSTEM_NAMES.join(', ')}`)
+    if (worlds.size >= MOST_WORLDS) throw new BadStart(`there are ${MOST_WORLDS} worlds already: DELETE /_dev/worlds/<id> takes one away`)
+    const id = crypto.randomUUID()
+    const url = `${origin}/_worlds/${id}`
+    const systems = createSystems(options, () => url, start)
+    const world: World = {
+      id,
+      url,
+      urls: { ledgerly: `${url}/ledgerly` },
+      calls: systems.calls,
+      state: systems.state,
+      close: () => {
+        // Work that waits for its time is not done any more
+        systems.reset()
+        worlds.delete(id)
+      },
+    }
+    worlds.set(id, { world, systems })
+    return world
+  }
+
+  function devWorlds({ method, path, body }: Asked): Answer | null {
+    if (path === '/_dev/worlds') {
+      if (method === 'GET') return { status: 200, body: { worlds: [...worlds.values()].map(({ world }) => ({ id: world.id, url: world.url })) } }
+      if (method !== 'POST') return { status: 405, headers: { allow: 'GET, POST' }, body: { error: `${path} takes GET, POST` } }
+      try {
+        const input = jsonOf(body) ?? (body.byteLength === 0 ? {} : undefined)
+        if (!isRecord(input) || Object.keys(input).some(field => field !== 'start')) throw new BadStart('the body is a JSON object with one field, "start"')
+        const { id, url, urls } = openWorld(input.start as WorldStart | undefined)
+        return { status: 201, body: { id, url, urls } }
+      } catch (error) {
+        if (!(error instanceof BadStart)) throw error
+        return { status: 400, body: { error: error.message } }
+      }
+    }
+    const id = /^\/_dev\/worlds\/([^/]+)$/.exec(path)?.[1]
+    if (id === undefined) return null
+    if (method !== 'DELETE') return { status: 405, headers: { allow: 'DELETE' }, body: { error: `${path} takes DELETE` } }
+    const found = worlds.get(id)
+    found?.world.close()
+    return found ? { status: 200, body: { ok: true } } : { status: 404, body: { error: 'there is no such world' } }
+  }
+
+  async function answer(incoming: IncomingMessage, response: ServerResponse): Promise<void> {
+    const method = (incoming.method ?? 'GET').toUpperCase()
+    // The path as it was sent: `..` is not resolved, so a call cannot leave the system or the world that it names
+    const raw = incoming.url ?? '/'
+    const mark = raw.indexOf('?')
+    const path = mark < 0 ? raw : raw.slice(0, mark)
+    const search = mark < 0 ? '' : raw.slice(mark + 1)
+    const body = await bodyOf(incoming)
+    if (body === null) return send(response, { status: 413, body: { error: `a body has at most ${LARGEST_BODY} bytes` } })
+    const inWorld = /^\/_worlds\/([^/]*)(.*)$/.exec(path)
+    if (inWorld) {
+      const found = worlds.get(inWorld[1] as string)
+      // A world that was taken away does no work any more, whoever still has its address
+      if (!found) return send(response, { status: 404, body: { error: 'there is no such world: it was taken away, or never made' } })
+      return found.systems.answer(incoming, response, { method, path: inWorld[2] || '/', search, body })
+    }
+    const own = devWorlds({ method, path, search, body })
+    if (own) return send(response, own, method === 'HEAD')
+    return main.answer(incoming, response, { method, path, search, body })
+  }
+
   const server = createServer((incoming, response) => {
     answer(incoming, response).catch((error: unknown) => {
       if (response.destroyed) return
@@ -300,16 +398,17 @@ export async function startFakeBusiness(options: FakeBusinessOptions = {}): Prom
     port,
     url: origin,
     urls: { ledgerly: `${origin}/ledgerly` },
-    calls,
-    fault: order => faults.order(order),
-    clearFaults: () => faults.clear(),
-    state,
-    settle,
-    expireTokens: () => ledgerly.expireTokens(),
-    reset,
+    calls: main.calls,
+    fault: order => main.faults.order(order),
+    clearFaults: () => main.faults.clear(),
+    state: main.state,
+    settle: main.settle,
+    expireTokens: main.expireTokens,
+    reset: main.reset,
+    openWorld,
     async stop() {
-      for (const entry of late) clearTimeout(entry.timer)
-      late.clear()
+      main.reset()
+      for (const { world } of [...worlds.values()]) world.close()
       server.closeAllConnections()
       await new Promise<void>(resolve => server.close(() => resolve()))
     },

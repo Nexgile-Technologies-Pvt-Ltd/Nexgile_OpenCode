@@ -14,7 +14,7 @@
  * than the code does. Amounts are strings such as "120.00". The sign-ins below are made up: they open nothing but this
  * server.
  */
-import { basicOf, bearerOf, cents, isRecord, jsonOf, money, MONEY_PATTERN, type Answer, type Call, type MadeUpSystem } from './core.ts'
+import { BadStart, basicOf, bearerOf, cents, isRecord, jsonOf, money, MONEY_PATTERN, type Answer, type Call, type MadeUpSystem } from './core.ts'
 
 export const DEV_LEDGERLY = {
   /** `X-Api-Key`. */
@@ -112,6 +112,9 @@ function seedSuppliers(): Supplier[] {
 }
 
 const refundId = (n: number) => `ref-${String(n).padStart(6, '0')}`
+
+interface Rows { customers: Customer[]; invoices: Invoice[]; refunds: Refund[]; suppliers: Supplier[] }
+const seed = (): Rows => ({ customers: seedCustomers(), invoices: seedInvoices(), refunds: seedRefunds(), suppliers: seedSuppliers() })
 
 // ── Answers ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -253,6 +256,74 @@ function pageOf<T>(items: readonly T[], query: URLSearchParams): { items: T[]; n
   return { items: items.slice(start, end), nextCursor: end < items.length ? Buffer.from(`at:${end}`).toString('base64url') : null }
 }
 
+// ── A state of its own ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What a row of a start may hold; the first names have to be there. */
+const START_ROWS = {
+  customers: { needs: ['id'], may: ['name', 'email', 'country', 'segment'] },
+  invoices: { needs: ['id', 'customerId', 'total'], may: ['currency', 'status', 'description'] },
+  refunds: { needs: ['id', 'invoiceId', 'amount'], may: ['reason', 'status'] },
+  suppliers: { needs: ['id', 'name', 'iban'], may: ['email', 'paymentTermsDays', 'status'] },
+} as const
+const MOST_START_ROWS = 10_000
+
+/**
+ * The rows of a world that a test describes: `{ customers: [{ id: 'cus-1' }], invoices: [{ id: 'inv-1', customerId: 'cus-1', total: '120.00' }] }`.
+ * What is not named is empty, and a field that is left out gets a plain value. A row that Ledgerly could not hold is refused.
+ */
+export function readLedgerlyStart(start: unknown): Rows {
+  try {
+    const given = fields(start, Object.keys(START_ROWS), [])
+    const rowsOf = (list: keyof typeof START_ROWS) => {
+      const rows = given[list] ?? []
+      if (!Array.isArray(rows)) return stop(400, '', `${list} is a list.`)
+      if (rows.length > MOST_START_ROWS) return stop(400, '', `${list} has at most ${MOST_START_ROWS} rows.`)
+      const { needs, may } = START_ROWS[list]
+      const ids = new Set<string>()
+      return rows.map((row) => {
+        const known = fields(row, [...needs, ...may], needs)
+        const id = filled(textOf(known.id, 'id', 80), 'id')
+        if (ids.has(id)) stop(400, '', `${list} has ${JSON.stringify(id)} twice.`)
+        ids.add(id)
+        return { ...known, id } as Record<string, unknown> & { id: string }
+      })
+    }
+    const customers = rowsOf('customers').map((row): Customer => ({
+      id: row.id,
+      name: filled(textOf(row.name, 'name', NAME_MAX, `Customer ${row.id}`), 'name'),
+      email: row.email === undefined ? 'customer@example.test' : emailOf(row.email, 'email'),
+      country: textOf(row.country, 'country', 2, 'DE'),
+      segment: oneOf(row.segment, 'segment', ['standard', 'key_account'] as const, 'standard'),
+      createdAt: SEED_DAY,
+    }))
+    const invoices = rowsOf('invoices').map((row): Invoice => {
+      const customerId = textOf(row.customerId, 'customerId', 80)
+      if (!customers.some(c => c.id === customerId)) stop(400, '', `The invoice ${JSON.stringify(row.id)} belongs to the customer ${JSON.stringify(customerId)}, who is not in customers.`)
+      const status = oneOf(row.status, 'status', ['open', 'paid', 'cancelled'] as const, 'paid')
+      return { id: row.id, number: row.id, customerId, total: amountOf(row.total, 'total'), currency: oneOf(row.currency, 'currency', CURRENCIES, 'EUR'), status, description: textOf(row.description, 'description', REASON_MAX, ''), issuedOn: '2026-10-15', paidOn: status === 'paid' ? '2026-10-29' : null }
+    })
+    const left = new Map(invoices.map(({ id, total }) => [id, total]))
+    const refunds = rowsOf('refunds').map((row, i): Refund => {
+      const invoiceId = textOf(row.invoiceId, 'invoiceId', 80)
+      const invoice = invoices.find(entry => entry.id === invoiceId) ?? stop(400, '', `The refund ${JSON.stringify(row.id)} belongs to the invoice ${JSON.stringify(invoiceId)}, which is not in invoices.`)
+      const amount = amountOf(row.amount, 'amount')
+      const status = oneOf(row.status, 'status', ['booked', 'cancelled'] as const, 'booked')
+      if (status === 'booked') left.set(invoiceId, (left.get(invoiceId) as number) - amount)
+      if ((left.get(invoiceId) as number) < 0) stop(400, '', `The refunds of the invoice ${JSON.stringify(invoiceId)} are more than its total.`)
+      return { id: row.id, invoiceId, customerId: invoice.customerId, amount, currency: invoice.currency, reason: textOf(row.reason, 'reason', REASON_MAX, ''), status, bookedAt: SEED_DAY, cancelledAt: status === 'cancelled' ? SEED_DAY : null, journalNumber: JOURNAL_START + BigInt(i + 1), route: 'seed', idempotencyKey: null }
+    })
+    const suppliers = rowsOf('suppliers').map((row): Supplier => {
+      const days = row.paymentTermsDays ?? 30
+      if (typeof days !== 'number' || !Number.isInteger(days) || days < 0 || days > 365) return stop(400, '', 'The field paymentTermsDays is a whole number from 0 to 365.')
+      return { id: row.id, name: filled(textOf(row.name, 'name', NAME_MAX), 'name'), iban: filled(textOf(row.iban, 'iban', 42), 'iban'), email: row.email === undefined ? 'supplier@example.test' : emailOf(row.email, 'email'), paymentTermsDays: days, status: oneOf(row.status, 'status', ['active', 'blocked'] as const, 'active'), version: 1, updatedAt: SEED_DAY }
+    })
+    return { customers, invoices, refunds, suppliers }
+  } catch (error) {
+    if (error instanceof Refusal) throw new BadStart(`ledgerly: ${(error.answer.body as { error: { message: string } }).error.message}`)
+    throw error
+  }
+}
+
 // ── The system ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 interface Principal { name: string; writes: boolean }
@@ -366,7 +437,9 @@ export interface Ledgerly extends MadeUpSystem {
   openApi(base: string): Record<string, unknown>
 }
 
-export function createLedgerly(): Ledgerly {
+/** `start`: the rows it begins with, and goes back to. Without it, the made-up company of the guide. */
+export function createLedgerly(start?: unknown): Ledgerly {
+  const first = start === undefined ? seed : () => readLedgerlyStart(start)
   let customers: Customer[] = []
   let invoices: Invoice[] = []
   let refunds: Refund[] = []
@@ -377,15 +450,18 @@ export function createLedgerly(): Ledgerly {
   let tokensIssued = 0
 
   const reset = () => {
-    customers = seedCustomers()
-    invoices = seedInvoices()
-    refunds = seedRefunds()
-    suppliers = seedSuppliers()
+    ;({ customers, invoices, refunds, suppliers } = first())
     byKey = new Map()
     tokens.clear()
   }
   reset()
 
+  /** The next number whose id nobody has: a test may have given a row the id that would come next. */
+  const freeNumber = (rows: ReadonlyArray<{ id: string }>, from: number, idOf: (n: number) => string): number => {
+    let n = from
+    while (rows.some(row => row.id === idOf(n))) n++
+    return n
+  }
   const refundedOf = (invoiceId: string) => refunds.filter(r => r.invoiceId === invoiceId && r.status === 'booked').reduce((sum, r) => sum + r.amount, 0)
   const shownInvoice = (invoice: Invoice) => {
     const refunded = refundedOf(invoice.id)
@@ -436,7 +512,7 @@ export function createLedgerly(): Ledgerly {
     if (currency !== invoice.currency) stop(422, 'currency_mismatch', `The invoice ${invoice.id} is in ${invoice.currency}, the refund in ${currency}.`)
     const refundable = invoice.total - refundedOf(invoice.id)
     if (amount > refundable) stop(422, 'refund_exceeds_invoice', `The invoice ${invoice.id} can still be refunded ${money(refundable)} ${invoice.currency}.`, { refundable: money(refundable) })
-    const n = refunds.length + 1
+    const n = freeNumber(refunds, refunds.length + 1, refundId)
     const refund: Refund = { id: refundId(n), invoiceId: invoice.id, customerId: invoice.customerId, amount, currency, reason, status: 'booked', bookedAt: now.toISOString(), cancelledAt: null, journalNumber: JOURNAL_START + BigInt(n), route, idempotencyKey }
     refunds.push(refund)
     return refund
@@ -454,7 +530,7 @@ export function createLedgerly(): Ledgerly {
       const body = fields(jsonOf(call.body), ['name', 'email', 'country', 'segment'], ['name', 'email', 'country'])
       const country = textOf(body.country, 'country', 2)
       if (!/^[A-Z]{2}$/.test(country)) stop(400, 'field_invalid', 'The field country is two capital letters such as DE.', { field: 'country' })
-      const customer: Customer = { id: `cus-${1001 + customers.length}`, name: filled(textOf(body.name, 'name', NAME_MAX), 'name'), email: emailOf(body.email, 'email'), country, segment: oneOf(body.segment, 'segment', ['standard', 'key_account'] as const, 'standard'), createdAt: call.now.toISOString() }
+      const customer: Customer = { id: `cus-${freeNumber(customers, 1001 + customers.length, n => `cus-${n}`)}`, name: filled(textOf(body.name, 'name', NAME_MAX), 'name'), email: emailOf(body.email, 'email'), country, segment: oneOf(body.segment, 'segment', ['standard', 'key_account'] as const, 'standard'), createdAt: call.now.toISOString() }
       customers.push(customer)
       return { status: 201, headers: { location: `${call.base}/customers/${customer.id}` }, body: customer }
     },
@@ -474,7 +550,7 @@ export function createLedgerly(): Ledgerly {
       const status = oneOf(body.status, 'status', ['open', 'paid'] as const, 'paid')
       const description = textOf(body.description, 'description', REASON_MAX, '')
       if (!customers.some(c => c.id === customerId)) stop(422, 'customer_not_found', `There is no customer ${JSON.stringify(customerId)}.`)
-      const n = 1001 + invoices.length
+      const n = freeNumber(invoices, 1001 + invoices.length, n => `inv-${n}`)
       const day = call.now.toISOString().slice(0, 10)
       const invoice: Invoice = { id: `inv-${n}`, number: `${day.slice(0, 4)}-${n}`, customerId, total, currency, status, description, issuedOn: day, paidOn: status === 'paid' ? day : null }
       invoices.push(invoice)
@@ -541,7 +617,7 @@ export function createLedgerly(): Ledgerly {
     },
     createSupplier: ({ call }) => {
       const body = fields(jsonOf(call.body), ['name', 'iban', 'email', 'paymentTermsDays'], ['name', 'iban', 'email'])
-      const supplier: Supplier = { id: `sup-${1001 + suppliers.length}`, name: filled(textOf(body.name, 'name', NAME_MAX), 'name'), iban: filled(textOf(body.iban, 'iban', 42), 'iban'), email: emailOf(body.email, 'email'), paymentTermsDays: daysOf(body.paymentTermsDays, 30), status: 'active', version: 1, updatedAt: call.now.toISOString() }
+      const supplier: Supplier = { id: `sup-${freeNumber(suppliers, 1001 + suppliers.length, n => `sup-${n}`)}`, name: filled(textOf(body.name, 'name', NAME_MAX), 'name'), iban: filled(textOf(body.iban, 'iban', 42), 'iban'), email: emailOf(body.email, 'email'), paymentTermsDays: daysOf(body.paymentTermsDays, 30), status: 'active', version: 1, updatedAt: call.now.toISOString() }
       suppliers.push(supplier)
       return { status: 201, headers: { location: `${call.base}/suppliers/${supplier.id}`, etag: `"${supplier.version}"` }, body: supplier }
     },
