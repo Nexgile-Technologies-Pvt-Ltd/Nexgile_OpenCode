@@ -6,9 +6,11 @@ import { z } from 'zod'
 import { connectorsOf, type Connectors, type ConnectorsParts } from '@nexgile/agent-runtime/connectors'
 import { HttpSettingsSchema } from '@nexgile/agent-runtime/connectors/http'
 import { McpSettingsSchema } from '@nexgile/agent-runtime/connectors/mcp'
+import { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
 import type { Clock, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
+import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { AreaSecrets, keyServices, localSecrets, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecret, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type Store } from '@nexgile/agent-runtime/store'
 import type { Log } from './log.ts'
@@ -104,8 +106,25 @@ export function createSecrets({ settings, store, network, env, clock, log }: Bas
   return new AreaSecrets({ store, clock, keys: settings.encryptionKeys, env, services: keyServices(settings.secrets, { fetch: network.fetch, own: localSecrets(env, settings.folder), now }), log })
 }
 
+/** The page on which a person connects their own account. The questions of runs lead there, and the business system sends the browser back below it. */
+export const CONNECT_PATH = '/connect'
+
+export function createPersonAccess({ settings, store, network, secrets, questions, clock }: Pick<Base, 'settings' | 'store' | 'network' | 'clock'> & { secrets: AreaSecrets; questions: PostgresQuestions }): PersonAccess {
+  const page = `${settings.address.origin}${settings.address.path}${CONNECT_PATH}`
+  return new PersonAccess({
+    store,
+    questions,
+    keys: settings.encryptionKeys,
+    secretOf: (areaId, name) => secrets.read(areaId, name),
+    fetch: network.fetch,
+    clock,
+    redirectUri: `${page}/callback`,
+    linkTo: (area, connection) => `${page}?${new URLSearchParams({ area, connection })}`,
+  })
+}
+
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ settings, store, network, secrets, log, toolChanged }: Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets } & Pick<ConnectorsParts, 'toolChanged'>): Promise<Connectors> {
+export async function createConnectors({ settings, store, network, secrets, people, log, toolChanged }: Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets } & Pick<ConnectorsParts, 'people' | 'toolChanged'>): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id, connections } of settings.areas) {
     for (const { name, secret: place } of connections) {
@@ -118,5 +137,5 @@ export async function createConnectors({ settings, store, network, secrets, log,
       }
     }
   }
-  return connectorsOf({ store, toolChanged, fetch: network.fetch, secretOf: (areaId, name) => secrets.read(areaId, name) })
+  return connectorsOf({ store, people, toolChanged, fetch: network.fetch, secretOf: (areaId, name) => secrets.read(areaId, name) })
 }

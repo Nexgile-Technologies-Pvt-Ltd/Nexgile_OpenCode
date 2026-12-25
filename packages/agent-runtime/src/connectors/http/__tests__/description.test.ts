@@ -24,6 +24,13 @@ describe('the place of the description', () => {
     expect(other.seen).toHaveLength(1)
     expect(JSON.stringify(other.seen)).not.toContain('key-1')
   })
+  test('where each person signs in, is only an address that needs no sign-in', async () => {
+    const { url, seen } = await wire(() => answer(OPENAPI))
+    const sign_in = { person: { authorize_url: `${url}/authorize`, token_url: `${url}/token`, client_id: 'agents' } }
+    expect(await ask({ url: 'http://127.0.0.1:1/api', sign_in, openapi: `${url}/openapi.json` })).toEqual({ ok: true, text: OPENAPI, path: '/api' })
+    expect(seen).toMatchObject([{ line: 'GET /openapi.json HTTP/1.1' }])
+    expect(httpSettingsProblem({ url, sign_in, openapi: '/openapi.json' })).toBe('"openapi": Behind the sign-in of each person, the Runtime cannot read this by itself. Write a full address that needs no sign-in, or leave it out.')
+  })
   test('has to be written so that it can be asked', () => {
     const problem = (openapi: string) => httpSettingsProblem({ url: 'https://ledger.example.com', sign_in: 'none', openapi })
     for (const right of ['/openapi.json', '/docs?format=json', 'https://docs.example.com/openapi.yaml', 'http://127.0.0.1:4000/x']) expect(problem(right)).toBeNull()

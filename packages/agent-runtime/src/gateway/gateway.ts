@@ -7,7 +7,7 @@
  *    3. Tool      the file of the agent does not name this tool, or the area does not let the agent use its connection
  *    4. State     the entry, or one that it rests on, is not approved, outdated or outside of its valid dates
  *    5. Input     it does not fit the schema, or a check of the content refuses it
- *    6. Policy    no policy allows it
+ *    6. Policy    no policy allows it. For a system that is used with the person's own account, the person is asked for it here
  *    7. Key       it was done before: the first result comes back
  *    8. Approval  a person has to say yes: it waits, and begins again at 1 with the approval
  *    9. Data      what the decision rests on has changed since it was read
@@ -23,12 +23,13 @@ import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
   type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Claim, type ContentAnswer, isUndoKey, type JsonObject, type LimitUse, notJson, type Principal, type RunScope, type Stop, undoKey,
 } from '../contracts/index.ts'
+import { NO_PERSON_ACCESS } from '../connectors/failure.ts'
 import { type AttemptTools, carryOut, compareAmounts, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { plainAmounts } from './amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, saidBy } from './events.ts'
 import type { Accounts, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
-import { Refused } from './refused.ts'
+import { AccessMissing, Refused } from './refused.ts'
 import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedTool } from './release.ts'
 import { type Asking, errorName, personOf, Systems, WRITE_WITHIN_MS } from './systems.ts'
 
@@ -132,7 +133,7 @@ export class Gateway implements ActionGateway {
       const by: Passage['by'] | null = request.agentId === null ? null : { kind: 'agent', id: request.agentId }
       const { run, release } = await this.begin(asked.request.scope)
       const passage: Passage = Object.assign(asked, { run, release, signal, first: null, accounts: new Map<string, string>(), by: by ?? { kind: 'workflow' as const, id: run.workflowId } })
-      return await (request.tool.kind === 'read' ? this.read(passage) : this.change(passage))
+      return await this.withAccess(passage, () => (request.tool.kind === 'read' ? this.read(passage) : this.change(passage)))
     } catch (err) {
       return await this.no(asked, err, signal)
     }
@@ -165,7 +166,7 @@ export class Gateway implements ActionGateway {
       if (before?.state === 'done') return { kind: 'undone_before', attemptId: before.attemptId }
       request.tool = { kind: 'action', id: undoOf(first, action) }
       request.input = asked.shown = undoInput(first, passage.release.tool(request.tool))
-      const result = await this.change(passage)
+      const result = await this.withAccess(passage, () => this.change(passage))
       // somebody else was faster, or the same work was done without naming what it takes back
       return result.kind === 'done' && !passage.isNew ? { kind: 'undone_before', attemptId: result.receipt } : result
     } catch (err) {
@@ -178,6 +179,22 @@ export class Gateway implements ActionGateway {
     const end = () => void this.working.delete(work)
     work.then(end, end)
     return work
+  }
+
+  /** Does it, and when the person behind it has to connect their account first, asks them. */
+  private async withAccess(p: Passage, way: () => Promise<ActionResult>): Promise<ActionResult> {
+    try {
+      return await way()
+    } catch (err) {
+      if (!(err instanceof AccessMissing)) throw err
+      const { connection, personId } = err
+      if (p.undoes !== null) throw new Refused('no_access', `Taking this back needs your own account of "${connection}". Connect it first.`, { connection })
+      await this.noteAsked(p)
+      const asked = await this.parts.personAccess!.ask({ scope: p.request.scope, requestKey: p.request.requestKey, connection, personId })
+      if (asked.kind === 'no') throw new Refused('no_access', asked.message, { connection, person: personId })
+      // connected in this moment
+      return asked.kind === 'ready' ? await way() : asked
+    }
   }
 
   // --- The two ways -------------------------------------------------------------------------------------------------------
@@ -194,6 +211,7 @@ export class Gateway implements ActionGateway {
     const input = await this.input(p, tool) // 5
     if (input.needsPerson) throw new Refused('content', 'A person has to allow that this leaves, and nobody is asked for a read.')
     const allowedBy = await this.policy(p, who, tool, input) // 6
+    await this.personAccess(p, tool)
     p.signal?.throwIfAborted()
 
     await this.noteAsked(p)
@@ -201,6 +219,8 @@ export class Gateway implements ActionGateway {
     p.signal?.throwIfAborted()
     const { requestKey } = request
     if (seen.kind !== 'done') {
+      // it ended between our look and the call
+      if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(tool.connection.name)!, request.forPerson!)
       const said = { code: seen.code, message: seen.message }
       if (seen.kind === 'refused') return this.end(p, 'refused', { type: 'action.refused', v: 1, requestKey, problem: said }, { kind: 'refused', ...said })
       return this.end(p, 'failed', { type: 'action.failed', v: 1, requestKey, attemptId: null, problem: said, saw: null }, { kind: 'failed', ...said })
@@ -226,6 +246,7 @@ export class Gateway implements ActionGateway {
     await this.state(p, who, tool) // 4
     const input = await this.input(p, tool) // 5
     const policies = await this.policy(p, who, tool, input) // 6
+    await this.personAccess(p, tool)
     const claim = this.claimOf(p, tool, input, who.timeZone) // the key of 7 and the amounts of 10
     const isAsked = this.needsApproval(p, tool, input, who.timeZone)
     // with nothing between them, the key and the limit are one question to the ledger, which then writes the event too
@@ -309,7 +330,7 @@ export class Gateway implements ActionGateway {
     const { tool: ref, forPerson } = p.request
     if (!tool || !holder.tools.has(`${ref.kind}:${ref.id}`)) throw new Refused('not_named', `There is no tool "${ref.kind}:${ref.id}" for you.`)
     if (ref.kind === 'action' && !holder.mayAct) throw new Refused('not_named', 'This agent only reads. It cannot change anything.')
-    if (tool.connection.access === 'person' && forPerson === null) throw new Refused('not_valid', 'This system is used with the access of a person, and nobody is named.')
+    if (forPerson === null && connectionsOf(tool, 'person').length > 0) throw new Refused('not_valid', 'This system is used with the access of a person, and nobody is named.')
     return tool
   }
 
@@ -328,6 +349,20 @@ export class Gateway implements ActionGateway {
     for (const connection of connectionsOf(tool)) if (!accounts.has(connection)) throw new Refused('no_access', `Nobody of this package may use the system "${connection}" in this area, and it is needed here.`, { connection })
     p.accounts = accounts
     if (accounts.get(tool.connection.name) !== tool.connection.name) await this.stop(p, tool)
+  }
+
+  /**
+   * A system that is used with the person's own account needs their access now: before anybody is asked for an approval, and before the key
+   * is taken. What they took back stays so until they connect it again: no run asks them for it.
+   */
+  private async personAccess(p: Passage, tool: PreparedTool): Promise<void> {
+    const { scope, forPerson } = p.request
+    for (const name of connectionsOf(tool, 'person')) {
+      const connection = p.accounts.get(name)!
+      const state = await this.parts.personAccess?.look(scope.areaId, connection, forPerson!)
+      if (state === 'missing') throw new AccessMissing(connection, forPerson!)
+      if (state === 'taken_back') throw new Refused('no_access', `The person has taken back the access to "${connection}".`, { connection, person: forPerson })
+    }
   }
 
   private async state(p: Passage, { holder }: Who, tool: PreparedTool): Promise<void> {
@@ -454,6 +489,7 @@ export class Gateway implements ActionGateway {
         if (unknown.length > 0) return null
         const seen = await this.systems.read(asking, again, value as JsonObject, personOf(again, observation.forPerson))
         if (seen.kind === 'done') return seen.shown && { output: seen.shown.value, version: seen.version }
+        if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(again.connection.name)!, observation.forPerson!)
         if (seen.kind === 'refused') return null
         throw new Error(`The read "${again.id}" gave no answer: ${seen.code}`)
       },
@@ -700,7 +736,8 @@ const isOwn = ({ request }: Pick<Passage, 'request'>, { scope, requestKey }: Pic
 const noteOf = (attempt: LedgerAttempt): Partial<AttemptNote> => attempt.note as Partial<AttemptNote>
 
 /** Where a tool goes: its own connection, and the one with which an action is looked at. */
-const connectionsOf = (tool: PreparedTool): string[] => [...new Set([tool.connection.name, ...(tool.kind === 'action' ? [tool.check.read.connection.name] : [])])]
+const connectionsOf = (tool: PreparedTool, access?: 'person'): string[] =>
+  [...new Set([tool.connection, ...(tool.kind === 'action' ? [tool.check.read.connection] : [])].filter((one) => access === undefined || one.access === access).map(({ name }) => name))]
 
 const runOf = ({ scope }: Pick<ActionRequest, 'scope'>, run: RunFacts, timeZone: string): NonNullable<ExprValues['run']> => ({ id: scope.runId, caseId: scope.caseId, startedAt: run.startedAt, timeZone })
 

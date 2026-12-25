@@ -12,7 +12,7 @@ import type { Clock, JsonObject } from '../contracts/index.ts'
 import { namesOf, whoOf } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addTrouble, type AreaTx, claimToolLook, confirmToolChange, endToolChange, endToolLook, getPersonInArea, listConfirmedTools, listEntryStates, namesOfAccount, listOpenToolChanges, putToolChange, putToolVersion, setEntryState, type Store,
+  addTrouble, type AreaTx, claimToolLook, confirmToolChange, endToolChange, endToolLook, getPersonInArea, listAccounts, listConfirmedTools, listEntryStates, namesOfAccount, listOpenToolChanges, putToolChange, putToolVersion, setEntryState, type Store,
   type ToolChangeKind, touchEntries,
 } from '../store/index.ts'
 
@@ -46,6 +46,8 @@ export interface ToolUse {
   digest: string
   /** Of the content of the entry that was approved; empty for one that nobody has approved. */
   entryDigest: string
+  /** The server is used with the accounts of people. Nobody signs in to it by themselves, so only a call can see its tools. */
+  needsPerson: boolean
 }
 
 export type ConfirmAnswer = 'confirmed' | 'not_there' | 'changed_again' | 'not_owner'
@@ -63,7 +65,8 @@ export function toolUsesOf(pkg: AgentPackage): ToolUse[] {
   const uses: ToolUse[] = []
   for (const [kind, entries] of [['read', pkg.reads], ['action', pkg.actions]] as const) {
     for (const [id, { call, connection, owner, approved }] of Object.entries(entries)) {
-      if ('tool' in call && pkg.connections?.connections[connection]?.kind === 'mcp') uses.push({ package: pkg.manifest.name, entry: `${kind}/${id}`, owner: whoOf(owner), connection, tool: call.tool, digest: call.digest, entryDigest: approved?.digest ?? '' })
+      const server = pkg.connections?.connections[connection]
+      if ('tool' in call && server?.kind === 'mcp') uses.push({ package: pkg.manifest.name, entry: `${kind}/${id}`, owner: whoOf(owner), connection, tool: call.tool, digest: call.digest, entryDigest: approved?.digest ?? '', needsPerson: server.access === 'person' })
     }
   }
   return uses
@@ -117,12 +120,12 @@ export class ToolWatch {
   constructor(private readonly deps: ToolWatchDeps) {}
 
   /**
-   * Looks at the tools of every connection that the packages of the area use. A connection that another program has looked at in this hour,
+   * Looks at the tools of every connection that the packages of the area use, with the accounts of their agents. A connection that another program has looked at in this hour,
    * or in the last minute with `isStart`, is left out. A failure of one connection does not hold up the others.
    */
   async round(areaId: string, { isStart = false, signal }: { isStart?: boolean; signal?: AbortSignal } = {}): Promise<{ looked: number; changed: number; failed: number }> {
-    const { store, clock, look, log } = this.deps
-    const uses = (await this.deps.packagesOf(areaId)).flatMap(toolUsesOf)
+    const { store, clock, log } = this.deps
+    const uses = (await this.deps.packagesOf(areaId)).flatMap(toolUsesOf).filter(({ needsPerson }) => !needsPerson)
     const result = { looked: 0, changed: 0, failed: 0 }
     for (const connection of new Set(uses.map((use) => use.connection))) {
       if (signal?.aborted) break
@@ -131,7 +134,7 @@ export class ToolWatch {
       const notSince = new Date(at.getTime() - (isStart ? LOOK_AGAIN_MS : LOOK_EVERY_MS - LOOK_AGAIN_MS))
       if (!(await store.inArea(areaId, (tx) => claimToolLook(tx, connection, at, notSince), 'tools.claim'))) continue
       result.looked++
-      const seen = await look(areaId, connection, signal).catch((error: unknown): ToolLook => ({ ok: false, code: 'failed', message: error instanceof Error ? error.name : 'unknown error' }))
+      const seen = await this.lookWithAll(areaId, uses.filter((use) => use.connection === connection), signal)
       if (signal?.aborted) break
       if (seen.ok) result.changed += await this.note(areaId, uses.filter((use) => use.connection === connection), seen.tools, true)
       else {
@@ -147,6 +150,27 @@ export class ToolWatch {
       }
     }
     return result
+  }
+
+  /**
+   * All tools that the server shows to the accounts with which these uses call it. An account with fewer rights may see fewer of them, so a
+   * tool is there when one account sees it. When one account cannot look, that is no look: its tools may be the changed ones.
+   */
+  private async lookWithAll(areaId: string, uses: readonly ToolUse[], signal: AbortSignal | undefined): Promise<ToolLook> {
+    const { connection } = uses[0]!
+    const accounts = await this.deps.store.inArea(areaId, async (tx) => {
+      const known = await Promise.all([...new Set(uses.map((use) => use.package))].map((name) => listAccounts(tx, name)))
+      return new Set(known.flat().filter((one) => one.connection === connection).map(({ account }) => account))
+    }, 'tools.accounts')
+    const tools: SeenTool[] = []
+    for (const account of accounts.size > 0 ? accounts : [connection]) {
+      const seen = await this.deps.look(areaId, account, signal).catch((error: unknown): ToolLook => ({ ok: false, code: 'failed', message: error instanceof Error ? error.name : 'unknown error' }))
+      if (!seen.ok) return seen
+      const isNew = (tool: SeenTool) => !tools.some((one) => one.definition.name === tool.definition.name && one.digest === tool.digest)
+      // a server that shows one tool twice to the same account stays such a server
+      tools.push(...(tools.length === 0 ? seen.tools : seen.tools.filter(isNew)))
+    }
+    return { ok: true, tools }
   }
 
   /**

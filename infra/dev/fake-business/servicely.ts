@@ -9,7 +9,8 @@
  *   GET    /api/now/table/{table}/{sys_id}   one record
  *   PATCH  /api/now/table/{table}/{sys_id}   changes a record (PUT does the same)
  *   DELETE /api/now/table/{table}/{sys_id}   an administrator only
- *   POST   /oauth_token.do                   a token for a user: grant_type=password or refresh_token
+ *   GET    /oauth_auth.do                    the page on which a user agrees that a program works in their name (OAuth 2.0)
+ *   POST   /oauth_token.do                   a token for a user: grant_type=authorization_code, password or refresh_token
  *
  * What it does as the documentation says, and what a connector therefore has to know:
  *   - `sysparm_limit` is 10,000 when it is not given, and it is applied BEFORE the rights are checked: a page can come
@@ -69,8 +70,8 @@ const USERS = {
 
 export const DEV_SERVICELY = {
   users: USERS,
-  /** For `POST /oauth_token.do`. A token is for one user and ends after `expiresIn` seconds. */
-  oauth: { clientId: 'made-up-servicely-client', clientSecret: 'made-up-servicely-client-secret', tokenPath: '/oauth_token.do', expiresIn: 1800 },
+  /** For `GET /oauth_auth.do` and `POST /oauth_token.do`. A token is for one user and ends after `expiresIn` seconds, a code after `codeEndsIn`. */
+  oauth: { clientId: 'made-up-servicely-client', clientSecret: 'made-up-servicely-client-secret', authorizePath: '/oauth_auth.do', tokenPath: '/oauth_token.do', expiresIn: 1800, codeEndsIn: 60 },
 } as const
 const userOf = (userName: string): ServicelyUser | undefined => (USERS as Record<string, ServicelyUser>)[userName]
 
@@ -482,6 +483,8 @@ export function createServicely(start?: unknown): Servicely {
   let accessTokens = new Map<string, { user: string; until: number }>()
   let refreshTokens = new Map<string, string>()
   let tokensMade = 0
+  let codes = new Map<string, { user: string; until: number; redirectUri: string; challenge: string | null }>()
+  let codesMade = 0
 
   const rowsOf = (table: string): Row[] => (HOLDERS.get(table) ?? []).flatMap(holder => tables.get(holder) ?? [])
   const userId = (userName: string) => sysId(`sys_user:${userName}`)
@@ -518,6 +521,8 @@ export function createServicely(start?: unknown): Servicely {
     accessTokens = new Map()
     refreshTokens = new Map()
     tokensMade = 0
+    codes = new Map()
+    codesMade = 0
     const add = (table: string, key: string, values: Row, by = 'adam.admin', at = SEED_TIME): Row => {
       const row = { ...fresh(table, sysId(`${table}:${key}`), at, by), ...values }
       tables.get(table)?.push(row)
@@ -699,6 +704,47 @@ export function createServicely(start?: unknown): Servicely {
     return token && token.until > call.now.getTime() ? whoIs(token.user) : null
   }
 
+  /**
+   * The real page asks for the password and then whether the program may. This one lists the made-up users: a link of it is the same address
+   * with `user=<user_name>`, and `user=` alone is somebody who does not agree. A test follows such a link without a browser.
+   */
+  function authorizePage(call: Call): Answer {
+    const { query } = call
+    const problem = (text: string): Answer => ({ status: 400, body: text })
+    if (query.get('client_id') !== DEV_SERVICELY.oauth.clientId) return problem('The client is not known')
+    const redirectUri = query.get('redirect_uri') ?? ''
+    // the real system knows the addresses of each client. This one takes every address of the same machine
+    if (!URL.canParse(redirectUri) || !['127.0.0.1', 'localhost'].includes(new URL(redirectUri).hostname)) return problem('The redirect_uri is not an address of this machine')
+    const back = (result: Record<string, string>): Answer => {
+      const to = new URL(redirectUri)
+      for (const [name, value] of Object.entries({ ...result, state: query.get('state') ?? '' })) to.searchParams.set(name, value)
+      return { status: 302, headers: { location: to.href, 'cache-control': 'no-store' } }
+    }
+    if (query.get('response_type') !== 'code') return back({ error: 'unsupported_response_type' })
+    const challenge = query.get('code_challenge')
+    if (!query.get('state') || (challenge !== null && query.get('code_challenge_method') !== 'S256')) return back({ error: 'invalid_request' })
+    const user = query.get('user')
+    if (user === null) {
+      const link = (name: string, text: string) => `<li><a href="?${new URLSearchParams([...query, ['user', name]]).toString().replaceAll('&', '&amp;')}">${text}</a></li>`
+      const users = Object.entries(DEV_SERVICELY.users).map(([name, { name: person }]) => link(name, `Allow it as ${person} (${name})`))
+      return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }, body: `<!doctype html><html lang="en"><title>Servicely</title><h1>Servicely, a made-up service desk</h1><p>The program "${DEV_SERVICELY.oauth.clientId}" wants to work in your name.</p><ul>${users.join('')}${link('', 'Do not allow it')}</ul></html>` }
+    }
+    if (!userOf(user) || !whoIs(user)) return back({ error: 'access_denied' })
+    const code = `made-up-servicely-code-${sysId(`code:${++codesMade}`)}`
+    codes.set(code, { user, until: call.now.getTime() + DEV_SERVICELY.oauth.codeEndsIn * 1000, redirectUri, challenge })
+    return back({ code })
+  }
+
+  /** Whose code this is. It holds once, for the address and the secret with which it was asked for. */
+  function userOfCode(form: URLSearchParams, now: Date): string | null {
+    const code = form.get('code') ?? ''
+    const found = codes.get(code)
+    codes.delete(code)
+    if (!found || found.until <= now.getTime() || found.redirectUri !== form.get('redirect_uri')) return null
+    if (found.challenge !== null && createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url') !== found.challenge) return null
+    return whoIs(found.user) && found.user
+  }
+
   function token(call: Call): Answer {
     const form = new URLSearchParams(Buffer.from(call.body).toString('utf8'))
     const oauthError = (status: number, error: string, description: string): Answer => ({ status, headers: { 'cache-control': 'no-store' }, body: { error, error_description: description } })
@@ -713,7 +759,10 @@ export function createServicely(start?: unknown): Servicely {
       const old = form.get('refresh_token') ?? ''
       userName = refreshTokens.get(old) ?? null
       if (userName === null || !whoIs(userName)) return oauthError(401, 'invalid_grant', 'The refresh token is not known')
-    } else return oauthError(400, 'unsupported_grant_type', 'grant_type is password or refresh_token')
+    } else if (form.get('grant_type') === 'authorization_code') {
+      userName = userOfCode(form, call.now)
+      if (userName === null) return oauthError(401, 'invalid_grant', 'The code is not known, was used or is over, or it was asked for with another redirect_uri or code_verifier')
+    } else return oauthError(400, 'unsupported_grant_type', 'grant_type is authorization_code, password or refresh_token')
     tokensMade++
     const access = `made-up-servicely-access-${sysId(`access:${tokensMade}`)}`
     accessTokens.set(access, { user: userName, until: call.now.getTime() + DEV_SERVICELY.oauth.expiresIn * 1000 })
@@ -1139,6 +1188,7 @@ export function createServicely(start?: unknown): Servicely {
   }
 
   function handle(call: Call): Answer {
+    if (call.path === DEV_SERVICELY.oauth.authorizePath) return call.method === 'GET' ? authorizePage(call) : failure(405, 'Method not Supported', 'The page takes GET', { allow: 'GET' })
     if (call.path === DEV_SERVICELY.oauth.tokenPath) return call.method === 'POST' ? token(call) : failure(405, 'Method not Supported', 'The token route takes POST', { allow: 'POST' })
     const route = /^\/api\/now\/(?:v[12]\/)?table\/([^/]+)(?:\/([^/]+))?\/?$/.exec(call.path)
     if (!route) return failure(404, 'Requested URI does not represent any resource', `${call.path.slice(0, 120)}: Servicely has /api/now/table/{table} and /api/now/table/{table}/{sys_id}`)

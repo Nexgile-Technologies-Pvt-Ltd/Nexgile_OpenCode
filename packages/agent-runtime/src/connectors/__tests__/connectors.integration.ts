@@ -107,7 +107,7 @@ test('a connection of the kind mcp calls the approved tool, and one that its own
   expect(await call(pinned)).toEqual(record)
 
   // the account of the connection never stands in for a person
-  expect(await call({ forPerson: 'ada' })).toBe('not_sent no_settings')
+  expect(await call({ forPerson: 'ada' })).toBe('not_sent bad_connection')
   delete env.TOOLS
   expect(await call()).toBe('not_sent no_settings')
   expect(await connectors.lookAtTools('sales', 'tools')).toMatchObject({ ok: false, code: 'no_settings' })
@@ -126,7 +126,7 @@ test('a connection of the kind http calls the service at its address, with the s
     return outcome.kind === 'done' ? outcome.output : `${outcome.kind} ${outcome.code}`
   }
   expect(await invoice()).toEqual({ refundable: '10.00' })
-  expect(await invoice({ forPerson: 'ada' })).toBe('not_sent no_settings')
+  expect(await invoice({ forPerson: 'ada' })).toBe('not_sent bad_connection')
   expect(await invoice({ areaId: 'finance' })).toBe('not_sent no_connection')
   // the other connectors do not take its connection
   expect(await (await connectors.of('sales', 'tools'))!.read({ ...(await tools.call(GET, { id: 'r-1' })), areaId: 'sales', connection: 'ledger' })).toMatchObject({ kind: 'not_sent', code: 'no_connection' })
@@ -134,5 +134,33 @@ test('a connection of the kind http calls the service at its address, with the s
   expect(await invoice()).toBe('refused sign_in_needed')
   delete env.LEDGER
   expect(await invoice()).toBe('not_sent no_settings')
+  await closeLedgerly()
+})
+
+test('a connection on which people sign in themselves gets the token of the person, and without that part nothing', async () => {
+  const world = await openLedgerly({ customers: [{ id: 'c-1' }], invoices: [{ id: 'i-1', customerId: 'c-1', total: '10.00' }] })
+  const person = { authorize_url: `${world.urls.ledgerly}/authorize`, token_url: `${world.urls.ledgerly}/token`, client_id: 'agents' }
+  env.CLIENT = 'the secret of the client'
+  await inSales(async (tx) => {
+    await putSecret(tx, { name: 'client', source: 'environment', reference: 'CLIENT', by: 'olivia', at })
+    await putConnection(tx, { name: 'own-ledger', kind: 'http', settings: { url: world.urls.ledgerly, sign_in: { person } }, secret: 'client', by: 'olivia', at })
+  })
+  const seen: string[] = []
+  const withPeople = connectorsOf({
+    store: runtime.store,
+    secretOf: () => Promise.reject(new Error('the secret of the client is not for a call')),
+    people: { tokenOf: async (areaId, connection, personId, refused) => (seen.push(`${areaId} ${connection} ${personId} ${refused}`), 'a token that the system does not know') },
+  })
+  const read = async (from: Connectors, forPerson: string | null) => {
+    const outcome = await (await from.of('sales', 'own-ledger'))!.read(httpCall({ method: 'GET', path: '/invoices/{id}' }, { id: 'i-1' }, { areaId: 'sales', connection: 'own-ledger', forPerson }))
+    return outcome.kind === 'done' ? outcome.output : `${outcome.kind} ${outcome.code}`
+  }
+  // the system refuses the token: it is asked for once more, with the one that was refused
+  expect(await read(withPeople, 'ada')).toBe('refused sign_in_needed')
+  expect(seen).toEqual(['sales own-ledger ada undefined', 'sales own-ledger ada a token that the system does not know'])
+  expect(await read(withPeople, null)).toBe('not_sent bad_connection')
+  expect(await read(connectors, 'ada')).toBe('not_sent no_secret')
+  expect(seen).toHaveLength(2)
+  await withPeople.close()
   await closeLedgerly()
 })

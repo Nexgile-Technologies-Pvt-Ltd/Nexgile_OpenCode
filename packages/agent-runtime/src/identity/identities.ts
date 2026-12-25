@@ -10,7 +10,7 @@ import { windowOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { nameOf, type StopSwitches } from '../stops/index.ts'
 import {
-  addTrouble, type AreaActor, type AreaTx, claimEndNotice, deleteIdentity, getArea, getPersonInArea, type IdentityKey, type IdentityRow, listConnections, listIdentities, noteSponsorGone, putIdentity, type Store,
+  addTrouble, type AreaActor, type AreaTx, claimEndNotice, type ConnectionRow, deleteIdentity, getArea, getPersonInArea, type IdentityKey, type IdentityRow, isOfPeople, listConnections, listIdentities, noteSponsorGone, putIdentity, type Store,
 } from '../store/index.ts'
 
 /** For so long an agent goes on after its sponsor has left. */
@@ -57,8 +57,8 @@ export class Identities {
   constructor(private readonly deps: IdentitiesDeps) {}
 
   async list(areaId: string): Promise<{ identities: ShownIdentity[]; shared: SharedAccount[] }> {
-    const { rows, today } = await this.deps.store.inArea(areaId, async (tx) => ({ rows: await listIdentities(tx), today: await this.today(tx) }), 'identities.list')
-    return { identities: rows.map((row) => ({ ...row, ...stateOf(row, today, this.deps.clock.now()) })), shared: sharedIn(rows) }
+    const { rows, connections, today } = await this.deps.store.inArea(areaId, async (tx) => ({ rows: await listIdentities(tx), connections: await listConnections(tx), today: await this.today(tx) }), 'identities.list')
+    return { identities: rows.map((row) => ({ ...row, ...stateOf(row, today, this.deps.clock.now()) })), shared: sharedIn(rows, connections) }
   }
 
   /** Makes an identity or changes it. It holds for the next call. */
@@ -70,14 +70,14 @@ export class Identities {
       if (!person?.active || person.roles.length === 0) return { kind: 'refused', field: 'sponsor', message: 'Nobody with this id has a role in this area. A person has to have signed in once.' }
       const today = await this.today(tx)
       if (!isDay(until) || until < today || until > dayAfter(today, MOST_DAYS)) return { kind: 'refused', field: 'until', message: `The last day has to be a day such as 2027-12-31, from today on and at most a year away.` }
-      const known = new Set((await listConnections(tx)).map(({ name }) => name))
-      const missing = Object.values(connections).filter((account) => !known.has(account))
+      const known = await listConnections(tx)
+      const missing = Object.values(connections).filter((account) => !known.some(({ name }) => name === account))
       if (missing.length > 0) return { kind: 'refused', field: 'connections', message: `The area has no connection ${missing.map((name) => `"${name}"`).join(', ')}.` }
 
       const at = clock.now()
       await putIdentity(tx, { ...input, by: actorName(actor), at })
       await addAreaEvent(tx, clock, { type: 'identity.changed', v: 1, actor, details: { kind, package: pkg, id, sponsor, until, connections } })
-      const shared = sharedIn(await listIdentities(tx)).filter(({ usedBy }) => usedBy.some((one) => isSame(one, input)))
+      const shared = sharedIn(await listIdentities(tx), known).filter(({ usedBy }) => usedBy.some((one) => isSame(one, input)))
       for (const { account, usedBy } of shared) {
         await addTrouble(tx, { code: 'identity.shared_account', about: { connection: account }, message: `${usedBy.map(wordsFor).join(' and ')} use the same account of "${account}". The system cannot tell who of them did what, and each has the rights of both. Give each an account of its own.`, at })
       }
@@ -149,10 +149,12 @@ function stateOf({ until, sponsorGoneAt }: Pick<IdentityRow, 'until' | 'sponsorG
   return { state: pausesAt ? 'sponsor_gone' : 'active', pausesAt }
 }
 
-function sharedIn(rows: readonly IdentityRow[]): SharedAccount[] {
+/** With the own accounts of people, the system sees the person behind each call, whichever agent works for them. */
+function sharedIn(rows: readonly IdentityRow[], known: readonly ConnectionRow[]): SharedAccount[] {
+  const ofPeople = new Set(known.filter(isOfPeople).map(({ name }) => name))
   const users = new Map<string, IdentityKey[]>()
   for (const { kind, package: pkg, id, connections } of rows) for (const account of new Set(Object.values(connections))) users.set(account, [...(users.get(account) ?? []), { kind, package: pkg, id }])
-  return [...users].filter(([, usedBy]) => usedBy.length > 1).map(([account, usedBy]) => ({ account, usedBy })).sort((a, b) => (a.account < b.account ? -1 : 1))
+  return [...users].filter(([account, usedBy]) => usedBy.length > 1 && !ofPeople.has(account)).map(([account, usedBy]) => ({ account, usedBy })).sort((a, b) => (a.account < b.account ? -1 : 1))
 }
 
 const isSame = (a: IdentityKey, b: IdentityKey): boolean => a.kind === b.kind && a.package === b.package && a.id === b.id

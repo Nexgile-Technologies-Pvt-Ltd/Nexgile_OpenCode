@@ -1,0 +1,94 @@
+# With the account of a person
+
+Some work is done for one person: "open an incident for me", "what orders do I have?". In such work the business system should see this person, with the rights that they have there, and not the account of a program that sees everything. A package says so for a connection:
+
+```yaml
+# connections.yaml of the package
+connections:
+  desk: { kind: http, title: Service desk, access: person }
+```
+
+Each person connects their own account of that system once. From then on, every call for them goes out with their account. The code is `packages/agent-runtime/src/connectors/person`.
+
+| `access` in the package | The system sees | When nobody is named |
+| --- | --- | --- |
+| `itself` | The account of the [agent](identities.md#an-account-of-its-own) | It works |
+| `person` | The person for whom the agent works | The call is refused |
+
+The two never mix. A call for a person never goes out with another account, also not when theirs does not work.
+
+## Settings
+
+The system needs a sign-in service with OAuth 2.0 (the authorization code flow with PKCE, S256), as most business systems have. Register the Runtime there as a client, with this address to come back to:
+
+```text
+https://<address of the Runtime>/connect/callback
+```
+
+Then write it into the [settings](runtime.md#settings) of the area. It works for connections of the kinds `http` and `mcp`:
+
+```yaml
+connections:
+  desk:
+    kind: http
+    settings:
+      url: https://desk.example.com
+      sign_in:
+        person:
+          authorize_url: https://desk.example.com/oauth_auth.do   # the page on which a person agrees
+          token_url: https://desk.example.com/oauth_token.do
+          client_id: nexgile-agents
+          scope: useraccount          # when the service wants one
+          client_in: body             # when the service does not take the client in a header
+    secret: { env: DESK_CLIENT_SECRET }   # the secret of the client, not of a person
+```
+
+- Ask for as little as the package needs in `scope`. Many services give a token that can be renewed only when it is asked for, often with the scope `offline_access`.
+- The agent or the workflow still needs an [identity](identities.md) that names the connection. The [policies](policies.md) are asked for the agent and for the person.
+- For a database (`sql`), the person is a part of the query instead ([databases.md](databases.md)).
+
+## How a person connects
+
+1. A run comes to a call for them, and they have not connected their account. The run waits, and they get a question in their inbox with a link.
+2. The link opens a page of the Runtime that says what happens. Whoever is not signed in goes over the sign-in first.
+3. The button leads to the service of the business system. There they agree.
+4. They come back, and every run that waited for this goes on by itself.
+
+The run waits 14 days at most, and the person is reminded once in between. Whoever answers the question with no ends the step with `no_access`.
+
+What a person has connected:
+
+| Request, below `/api/v1/areas/<area>/my-connections` | Does |
+| --- | --- |
+| `GET` | The connections on which people use their own accounts, and how it stands with yours: `none`, `ready`, `over` or `taken_back` |
+| `POST …/<connection>/connect` | The target of the button, with `?to=<a page below this Runtime>` to come back to |
+| `DELETE …/<connection>` | Takes your access back |
+
+`/connect?area=<area>&connection=<connection>` is the page with the button. Everybody with a role in the area can use it for themselves, and nobody for somebody else. An access key has no account of its own.
+
+## When it ends
+
+| What happens | Then |
+| --- | --- |
+| A token is near its end, or the system does not take it any more (401) | It is renewed by itself, also after days in which a run waited |
+| The service does not renew it | The person is asked again, and the run waits |
+| The person takes it back | What was kept is deleted. The next call for them is refused with `no_access`, and they are not asked again until they connect it themselves |
+| The person is turned off, or has no role in the area any more | Their access is deleted within an hour. A call for them is refused at once, and what waited for them ends |
+| `url`, `token_url` or `client_id` in the settings is another one | The access holds no more, because the person agreed to something else. They are asked again |
+| The service does not answer | The step fails with `unavailable`, and is tried again as its `retry` says |
+
+The access is taken back here, and not in the business system. Its own page usually lists the programs that may work for you, and there you can end it too.
+
+## What is kept
+
+- The tokens lie in the table `person_access`, encrypted with the key of the installation, and bound to this area, this connection and this person: a row that somebody copies to another person does not open.
+- No route shows them, and no log has them. The record of the area says who connected what and when it was taken back (`access.connected`, `access.taken_back`, `access.deleted`).
+- A call with the account of a person is written down with that person. What it read is shown to them, and to operators and auditors.
+- The way through the service is remembered in an encrypted cookie for 15 minutes. What comes back counts once, for the same browser and the same person: a link with somebody else's account does nothing.
+
+## For developers
+
+- `PersonAccess` (`runtime.personAccess`) has `list`, `begin`, `complete`, `takeBack`, `tokenOf` for the connectors, `look` and `ask` for the gateway, and `round`, the look of each hour.
+- The gateway answers `needs_access` with the id of the question. The run waits for the answer and sends the same request again ([gateway.md](gateway.md#what-comes-back)).
+- The made-up service desk of this repository has such a service, with users to pick from ([local-stack.md](local-stack.md)).
+- Tests: `bun run test:platform agent-runtime/src/connectors/person`, `bun run test:platform agent-runtime/src/gateway/__tests__/person-access`, and the whole way through the pages in `bun run test:platform apps/agent-runtime/src/__tests__/person-access`.

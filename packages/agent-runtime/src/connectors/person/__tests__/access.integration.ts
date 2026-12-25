@@ -1,0 +1,381 @@
+/** The access of people to Servicely with their own accounts (GTW-7), on a real PostgreSQL: agreed, renewed, ended, taken back. */
+import { createHash } from 'node:crypto'
+import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { DEV_SERVICELY, startFakeBusiness, type FakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
+import type { JsonObject, RunScope } from '../../../contracts/index.ts'
+import type { Fetch } from '../../../http/index.ts'
+import { peopleWorld, type PeopleWorld } from '../../../people/__tests__/world.ts'
+import type { RuntimeKeys } from '../../../record/index.ts'
+import { putConnection, putSecret } from '../../../store/index.ts'
+import { callOf, object, text } from '../../http/__tests__/world.ts'
+import { connectorsOf } from '../../index.ts'
+import { PersonAccess, type PersonAccessDeps } from '../index.ts'
+
+const { oauth } = DEV_SERVICELY
+const KEY = { current: 'k1', keys: new Map([['k1', new Uint8Array(32).fill(1)]]) } satisfies RuntimeKeys
+const REDIRECT = 'http://127.0.0.1:4150/connect/callback'
+const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
+const VERIFIER = 'the-verifier-of-a-test-that-has-enough-signs'
+
+let w: PeopleWorld
+let desk: FakeBusiness
+/** What was asked at the token service, by the kind of the grant. */
+let asked: string[]
+/** What the service answers in place of its own answer. */
+let instead: (() => Response | Promise<Response>) | null
+let access: PersonAccess
+let secret: string | null
+
+const send: Fetch = async (address, init) => {
+  if (!String(address).endsWith(oauth.tokenPath)) return fetch(address, init)
+  asked.push(new URLSearchParams(String(init?.body)).get('grant_type')!)
+  return instead ? instead() : fetch(address, init)
+}
+const open = (more: Partial<PersonAccessDeps> = {}) =>
+  new PersonAccess({
+    store: w.t.store, questions: w.questions, keys: KEY, secretOf: () => (secret === null ? Promise.reject(new Error('the place of the secret')) : Promise.resolve(secret)), fetch: send, clock: w.clock, redirectUri: REDIRECT,
+    linkTo: (area, connection) => `http://127.0.0.1:4150/connect?area=${area}&connection=${connection}`, ...more,
+  })
+const signIn = (more: JsonObject = {}): JsonObject => ({ authorize_url: `${desk.urls.servicely}${oauth.authorizePath}`, token_url: `${desk.urls.servicely}${oauth.tokenPath}`, client_id: oauth.clientId, scope: 'useraccount', client_in: 'body', ...more })
+const put = (name: string, settings: JsonObject, area = 'finance') =>
+  w.t.store.inArea(area, async (tx) => {
+    await putSecret(tx, { name: 'client', source: 'environment', reference: 'CLIENT', by: 'olivia', at: w.clock.now() })
+    await putConnection(tx, { name, kind: 'http', settings, secret: 'client', by: 'olivia', at: w.clock.now() })
+  })
+const putDesk = (more: JsonObject = {}) => put('desk', { url: desk.urls.servicely, sign_in: { person: signIn(more) } })
+
+/** What the browser of a person does: it opens the page of the service, agrees, and comes back with a code. */
+async function agree(person: string, account: string, via = access): Promise<string> {
+  const url = await via.begin('finance', 'desk', { state: 's-1', challenge: createHash('sha256').update(VERIFIER).digest('base64url') })
+  const back = await fetch(`${url}&user=${account}`, { redirect: 'manual' })
+  const { code } = Object.fromEntries(new URL(back.headers.get('location')!).searchParams)
+  return (await via.complete('finance', 'desk', person, { code: code!, verifier: VERIFIER })).kind
+}
+const reading = (via = access) => connectorsOf({ store: w.t.store, secretOf: async () => secret!, people: via, fetch: send })
+/** How many of the twelve incidents this person sees there, or why there is no answer. */
+async function incidentsOf(person: string | null, via = access): Promise<number | string> {
+  const connector = (await reading(via).of('finance', 'desk'))!
+  const outputSchema = object({ result: { type: 'array', items: object({ number: text() }) } })
+  const outcome = await connector.read(callOf({ method: 'GET', path: '/api/now/table/incident', query: { sysparm_fields: 'number' } }, {}, { connection: 'desk', forPerson: person, outputSchema }))
+  return outcome.kind === 'done' ? (outcome.output as { result: unknown[] }).result.length : `${outcome.kind} ${outcome.code}`
+}
+const rowOf = async (person: string) => (await w.sql`select state, ciphertext, key_id from person_access where person_id = ${person} and connection = 'desk'`)[0] as { state: string; ciphertext: Uint8Array | null; key_id: string | null } | undefined
+const areaEvents = async () => ((await w.sql`select type, actor_id, details from area_events where type like 'access.%' order by number`) as Array<{ type: string; actor_id: string | null; details: JsonObject }>).map((row) => [row.type, row.actor_id, row.details])
+const stateOf = async (person: string) => (await access.list('finance', person)).find(({ connection }) => connection === 'desk')?.state
+/** What the run of this question was told. */
+const toldOf = (questionId: string) => w.engine.told.filter(({ name }) => name === `question:${questionId}`).map(({ value }) => value)
+const scopeOf = async (): Promise<RunScope> => ({ areaId: 'finance', runId: await w.newRun(), caseId: 'case-1', releaseDigest: 'a'.repeat(64) })
+
+beforeAll(async () => {
+  w = await peopleWorld()
+  desk = await startFakeBusiness({ port: 0, now: () => w.clock.now() })
+})
+afterAll(async () => {
+  await desk?.stop()
+  await w?.drop()
+})
+beforeEach(async () => {
+  asked = []
+  instead = null
+  secret = oauth.clientSecret
+  desk.reset()
+  await w.sql`delete from person_access`
+  await w.sql`delete from area_events`
+  await putDesk()
+  access = open()
+})
+
+test('each person sees in the system what their own account may see, and never what another one may', async () => {
+  expect(await agree('sam', 'rita.requester')).toBe('connected')
+  expect(await agree('ben', 'olivia.owner')).toBe('connected')
+  expect(await incidentsOf('sam')).toBe(6)
+  expect(await incidentsOf('ben')).toBe(12)
+  // nobody else gets in with these, and a call for nobody does not leave
+  expect(await incidentsOf('ada')).toBe('not_sent no_person_access')
+  expect(await incidentsOf(null)).toBe('not_sent bad_connection')
+  expect(await stateOf('ada')).toBe('none')
+  expect(await stateOf('sam')).toBe('ready')
+  expect(await areaEvents()).toEqual([['access.connected', 'sam', { connection: 'desk' }], ['access.connected', 'ben', { connection: 'desk' }]])
+})
+
+test('the tokens lie encrypted and bound to one person, and nobody can put them to another one', async () => {
+  await agree('sam', 'rita.requester')
+  const token = await access.tokenOf('finance', 'desk', 'sam')
+  expect(token).toStartWith('made-up-servicely-access-')
+  const row = (await rowOf('sam'))!
+  expect(Buffer.from(row.ciphertext!).toString('latin1')).not.toContain('made-up-servicely')
+  await w.sql`insert into person_access select area_id, connection, 'ada', state, ciphertext, key_id, connected_at, changed_at from person_access where person_id = 'sam'`
+  expect(await incidentsOf('ada')).toBe('not_sent no_person_access')
+  // the area of others does not see it either
+  await put('desk', { url: desk.urls.servicely, sign_in: { person: signIn() } }, 'sales')
+  await expect(access.tokenOf('sales', 'desk', 'sam')).rejects.toMatchObject({ code: 'no_person_access' })
+})
+
+test('the token is renewed before it ends, and after the system has refused it: once for all who wait', async () => {
+  await agree('sam', 'rita.requester')
+  const first = await access.tokenOf('finance', 'desk', 'sam')
+  w.clock.forward((oauth.expiresIn - 62) * 1000)
+  expect(await access.tokenOf('finance', 'desk', 'sam')).toBe(first)
+  w.clock.forward(2_000)
+  const all = await Promise.all(Array.from({ length: 10 }, () => access.tokenOf('finance', 'desk', 'sam')))
+  expect(new Set(all).size).toBe(1)
+  expect(all[0]).not.toBe(first)
+  expect(asked).toEqual(['authorization_code', 'refresh_token'])
+
+  // ended after four days, while the run waited for an approval
+  w.clock.forward(4 * DAY)
+  expect(await incidentsOf('sam')).toBe(6)
+  expect(asked.length).toBe(3)
+  // the system ends the token before its time: one more renewal, and the call goes out again
+  desk.expireTokens()
+  expect(await incidentsOf('sam')).toBe(6)
+  expect(asked.length).toBe(4)
+  expect(await stateOf('sam')).toBe('ready')
+})
+
+test('two programs never use one refresh token at the same moment, so a service that gives a new one each time does not end the access', async () => {
+  // a service whose refresh tokens hold once, as OAuth 2.1 wants it: whoever comes with an old one loses everything
+  let valid = 'r-0'
+  let count = 0
+  const bodies: string[] = []
+  const strict: Fetch = async (_, init) => {
+    const form = new URLSearchParams(String(init?.body))
+    bodies.push(form.get('refresh_token') ?? 'code')
+    await Bun.sleep(30)
+    if (form.get('grant_type') === 'refresh_token' && form.get('refresh_token') !== valid) return Response.json({ error: 'invalid_grant' }, { status: 400 })
+    valid = `r-${++count}`
+    return Response.json({ access_token: `a-${count}`, refresh_token: valid, token_type: 'Bearer', expires_in: 600 })
+  }
+  const programs = Array.from({ length: 4 }, () => open({ fetch: strict }))
+  expect((await programs[0]!.complete('finance', 'desk', 'sam', { code: 'c', verifier: VERIFIER })).kind).toBe('connected')
+  for (let round = 1; round <= 3; round++) {
+    w.clock.forward(11 * MINUTE)
+    const tokens = await Promise.all(programs.map((one) => one.tokenOf('finance', 'desk', 'sam')))
+    expect(new Set(tokens)).toEqual(new Set([`a-${round + 1}`]))
+  }
+  expect(bodies).toEqual(['code', 'r-1', 'r-2', 'r-3'])
+})
+
+test('a service that does not answer ends nothing: the old token is used to its end, and then the call can come again', async () => {
+  await agree('sam', 'rita.requester')
+  const first = await access.tokenOf('finance', 'desk', 'sam')
+  instead = () => new Response('busy', { status: 503 })
+  w.clock.forward((oauth.expiresIn - 30) * 1000)
+  expect(await access.tokenOf('finance', 'desk', 'sam')).toBe(first)
+  w.clock.forward(MINUTE)
+  await expect(access.look('finance', 'desk', 'sam')).rejects.toMatchObject({ code: 'sign_in_not_possible', mayPass: true })
+  expect(await stateOf('sam')).toBe('ready')
+  // the client was changed at the service: that is a fault of the settings, and the person need not agree again
+  instead = () => Response.json({ error: 'invalid_client' }, { status: 401 })
+  await expect(access.look('finance', 'desk', 'sam')).rejects.toMatchObject({ code: 'sign_in_needed' })
+  secret = null
+  await expect(access.tokenOf('finance', 'desk', 'sam')).rejects.toMatchObject({ code: 'no_settings', message: 'The secret of the connection "desk" cannot be read at the moment.' })
+  expect(await stateOf('sam')).toBe('ready')
+  secret = oauth.clientSecret
+  instead = null
+  expect(await incidentsOf('sam')).toBe(6)
+})
+
+test('a slow service takes only two connections to the database, and whoever has a valid token does not wait for it', async () => {
+  const people = ['sam', 'ben', 'ada', 'cora', 'otto']
+  for (const person of people) await agree(person, 'olivia.owner')
+  w.clock.forward(DAY)
+  await agree('dora', 'olivia.owner')
+  const { promise, resolve } = Promise.withResolvers<void>()
+  let open = 0
+  let most = 0
+  instead = async () => {
+    most = Math.max(most, ++open)
+    await promise
+    open--
+    return Response.json({ access_token: 'a', expires_in: 600 })
+  }
+  const waiting = people.map((person) => access.tokenOf('finance', 'desk', person))
+  while (most < 2) await Bun.sleep(5)
+  expect(await access.tokenOf('finance', 'desk', 'dora')).toStartWith('made-up-servicely-access-')
+  resolve()
+  expect(await Promise.all(waiting)).toEqual(people.map(() => 'a'))
+  expect(most).toBe(2)
+})
+
+test('the service has ended the access: nothing is kept of it, and the person is asked again', async () => {
+  await agree('sam', 'rita.requester')
+  // an administrator of the desk has thrown away what it knew
+  desk.reset()
+  expect(await incidentsOf('sam')).toBe('not_sent no_person_access')
+  expect(await rowOf('sam')).toEqual({ state: 'over', ciphertext: null, key_id: null })
+  expect(await access.look('finance', 'desk', 'sam')).toBe('missing')
+  // from here on the service is left alone
+  const before = asked.length
+  expect(await incidentsOf('sam')).toBe('not_sent no_person_access')
+  expect(asked.length).toBe(before)
+  expect(await agree('sam', 'rita.requester')).toBe('connected')
+  expect(await incidentsOf('sam')).toBe(6)
+})
+
+test('what a person takes back holds for the next call, and nothing of it is left', async () => {
+  await agree('sam', 'rita.requester')
+  expect(await incidentsOf('sam')).toBe(6)
+  const seen = desk.calls.length
+  expect(await access.takeBack('finance', 'desk', 'sam')).toBe(true)
+  expect(await incidentsOf('sam')).toBe('not_sent no_person_access')
+  expect(desk.calls.length).toBe(seen)
+  expect(await rowOf('sam')).toEqual({ state: 'taken_back', ciphertext: null, key_id: null })
+  expect(await access.look('finance', 'desk', 'sam')).toBe('taken_back')
+  expect(await access.takeBack('finance', 'desk', 'sam')).toBe(false)
+  expect(await access.takeBack('finance', 'desk', 'ada')).toBe(false)
+  expect((await areaEvents()).map(([type]) => type)).toEqual(['access.connected', 'access.taken_back'])
+})
+
+test('taken back while it is renewed: no token comes after it', async () => {
+  await agree('sam', 'rita.requester')
+  w.clock.forward(DAY)
+  const { promise, resolve } = Promise.withResolvers<void>()
+  instead = async () => {
+    await promise
+    return Response.json({ access_token: 'a-new', refresh_token: 'r-new', expires_in: 600 })
+  }
+  const renewed = access.tokenOf('finance', 'desk', 'sam')
+  while (asked.length < 2) await Bun.sleep(5)
+  const back = open().takeBack('finance', 'desk', 'sam')
+  resolve()
+  expect([await renewed, await back]).toEqual(['a-new', true])
+  expect(await rowOf('sam')).toEqual({ state: 'taken_back', ciphertext: null, key_id: null })
+  await expect(access.tokenOf('finance', 'desk', 'sam')).rejects.toMatchObject({ code: 'no_person_access' })
+})
+
+test('a token goes only to the address for which the person agreed', async () => {
+  await agree('sam', 'rita.requester')
+  for (const change of [
+    () => put('desk', { url: `${desk.urls.servicely}/other`, sign_in: { person: signIn() } }),
+    () => putDesk({ client_id: 'another-client' }),
+    () => putDesk({ token_url: 'http://127.0.0.1:9/token' }),
+  ]) {
+    await change()
+    const seen = desk.calls.length
+    expect(await incidentsOf('sam')).toBe('not_sent no_person_access')
+    expect(await access.look('finance', 'desk', 'sam')).toBe('missing')
+    expect(desk.calls.length).toBe(seen)
+  }
+  // it is what the person agreed to again, so it holds
+  await putDesk()
+  expect(await incidentsOf('sam')).toBe(6)
+  // a wider scope is no other address
+  await putDesk({ scope: 'useraccount other' })
+  expect(await incidentsOf('sam')).toBe(6)
+  // nobody connects an account to it any more
+  await put('desk', { url: desk.urls.servicely, sign_in: 'none' })
+  expect(await access.list('finance', 'sam')).toEqual([])
+  expect(await access.begin('finance', 'desk', { state: 's', challenge: 'c' })).toBeNull()
+  expect((await access.complete('finance', 'desk', 'sam', { code: 'c', verifier: VERIFIER })).kind).toBe('gone')
+  expect(await incidentsOf('sam')).toBe('not_sent bad_connection')
+})
+
+test('a key that is not in the settings any more: the person agrees again', async () => {
+  await agree('sam', 'rita.requester')
+  const later = open({ keys: { current: 'k2', keys: new Map([['k2', new Uint8Array(32).fill(2)]]) } })
+  expect(await later.look('finance', 'desk', 'sam')).toBe('missing')
+  // with both keys the old one still opens it
+  const both = open({ keys: { current: 'k2', keys: new Map([['k2', new Uint8Array(32).fill(2)], ...KEY.keys]) } })
+  expect(await both.look('finance', 'desk', 'sam')).toBe('ready')
+})
+
+test('a code that was used, or of another browser, connects nothing, and neither does a service that does not answer', async () => {
+  const url = (await access.begin('finance', 'desk', { state: 's-1', challenge: createHash('sha256').update('another verifier').digest('base64url') }))!
+  expect(Object.fromEntries(new URL(url).searchParams)).toMatchObject({ response_type: 'code', client_id: oauth.clientId, redirect_uri: REDIRECT, scope: 'useraccount', state: 's-1', code_challenge_method: 'S256' })
+  const back = await fetch(`${url}&user=rita.requester`, { redirect: 'manual' })
+  const code = new URL(back.headers.get('location')!).searchParams.get('code')!
+  const end = (one: string) => access.complete('finance', 'desk', 'sam', { code: one, verifier: VERIFIER })
+  expect(await end(code)).toMatchObject({ kind: 'ended' })
+  expect(await end('made up')).toMatchObject({ kind: 'ended' })
+  instead = () => new Response('busy', { status: 502 })
+  expect(await end('made up')).toMatchObject({ kind: 'down' })
+  instead = () => Promise.reject(Object.assign(new Error('no'), { code: 'ConnectionRefused' }))
+  expect(await end('made up')).toMatchObject({ kind: 'down' })
+  instead = null
+  secret = 'another secret'
+  const wrong = await end('made up')
+  expect(wrong).toMatchObject({ kind: 'wrong' })
+  expect(JSON.stringify(wrong)).not.toContain('another secret')
+  secret = null
+  expect(await end('made up')).toMatchObject({ kind: 'wrong' })
+  expect(await rowOf('sam')).toBeUndefined()
+})
+
+test('a run asks the person once, and goes on when they have connected their account', async () => {
+  const scope = await scopeOf()
+  const request = { scope, requestKey: 'read-tickets', connection: 'desk', personId: 'sam' }
+  const first = await access.ask(request)
+  expect(first).toEqual({ kind: 'needs_access', questionId: expect.any(String) })
+  const { questionId } = first as { questionId: string }
+  expect(await access.ask(request)).toEqual(first)
+  expect(await w.notices(questionId)).toEqual(['asked sam'])
+  const question = (await w.questions.get('finance', questionId))!
+  expect(question.request.text).toContain('http://127.0.0.1:4150/connect?area=finance&connection=desk')
+  // only this person can answer it
+  expect(await w.questions.answer({ areaId: 'finance', questionId, person: 'ben', answer: { connected: true } })).toMatchObject({ kind: 'refused' })
+  const [other, ofBen] = [await access.ask({ ...request, scope: await scopeOf() }), await access.ask({ ...request, scope: await scopeOf(), personId: 'ben' })] as Array<{ questionId: string }>
+
+  await agree('sam', 'rita.requester')
+  for (const id of [questionId, other!.questionId]) {
+    expect(toldOf(id)).toMatchObject([{ state: 'answered', answer: { connected: true } }])
+    expect((await w.questions.get('finance', id))!.state).toBe('answered')
+  }
+  // Ben's run still waits for Ben
+  expect((await w.questions.get('finance', ofBen!.questionId))!.state).toBe('open')
+  expect(await access.look('finance', 'desk', 'sam')).toBe('ready')
+
+  // it ends again: the same request gives a new question, and not the old answer
+  desk.reset()
+  w.clock.forward(DAY)
+  expect(await access.look('finance', 'desk', 'sam')).toBe('missing')
+  const again = await access.ask(request)
+  expect(again).toMatchObject({ kind: 'needs_access' })
+  expect((again as { questionId: string }).questionId).not.toBe(questionId)
+})
+
+test('connected between the look and the question: nobody waits', async () => {
+  await agree('sam', 'rita.requester')
+  expect(await access.ask({ scope: await scopeOf(), requestKey: 'r', connection: 'desk', personId: 'sam' })).toEqual({ kind: 'ready' })
+  expect(await w.sql`select count(*)::int as n from questions where state = 'open' and request_key = 'r/connect-1'`).toEqual([{ n: 0 }] as never)
+})
+
+test('the person says no, or nothing for two weeks, or says five times that it is done and it is not: the step is not done', async () => {
+  const [no, silent, wrong] = [await scopeOf(), await scopeOf(), await scopeOf()].map((scope) => ({ scope, requestKey: 'r', connection: 'desk', personId: 'sam' }))
+  const say = async (request: typeof no, connected: boolean) => {
+    const { questionId } = (await access.ask(request!)) as { questionId: string }
+    expect((await w.questions.answer({ areaId: 'finance', questionId, person: 'sam', answer: { connected } })).kind).toBe('taken')
+  }
+  await say(no, false)
+  expect(await access.ask(no!)).toEqual({ kind: 'no', message: 'The person did not want to connect their account of "desk".' })
+  for (let n = 0; n < 5; n++) await say(wrong, true)
+  expect(await access.ask(wrong!)).toMatchObject({ kind: 'no', message: expect.stringContaining('5 times') })
+  const { questionId } = (await access.ask(silent!)) as { questionId: string }
+  w.clock.forward(14 * DAY)
+  expect(await w.questions.answer({ areaId: 'finance', questionId, person: 'sam', answer: { connected: true } })).toMatchObject({ kind: 'late' })
+  expect(await access.ask(silent!)).toEqual({ kind: 'no', message: 'The person did not connect their account of "desk" in time.' })
+})
+
+test('a person who is turned off, or has no role any more: their access is deleted, and no run waits for them', async () => {
+  for (const person of ['sam', 'ben', 'cora', 'ada']) await agree(person, 'olivia.owner')
+  const waits = async (personId: string) => ((await access.ask({ scope: await scopeOf(), requestKey: 'r', connection: 'desk', personId })) as { questionId?: string }).questionId ?? null
+  await access.takeBack('finance', 'desk', 'ada')
+  desk.reset()
+  w.clock.forward(DAY)
+  for (const person of ['sam', 'ben']) expect(await access.look('finance', 'desk', person)).toBe('missing')
+  const [ofSam, ofBen] = [(await waits('sam'))!, (await waits('ben'))!]
+  await access.round('finance')
+  expect((await w.sql`select person_id from person_access order by 1`).map((row: { person_id: string }) => row.person_id)).toEqual(['ada', 'ben', 'cora', 'sam'])
+
+  await w.sql`update people set deactivated_at = now() where id = 'sam'`
+  await w.take('cora', 'finance-head')
+  await access.round('finance')
+  expect((await w.sql`select person_id from person_access order by 1`).map((row: { person_id: string }) => row.person_id)).toEqual(['ada', 'ben'])
+  expect((await areaEvents()).filter(([type]) => type === 'access.deleted').map(([, , details]) => details)).toEqual(expect.arrayContaining([{ connection: 'desk', person: 'sam' }, { connection: 'desk', person: 'cora' }]))
+  expect((await w.questions.get('finance', ofSam))!.state).toBe('over')
+  expect(toldOf(ofSam)).toMatchObject([{ state: 'over', answer: null }])
+  expect((await w.questions.get('finance', ofBen))!.state).toBe('open')
+  await w.sql`update people set deactivated_at = null where id = 'sam'`
+  await w.give('cora', 'finance-head')
+})

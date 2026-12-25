@@ -1,7 +1,8 @@
 /**
- * What the program looks at once an hour: the tools of the MCP servers, and whether somebody still answers for each agent. Several programs
- * may do it at the same time.
+ * What the program looks at once an hour: the tools of the MCP servers, whether somebody still answers for each agent, and whose access to a
+ * business system has to be deleted. Several programs may do it at the same time.
  */
+import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { ToolWatch } from '@nexgile/agent-runtime/watch'
@@ -11,7 +12,7 @@ import type { Settings } from './settings.ts'
 
 const HOUR = 3_600_000
 
-export function watchPart({ settings, identities, tools, clock, log }: { settings: Settings; identities: Identities; tools: ToolWatch; clock: Clock; log: Log }): Part {
+export function watchPart({ settings, identities, personAccess, tools, clock, log }: { settings: Settings; identities: Identities; personAccess: PersonAccess; tools: ToolWatch; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
   let loop = Promise.resolve()
 
@@ -20,6 +21,7 @@ export function watchPart({ settings, identities, tools, clock, log }: { setting
     // a server that does not answer holds up neither the other areas nor the sponsors
     await Promise.all([
       identities.round(area).catch((err: unknown) => log.warn('identities_not_looked_at', { area, ...errorWords(err) })),
+      personAccess.round(area).catch((err: unknown) => log.warn('person_access_not_looked_at', { area, ...errorWords(err) })),
       tools.round(area, { isStart, signal }).then(
         ({ changed }) => {
           if (changed > 0) log.warn('tools_changed', { area, entries: changed })

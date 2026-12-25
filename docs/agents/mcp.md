@@ -17,11 +17,12 @@ A connection of the kind `mcp` stands in the settings of an area ([runtime.md](r
 
 ```yaml
 url: https://tools.example.com/mcp
-sign_in: bearer                # or none, or { header: x-api-key }
+sign_in: bearer                # or none, { header: x-api-key }, or { person: … }: with the account of each person (person-access.md)
 protocol: 2026-07-28           # only when the version has to be fixed; without it, the newer one is tried first
 ```
 
 - The secret is no part of the settings. It goes only to the address of the settings. An answer that sends the call to another address is not followed.
+- With `sign_in: { person: … }` the Runtime cannot sign in by itself, so nobody looks at the tools once an hour. A tool that has changed is found at the next call: before a write it is always compared. How people connect their accounts is in [person-access.md](person-access.md).
 - `tls: off` is for an address with `http:` on another machine. Then nothing is encrypted, also not the secret.
 
 ## Find a tool and its digest

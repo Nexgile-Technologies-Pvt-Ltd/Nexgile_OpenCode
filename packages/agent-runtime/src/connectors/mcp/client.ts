@@ -42,7 +42,7 @@ export class McpClient {
     this.signIn = {}
     if (settings.sign_in === 'none') return
     const usable = usableSecret(secret, system)
-    if (settings.sign_in === 'bearer') this.signIn.authorization = `Bearer ${usable}`
+    if (settings.sign_in === 'bearer' || 'person' in settings.sign_in) this.signIn.authorization = `Bearer ${usable}`
     else this.signIn[settings.sign_in.header.toLowerCase()] = usable
   }
 

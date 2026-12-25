@@ -138,7 +138,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever |
 | `areas.<id>.content` | no | What happens with card numbers, email addresses, keys and hidden orders in texts ([content-checks.md](content-checks.md#what-an-area-chooses)). Without it, the careful values hold |
-| `areas.<id>.connections.<name>` | no | A business system that agents and workflows of this area may call. A package names it in its `connections.yaml` with the same name, at most 63 small letters, digits and `-`. No other area reaches it |
+| `areas.<id>.connections.<name>` | no | A business system that agents and workflows of this area may call. A package names it in its `connections.yaml` with the same name, at most 63 small letters, digits and `-`. No other area reaches it. With `sign_in: { person: … }` each person uses [their own account](person-access.md) there |
 | `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)) or `sql` ([databases.md](databases.md)) |
 | `….settings` | yes | Where the system is and how the Runtime signs in, as the page of the kind says |
 | `….secret` | when it signs in, secret | Where the key, the token or the password lies: a file, a variable, a key service, or `stored` in the Runtime ([secrets.md](secrets.md#where-a-secret-can-lie)). A changed secret works without a restart |
@@ -262,7 +262,7 @@ At the start the log says `mail_server_does_not_take_emails` when the mail serve
 
 The log is one JSON object a line on the standard output. It has ids, routes, times and codes, and never the text of a request, an answer or an error. An answer with an error has a `requestId`, which the log has too.
 
-The part `watch` looks once an hour at the tools of the MCP servers ([mcp.md](mcp.md)) and at who answers for each agent ([identities.md](identities.md)). In the log, `tools_changed` says how many entries of packages are not used any more, and `identities_not_looked_at` and `tools_not_looked_at` say that a look failed. The next one comes an hour later.
+The part `watch` looks once an hour at the tools of the MCP servers ([mcp.md](mcp.md)) and at who answers for each agent ([identities.md](identities.md)). It also deletes the [access of people](person-access.md) who were turned off or have no role in the area any more. In the log, `tools_changed` says how many entries of packages are not used any more, and `identities_not_looked_at` and `tools_not_looked_at` say that a look failed. The next one comes an hour later.
 
 The part `stops` carries out what an operator has stopped: [stops.md](stops.md). In the log, `stops.run_not_ended` and `stops.run_not_told` name a run that could not be ended or told, and `stops.round_failed` says that the database was away. Each is tried again after two seconds. Nothing new begins in the meantime, because each step asks by itself.
 

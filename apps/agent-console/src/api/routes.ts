@@ -133,6 +133,65 @@ export interface ApiRoutes {
       }
     }
   }
+  /** The business systems that agents use with the account of the person they work for, and whether you have connected yours. */
+  'my_connections.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      connections: Array<{
+        connection: string
+        state: "none" | "ready" | "over" | "taken_back"
+        connectedAt: string | null
+      }>
+    }
+  }
+  /** Sends the browser to the sign-in service of the business system, where you agree. It is the target of a form, not of a script. `to` is the page to come back to, a path below this Runtime. */
+  'my_connections.connect': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: {
+      to?: string
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** Takes your access back. It is deleted here, and the next call for you is refused. What the business system keeps about it, you end there. */
+  'my_connections.take_back': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** The page on which a person begins to connect their account of a business system. Questions of runs lead here. */
+  'my_connections.page': {
+    params: undefined
+    query: {
+      area: string
+      connection: string
+      to?: string
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** Where the sign-in service of a business system sends the browser back to. Register this address there. */
+  'my_connections.complete': {
+    params: undefined
+    query: {
+      state?: string
+      code?: string
+      error?: string
+    }
+    body: undefined
+    answer: unknown
+  }
   /** Everybody who has a role in the area, by name, and where each role comes from. */
   'people.list': {
     params: {
@@ -2306,6 +2365,11 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'sign_in.end': { method: 'POST', path: '/sign-out', roles: null },
   'me.get': { method: 'GET', path: '/api/v1/me', roles: null },
   'area.get': { method: 'GET', path: '/api/v1/areas/{area}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },
+  'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },
+  'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },
+  'my_connections.page': { method: 'GET', path: '/connect', roles: null },
+  'my_connections.complete': { method: 'GET', path: '/connect/callback', roles: null },
   'people.list': { method: 'GET', path: '/api/v1/areas/{area}/people', roles: ['administrator', 'auditor'] },
   'people.find': { method: 'GET', path: '/api/v1/areas/{area}/find-person', roles: ['administrator'] },
   'people.give_role': { method: 'PUT', path: '/api/v1/areas/{area}/people/{person}/roles/{role}', roles: ['administrator'] },

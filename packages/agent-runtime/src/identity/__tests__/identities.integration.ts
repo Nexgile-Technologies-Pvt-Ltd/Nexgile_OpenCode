@@ -95,6 +95,14 @@ describe('an identity', () => {
     // two names of one package for one account are one user
     expect(await put({ connections: { ledgerly: 'ledgerly', mail: 'ledgerly' } })).toEqual({ kind: 'kept', shared: [] })
   })
+
+  test('that uses the own accounts of people shares nothing with another one that does so too', async () => {
+    const settings = { sign_in: { person: { authorize_url: 'https://desk.example.com/authorize', token_url: 'https://desk.example.com/token', client_id: 'agents' } } }
+    await t.store.inArea('finance', (tx) => putConnection(tx, { name: 'desk', kind: 'http', settings, by: 'test', at: clock.now() }))
+    expect(await put({ connections: { desk: 'desk', ledgerly: 'ledgerly' } })).toMatchObject({ shared: [] })
+    expect(await put({ id: 'second-agent', connections: { desk: 'desk', ledgerly: 'ledgerly' } })).toMatchObject({ shared: [{ account: 'ledgerly' }] })
+    expect((await identities.list('finance')).shared.map(({ account }) => account)).toEqual(['ledgerly'])
+  })
 })
 
 describe('when the sponsor leaves', () => {

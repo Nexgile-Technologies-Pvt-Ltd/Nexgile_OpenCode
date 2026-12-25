@@ -93,6 +93,15 @@ export class PostgresQuestions implements Questions {
     return { kind: result.done, question: (await this.get(areaId, questionId))! }
   }
 
+  /** Ends an open question that nobody can answer any more. Its run goes on without an answer. */
+  async end({ areaId, questionId, reason }: { areaId: string; questionId: string; reason: string }): Promise<void> {
+    await this.deps.store.inArea(areaId, async tx => {
+      const row = await getQuestion(tx, { id: questionId }, 'wait')
+      if (row?.state === 'open') await finishQuestion(this.deps, tx, row, { state: 'over', reason }, this.deps.clock.now())
+    }, 'questions.end')
+    await tellRun(this.deps, areaId, 'question', questionId)
+  }
+
   /**
    * Keeps a file for a field of an open question, before the answer that names it by the id which comes back. Only the person who gave it can
    * use it. The bytes go with the run.

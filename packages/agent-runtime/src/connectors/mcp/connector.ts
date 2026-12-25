@@ -11,7 +11,7 @@ import { KeySentAsSchema, ToolCallSchema } from '@nexgile/agent-spec/schema'
 import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import { withoutSecrets } from '../../secrets/local.ts'
-import { cleaned, readable } from '../access.ts'
+import { checkWay, cleaned, readable } from '../access.ts'
 import { Deadline } from '../deadline.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
@@ -22,8 +22,10 @@ import { mcpSettingsProblem, McpSettingsSchema } from './settings.ts'
 export interface McpConnection {
   /** `McpSettingsSchema`. */
   settings: JsonObject
-  /** What the server signs in with; null when it needs nothing. */
+  /** What the server signs in with; null when it needs nothing. For a person, this person's own access token. */
   secret: string | null
+  /** For a person: another token, after the server did not accept this one. */
+  renew?(): Promise<string>
 }
 
 export interface McpConnectorOptions {
@@ -74,6 +76,7 @@ function operationOf(operation: JsonObject): Operation {
 interface Server {
   client: McpClient
   secret: string | null
+  renew: (() => Promise<string>) | null
   system: string
   usedAt: number
   /** The approved tools that the last looks have found, and when. */
@@ -89,6 +92,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
     const problem = mcpSettingsProblem(connection.settings)
     if (problem !== null) throw new CallFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
     const settings = McpSettingsSchema.parse(connection.settings)
+    checkWay(typeof settings.sign_in === 'object' && 'person' in settings.sign_in, forPerson, `the server "${name}"`)
     const at = performance.now()
     forgetIdle(at)
     // Two persons never share a session. With another secret or address it is another server, and the one before ends when it is idle: a
@@ -97,10 +101,11 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
     const known = servers.get(key)
     if (known) {
       known.usedAt = at
+      known.renew = connection.renew ?? null
       return known
     }
     const system = `the server "${name}"`
-    const server: Server = { client: new McpClient({ fetch, settings, secret: connection.secret, system }), secret: connection.secret, system, usedAt: at, seen: new Map() }
+    const server: Server = { client: new McpClient({ fetch, settings, secret: connection.secret, system }), secret: connection.secret, renew: connection.renew ?? null, system, usedAt: at, seen: new Map() }
     servers.set(key, server)
     return server
   }
@@ -140,10 +145,17 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
     /** Whether a call of the tool has left. A look at the list of tools is none. */
     let hasLeft = false
     const system = `The server "${call.connection}"`
-    const clean = (outcome: ToolOutcome): ToolOutcome => cleaned(outcome, server?.secret ? [server.secret] : [])
+    const secrets: string[] = []
+    const signedIn = async (): Promise<Server> => {
+      const found = await deadline.within(serverOf(call.areaId, call.connection, call.forPerson))
+      if (found.secret !== null) secrets.push(found.secret)
+      return found
+    }
+    let isRenewed = false
+    const clean = (outcome: ToolOutcome): ToolOutcome => cleaned(outcome, secrets)
     try {
       signal.throwIfAborted()
-      server = await deadline.within(serverOf(call.areaId, call.connection, call.forPerson))
+      server = await signedIn()
       const { input, headers } = sentWith(operation, call)
       for (let attempt = 1; ; attempt++) {
         const at = now()
@@ -156,6 +168,14 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
         } catch (error) {
           // what goes wrong before the tool is called says only that it was not called
           const failure = error instanceof CallFailure && !hasLeft && error.kind !== 'refused' ? new CallFailure('not_sent', error.code, error.message, error.mayPass, error.waitMs) : error
+          if (server.renew && !isRenewed && failure instanceof CallFailure && failure.code === 'sign_in_needed') {
+            // the server took nothing: a token that ended comes back as a new one, once
+            isRenewed = true
+            await deadline.within(readable(call.connection, server.renew()))
+            server = await signedIn()
+            hasLeft = false
+            continue
+          }
           const mayTryAgain = failure instanceof CallFailure && failure.mayPass && attempt < TRIES && (way === 'read' || !hasLeft)
           if (!mayTryAgain) throw failure
           const wait = Math.max(WAIT_MS * attempt ** 2, failure.waitMs ?? 0)

@@ -1,22 +1,9 @@
 /** The settings of a connection of the kind `http`: where the system is, how the Runtime signs in, and how much it may ask. The secret is no part of them. */
 import { z } from 'zod'
 import { HeaderNameSchema } from '@nexgile/agent-spec/schema'
-import { isHeaderValue } from '../access.ts'
-import { addressSchema, encryptionProblem, problemIn, TlsSchema } from '../settings.ts'
+import { addressSchema, encryptionProblem, line, PersonSignInSchema, problemIn, signInAddresses, TlsSchema, TokenServiceSchema } from '../settings.ts'
 
 const EXAMPLE = 'https://ledger.example.com/api'
-const line = z.string().max(2000).refine(isHeaderValue, 'Write one line, without a space at its ends.')
-
-const OauthSchema = z.strictObject({
-  /** The secret of the connection is the secret of this client. */
-  token_url: addressSchema('https://login.example.com/oauth2/token').describe('Where an access token is asked for.'),
-  client_id: line,
-  scope: line.optional(),
-  audience: line.optional(),
-  /** Where the client and its secret stand in the question. Without it, `header`, which every such service has to take. */
-  client_in: z.enum(['header', 'body']).optional(),
-})
-export type OauthSettings = z.infer<typeof OauthSchema>
 
 export const HttpSettingsSchema = z
   .strictObject({
@@ -29,9 +16,10 @@ export const HttpSettingsSchema = z
         z.enum(['none', 'bearer']),
         z.strictObject({ header: HeaderNameSchema.refine((name) => !/^(accept|content-type|if-match)$/i.test(name), 'This header belongs to the call.') }),
         z.strictObject({ basic: z.strictObject({ user: line.refine((name) => !name.includes(':'), 'A name with ":" cannot be sent.') }) }),
-        z.strictObject({ oauth: OauthSchema }),
+        z.strictObject({ oauth: TokenServiceSchema }),
+        z.strictObject({ person: PersonSignInSchema }),
       ],
-      { error: 'Say how the Runtime signs in: none, bearer, { header: X-Api-Key }, { basic: { user: ... } }, or { oauth: { token_url: ..., client_id: ... } }.' },
+      { error: 'Say how the Runtime signs in: none, bearer, { header: X-Api-Key }, { basic: { user: ... } }, { oauth: { token_url: ..., client_id: ... } }, or { person: { authorize_url: ..., token_url: ..., client_id: ... } }.' },
     ),
     tls: TlsSchema.optional(),
     /**
@@ -45,9 +33,8 @@ export const HttpSettingsSchema = z
     per_second: z.int().min(1).max(1000).optional(),
   })
   .superRefine(({ url, sign_in, tls, openapi }, ctx) => {
-    const addresses: [string[], string][] = [[['url'], url]]
-    if (typeof sign_in === 'object' && 'oauth' in sign_in) addresses.push([['sign_in', 'oauth', 'token_url'], sign_in.oauth.token_url])
-    if (openapi !== undefined && !openapi.startsWith('/')) addresses.push([['openapi'], openapi])
+    const addresses: Array<[string[], string]> = [[['url'], url], ...signInAddresses(sign_in), ...(openapi === undefined || openapi.startsWith('/') ? [] : [[['openapi'], openapi] as [string[], string]])]
+    if (openapi?.startsWith('/') && typeof sign_in === 'object' && 'person' in sign_in) ctx.addIssue({ code: 'custom', message: 'Behind the sign-in of each person, the Runtime cannot read this by itself. Write a full address that needs no sign-in, or leave it out.', path: ['openapi'] })
     for (const [path, address] of addresses) {
       const problem = encryptionProblem(address, tls)
       if (problem !== null) ctx.addIssue({ code: 'custom', message: problem, path })

@@ -20,3 +20,14 @@ export class Refused extends Error {
     return { code: this.code, message: this.message, ...(this.details ? { details: this.details } : {}) }
   }
 }
+
+/** The person behind a request has to connect their account of this system first. That is no refusal: they are asked, and the run waits. */
+export class AccessMissing extends Error {
+  override readonly name = 'AccessMissing'
+  constructor(
+    readonly connection: string,
+    readonly personId: string,
+  ) {
+    super(`The person has not connected their account of "${connection}"`)
+  }
+}

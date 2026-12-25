@@ -7,6 +7,7 @@ import { healthRoutes } from './health.ts'
 import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
+import { myConnectionRoutes } from './my-connections.ts'
 import { peopleRoutes } from './people.ts'
 import { releaseRoutes } from './releases.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
@@ -24,6 +25,7 @@ export const ROUTES: readonly Route[] = [
   apiFileRoute(() => ROUTES),
   ...signInRoutes,
   ...meRoutes,
+  ...myConnectionRoutes,
   ...peopleRoutes,
   ...accessKeyRoutes,
   ...identityRoutes,

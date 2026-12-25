@@ -10,7 +10,7 @@ import { fitData, type DataSchema } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import { withoutSecrets } from '../../secrets/local.ts'
-import { cleaned, readable, usableSecret } from '../access.ts'
+import { checkWay, cleaned, readable, usableSecret } from '../access.ts'
 import { Deadline, within } from '../deadline.ts'
 import { CallFailure, networkFailure, outcomeOf } from '../failure.ts'
 import { textOf } from '../json.ts'
@@ -19,13 +19,16 @@ import { failureIn, valueIn, type Answer } from './answer.ts'
 import { Gate, MOST_WAIT_MS } from './gate.ts'
 import { operationOf, requestOf, type HttpRequest } from './request.ts'
 import { DEFAULT_AT_ONCE, httpSettingsProblem, HttpSettingsSchema, type HttpSettings } from './settings.ts'
-import { Tokens, type Client } from './tokens.ts'
+import type { Client } from '../token-service.ts'
+import { Tokens } from './tokens.ts'
 
 export interface HttpConnection {
   /** `HttpSettingsSchema`. */
   settings: JsonObject
   /** What the connection signs in with; null when it needs nothing. For a person, this person's own access token. */
   secret: string | null
+  /** For a person: another token, after the system did not accept this one. */
+  renew?(): Promise<string>
 }
 
 export interface HttpConnectorOptions {
@@ -88,26 +91,28 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
     return gate
   }
 
-  async function settingsOf({ areaId, connection: name, forPerson }: Pick<ToolCall, 'areaId' | 'connection' | 'forPerson'>): Promise<{ settings: HttpSettings; secret: string | null }> {
+  async function settingsOf({ areaId, connection: name, forPerson }: Pick<ToolCall, 'areaId' | 'connection' | 'forPerson'>): Promise<Omit<HttpConnection, 'settings'> & { settings: HttpSettings }> {
     const connection = await readable(name, connectionOf(areaId, name, forPerson))
     if (!connection) throw new CallFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
     const problem = httpSettingsProblem(connection.settings)
     if (problem !== null) throw new CallFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
-    return { settings: HttpSettingsSchema.parse(connection.settings), secret: connection.secret }
+    return { ...connection, settings: HttpSettingsSchema.parse(connection.settings) }
   }
 
-  function signInOf({ sign_in }: HttpSettings, secret: string | null, forPerson: string | null, system: string): SignIn {
+  function signInOf({ settings: { sign_in }, secret, renew }: Awaited<ReturnType<typeof settingsOf>>, { connection, forPerson }: Pick<ToolCall, 'connection' | 'forPerson'>, system: string): SignIn {
     const fixed = (name: string, secret: string, before = ''): SignIn => async () => ({ name, value: before + secret, secret, isRenewable: false })
+    checkWay(typeof sign_in === 'object' && 'person' in sign_in, forPerson, system)
     if (sign_in === 'none') return async () => null
     const usable = usableSecret(secret, system)
     if (sign_in === 'bearer') return fixed('authorization', usable, 'Bearer ')
     if ('header' in sign_in) return fixed(sign_in.header, usable)
-    if ('basic' in sign_in) {
-      // this name belongs to the account of the connection
-      if (forPerson !== null) throw new CallFailure('not_sent', 'bad_connection', `The connection to ${system} signs in with a name and a password. That is one account for all, and not the access of a person.`)
-      return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${usable}`, 'utf8').toString('base64'), 'Basic ')
+    if ('basic' in sign_in) return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${usable}`, 'utf8').toString('base64'), 'Basic ')
+    if ('person' in sign_in) {
+      return async (refused) => {
+        const token = refused === null ? usable : await readable(connection, renew!())
+        return { name: 'authorization', value: `Bearer ${token}`, secret: token, isRenewable: renew !== undefined }
+      }
     }
-    if (forPerson !== null) return fixed('authorization', usable, 'Bearer ')
     const client: Client = { settings: sign_in.oauth, secret: usable, system }
     return async (refused) => {
       const token = await tokens.of(client, refused)
@@ -153,12 +158,13 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
     const secrets: string[] = []
     try {
       signal.throwIfAborted()
-      const { settings, secret } = await deadline.within(settingsOf({ areaId, connection, forPerson: null }))
+      const found = await deadline.within(settingsOf({ areaId, connection, forPerson: null }))
+      const { settings, secret } = found
       if (settings.openapi === undefined) return { ok: false, code: 'no_description', message: `The settings of the connection "${connection}" do not say where the system describes itself ("openapi").` }
       if (secret !== null) secrets.push(secret)
       const isOwn = settings.openapi.startsWith('/')
       const request: HttpRequest = { method: 'GET', url: isOwn ? settings.url.replace(/\/+$/, '') + settings.openapi : settings.openapi, headers: new Headers({ accept: 'application/json, application/yaml, */*;q=0.5' }), body: null }
-      const text = await sent(request, isOwn ? signInOf(settings, secret, null, system) : async () => null, gateOf(areaId, connection, system), settings, { way: 'read', signal, system, secrets, tell: () => {} }, async ({ body }) => {
+      const text = await sent(request, isOwn ? signInOf(found, { connection, forPerson: null }, system) : async () => null, gateOf(areaId, connection, system), settings, { way: 'read', signal, system, secrets, tell: () => {} }, async ({ body }) => {
         let all = ''
         for await (const part of textOf(body, { maxBytes: MOST_DESCRIPTION_BYTES, system })) all += part
         return all
@@ -197,10 +203,11 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
     const outcome = async (): Promise<ToolOutcome> => {
       try {
         signal.throwIfAborted()
-        const { settings, secret } = await deadline.within(settingsOf(call))
+        const connection = await deadline.within(settingsOf(call))
+        const { settings, secret } = connection
         if (secret !== null) secrets.push(secret)
         const request = requestOf(way, operation, call, settings.url)
-        const signIn = signInOf(settings, secret, call.forPerson, system)
+        const signIn = signInOf(connection, call, system)
         const gate = gateOf(call.areaId, call.connection, system)
         for (let attempt = 1; ; attempt++) {
           try {

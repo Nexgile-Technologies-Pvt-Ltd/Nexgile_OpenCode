@@ -15,6 +15,7 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 4. State | The action, its object, the read of its check or a rule that the agent decides with is not approved, is outdated, or does not hold today (in the time zone of the area) | `not_approved`, `outdated` |
 | 5. Input | It does not fit the schema, has a field too many, or a [check of the content](content-checks.md) refuses it | `bad_input`, `content` |
 | 6. [Policy](policies.md) | No policy allows it, or one of them has an error. For an agent that works for a person both are asked, so it can never do more than that person | `not_allowed` |
+| 6. Person | For a connection with the [account of the person](person-access.md): they have taken back their access. When they have not connected it, the result is `needs_access`, and nothing is refused | `no_access` |
 | 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused | `key_reused` |
 | 8. Approval | The package wants one, or a check of the content does: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
 | 9. Data | What the decision rests on is read again and has changed, or cannot be read any more | `data_changed` |
@@ -33,6 +34,7 @@ When a check could not be made, the code is `unavailable`. An agent reads one se
 | `done` | It happened, and the look showed it. `receipt` is the number of the attempt | |
 | `refused` | Nothing happened | An agent can try something else |
 | `waiting` | A person has to say yes | Ask again with the `approvalId` after the signal |
+| `needs_access` | The person for whom it happens has to [connect their account](person-access.md) first. They are asked with the question `questionId`. Nothing left, and nothing counts against a limit | Ask again with the same request after the signal of the question |
 | `failed` | Proven: nothing happened | It can be asked again |
 | `unknown` | Nobody can say whether it happened | A person looks. It is never sent again by itself |
 

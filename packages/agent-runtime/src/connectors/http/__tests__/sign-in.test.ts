@@ -49,18 +49,39 @@ describe('the sign-in of a connection', () => {
     expect(server.seen).toEqual([])
   })
 
-  test('for a person is the access of this person, and never the account of the connection', async () => {
+  test('for a person is the access of this person, and never the account of the connection; the two ways are never mixed', async () => {
     const server = await wire(() => answer(200, '{}'))
-    const asked: unknown[] = []
-    const oauth = SIGN_INS.oauth.sign_in(server.url)
-    for (const sign_in of [oauth, 'bearer', { basic: { user: 'clerk' } }] as HttpSettings['sign_in'][]) {
-      const { connector } = connected({ url: server.url }, null, { connectionOf: async (_, __, person) => { asked.push(person); return { settings: { url: server.url, sign_in } as never, secret: person === null ? 'the-account' : `token-of-${person}` } } })
-      const outcome = await connector.read(callOf(GET, {}, { forPerson: 'olivia' }))
-      if (typeof sign_in === 'object' && 'basic' in sign_in) expect(outcome).toMatchObject({ kind: 'not_sent', code: 'bad_connection' })
-      else expect(outcome).toMatchObject({ kind: 'done' })
+    const person = { person: { authorize_url: `${server.url}/agree`, token_url: `${server.url}/token`, client_id: 'runtime' } }
+    const outcomeOf = async (sign_in: unknown, forPerson: string | null) => {
+      const { connector } = connected({ url: server.url }, null, { connectionOf: async () => ({ settings: { url: server.url, sign_in } as never, secret: forPerson === null ? 'the-account' : `token-of-${forPerson}` }) })
+      const outcome = await connector.read(callOf(GET, {}, { forPerson }))
+      return outcome.kind === 'done' ? 'done' : `${outcome.kind} ${outcome.code}`
     }
-    expect(asked).toEqual(['olivia', 'olivia', 'olivia'])
-    expect(server.seen.map(({ line, headers }) => [line, headers.authorization])).toEqual([['GET /x HTTP/1.1', 'Bearer token-of-olivia'], ['GET /x HTTP/1.1', 'Bearer token-of-olivia']])
+    expect(await outcomeOf(person, 'olivia')).toBe('done')
+    expect(await outcomeOf(person, null)).toBe('not_sent bad_connection')
+    for (const sign_in of ['none', 'bearer', { header: 'X-Api-Key' }, { basic: { user: 'clerk' } }, SIGN_INS.oauth.sign_in(server.url)]) expect([sign_in, await outcomeOf(sign_in, 'olivia')]).toEqual([sign_in, 'not_sent bad_connection'])
+    expect(server.seen.map(({ line, headers }) => [line, headers.authorization])).toEqual([['GET /x HTTP/1.1', 'Bearer token-of-olivia']])
+  })
+
+  test('of a person is renewed once when the system does not accept it, also for a write, and neither token is told', async () => {
+    let good = 'token-2'
+    const server = await wire(({ headers }) => (headers.authorization === `Bearer ${good}` ? answer(200, JSON.stringify({ said: 'token-1 token-2' })) : answer(401, '{}')))
+    const sign_in = { person: { authorize_url: `${server.url}/agree`, token_url: `${server.url}/token`, client_id: 'runtime' } }
+    let renewed = 0
+    const renew = async () => `token-${++renewed + 1}`
+    const { connector } = connected({ url: server.url }, null, { connectionOf: async () => ({ settings: { url: server.url, sign_in } as never, secret: 'token-1', renew }) })
+    for (const way of ['read', 'write'] as const) {
+      renewed = 0
+      const outcome = await connector[way](callOf(way === 'read' ? GET : POST, {}, { forPerson: 'olivia' }))
+      expect(outcome.kind).toBe('done')
+      expect(JSON.stringify(outcome)).not.toMatch(/token-[12]/)
+      expect(renewed).toBe(1)
+    }
+    // the new one is not accepted either: that is the end, and nothing was changed
+    good = 'token-9'
+    renewed = 0
+    expect(await connector.write(callOf(POST, {}, { forPerson: 'olivia' }))).toMatchObject({ kind: 'refused', code: 'sign_in_needed' })
+    expect(renewed).toBe(1)
   })
 
   test('is told to nobody, in whatever form the system repeats it', async () => {

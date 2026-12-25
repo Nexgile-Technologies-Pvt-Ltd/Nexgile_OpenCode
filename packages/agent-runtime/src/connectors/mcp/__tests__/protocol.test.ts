@@ -174,32 +174,57 @@ describe('a session of the older version', () => {
     expect(world.server.callsOf('tools/list')).toEqual([])
   })
 
-  test('is never shared by two persons, also when they sign in with the same secret or with none', async () => {
-    const world = await open({ protocol: OLDER, connector: { connectionOf: async () => world.connection } })
-    for (const forPerson of ['p-1', 'p-2', null, 'p-1']) expect(codeOf(await world.connector.read(await world.call(GET, { id: 'r-1' }, { forPerson })))).toBe('done')
-    expect(world.server.callsOf('tools/call').map(({ headers }) => headers['mcp-session-id'])).toEqual(['session-1', 'session-2', 'session-3', 'session-1'])
-  })
-
-  test('is never shared by two persons, and each is called with the own secret', async () => {
+  test('is never shared by two persons, also when they have the same token, and each is called with the own one', async () => {
+    const sign_in = { person: { authorize_url: 'https://login.example.com/agree', token_url: 'https://login.example.com/token', client_id: 'runtime' } }
     const asked: Array<string | null> = []
+    let tokenOf = (person: string) => `token-of-${person}`
     const world = await open({
       protocol: OLDER,
       signIn: undefined,
       connector: {
         connectionOf: async (_area, _name, forPerson) => {
           asked.push(forPerson)
-          return { ...world.connection, secret: `token-of-${forPerson}` }
+          return { settings: { ...world.connection.settings, sign_in }, secret: tokenOf(String(forPerson)) }
         },
       },
     })
-    for (const forPerson of ['p-1', 'p-2', null, 'p-1']) expect(codeOf(await world.connector.read(await world.call(GET, { id: 'r-1' }, { forPerson })))).toBe('done')
-    expect(asked).toEqual(['p-1', 'p-2', null, 'p-1'])
-    const calls = world.server.callsOf('tools/call').map(({ headers }) => `${headers['mcp-session-id']} ${headers.authorization}`)
-    expect(calls).toEqual(['session-1 Bearer token-of-p-1', 'session-2 Bearer token-of-p-2', 'session-3 Bearer token-of-null', 'session-1 Bearer token-of-p-1'])
+    const calls = async (people: string[]) => {
+      const before = world.server.callsOf('tools/call').length
+      for (const forPerson of people) expect(codeOf(await world.connector.read(await world.call(GET, { id: 'r-1' }, { forPerson })))).toBe('done')
+      return world.server.callsOf('tools/call').slice(before).map(({ headers }) => `${headers['mcp-session-id']} ${headers.authorization}`)
+    }
+    expect(await calls(['p-1', 'p-2', 'p-1'])).toEqual(['session-1 Bearer token-of-p-1', 'session-2 Bearer token-of-p-2', 'session-1 Bearer token-of-p-1'])
+    tokenOf = () => 'the-same'
+    expect(await calls(['p-1', 'p-2', 'p-1'])).toEqual(['session-3 Bearer the-same', 'session-4 Bearer the-same', 'session-3 Bearer the-same'])
+    expect(asked).toEqual(['p-1', 'p-2', 'p-1', 'p-1', 'p-2', 'p-1'])
+    // and nobody else gets into one of them
+    expect(await world.connector.read(await world.call(GET, { id: 'r-1' }))).toMatchObject({ kind: 'not_sent', code: 'bad_connection' })
+    expect(await world.connector.look('finance', 'tools')).toMatchObject({ ok: false, code: 'bad_connection' })
   })
 })
 
 describe('the sign-in', () => {
+  test('of a person is renewed once when the server does not accept it, also for a write, and the connection of all is refused for a person', async () => {
+    const sign_in = { person: { authorize_url: 'https://login.example.com/agree', token_url: 'https://login.example.com/token', client_id: 'runtime' } }
+    let token = 'token-1'
+    let renewed = 0
+    const renew = async () => (token = `token-${++renewed + 1}`)
+    const world = await open({ protocol: NEWER, signIn: 'Bearer token-2', connector: { connectionOf: async () => ({ settings: { ...world.connection.settings, sign_in }, secret: token, renew }) } })
+    const forPerson = 'olivia'
+    expect(codeOf(await world.connector.write(await world.call(ADD, { id: 'r-9' }, { forPerson })))).toBe('done')
+    expect([renewed, world.records.has('r-9')]).toEqual([1, true])
+    // a tool alone may ask for the sign-in: the list is open
+    world.server.signIn = 'Bearer token-3'
+    expect(codeOf(await world.connector.read(await world.call(GET, { id: 'r-9' }, { forPerson })))).toBe('done')
+    world.server.signIn = 'Bearer token-9'
+    expect(codeOf(await world.connector.read(await world.call(GET, { id: 'r-9' }, { forPerson })))).toMatch(/sign_in_needed$/)
+    expect(renewed).toBe(3)
+
+    const shared = await open({ protocol: NEWER })
+    expect(await shared.connector.read(await shared.call(GET, { id: 'r-1' }, { forPerson }))).toMatchObject({ kind: 'not_sent', code: 'bad_connection' })
+    expect(shared.server.asked).toEqual([])
+  })
+
   for (const protocol of BOTH) {
     test(`that ends in the middle of a run says so, and works again with the new secret (${protocol})`, async () => {
       const world = await open({ protocol })

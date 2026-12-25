@@ -13,6 +13,9 @@ import type { ToolOutcome } from '../contracts/index.ts'
  */
 export type FailureKind = 'refused' | 'not_sent' | 'not_known' | 'unusable'
 
+/** The code when a person has to connect their own account (again) before anything can leave for them. */
+export const NO_PERSON_ACCESS = 'no_person_access'
+
 export class CallFailure extends Error {
   constructor(
     readonly kind: FailureKind,

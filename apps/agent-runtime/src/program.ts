@@ -13,7 +13,7 @@ import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import { ToolWatch } from '@nexgile/agent-runtime/watch'
 import { closeArea, FolderObjects, listAreas, migrateStore, openingError, openStore, putArea, S3Objects, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
-import { createConnectors, createSecrets, putConnections } from './connectors-part.ts'
+import { createConnectors, createPersonAccess, createSecrets, putConnections } from './connectors-part.ts'
 import { createEngine, enginePart } from './engine-part.ts'
 import { createGateway } from './gateway-part.ts'
 import { keyCaller } from './http/caller.ts'
@@ -184,9 +184,10 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const releases = createReleases({ settings, store, clock }, closing.signal)
     const models = await createModels({ settings, env, network, store, stops, releases, clock, log })
     const secrets = createSecrets({ settings, store, network, env, clock, log })
-    const connectors = await createConnectors({ settings, store, network, secrets, log, toolChanged: ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen) })
+    const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
+    const connectors = await createConnectors({ settings, store, network, secrets, people: personAccess, log, toolChanged: ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen) })
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal) => connectors.lookAtTools(area, connection, signal), log })
-    const { part: actions, gateway, ledger } = createGateway({ store, releases, record, approvals, content, stops, connectors, log, clock })
+    const { part: actions, gateway, ledger } = createGateway({ store, releases, record, approvals, content, stops, connectors, personAccess, log, clock })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, clock })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)
@@ -206,8 +207,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const copies = settings.record.copies && objectsOf(settings.record.copies)
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, actions, stopKeeper, startKeeper, watch: watchPart({ settings, identities, tools, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
-    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, connectors, gateway, ledger, approvals, questions, content, stops, switches, identities, releases, network, models, starts, eventDoor, workflows, studio, signIn, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, actions, stopKeeper, startKeeper, watch: watchPart({ settings, identities, personAccess, tools, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, connectors, personAccess, gateway, ledger, approvals, questions, content, stops, switches, identities, releases, network, models, starts, eventDoor, workflows, studio, signIn, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

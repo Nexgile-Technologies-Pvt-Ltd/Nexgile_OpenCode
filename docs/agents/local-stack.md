@@ -98,7 +98,8 @@ A REST API at `http://127.0.0.1:4151/servicely` in the shape of the Table API of
 | `GET /api/now/table/{table}/{sys_id}` | One record |
 | `PATCH /api/now/table/{table}/{sys_id}` | Changes the fields that the body names. `PUT` does the same |
 | `DELETE /api/now/table/{table}/{sys_id}` | An administrator only: 204 |
-| `POST /oauth_token.do` | A token for a user, for 1800 seconds: a form with `grant_type=password` or `grant_type=refresh_token` |
+| `GET /oauth_auth.do` | The page on which a user agrees that a program works in their name (OAuth 2.0 with `response_type=code`, with or without PKCE). It lists the made-up users as links and asks for no password. A test takes the address with `&user=<user name>` and is sent back with a code, or with `&user=` and is sent back with `access_denied`. `redirect_uri` has to be an address of this machine |
+| `POST /oauth_token.do` | A token for a user, for 1800 seconds: a form with `grant_type=authorization_code` (a code holds once and for 60 seconds), `grant_type=password` or `grant_type=refresh_token` |
 
 The tables are `incident` and `sc_request` (both extend `task`), `sysapproval_approver`, `kb_knowledge`, `sys_user` and `sys_user_group`, and four that can only be read: `sys_db_object` (the tables), `sys_dictionary` (the fields of each table), `sys_choice` (the texts of the choices) and `sys_journal_field` (the comments and work notes). It starts with 12 incidents, 5 requests, 5 approvals, 5 knowledge articles, 8 users and 3 groups, with the same ids after each start. Three incidents name an invoice of Ledgerly in `u_invoice_no`.
 

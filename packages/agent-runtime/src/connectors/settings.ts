@@ -1,5 +1,6 @@
 /** What the settings of connections have in common: the address of a system, and what a person reads who has to repair them. */
 import { z } from 'zod'
+import { isHeaderValue } from './access.ts'
 
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/
 
@@ -14,6 +15,39 @@ export const addressSchema = (example: string) =>
       const problem = addressProblem(value, `For example "${example}".`)
       if (problem !== null) ctx.addIssue({ code: 'custom', message: problem })
     })
+
+export const line = z.string().max(2000).refine(isHeaderValue, 'Write one line, without a space at its ends.')
+
+/** A service that gives access tokens (OAuth 2.0). The secret of the connection is the secret of this client. */
+export const TokenServiceSchema = z.strictObject({
+  token_url: addressSchema('https://login.example.com/oauth2/token').describe('Where an access token is asked for.'),
+  client_id: line,
+  scope: line.optional(),
+  audience: line.optional(),
+  /** Where the client and its secret stand in the question. Without it, `header`, which every such service has to take. */
+  client_in: z.enum(['header', 'body']).optional(),
+})
+export type TokenServiceSettings = z.infer<typeof TokenServiceSchema>
+
+/** Each person signs in with their own account of the system, on a page of its service. */
+export const PersonSignInSchema = TokenServiceSchema.extend({
+  authorize_url: addressSchema('https://login.example.com/oauth2/authorize').describe('The page on which a person agrees.'),
+})
+export type PersonSignIn = z.infer<typeof PersonSignInSchema>
+
+/** Where the settings say this, or null: everybody uses one account, or none. */
+export function personSignInOf({ sign_in }: { sign_in?: unknown }): PersonSignIn | null {
+  const found = PersonSignInSchema.safeParse((sign_in as { person?: unknown } | null | undefined)?.person)
+  return found.success ? found.data : null
+}
+
+/** Every address in what a connection says about its sign-in, with its place. */
+export function signInAddresses(signIn: unknown): Array<[string[], string]> {
+  if (typeof signIn !== 'object' || signIn === null) return []
+  return Object.entries(signIn).flatMap(([way, given]) =>
+    typeof given === 'object' && given !== null ? Object.entries(given as Record<string, unknown>).flatMap(([name, value]) => (name.endsWith('_url') && typeof value === 'string' ? [[['sign_in', way, name], value] as [string[], string]] : [])) : [],
+  )
+}
 
 function addressProblem(value: string, example: string): string | null {
   if (!URL.canParse(value)) return `This is not a full address. ${example}`

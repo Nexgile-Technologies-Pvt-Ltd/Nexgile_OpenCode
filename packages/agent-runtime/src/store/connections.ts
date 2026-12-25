@@ -15,6 +15,9 @@ export interface ConnectionRow {
   changedAt: Date
 }
 
+/** Each person signs in to it with an account of their own (`sign_in: { person: ... }`), so it has no account that all calls share. */
+export const isOfPeople = ({ settings: { sign_in } }: Pick<ConnectionRow, 'settings'>): boolean => typeof sign_in === 'object' && sign_in !== null && 'person' in sign_in
+
 type RawConnection = Omit<ConnectionRow, 'settings'> & { settings: string }
 const toConnection = (row: RawConnection): ConnectionRow => ({ ...row, settings: JSON.parse(row.settings) as ConnectionRow['settings'] })
 

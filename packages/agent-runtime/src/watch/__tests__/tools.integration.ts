@@ -1,11 +1,12 @@
 /** The watch over tools with the real connector, made-up MCP servers of both versions and the Runtime's own tables. */
+import { readTool } from '@nexgile/agent-spec/mcp'
 import { SQL } from 'bun'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { MadeUpTool } from '../../testing/made-up-mcp-server.ts'
 import { BOTH, RECORD_SCHEMA } from '../../connectors/mcp/__tests__/world.ts'
 import type { ToolCall, ToolOutcome } from '../../contracts/index.ts'
 import { StoredFacts } from '../../gateway/index.ts'
-import { listAreaEvents, listEntryStates, listTroubles, setEntryState } from '../../store/index.ts'
+import { deleteIdentity, listAreaEvents, listEntryStates, listTroubles, putIdentity, setEntryState } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { confirmTool, ToolWatch } from '../index.ts'
 import { digestOf, packageOf, tool, watchWorld, type WatchWorld } from './world.ts'
@@ -242,6 +243,41 @@ describe('the look itself', () => {
     expect(await nextHour()).toEqual({ looked: 0, changed: 0, failed: 0 })
   })
 
+  test('is made with the accounts of the agents: a tool that one of them does not see is not gone', async () => {
+    const seen: string[] = []
+    const lists: Record<string, MadeUpTool[] | null> = { 'tools-of-a': [FIND], 'tools-of-b': [PAY], tools: null }
+    const read = async (tools: MadeUpTool[]) => Promise.all(tools.map(async (one) => (await readTool(one))!))
+    const watch = new ToolWatch({ ...Reflect.get(world.watch, 'deps'), look: async (_, account) => (seen.push(account), lists[account] ? { ok: true, tools: await read(lists[account]) } : { ok: false, code: 'no_sign_in', message: 'The server "tools" does not take the sign-in.' }) })
+    const next = async () => (await world.clock.advance(HOUR), watch.round('finance'))
+    for (const [id, account] of [['a', 'tools-of-a'], ['b', 'tools-of-b'], ['c', 'tools-of-b']]) await inFinance((tx) => putIdentity(tx, { kind: 'agent', package: 'refunds', id: id!, sponsor: 'fred', until: '2027-06-30', connections: { tools: account! }, by: 'fred', at: world.clock.now() }))
+    expect(await next()).toEqual({ looked: 1, changed: 0, failed: 0 })
+    expect(seen).toEqual(['tools-of-a', 'tools-of-b'])
+    // one that one of them sees changed, is changed
+    lists['tools-of-a'] = [FIND, PAY_NOW]
+    lists['tools-of-b'] = []
+    expect(await next()).toEqual({ looked: 1, changed: 1, failed: 0 })
+    expect(await world.open()).toMatchObject([{ kind: 'changed', connection: 'tools', tool: 'pay' }])
+    // both see it, and not the same: whichever was approved, the other one is not
+    lists['tools-of-b'] = [PAY]
+    await next()
+    expect(await world.open()).toMatchObject([{ kind: 'twice' }])
+    // an account that cannot look any more: nobody knows, and the last state stays
+    lists['tools-of-a'] = null
+    expect(await next()).toEqual({ looked: 1, changed: 0, failed: 1 })
+    expect(await world.open()).toMatchObject([{ kind: 'twice' }])
+    await inFinance((tx) => deleteIdentity(tx, { kind: 'agent', package: 'refunds', id: 'a' }))
+    expect(await next()).toEqual({ looked: 1, changed: 1, failed: 0 })
+    expect(await world.open()).toMatchObject([{ kind: 'gone', tool: 'find' }])
+  })
+
+  test('leaves out a server on which each person signs in, and a call that meets a changed tool is noted all the same', async () => {
+    world.packages[0]!.connections!.connections.tools!.access = 'person'
+    world.server.tools = [FIND, PAY_NOW]
+    expect(await world.watch.round('finance', { isStart: true })).toEqual({ looked: 0, changed: 0, failed: 0 })
+    expect(codeOf(await world.connector.write(await callOf(PAY)))).toBe('tool_changed')
+    expect(await world.open()).toMatchObject([{ kind: 'changed', tool: 'pay' }])
+  })
+
   test('does not take back what somebody else has said about an entry', async () => {
     const reason = 'The contract ended on 31 December.'
     await inFinance((tx) => setEntryState(tx, { package: 'refunds', entry: 'action/pay-invoice', digest: 'x', state: 'outdated', reason, by: 'watch:dates', at: world.clock.now() }))
@@ -334,5 +370,5 @@ async function addPeople(sql: SQL): Promise<void> {
 const count = (table: 'tool_versions') => withSql(async (sql) => Number(((await sql`select count(*) from ${sql(table)}`) as Array<{ count: string }>)[0]!.count))
 async function clear(): Promise<void> {
   await world.close()
-  await withSql((sql) => sql`truncate tool_versions, tool_changes, tool_looks, troubles, entry_states`)
+  await withSql((sql) => sql`truncate tool_versions, tool_changes, tool_looks, troubles, entry_states, identities, identity_connections`)
 }

@@ -1,5 +1,6 @@
 /** What the routes and the parts of the program share. */
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
+import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Gateway } from '@nexgile/agent-runtime/gateway'
@@ -33,6 +34,8 @@ export interface Runtime {
   readonly secrets: AreaSecrets
   /** The connections of each area to its business systems. For runs, only the gateway calls them. */
   readonly connectors: Connectors
+  /** The accounts of people in these systems, for what is done in their name. */
+  readonly personAccess: PersonAccess
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */
   readonly gateway: Gateway
   /** What was done in business systems, and what became of it. */

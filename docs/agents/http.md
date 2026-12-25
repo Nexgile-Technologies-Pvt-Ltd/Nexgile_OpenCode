@@ -36,15 +36,16 @@ areas:
 | `{ header: X-Api-Key }` | The key | This header |
 | `{ basic: { user: clerk } }` | The password | `Authorization: Basic …` |
 | `{ oauth: { … } }` | The secret of the client | An access token that the Runtime asks for (OAuth 2.0, client credentials) |
+| `{ person: { … } }` | The secret of the client | The access token of the person for whom the agent works ([person-access.md](person-access.md)) |
 
 - The secret is no part of the settings. It is read again for each call, so a changed one works at once.
 - An access token is renewed one minute before its end, and once when the system does not accept it any more (401). Calls at the same moment ask for one token together.
 - By default the client and its secret stand in a header when a token is asked for. For a service that wants them in the form, write `client_in: body`.
 - An address with `http:` is only taken for the machine itself. For another one write `tls: off`; then everybody on the way can read along.
 - The proxy of the company and its own certificates stand in the settings of the network and hold for this connector too.
-- `openapi` is a path behind `url`, asked with the sign-in of the connection, or a full address. A full address never gets the secret of the connection. The description is JSON or YAML, OpenAPI 3.x or Swagger 2.0, and has at most 50 MB.
+- `openapi` is a path behind `url`, asked with the sign-in of the connection, or a full address. A full address never gets the secret of the connection. With `sign_in: { person: … }` only a full address is possible, because the Runtime cannot sign in by itself. The description is JSON or YAML, OpenAPI 3.x or Swagger 2.0, and has at most 50 MB.
 - The limits hold for each process of the Runtime. With two of them, a system gets up to twice as much.
-- Calls in the name of a person use this person's own access and never the account of the connection. That access comes with GTW-7 (#1384); until then such a call does not leave.
+- Calls in the name of a person use this person's own access and never the account of the connection. A connection has one or the other: without `person` in `sign_in`, such a call does not leave.
 
 ## What a package writes
 

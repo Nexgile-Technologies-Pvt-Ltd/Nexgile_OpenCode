@@ -44,6 +44,7 @@ connections:
 - The account of a call is written down with the action. Every later look at what became of it, and taking it back, uses the same account, whatever changed in the meantime.
 - What the gateway asks beside the agent, such as the check of an action, can go through the access of another agent or workflow of the same package. When nobody in the package has it, the action is refused before it leaves.
 - Both connections have to lead to the same system. The digests of the tools of an MCP server hold for both.
+- With [the accounts of people](person-access.md) there is nothing to give: the system sees the person behind each call, whichever agent works for them. Such a connection is never told as shared.
 
 ## When somebody leaves, and when the time is over
 

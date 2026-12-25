@@ -5,6 +5,7 @@
  * shows here.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEV_SERVICELY, FAULT_KINDS, SERVICELY_RIGHTS, SERVICELY_TABLES, startFakeBusiness, type FakeBusiness } from '../fake-business.ts'
@@ -118,6 +119,52 @@ describe('Servicely: signing in', () => {
     }
     expect((await call(null, 'POST', tokenPath, { grant_type: 'password' })).body.error).toBe('invalid_request')
     expect((await call(null, 'GET', tokenPath)).status).toBe(405)
+  })
+
+  it('lets a user agree on a page, and gives the tokens for the code of it: once, for a minute, and only to whoever asked', async () => {
+    const { clientId, clientSecret, authorizePath, tokenPath, expiresIn, codeEndsIn } = DEV_SERVICELY.oauth
+    const redirectUri = 'http://127.0.0.1:4150/agents/connect/callback?from=desk'
+    const verifier = 'a-made-up-verifier-that-is-long-enough-for-pkce'
+    const asked = { response_type: 'code', client_id: clientId, redirect_uri: redirectUri, state: 'the state', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }
+    const open = (query: Record<string, string>) => fetch(`${business.urls.servicely}${authorizePath}?${new URLSearchParams(query)}`, { redirect: 'manual' })
+    const backTo = (response: Response) => Object.fromEntries(new URL(response.headers.get('location')!).searchParams)
+    const agree = async (user: string, query: Record<string, string> = asked) => backTo(await open({ ...query, user }))
+    const redeem = (code: string, more: Record<string, string> = {}) =>
+      call(null, 'POST', tokenPath, new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri, code_verifier: verifier, ...more }).toString(), { 'content-type': 'application/x-www-form-urlencoded' })
+
+    // the page has a link for each user, and following it leads back with a code
+    const page = await open(asked)
+    expect(page.headers.get('content-type')).toContain('text/html')
+    const html = await page.text()
+    for (const name of Object.keys(DEV_SERVICELY.users)) expect(html).toContain(`user=${name}`)
+    const link = /href="([^"]*user=rita\.requester)"/.exec(html)![1]!.replaceAll('&amp;', '&')
+    const back = backTo(await fetch(new URL(link, page.url), { redirect: 'manual' }))
+    expect(back).toEqual({ from: 'desk', state: 'the state', code: expect.stringMatching(/^made-up-servicely-code-/) })
+
+    // the code gives Rita's tokens, once
+    const given = await redeem(back.code!)
+    expect(given.status).toBe(200)
+    expect(given.body).toMatchObject({ token_type: 'Bearer', expires_in: expiresIn - 1 })
+    expect((await call(null, 'GET', '/api/now/table/incident', undefined, { authorization: `Bearer ${given.body.access_token}` })).body.result.length).toBe(6)
+    expect([(await redeem(back.code!)).status, (await redeem(back.code!)).body.error]).toEqual([401, 'invalid_grant'])
+
+    // another address, another secret of PKCE or a late one gives nothing
+    for (const wrong of [{ redirect_uri: 'http://127.0.0.1:4150/other' }, { code_verifier: 'another' }, { code_verifier: '' }]) expect((await redeem((await agree('olivia.owner')).code!, wrong)).body.error).toBe('invalid_grant')
+    const early = await agree('olivia.owner')
+    const late = await agree('olivia.owner')
+    clock = new Date(clock.getTime() + codeEndsIn * 1000 - 1)
+    expect((await redeem(early.code!)).status).toBe(200)
+    clock = new Date(clock.getTime() + 1)
+    expect((await redeem(late.code!)).body.error).toBe('invalid_grant')
+
+    // whoever does not agree, or left, goes back with an error; without a client that is known nobody goes anywhere
+    expect(await agree('')).toEqual({ from: 'desk', state: 'the state', error: 'access_denied' })
+    expect((await agree('lee.left')).error).toBe('access_denied')
+    expect((await agree('olivia.owner', { ...asked, state: '' })).error).toBe('invalid_request')
+    expect((await agree('olivia.owner', { ...asked, code_challenge_method: 'plain' })).error).toBe('invalid_request')
+    expect((await agree('olivia.owner', { ...asked, response_type: 'token' })).error).toBe('unsupported_response_type')
+    for (const wrong of [{ client_id: 'another' }, { redirect_uri: 'https://example.com/' }, { redirect_uri: '' }]) expect((await open({ ...asked, ...wrong, user: 'olivia.owner' })).status).toBe(400)
+    expect((await call(null, 'POST', authorizePath)).status).toBe(405)
   })
 
   it('knows its tables and its routes, and nothing else', async () => {

@@ -5,7 +5,7 @@
  * A new route: `request` makes what the route acts on in the area `finance` and returns the call. It runs before every call, so each has
  * fresh things. `status` is what somebody gets who may.
  */
-import { addTrouble, type Role } from '@nexgile/agent-runtime/store'
+import { addTrouble, listPeopleFor, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
@@ -34,6 +34,18 @@ const lastDay = ({ runtime }: Program) => new Date(runtime.clock.now().getTime()
 const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
 /** An approval that waits for `approver`: these can do so, and those two read everything. */
 const ASKED: readonly Role[] = ['approver', 'operator', 'auditor']
+
+/** A connection in the area on which each person uses an account of their own. */
+async function ownAccounts({ runtime: { store, clock } }: Program, more: { connectedBy?: readonly string[] } = {}): Promise<string> {
+  const name = `desk-${crypto.randomUUID()}`
+  const at = clock.now()
+  const person = { authorize_url: 'https://desk.example.com/authorize', token_url: 'https://desk.example.com/token', client_id: 'agents' }
+  await store.inArea('finance', async (tx) => {
+    await putConnection(tx, { name, kind: 'http', settings: { url: 'https://desk.example.com', sign_in: { person } }, by: 'test', at })
+    if (more.connectedBy) for (const { id } of await listPeopleFor(tx, { roles: more.connectedBy, people: [] })) await putPersonAccess(tx, { connection: name, personId: id, sealed: { ciphertext: new Uint8Array(40), keyId: 'key-1' }, at })
+  })
+  return name
+}
 
 const decidesFor = new WeakMap<Program, Map<string, Promise<string>>>()
 /** A run whose decision the people with this role look at again. */
@@ -102,6 +114,13 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'studio.releases': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/studio/releases') },
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },
+  'my_connections.list': { who: 'any_role', keys: false, status: 200, request: async (program) => (await ownAccounts(program), { path: '/api/v1/areas/finance/my-connections' }) },
+  'my_connections.connect': { who: 'any_role', keys: false, status: 303, request: async (program) => ({ path: `/api/v1/areas/finance/my-connections/${await ownAccounts(program)}/connect` }) },
+  'my_connections.take_back': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `/api/v1/areas/finance/my-connections/${await ownAccounts(program, { connectedBy: roles })}` }) },
+  // it says so to everybody: the address names no connection. `person-access.integration.ts` goes the whole way
+  'my_connections.page': { who: 'anyone', status: 400, request: at('/connect') },
+  // a page that says so: this browser has not begun it
+  'my_connections.complete': { who: 'anyone', status: 400, request: at('/connect/callback?state=x&code=x') },
   'releases.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/releases?package=refund&limit=2') },
   'releases.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}` }) },
   'releases.report': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}/report` }) },

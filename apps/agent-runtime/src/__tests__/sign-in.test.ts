@@ -1,7 +1,7 @@
 import { DEFAULT_CONTENT_POLICY } from '@nexgile/agent-runtime/content-checks'
 import { describe, expect, test } from 'bun:test'
 import type { RuntimeKeys } from '@nexgile/agent-runtime/record'
-import { pathAfterSignIn } from '../routes/sign-in.ts'
+import { pathAfter } from '../sign-in/attempts.ts'
 import type { AreaSettings } from '../settings.ts'
 import { languageOf } from '../sign-in/pages.ts'
 import { rolesFromSettings } from '../sign-in/roles.ts'
@@ -39,10 +39,10 @@ test('the page after the sign-in is always one of this Runtime', () => {
     ['https://evil.example', '/agents/'],
     ['.evil.example', '/agents/'],
     [`/${'x'.repeat(2000)}`, '/agents/'],
-  ] as const) expect({ to, there: pathAfterSignIn(HTTPS, to) }).toEqual({ to, there })
+  ] as const) expect({ to, there: pathAfter(HTTPS, to) }).toEqual({ to, there })
   // without a path in front, two slashes would be the name of another host
   for (const to of ['//evil.example', '/\\evil.example', '/\t/evil.example', '/.//evil.example', '/x/..//evil.example']) {
-    const there = pathAfterSignIn(HERE, to)
+    const there = pathAfter(HERE, to)
     expect({ to, origin: new URL(there, HERE.origin).origin }).toEqual({ to, origin: HERE.origin })
   }
 })

@@ -1,0 +1,88 @@
+/** The question for an access token (RFC 6749): to the service that signs in to a business system, for the account of a connection or for a person. */
+import type { Fetch } from '../http/index.ts'
+import { retryAfterOf } from '../models/failures.ts'
+import { isHeaderValue } from './access.ts'
+import { CallFailure, networkFailure } from './failure.ts'
+import { readJson, textOf } from './json.ts'
+import type { TokenServiceSettings } from './settings.ts'
+
+export interface Client {
+  settings: TokenServiceSettings
+  secret: string
+  /** How the business system is called in a message for a person. */
+  system: string
+}
+
+export interface GivenTokens {
+  access: string
+  /** With it, the next one is asked for. Null: the service gave none, or none that is new. */
+  refresh: string | null
+  /** A token is renewed a while before its end. */
+  renewAt: number
+  endsAt: number
+}
+
+const ASK_WITHIN_MS = 15_000
+const MOST_BYTES = 1_000_000
+/** A token is renewed this long before its end, or after three quarters of a short life. */
+const BEFORE_END_MS = 60_000
+/** When a service does not say how long a token holds. A 401 renews it in any case. */
+const USUAL_LIFE_S = 3_600
+
+/** The service answered, and gave no token. */
+export class TokenRefused extends CallFailure {
+  constructor(
+    /** Its own code, such as `invalid_grant`; null when it named none. */
+    readonly error: string | null,
+    message: string,
+  ) {
+    super('not_sent', 'sign_in_needed', message)
+  }
+}
+
+export async function askForTokens({ settings, secret, system }: Client, grant: Record<string, string>, { fetch, now, withinMs = ASK_WITHIN_MS }: { fetch: Fetch; now: () => Date; withinMs?: number }): Promise<GivenTokens> {
+  const service = `the service that signs in to ${system}`
+  const failed = (message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('not_sent', 'sign_in_not_possible', message, mayPass, waitMs)
+  const { token_url, client_id, client_in = 'header' } = settings
+  const form = new URLSearchParams(grant)
+  const headers = new Headers({ accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' })
+  if (client_in === 'body') {
+    form.set('client_id', client_id)
+    form.set('client_secret', secret)
+  } else headers.set('authorization', `Basic ${Buffer.from(`${encodeURIComponent(client_id)}:${encodeURIComponent(secret)}`).toString('base64')}`)
+
+  const at = now()
+  let status: number
+  let answer: unknown
+  try {
+    const response = await fetch(token_url, { method: 'POST', headers, body: form.toString(), redirect: 'manual', signal: AbortSignal.timeout(withinMs) })
+    ;({ status } = response)
+    if (status === 429 || status >= 500) {
+      await response.body?.cancel()
+      throw failed(`${service} has a problem (HTTP ${status}).`, true, retryAfterOf(response.headers, at))
+    }
+    let text = ''
+    for await (const part of textOf(response.body, { maxBytes: MOST_BYTES, system: service })) text += part
+    answer = readJson(text)
+  } catch (error) {
+    const failure = error instanceof CallFailure ? error : networkFailure(error, service)
+    // whatever became of this question, the call itself has not left
+    throw failure.kind === 'not_sent' ? failure : failed(failure.message, failure.mayPass)
+  }
+  const { access_token, refresh_token, token_type, expires_in, error } = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<string, unknown>
+  if (status !== 200) {
+    const code = typeof error === 'string' && /^[a-z_]{1,60}$/.test(error) ? error : null
+    const why = code === 'invalid_grant' ? 'This access is over, or was used before.' : 'The client or its secret in the settings of the connection may be wrong.'
+    throw new TokenRefused(code, `${service} gives no access (HTTP ${status}${code === null ? '' : `, ${code}`}). ${why}`)
+  }
+  if (typeof access_token !== 'string' || !isHeaderValue(access_token) || (token_type !== undefined && String(token_type).toLowerCase() !== 'bearer')) throw failed(`${service} gave an answer without an access token that can be used.`)
+  // some services write the number as a text
+  const seconds = Number(expires_in ?? USUAL_LIFE_S)
+  const life = (Number.isFinite(seconds) ? Math.max(0, seconds) : USUAL_LIFE_S) * 1000
+  return {
+    access: access_token,
+    refresh: typeof refresh_token === 'string' && refresh_token !== '' ? refresh_token : null,
+    renewAt: at.getTime() + Math.max(life - BEFORE_END_MS, life * 0.75),
+    endsAt: at.getTime() + life,
+  }
+}

@@ -1,7 +1,7 @@
 /** The settings of a connection of the kind `mcp`: where the server is and how it is spoken to. The secret is no part of them. */
 import { z } from 'zod'
 import { HeaderNameSchema } from '@nexgile/agent-spec/schema'
-import { addressSchema, encryptionProblem, problemIn, TlsSchema } from '../settings.ts'
+import { addressSchema, encryptionProblem, PersonSignInSchema, problemIn, signInAddresses, TlsSchema } from '../settings.ts'
 
 /** The protocol came without sessions in its newer version. An older server has to be greeted first. */
 export const NEWER = '2026-07-28'
@@ -13,12 +13,14 @@ export const McpSettingsSchema = z
     /** Left out: the newer one is tried first. */
     protocol: z.enum([NEWER, OLDER]).optional(),
     /** How the secret of the connection is sent. */
-    sign_in: z.union([z.enum(['none', 'bearer']), z.strictObject({ header: HeaderNameSchema.refine((name) => !/^(mcp-.*|accept|content-type)$/i.test(name), 'This header belongs to the protocol.') })]),
+    sign_in: z.union([z.enum(['none', 'bearer']), z.strictObject({ header: HeaderNameSchema.refine((name) => !/^(mcp-.*|accept|content-type)$/i.test(name), 'This header belongs to the protocol.') }), z.strictObject({ person: PersonSignInSchema })]),
     tls: TlsSchema.optional(),
   })
-  .superRefine(({ url, tls }, ctx) => {
-    const problem = encryptionProblem(url, tls)
-    if (problem !== null) ctx.addIssue({ code: 'custom', message: problem, path: ['url'] })
+  .superRefine(({ url, sign_in, tls }, ctx) => {
+    for (const [path, address] of [[['url'], url], ...signInAddresses(sign_in)] as Array<[string[], string]>) {
+      const problem = encryptionProblem(address, tls)
+      if (problem !== null) ctx.addIssue({ code: 'custom', message: problem, path })
+    }
   })
 export type McpSettings = z.infer<typeof McpSettingsSchema>
 

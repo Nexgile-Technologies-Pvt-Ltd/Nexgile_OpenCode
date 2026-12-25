@@ -8,9 +8,10 @@ import { z } from 'zod'
 import { route, type RouteContext } from '../http/routes.ts'
 import { isOwnPage } from '../http/handler.ts'
 import type { Settings } from '../settings.ts'
+import { pathAfter } from '../sign-in/attempts.ts'
 import { keyMissingPage, peoplePage } from '../sign-in/development-pages.ts'
 import { cookie, cookieName, readCookie } from '../sign-in/session.ts'
-import { beginSession, pathAfterSignIn } from './sign-in.ts'
+import { beginSession } from './sign-in.ts'
 
 const PATH = '/sign-in/development'
 /** The issuer of the made-up people. It is no address, so it is that of no sign-in service. */
@@ -73,7 +74,7 @@ export const DEVELOPMENT_ROUTES = [
       if (!hasKey) return keyMissingPage(pageOf(ctx))
       if (!person) return peoplePage(pageOf(ctx), development!.people, form.get('to') ?? '')
       const session = await beginSession(ctx, DEVELOPMENT_ISSUER, { subject: person.email, name: person.name, email: person.email, groups: [], groupsLeftOut: false, refreshToken: null }, KEY_DAYS * 86_400_000)
-      return redirect(pathAfterSignIn(address, form.get('to') ?? undefined), session!)
+      return redirect(pathAfter(address, form.get('to') ?? undefined), session!)
     },
   }),
 ]

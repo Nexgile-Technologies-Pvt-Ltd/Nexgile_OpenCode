@@ -5,13 +5,17 @@
 import type { ToolConnector } from '../contracts/index.ts'
 import { confirmedToolDigests, getConnection, type ConnectionRow, type Store } from '../store/index.ts'
 import { createHttpConnector, type HttpConnector } from './http/index.ts'
+import type { PersonAccess } from './person/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
+import { personSignInOf } from './settings.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
 
 export interface ConnectorsParts {
   store: Store
   /** The value of a secret of the area, for the one connector that needs it now. Rejects when it cannot be read. */
   secretOf(areaId: string, name: string): Promise<string>
+  /** The access of a person with their own account. Without it, nothing is done for a person. */
+  people?: Pick<PersonAccess, 'tokenOf'>
   /** A call has met another tool than the approved one: `ToolWatch.sawAtCall`. */
   toolChanged?: McpConnectorOptions['changed']
   /** `Network.fetch` of the program. */
@@ -36,7 +40,7 @@ export interface Connectors {
 }
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, toolChanged, fetch, others = {} }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, people, toolChanged, fetch, others = {} }: ConnectorsParts): Connectors {
   const rowOf = (areaId: string, name: string): Promise<ConnectionRow | null> => store.inArea(areaId, (tx) => getConnection(tx, name), 'connectors.connection')
   const sql = createSqlConnector({
     async connectionOf(areaId, name) {
@@ -48,8 +52,13 @@ export function connectorsOf({ store, secretOf, toolChanged, fetch, others = {} 
   const connectionsOf = (kind: 'http' | 'mcp') => async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
     if (row?.kind !== kind) return null
-    // the access of a person comes with GTW-7; the account of the connection never stands in for it
-    if (forPerson !== null) throw new Error('No access of a person can be read yet.')
+    const { settings } = row
+    if (personSignInOf(settings) || forPerson !== null) {
+      // the account of the connection never stands in for a person. The connector refuses a call that mixes the two ways
+      if (!personSignInOf(settings) || forPerson === null || !people) return { settings, secret: null }
+      const secret = await people.tokenOf(areaId, name, forPerson)
+      return { settings, secret, renew: () => people.tokenOf(areaId, name, forPerson, secret) }
+    }
     return { settings: row.settings, secret: row.secret === null ? null : await secretOf(areaId, row.secret) }
   }
   const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch })

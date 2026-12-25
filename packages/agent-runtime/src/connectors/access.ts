@@ -7,7 +7,8 @@ import { CallFailure } from './failure.ts'
 export async function readable<T>(connection: string, asked: Promise<T>): Promise<T> {
   try {
     return await asked
-  } catch {
+  } catch (error) {
+    if (error instanceof CallFailure) throw error
     throw new CallFailure('not_sent', 'no_settings', `The settings or the secret of the connection "${connection}" cannot be read at the moment.`)
   }
 }
@@ -31,4 +32,10 @@ export function cleaned(outcome: ToolOutcome, secrets: readonly string[]): ToolO
     return Array.isArray(value) ? value.map(clean) : Object.fromEntries(Object.entries(value).map(([name, item]) => [name, clean(item)]))
   }
   return outcome.kind === 'done' ? { ...outcome, output: clean(outcome.output) } : { ...outcome, message: withoutSecrets(outcome.message, secrets) }
+}
+
+/** The two ways to sign in never mix: a person's own account, or one that belongs to the connection. */
+export function checkWay(isForPeople: boolean, forPerson: string | null, system: string): void {
+  if (isForPeople && forPerson === null) throw new CallFailure('not_sent', 'bad_connection', `Each person uses ${system} with an account of their own, and this call is for nobody. The package has to say "access: person" for this connection.`)
+  if (!isForPeople && forPerson !== null) throw new CallFailure('not_sent', 'bad_connection', `The connection to ${system} signs in with one account for all, and not with the access of a person. Its settings have to say { person: ... } in "sign_in".`)
 }

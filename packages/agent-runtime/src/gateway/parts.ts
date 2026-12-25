@@ -57,6 +57,14 @@ export interface ConnectorSource {
   of(areaId: string, connection: string): Promise<ToolConnector | null>
 }
 
+/** The accounts of people in business systems: `PersonAccess` of `connectors/person`. */
+export interface PeopleAccess {
+  /** Whether a call for this person can leave now. It rejects when that cannot be found out. */
+  look(areaId: string, connection: string, personId: string): Promise<'ready' | 'missing' | 'taken_back'>
+  /** Asks the person to connect their account. The same request gives the same question, until it is answered. */
+  ask(request: { scope: ActionRequest['scope']; requestKey: string; connection: string; personId: string }): Promise<{ kind: 'ready' } | { kind: 'needs_access'; questionId: string } | { kind: 'no'; message: string }>
+}
+
 /** For what the answer to the agent does not say. Never holds an input, an answer of a system or a secret. */
 export interface GatewayLog {
   warn(event: string, details: Record<string, string | number | null>): void
@@ -77,6 +85,8 @@ export interface GatewayParts {
   ledger: PostgresLedger
   record: Pick<RunRecord, 'append'>
   connectors: ConnectorSource
+  /** Without it, no system is used with the account of a person. */
+  personAccess?: PeopleAccess
   clock: Clock
   log: GatewayLog
 }

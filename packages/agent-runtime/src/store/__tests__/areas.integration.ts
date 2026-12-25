@@ -15,7 +15,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'migrateStore', 'openStore', 'openingError', 'sha256', 'usedBy']
+const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isOfPeople', 'migrateStore', 'openStore', 'openingError', 'sha256', 'usedBy']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -77,6 +77,9 @@ interface Ids {
 /** The other rows of `sales` have these ids. */
 const PERSON = 'person-of-sales'
 const AGENT = { kind: 'agent', package: 'refunds', id: 'refund-agent' } as const
+const GONE = 'person-who-left'
+const ACCESS = { connection: 'service-desk', personId: PERSON }
+const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
 const COUNT: store.EventCount = { name: 'nexgile.runs.finished', labels: { 'nexgile.result': 'done' }, value: 1, times: 1, buckets: null }
 const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
@@ -199,6 +202,15 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   namesOfAccount: { call: (tx) => store.namesOfAccount(tx, 'desk-of-agent'), answer: [] },
   noteSponsorGone: { call: (tx) => store.noteSponsorGone(tx, AGENT, at), answer: false },
   claimEndNotice: { call: (tx) => store.claimEndNotice(tx, { ...AGENT, until: '2027-06-30' }), answer: false },
+  // person-access.ts: the person is the same one, and what they gave holds for one area
+  putPersonAccess: { call: (tx) => store.putPersonAccess(tx, { ...ACCESS, sealed: SEALED, at }), answer: 'refused' },
+  getPersonAccess: { call: (tx) => store.getPersonAccess(tx, ACCESS.connection, PERSON, { hold: true }), answer: null },
+  changePersonAccess: { call: (tx) => store.changePersonAccess(tx, ACCESS.connection, PERSON, { end: 'over' }, at), answer: false },
+  listPersonAccess: { call: (tx) => store.listPersonAccess(tx, PERSON), answer: [] },
+  deleteAccessOfGone: { call: (tx) => store.deleteAccessOfGone(tx), answer: [] },
+  addAccessQuestion: { call: (tx) => store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' }), answer: 'refused' },
+  listAccessQuestions: { call: (tx) => store.listAccessQuestions(tx, ACCESS), answer: [] },
+  listAccessQuestionsOfGone: { call: (tx) => store.listAccessQuestionsOfGone(tx), answer: [] },
   // stops.ts
   addStop: { call: (tx, ids) => store.addStop(tx, { id: 'mine', covers: 'run', target: ids.runId, form: 'end', reason: 'r', by: 'p', at }), answer: undefined },
   lockStops: { call: (tx) => store.lockStops(tx), answer: undefined },
@@ -379,6 +391,7 @@ beforeAll(async () => {
   t = await createTestStore()
   owner = new SQL(t.ownerUrl, { max: 1 })
   await t.store.asAdministrator((tx) => store.putPerson(tx, { id: PERSON, issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', at }))
+  await t.store.asAdministrator((tx) => store.putPerson(tx, { id: GONE, issuer: 'https://id.example.com', subject: 's-2', email: 'lee@example.com', name: 'Lee', at }))
   await t.store.asAdministrator((tx) => store.putReceivers(tx, ['record'], at))
   const releaseId = await addTestRelease(t.store, 'sales')
   const otherReleaseId = await addTestRelease(t.store, 'sales', '2.0.0')
@@ -429,6 +442,10 @@ beforeAll(async () => {
     await store.endApproval(tx, 'given', { state: 'given', reason: null, at })
     await store.addQuestion(tx, questionIn(runId, 'question'))
     await store.addQuestionFile(tx, fileOf('file'))
+    // somebody who has no role any more, in every sense: what is theirs would be deleted, and only in their own area
+    await store.putPersonAccess(tx, { connection: 'service-desk', personId: GONE, sealed: SEALED, at })
+    await store.putPersonAccess(tx, { ...ACCESS, sealed: SEALED, at })
+    await store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' })
     await store.addNotices(tx, { about: 'approval', id: 'approval' }, 'asked', [PERSON], at)
     await store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') })
     return (await store.getRun(tx, runId))!.caseId
@@ -496,7 +513,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.findAttempt(tx, 'book-refund', 'key of sales'))?.id).toBe(ids.attemptId)
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
-      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.listEntryStates(tx, 'refunds'), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent')]
+      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.listEntryStates(tx, 'refunds'), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS)]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
       expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(2)
@@ -506,6 +523,9 @@ describe('no function reaches a row of another area', () => {
       })
       expect(await store.findReleasesOf(tx, [store.sha256('refunds 1.0.0'), store.sha256('refunds 2.0.0'), 'x'])).toHaveLength(2)
       expect(await store.readStudioArea(tx)).toEqual({ open: 1, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
+      // nobody but a person can look at this server, so its age says nothing
+      await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })
+      expect((await store.readAreaStanding(tx, at)).sinceWatch).toBeNull()
       expect((await store.getHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }])).map((x) => x.tag)).toEqual(['ccccc'])
       expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form'])
       const operator = { personId: PERSON, who: ['operator'] }
@@ -515,6 +535,9 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listSignalsDue(tx)).toEqual([{ kind: 'approval', id: 'given' }])
       expect((await store.listDecisions(tx, 'given')).map((x) => x.person)).toEqual([PERSON])
       expect(await store.listQuestionFiles(tx, 'question')).toHaveLength(1)
+      expect((await store.getPersonAccess(tx, 'service-desk', PERSON))?.sealed).toEqual(SEALED)
+      expect(await store.listAccessQuestionsOfGone(tx)).toEqual([])
+      expect(await store.deleteAccessOfGone(tx)).toEqual([{ connection: 'service-desk', personId: GONE }])
       expect((await store.takeNotices(tx, at, at, new Date('2030-01-01')))?.notices).toHaveLength(1)
       expect((await store.listSecrets(tx)).map((x) => x.name)).toEqual(['desk-key', 'free-key'])
     })

@@ -1,8 +1,8 @@
-/** The few pages that the Runtime itself shows: when a sign-in does not work. The console is an app of its own. */
+/** The few pages that the Runtime itself shows: when a sign-in does not work, and when a person connects their account of a business system. The console is an app of its own. */
 import { createHash } from 'node:crypto'
 
-export const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:CanvasText;background:Canvas;color-scheme:light dark}h1{font-size:1.375rem}a{color:LinkText}'
-const POLICY = `default-src 'none'; style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`
+export const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:CanvasText;background:Canvas;color-scheme:light dark}h1{font-size:1.375rem}a{color:LinkText}button{font:inherit;padding:.5rem 1rem}'
+const POLICY = `default-src 'none'; style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'; frame-ancestors 'none'; base-uri 'none'; form-action`
 
 const TEXTS = {
   en: {
@@ -44,14 +44,21 @@ export function languageOf(header: string | null): 'en' | 'de' {
   return wanted[0]?.language === 'de' ? 'de' : 'en'
 }
 
-export function signInPage(kind: PageKind, options: { request: Request; requestId: string; again: string; headers?: Headers }): Response {
+/** A small page. `body` is HTML, with everything escaped that came from elsewhere. `formsTo`: where a form of it leads, also after a redirect. */
+export function smallPage(options: { request: Request; title: string; body: string; status: number; headers?: Headers; formsTo?: readonly string[] }): Response {
   const language = languageOf(options.request.headers.get('accept-language'))
-  const texts = TEXTS[language]
-  const [title, text] = texts[kind]
-  const html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>${STYLE}</style></head><body><main><h1>${escape(title)}</h1><p>${escape(text)}</p>${kind === 'off' ? '' : `<p><a href="${escape(options.again)}">${escape(texts.again)}</a></p>`}<p><small>${escape(texts.number)}: ${escape(options.requestId)}</small></p></main></body></html>`
+  const title = escape(options.title)
   const headers = new Headers(options.headers)
   headers.set('content-type', 'text/html; charset=utf-8')
-  headers.set('content-security-policy', POLICY)
+  headers.set('content-security-policy', `${POLICY} ${options.formsTo?.join(' ') ?? "'none'"}`)
+  return new Response(`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>${STYLE}</style></head><body><main><h1>${title}</h1>${options.body}</main></body></html>`, { status: options.status, headers })
+}
+
+export function signInPage(kind: PageKind, options: { request: Request; requestId: string; again: string; headers?: Headers }): Response {
+  const texts = TEXTS[languageOf(options.request.headers.get('accept-language'))]
+  const [title, text] = texts[kind]
+  const headers = new Headers(options.headers)
   if (kind === 'down') headers.set('retry-after', '60')
-  return new Response(html, { status: STATUS[kind], headers })
+  const body = `<p>${escape(text)}</p>${kind === 'off' ? '' : `<p><a href="${escape(options.again)}">${escape(texts.again)}</a></p>`}<p><small>${escape(texts.number)}: ${escape(options.requestId)}</small></p>`
+  return smallPage({ request: options.request, title, body, status: STATUS[kind], headers })
 }

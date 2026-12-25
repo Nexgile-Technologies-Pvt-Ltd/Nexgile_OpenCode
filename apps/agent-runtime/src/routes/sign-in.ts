@@ -1,53 +1,20 @@
-/**
- * The way through the company's sign-in service and back. What a sign-in has to remember (its state, its nonce, the secret of PKCE and
- * where the person wanted to go) lies encrypted in a cookie of the browser that began it: so any program of the installation can end what
- * another one began, and a link that somebody sends to a person signs them in nowhere.
- */
-import { createHash, randomBytes } from 'node:crypto'
+/** The way through the company's sign-in service and back (`src/sign-in/attempts.ts`), and the end of a session. */
 import { addSignIn, endSignIn, findSignIn, putPerson, setGroupRoles, sha256 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
-import { route, type RouteContext } from '../http/routes.ts'
+import { route } from '../http/routes.ts'
 import { errorWords } from '../log.ts'
-import type { Settings } from '../settings.ts'
+import { Attempts, challengeOf, type Context, pathAfter, random, redirect } from '../sign-in/attempts.ts'
 import { refreshPlace } from '../sign-in/checks.ts'
 import { signInPage, type PageKind } from '../sign-in/pages.ts'
 import { rolesFromSettings } from '../sign-in/roles.ts'
-import { open, seal } from '../sign-in/sealed.ts'
+import { seal } from '../sign-in/sealed.ts'
 import { ServiceDown, SignInRefused, type Identity } from '../sign-in/service.ts'
-import { cookie, cookieName, cookiesFrom, newSessionToken, readCookie } from '../sign-in/session.ts'
+import { cookie, cookieName, newSessionToken, readCookie } from '../sign-in/session.ts'
 
-/** How long somebody may take at the page of the sign-in service. */
-export const ATTEMPT_MS = 15 * 60_000
 /** Without a refresh token nobody can be asked for again, so the session is as long as a lost group may count. */
 export const SHORT_SESSION_MS = 14 * 60_000
-/** More attempts than this in one browser are given up: a page that sends it here again and again would fill its cookies. */
-const MOST_ATTEMPTS = 5
-const PLACE = 'sign-in attempt'
 
-const Attempt = z.object({ state: z.string(), nonce: z.string(), verifier: z.string(), to: z.string(), at: z.number() })
-type Attempt = z.output<typeof Attempt>
-
-const random = (): string => randomBytes(32).toString('base64url')
-/** Each attempt has a cookie of its own, so that two tabs can sign in at the same time. */
-const attemptCookie = (address: Settings['address'], state: string): string => `${attemptCookies(address)}${state.slice(0, 12)}`
-const attemptCookies = (address: Settings['address']): string => `${cookieName(address)}-try-`
-
-/** `to` as a path below this Runtime, or its first page: nobody is sent to another site after the sign-in. */
-export function pathAfterSignIn({ origin, path }: Settings['address'], to: string | undefined): string {
-  const home = `${path}/`
-  if (!to || !to.startsWith('/') || to.length > 2000) return home
-  const url = URL.parse(`${origin}${path}${to}`)
-  // two slashes at the start would be the name of another host
-  return url && url.origin === origin && url.pathname.startsWith(home) && !url.pathname.startsWith('//') ? `${url.pathname}${url.search}${url.hash}` : home
-}
-
-type Context = Pick<RouteContext, 'runtime' | 'request' | 'requestId'>
-
-const redirect = (to: string, cookies: string[]): Response => {
-  const headers = new Headers({ location: to })
-  for (const line of cookies) headers.append('set-cookie', line)
-  return new Response(null, { status: 302, headers })
-}
+const attempts = new Attempts({ cookie: 'try', place: 'sign-in attempt' }, z.object({ state: z.string(), nonce: z.string(), verifier: z.string(), to: z.string(), at: z.number() }))
 
 function page(kind: PageKind, { runtime, request, requestId }: Context, to: string, cookies: string[] = []): Response {
   const { address } = runtime.settings
@@ -101,19 +68,15 @@ export const signInRoutes = [
     answer: { own: 'The way to the sign-in service (302), or a page that says why nobody can sign in' },
     handle: async (ctx) => {
       const { settings, clock, signIn } = ctx.runtime
-      const { address, encryptionKeys } = settings
-      if (!signIn) return redirect(`${address.path}/sign-in/development${ctx.query.to === undefined ? '' : `?to=${encodeURIComponent(ctx.query.to)}`}`, [])
-      const attempt: Attempt = { state: random(), nonce: random(), verifier: random(), to: pathAfterSignIn(address, ctx.query.to), at: clock.now().getTime() }
+      if (!signIn) return redirect(`${settings.address.path}/sign-in/development${ctx.query.to === undefined ? '' : `?to=${encodeURIComponent(ctx.query.to)}`}`, [])
+      const attempt = { state: random(), nonce: random(), verifier: random(), to: pathAfter(settings.address, ctx.query.to), at: clock.now().getTime() }
       let url: string
       try {
-        url = await signIn.service.begin({ state: attempt.state, nonce: attempt.nonce, challenge: createHash('sha256').update(attempt.verifier).digest('base64url') })
+        url = await signIn.service.begin({ state: attempt.state, nonce: attempt.nonce, challenge: challengeOf(attempt.verifier) })
       } catch (err) {
         return pageForError(err, ctx, attempt.to)
       }
-      const value = Buffer.from(seal(encryptionKeys, PLACE, JSON.stringify(attempt))).toString('base64url')
-      const old = cookiesFrom(ctx.request, attemptCookies(address))
-      const givenUp = old.length < MOST_ATTEMPTS ? [] : old.map((name) => cookie(address, name, '', 0))
-      return redirect(url, [...givenUp, cookie(address, attemptCookie(address, attempt.state), value, ATTEMPT_MS / 1000)])
+      return redirect(url, attempts.keep(ctx, attempt))
     },
   }),
   route({
@@ -125,16 +88,10 @@ export const signInRoutes = [
     query: z.object({ state: z.string().max(200).optional(), code: z.string().max(10_000).optional(), error: z.string().max(200).optional() }),
     answer: { own: 'The way to the page that the person wanted (302), or a page that says why they are not signed in' },
     handle: async (ctx) => {
-      const { settings, clock, signIn } = ctx.runtime
-      const { address, encryptionKeys } = settings
+      const { settings, signIn } = ctx.runtime
       const { state = '', code, error } = ctx.query
-      const home = pathAfterSignIn(address, undefined)
-      const name = attemptCookie(address, state)
-      const kept = /^[A-Za-z0-9_-]{43}$/.test(state) ? readCookie(ctx.request, name) : null
-      const text = kept === null ? null : open(encryptionKeys, PLACE, Buffer.from(kept, 'base64url'))
-      const attempt = text === null ? null : Attempt.parse(JSON.parse(text))
-      const over = [cookie(address, name, '', 0)]
-      if (!signIn || !settings.signIn || !attempt || attempt.state !== state || clock.now().getTime() - attempt.at > ATTEMPT_MS) return page('ended', ctx, attempt?.to ?? home, kept === null ? [] : over)
+      const { attempt, isOver, cookies: over } = attempts.take(ctx, state)
+      if (!signIn || !settings.signIn || !attempt || isOver) return page('ended', ctx, attempt?.to ?? pathAfter(settings.address, undefined), over)
       try {
         if (error !== undefined || code === undefined) {
           if (error === 'temporarily_unavailable' || error === 'server_error') throw new ServiceDown('The sign-in service sent the browser back and says that it cannot answer now.')
