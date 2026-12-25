@@ -106,6 +106,13 @@ describe('steps that nothing reaches', () => {
     // steps that do not wait for the end
     expect(check(`  - ${end('done')}\n  - ${ask('b', ', after: []')}`)).toEqual([])
   })
+
+  test('many steps that each wait for two others: there are a billion ways through them, and it takes no longer', () => {
+    const rows = Array.from({ length: 30 }, (_, row) => ['l', 'r'].map((side) => `  - ${ask(`${side}${row}`, `, after: [${row === 0 ? '' : `l${row - 1}, r${row - 1}`}]`)}`)).flat()
+    const began = performance.now()
+    expect(check(rows.join('\n'))).toEqual([])
+    expect(performance.now() - began).toBeLessThan(2_000)
+  })
 })
 
 describe('conditions', () => {
