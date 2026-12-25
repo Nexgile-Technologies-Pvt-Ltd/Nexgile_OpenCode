@@ -26,6 +26,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
+import { documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { editorContent, editorSpec, openDocument, untilStored, seedDocument } from './support/spec-editor.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -55,7 +56,7 @@ async function chipPressedIfShown(page: Page, name: string): Promise<void> {
   const own = drawer(page).locator(`[data-chat-skill-suggestion="${name}"]`)
   if ((await own.count()) > 0) await expect(own).toHaveAttribute('aria-pressed', 'true')
 }
-const action = (page: Page) => page.locator('[data-document-action="agent.link-code"]')
+const ACTION = 'agent.link-code'
 const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const linksPanel = (page: Page) => page.locator('[data-links-panel]')
 
@@ -116,10 +117,10 @@ test('BRN-3.3: Link to code with agent on the Billing design: the drawer with th
 
   // by keyboard: a new chat about Billing, the request, the skill chosen; nothing sent
   await openBilling(editor, team, key)
-  await expect(action(editor)).toHaveText(en('specs.agent.linkCode.action'))
+  await expectDocumentAction(editor, ACTION, en('specs.agent.linkCode.action'))
   // the manual Link to code stays beside it
-  await expect(editor.locator('[data-document-action="design-docs.link-code"]')).toHaveText(en('specs.designDocs.picker.codeAction'))
-  await action(editor).focus()
+  await expectDocumentAction(editor, 'design-docs.link-code', en('specs.designDocs.picker.codeAction'))
+  await focusDocumentAction(editor, ACTION)
   await editor.keyboard.press('Enter')
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
@@ -131,17 +132,17 @@ test('BRN-3.3: Link to code with agent on the Billing design: the drawer with th
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
   // pressed again: the request once, the person's words after it
   await box(editor).fill(`${REQUEST}\n\nNur das Abrechnungsmodul 💳`)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(`${REQUEST}\n\nNur das Abrechnungsmodul 💳`)
   // Escape closes the drawer and gives the focus back to the button
   await box(editor).focus()
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
-  await expect(action(editor)).toBeFocused()
+  await expectFocusAt(editor, ACTION)
   expect(sends, 'nothing was sent').toBe(0)
 
   // sent: the question carries the skill and Billing as its context
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await box(editor).fill(REQUEST)
   await drawer(editor).locator('[data-chat-send]').click()
   await expect(drawer(editor).locator('[data-chat-message="person"]')).toHaveCount(1)
@@ -197,7 +198,7 @@ test('BRN-3.3: Link to code with agent on the Billing design: the drawer with th
   // at 320 px: the toolbar wraps, the drawer covers the page, nothing scrolls sideways
   await editor.setViewportSize({ width: 320, height: 720 })
   await openBilling(editor, team, key)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
@@ -206,25 +207,25 @@ test('BRN-3.3: Link to code with agent on the Billing design: the drawer with th
 
   // a spec's design has it; its tasks document does not (Ask the agent is there)
   await openDocument(editor, team, target, 'design')
-  await expect(action(editor)).toBeVisible()
+  await expectDocumentAction(editor, ACTION)
   await openDocument(editor, team, target, 'tasks')
-  await expect(editor.locator('[data-document-action="agent.chat"]')).toBeVisible()
-  await expect(action(editor)).toHaveCount(0)
+  await expectDocumentAction(editor, 'agent.chat')
+  await expectNoDocumentAction(editor, ACTION)
 
   // a Commenter sees it; a Viewer does not
   const commenter = team.people[COMMENTER]!.page
   await openBilling(commenter, team, key)
-  await expect(action(commenter)).toBeVisible()
+  await expectDocumentAction(commenter, ACTION)
   const viewer = team.people[VIEWER]!.page
   await openBilling(viewer, team, key)
-  await expect(viewer.locator('[data-document-action="agent.chat"]')).toBeVisible()
-  await expect(action(viewer)).toHaveCount(0)
+  await expectDocumentAction(viewer, 'agent.chat')
+  await expectNoDocumentAction(viewer, ACTION)
 
   // the agent's skills off for the organisation: the button goes; on again, it is back
   const count = async () => {
     await openBilling(editor, team, key)
-    await expect(editor.locator('[data-document-action="agent.chat"]')).toBeVisible()
-    return action(editor).count()
+    await expectDocumentAction(editor, 'agent.chat')
+    return (await documentActions(editor)).filter((id) => id === ACTION).length
   }
   await setFlag('specs.agent_chat_skills', '--deny-org', team.orgSlug)
   try {
@@ -239,7 +240,7 @@ test('BRN-3.3: Link to code with agent on the Billing design: the drawer with th
   await clientOf(team).call('specs.skills.delete', { params: { ...params, documentId: copy.id } })
   await editor.reload()
   await openBilling(editor, team, key)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(REQUEST)
   await expect(drawer(editor).locator('[data-chat-skill]')).toHaveCount(0)
 })

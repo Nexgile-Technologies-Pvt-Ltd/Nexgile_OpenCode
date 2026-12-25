@@ -19,6 +19,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
+import { runDocumentAction } from './support/document-actions.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
 import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -50,7 +51,7 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
 async function openDrawerAt(page: Page, path: string): Promise<void> {
   await page.goto(path)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await page.locator('[data-document-toolbar] [data-document-action="agent.chat"]').click()
+  await runDocumentAction(page, 'agent.chat')
   await expect(box(page)).toBeVisible({ timeout: 60_000 })
 }
 

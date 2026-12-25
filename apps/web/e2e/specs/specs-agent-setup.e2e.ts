@@ -23,6 +23,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { documentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -30,7 +31,6 @@ const EDITOR = 'editor@acme.test'
 const MODEL_KEY = 'e2e-fake-model-key'
 const DRAFTED = '# Requirements Document\n\n## Requirements\n\n### Requirement 1\n\n**User Story:** As a person, I want my session to end, so that nobody else uses it.\n'
 
-const toolbarAction = (page: Page, id: string) => page.locator(`[data-document-toolbar] [data-document-action="${id}"]`)
 const agentTab = (page: Page) => page.locator('[data-side-panel-tab="agent"]')
 const chatTab = (page: Page) => page.locator('[data-side-panel-tab="agent-chat"]')
 const panel = (page: Page) => page.locator('[data-agent-panel]')
@@ -61,7 +61,7 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   await expect(card(panel(editor)).locator('[data-agent-setup-start]')).toHaveCount(0)
   await expectNoSeriousViolations(editor)
   // Draft with agent opens the card and writes no job, a double click too
-  await toolbarAction(editor, 'agent.draft').dblclick()
+  await (await documentAction(editor, 'agent.draft')).dblclick()
   await expect(card(panel(editor))).toBeVisible()
   await expect(panel(editor).locator('[data-agent-problem]')).toHaveCount(0)
   expect(await jobsOf(team, target.project.id)).toBe(0)
@@ -109,7 +109,7 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   expect(ready).toEqual({ ready: true, reason: null, canFix: true, connection: { name: 'Team model', lastError: null } })
 
   // Draft with agent now opens its box (GRN-6.2), and its button starts a job
-  await toolbarAction(owner, 'agent.draft').click()
+  await runDocumentAction(owner, 'agent.draft')
   await panel(owner).locator('[data-agent-submit]').click()
   await expect(panel(owner).locator('[data-agent-status]')).toBeVisible()
   expect(await jobsOf(team, target.project.id)).toBe(1)
@@ -189,7 +189,7 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
     await expect(card(panel(owner))).toHaveAttribute('data-agent-setup', 'feature_disabled')
     await expect(card(panel(owner))).toContainText(en('specs.agent.setup.offTitle'))
     await expect(card(panel(owner)).locator('a, button')).toHaveCount(0)
-    await toolbarAction(owner, 'agent.draft').click()
+    await runDocumentAction(owner, 'agent.draft')
     await expect(card(panel(owner))).toBeVisible()
     expect(await jobsOf(team, target.project.id)).toBe(0)
     // Ask the agent has a kill switch of its own: its question box stays
@@ -215,13 +215,13 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
   await agentTab(editor).click()
   await expect(panel(editor)).toBeVisible()
   await expect(card(panel(editor))).toHaveCount(0)
-  await toolbarAction(editor, 'agent.draft').click()
+  await runDocumentAction(editor, 'agent.draft')
   await panel(editor).locator('[data-agent-submit]').click()
   await expect(panel(editor).locator('[data-agent-problem]')).toContainText(en('specs.agent.errors.agentNotReady'), { timeout: 15_000 })
   expect(await jobsOf(team, target.project.id)).toBe(0)
   // the read answers again: the next refusal shows the card instead
   await editor.unroute('**/agent-readiness')
-  await toolbarAction(editor, 'agent.draft').click()
+  await runDocumentAction(editor, 'agent.draft')
   await expect(card(panel(editor))).toHaveAttribute('data-agent-setup', 'no_default_connection', { timeout: 15_000 })
   await expect(panel(editor).locator('[data-agent-problem]')).toHaveCount(0)
   expect(await jobsOf(team, target.project.id)).toBe(0)

@@ -20,6 +20,7 @@ import { line, templateFile } from '../../../platform-api/src/doc-files/__tests_
 import { WordEditor } from '../../../platform-api/src/doc-files/__tests__/word-editor.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { expectDocumentAction, expectFocusAt, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
 import { saved, savedPdf, savedWord } from './support/document-files.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, SPEC_NAME } from './support/spec-editor.ts'
@@ -53,9 +54,8 @@ test('a document as a Word file: the accepted text alone, then with comments, su
   await clientOf(team).call('specs.shares.put', { params: { ...params, userId: userIdOf(team, OUTSIDER) }, body: { role: 'viewer' } })
 
   await openDocument(page, team, target, 'requirements')
-  const button = page.locator('[data-document-action="doc-files.download"]')
-  await expect(button).toHaveText(en('specs.docFiles.action'))
-  await button.click()
+  await expectDocumentAction(page, 'doc-files.download', en('specs.docFiles.action'))
+  await runDocumentAction(page, 'doc-files.download')
   await expect(dialog(page)).toBeVisible()
   await expect(dialog(page).locator('input[type="checkbox"]')).toHaveCount(4)
   await expect(dialog(page).locator('input[type="checkbox"]:checked')).toHaveCount(0)
@@ -73,9 +73,10 @@ test('a document as a Word file: the accepted text alone, then with comments, su
   await expectNoSeriousViolations(page)
   await page.locator('[data-document-file-close]').click()
   await expect(dialog(page)).toHaveCount(0)
+  await expectFocusAt(page, 'doc-files.download')
 
   // everything, by keyboard
-  await button.focus()
+  await focusDocumentAction(page, 'doc-files.download')
   await page.keyboard.press('Enter')
   for (const part of ['comments', 'suggestions', 'approvals', 'sources']) {
     await tick(page, part).focus()
@@ -92,12 +93,12 @@ test('a document as a Word file: the accepted text alone, then with comments, su
   expect(whole.text).toContain(en('specs.docFiles.file.sources.none'))
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
-  await expect(button).toBeFocused()
+  await expectFocusAt(page, 'doc-files.download')
 
   // the person it is shared with: the same document, no choice of approvals, and no way to the owner's file
   const outsider = team.people[OUTSIDER]!
   await openShown(outsider.page, team, `/o/${team.orgSlug}/specs/shared/${documentId}`, outsider.page.locator('[data-editor-ready="true"]'))
-  await outsider.page.locator('[data-document-action="doc-files.download"]').click()
+  await runDocumentAction(outsider.page, 'doc-files.download')
   await expect(tick(outsider.page, 'comments')).toBeVisible()
   await expect(tick(outsider.page, 'approvals')).toHaveCount(0)
   const theirs = await savedWord(outsider.page, () => start(outsider.page).click())
@@ -120,7 +121,7 @@ test('a document as a PDF: chosen in the dialog, with its comment and suggestion
   await asEditor.call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact: 'Refunds' } }, text: 'Paybacks' } })
 
   await openDocument(page, team, target, 'requirements')
-  await page.locator('[data-document-action="doc-files.download"]').click()
+  await runDocumentAction(page, 'doc-files.download')
   await expect(format(page, 'docx')).toBeChecked()
   await expect(dialog(page)).toContainText(en('specs.docFiles.include.suggestionsHint'))
   // by keyboard, as any group of radio buttons
@@ -146,7 +147,7 @@ test('a document as a PDF: chosen in the dialog, with its comment and suggestion
   await page.locator('[data-document-file-close]').click()
 
   await openDocument(page, team, target, 'design')
-  await page.locator('[data-document-action="doc-files.download"]').click()
+  await runDocumentAction(page, 'doc-files.download')
   await format(page, 'pdf').check()
   await start(page).click()
   await expect(dialog(page).locator('[data-document-file="failed"]')).toHaveText(en('specs.docFiles.failed.noFont'))
@@ -266,7 +267,7 @@ test('comments and tracked changes back from a Word file: shown first, then adde
 
   // the file goes out with our comment in it, and a reviewer works on it
   await openDocument(page, team, target, 'requirements')
-  await page.locator('[data-document-action="doc-files.download"]').click()
+  await runDocumentAction(page, 'doc-files.download')
   await tick(page, 'comments').check()
   const sent = readFileSync((await saved(page, () => start(page).click())).path)
   await page.locator('[data-document-file-close]').click()
@@ -420,7 +421,7 @@ test("the organisation's Word template: refused, uploaded, used, read by an Edit
   const input = page.locator('[data-word-template-file]')
   const make = async () => {
     await openDocument(page, team, target, 'design')
-    await page.locator('[data-document-action="doc-files.download"]').click()
+    await runDocumentAction(page, 'doc-files.download')
     return savedWord(page, () => start(page).click())
   }
 

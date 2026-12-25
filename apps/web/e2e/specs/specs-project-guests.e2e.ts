@@ -19,6 +19,7 @@ import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { steady } from '../support/waits.ts'
+import { projectTabs } from './support/project-tabs.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, sharedPath, signedInNow } from './support/specs-guests.ts'
@@ -85,13 +86,13 @@ test('a guest Editor of one project: invited, writes in a document, sees nothing
   await expectNoSeriousViolations(page)
 
   // every tab of the project opens, and nothing it asks for is refused
-  const tabs = await page.locator('[data-project-tab]').evaluateAll(els => els.map(e => [e.getAttribute('data-project-tab')!, (e as HTMLAnchorElement).pathname]))
-  expect(tabs.map(([id]) => id)).not.toContain('settings')
+  const tabs = await projectTabs(page)
+  expect(tabs.map(tab => tab.id)).not.toContain('settings')
   // the agent is off for guests until the organisation allows it
-  expect(tabs.map(([id]) => id)).not.toContain('ask')
+  expect(tabs.map(tab => tab.id)).not.toContain('ask')
   await expect(page.locator('[data-home-ask], [data-agent-drawer-toggle]')).toHaveCount(0)
-  for (const [, path] of tabs) {
-    await page.goto(path!)
+  for (const { path } of tabs) {
+    await page.goto(path)
     await expect(page.locator('[data-project-guest], main h1').first()).toBeVisible({ timeout: 30_000 })
     await expect(notFound(page)).toHaveCount(0)
     await expect(page.locator('main [role="status"]').filter({ hasText: /^Loading/ })).toHaveCount(0, { timeout: 30_000 })

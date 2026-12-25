@@ -4,6 +4,15 @@ import type { ReactNode } from 'react'
 
 export const menuRow = 'flex cursor-pointer items-center gap-2.5 px-3 py-2 text-label-sm text-foreground no-underline outline-none data-[highlighted]:bg-accent-tint data-[highlighted]:text-accent'
 
+/**
+ * For an entry that opens a dialog or the agent's drawer: before that, the button of its menu gets the focus. What was opened gives the focus
+ * back to where it was, and the entry itself is gone by then with its menu.
+ */
+export function focusMenuButton(event: Event): void {
+  const menu = event.currentTarget instanceof Element ? event.currentTarget.closest('[role="menu"]') : null
+  document.getElementById(menu?.getAttribute('aria-labelledby') ?? '')?.focus()
+}
+
 export function SpecMenu({ label, icon: Icon, children, align = 'start' }: {
   label: string
   icon?: LucideIcon

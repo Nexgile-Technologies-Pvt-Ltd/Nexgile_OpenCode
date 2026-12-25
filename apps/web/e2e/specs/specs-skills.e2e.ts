@@ -44,6 +44,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
+import { goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -89,7 +90,7 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   // the Skills tab from the project's tabs: a new project's built-in skills (SSK-2's three writing rules, CAG-3's
   // guide), nothing of the team's yet
   await editor.goto(specsPaths.project(team.orgSlug, 'SK'))
-  await editor.locator('[data-project-tab="skills"]').click()
+  await goToProjectTab(editor, 'skills')
   await expect(editor).toHaveURL(/\/specs\/SK\/skills$/)
   await expect(editor.locator('[data-project-tab="skills"]')).toHaveAttribute('aria-current', 'page')
   await expect(editor.locator('[data-skill]')).toHaveCount(BUILTIN_SKILLS.length)

@@ -25,6 +25,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
+import { documentAction, expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -126,7 +127,7 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
 const analyzePanel = (page: Page) => page.locator('[data-analyze-panel]')
 const analyzeStatus = (page: Page) => analyzePanel(page).locator('[data-analyze-status]')
 const analyzeTab = (page: Page) => page.locator('[data-side-panel-tab="agent-analyze"]')
-const analyzeButton = (page: Page) => page.locator('[data-document-toolbar] [data-document-action="agent.analyze"]')
+const ACTION = 'agent.analyze'
 const checkPanel = (page: Page) => page.locator('[data-check-panel]')
 const checkStatus = (page: Page) => checkPanel(page).locator('[data-check-status]')
 const proposalRow = (page: Page, key: string) => checkPanel(page).locator('[data-proposal-id]').filter({ has: page.locator(`[data-proposal-item="${key}"]`) })
@@ -212,11 +213,11 @@ test.describe('agent checks with runner containers', () => {
     await seedDocument(team, documentId, VAGUE)
     const editor = team.people[EDITOR]!.page
     await openDocument(editor, team, target, 'requirements')
-    await expect(analyzeButton(editor)).toHaveText(en('specs.agent.analyze.run'))
+    await expectDocumentAction(editor, ACTION, en('specs.agent.analyze.run'))
 
     // A1: the press; the checks' findings are drawn from the route's answer while the model holds the agent's
     const pressedAt = Date.now()
-    await analyzeButton(editor).click()
+    await runDocumentAction(editor, ACTION)
     await expect(analyzeTab(editor)).toHaveAttribute('aria-selected', 'true')
     await expect(analyzePanel(editor).locator('[data-analyze-group]').first()).toBeVisible()
     const checksMs = Date.now() - pressedAt
@@ -266,8 +267,7 @@ test.describe('agent checks with runner containers', () => {
     const largeSpec: EditorSpec = { project: target.project, spec: large, documents: Object.fromEntries(large.documents.map(d => [d.kind, d.id])) }
     await openDocument(editor, team, largeSpec, 'requirements')
     // performance.now() in the page, from the click to the panel's last finding drawn
-    const largeMs = await editor.evaluate(async () => {
-      const button = document.querySelector<HTMLElement>('[data-document-toolbar] [data-document-action="agent.analyze"]')!
+    const largeMs = await (await documentAction(editor, ACTION)).evaluate(async (button: HTMLElement) => {
       const start = performance.now()
       button.click()
       return new Promise<number>((resolve, reject) => {
@@ -291,7 +291,7 @@ test.describe('agent checks with runner containers', () => {
     // a Commenter may analyze too (they may suggest)
     const commenter = team.people[COMMENTER]!.page
     await openDocument(commenter, team, target, 'requirements')
-    await expect(analyzeButton(commenter)).toBeVisible()
+    await expectDocumentAction(commenter, ACTION)
 
     const largeFindings = await analyzePanel(editor).locator('[data-finding-from="check"]').count()
     console.log(`[sag-08] analyze: press to the checks' findings ${checksMs} ms (${deterministic} findings); 300 criteria ${Math.round(largeMs)} ms to the last of ${largeFindings} findings; agent ${done.model}`)
@@ -455,7 +455,7 @@ test.describe('agent checks with runner containers', () => {
 
     // D1
     await openDocument(editor, team, target, 'requirements')
-    await analyzeButton(editor).click()
+    await runDocumentAction(editor, ACTION)
     await expect(analyzePanel(editor).locator('[data-analyze-group]').first()).toBeVisible()
     const [asked] = await jobsOf(team, target.project.id, { documentId })
     const analyzed = await finalJob(team, asked!.id, 600_000)
@@ -506,7 +506,7 @@ test('Analyze and Check against code: a Viewer sees no button and the route refu
   const viewer = team.people[VIEWER]!.page
   team.people[VIEWER]!.consoleGuard.allow(/\/spec-projects\/[^/]+\/agent-jobs$/)
   await openDocument(viewer, team, target, 'requirements')
-  await expect(analyzeButton(viewer)).toHaveCount(0)
+  await expectNoDocumentAction(viewer, ACTION)
   await analyzeTab(viewer).click()
   await expect(analyzeStatus(viewer)).toHaveText(en('specs.agent.analyze.none'))
   await expect(analyzePanel(viewer).locator('[data-analyze-start]')).toHaveCount(0)

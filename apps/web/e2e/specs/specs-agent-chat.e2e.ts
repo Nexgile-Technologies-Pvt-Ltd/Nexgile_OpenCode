@@ -77,6 +77,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
+import { runDocumentAction } from './support/document-actions.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, SPEC_NAME, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -1589,7 +1590,7 @@ test.describe("AGT-1: the drawer's context reaches the model, with runner contai
     if (await drawer.isVisible()) await drawer.locator('[data-agent-drawer-close]').click()
     await expect(drawer).toHaveCount(0)
     await selectText(ana, PASSAGE)
-    await ana.locator('[data-document-toolbar] [data-document-action="agent.chat"]').click()
+    await runDocumentAction(ana, 'agent.chat')
     await expect(drawer.locator('[data-agent-chip]')).toHaveAttribute('data-agent-chip', 'document')
     await expect(drawer.locator('[data-agent-chip-quote]')).toHaveText(`“${PASSAGE}”`)
     await askHere(PASSAGE_QUESTION, (await drawer.locator('[data-chat-message="agent"]').count()) + 1)

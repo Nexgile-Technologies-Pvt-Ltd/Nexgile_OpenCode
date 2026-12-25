@@ -26,6 +26,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { expectNoProjectTab, expectProjectTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADAM = 'admin@acme.test'
@@ -42,7 +43,6 @@ const REPORT = {
 }
 
 const findingsPath = (team: SpecsTeam, key = 'PRI') => `${specsPaths.project(team.orgSlug, key)}/security`
-const tab = (page: Page) => page.locator('[data-project-tab="security"]')
 const rows = (page: Page) => page.locator('[data-finding-row]')
 const finding = (page: Page) => page.locator('[data-security-finding]')
 const notFound = (page: Page) => page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
@@ -129,15 +129,16 @@ test('IMP-10: a weakness the agent reports is seen by the people on its list alo
     expect(await agentTurn(team, EDDIE, project.id, [REPORT])).toEqual([{ reported: true }])
 
     // side by side: the contact's navigation has the entry, nobody else's
-    await openShown(owner, team, specsPaths.project(team.orgSlug, 'PRI'), tab(owner))
+    await openShown(owner, team, specsPaths.project(team.orgSlug, 'PRI'), frame(owner))
+    await expectProjectTab(owner, 'security')
     for (const person of [eddie, adam, vic]) {
       await openShown(person.page, team, specsPaths.project(team.orgSlug, 'PRI'), frame(person.page))
-      await expect(tab(person.page)).toHaveCount(0)
+      await expectNoProjectTab(person.page, 'security')
       await expect(person.page.locator('body')).not.toContainText(/set a price|security finding/i)
     }
 
     // the contact's list and the finding's page
-    await tab(owner).click()
+    await goToProjectTab(owner, 'security')
     await expect(rows(owner)).toHaveCount(1)
     await expect(rows(owner)).toContainText(TITLE)
     await expect(rows(owner)).toContainText(en('specs.security.severity.critical'))
@@ -177,7 +178,7 @@ test('IMP-10: a weakness the agent reports is seen by the people on its list alo
     await owner.keyboard.press('Enter')
     await expect(owner.locator(`[data-finding-person="${vic.userId}"]`)).toBeVisible()
     await openShown(vic.page, team, address, finding(vic.page))
-    await expect(tab(vic.page)).toBeVisible()
+    await expectProjectTab(vic.page, 'security')
     await expect(finding(vic.page).locator('button, select, input, textarea')).toHaveCount(0)
     await expect(finding(vic.page)).toContainText('src/api/prices.ts:25-28')
     // taken off: the open page's next load is the not-found page, and the entry is gone
@@ -185,7 +186,7 @@ test('IMP-10: a weakness the agent reports is seen by the people on its list alo
     await expect(owner.locator(`[data-finding-person="${vic.userId}"]`)).toHaveCount(0)
     await reloadShown(vic.page, team, notFound(vic.page))
     await openShown(vic.page, team, specsPaths.project(team.orgSlug, 'PRI'), frame(vic.page))
-    await expect(tab(vic.page)).toHaveCount(0)
+    await expectNoProjectTab(vic.page, 'security')
 
     // the work item: the finding's own words are refused, the proposed title is not
     team.owner.consoleGuard.allow(/status of 400/)
@@ -249,11 +250,11 @@ test('IMP-10: a weakness the agent reports is seen by the people on its list alo
     await owner.locator(`[data-person-option="${adam.userId}"]`).click()
     await owner.locator('[data-security-contacts] [data-person-add]').click()
     await expect(owner.locator(`[data-security-contacts="named"] [data-security-contact="${adam.userId}"]`)).toBeVisible()
-    await expect(tab(owner)).toHaveCount(0)
+    await expectNoProjectTab(owner, 'security')
     team.owner.consoleGuard.allow(/status of 404/)
     await openShown(owner, team, address, notFound(owner))
     await openShown(adam.page, team, address, finding(adam.page))
-    await expect(tab(adam.page)).toBeVisible()
+    await expectProjectTab(adam.page, 'security')
   } finally {
     held.open()
   }

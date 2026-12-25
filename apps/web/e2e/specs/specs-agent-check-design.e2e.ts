@@ -25,6 +25,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { documentAction, documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
 import { addProjectMember, clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -41,8 +42,7 @@ const REQUEST = en('specs.agent.checkDesign.request')
 
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const box = (page: Page) => drawer(page).locator('[data-chat-question]')
-const action = (page: Page) => page.locator('[data-document-toolbar] [data-document-action="agent.check-design"]')
-const toolbarIds = (page: Page) => page.locator('[data-document-toolbar] [data-document-action]').evaluateAll((els) => els.map((e) => e.getAttribute('data-document-action')))
+const ACTION = 'agent.check-design'
 const automationsPath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/automations`
 
 const ANSWER = [
@@ -71,7 +71,7 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
 async function openAt(page: Page, path: string): Promise<void> {
   await page.goto(path)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await expect(page.locator('[data-document-toolbar] [data-document-action="agent.chat"]')).toBeVisible()
+  await expectDocumentAction(page, 'agent.chat')
 }
 
 /** The chat's streaming answer ends `done` with `text`: the row, then the notification. */
@@ -112,13 +112,13 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
 
   // the design: right after Review with agent
   await openAt(editor, design)
-  await expect(action(editor)).toHaveText(en('specs.agent.checkDesign.action'))
-  const ids = await toolbarIds(editor)
+  await expectDocumentAction(editor, ACTION, en('specs.agent.checkDesign.action'))
+  const ids = await documentActions(editor)
   expect(ids.indexOf('agent.check-design'), `the toolbar: ${ids.join(', ')}`).toBe(ids.indexOf('agent.review') + 1)
   expect(ids.indexOf('agent.review')).toBeGreaterThanOrEqual(0)
 
   // by keyboard: a new chat about the design, the request, the skill chosen; nothing sent
-  await action(editor).focus()
+  await focusDocumentAction(editor, ACTION)
   await editor.keyboard.press('Enter')
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
@@ -129,16 +129,16 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
   // pressed again: the request once, what the person added after it; Escape closes the drawer and gives the focus back
   await box(editor).fill(`${REQUEST}\n\nसिर्फ़ निर्यात 📦`)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(`${REQUEST}\n\nसिर्फ़ निर्यात 📦`)
   await box(editor).focus()
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
-  await expect(action(editor)).toBeFocused()
+  await expectFocusAt(editor, ACTION)
 
   // a system design document has it too; a double click fills the request once
   await openAt(editor, at('/design/reports-api'))
-  await action(editor).dblclick()
+  await (await documentAction(editor, ACTION)).dblclick()
   await expect(drawer(editor)).toBeVisible()
   await expect(drawer(editor).locator(`[data-chat-skill="${ENTRY}"]`)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
@@ -147,17 +147,17 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
   // the requirements, the tasks and a feature document have none (Review with agent stays on them)
   for (const path of [at('/s/csv-export/requirements'), at('/s/csv-export/tasks'), at('/features/exports')]) {
     await openAt(editor, path)
-    expect(await toolbarIds(editor), path).not.toContain('agent.check-design')
+    expect(await documentActions(editor), path).not.toContain('agent.check-design')
   }
 
   // the Owner, an Admin and a Commenter see it (its findings are comments); a Viewer does not
-  for (const [who, page] of [['owner', team.owner.page], [ADMIN, team.people[ADMIN]!.page], [COMMENTER, team.people[COMMENTER]!.page]] as const) {
+  for (const page of [team.owner.page, team.people[ADMIN]!.page, team.people[COMMENTER]!.page]) {
     await openAt(page, design)
-    await expect(action(page), who).toHaveText(en('specs.agent.checkDesign.action'))
+    await expectDocumentAction(page, ACTION, en('specs.agent.checkDesign.action'))
   }
   const viewer = team.people[VIEWER]!.page
   await openAt(viewer, design)
-  await expect(action(viewer)).toHaveCount(0)
+  await expectNoDocumentAction(viewer, ACTION)
 
   // a person of another organisation cannot open the design at all; signed out, its address goes to sign-in
   const outsiderContext = await browser.newContext()
@@ -165,7 +165,7 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
     const outsider = await outsiderContext.newPage()
     await outsider.goto(design)
     await expect(outsider).toHaveURL(/\/sign-in\?returnTo=/)
-    await expect(action(outsider)).toHaveCount(0)
+    await expect(outsider.locator('[data-document-toolbar]')).toHaveCount(0)
     await signInAs(outsider, OUTSIDER)
     await outsider.goto(design)
     await expect(outsider.locator('[data-document-toolbar]')).toHaveCount(0)
@@ -176,7 +176,7 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
   // the chat's skills off for the organisation: the button goes; on again, it is back
   const count = async () => {
     await openAt(editor, design)
-    return action(editor).count()
+    return (await documentActions(editor)).filter((id) => id === ACTION).length
   }
   await setFlag('specs.agent_chat_skills', '--deny-org', team.orgSlug)
   try {
@@ -198,7 +198,7 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
   // at 320 px: the toolbar wraps, the drawer covers the page, nothing scrolls sideways
   await editor.setViewportSize({ width: 320, height: 720 })
   await openAt(editor, design)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
@@ -208,7 +208,7 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
   // the Commenter sends it; the answer the skill stores; a reload keeps it
   const commenter = team.people[COMMENTER]!.page
   await openAt(commenter, design)
-  await action(commenter).click()
+  await runDocumentAction(commenter, ACTION)
   await expect(box(commenter)).toHaveValue(REQUEST)
   await drawer(commenter).locator('[data-chat-send]').click()
   await expect(drawer(commenter).locator('[data-chat-message="person"]')).toContainText(REQUEST)
@@ -225,7 +225,7 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
   // the project's copy deleted: the request alone, no skill chosen
   await client.call('specs.skills.delete', { params: { ...params, documentId: built.skills[ENTRY]!.id } })
   await openAt(editor, design)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(REQUEST)
   await expect(drawer(editor).locator('[data-chat-skill]')).toHaveCount(0)
 })

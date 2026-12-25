@@ -30,6 +30,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
+import { expectDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, pasteHtml, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
@@ -98,7 +99,7 @@ async function pasteImage(page: Page, name: string, bytes: Buffer): Promise<void
 /** Insert image in the document toolbar, with the files picked in the browser's file chooser. */
 async function insertImage(page: Page, files: Array<{ name: string; buffer: Buffer }>): Promise<void> {
   const chooser = page.waitForEvent('filechooser')
-  await page.locator('[data-document-action="attachments.insert-image"]').click()
+  await runDocumentAction(page, 'attachments.insert-image')
   await (await chooser).setFiles(files.map(f => ({ name: f.name, mimeType: 'image/png', buffer: f.buffer })))
 }
 
@@ -408,15 +409,13 @@ test('AC11, AC14: storage full and uploads paused say so; storage unreachable sh
   expect(new Set(ids).size).toBe(2)
   await expect.poll(() => allLoaded(owner), { timeout: 15_000 }).toBe(true)
 
-  // Insert image from the keyboard: the toolbar button is reachable and opens the chooser
+  // Insert image from the keyboard: the action above the document is reachable and opens the chooser
   await editorContent(editor).focus()
-  const button = editor.locator('[data-document-action="attachments.insert-image"]')
-  await expect(button).toHaveAccessibleName(en('specs.editor.attachments.insertImage'))
+  await expectDocumentAction(editor, 'attachments.insert-image', en('specs.editor.attachments.insertImage'))
   // Playwright turns on catching the chooser without waiting for the browser, so the wait starts before the focus
   // round trips: an Enter sent at once could open a chooser nobody catches, which headless Chromium closes unseen
   const chooser = editor.waitForEvent('filechooser', { timeout: 15_000 })
-  await button.focus()
-  await expect(button).toBeFocused()
+  await focusDocumentAction(editor, 'attachments.insert-image')
   await editor.keyboard.press('Enter')
   expect((await chooser).isMultiple()).toBe(true)
 })

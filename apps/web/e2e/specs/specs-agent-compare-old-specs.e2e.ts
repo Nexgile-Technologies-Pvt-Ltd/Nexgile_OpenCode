@@ -36,6 +36,7 @@ import type { ConsoleGuard } from '../support/guards.ts'
 import { signInAs } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { documentAction, documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { editorContent, storedMarkdown } from './support/spec-editor.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
@@ -55,8 +56,6 @@ const TEST_MODEL_KEY = 'e2e-fake-model-key'
 
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const box = (page: Page) => drawer(page).locator('[data-chat-question]')
-const action = (page: Page) => page.locator(`[data-document-toolbar] [data-document-action="${ACTION_ID}"]`)
-const toolbarIds = (page: Page) => page.locator('[data-document-toolbar] [data-document-action]').evaluateAll((els) => els.map((e) => e.getAttribute('data-document-action')))
 const answer = (page: Page) => drawer(page).locator('[data-chat-message="agent"]').last()
 
 /** The three passages the old specs contradict, and what the skill raises on each (BRN-7's harness run): a comment, and a point about the feature's rule. */
@@ -105,7 +104,7 @@ function allowNetworkChanges(team: SpecsTeam, ownerGuard: ConsoleGuard): void {
 async function openAt(page: Page, path: string): Promise<void> {
   await page.goto(path)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await expect(page.locator('[data-document-toolbar] [data-document-action="agent.chat"]')).toBeVisible()
+  await expectDocumentAction(page, 'agent.chat')
 }
 
 /** The chat's streaming answer ends `done` with `text`: the row, then the notification. */
@@ -159,13 +158,13 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
 
   // the feature document: right after What's left to build
   await openAt(editor, feature)
-  await expect(action(editor)).toHaveText(en('specs.agent.compareOldSpecs.action'))
-  const ids = await toolbarIds(editor)
+  await expectDocumentAction(editor, ACTION_ID, en('specs.agent.compareOldSpecs.action'))
+  const ids = await documentActions(editor)
   expect(ids.indexOf('agent.left-to-build'), `the toolbar: ${ids.join(', ')}`).toBeGreaterThanOrEqual(0)
   expect(ids.indexOf(ACTION_ID), `the toolbar: ${ids.join(', ')}`).toBe(ids.indexOf('agent.left-to-build') + 1)
 
   // by keyboard: a new chat about the feature, the request, the skill chosen; nothing sent
-  await action(editor).focus()
+  await focusDocumentAction(editor, ACTION_ID)
   await editor.keyboard.press('Enter')
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
@@ -176,19 +175,19 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
   // pressed again: the request once, with what the person added after it; Escape closes and gives the focus back
   await box(editor).fill(`${REQUEST}\n\nOnly "Booking rules 2019", please. Größe 📦`)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION_ID)
   await expect(box(editor)).toHaveValue(`${REQUEST}\n\nOnly "Booking rules 2019", please. Größe 📦`)
   await box(editor).focus()
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
-  await expect(action(editor)).toBeFocused()
+  await expectFocusAt(editor, ACTION_ID)
   // a double click fills the request once (with the drawer open already: opening it narrows the page, and the toolbar's
   // buttons wrap again under the pointer, so the second click of a double click may land on another button)
   await openAt(editor, feature)
   const toggle = editor.locator('[data-agent-drawer-toggle]')
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
   await expect(drawer(editor)).toBeVisible()
-  await action(editor).dblclick()
+  await (await documentAction(editor, ACTION_ID)).dblclick()
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   await expect(drawer(editor).locator(`[data-chat-skill="${ENTRY}"]`)).toHaveCount(1)
@@ -198,19 +197,19 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   // the spec's requirements and design and the product document have none
   for (const path of [at('/s/booking-reminders/requirements'), at('/s/booking-reminders/design'), at('/product/product')]) {
     await openAt(editor, path)
-    expect(await toolbarIds(editor), path).not.toContain(ACTION_ID)
+    expect(await documentActions(editor), path).not.toContain(ACTION_ID)
   }
 
   // the Owner, an Admin and a Commenter see it (its findings are comments; a Commenter has no What's left to build);
   // a Viewer does not
-  for (const [who, page] of [['owner', team.owner.page], [ADMIN, team.people[ADMIN]!.page], [COMMENTER, team.people[COMMENTER]!.page]] as const) {
+  for (const page of [team.owner.page, team.people[ADMIN]!.page, team.people[COMMENTER]!.page]) {
     await openAt(page, feature)
-    await expect(action(page), who).toHaveText(en('specs.agent.compareOldSpecs.action'))
+    await expectDocumentAction(page, ACTION_ID, en('specs.agent.compareOldSpecs.action'))
   }
-  expect(await toolbarIds(team.people[COMMENTER]!.page)).not.toContain('agent.left-to-build')
+  expect(await documentActions(team.people[COMMENTER]!.page)).not.toContain('agent.left-to-build')
   const viewer = team.people[VIEWER]!.page
   await openAt(viewer, feature)
-  await expect(action(viewer)).toHaveCount(0)
+  await expectNoDocumentAction(viewer, ACTION_ID)
 
   // a person of another organisation cannot open the document at all; signed out, its address goes to sign-in
   const outsiderContext = await browser.newContext()
@@ -218,7 +217,7 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
     const outsider = await outsiderContext.newPage()
     await outsider.goto(feature)
     await expect(outsider).toHaveURL(/\/sign-in\?returnTo=/)
-    await expect(action(outsider)).toHaveCount(0)
+    await expect(outsider.locator('[data-document-toolbar]')).toHaveCount(0)
     await signInAs(outsider, OUTSIDER)
     await outsider.goto(feature)
     await expect(outsider.locator('[data-document-toolbar]')).toHaveCount(0)
@@ -229,7 +228,7 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   // the chat's skills off for the organisation: the button goes; on again, it is back
   const count = async () => {
     await openAt(editor, feature)
-    return action(editor).count()
+    return (await documentActions(editor)).filter((id) => id === ACTION_ID).length
   }
   await setFlag('specs.agent_chat_skills', '--deny-org', team.orgSlug)
   try {
@@ -242,7 +241,7 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   // at 320 px: the toolbar wraps, the drawer covers the page, nothing scrolls sideways
   await editor.setViewportSize({ width: 320, height: 720 })
   await openAt(editor, feature)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION_ID)
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
@@ -252,7 +251,7 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   // the Commenter sends it; the answer the skill stores; a reload keeps it
   const commenter = team.people[COMMENTER]!.page
   await openAt(commenter, feature)
-  await action(commenter).click()
+  await runDocumentAction(commenter, ACTION_ID)
   await expect(box(commenter)).toHaveValue(REQUEST)
   await drawer(commenter).locator('[data-chat-send]').click()
   await expect(drawer(commenter).locator('[data-chat-message="person"]')).toContainText(REQUEST)
@@ -289,7 +288,7 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   // the project's copy deleted: the request alone, no skill chosen
   await client.call('specs.skills.delete', { params: { ...params, documentId: built.skills[ENTRY]!.id } })
   await openAt(editor, feature)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION_ID)
   await expect(box(editor)).toHaveValue(REQUEST)
   await expect(drawer(editor).locator('[data-chat-skill]')).toHaveCount(0)
 })
@@ -388,7 +387,7 @@ test.describe('BRN-7: Compare old specs with runner containers', () => {
     // the Editor presses the button on the feature document and sends the request
     const editor = team.people[EDITOR]!.page
     await openAt(editor, at('/features/room-booking'))
-    await action(editor).click()
+    await runDocumentAction(editor, ACTION_ID)
     await expect(box(editor)).toHaveValue(REQUEST)
     await drawer(editor).locator('[data-chat-send]').click()
     await expect(answer(editor)).toHaveAttribute('data-answer-status', 'done', { timeout: 600_000 })
@@ -454,7 +453,7 @@ test.describe('BRN-7: Compare old specs with runner containers', () => {
 
     // asked again: the threads are found open and the rule has its point; nothing is raised twice
     await openAt(editor, at('/features/room-booking'))
-    await action(editor).click()
+    await runDocumentAction(editor, ACTION_ID)
     await drawer(editor).locator('[data-chat-send]').click()
     await expect(drawer(editor).locator('[data-chat-message="agent"]')).toHaveCount(1, { timeout: 30_000 })
     await expect(answer(editor)).toHaveAttribute('data-answer-status', 'done', { timeout: 600_000 })

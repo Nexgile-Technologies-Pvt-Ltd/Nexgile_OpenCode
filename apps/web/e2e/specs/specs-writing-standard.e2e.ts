@@ -22,6 +22,7 @@ import { builtInTemplate } from '@nexgile/spec-model/templates'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
+import { runDocumentAction } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorMarkdown, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
@@ -103,7 +104,7 @@ test('stable IDs and both sections: the setting, a new spec, Insert requirement 
 
   // Insert requirement: REQ-CHK-002 after REQ-CHK-001, before Behaviour and rules, its title selected
   await openDocument(page, team, target, 'requirements')
-  await page.locator('[data-document-action="insert-requirement"]').click()
+  await runDocumentAction(page, 'insert-requirement')
   await page.keyboard.type('Refunds')
   await expect.poll(async () => editorMarkdown(page, 'requirements')).toContain('### REQ-CHK-002: Refunds\n')
   const withTwo = await editorMarkdown(page, 'requirements')
@@ -112,7 +113,7 @@ test('stable IDs and both sections: the setting, a new spec, Insert requirement 
 
   // Insert EARS criterion under REQ-CHK-001: criterion AC-CHK-001.4
   await caretAtEndOf(page, 'WHILE <state> THE <system> SHALL <response>')
-  await page.locator('[data-document-action="insert-ears"]').click()
+  await runDocumentAction(page, 'insert-ears')
   const dialog = page.locator('[data-insert-ears]')
   await expect(dialog).toBeVisible()
   await expect(dialog.locator('[data-insert-ears-where]')).toHaveAttribute('data-insert-ears-id', 'AC-CHK-001.4')
@@ -127,7 +128,7 @@ test('stable IDs and both sections: the setting, a new spec, Insert requirement 
 
   // under REQ-CHK-002 (one criterion so far): AC-CHK-002.2
   await caretAtEndOf(page, 'Refunds')
-  await page.locator('[data-document-action="insert-ears"]').click()
+  await runDocumentAction(page, 'insert-ears')
   await expect(dialog.locator('[data-insert-ears-where]')).toHaveAttribute('data-insert-ears-id', 'AC-CHK-002.2')
   await dialog.locator('[data-ears-pattern="event"]').click()
   await dialog.locator('[data-ears-field="trigger"]').fill('a refund is asked for')
@@ -178,7 +179,7 @@ test('a requirement moved above the first keeps its ID, and Insert requirement t
     ].join('\n'),
   )
   await openDocument(page, team, target, 'requirements')
-  await page.locator('[data-document-action="insert-requirement"]').click()
+  await runDocumentAction(page, 'insert-requirement')
   await page.keyboard.type('Refunds')
   const md = await untilStored(team, target.documents.requirements!, m => m.includes('### REQ-PYM-004: Refunds'), 'REQ-PYM-004 after 003 and 001')
   expect(md.indexOf('### REQ-PYM-003: Receipts')).toBeLessThan(md.indexOf('### REQ-PYM-001: Pay'))
@@ -193,7 +194,7 @@ test('a requirement moved above the first keeps its ID, and Insert requirement t
   const styleRead = page.waitForResponse(r => r.url().endsWith('/writing-standard') && r.request().method() === 'GET')
   await openDocument(page, team, bare, 'requirements')
   await styleRead
-  await page.locator('[data-document-action="insert-requirement"]').click()
+  await runDocumentAction(page, 'insert-requirement')
   await page.keyboard.type('Filter by date')
   await untilStored(team, bare.documents.requirements!, m => m.includes('## REQ-SF-001: Filter by date\n'), 'REQ-SF-001 with its whole title')
 
@@ -202,7 +203,7 @@ test('a requirement moved above the first keeps its ID, and Insert requirement t
   const other = await editorTarget(team, plain.id, 'Sign in')
   expect(await storedMarkdown(team, other.documents.requirements!)).toBe(buildStarterDocument('requirements', 'Sign in', undefined))
   await openDocument(page, team, other, 'requirements')
-  await page.locator('[data-document-action="insert-requirement"]').click()
+  await runDocumentAction(page, 'insert-requirement')
   await page.keyboard.type('Sign out')
   await untilStored(team, other.documents.requirements!, m => m.includes('### Requirement 2: Sign out'), 'Requirement 2 in a numbered project')
 })

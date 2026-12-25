@@ -24,6 +24,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { runDocumentAction } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorMarkdown, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
@@ -109,11 +110,11 @@ test('the setting: Deutsch saved by keyboard; a new spec, the inserts and the ch
 
   // Insert requirement and Insert EARS criterion write German
   await openDocument(page, team, target, 'requirements')
-  await page.locator('[data-document-action="insert-requirement"]').click()
+  await runDocumentAction(page, 'insert-requirement')
   await page.keyboard.type('Gutschein einlösen')
   await expect.poll(() => editorMarkdown(page, 'requirements')).toContain('### Anforderung 2: Gutschein einlösen\n')
   await caretAtEndOf(page, 'Gutschein einlösen')
-  await page.locator('[data-document-action="insert-ears"]').click()
+  await runDocumentAction(page, 'insert-ears')
   const dialog = page.locator('[data-insert-ears]')
   await expect(dialog).toHaveAttribute('data-insert-ears-language', 'de')
   await expect(dialog.locator('[data-ears-pattern]')).toHaveCount(6)
@@ -182,7 +183,7 @@ test('the checks: a vague German sentence is a finding and a German pattern is n
   await expect(languageOf(page)).toHaveAttribute('data-document-language', 'en')
   await expect(findingAt(page, 'EARS')).toHaveCount(0)
   await caretAtEndOf(page, 'WHEN a refund is asked for')
-  await page.locator('[data-document-action="insert-ears"]').click()
+  await runDocumentAction(page, 'insert-ears')
   await expect(page.locator('[data-insert-ears]')).toHaveAttribute('data-insert-ears-language', 'en')
   await page.keyboard.press('Escape')
 

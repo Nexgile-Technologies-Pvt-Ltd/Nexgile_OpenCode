@@ -18,6 +18,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { caretAtEndOf, editorSpec, openDocument, pasteHtml, seedDocument, selectText, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -103,7 +104,8 @@ test('from goals without IDs to requirements that serve one, by hand and as the 
     await openShown(eddie, team, `${specsPaths.project(team.orgSlug, target.project.key)}/product`, eddie.getByText('Problem and goals').first())
     await expect(eddie.locator('[data-goals-link]')).toHaveCount(0)
     await openDocument(eddie, team, target, 'requirements')
-    await expect(eddie.locator('[data-goal-mark], [data-document-action="goals.requirement"]')).toHaveCount(0)
+    await expect(eddie.locator('[data-goal-mark]')).toHaveCount(0)
+    await expectNoDocumentAction(eddie, 'goals.requirement')
     await openGoals(eddie, team, target, '', '[data-goals-empty]')
     await expect(eddie.locator('[data-goals-empty]')).toContainText(en('specs.goals.none.title'))
     await expect(eddie.locator('[data-goals-view]')).toHaveCount(0)
@@ -311,7 +313,7 @@ test('in a requirements document: the marks say the goals, and the dialog change
   await test.step('from the toolbar, for two requirements at once', async () => {
     await openDocument(eddie, team, target, 'requirements')
     await expect(mark(eddie, '1')).toContainText('GOAL-1')
-    await eddie.locator('[data-document-action="goals.requirement"]').click()
+    await runDocumentAction(eddie, 'goals.requirement')
     await expect(form.locator('[data-goal-requirement]')).toBeFocused()
     await form.locator('[data-goal-requirement]').selectOption('1')
     await expect(choice(eddie, 1)).toBeChecked()
@@ -355,7 +357,7 @@ test('in a requirements document: the marks say the goals, and the dialog change
   await test.step('a Viewer reads the goals of a requirement, and has no button', async () => {
     const { page: vic } = team.people[VIC]!
     await openDocument(vic, team, target, 'requirements')
-    await expect(vic.locator('[data-document-action="goals.requirement"]')).toHaveCount(0)
+    await expectNoDocumentAction(vic, 'goals.requirement')
     await mark(vic, '1').click()
     await expect(dialog(vic, 'requirement-goals')).toContainText(en('specs.goals.document.introRead'))
     await expect(dialog(vic, 'requirement-goals').locator('[data-goal-save], input:enabled')).toHaveCount(0)
@@ -432,6 +434,7 @@ test('who may do what, two people at once, 320 px, and the switch off', async ({
     await openShown(eddie, team, `${specsPaths.project(team.orgSlug, target.project.key)}/product`, eddie.getByText('Problem and goals').first())
     await expect(eddie.locator('[data-goals-link]')).toHaveCount(0)
     await openDocument(eddie, team, target, 'requirements')
-    await expect(eddie.locator('[data-goal-mark], [data-document-action="goals.requirement"]')).toHaveCount(0)
+    await expect(eddie.locator('[data-goal-mark]')).toHaveCount(0)
+    await expectNoDocumentAction(eddie, 'goals.requirement')
   })
 })

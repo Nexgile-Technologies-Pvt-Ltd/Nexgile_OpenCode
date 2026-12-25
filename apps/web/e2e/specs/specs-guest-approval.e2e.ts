@@ -23,6 +23,7 @@ import { recordOrg } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { closeGuests, letIn, newAddress, newGuest, sharedPath, signedInNow } from './support/specs-guests.ts'
@@ -80,7 +81,7 @@ test('a customer approves one document: invited from the Share dialog, four step
 
   // the Owner invites from the document
   await openDocument(owner, team, target, 'requirements')
-  await owner.locator('[data-document-action="shares.share"]').click()
+  await runDocumentAction(owner, 'shares.share')
   const share = dialogOf(owner, 'share-document')
   await expect(share.locator('[data-guests-empty]')).toBeVisible()
   await share.locator('[data-invite-guest]').click()
@@ -327,7 +328,7 @@ test('a guest of two organisations finds each apart; a guest asked again sees th
   // another document of the same organisation: no new invitation, so no message either, which the dialog says; and it
   // shows on the guest's page
   await openDocument(owner, team, target, 'design')
-  await owner.locator('[data-document-action="shares.share"]').click()
+  await runDocumentAction(owner, 'shares.share')
   await dialogOf(owner, 'share-document').locator('[data-invite-guest]').click()
   const asked = dialogOf(owner, 'invite-guest')
   await asked.locator('[data-guest-email]').fill(guest.email)

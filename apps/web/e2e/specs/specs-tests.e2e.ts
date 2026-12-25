@@ -59,6 +59,8 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { signInAs } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
+import { expectNoProjectTab, expectProjectTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
 import { criterionIdsOf, draftRunChecks, draftRunVerdict } from '@nexgile/spec-model/skills/draft-test-cases'
@@ -121,7 +123,7 @@ test('create and edit: the dialog checks first and makes one case; the page edit
 
   // the tab, empty
   await editor.goto(specsPaths.project(team.orgSlug, target.project.key))
-  await editor.locator('[data-project-tab="tests"]').click()
+  await goToProjectTab(editor, 'tests')
   await expect(editor).toHaveURL(new RegExp(`/specs/${target.project.key}/tests$`))
   await expect(editor.locator('[data-tests-empty]')).toHaveText(en('specs.tests.list.emptyWriter'))
 
@@ -416,7 +418,7 @@ test('two people at once: a 409 keeps the change and applies it again; a case de
     // the platform says the flag is off by now (above): once the page has the answer, the tab goes
     await page.goto(specsPaths.project(team.orgSlug, target.project.key))
     await expect(page.locator('[data-project-tab="items"]')).toBeVisible()
-    await expect(page.locator('[data-project-tab="tests"]')).toHaveCount(0, { timeout: 15_000 })
+    await expectNoProjectTab(page, 'tests')
     // a kept address of its settings says that they are switched off, not that nobody has access
     await page.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/settings/test-accounts`)
     await expect(page.getByRole('heading', { name: en('web.flags.disabled') })).toBeVisible({ timeout: 15_000 })
@@ -429,7 +431,7 @@ test('two people at once: a 409 keeps the change and applies it again; a case de
     return await rows(page).count()
   }, { timeout: 30_000, message: 'the list is back' }).toBe(1)
   await expect(row(page, 'TC-1')).toBeVisible()
-  await expect(page.locator('[data-project-tab="tests"]')).toBeVisible()
+  await expectProjectTab(page, 'tests')
 })
 
 test('two people at once, on a page that follows the project: a text that was open while somebody else changed it is not written over theirs', async ({ browser, specsTeam }) => {
@@ -1059,9 +1061,8 @@ test('TST-2.2: Draft test cases and Draft from requirements open the agent with 
 
   // the requirements toolbar, by keyboard: the drawer opens on a new chat with the request, the skill and the document
   await openDocument(editor, team, target, 'requirements')
-  const action = editor.locator('[data-document-action="tests.draft"]')
-  await expect(action).toHaveText(en('specs.tests.draft.action'))
-  await action.focus()
+  await expectDocumentAction(editor, 'tests.draft', en('specs.tests.draft.action'))
+  await focusDocumentAction(editor, 'tests.draft')
   await editor.keyboard.press('Enter')
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(request)
@@ -1072,18 +1073,18 @@ test('TST-2.2: Draft test cases and Draft from requirements open the agent with 
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
   // pressed again with words of their own in the box: the request once, their words after it
   await box(editor).fill('Only the first requirement.')
-  await action.click()
+  await runDocumentAction(editor, 'tests.draft')
   await expect(box(editor)).toHaveValue(`${request}\n\nOnly the first requirement.`)
-  await action.click()
+  await runDocumentAction(editor, 'tests.draft')
   await expect(box(editor)).toHaveValue(`${request}\n\nOnly the first requirement.`)
   // Escape closes the drawer and gives the focus back to the button
   await box(editor).focus()
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
-  await expect(action).toBeFocused()
+  await expectFocusAt(editor, 'tests.draft')
   // the other documents have no such button
   await openDocument(editor, team, target, 'design')
-  await expect(editor.locator('[data-document-action="tests.draft"]')).toHaveCount(0)
+  await expectNoDocumentAction(editor, 'tests.draft')
 
   // the Test cases list: Draft from requirements, the spec picked (the only one with requirements), the document as a chip
   await editor.goto(testsUrl(team, target.project.key))
@@ -1121,8 +1122,8 @@ test('TST-2.2: Draft test cases and Draft from requirements open the agent with 
   for (const email of [COMMENTER, VIEWER]) {
     const page = team.people[email]!.page
     await openDocument(page, team, target, 'requirements')
-    await expect(page.locator('[data-document-action="agent.chat"]')).toBeVisible()
-    await expect(page.locator('[data-document-action="tests.draft"]')).toHaveCount(0)
+    await expectDocumentAction(page, 'agent.chat')
+    await expectNoDocumentAction(page, 'tests.draft')
     await page.goto(testsUrl(team, target.project.key))
     await expect(page.locator('[data-tests-list]')).toBeVisible()
     await expect(page.locator('[data-draft-cases-open]')).toHaveCount(0)
@@ -1138,8 +1139,8 @@ test('TST-2.2: Draft test cases and Draft from requirements open the agent with 
     }, { timeout: 90_000, intervals: [2_000] }).toBe(0)
     await expect(editor.locator('[data-new-case-open]')).toBeVisible()
     await openDocument(editor, team, target, 'requirements')
-    await expect(editor.locator('[data-document-action="agent.chat"]')).toBeVisible()
-    await expect(editor.locator('[data-document-action="tests.draft"]')).toHaveCount(0)
+    await expectDocumentAction(editor, 'agent.chat')
+    await expectNoDocumentAction(editor, 'tests.draft')
   } finally {
     await setFlag('specs.agent_test_cases', '--remove-deny-org', team.orgSlug)
   }
@@ -1342,7 +1343,7 @@ test.describe('TST-2.2 with runner containers', () => {
     const editor = team.people[EDITOR]!.page
 
     await openDocument(editor, team, target, 'requirements')
-    await editor.locator('[data-document-action="tests.draft"]').click()
+    await runDocumentAction(editor, 'tests.draft')
     await expect(box(editor)).toHaveValue(en('specs.tests.draft.request', { spec: target.spec.title, slug }))
     await drawer(editor).locator('[data-chat-send]').click()
     const answer = drawer(editor).locator('[data-chat-message="agent"]').last()
@@ -1436,7 +1437,7 @@ test.describe('TST-2.2 with runner containers', () => {
 
     const editor = team.people[EDITOR]!.page
     await openDocument(editor, team, target, 'requirements')
-    await editor.locator('[data-document-action="tests.draft"]').click()
+    await runDocumentAction(editor, 'tests.draft')
     await expect(box(editor)).toHaveValue(en('specs.tests.draft.request', { spec: spec.title, slug: spec.slug }))
     await drawer(editor).locator('[data-chat-send]').click()
     const answer = drawer(editor).locator('[data-chat-message="agent"]').last()

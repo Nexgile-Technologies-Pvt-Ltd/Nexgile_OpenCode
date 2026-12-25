@@ -21,6 +21,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { finishWithCard } from './support/chat-turns.ts'
 import { editorSpec, openDocument, seedDocument, SPEC_NAME } from './support/spec-editor.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -32,7 +33,7 @@ const OUTSIDER = 'owner@globex.test'
 
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const box = (page: Page) => drawer(page).locator('[data-chat-question]')
-const action = (page: Page) => page.locator('[data-document-action="agent.qa"]')
+const ACTION = 'agent.qa'
 /**
  * The chips above the box are the first four skills of the page's category by title (AGT-3), so a Quick Q&A skill is
  * among them only while its category has at most three other skills (SYNC-3's Check design references made Quick
@@ -106,8 +107,8 @@ test('GRN-3.2: Ask me questions opens the agent with the request and the Quick Q
 
   // the requirements, by keyboard: a new chat about the document, the request, the skill chosen; nothing sent
   await openDocument(editor, team, target, 'requirements')
-  await expect(action(editor)).toHaveText(en('specs.agent.qa.action'))
-  await action(editor).focus()
+  await expectDocumentAction(editor, ACTION, en('specs.agent.qa.action'))
+  await focusDocumentAction(editor, ACTION)
   await editor.keyboard.press('Enter')
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUIREMENTS_REQUEST)
@@ -119,21 +120,21 @@ test('GRN-3.2: Ask me questions opens the agent with the request and the Quick Q
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
   // pressed again with words of the person's own: the request once, their words after it (other scripts and emoji kept)
   await box(editor).fill(`${REQUIREMENTS_REQUEST}\n\nSurtout le thème sombre 🌙`)
-  await action(editor).click()
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
+  await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(`${REQUIREMENTS_REQUEST}\n\nSurtout le thème sombre 🌙`)
   // Escape closes the drawer and gives the focus back to the button
   await box(editor).focus()
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
-  await expect(action(editor)).toBeFocused()
+  await expectFocusAt(editor, ACTION)
 
   // the design, by its tab (in the page: the box keeps its text): its request takes the place of the requirements one,
   // the words stay, its skill is chosen
   await editor.locator('[data-document-tab="design"]').click()
   await expect(editor.locator('[data-document-tab="design"]')).toHaveAttribute('aria-current', 'page')
   await expect(editor.locator('[data-editor-ready="true"]')).toContainText('to decide: a cookie, or local storage', { timeout: 30_000 })
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(`${DESIGN_REQUEST}\n\nSurtout le thème sombre 🌙`)
   await expect(drawer(editor).locator('[data-chat-skill="quick-design-qa"]')).toBeVisible()
   await expect(drawer(editor).locator('[data-chat-skill="quick-requirements-qa"]')).toHaveCount(0)
@@ -161,13 +162,13 @@ test('GRN-3.2: Ask me questions opens the agent with the request and the Quick Q
 
   // the tasks document has no button; Ask the agent is there
   await openDocument(editor, team, target, 'tasks')
-  await expect(editor.locator('[data-document-action="agent.chat"]')).toBeVisible()
-  await expect(action(editor)).toHaveCount(0)
+  await expectDocumentAction(editor, 'agent.chat')
+  await expectNoDocumentAction(editor, ACTION)
 
   // at 320 px: the toolbar wraps, the drawer covers the page, nothing scrolls sideways
   await editor.setViewportSize({ width: 320, height: 720 })
   await openDocument(editor, team, target, 'design')
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(DESIGN_REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
@@ -179,13 +180,13 @@ test('GRN-3.2: Ask me questions opens the agent with the request and the Quick Q
   const commenter = team.people[COMMENTER]!.page
   for (const kind of ['requirements', 'design'] as const) {
     await openDocument(commenter, team, target, kind)
-    await expect(action(commenter)).toBeVisible()
+    await expectDocumentAction(commenter, ACTION)
   }
   const viewer = team.people[VIEWER]!.page
   for (const kind of ['requirements', 'design'] as const) {
     await openDocument(viewer, team, target, kind)
-    await expect(viewer.locator('[data-document-action="agent.chat"]')).toBeVisible()
-    await expect(action(viewer)).toHaveCount(0)
+    await expectDocumentAction(viewer, 'agent.chat')
+    await expectNoDocumentAction(viewer, ACTION)
   }
 
   // a person of another organisation cannot open the document at all
@@ -205,16 +206,16 @@ test('GRN-3.2: Ask me questions opens the agent with the request and the Quick Q
   try {
     await expect.poll(async () => {
       await openDocument(editor, team, target, 'requirements')
-      await expect(editor.locator('[data-document-action="agent.chat"]')).toBeVisible()
-      return action(editor).count()
+      await expectDocumentAction(editor, 'agent.chat')
+      return (await documentActions(editor)).filter((id) => id === ACTION).length
     }, { timeout: 90_000, intervals: [2_000] }).toBe(0)
   } finally {
     await setFlag('specs.agent_questions', '--remove-deny-org', team.orgSlug)
   }
   await expect.poll(async () => {
     await openDocument(editor, team, target, 'requirements')
-    await expect(editor.locator('[data-document-action="agent.chat"]')).toBeVisible()
-    return action(editor).count()
+    await expectDocumentAction(editor, 'agent.chat')
+    return (await documentActions(editor)).filter((id) => id === ACTION).length
   }, { timeout: 90_000, intervals: [2_000] }).toBe(1)
 
   // the project's copy of Quick design Q&A deleted: the request alone, no skill chosen
@@ -222,7 +223,7 @@ test('GRN-3.2: Ask me questions opens the agent with the request and the Quick Q
   await clientOf(team).call('specs.skills.delete', { params: { ...params, documentId: designCopy.id } })
   await editor.reload()
   await openDocument(editor, team, target, 'design')
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(DESIGN_REQUEST)
   await expect(drawer(editor).locator('[data-chat-skill]')).toHaveCount(0)
 })

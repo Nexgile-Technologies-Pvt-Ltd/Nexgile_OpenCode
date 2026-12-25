@@ -13,6 +13,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 import { clientOf, expect, guardOf, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -32,7 +33,7 @@ const runFile = (wrong: (i: number) => string | null) => csv('run.csv', ['case,r
 const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
 const file = (page: Page) => page.locator('dialog[open] input[type="file"]')
 const verdict = (page: Page, id: string) => page.locator(`[data-ai-target="${id}"]`)
-const button = (page: Page) => page.locator('[data-document-action="ai-behavior"]')
+const ACTION = 'ai-behavior'
 
 const TARGET = (id: string, share: number, text: string, kind: string) => `${id}. WHEN a customer asks a question THEN THE assistant SHALL ${text} ${share} of 100 cases of a test with at least 200 cases\n\n   _Quality target: ${kind}. Measured by: test set ${SET}_\n`
 const REQUIREMENTS = `# Requirements: Assistant
@@ -82,7 +83,7 @@ test('from a new spec to a target with a test set: the checks say what is missin
   })
 
   await test.step('the dialog says that everything is open, and links the law without a word about what applies', async () => {
-    await button(eddie).click()
+    await runDocumentAction(eddie, ACTION)
     await expect(eddie.locator('[data-ai-open="12"]')).toBeVisible()
     await expect(eddie.locator('[data-ai-part][data-said="false"]')).toHaveCount(12)
     for (const link of await eddie.locator('[data-ai-legal] a').all()) expect(await link.getAttribute('href')).toMatch(/^https:\/\/([a-z-]+\.)*(europa\.eu|legislation\.gov\.uk)\//)
@@ -107,7 +108,7 @@ test('from a new spec to a target with a test set: the checks say what is missin
   })
 
   await test.step('from the dialog to the import, with the name filled in; a row that is no case is named', async () => {
-    await button(eddie).click()
+    await runDocumentAction(eddie, ACTION)
     await eddie.locator('[data-ai-import-set]').click()
     await expect(eddie.locator('[data-ai-set-name]')).toHaveValue(SET)
     await file(eddie).setInputFiles(setFile([...CASES, 'orders,,an answer without a question,']))
@@ -130,7 +131,7 @@ test('from a new spec to a target with a test set: the checks say what is missin
     const found = await checks()
     await expect(found).toHaveCount(1)
     await expect(found).toHaveAttribute('data-check-code', 'SPEC_AI_PARTS_OPEN')
-    await button(eddie).click()
+    await runDocumentAction(eddie, ACTION)
     await expect(eddie.locator('[data-ai-open="10"]')).toBeVisible()
     await expect(eddie.locator('[data-ai-open-set]')).toHaveAccessibleName(en('specs.ai.openTestSet', { name: SET }))
   })
@@ -189,7 +190,7 @@ test('a run under its target fails the criterion, and the group that got worse i
     await openDocument(eddie, team, target, 'requirements')
     await eddie.locator('[data-side-panel-tab="checks"]').click()
     await expect(eddie.locator('[data-checks-panel] [data-check-code="SPEC_AI_MISSED"]')).toContainText('93 of 100, not 95')
-    await button(eddie).click()
+    await runDocumentAction(eddie, ACTION)
     await eddie.locator('[data-ai-add-section]').click()
     await expect(editorContent(eddie).getByRole('heading', { name: 'AI behaviour' })).toBeVisible()
     await selectText(eddie, '<The model with its version, and who runs it.>')
@@ -265,11 +266,11 @@ test('a German document gets the section in German, as a suggestion too; a faile
   await test.step('the section is suggested, and waits', async () => {
     await openDocument(eddie, team, target, 'requirements')
     await eddie.locator('[data-mode="suggesting"]').click()
-    await button(eddie).click()
+    await runDocumentAction(eddie, ACTION)
     await expect(eddie.locator('[data-ai-add-section]')).toHaveText(en('specs.ai.suggestSection'))
     await eddie.locator('[data-ai-add-section]').click()
     await expect(editorContent(eddie).getByText('Ein Mensch übernimmt')).toBeVisible()
-    await button(eddie).click()
+    await runDocumentAction(eddie, ACTION)
     await expect(dialog(eddie, 'ai-behavior')).toContainText(en('specs.ai.waiting'))
     await expect(eddie.locator('[data-ai-add-section], [data-ai-ask-agent]')).toHaveCount(0)
     await eddie.keyboard.press('Escape')
@@ -303,6 +304,6 @@ test('a German document gets the section in German, as a suggestion too; a faile
     await expect(eddie.locator('[data-ai-case]').first()).toBeVisible()
     for (const name of ['import-run', 'new-version', 'rename']) await expect(eddie.locator(`[data-ai-${name}]`)).toHaveCount(0)
     await openDocument(eddie, team, target, 'requirements')
-    await expect(button(eddie)).toHaveCount(0)
+    await expectNoDocumentAction(eddie, ACTION)
   })
 })

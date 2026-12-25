@@ -26,6 +26,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, guardOf, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -134,8 +135,8 @@ test("a tender of 300 demands: read, 100 changed at once and taken back, and the
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Trading system', key: 'TRA' })
   await upload(team, project.id, 'Annex A.xlsx', tenderExcel())
-  await openShown(page, team, specsPaths.project(team.orgSlug, 'TRA'), page.locator('[data-project-tab="demands"]'))
-  await page.locator('[data-project-tab="demands"]').click()
+  await openShown(page, team, specsPaths.project(team.orgSlug, 'TRA'), page.locator('[data-project-tabs]'))
+  await goToProjectTab(page, 'demands')
   await expect(page.locator('[data-demands-empty]')).toContainText(en('specs.demands.emptyWriter'))
 
   await page.locator('[data-demand-list-new]').click()

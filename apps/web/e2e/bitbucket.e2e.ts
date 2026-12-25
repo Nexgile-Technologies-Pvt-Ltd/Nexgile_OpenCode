@@ -278,10 +278,10 @@ test('Replace sign-in: a wrong token changes nothing, and a new one takes its pl
   await field(page, 'token').fill('made-up-unknown-token')
   await save(page).click()
   await expect(problemOf(page, 'token')).toContainText(words('problem.tokenRefused'))
-  // what the server says of the address stands under the token, the only thing to change here
+  // a token of another workspace: the only thing to change here is the token, so the sentence does not speak of the address
   await field(page, 'token').fill(await own.token({ target: `other-${own.workspace}` }))
   await save(page).click()
-  await expect(problemOf(page, 'token')).toContainText(words('problem.workspaceUnknown'))
+  await expect(problemOf(page, 'token')).toContainText(words('problem.tokenElsewhere'))
   // closed and opened again: nothing that was typed is there
   await form.getByRole('button', { name: en('cloud.common.cancel') }).click()
   await expect(form).toHaveCount(0)

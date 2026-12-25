@@ -24,6 +24,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
+import { expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -215,7 +216,7 @@ test('@ mentions a work item, a theme and a heading: chips with the title and st
     await openSpec(viewer, team, KEY, specSlug, 'requirements')
     await expect(viewer.locator('[data-editor-ready]')).toBeVisible({ timeout: 30_000 })
     await expect(chip(viewer, 'work_item', 'MEN-1').first()).toContainText('Store the card token safely')
-    await expect(viewer.locator('[data-document-action="design-docs.mention"]')).toHaveCount(0)
+    await expectNoDocumentAction(viewer, 'design-docs.mention')
     await editorContent(viewer).click()
     await viewer.keyboard.type(' @')
     await holds(() => picker(viewer).count(), 0, 500, "no picker in a viewer's document")
@@ -240,7 +241,7 @@ test('the picker at 320 px, a failed search, the longest query, and two tabs at 
     await openSpec(page, team, KEY, specSlug, 'requirements')
     await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
     await caretAtEndOf(page, 'Write here:')
-    await page.locator('[data-document-action="design-docs.mention"]').click()
+    await runDocumentAction(page, 'design-docs.mention')
     await expect(picker(page)).toBeVisible()
     const box = (await picker(page).boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)

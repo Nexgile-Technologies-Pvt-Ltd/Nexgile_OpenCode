@@ -23,6 +23,7 @@ import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
+import { runDocumentAction } from './support/document-actions.ts'
 import { caretAtEndOf, seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -368,7 +369,7 @@ test('RUL-8: Draft test cases on a feature opens the agent with its request; Cre
   const s = await shop(team)
   const editor = team.people[EDITOR]!.page
   await openFeature(editor, team)
-  await editor.locator('[data-document-action="tests.draft"]').click()
+  await runDocumentAction(editor, 'tests.draft')
   const drawer = editor.locator('[data-agent-drawer]')
   await expect(drawer.locator('[data-chat-skill="draft-test-cases"]')).toBeVisible()
   await expect(drawer.locator('[data-agent-chip]')).toContainText('Shipping')

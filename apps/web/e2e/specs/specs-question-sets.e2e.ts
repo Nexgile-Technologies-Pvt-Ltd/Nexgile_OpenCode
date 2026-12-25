@@ -21,6 +21,7 @@ import { en } from '../support/session-checks.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { documentText, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
+import { expectNoProjectTab } from './support/project-tabs.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADAM = 'admin@acme.test'
@@ -595,7 +596,8 @@ test('who may do what, the ways there, and the kill switch', async ({ browser, p
 
   await test.step('a Commenter has no tab and no page, and still answers what they were asked', async () => {
     await openShown(mia, team, specsPaths.project(team.orgSlug, target.project.key), mia.locator('[data-project-page]'))
-    await expect(mia.locator('[data-project-tab="questionSets"], a[href$="/question-sets"]')).toHaveCount(0)
+    await expectNoProjectTab(mia, 'questionSets')
+    await expect(mia.locator('a[href$="/question-sets"]')).toHaveCount(0)
     team.people[MIA]!.consoleGuard.allow(/status of 40[34]/)
     await mia.goto(setsPath(team, target))
     await expect(mia.locator('[data-question-sets]')).toHaveCount(0)

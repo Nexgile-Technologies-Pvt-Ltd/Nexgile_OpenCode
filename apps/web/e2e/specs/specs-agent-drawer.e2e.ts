@@ -27,7 +27,9 @@ import type { AgentChatMessage } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
+import { runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
+import { goToProjectTab } from './support/project-tabs.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
@@ -229,7 +231,7 @@ test.describe('the agent drawer', () => {
     await drawer(page).locator('[data-agent-drawer-close]').click()
     await expect(drawer(page)).toHaveCount(0)
     await selectText(page, 'lock the account for 10 minutes')
-    await page.locator('[data-document-toolbar] [data-document-action="agent.chat"]').click()
+    await runDocumentAction(page, 'agent.chat')
     await expect(chip(page)).toHaveAttribute('data-agent-chip', 'document')
     await expect(chip(page).locator('[data-agent-chip-quote]')).toHaveText('“lock the account for 10 minutes”')
     await expect(question(page)).toBeFocused()
@@ -309,7 +311,7 @@ test.describe('the agent drawer', () => {
     const other = await clientOf(team, team.people[ANA]!).call('specs.agentChats.create', { params: { orgId: team.orgId, projectId: f.target.project.id }, body: {} })
 
     // the work item table, SPA navigation: the drawer has the same chat open, and reads the list again
-    await page.locator('[data-project-tab="items"]').click()
+    await goToProjectTab(page, 'items')
     await toggle(page).click()
     await expect(drawer(page).locator(`[data-chat-item="${started!.id}"]`)).toHaveAttribute('aria-current', 'true')
     await expect(drawer(page).locator(`[data-chat-item="${other.chat.id}"]`)).toBeVisible()
@@ -320,13 +322,13 @@ test.describe('the agent drawer', () => {
     expect(asked.map((m) => m.context ?? null)).toEqual([null, { kind: 'page', page: 'items' }])
 
     // back on the Agent page: the same chat, both questions; Delete there takes it out of the drawer's list too
-    await page.locator('[data-project-tab="ask"]').click()
+    await goToProjectTab(page, 'ask')
     await expect(agentPage.locator('[data-chat-message="person"]')).toHaveCount(2)
     await expect(agentPage.locator(`[data-chat-item="${started!.id}"]`)).toHaveAttribute('aria-current', 'true')
     await agentPage.locator('[data-chat-delete]').click()
     await agentPage.locator('[data-chat-delete-yes]').click()
     await expect(agentPage.locator(`[data-chat-item="${started!.id}"]`)).toHaveCount(0)
-    await page.locator('[data-project-tab="feedback"]').click()
+    await goToProjectTab(page, 'feedback')
     await expect(drawer(page)).toBeVisible()
     await expect(drawer(page).locator(`[data-chat-item="${started!.id}"]`)).toHaveCount(0)
     await expect(drawer(page).locator(`[data-chat-item="${other.chat.id}"]`)).toBeVisible()
@@ -423,7 +425,7 @@ test.describe('the agent drawer', () => {
     // a reload opens it without taking the focus from the page
     await expect(question(page)).not.toBeFocused()
     // another project page keeps it open
-    await page.locator('[data-project-tab="feedback"]').click()
+    await goToProjectTab(page, 'feedback')
     await expect(chip(page)).toHaveAttribute('data-agent-chip', 'page')
     await expect(drawer(page)).toBeVisible()
   })

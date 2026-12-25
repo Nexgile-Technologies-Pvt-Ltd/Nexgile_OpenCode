@@ -23,6 +23,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { documentAction, documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
 import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -36,8 +37,7 @@ const VIEWER_NOTE = 'Only the senders, please.'
 
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const box = (page: Page) => drawer(page).locator('[data-chat-question]')
-const action = (page: Page) => page.locator('[data-document-toolbar] [data-document-action="agent.review"]')
-const toolbarIds = (page: Page) => page.locator('[data-document-toolbar] [data-document-action]').evaluateAll((els) => els.map((e) => e.getAttribute('data-document-action')))
+const ACTION = 'agent.review'
 
 /** The organisation's shared AI connection: the drawer shows its question box only with one it can use. */
 async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>): Promise<void> {
@@ -57,7 +57,7 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
 async function openAt(page: Page, path: string): Promise<void> {
   await page.goto(path)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await expect(page.locator('[data-document-toolbar] [data-document-action="agent.chat"]')).toBeVisible()
+  await expectDocumentAction(page, 'agent.chat')
 }
 
 test('GRN-4.3: Review with agent beside Analyze requirements and on each document a review skill reviews: the drawer with the request and the skill, by keyboard; who sees it; the kill switch; no copy; 320 px', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
@@ -90,13 +90,13 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
 
   // the requirements: right after Analyze requirements, which stays
   await openAt(editor, requirements)
-  await expect(action(editor)).toHaveText(en('specs.agent.review.action'))
-  const ids = await toolbarIds(editor)
+  await expectDocumentAction(editor, ACTION, en('specs.agent.review.action'))
+  const ids = await documentActions(editor)
   expect(ids.indexOf('agent.review'), `the toolbar: ${ids.join(', ')}`).toBe(ids.indexOf('agent.analyze') + 1)
   expect(ids.indexOf('agent.analyze')).toBeGreaterThanOrEqual(0)
 
   // by keyboard: a new chat about the checkout requirements, the request, Review requirements chosen; nothing sent
-  await action(editor).focus()
+  await focusDocumentAction(editor, ACTION)
   await editor.keyboard.press('Enter')
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
@@ -108,17 +108,17 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
   // pressed again: the request once, what the person added after it; Escape closes the drawer and gives the focus back
   await box(editor).fill(`${REQUEST}\n\nSurtout le paiement 💳`)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(`${REQUEST}\n\nSurtout le paiement 💳`)
   await box(editor).focus()
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
-  await expect(action(editor)).toBeFocused()
+  await expectFocusAt(editor, ACTION)
 
   // the design (no Analyze there): Review design; a double click fills the request once
   await openAt(editor, design)
-  expect(await toolbarIds(editor)).not.toContain('agent.analyze')
-  await action(editor).dblclick()
+  expect(await documentActions(editor)).not.toContain('agent.analyze')
+  await (await documentAction(editor, ACTION)).dblclick()
   await expect(drawer(editor)).toBeVisible()
   await expect(drawer(editor).locator('[data-chat-skill="review-design"]')).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
@@ -132,31 +132,31 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
     [at('/design/shop-api'), 'review-design', false],
   ] as const) {
     await openAt(editor, path)
-    const here = await toolbarIds(editor)
+    const here = await documentActions(editor)
     expect(here.includes('agent.review'), `${path}: ${here.join(', ')}`).toBe(true)
     expect(here.includes('agent.analyze'), path).toBe(analyze)
     if (analyze) expect(here.indexOf('agent.review')).toBe(here.indexOf('agent.analyze') + 1)
-    await action(editor).click()
+    await runDocumentAction(editor, ACTION)
     await expect(drawer(editor).locator(`[data-chat-skill="${skill}"]`)).toBeVisible()
     await drawer(editor).locator('[data-agent-drawer-close]').click()
   }
   await openAt(editor, at('/s/checkout/tasks'))
-  expect(await toolbarIds(editor)).not.toContain('agent.review')
+  expect(await documentActions(editor)).not.toContain('agent.review')
 
   // a Commenter sees it; a Viewer does not (Ask the agent stays for everyone)
   const commenter = team.people[COMMENTER]!.page
   await openAt(commenter, design)
-  await expect(action(commenter)).toBeVisible()
+  await expectDocumentAction(commenter, ACTION)
   const viewer = team.people[VIEWER]!.page
   await openAt(viewer, design)
-  await expect(action(viewer)).toHaveCount(0)
+  await expectNoDocumentAction(viewer, ACTION)
   await openAt(viewer, requirements)
-  await expect(action(viewer)).toHaveCount(0)
+  await expectNoDocumentAction(viewer, ACTION)
 
   // the agent's writes off for the organisation: the button goes; on again, it is back
   const count = async () => {
     await openAt(editor, design)
-    return action(editor).count()
+    return (await documentActions(editor)).filter((id) => id === ACTION).length
   }
   await setFlag('specs.agent_writes', '--deny-org', team.orgSlug)
   try {
@@ -169,7 +169,7 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
   // at 320 px: the toolbar wraps, the drawer covers the page, nothing scrolls sideways
   await editor.setViewportSize({ width: 320, height: 720 })
   await openAt(editor, design)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
@@ -180,7 +180,7 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
   await client.call('specs.skills.delete', { params: { ...params, documentId: built.skills['review-design']!.id } })
   await editor.reload()
   await openAt(editor, design)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(REQUEST)
   await expect(drawer(editor).locator('[data-chat-skill]')).toHaveCount(0)
 })
@@ -233,7 +233,7 @@ test.describe('GRN-4.3: a review run from the toolbar, with runner containers', 
     // the Commenter presses Review with agent on the design and sends the request as it is
     const commenter = team.people[COMMENTER]!.page
     await openAt(commenter, design)
-    await action(commenter).click()
+    await runDocumentAction(commenter, ACTION)
     await expect(drawer(commenter).locator('[data-chat-skill="review-design"]')).toBeVisible()
     await expect(box(commenter)).toHaveValue(REQUEST)
     await drawer(commenter).locator('[data-chat-send]').click()
@@ -261,7 +261,7 @@ test.describe('GRN-4.3: a review run from the toolbar, with runner containers', 
     // the Viewer reads them, has no button, and their own review (Review design chosen by "/") writes nothing
     const viewer = team.people[VIEWER]!.page
     await openAt(viewer, design)
-    await expect(action(viewer)).toHaveCount(0)
+    await expectNoDocumentAction(viewer, ACTION)
     await viewer.locator('[data-side-panel-tab="comments"]').click()
     await expect(viewer.locator('[data-comment-thread-item]')).toHaveCount(2)
     await viewer.locator('[data-side-panel-tab="agent-chat"]').click()

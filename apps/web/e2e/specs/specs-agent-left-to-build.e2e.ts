@@ -25,6 +25,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { documentAction, documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
 import { addProjectMember, clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -39,8 +40,7 @@ const REQUEST = en('specs.agent.leftToBuild.request')
 
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const box = (page: Page) => drawer(page).locator('[data-chat-question]')
-const action = (page: Page) => page.locator('[data-document-toolbar] [data-document-action="agent.left-to-build"]')
-const toolbarIds = (page: Page) => page.locator('[data-document-toolbar] [data-document-action]').evaluateAll((els) => els.map((e) => e.getAttribute('data-document-action')))
+const ACTION = 'agent.left-to-build'
 const lastAnswer = (page: Page) => drawer(page).locator('[data-chat-message="agent"]').last()
 const proposal = (page: Page) => lastAnswer(page).locator('[data-proposal-kind="work_items"]')
 
@@ -93,7 +93,7 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
 async function openAt(page: Page, path: string): Promise<void> {
   await page.goto(path)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await expect(page.locator('[data-document-toolbar] [data-document-action="agent.chat"]')).toBeVisible()
+  await expectDocumentAction(page, 'agent.chat')
 }
 
 /** The chat's streaming answer ends `done` with `text` and the proposals the turn stored: the row, then the notification. */
@@ -135,13 +135,13 @@ test('BRN-5: What is left to build after Link to code with agent on a design and
 
   // the design: right after Link to code with agent
   await openAt(editor, design)
-  await expect(action(editor)).toHaveText(en('specs.agent.leftToBuild.action'))
-  const ids = await toolbarIds(editor)
+  await expectDocumentAction(editor, ACTION, en('specs.agent.leftToBuild.action'))
+  const ids = await documentActions(editor)
   expect(ids.indexOf('agent.left-to-build'), `the toolbar: ${ids.join(', ')}`).toBe(ids.indexOf('agent.link-code') + 1)
   expect(ids.indexOf('agent.link-code')).toBeGreaterThanOrEqual(0)
 
   // by keyboard: a new chat about the design, the request, the skill chosen; nothing sent
-  await action(editor).focus()
+  await focusDocumentAction(editor, ACTION)
   await editor.keyboard.press('Enter')
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
@@ -152,16 +152,16 @@ test('BRN-5: What is left to build after Link to code with agent on a design and
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
   // pressed again: the request once, what the person added after it; Escape closes the drawer and gives the focus back
   await box(editor).fill(`${REQUEST}\n\nSurtout les remboursements 💶`)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(`${REQUEST}\n\nSurtout les remboursements 💶`)
   await box(editor).focus()
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
-  await expect(action(editor)).toBeFocused()
+  await expectFocusAt(editor, ACTION)
 
   // a feature document has it too; a double click fills the request once
   await openAt(editor, at('/features/refunds'))
-  await action(editor).dblclick()
+  await (await documentAction(editor, ACTION)).dblclick()
   await expect(drawer(editor)).toBeVisible()
   await expect(drawer(editor).locator('[data-chat-skill="what-is-left-to-build"]')).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
@@ -170,19 +170,19 @@ test('BRN-5: What is left to build after Link to code with agent on a design and
   // the requirements and the tasks have none
   for (const kind of ['requirements', 'tasks']) {
     await openAt(editor, at(`/s/monthly-billing/${kind}`))
-    expect(await toolbarIds(editor), kind).not.toContain('agent.left-to-build')
+    expect(await documentActions(editor), kind).not.toContain('agent.left-to-build')
   }
 
   // the organisation's Owner and an Admin (who act as Admin on every project) see it
-  for (const [who, page] of [['owner', team.owner.page], [ADMIN, team.people[ADMIN]!.page]] as const) {
+  for (const page of [team.owner.page, team.people[ADMIN]!.page]) {
     await openAt(page, design)
-    await expect(action(page), who).toHaveText(en('specs.agent.leftToBuild.action'))
+    await expectDocumentAction(page, ACTION, en('specs.agent.leftToBuild.action'))
   }
   // a Commenter and a Viewer do not see it (they may not make work items); Ask the agent stays for everyone
   for (const email of [COMMENTER, VIEWER]) {
     const page = team.people[email]!.page
     await openAt(page, design)
-    await expect(action(page), email).toHaveCount(0)
+    await expectNoDocumentAction(page, ACTION)
   }
 
   // a person of another organisation cannot open the design at all; signed out, its address goes to sign-in
@@ -191,7 +191,7 @@ test('BRN-5: What is left to build after Link to code with agent on a design and
     const outsider = await outsiderContext.newPage()
     await outsider.goto(design)
     await expect(outsider).toHaveURL(/\/sign-in\?returnTo=/)
-    await expect(action(outsider)).toHaveCount(0)
+    await expect(outsider.locator('[data-document-toolbar]')).toHaveCount(0)
     await signInAs(outsider, OUTSIDER)
     await outsider.goto(design)
     await expect(outsider.locator('[data-document-toolbar]')).toHaveCount(0)
@@ -203,7 +203,7 @@ test('BRN-5: What is left to build after Link to code with agent on a design and
   // the agent's writes off for the organisation: the button goes; on again, it is back
   const count = async () => {
     await openAt(editor, design)
-    return action(editor).count()
+    return (await documentActions(editor)).filter((id) => id === ACTION).length
   }
   await setFlag('specs.agent_writes', '--deny-org', team.orgSlug)
   try {
@@ -216,7 +216,7 @@ test('BRN-5: What is left to build after Link to code with agent on a design and
   // at 320 px: the toolbar wraps, the drawer covers the page, nothing scrolls sideways
   await editor.setViewportSize({ width: 320, height: 720 })
   await openAt(editor, design)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
@@ -225,7 +225,7 @@ test('BRN-5: What is left to build after Link to code with agent on a design and
 
   // the Editor sends it; the answer the skill stores: the two built parts with their files, three items proposed
   await openAt(editor, design)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(REQUEST)
   await drawer(editor).locator('[data-chat-send]').click()
   await expect(drawer(editor).locator('[data-chat-message="person"]')).toContainText(REQUEST)
@@ -281,7 +281,7 @@ test('BRN-5: What is left to build after Link to code with agent on a design and
   // the project's copy deleted: the request alone, no skill chosen
   await client.call('specs.skills.delete', { params: { ...params, documentId: built.skills['what-is-left-to-build']!.id } })
   await openAt(editor, design)
-  await action(editor).click()
+  await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(REQUEST)
   await expect(drawer(editor).locator('[data-chat-skill]')).toHaveCount(0)
 })

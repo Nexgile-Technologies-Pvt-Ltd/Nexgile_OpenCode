@@ -30,6 +30,7 @@ import { marked, type Tokens } from 'marked'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { holds } from '../support/waits.ts'
 import { en } from '../support/session-checks.ts'
+import { documentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorMarkdown, editorSpec, openDocument, pasteHtml, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
@@ -46,7 +47,7 @@ async function fromMenu(page: Page, id: string): Promise<void> {
   await action(page, id).click()
   await expect(page.locator('[data-table-menu-list]')).toHaveCount(0)
 }
-const insertTableButton = (page: Page) => page.locator('[data-document-action="tables.insert"]')
+const ACTION = 'tables.insert'
 
 /** The first table of the Markdown as GFM reads it (marked). */
 function gfmTable(markdown: string): { header: string[]; rows: string[][]; align: (string | null)[] } | null {
@@ -244,7 +245,7 @@ test('AC3: a comment on a cell stays on its text; a suggestion in a cell shows l
   await expect(editor.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
   await caretAtEndOf(editor, 'none yet')
   await expect(menu(editor)).toHaveCount(0)
-  await expect(insertTableButton(editor)).toHaveCount(0)
+  await expectNoDocumentAction(editor, ACTION)
   await selectText(editor, 'web')
   await editor.keyboard.type('web and mobile')
   const part = (p: Page, kind: 'insert' | 'delete') => table(p).locator(`td .spec-suggest-part[data-suggest-part="${kind}"]`)
@@ -302,7 +303,7 @@ test('corner cases: Insert table, scripts and emoji, a typed pipe, pastes, keys 
 
   // Insert table after the heading's block: a header row and two rows, the caret in its first cell
   await caretAtEndOf(page, 'Intro.')
-  await insertTableButton(page).click()
+  await runDocumentAction(page, ACTION)
   await expect(table(page).locator('tr')).toHaveCount(3)
   expect(await caretCell(page)).toEqual({ text: '', row: 0, col: 0 })
   // other scripts, emoji and a pipe
@@ -404,7 +405,7 @@ test('corner cases: Insert table, scripts and emoji, a typed pipe, pastes, keys 
   await viewer.setViewportSize({ width: 320, height: 720 })
   await openDocument(viewer, team, target, 'design')
   await expect(table(viewer).locator('th').first()).toHaveText('名前 | اسم')
-  await expect(insertTableButton(viewer)).toHaveCount(0)
+  await expectNoDocumentAction(viewer, ACTION)
   const viewerBox = viewer.getByRole('region', { name: en('specs.editor.table.region') }).first()
   await expect(viewerBox).toHaveAttribute('tabindex', '0')
   await expect(viewerBox).not.toHaveAttribute('contenteditable')
@@ -460,7 +461,7 @@ test('a cell: a long word wraps inside it, a paste over 256 KB into it is refuse
   // document instead: a screen tall enough here keeps both on the button.)
   await page.setViewportSize({ width: 1280, height: 1600 })
   await caretAtEndOf(page, 'End.')
-  await insertTableButton(page).dblclick()
+  await (await documentAction(page, ACTION)).dblclick()
   await expect(editorContent(page).locator('table[data-type="spec-table"]')).toHaveCount(3)
   const markdown = await editorMarkdown(page, 'design')
   expect(markdown.endsWith('End.\n\n|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n\n|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n')).toBe(true)

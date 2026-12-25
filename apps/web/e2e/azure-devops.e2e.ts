@@ -252,8 +252,8 @@ test('Replace sign-in: what is known is filled in, a wrong one changes nothing, 
   await field(page, 'ends').fill([soon.getFullYear(), String(soon.getMonth() + 1).padStart(2, '0'), String(soon.getDate()).padStart(2, '0')].join('-'))
   await save(page).click()
   await expect(form).toHaveCount(0)
-  // the person sees one project less than the application did
-  await expect(page.locator('[data-host-saved]')).toHaveText(words('replaced_other', { account: own.organisation, number: 2 }))
+  // the person sees one project less than the application did, and the page says what that means
+  await expect(page.locator('[data-host-saved]')).toHaveText(`${words('replaced_other', { account: own.organisation, number: 2 })} ${en('web.settings.git.lost_one', { number: 1 })}`)
   await expect(mine).toContainText(words('method.token'))
   await expect(mine.locator('[data-connection-credential]')).toHaveAttribute('data-connection-credential', 'ends_soon')
   await expect(repositoriesOf(page, own.organisation)).toHaveCount(2)

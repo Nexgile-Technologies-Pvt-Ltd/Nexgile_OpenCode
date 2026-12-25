@@ -53,6 +53,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { holds } from '../support/waits.ts'
 import { en } from '../support/session-checks.ts'
+import { expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -154,7 +155,6 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
 const panel = (page: Page) => page.locator('[data-agent-panel]')
 const status = (page: Page) => panel(page).locator('[data-agent-status]')
 const agentTab = (page: Page) => page.locator('[data-side-panel-tab="agent"]')
-const toolbarAction = (page: Page, id: string) => page.locator(`[data-document-toolbar] [data-document-action="${id}"]`)
 /**
  * Draft, Refine and Ask: the agent buttons that change the document. SAG-08's Analyze requirements (`agent.analyze`)
  * is left out: it shows to everyone who may suggest, in every mode (`analyzeActionShown`, specs-agent-checks.e2e.ts);
@@ -165,7 +165,9 @@ const toolbarAction = (page: Page, id: string) => page.locator(`[data-document-t
  * chat's ways in are not among them: Ask the agent shows to everyone in every mode, and Ask me questions (GRN-3.2) and
  * Review with agent (GRN-4.3) to a Commenter too, as they only open the drawer; Analyze requirements has its own rule.
  */
-const agentActions = (page: Page) => page.locator('[data-document-toolbar] :is([data-document-action="agent.draft"], [data-document-action="agent.refine"])')
+async function expectNoAgentAction(page: Page): Promise<void> {
+  for (const id of ['agent.draft', 'agent.refine']) await expectNoDocumentAction(page, id)
+}
 const statusLine = (kind: 'Draft' | 'Refine', state: string, count?: number) =>
   count === undefined
     ? en('specs.agent.panel.statusLine', { kind, status: state })
@@ -414,14 +416,14 @@ test.describe('agent drafting with runner containers', () => {
     const owner = team.owner.page
     await openDocument(editor, team, sessionSpec, 'requirements')
     await openDocument(owner, team, sessionSpec, 'requirements')
-    await expect(toolbarAction(editor, 'agent.draft')).toHaveText(en('specs.agent.actions.draft'))
-    await expect(toolbarAction(editor, 'agent.refine')).toHaveText(en('specs.agent.actions.refine'))
+    await expectDocumentAction(editor, 'agent.draft', en('specs.agent.actions.draft'))
+    await expectDocumentAction(editor, 'agent.refine', en('specs.agent.actions.refine'))
     await expect.poll(() => asked.filter(a => a.spec.startsWith('Busy ')).length, { message: 'the three busy jobs reach the model', timeout: 180_000, intervals: [500] }).toBe(3)
     const coldStartMs = Date.now() - startedAt
 
     // Draft with agent: the Agent tab opens on its box (GRN-6.2), the instruction focused; Draft starts the job,
     // Queued while the three others run
-    await toolbarAction(editor, 'agent.draft').click()
+    await runDocumentAction(editor, 'agent.draft')
     await expect(agentTab(editor)).toHaveAttribute('aria-selected', 'true')
     await expect(panel(editor).locator('[data-agent-instruction="draft"]')).toBeVisible()
     await expect(panel(editor).locator('#spec-agent-instruction')).toBeFocused()
@@ -495,7 +497,7 @@ test.describe('agent drafting with runner containers', () => {
     await untilStored(team, documentId, md => md.trim() === DRAFTED.trim(), 'the agent\'s document, accepted')
 
     // Refine with agent with an instruction: only the new requirement is suggested
-    await toolbarAction(editor, 'agent.refine').click()
+    await runDocumentAction(editor, 'agent.refine')
     const box = panel(editor).locator('#spec-agent-instruction')
     await expect(box).toBeFocused()
     await expectNoSeriousViolations(editor)
@@ -568,7 +570,7 @@ test.describe('agent drafting with runner containers', () => {
     const editor = team.people[EDITOR]!.page
     await openDocument(editor, team, handbookSpec, 'requirements')
     const draftStarted = Date.now()
-    await toolbarAction(editor, 'agent.draft').click()
+    await runDocumentAction(editor, 'agent.draft')
     await panel(editor).locator('[data-agent-submit]').click()
     await expect(status(editor)).toHaveText(/Draft: Done, \d+ suggestions?/, { timeout: 300_000 })
     const draftMs = Date.now() - draftStarted
@@ -611,7 +613,7 @@ test.describe('agent drafting with runner containers', () => {
     await panel(editor).locator('[data-agent-run-reject]').click()
     await panel(editor).locator('[data-agent-run-confirm-yes]').click()
     await expect.poll(async () => (await pending(team, documentId)).length, { timeout: 15_000 }).toBe(0)
-    await toolbarAction(editor, 'agent.refine').click()
+    await runDocumentAction(editor, 'agent.refine')
     await panel(editor).locator('#spec-agent-instruction').fill(HANDBOOK_INSTRUCTION)
     await panel(editor).locator('[data-agent-submit]').click()
     await expect(status(editor)).toHaveText(/Refine: Done, \d+ suggestions?/, { timeout: 120_000 })
@@ -729,7 +731,7 @@ test.describe('agent drafting with runner containers', () => {
 
     const editor = team.people[EDITOR]!.page
     await openDocument(editor, team, guessSpec, 'requirements')
-    await toolbarAction(editor, 'agent.draft').click()
+    await runDocumentAction(editor, 'agent.draft')
     const box = panel(editor).locator('[data-agent-instruction="draft"]')
     await expect(box).toBeVisible()
     await expect(box.locator('#spec-agent-instruction')).toBeFocused()
@@ -827,7 +829,7 @@ test.describe('agent drafting with runner containers', () => {
     try {
       await expect(async () => {
         await editor.reload()
-        await toolbarAction(editor, 'agent.draft').click()
+        await runDocumentAction(editor, 'agent.draft')
         await expect(panel(editor).locator('[data-agent-instruction="draft"]')).toBeVisible()
         await expect(panel(editor).locator('[data-agent-sources]')).toHaveCount(0, { timeout: 3_000 })
       }).toPass({ timeout: 90_000 })
@@ -850,7 +852,7 @@ test.describe('agent drafting with runner containers', () => {
     const editor = team.people[EDITOR]!.page
     await openDocument(editor, team, handbookSpec, 'requirements')
     const startedAt = Date.now()
-    await toolbarAction(editor, 'agent.refine').click()
+    await runDocumentAction(editor, 'agent.refine')
     await panel(editor).locator('#spec-agent-instruction').fill(HANDBOOK_INSTRUCTION)
     await panel(editor).locator('[data-agent-submit]').click()
     await expect(status(editor)).toHaveText(/^Refine: (Done|Failed)/, { timeout: 600_000 })
@@ -897,7 +899,7 @@ test.describe('agent drafting with runner containers', () => {
     const facts = (job: AgentJob) => `${job.kind} ${job.status}${job.errorCode ? ` (${job.errorCode})` : ''}, ${job.suggestionCount} suggestions, ${job.skippedCount} skipped, ${job.inputTokens ?? '?'} in / ${job.outputTokens ?? '?'} out tokens, cost ${job.costUsd ?? '?'} USD, ${job.startedAt && job.finishedAt ? Date.parse(job.finishedAt) - Date.parse(job.startedAt) : '?'} ms`
 
     // Draft with agent, in the browser
-    await toolbarAction(editor, 'agent.draft').click()
+    await runDocumentAction(editor, 'agent.draft')
     await panel(editor).locator('[data-agent-submit]').click()
     await expect(status(editor)).toHaveText(new RegExp(`^Draft: (${en('specs.agent.status.queued')}|${en('specs.agent.status.dispatched')}|${en('specs.agent.status.running')})$`))
     const [asked] = await jobsOf(team, target.project.id, documentId)
@@ -913,7 +915,7 @@ test.describe('agent drafting with runner containers', () => {
     const accepted = await untilStored(team, documentId, md => /\bSHALL\b/.test(md), 'EARS criteria from the agent, accepted')
 
     // Refine with an instruction
-    await toolbarAction(editor, 'agent.refine').click()
+    await runDocumentAction(editor, 'agent.refine')
     await panel(editor).locator('#spec-agent-instruction').fill(INSTRUCTION)
     await panel(editor).locator('[data-agent-submit]').click()
     await expect.poll(async () => (await jobsOf(team, target.project.id, documentId))[0]?.kind, { timeout: 10_000 }).toBe('refine')
@@ -1118,17 +1120,17 @@ test('a Viewer, a Commenter and anyone in Viewing mode see no agent button; the 
   await seedDocument(team, documentId, BEFORE)
   const owner = team.owner.page
   await openDocument(owner, team, target, 'requirements')
-  await expect(toolbarAction(owner, 'agent.draft')).toBeVisible()
+  await expectDocumentAction(owner, 'agent.draft')
   await owner.locator('[data-mode="viewing"]').click()
   await expect(owner.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'viewing')
-  await expect(agentActions(owner)).toHaveCount(0)
+  await expectNoAgentAction(owner)
 
   for (const email of [VIEWER, COMMENTER]) {
     const page = team.people[email]!.page
     // the refused request below, which the browser reports about its address
     team.people[email]!.consoleGuard.allow(/\/spec-projects\/[^/]+\/agent-jobs$/)
     await openDocument(page, team, target, 'requirements')
-    await expect(agentActions(page)).toHaveCount(0)
+    await expectNoAgentAction(page)
     await selectText(page, 'Sessions end after a period of inactivity.')
     await expect(page.locator('[data-selection-menu] [data-document-action="agent.ask"]')).toHaveCount(0)
     // the Agent tab reads the document's jobs, without a button

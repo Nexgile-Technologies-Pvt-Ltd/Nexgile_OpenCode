@@ -40,6 +40,8 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
+import { runDocumentAction } from './support/document-actions.ts'
+import { goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorMarkdown, editorSpec, openDocument, p95, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -404,7 +406,7 @@ test('checks while typing: not EARS and a vague word within 1 s, cleared by an E
 
   // AC8: Insert EARS criterion under requirement 1 (criteria 1 to 3), Unwanted behaviour
   await caretAtEndOf(page, 'show their name')
-  await page.locator('[data-document-action="insert-ears"]').click()
+  await runDocumentAction(page, 'insert-ears')
   const dialog = page.locator('[data-insert-ears]')
   await expect(dialog).toBeVisible()
   await expect(dialog.locator('[data-insert-ears-where]')).toHaveAttribute('data-insert-ears-where', '4')
@@ -536,7 +538,7 @@ test('the Product page: the starter set once, New document, axe, and the kill sw
 
   // AC1: the owner sets up the starter set from the Product tab
   await page.goto(specsPaths.project(team.orgSlug, 'PP'))
-  await page.locator('[data-project-tab="product"]').click()
+  await goToProjectTab(page, 'product')
   await expect(page).toHaveURL(new RegExp(`/specs/PP/product$`))
   await expect(page.locator('[data-project-tab="product"]')).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-product-empty]')).toBeVisible()

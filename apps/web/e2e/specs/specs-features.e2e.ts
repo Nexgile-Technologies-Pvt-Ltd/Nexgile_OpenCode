@@ -37,6 +37,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -93,7 +94,7 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
 
   // the Features tab from the project's tabs: empty, with New feature
   await editor.goto(specsPaths.project(team.orgSlug, 'SHOP'))
-  await editor.locator('[data-project-tab="features"]').click()
+  await goToProjectTab(editor, 'features')
   await expect(editor).toHaveURL(/\/specs\/SHOP\/features$/)
   await expect(editor.locator('[data-project-tab="features"]')).toHaveAttribute('aria-current', 'page')
   await expect(editor.locator('[data-features-empty]')).toContainText(en('specs.features.page.emptyCreate'))
@@ -157,7 +158,7 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
   const payments = (await features(team, project.id)).find((f) => f.name === 'payments')!
 
   // New spec offers the project's features: "Saved cards", Quick Spec, changes Checkout
-  await editor.locator('[data-project-tab="specs"]').click()
+  await goToProjectTab(editor, 'specs')
   await editor.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
   const newSpec = editor.locator('[data-settings-dialog="new-spec"]')
   await newSpec.getByLabel(en('specs.project.newSpec.name'), { exact: true }).fill('Saved cards')

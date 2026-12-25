@@ -27,6 +27,7 @@ import { atProvider, pressOnProvider } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
+import { expectDocumentAction, expectNoDocumentAction } from './support/document-actions.ts'
 import { expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorMarkdown, editorSpec, openDocument, p95, pasteHtml, REGISTRIES_GLOBAL, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
@@ -360,9 +361,8 @@ test('AC11: actions registered for the selection and the toolbar show where they
   }, REGISTRIES_GLOBAL)
   expect(thrown).toContain('already registered')
 
-  const toolbar = page.locator('[data-document-toolbar]')
-  await expect(toolbar.locator('[data-document-action="e2e.toolbar"]')).toHaveText(en('specs.editor.mode.viewing'))
-  await expect(toolbar.locator('[data-document-action="e2e.selection"]')).toHaveCount(0)
+  await expectDocumentAction(page, 'e2e.toolbar', en('specs.editor.mode.viewing'))
+  await expectNoDocumentAction(page, 'e2e.selection')
   const menuAction = page.locator('[data-selection-menu] [data-document-action="e2e.selection"]')
   await expect(menuAction).toHaveCount(0)
 

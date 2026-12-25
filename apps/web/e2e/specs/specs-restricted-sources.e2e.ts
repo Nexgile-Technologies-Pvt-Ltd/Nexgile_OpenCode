@@ -14,6 +14,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { runDocumentAction } from './support/document-actions.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -173,7 +174,7 @@ test('what an agent wrote from a file that only its person may read waits for th
       await download
       expect(files).toEqual([`${target.spec.slug}.zip`])
       // the button above the document
-      await viewer.locator('[data-document-action="repo.download"]').click()
+      await runDocumentAction(viewer, 'repo.download')
       await question(viewer).locator('[data-restricted-cancel]').click()
       expect(files).toHaveLength(1)
       const events = (await clientOf(team).call('audit.list', { params: { orgId: team.orgId }, query: { action: 'specs.restricted.accepted' } })).items

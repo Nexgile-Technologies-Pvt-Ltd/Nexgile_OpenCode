@@ -18,12 +18,12 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { runDocumentAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 
-const toolbarAction = (page: Page, id: string) => page.locator(`[data-document-toolbar] [data-document-action="${id}"]`)
 const agentTab = (page: Page) => page.locator('[data-side-panel-tab="agent"]')
 const chatTab = (page: Page) => page.locator('[data-side-panel-tab="agent-chat"]')
 const panel = (page: Page) => page.locator('[data-agent-panel]')
@@ -68,7 +68,7 @@ test("Nexgile's model: a new organisation drafts with no shared connection; owne
   await expect(chat(editor).locator('[data-chat-question]')).toBeVisible({ timeout: 15_000 })
   await expect(card(chat(editor))).toHaveCount(0)
   await agentTab(editor).click()
-  await toolbarAction(editor, 'agent.draft').click()
+  await runDocumentAction(editor, 'agent.draft')
   await panel(editor).locator('[data-agent-submit]').click()
   await expect(panel(editor).locator('[data-agent-status]')).toBeVisible()
   expect(await jobsOf(team, target.project.id)).toBe(1)
@@ -120,7 +120,7 @@ test("Nexgile's model: a new organisation drafts with no shared connection; owne
   await expect(card(panel(editor)).locator('[data-agent-setup-hosted-off]')).toContainText(en('specs.agent.setup.hostedOff'))
   await expectNoSeriousViolations(editor)
   const before = await jobsOf(team, target.project.id)
-  await toolbarAction(editor, 'agent.draft').click()
+  await runDocumentAction(editor, 'agent.draft')
   await expect(card(panel(editor))).toBeVisible()
   expect(await jobsOf(team, target.project.id)).toBe(before)
 

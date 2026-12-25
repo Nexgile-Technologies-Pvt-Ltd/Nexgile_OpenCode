@@ -18,6 +18,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { expectFocusAt, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
@@ -84,7 +85,7 @@ test('AC1, AC2: the Owner shares one document as Commenter; the member opens it 
 
   // The Owner shares it from the toolbar
   await openDocument(owner, team, target, 'requirements')
-  await owner.locator('[data-document-action="shares.share"]').click()
+  await runDocumentAction(owner, 'shares.share')
   const dialog = shareDialog(owner)
   await expect(dialog).toBeVisible()
   await expect(dialog.locator('[data-shares-empty]')).toBeVisible()
@@ -104,6 +105,7 @@ test('AC1, AC2: the Owner shares one document as Commenter; the member opens it 
   await expectNoSeriousViolations(owner)
   await owner.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
+  await expectFocusAt(owner, 'shares.share')
 
   // The member: Shared with me on the Specs home, then the document
   await member.page.goto(specsPaths.home(team.orgSlug))
@@ -122,7 +124,7 @@ test('AC1, AC2: the Owner shares one document as Commenter; the member opens it 
   expect(tabs).toContain('suggestions')
   // TRC-1.3: the sources of its requirements too, each named only to people who may open it
   for (const tab of tabs) expect(['comments', 'suggestions', 'sources', 'history']).toContain(tab)
-  await expect(member.page.locator('[data-document-action="shares.share"]')).toHaveCount(0)
+  await expectNoDocumentAction(member.page, 'shares.share')
 
   // Comment with Ctrl+Alt+M
   await selectText(member.page, WORDS)
@@ -146,7 +148,7 @@ test('AC1, AC2: the Owner shares one document as Commenter; the member opens it 
 
   // AC2: the Owner takes it back while the member has it open
   await openShared(member.page, team, documentId)
-  await owner.locator('[data-document-action="shares.share"]').click()
+  await runDocumentAction(owner, 'shares.share')
   await expect(dialog.locator(`[data-share-row="${member.userId}"]`)).toBeVisible()
   await dialog.locator(`[data-share-remove="${member.userId}"]`).click()
   const removedAt = Date.now()
@@ -197,12 +199,12 @@ test('as Viewer the shared document is read only; the project Editor has no Shar
   const editor = team.people[EDITOR]!.page
   await openDocument(editor, team, target, 'requirements')
   await expect(editor.locator('[data-document-toolbar]')).toBeVisible()
-  await expect(editor.locator('[data-document-action="shares.share"]')).toHaveCount(0)
+  await expectNoDocumentAction(editor, 'shares.share')
 
   // The organisation's view-only member: the dialog says Commenter means view only for them
   const page = team.owner.page
   await openDocument(page, team, target, 'requirements')
-  await page.locator('[data-document-action="shares.share"]').click()
+  await runDocumentAction(page, 'shares.share')
   const dialog = shareDialog(page)
   await expect(dialog.locator(`[data-share-row="${member.userId}"] select`)).toHaveValue('commenter')
   const viewerId = userIdOf(team, VIEWER)
@@ -233,7 +235,7 @@ test('a prototype in the shared document is drawn for the person it is shared wi
   await openDocument(editor, team, target, 'requirements')
   await caretAtEndOf(editor, WORDS)
   const chooser = editor.waitForEvent('filechooser')
-  await editor.locator('[data-document-action="attachments.insert-embed"]').click()
+  await runDocumentAction(editor, 'attachments.insert-embed')
   await (await chooser).setFiles({ name: 'checkout.html', mimeType: 'text/html', buffer: Buffer.from(CHECKOUT) })
   await untilStored(team, documentId, md => /\[checkout\.html\]\(\/api\/v1\/orgs\/[0-9a-f-]{36}\/attachments\/[0-9a-f-]{36}\)\{embed\}/.test(md), "the prototype's line")
 
@@ -249,5 +251,5 @@ test('a prototype in the shared document is drawn for the person it is shared wi
   await frame.locator('#pay').click()
   await expect(frame.locator('#state')).toHaveText('Paid')
   await expect(prototype.locator('[data-embed-replace]')).toBeHidden()
-  await expect(member.page.locator('[data-document-action="attachments.insert-embed"]')).toHaveCount(0)
+  await expectNoDocumentAction(member.page, 'attachments.insert-embed')
 })

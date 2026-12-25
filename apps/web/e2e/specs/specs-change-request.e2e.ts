@@ -25,6 +25,7 @@ import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
+import { projectTabs } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -496,10 +497,10 @@ test('an urgent fix opens a phase without a request and is listed beside them; a
   await expect
     .poll(async () => {
       await owner.goto(specsPaths.project(team.orgSlug, KEY))
-      await expect(owner.locator('[data-project-tab="releases"]')).toBeVisible()
-      return owner.locator('[data-project-tab="changes"]').count()
+      const tabs = (await projectTabs(owner)).map((tab) => tab.id)
+      return ['releases', 'changes'].filter((id) => tabs.includes(id))
     }, { timeout: 45_000 })
-    .toBe(0)
+    .toEqual(['releases'])
   // the setting stops nobody then: a reason is enough
   await openSpec(owner, team, KEY, made.checkout.slug, 'requirements')
   await step(owner, 'requirements').locator('[data-step-action="reopen"]').click()

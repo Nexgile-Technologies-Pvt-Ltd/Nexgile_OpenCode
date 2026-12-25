@@ -17,6 +17,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { goToProjectTab, projectTabs } from './support/project-tabs.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument } from './support/spec-editor.ts'
 
@@ -88,7 +89,7 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
   const page = supplier.page
   await openShown(page, team, base, page.locator('[data-project-parts="1"]'))
   await expect(page.locator('[data-project-parts]')).toContainText('Shipping')
-  expect(await page.locator('[data-project-tab]').evaluateAll(tabs => tabs.map(t => t.getAttribute('data-project-tab')))).toEqual(['specs', 'items', 'tests', 'features', 'knowledge', 'ask'])
+  expect((await projectTabs(page)).map(tab => tab.id)).toEqual(['specs', 'items', 'tests', 'features', 'knowledge', 'ask'])
   const main = page.getByRole('main')
   await expect(main.getByText('Ship faster').first()).toBeVisible()
   await expect(main.getByText('Smaller boxes').first()).toBeVisible()
@@ -99,11 +100,11 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.setViewportSize({ width: 1280, height: 800 })
 
-  await page.locator('[data-project-tab="items"]').click()
+  await goToProjectTab(page, 'items')
   await expect(main.getByText('Print the label').first()).toBeVisible()
   await expect(main.getByText('Fold the box').first()).toBeVisible()
   await expect(main).not.toContainText('Secret discount table')
-  await page.locator('[data-project-tab="features"]').click()
+  await goToProjectTab(page, 'features')
   await expect(row(page, 'parcels')).toBeVisible()
   await expect(row(page, 'pricing')).toHaveCount(0)
   await expect(page.locator('[data-new-feature]')).toHaveCount(0)

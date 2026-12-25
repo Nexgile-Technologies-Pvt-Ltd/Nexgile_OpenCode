@@ -19,6 +19,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext, signInNew } from '../support/people.ts'
 import { stack } from '../support/stack.ts'
 import { en } from '../support/session-checks.ts'
+import { expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { caretAtEndOf, documentText, editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { closeGuests, letIn, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
@@ -85,7 +86,7 @@ const showFor = (page: Page, dimension = 0) => bar(page).locator(`[data-variant-
 const stage = (page: Page) => page.locator('[data-variant-stage="ready"]')
 const shownText = (page: Page) => page.locator('[data-variant-text]').innerText()
 const shownRules = async (page: Page) => (await shownText(page)).split('\n').map((l) => l.trim()).filter((l) => l.startsWith('THE shop'))
-const ruleButton = (page: Page) => page.locator('[data-document-action="variants.rule"]')
+const ACTION = 'variants.rule'
 const params = (team: SpecsTeam, target: EditorSpec) => ({ orgId: team.orgId, projectId: target.project.id })
 
 /** The project's list, without the page. */
@@ -302,7 +303,7 @@ test('a number becomes a value, the value is changed, and in Suggesting it is a 
   await openDocument(eddie, team, target, 'requirements')
   await test.step('14 becomes "Days to return" with another value for Germany', async () => {
     await caretAtEndOf(eddie, 'within 14 days')
-    await ruleButton(eddie).click()
+    await runDocumentAction(eddie, ACTION)
     await expect(rule.locator('[data-variant-rule]')).toContainText('1.1')
     await expectNoSeriousViolations(eddie)
     await rule.locator('[data-variant-place="14"]').click()
@@ -323,7 +324,7 @@ test('a number becomes a value, the value is changed, and in Suggesting it is a 
 
   await test.step('the value is edited, and the rule is for all but Switzerland', async () => {
     await caretAtEndOf(eddie, 'goods back within')
-    await ruleButton(eddie).click()
+    await runDocumentAction(eddie, ACTION)
     await expect(rule.locator('[data-variant-value="Days to return"]')).toBeVisible()
     await rule.locator('[data-variant-row-value]').first().fill('60')
     await rule.locator('[data-variant-kind="not"]').check()
@@ -355,7 +356,7 @@ test('a number becomes a value, the value is changed, and in Suggesting it is a 
     await expect.poll(() => shownText(eddie)).toMatch(/SHALL send a receipt\s*$/)
     await eddie.locator('[data-variant-back]').click()
     await caretAtEndOf(eddie, 'SHALL send a receipt')
-    await ruleButton(eddie).click()
+    await runDocumentAction(eddie, ACTION)
     await expect(rule.locator('[data-variant-box="FR"]')).toBeChecked()
     await rule.locator('[data-variant-kind="all"]').check()
     await rule.locator('[data-variant-rule-save]').click()
@@ -369,7 +370,7 @@ test('a number becomes a value, the value is changed, and in Suggesting it is a 
     await eddie.locator('[data-mode="suggesting"]').click()
     await expect(eddie.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
     await caretAtEndOf(eddie, 'the parcel is large')
-    await ruleButton(eddie).click()
+    await runDocumentAction(eddie, ACTION)
     await rule.locator('[data-variant-kind="only"]').check()
     await rule.locator('[data-variant-box="DE"]').check()
     await rule.locator('[data-variant-box="AT"]').check()
@@ -381,7 +382,7 @@ test('a number becomes a value, the value is changed, and in Suggesting it is a 
     expect(await storedMarkdown(team, documentId)).toBe(before)
     // the same rule again: it has a suggestion that waits
     await caretAtEndOf(eddie, 'the parcel is large')
-    await ruleButton(eddie).click()
+    await runDocumentAction(eddie, ACTION)
     await expect(rule.locator('[data-variant-rule-state="waiting"]')).toBeVisible()
     await eddie.keyboard.press('Escape')
     await expect(rule).toHaveCount(0)
@@ -393,11 +394,11 @@ test('a number becomes a value, the value is changed, and in Suggesting it is a 
   await test.step('a Viewer has no button; at 320 px the dialog fits', async () => {
     await openDocument(vic, team, target, 'requirements')
     await expect(bar(vic)).toBeVisible()
-    await expect(ruleButton(vic)).toHaveCount(0)
+    await expectNoDocumentAction(vic, ACTION)
     await eddie.setViewportSize({ width: 320, height: 700 })
     await openDocument(eddie, team, target, 'requirements')
     await caretAtEndOf(eddie, 'goods back within')
-    await ruleButton(eddie).click()
+    await runDocumentAction(eddie, ACTION)
     await expect(rule.locator('[data-variant-value="Days to return"]')).toBeVisible()
     await expectNoOverflow(eddie)
     await expectNoSeriousViolations(eddie)
@@ -476,7 +477,7 @@ test('a Commenter reads each text and the list; guests read the common text, and
   await test.step('the Commenter chooses a variant and reads the list, and changes neither', async () => {
     await openDocument(mia, team, target, 'requirements')
     await expect(mia.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
-    await expect(ruleButton(mia)).toHaveCount(0)
+    await expectNoDocumentAction(mia, ACTION)
     await showFor(mia).selectOption('FR')
     await expect.poll(() => shownText(mia)).not.toContain('SHALL collect it')
     await openSettings(mia, team, target)
@@ -491,7 +492,7 @@ test('a Commenter reads each text and the list; guests read the common text, and
     await expect(editorContent(page)).toContainText('SHALL collect it')
     expect(await documentText(page)).toMatch(/Variants:? ?DE/)
     await expect(bar(page)).toHaveCount(0)
-    await expect(ruleButton(page)).toHaveCount(0)
+    await expectNoDocumentAction(page, ACTION)
   }
 
   await test.step('a guest of one document', async () => {
@@ -532,7 +533,7 @@ test('a project without variants, and one while the switch is off, look as befor
   const nothing = async () => {
     await openDocument(eddie, team, target, 'requirements')
     await expect(bar(eddie)).toHaveCount(0)
-    await expect(ruleButton(eddie)).toHaveCount(0)
+    await expectNoDocumentAction(eddie, ACTION)
     // the marks are text, and the file is what was written, byte for byte
     expect(await documentText(eddie)).toMatch(/Variants:? ?DE/)
     expect(await storedMarkdown(team, documentId)).toBe(marked)

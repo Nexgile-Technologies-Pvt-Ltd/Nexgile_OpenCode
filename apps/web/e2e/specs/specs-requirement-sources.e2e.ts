@@ -16,6 +16,7 @@ import type { Page } from '@playwright/test'
 import type { RequirementSource } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { documentActions, focusDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorSpec, lockDocument, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
@@ -142,7 +143,7 @@ test('add a source by keyboard only, what is missing and refused is said, take i
   await caretAtEndOf(page, 'ask for the giver.')
 
   await test.step('from the toolbar to the source, without the pointer', async () => {
-    await page.locator('[data-document-action="sources.add-toolbar"]').focus()
+    await focusDocumentAction(page, 'sources.add-toolbar')
     await page.keyboard.press('Enter')
     await expect(dialog(page)).toBeVisible()
     await expect(field(page, 'place')).toBeFocused()
@@ -215,7 +216,8 @@ test('a Viewer, somebody it is only shared with, an approved document, and an ol
     await openDocument(viewer, team, target, 'requirements')
     await mark(viewer, '1.1').click()
     await expect(panel(viewer)).toContainText(PERIOD)
-    await expect(viewer.locator('[data-source-add], [data-source-remove], [data-document-action^="sources."]')).toHaveCount(0)
+    await expect(viewer.locator('[data-source-add], [data-source-remove]')).toHaveCount(0)
+    expect((await documentActions(viewer)).filter((id) => id.startsWith('sources.'))).toEqual([])
   })
 
   await test.step('shared with somebody who may not read the file: neither the page nor the API names it', async () => {

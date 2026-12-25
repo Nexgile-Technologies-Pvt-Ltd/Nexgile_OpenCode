@@ -10,7 +10,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Item } from '@radix-ui/react-dropdown-menu'
 import { ClipboardCheck, Download, Plus, Share2, Sparkles } from 'lucide-react'
-import { SpecMenu, menuRow } from '../components/SpecMenu'
+import { focusMenuButton, SpecMenu, menuRow } from '../components/SpecMenu'
 import { flagsStore } from '../../shell/flags'
 import { shownActions, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
 import { reportEditorProblem } from './report'
@@ -70,7 +70,15 @@ export function DocumentToolbar({ ctx, grouped = false }: { ctx: SpecDocumentCon
           return (
             <SpecMenu key={group} label={t(label)} icon={icon}>
               {items.map(action => (
-                <Item key={action.id} className={menuRow} data-document-action={action.id} onSelect={() => void run(action)}>
+                <Item
+                  key={action.id}
+                  className={menuRow}
+                  data-document-action={action.id}
+                  onSelect={(event) => {
+                    focusMenuButton(event)
+                    void run(action)
+                  }}
+                >
                   {t(action.labelKey)}
                 </Item>
               ))}

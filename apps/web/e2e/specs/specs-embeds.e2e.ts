@@ -32,6 +32,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { originOf, stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
+import { expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
@@ -129,7 +130,7 @@ const embed = (page: Page, state: string) => editorContent(page).locator(`[data-
 /** Insert prototype or video in the document toolbar, with `file` picked in the file chooser. */
 async function insertEmbed(page: Page, file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
   const chooser = page.waitForEvent('filechooser')
-  await page.locator('[data-document-action="attachments.insert-embed"]').click()
+  await runDocumentAction(page, 'attachments.insert-embed')
   await (await chooser).setFiles(file)
 }
 
@@ -385,7 +386,7 @@ test('a 20 MB MP4 uploads past an image\'s 10 MB and plays from object storage, 
   expect([viewerSaw.error, viewerSaw.ready >= 3]).toEqual([null, true])
   await expect(embed(viewer, 'video').locator('[data-embed-replace]')).toBeHidden()
   await expect(embed(editor, 'video').locator('[data-embed-replace]')).toBeVisible()
-  await expect(viewer.locator('[data-document-action="attachments.insert-embed"]')).toHaveCount(0)
+  await expectNoDocumentAction(viewer, 'attachments.insert-embed')
   await expectNoSeriousViolations(viewer)
 })
 
@@ -420,7 +421,7 @@ test('a Viewer uses the prototype but cannot replace it; Suggesting (an Editor\'
   await expect(frame.locator('#state')).toHaveText('Paid')
   // but has no Replace, and no Insert prototype or video
   await expect(embed(viewer, 'prototype').locator('[data-embed-replace]')).toBeHidden()
-  await expect(viewer.locator('[data-document-action="attachments.insert-embed"]')).toHaveCount(0)
+  await expectNoDocumentAction(viewer, 'attachments.insert-embed')
   await holds(() => asked.filter(p => p.startsWith(foreign)), [], 1_000, 'requests for the other organisation\'s embed')
   await expectNoSeriousViolations(viewer)
 
@@ -457,7 +458,7 @@ test('a Viewer uses the prototype but cannot replace it; Suggesting (an Editor\'
   const theirs = await prototypeFrame(commenter)
   await expect(theirs.locator('h1')).toHaveText('Checkout, second try')
   await expect(embed(commenter, 'prototype').locator('[data-embed-replace]')).toBeHidden()
-  await expect(commenter.locator('[data-document-action="attachments.insert-embed"]')).toHaveCount(0)
+  await expectNoDocumentAction(commenter, 'attachments.insert-embed')
   await dropFile(commenter, 'third.html', CHECKOUT)
   await expect(commenter.locator('[data-edit-refused="specs.suggestions.refused.drop"]')).toContainText(en('specs.suggestions.refused.drop'))
   await expect(commenter.locator('[data-embed-upload]')).toHaveCount(0)
@@ -467,11 +468,11 @@ test('a Viewer uses the prototype but cannot replace it; Suggesting (an Editor\'
   await editor.reload()
   await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(embed(editor, 'prototype').locator('[data-embed-replace]')).toBeVisible()
-  await expect(editor.locator('[data-document-action="attachments.insert-embed"]')).toHaveCount(1)
+  await expectDocumentAction(editor, 'attachments.insert-embed')
   await editor.keyboard.press('Control+Alt+KeyS')
   await expect(editor.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
   await expect(embed(editor, 'prototype').locator('[data-embed-replace]')).toBeHidden()
-  await expect(editor.locator('[data-document-action="attachments.insert-embed"]')).toHaveCount(0)
+  await expectNoDocumentAction(editor, 'attachments.insert-embed')
   const before = await untilStored(team, documentId, () => true, 'the document')
   // far down the document, where its top is out of sight, the reason is still in sight
   await editor.locator('main').evaluate((main) => { main.scrollTop = main.scrollHeight })

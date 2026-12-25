@@ -11,6 +11,7 @@ import type { SpecApprovals } from '@nexgile/platform-client'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { atProvider, pressOnProvider } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
+import { runDocumentAction } from './support/document-actions.ts'
 import { savedPdf, savedWord } from './support/document-files.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, letIn, newAddress } from './support/specs-guests.ts'
@@ -127,7 +128,7 @@ test('#863: Legal, then Security, then a customer without a seat sign one docume
   const page = team.owner.page
   await openDocument(page, team, target, 'requirements')
   const start = async (format: 'docx' | 'pdf') => {
-    await page.locator('[data-document-action="doc-files.download"]').click()
+    await runDocumentAction(page, 'doc-files.download')
     await page.locator(`[data-document-file-format="${format}"]`).check()
   }
   const inOrder = (text: string) => [nameOf(people.legal), MEANINGS.legal, nameOf(people.security), MEANINGS.security, nameOf(guest.email), MEANINGS.customer].reduce((from, words) => {
