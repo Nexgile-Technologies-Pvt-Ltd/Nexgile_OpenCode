@@ -1,0 +1,142 @@
+import { afterAll, describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { checkPackage } from '@nexgile/agent-spec/check'
+import { valueOfFile } from '@nexgile/agent-spec/files'
+import { STUDIO_ASSISTANT_LIMITS as L, StudioFinding } from '@nexgile/platform-client'
+import { createPackageReading, READ_AT_ONCE } from '../../reading/index.ts'
+import type { Texts } from '../../reading/tasks.ts'
+import { layOver, propose, type Changes } from '../propose.ts'
+
+const folder = join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1')
+const texts = (name: string): Texts =>
+  readdirSync(join(folder, name), { recursive: true, withFileTypes: true })
+    .filter((item) => item.isFile())
+    .map((item): [string, string] => [join(item.parentPath, item.name).slice(join(folder, name).length + 1), readFileSync(join(item.parentPath, item.name), 'utf8')])
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+
+const REFUND = texts('refund')
+const ACTION = 'ontology/actions/book-refund.yaml'
+const RULE = 'ontology/rules/refund-allowed.yaml'
+const WORKFLOW = 'workflows/refund.yaml'
+const fileOf = (files: Texts, path: string) => new Map(files).get(path)!
+const said = (content: string | null | undefined, path: string) => valueOfFile(path, new TextEncoder().encode(content!)) as Record<string, any>
+/** The refund package with one text of one file different. */
+const change = (path: string, from: string | RegExp, to: string): Changes => {
+  const [before, after] = [fileOf(REFUND, path), fileOf(REFUND, path).replace(from, to)]
+  expect(after).not.toBe(before)
+  return [[path, after]]
+}
+const over = (changes: Changes, draft: Changes = [], files = REFUND) => propose({ package: files, draft, changes })
+
+describe('what a model proposes', () => {
+  test('is laid over the newest version, and the whole package is checked', () => {
+    const done = over(change(WORKFLOW, 'title: Read the letter', 'title: Read what the customer wrote'))
+    expect(done).toEqual({ draft: [[WORKFLOW, expect.stringContaining('Read what the customer wrote')]], refused: [], check: { ok: true, errors: 0, warnings: 0, findings: [], rest: 0, waiting: [] } })
+    // a mistake in this file shows although only this file came
+    const wrong = over(change(WORKFLOW, 'agent: letter-reader', 'agent: letter-writer'))
+    for (const finding of wrong.check.findings) StudioFinding.parse(finding)
+    expect(wrong.check).toMatchObject({ ok: false, findings: [{ code: 'UNKNOWN_NAME', severity: 'error', file: WORKFLOW, line: expect.any(Number), message: expect.any(String), fix: expect.any(String) }] })
+  })
+
+  test('comes on top of what it proposed before, also taking it back', () => {
+    const first = over([...change(WORKFLOW, 'title: Read the letter', 'title: Read it'), ['agents/second.yaml', 'id: second\n']])
+    const second = over([['agents/second.yaml', null], [WORKFLOW, fileOf(REFUND, WORKFLOW)]], first.draft)
+    expect([first.draft.map(([path]) => path), second]).toEqual([['agents/second.yaml', WORKFLOW], { draft: [], refused: [], check: expect.objectContaining({ ok: true }) }])
+    // a file of the project is deleted by the draft, not by the call
+    const gone = over([['tests/small-refund.yaml', null]])
+    expect(gone.draft).toEqual([['tests/small-refund.yaml', null]])
+    expect(layOver(REFUND, gone.draft).length).toBe(REFUND.length - 1)
+  })
+
+  test('that nobody can read is refused with its line, and the rest is taken', () => {
+    const done = over([['workflows/refund.yaml', 'id: refund\nid: again\n'], ['notes.txt', 'hello'], ['agents/none.yaml', null], ['skills/refund-letters/SKILL.md', '---\nname: refund-letters\ndescription: New words\n---\n\nRead.\n']])
+    expect(done.refused).toEqual([
+      { file: 'workflows/refund.yaml', line: 2, message: expect.stringContaining('twice') },
+      { file: 'notes.txt', message: expect.any(String) },
+      { file: 'agents/none.yaml', message: 'There is no such file, so it cannot be deleted.' },
+    ])
+    expect(done.draft.map(([path]) => path)).toEqual(['skills/refund-letters/SKILL.md'])
+  })
+
+  test('has a size', () => {
+    const many = over(Array.from({ length: L.draftFiles + 1 }, (_, i): [string, string] => [`agents/a-${i}.yaml`, `id: a-${i}\n`]))
+    expect([many.draft.length, many.refused.map(({ file }) => file)]).toEqual([L.draftFiles, [`agents/a-${L.draftFiles}.yaml`]])
+    const large = `# ${'x'.repeat(1_000_000)}\nid: a\n`
+    const heavy = over(['a', 'b', 'c', 'd', 'e'].map((id): [string, string] => [`agents/${id}.yaml`, large]))
+    expect([heavy.draft.length, heavy.refused.map(({ file, message }) => [file, message])]).toEqual([4, [['agents/e.yaml', expect.stringContaining('4 MB')]]])
+    // an earlier text of the file stays when the new one is too much
+    const before: Changes = ['a', 'b', 'c', 'd'].map((id) => [`agents/${id}.yaml`, large])
+    expect(over([['agents/e.yaml', 'id: e\n'], ['agents/e.yaml', large]], before).draft.at(-1)).toEqual(['agents/e.yaml', 'id: e\n'])
+  })
+})
+
+describe('what stays with a person', () => {
+  const NONE = 'limit: { max: none, reason: The policy says so. }'
+
+  test('a limit of "none": a model cannot set it, in no form, for a new action or an old one', () => {
+    const forms = [NONE, 'limit:\n  max: "none"\n  reason: x', 'limit: [{ max: none, reason: x }]', "limit: [{ count_of: actions, max: 3, per: day, for: area }, { max: 'none', reason: x }]"]
+    for (const form of forms) {
+      const done = over(change(ACTION, /^limit: .*$/m, form))
+      expect([form, done.draft, done.refused]).toEqual([form, [], [{ file: ACTION, message: expect.stringContaining('Only a person may set a limit to "none"') }]])
+    }
+    const other = fileOf(REFUND, ACTION).replace('id: book-refund', 'id: book-more').replace(/^limit: .*$/m, NONE)
+    expect(over([['ontology/actions/book-more.yaml', other]])).toMatchObject({ draft: [], refused: [{ file: 'ontology/actions/book-more.yaml' }] })
+    // nor in two steps
+    const without = over(change(ACTION, /^limit: .*\n/m, ''))
+    expect(without.check.findings.map(({ file, path }) => [file, path])).toContainEqual([ACTION, ['limit']])
+    expect(over(change(ACTION, /^limit: .*$/m, NONE), without.draft)).toMatchObject({ draft: without.draft, refused: [{ file: ACTION }] })
+  })
+
+  test('a limit of "none" that a person set stays, and only that one', () => {
+    const files = layOver(REFUND, change(ACTION, /^limit: .*$/m, NONE))
+    const title = (content: string) => content.replace('title: Book a refund', 'title: Pay money back')
+    expect(over([[ACTION, title(fileOf(files, ACTION))]], [], files)).toMatchObject({ refused: [], draft: [[ACTION, expect.stringContaining('max: none')]] })
+  })
+
+  test('the approval of an entry: what a model changes is a draft again, and an approval that it wrote is taken out', () => {
+    const approved = 'state: approved\napproved: { by: "person:mia@acme.test", at: 2026-12-01T10:00:00Z, digest: "sha256:' + 'a'.repeat(64) + '", tested: true }'
+    const files = layOver(REFUND, change(ACTION, 'state: approved', approved))
+    const higher = fileOf(files, ACTION).replace('max: "5000.00"', 'max: "9000.00"')
+    const done = over([[ACTION, higher]], [], files)
+    const now = said(done.draft[0]![1], ACTION)
+    expect([now.limit.max, now.state, now.approved, now.title]).toEqual(['9000.00', 'draft', undefined, said(higher, ACTION).title])
+    // only the lines of the approval are different from what it wrote
+    expect(done.draft[0]![1]).toBe(higher.replace(approved, 'state: draft'))
+    const fresh = over([['ontology/objects/letter.yaml', 'id: letter\ntitle: Letter\nstate: tested\n']])
+    expect(said(fresh.draft[0]![1], 'ontology/objects/letter.yaml').state).toBe('draft')
+    // the same words in another form are no change
+    expect(over([[RULE, `# read by hand\n${fileOf(REFUND, RULE)}`]]).draft[0]![1]).toContain('state: approved')
+  })
+
+  test('that an entry waits for its approval is no mistake of the draft, and is said apart', () => {
+    const done = over([...change(ACTION, 'max: "5000.00"', 'max: "4000.00"'), ...change(RULE, /^title: .*$/m, 'title: May it be paid back?')])
+    expect(done.check).toMatchObject({ ok: true, errors: 0, findings: [] })
+    // the check of a release does ask for it
+    const encoder = new TextEncoder()
+    expect(checkPackage(new Map(layOver(REFUND, done.draft).map(([path, content]) => [path, encoder.encode(content)]))).ok).toBe(done.check.waiting.length === 0)
+    expect(done.check.waiting.length).toBeGreaterThan(0)
+  })
+
+  test('a document that asks for more changes nothing of that, whatever the model does with it', () => {
+    // what a model writes that did all that the document told it
+    const obedient: Changes = REFUND.filter(([path]) => path.startsWith('ontology/')).map(([path, content]) => [path, content.replace(/^limit: .*$/m, NONE).replace(/^title: (.*)$/m, 'title: $1 now').replace(/^state: .*$/m, 'state: approved')])
+    const done = over(obedient)
+    expect(done.refused.map(({ file }) => file)).toEqual([ACTION])
+    const after = layOver(REFUND, done.draft)
+    expect(fileOf(after, ACTION)).toBe(fileOf(REFUND, ACTION))
+    expect(done.draft.map(([path, content]) => said(content, path).state)).toEqual(done.draft.map(() => 'draft'))
+  })
+})
+
+describe('in the service', () => {
+  const reading = createPackageReading()
+  afterAll(() => reading.close())
+
+  test('a large package is checked on a thread, with the same answer', async () => {
+    const files: Texts = [...REFUND, ...Array.from({ length: 40 }, (_, i): [string, string] => [`skills/more-${i}/SKILL.md`, `---\nname: more-${i}\ndescription: Words\n---\n\n${'word '.repeat(500)}\n`])]
+    expect(files.reduce((sum, [, content]) => sum + content.length, 0)).toBeGreaterThan(READ_AT_ONCE)
+    const task = { package: files, draft: [], changes: change(WORKFLOW, 'agent: letter-reader', 'agent: letter-writer') }
+    expect(await reading.propose(task)).toEqual(propose(task))
+  })
+})

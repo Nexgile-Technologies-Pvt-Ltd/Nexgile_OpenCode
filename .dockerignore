@@ -49,6 +49,9 @@ Thumbs.db
 # Top-level docs (not resource docs used by server). LICENSE, NOTICE and TRADEMARK.md stay: every image
 # carries them (plan section 9).
 /docs/
+# Studio's assistant reads the guide of the package format (apps/platform-api/src/studio/assistant/format-help.ts)
+!/docs/agents/package-format.md
+!/docs/agents/expressions.md
 README*.md
 CONTRIBUTING*.md
 CHANGELOG*.md

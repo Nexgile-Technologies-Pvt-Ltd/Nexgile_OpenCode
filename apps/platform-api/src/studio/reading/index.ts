@@ -6,6 +6,7 @@ import type { FileProblem } from '@nexgile/agent-spec/files'
 import type { Conflict, JoinedPackage, TextFiles } from '@nexgile/agent-spec/merge'
 import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type ThreadRunner } from '../../specs/checks/runner.ts'
+import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
 import { runReading, type ReadingResult, type ReadingTask, type Texts } from './tasks.ts'
 
@@ -35,6 +36,8 @@ export interface PackageReading {
   compare(task: ComparisonTask): Promise<Compared | null>
   /** One archive with all files, without a signature. */
   pack(files: ReadonlyArray<{ path: string; content: string }>): Promise<Uint8Array>
+  /** What the assistant proposed, over the newest version and checked, or null when the package is too large for it. */
+  propose(task: ProposeTask): Promise<Proposed | null>
   close(): void
 }
 
@@ -102,6 +105,10 @@ export function createPackageReading(options: ReadingOptions = {}): PackageReadi
       const packed = await run({ task: 'pack', files: texts }, size(texts), comparisons)
       if (!packed) throw new ApiError('unavailable', 'This package could not be packed. Try again in a moment.', { details: { reason: 'packing_unavailable' } })
       return packed
+    },
+    propose(task) {
+      const changed = [...task.draft, ...task.changes].reduce((sum, [, content]) => sum + (content?.length ?? 0), 0)
+      return run({ task: 'propose', ...task }, size(task.package) + changed, comparisons)
     },
     close() {
       saves.close()

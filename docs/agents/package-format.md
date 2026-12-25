@@ -1246,6 +1246,42 @@ models:
 
 <!-- end -->
 
+## Policies
+
+`policies/<id>.cedar` says who may do what. A policy names a workflow, an agent or a person as `principal`, and an action or
+a read of the package as `action`. What no policy allows is refused, also when it stands in the tools of an agent.
+
+<!-- example: refund/policies/refund.cedar -->
+
+```
+// The workflow "refund" looks at the invoice before it decides.
+permit (
+  principal == Workflow::"refund",
+  action == Action::"get-invoice",
+  resource
+);
+
+// The workflow "refund" may book refunds. Nobody else may.
+permit (
+  principal == Workflow::"refund",
+  action == Action::"book-refund",
+  resource
+);
+
+// The agent may look at invoices.
+permit (
+  principal == Agent::"letter-reader",
+  action == Action::"get-invoice",
+  resource
+);
+```
+
+<!-- end -->
+
+`forbid` in place of `permit` takes something away, whatever other policies allow. The input of the call is
+`context.input`: `when { context.input.country == "DE" }`. An amount is compared with
+`context.input.amount.lessThan(decimal("50.00"))`.
+
 ## Skills
 
 <!-- example: refund/skills/refund-letters/SKILL.md -->

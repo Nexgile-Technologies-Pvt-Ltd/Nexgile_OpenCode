@@ -1,0 +1,139 @@
+/**
+ * What becomes of the files that a model proposes (STU-3): they are laid over the newest version of the project, and the whole package is
+ * checked (PKG-4). Nothing here saves. Pure: it runs on a thread of its own (`../reading`).
+ *
+ * Two things stay with a person, whatever a model writes or was told in a document:
+ *
+ * - **A limit of "none".** A file that sets one where there was a limit is not taken.
+ * - **The approval of an entry of the map.** What the assistant changes is a draft again, and an approval that it wrote is taken out.
+ */
+import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
+import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
+import { partOfPath, type PartName } from '@nexgile/agent-spec/schema'
+import { STUDIO_ASSISTANT_LIMITS as L, type StudioFinding } from '@nexgile/platform-client'
+import type { Texts } from '../reading/tasks.ts'
+
+/** Files by their path. Null: the file is deleted. */
+export type Changes = Array<[path: string, content: string | null]>
+
+export interface ProposeTask {
+  /** The newest version of the project. */
+  package: Texts
+  /** What the assistant proposed before, over that version. */
+  draft: Changes
+  changes: Changes
+}
+
+export interface Refused {
+  file: string
+  line?: number
+  message: string
+}
+
+export interface DraftCheck {
+  /** Nothing is wrong that the assistant could repair. */
+  ok: boolean
+  errors: number
+  warnings: number
+  /** Errors first. At most `STUDIO_ASSISTANT_LIMITS.findings` of them; `rest` says how many more there are. */
+  findings: StudioFinding[]
+  rest: number
+  /** Entries of the map that only wait for the approval of their owner. That is no mistake of the draft. */
+  waiting: string[]
+}
+
+export interface Proposed {
+  draft: Changes
+  refused: Refused[]
+  check: DraftCheck
+}
+
+const encoder = new TextEncoder()
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+
+const ENTRIES: ReadonlySet<PartName> = new Set(['objects', 'links', 'reads', 'rules', 'actions'])
+/** The check asks for these approvals, and only a person can give them. */
+const WAITS_FOR_A_PERSON: ReadonlySet<string> = new Set(['WRITE_NOT_APPROVED', 'READ_NOT_APPROVED'])
+
+type Fields = Record<string, unknown>
+const fieldsOf = (value: unknown): Fields | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null)
+const read = (path: string, content: string | null | undefined): Fields | null => (typeof content === 'string' ? fieldsOf(valueOfFile(path, encoder.encode(content))) : null)
+
+const hasNoLimit = (action: Fields | null): boolean => [action?.limit].flat().some((limit) => fieldsOf(limit)?.max === 'none')
+const NO_LIMIT = 'Only a person may set a limit to "none", by hand and with a reason. Write a limit. When you do not know which one, ask the person.'
+
+/** The text as it is kept, or why it is not. `before` is the file in the project's version. */
+function take(path: string, content: string, before: string | undefined): { content: string } | { refused: Refused[] } {
+  const unreadable = unreadableBecause(path, encoder.encode(content))
+  if (unreadable.length > 0) return { refused: unreadable.map(({ line, message }) => ({ file: path, ...(line !== undefined && { line }), message })) }
+  const part = partOfPath(path)!.part
+  if (!ENTRIES.has(part)) return { content }
+  const [was, is] = [read(path, before), read(path, content)]
+  if (is === null) return { content }
+  if (part === 'actions' && hasNoLimit(is) && !hasNoLimit(was)) {
+    return { refused: [{ file: path, message: NO_LIMIT }] }
+  }
+  // the same words in another form need no new approval
+  if (was !== null && Bun.deepEquals(was, is)) return { content }
+  if (is.state !== 'approved' && is.state !== 'tested' && is.approved === undefined) return { content }
+  const { approved: _approved, ...entry } = is
+  return { content: decoder.decode(bytesOfDraft(path, { ...entry, state: 'draft' }, encoder.encode(content))) }
+}
+
+const bytes = (draft: ReadonlyMap<string, string | null>): number => [...draft.values()].reduce((sum, content) => sum + (content === null ? 0 : Buffer.byteLength(content)), 0)
+
+/** The files of a package with the draft over them. */
+export function layOver(files: Texts, draft: Changes): Texts {
+  const all = new Map(files)
+  for (const [path, content] of draft) {
+    if (content === null) all.delete(path)
+    else all.set(path, content)
+  }
+  return [...all]
+}
+
+export function propose({ package: files, draft: before, changes }: ProposeTask): Proposed {
+  const project = new Map(files)
+  const draft = new Map(before)
+  const refused: Refused[] = []
+  for (const [path, content] of changes) {
+    if (content === null && !project.has(path) && !draft.has(path)) {
+      refused.push({ file: path, message: 'There is no such file, so it cannot be deleted.' })
+      continue
+    }
+    const taken = content === null ? { content } : take(path, content, project.get(path))
+    if ('refused' in taken) {
+      refused.push(...taken.refused)
+      continue
+    }
+    const had = draft.get(path)
+    if (taken.content === (project.get(path) ?? null)) draft.delete(path)
+    else draft.set(path, taken.content)
+    if (draft.size <= L.draftFiles && bytes(draft) <= L.draftBytes) continue
+    refused.push({ file: path, message: `A change can have at most ${L.draftFiles} files and ${L.draftBytes / 1024 / 1024} MB together. Finish this one first, so that the person can take it.` })
+    if (had === undefined) draft.delete(path)
+    else draft.set(path, had)
+  }
+  const kept: Changes = [...draft].sort(([a], [b]) => (a < b ? -1 : 1))
+  return { draft: kept, refused, check: checkDraft(layOver(files, kept)) }
+}
+
+export function checkDraft(files: Texts): DraftCheck {
+  const { findings, rest } = checkPackage(new Map(files.map(([path, content]) => [path, encoder.encode(content)])))
+  const waiting = new Set(findings.filter(({ code }) => WAITS_FOR_A_PERSON.has(code)).map(({ file }) => file))
+  const own = findings.filter(({ code }) => !WAITS_FOR_A_PERSON.has(code))
+  const inOrder = [...own.filter(({ severity }) => severity === 'error'), ...own.filter(({ severity }) => severity !== 'error')]
+  const errors = own.filter(({ severity }) => severity === 'error').length
+  return {
+    // more findings than the check shows: nobody knows what the others are
+    ok: errors === 0 && rest === 0,
+    errors,
+    warnings: own.length - errors,
+    findings: inOrder.slice(0, L.findings).map(findingJson),
+    rest: Math.max(0, own.length - L.findings) + rest,
+    waiting: [...waiting].sort(),
+  }
+}
+
+const cut = (text: string): string => (text.length > L.findingChars ? `${text.slice(0, L.findingChars - 1)}…` : text)
+const findingJson = ({ code, severity, file, line, path, message, fix }: Finding): StudioFinding => ({ code, severity, file, ...(line !== undefined && { line }), path: [...path], message: cut(message), fix: cut(fix) })
