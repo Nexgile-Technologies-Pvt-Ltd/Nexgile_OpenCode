@@ -4,7 +4,7 @@
  * (SGN-7), and the organisation's Owners and Admins, who act as Admin of every project.
  */
 import { useEffect, useState } from 'react'
-import type { Member, SpecProjectMember, SpecProjectPartPerson } from '@nexgile/platform-client'
+import type { Member, SpecProjectDetail, SpecProjectMember, SpecProjectPartPerson } from '@nexgile/platform-client'
 import { peopleOf } from './areas/model'
 import type { SpecsClient } from './hooks/useSpecsProject'
 import { loadOrgPeople } from './org-people'
@@ -45,9 +45,11 @@ export function withOrgAdmins(known: readonly ProjectPerson[], people: ReadonlyA
   return [...known, ...admins.map(named)].sort(byName)
 }
 
-export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): Promise<ProjectPeople> {
-  // a guest of the project does not see who is in the organisation: the project's own people then
-  const orgPeople = loadOrgPeople(client, orgId).then((answer) => answer.people, () => [])
+type OfProject = Pick<SpecProjectDetail, 'id' | 'guest'>
+
+export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, orgId: string, { id: projectId, guest }: OfProject): Promise<ProjectPeople> {
+  // a guest of the project (SGN-10) does not see who is in the organisation, so nothing asks for it: the project's own people then
+  const orgPeople = guest ? Promise.resolve([]) : loadOrgPeople(client, orgId).then((answer) => answer.people, () => [])
   const people: ProjectPerson[] = []
   const editors: ProjectPerson[] = []
   let cursor: string | undefined
@@ -66,16 +68,16 @@ export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, org
   return { people: withOrgAdmins(people, all), assignees: withOrgAdmins(editors, all) }
 }
 
-export function useProjectPeople(client: SpecsClient, orgId: string, projectId: string): ProjectPeople {
+export function useProjectPeople(client: SpecsClient, orgId: string, { id, guest }: OfProject): ProjectPeople {
   const [value, setValue] = useState<ProjectPeople>(NOBODY)
   useEffect(() => {
     let live = true
-    void loadPeopleOfProject(client, orgId, projectId).then((people) => {
+    void loadPeopleOfProject(client, orgId, { id, guest }).then((people) => {
       if (live) setValue(people)
     })
     return () => {
       live = false
     }
-  }, [client, orgId, projectId])
+  }, [client, orgId, id, guest])
   return value
 }

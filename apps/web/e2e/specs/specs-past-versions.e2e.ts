@@ -204,7 +204,7 @@ test('what waits: corrected, taken over without its names, discarded; somebody w
   await proposal(page, wrong.id).locator('[data-past-proposal-discard]').click()
   await expect(said(page)).toHaveText(en('specs.pastVersions.discarded'))
   const facts = { version: '2.0', datedOn: null, author: null, approvedBy: 'J. Moreau', approvedOn: '2023-04-03', meaning: 'Works council' }
-  expect(sent).toEqual([{ entries: [{ id: moreau.id, ...facts }], withoutNames: true }, { ids: [wrong.id] }])
+  expect(sent).toEqual([{ entries: [{ id: moreau.id, ...facts }], withoutNames: true }, { ids: [wrong.id], onlyProposed: true }])
 
   // the last one was decided by somebody else, or went with its file: it leaves the list, and the words stay above it
   waiting = []

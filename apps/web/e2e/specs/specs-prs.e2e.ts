@@ -85,7 +85,7 @@ test('pull requests link, move and show their items; unlink sticks; settings and
   // AC5: unlinked by a person, never linked again by its mentions
   await prRow(editor, firstName).locator('[data-pr-unlink]').click()
   await expect(prRow(editor, firstName)).toHaveCount(0)
-  await specsPrs.editPullRequest(repo!.fullName, first, { body: 'Still about PRS-1, and PRS-2 too.' })
+  await specsPrs.editPullRequest(repo!.fullName, first, { body: 'Fixes PRS-1, and PRS-2 too.' })
   await expect.poll(async () => (await itemOf(owner, team, 'PRS-2')).links.filter(l => l.kind === 'pull_request').length, { timeout: FOLLOW_MS }).toBe(1)
   expect((await itemOf(owner, team, 'PRS-1')).links.filter(l => l.kind === 'pull_request')).toEqual([])
 

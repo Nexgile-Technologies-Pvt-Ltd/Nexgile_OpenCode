@@ -105,7 +105,7 @@ export function RequestSettings({ org, project, client, onNotAllowed }: { org: C
   const { t } = useTranslation()
   const read = useCallback(async () => (await client.call('specs.projectRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { side: 'received', limit: 1 } })).settings, [client, org.orgId, project.id])
   const { state, reload } = useQuietRead<ProjectRequestSettings>(read, org.orgId, null)
-  const people = useOwners(client, org.orgId, project.id, null)
+  const people = useOwners(client, org.orgId, project, null)
   return (
     <div className="flex flex-col gap-5">
       <ProjectSettingsHeading title={t('specs.project.settings.requests')} description={t('specs.projectRequests.settings.intro')}>

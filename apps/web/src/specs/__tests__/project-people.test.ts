@@ -30,12 +30,20 @@ describe('the people of a project', () => {
   })
 
   test('the Owners and Admins of the organisation can be given one too; everybody of the project keeps a name', async () => {
-    const { people, assignees } = await loadPeopleOfProject(client('readable'), ORG_ID, uuid('0a00', 1))
+    const { people, assignees } = await loadPeopleOfProject(client('readable'), ORG_ID, { id: uuid('0a00', 1) })
     expect(names(assignees)).toEqual(['Adam', 'Eddie', 'Olivia', 'Paula'])
     expect(names(people)).toEqual(['Adam', 'Carl', 'Eddie', 'Gina (club.test)', 'Olivia', 'Paula', 'Vera', 'Victor'])
   })
 
   test('without the list of the organisation the people of the project are there', async () => {
-    expect(names((await loadPeopleOfProject(client('refused'), ORG_ID, uuid('0a00', 1))).assignees)).toEqual(['Eddie', 'Olivia', 'Paula'])
+    expect(names((await loadPeopleOfProject(client('refused'), ORG_ID, { id: uuid('0a00', 1) })).assignees)).toEqual(['Eddie', 'Olivia', 'Paula'])
+  })
+
+  test('a page of a guest does not ask for the people of the organisation: the project\'s own are the answer', async () => {
+    const asked: string[] = []
+    const { call } = client('refused')
+    const watched = { call: ((id: string, input: unknown) => (asked.push(id), (call as (...args: unknown[]) => unknown)(id, input))) as never }
+    expect(names((await loadPeopleOfProject(watched, ORG_ID, { id: uuid('0a00', 1), guest: true })).people)).toEqual(['Carl', 'Eddie', 'Gina (club.test)', 'Olivia', 'Paula', 'Vera', 'Victor'])
+    expect(asked).toEqual(['specs.members.list', 'specs.members.list'])
   })
 })

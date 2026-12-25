@@ -92,7 +92,7 @@ export function RecordUrgentFixDialog({ org, project, client, item, onClose }: {
   const { t } = useTranslation()
   const { session } = useSession()
   const me = session?.user.id ?? ''
-  const owners = useOwners(client, org.orgId, project.id, me)
+  const owners = useOwners(client, org.orgId, project, me)
   const [values, setValues] = useState<RecordValues>({ text: item?.title.slice(0, URGENT_FIX_LIMITS.textChars) ?? '', pullRequestUrl: '', ownerId: me })
   const [list, setList] = useState<UrgentFixList | null>(null)
   const [busy, setBusy] = useState(false)

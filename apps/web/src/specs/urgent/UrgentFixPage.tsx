@@ -253,7 +253,7 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
         </div>
       )}
       {editing && (
-        <EditWithOwners client={client} orgId={org.orgId} projectId={project.id} me={me} render={owners => (
+        <EditWithOwners client={client} orgId={org.orgId} project={project} me={me} render={owners => (
           <EditUrgentFixDialog fix={editing} owners={owners} today={new Date(now).toISOString().slice(0, 10)} onClose={() => setEditing(null)} onSave={change => inDialog(() => client.call('specs.urgentFixes.update', { params, body: { version: editing.version, ...change } }), t('specs.urgentFixes.said.changed'))} />
         )} />
       )}
@@ -263,8 +263,8 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
 }
 
 /** The project's people are read when the dialog opens, not by everyone who looks at a fix. */
-function EditWithOwners({ client, orgId, projectId, me, render }: { client: SpecsClient; orgId: string; projectId: string; me: string; render(owners: OwnerChoice[]): ReactNode }) {
-  return render(useOwners(client, orgId, projectId, me))
+function EditWithOwners({ client, orgId, project, me, render }: { client: SpecsClient; orgId: string; project: SpecProjectDetail; me: string; render(owners: OwnerChoice[]): ReactNode }) {
+  return render(useOwners(client, orgId, project, me))
 }
 
 export default function UrgentFixPage({ projectKey, fixId, client = platform }: { projectKey: string; fixId: string; client?: SpecsClient }) {

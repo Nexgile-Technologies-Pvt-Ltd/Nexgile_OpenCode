@@ -672,7 +672,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const params = { orgId: org.orgId, key: itemKey }
   const [events, eventList] = usePagedList<WorkItemEvent>(`work-item-events:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.events', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
   const [comments, commentList] = usePagedList<WorkItemComment>(`work-item-comments:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.comments', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
-  const { people, assignees } = useProjectPeople(client, org.orgId, project.id)
+  const { people, assignees } = useProjectPeople(client, org.orgId, project)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
   // SGN-7: the code, tickets, urgent fixes and other projects are for people with a role on the whole project
   const part = seesLess(project)

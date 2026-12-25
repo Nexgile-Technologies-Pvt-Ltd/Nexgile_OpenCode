@@ -25,7 +25,7 @@ import { UrgentFixActions } from '../urgent/RecordUrgentFix'
 import { ViewsWorkspace } from './ViewsWorkspace'
 
 function ItemsController({ org, project, client, exportClient, kind }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient; kind: ViewKind }) {
-  const { people, assignees } = useProjectPeople(client, org.orgId, project.id)
+  const { people, assignees } = useProjectPeople(client, org.orgId, project)
   const [phases, reloadPhases] = usePhases(client, org.orgId, project.id)
   const [statuses, reloadStatuses] = useProjectStatuses(client, org.orgId, project.id)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)

@@ -21,7 +21,7 @@ import { en } from '../support/session-checks.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { documentText, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { expectNoProjectTab } from './support/project-tabs.ts'
+import { expectNoProjectTab, expectProjectTab } from './support/project-tabs.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADAM = 'admin@acme.test'
@@ -608,7 +608,8 @@ test('who may do what, the ways there, and the kill switch', async ({ browser, p
     await openShown(mia, team, specsPaths.project(team.orgSlug, target.project.key), mia.locator('[data-attention="questionSets"]'))
     await mia.locator('[data-attention="questionSets"] a', { hasText: 'Orders' }).click()
     await expect(sheet(mia)).toBeVisible()
-    await openShown(eddie, team, specsPaths.project(team.orgSlug, target.project.key), eddie.locator('a[href$="/question-sets"]').first())
+    await openShown(eddie, team, specsPaths.project(team.orgSlug, target.project.key), eddie.locator('[data-project-page]'))
+    await expectProjectTab(eddie, 'questionSets')
     await expect(eddie.locator('[data-attention="questionSets"]')).toHaveCount(0)
   })
 
