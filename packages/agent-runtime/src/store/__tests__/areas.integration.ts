@@ -886,8 +886,7 @@ describe('no query is made from a text', () => {
     expect(files).toContain('runs.ts')
     for (const file of files) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
-      // `own-connections.ts` asks before the store is open, as text because a pooler may know nothing else, and only with a mark that it has made
-      expect([file, /\.unsafe\(|\.file\(\s*['"`]|\bsql\s*\(\s*['"`]/.test(text)]).toEqual([file, file === 'own-connections.ts'])
+      expect([file, /\.unsafe\(|\.file\(\s*['"`]|\bsql\s*\(\s*['"`]/.test(text)]).toEqual([file, false])
       // a statement that was prepared with a `*` fails for good when a migration adds a column, in the middle of an upgrade
       expect([file, text.match(/returning\s+(?:\w+\.)?\*|`\s*select\s+(?:[^()`]*?,\s*)?(?:\w+\.)?\*/g)]).toEqual([file, null])
     }
@@ -898,6 +897,7 @@ describe('no query is made from a text', () => {
   })
 
   test('every function takes the transaction of its area first', () => {
+    // `own-connections.ts` asks for no row: it runs before there is an area
     for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts'].includes(name))) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
       const heads = [...text.matchAll(/^export (?:async )?function (\w+)(?:<[^(]*>)?\(\s*([^),]*)/gm)]

@@ -3,10 +3,8 @@
  * each transaction any free connection of the server. The locks of an update, the role of the engine and its promise that a commit is on the
  * disk belong to a connection: they would be lost or go to somebody else, and nothing would fail.
  */
-import { SQL } from 'bun'
+import { SQL, type TransactionSQL } from 'bun'
 import { openingError, StoreError } from './errors.ts'
-
-const MARK = 'agent_runtime.connection'
 
 /**
  * One client writes a mark on its connection, and a second one takes a connection for a transaction. Behind such a pooler that is the one with
@@ -15,11 +13,10 @@ const MARK = 'agent_runtime.connection'
  */
 export async function assertOwnConnections(url: string): Promise<void> {
   const [one, other] = [url, url].map((address) => new SQL(address, { max: 1, connectionTimeout: 5 })) as [SQL, SQL]
-  const mark = crypto.randomUUID()
   // `simple`: such a pooler may not know the statements that the driver prepares for every other question
-  const markOf = async (sql: Pick<SQL, 'unsafe'>) => ((await sql.unsafe(`select current_setting('${MARK}', true) as mark`).simple()) as Array<{ mark: string | null }>)[0]!.mark
+  const markOf = async (sql: SQL | TransactionSQL) => ((await sql`select current_setting('agent_runtime.connection', true) as mark`.simple()) as Array<{ mark: string | null }>)[0]!.mark
   try {
-    await one.unsafe(`set ${MARK} = '${mark}'`).simple()
+    const [{ mark }] = (await one`select set_config('agent_runtime.connection', gen_random_uuid()::text, false) as mark`.simple()) as [{ mark: string }]
     const isElsewhere = async () => (await markOf(one)) !== mark
     const areShared = (await other.begin(async (tx) => (await markOf(tx)) === mark || (await isElsewhere()))) || (await isElsewhere()) || (await isElsewhere())
     if (areShared) {
