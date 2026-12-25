@@ -79,7 +79,7 @@ and the last day, which has to be named here.
 | Their own API tokens (**Account** → **API tokens**: reading and writing Specs, reading Knowledge) and connected tools, for this project | yes | yes | yes |
 
 - They open the project under its usual address, with a line above it that says whose guest they are and until when. **Shared
-  with you** lists their projects.
+  with you** lists their projects. Their search, in the box above the project and on its own page, finds what is in those projects.
 - **They see nothing of the organisation**: no other project, no list of its members, no settings, connections, workspaces or
   repositories. In the project itself they see the names of the people who work in it, and do not see its settings, its guests,
   its automations and its connected trackers and repositories. They do not approve: give them the spec as an Approver beside it.

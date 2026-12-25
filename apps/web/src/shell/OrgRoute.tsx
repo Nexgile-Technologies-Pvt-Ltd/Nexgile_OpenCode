@@ -59,6 +59,17 @@ export function useCurrentOrg(): CurrentOrg {
 /** The project whose page is at `path` (`/o/<slug>/specs/<KEY>…`): its key in capitals; null for a page of the organisation. */
 export const projectKeyOfPath = (path: string): string | null => /^\/o\/[^/]+\/specs\/([A-Za-z][A-Za-z0-9]{1,9})(?:\/|$)/.exec(path)?.[1]?.toUpperCase() ?? null
 
+/**
+ * SGN-10: whether a guest with a role on `projects` may stay at `path`: a page of one of them, or the page that searches
+ * them. The search box of a project leads there ("See all results"), and the server answers from those projects alone.
+ */
+export function isGuestsPage(path: string, projects: readonly { key: string }[] | undefined): boolean {
+  if (!projects?.length) return false
+  if (/^\/o\/[^/]+\/specs\/search\/?$/.test(path)) return true
+  const key = projectKeyOfPath(path)
+  return key !== null && projects.some(project => project.key === key)
+}
+
 /** No organisation of the person's: the restore page at the address of the deletion email's link, also one opened in this tab. */
 function NotMine({ slug, children }: { slug: string; children: ReactNode }) {
   useShellHash()
@@ -66,19 +77,18 @@ function NotMine({ slug, children }: { slug: string; children: ReactNode }) {
   return restore && restore.slug === slug ? <RestoreOrgPage target={restore} /> : <NotAMember slug={slug}>{children}</NotAMember>
 }
 
-/** An organisation the person does not belong to: its guest goes to the guest's page or their project's, anyone else finds nothing. */
+/** An organisation the person does not belong to: its guest goes to the guest's page, their project's or its search, anyone else finds nothing. */
 function NotAMember({ slug, children }: { slug: string; children: ReactNode }) {
   const { status } = useGuestOrgs(true)
   const path = useShellPath()
   const guest = guestOrgs.bySlug(slug)
-  const key = projectKeyOfPath(path)
-  const inProject = key !== null && guest?.projects?.some(project => project.key === key) === true
+  const theirs = isGuestsPage(path, guest?.projects)
   const [orgId, name] = [guest?.orgId, guest?.name]
   const value = useMemo<CurrentOrg | null>(() => (orgId && name !== undefined ? { orgId, slug, name, role: 'viewer', personal: false, guest: true } : null), [orgId, slug, name])
   useEffect(() => {
-    if (guest && !inProject) navigateShell(guestHomePath(slug), { replace: true })
-  }, [guest, inProject, slug])
-  if (value && inProject) return <CurrentOrgContext.Provider value={value}>{children}</CurrentOrgContext.Provider>
+    if (guest && !theirs) navigateShell(guestHomePath(slug), { replace: true })
+  }, [guest, theirs, slug])
+  if (value && theirs) return <CurrentOrgContext.Provider value={value}>{children}</CurrentOrgContext.Provider>
   return guest || status === 'unknown' ? <LoadingScreen /> : <NotFoundPage />
 }
 

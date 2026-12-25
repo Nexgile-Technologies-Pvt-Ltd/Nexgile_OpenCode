@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { GuestDocument, GuestDocumentDetail, PlatformApiError, type GuestApprovalState, type PlatformClient, type PlatformErrorCode } from '@nexgile/platform-client'
 import { shellRouteOf } from './route-of'
-import { projectKeyOfPath } from '../../shell/OrgRoute'
+import { isGuestsPage, projectKeyOfPath } from '../../shell/OrgRoute'
 import { guestSlugHere } from '../../shell/product-area'
 import type { SessionSnapshot } from '../../shell/session'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
@@ -305,4 +305,12 @@ test("with a role on a project (SGN-10) a guest's notification about it leads to
 test('the project of an address: only its own pages, none of the organisation (SGN-10)', () => {
   for (const path of ['/o/acme/specs/NEX', '/o/acme/specs/nex', '/o/acme/specs/NEX/', '/o/acme/specs/NEX/items/NEX-4']) expect([path, projectKeyOfPath(path)]).toEqual([path, 'NEX'])
   for (const path of ['/o/acme', '/o/acme/specs', '/o/acme/specs/', '/o/acme/settings/members', '/o/acme/specs/N', '/o/acme/specs/NEX%2F..', '/o/acme/agents/NEX', '/shared/acme/NEX']) expect([path, projectKeyOfPath(path)]).toEqual([path, null])
+})
+
+test('SGN-10: a guest with a role on a project stays on its pages and on the page that searches it', () => {
+  const projects = [{ key: 'NEX' }]
+  for (const path of ['/o/acme/specs/NEX', '/o/acme/specs/nex/items/NEX-4', '/o/acme/specs/search', '/o/acme/specs/search/']) expect([path, isGuestsPage(path, projects)]).toEqual([path, true])
+  for (const path of ['/o/acme/specs', '/o/acme/specs/OPS', '/o/acme/specs/search/more', '/o/acme/settings/members', '/o/acme']) expect([path, isGuestsPage(path, projects)]).toEqual([path, false])
+  // a guest of single documents has no project to search
+  for (const none of [undefined, []]) expect(isGuestsPage('/o/acme/specs/search', none)).toBe(false)
 })
