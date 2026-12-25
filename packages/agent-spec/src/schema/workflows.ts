@@ -144,7 +144,7 @@ const STEP_SCHEMAS = [
   z.strictObject({ kind: z.literal('agent'), ...working, agent: IdSchema.describe('A file in agents/.') }),
   z.strictObject({ kind: z.literal('read'), ...working, read: IdSchema.describe('A file in ontology/reads/.') }),
   z.strictObject({ kind: z.literal('rule'), ...head, with: withSchema, on_failure, rule: IdSchema.describe('A file in ontology/rules/.') }),
-  z.strictObject({ kind: z.literal('action'), ...working, retry: ActionRetrySchema.describe('Trying again when it is proven that nothing has happened. Without it, there is one attempt.').optional(), action: IdSchema.describe('A file in ontology/actions/.') }),
+  z.strictObject({ kind: z.literal('action'), ...working, retry: ActionRetrySchema.describe('Trying again when it is proven that nothing has happened. Without it, there is one attempt.').optional(), on_failure: OnFailureSchema.describe('What happens when the action fails or nobody knows whether it happened. The check of the whole package asks for it.').optional(), action: IdSchema.describe('A file in ontology/actions/.') }),
   z
     .strictObject({
       kind: z.literal('ask'),

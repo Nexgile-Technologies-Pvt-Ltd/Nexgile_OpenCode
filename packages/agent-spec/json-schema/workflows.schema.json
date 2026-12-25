@@ -1186,7 +1186,7 @@
                   "additionalProperties": false
                 }
               ],
-              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+              "description": "What happens when the action fails or nobody knows whether it happened. The check of the whole package asks for it."
             },
             "action": {
               "type": "string",

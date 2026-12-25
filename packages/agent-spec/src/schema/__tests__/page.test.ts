@@ -7,7 +7,9 @@ import type { z } from 'zod'
 import { readFolder } from '../../../scripts/check-folder.ts'
 import { readPage, writtenPage } from '../../../scripts/format-page.ts'
 import { jsonSchemaFiles } from '../../../scripts/json-schema.ts'
-import { ApprovalSchema, DataSchemaSchema, LimitSchema, PACKAGE_PARTS, RuleSchema, partOfPath, readPackageParts, readPart } from '../index.ts'
+import { parseExpression } from '../../expr/index.ts'
+import { ApprovalSchema, DataSchemaSchema, LimitSchema, PACKAGE_PARTS, RuleSchema, StepsSchema, partOfPath, readPackageParts, readPart } from '../index.ts'
+import { fixture, fixtureNames } from './fixtures.ts'
 import { valid } from './helpers.ts'
 
 const page = readPage()
@@ -15,11 +17,21 @@ const blocks = [...page.matchAll(/(?:<!-- example: ([^ ]+) -->\n\n)?```(\w*)\n([
 const yaml = blocks.filter(({ language }) => language === 'yaml')
 const rule = { id: 'r', title: 'R', input: { type: 'object', properties: { amount: { type: 'string', format: 'decimal' } } }, output: { type: 'object', properties: { allowed: { type: 'boolean' } } }, state: 'draft', source: { kind: 'person', ref: 'Mia' }, owner: 'role:a', valid: { from: '2027-01-01', until: null } }
 
+/** Every expression in a value, by the fields that hold one. */
+function* expressionsIn(value: unknown, field = ''): Generator<string> {
+  if (typeof value === 'string') {
+    if (['expect', 'expr', 'is_error', 'allowed'].includes(field) || (field === 'when' && value !== 'always' && value !== 'never') || (field === 'until' && value.includes('=='))) yield value
+  } else if (typeof value === 'object' && value !== null) {
+    for (const [key, item] of Object.entries(value)) yield* expressionsIn(item, Array.isArray(value) ? field : key)
+  }
+}
+
 /** What a block without a file shows is said by its first line. */
 const kinds: Record<string, { schema: z.ZodType; whole?: (value: unknown) => unknown }> = {
   'a shape': { schema: DataSchemaSchema },
   'a limit': { schema: LimitSchema },
   'an approval': { schema: ApprovalSchema },
+  steps: { schema: StepsSchema },
   'expressions of a rule': { schema: RuleSchema, whole: (expressions) => ({ ...rule, expressions }) },
 }
 
@@ -48,6 +60,16 @@ describe('docs/agents/package-format.md', () => {
       expect(Object.keys(kinds), `The first line of this block has to say what it shows:\n${text}`).toContain(kind)
       const { schema, whole } = kinds[kind]!
       valid(schema, whole ? whole(value) : value)
+    }
+  })
+
+  test('each expression in a block, in the text and in the example packages can be read', () => {
+    const words = [...page.matchAll(/`([^`\n]+)`/g)].map(([, text]) => text!).filter((text) => /\$\{.* (?:[<>]=?|==|and|or) /.test(text) && !text.startsWith('{') && !text.startsWith('question:'))
+    const all = [...words, ...yaml.flatMap(({ text }) => [...expressionsIn(parse(text))]), ...fixtureNames.flatMap((name) => [...expressionsIn(fixture(name))])]
+    expect(all.length).toBeGreaterThan(20)
+    for (const text of all) {
+      const result = parseExpression(text)
+      expect(result.ok ? '' : result.problem.message, text).toBe('')
     }
   })
 

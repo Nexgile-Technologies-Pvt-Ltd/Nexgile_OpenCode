@@ -4,7 +4,7 @@ An agent package is a folder of text files. It says which agents there are, how 
 rules hold, what may be changed in which business system, how much of it, and who has to say yes. Studio, the kit for
 developers and the Runtime read and write the same folder. This page describes version 1, `nexgile.agents/v1`.
 
-The examples and the lists of fields are written by a command from the code, so they are always right.
+The examples and the lists of fields are written by a command from the code.
 
 ## Your first package
 
@@ -68,7 +68,8 @@ max_model_calls: 3
 
 <!-- end -->
 
-Check the folder. The command names each mistake with its file, its place and what to write:
+Check the folder. Run the command in this repository, with the path of your folder, which can lie anywhere. It names each
+mistake with its file, its place and what to write:
 
 ```sh
 bun packages/agent-spec/scripts/check-folder.ts letter-reader
@@ -79,7 +80,8 @@ bun packages/agent-spec/scripts/check-folder.ts letter-reader
 
 ## The files
 
-Only `agent-package.yaml` is always needed, with at least one agent, one workflow or one entry of the business map.
+Only `agent-package.yaml` is always needed, with at least one agent, one workflow or one entry of the business map. A
+package with an agent also needs `models.yaml`, and one that reads or changes something needs `connections.yaml`.
 
 | File | Holds |
 | --- | --- |
@@ -111,8 +113,12 @@ The five folders in `ontology` are the business map. Another file, or a file in 
 - **People:** `role:finance-lead` is a role, and the settings of the area say who has it. `person:mia@acme.test` is one
   person.
 - **References** stand in `${…}`: `${input.invoiceId}` is a field of the input, `${steps.invoice.output.status}` a field
-  that an earlier step gave, `${run.caseId}` the case. In a line with braces or a colon, put quotes around the text.
-- **Expressions** compare and calculate: `decimal(${input.amount}) > 500`.
+  that an earlier step gave, `${run.caseId}` the case.
+- **Expressions** compare and calculate: `decimal(${input.amount}) > 500`, `${input.country} == 'DE'`,
+  `${steps.letter.output.complete} and ${input.days} <= 14`. A field that is `true` or `false` stands alone. All signs and
+  functions are in [Expressions](expressions.md).
+- **Quotes** are needed around a text with a colon and a space in it, and around `${…}` inside `[ ]` or `{ }`:
+  `question: "Invoice ${input.invoiceId}: what happens now?"`. Without them YAML reads something else, and the check says so.
 
 ## The head
 
@@ -132,7 +138,9 @@ The five folders in `ontology` are the business map. Another file, or a file in 
 ## Agents
 
 An agent gets a task and some tools, and works until it has an answer of the right shape. It can do nothing that is not
-in its list of tools. With `mode: read` it only looks.
+in its list of tools. With `mode: read` it only looks. An answer of another shape is refused: the agent is told what is
+wrong and may repair it twice, then the step fails. `budget` and `max_model_calls` are ceilings and not a plan: an answer
+without tools takes one call, and each use of a tool about one more.
 
 <!-- example: refund/agents/letter-reader.yaml -->
 
@@ -361,8 +369,9 @@ deadline: 10d
 
 <!-- end -->
 
-**The case.** Two starts with the same `case.key` are one case: the second one gets the run that is there. So two letters
-about one invoice do not start two refunds.
+**The case.** Two starts with the same `case.key` are one case: the second one starts nothing and gets the run that is
+there. So two letters about one invoice do not start two refunds. This holds for the time in `case.keep`; after it, the
+same key starts a new run.
 
 **The order.** Steps are done one after the other, as they stand in the list. `after: [a, b]` waits for these two steps
 instead, and `after: []` begins at once. `when` is an expression: when it is false, the step is skipped, and its output is
@@ -372,7 +381,8 @@ missing.
 in the whole workflow. What happens inside `each` and `repeat` can be used outside only through their `output`.
 
 **When a step fails.** `on_failure` is `stop` (the run ends as failed), `continue` (the run goes on without the output of
-this step), or steps of its own and then one of the two. Every action needs one.
+this step), or steps of its own and then one of the two. Without it, a failed step ends the run. A step `action` has to
+say it: an action whose end nobody knows needs a person.
 
 ### Starting a workflow
 
@@ -445,11 +455,16 @@ For `agent`, `read`, `action`, `code`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `code`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
+
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `code`, `workflow`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
 | `on_failure.then` | yes | `stop`, `continue` | What comes after these steps. |
 
@@ -476,6 +491,7 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `retry` |  | fields | Trying again when it is proven that nothing has happened. Without it, there is one attempt. |
+| `on_failure` |  | `stop`, `continue` or fields | What happens when the action fails or nobody knows whether it happened. The check of the whole package asks for it. |
 | `action` | yes | text | A file in ontology/actions/. |
 
 **`kind: ask`**
@@ -569,8 +585,41 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 
 ### The form of a question
 
-The answers are the output of the step `ask`, each under the `id` of its field. A number comes back as the text of an
-amount.
+The answers are the output of the step `ask`, each under the `id` of its field. A choice gives the `value` of its option, a
+number the text of an amount, a file its reference. This asks for a yes or a no, and the step behind it uses the answer:
+
+```yaml
+# steps
+- id: ask-desk
+  title: Ask the travel desk
+  kind: ask
+  to: role:travel-desk
+  question: "Report ${input.reportNumber} has no receipts. Is it paid anyway?"
+  form:
+    - id: decision
+      label: Pay it?
+      kind: choice
+      required: true
+      options:
+        - { value: pay, label: Pay it }
+        - { value: return, label: Send it back }
+  deadline: 48h
+  stand_in: role:finance-lead
+- id: pay
+  title: What the desk said
+  kind: choose
+  branches:
+    - id: paid
+      title: Pay it
+      when: ${steps.ask-desk.output.decision} == 'pay'
+      steps:
+        - { id: done, title: Paid, kind: end, result: paid }
+  otherwise:
+    steps:
+      - { id: back, title: Sent back, kind: end, result: returned }
+```
+
+When the deadline is over, `stand_in` is asked too. When nobody answers until `give_up`, the step fails.
 
 <!-- fields: form -->
 
@@ -1300,13 +1349,14 @@ that no action of the test names is a failure.
 
 JSON Schema files for completion and hints are in
 [`packages/agent-spec/json-schema`](../../packages/agent-spec/json-schema). They know the fields and the words, and not
-everything that the check knows. In an editor that reads this line, put it at the top of a file:
+everything that the check knows. In an editor that reads this line, put it at the top of a file, with the way from your
+file to this repository:
 
 ```yaml
 # yaml-language-server: $schema=../json-schema/agents.schema.json
 ```
 
-## Changing the format
+## For the developers of this repository: changing the format
 
 The schemas are in [`packages/agent-spec/src/schema`](../../packages/agent-spec/src/schema). After a change of them run:
 

@@ -71,7 +71,9 @@ describe('a package as a whole', () => {
     expect(problemsOf({ ...empty, policies: { a: 'permit (principal, action, resource);' } })).toEqual(['agent-package.yaml  missing'])
     expect(problemsOf({ ...empty, agents: { a: smallestAgent } })).toEqual([])
     expect(problemsOf({ ...empty, workflows: { w: smallestWorkflow } })).toEqual([])
-    expect(problemsOf({ ...empty, actions: { 'book-refund': bookRefund } })).toEqual([])
+    const all = fixture('everything')
+    for (const part of ['agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions'] as const) expect(problemsOf({ ...empty, [part]: all[part] }), part).toEqual([])
+    for (const part of ['connections', 'models', 'skills', 'tests'] as const) expect(problemsOf({ ...empty, [part]: all[part] }), part).toEqual(['agent-package.yaml  missing'])
   })
 
   test('the name of a file is the id in it', () => {
