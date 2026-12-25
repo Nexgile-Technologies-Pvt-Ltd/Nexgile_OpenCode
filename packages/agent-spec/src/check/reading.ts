@@ -32,7 +32,7 @@ function forgotten({ file, path, code }: FileProblem, content: unknown): Forgott
     return {
       code: 'WRITE_WITHOUT_LIMIT',
       message: path.length === 1 ? 'This action does not say how much it may do.' : 'This action has no limit, and gives no reason for it.',
-      fix: `Write "limit" into ${file}, such as { count_of: actions, max: 20, per: day, for: workflow } or { sum_of: "\${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }. Without a limit write { max: none, reason: "..." } with the true reason.`,
+      fix: `Write "limit" into ${file}, such as { count_of: actions, max: 20, per: day, for: workflow }, or for an amount of money in its input { sum_of: "\${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }. Without a limit write { max: none, reason: "..." } with the true reason.`,
       at: ['limit'], value: { max: 'none', reason: LATER },
     }
   }

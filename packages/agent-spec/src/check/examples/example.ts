@@ -1,6 +1,6 @@
 /**
  * A package with one mistake: a good package of `fixtures/v1`, and what somebody changed in it. The tests of the check, the page
- * docs/agents/checks.md and the measurement with a model (`scripts/repair.ts`) use the same ones.
+ * docs/agents/checks.md and the measurement with a model (`packages/agent-runtime/src/package-repair`) use the same ones.
  */
 import type { PackageFiles } from '../../files/index.ts'
 

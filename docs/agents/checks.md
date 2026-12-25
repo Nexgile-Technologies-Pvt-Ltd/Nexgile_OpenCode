@@ -59,7 +59,7 @@ An action does not say how much it may do, and gives no reason for having no lim
 ```
 
 - **The check says:** This action does not say how much it may do.
-- **Repair:** Write "limit" into ontology/actions/book-refund.yaml, such as { count_of: actions, max: 20, per: day, for: workflow } or { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }. Without a limit write { max: none, reason: "..." } with the true reason.
+- **Repair:** Write "limit" into ontology/actions/book-refund.yaml, such as { count_of: actions, max: 20, per: day, for: workflow }, or for an amount of money in its input { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }. Without a limit write { max: none, reason: "..." } with the true reason.
 
 ### WRITE_WITHOUT_APPROVAL_CHOICE
 
@@ -556,3 +556,17 @@ for (const { file, line, column, code, severity, path, message, fix } of finding
 It takes what `readPackage` gave, too, so that an editor reads the files once. It runs in a browser, in Node.js and in Bun, and never
 throws because of what a file holds. A new code needs its sentences in `src/check/codes.ts` and a package that has only this mistake in
 `src/check/examples`; `bun run docs` in `packages/agent-spec` writes this page, and a test fails when it is old.
+
+### Are the messages good enough?
+
+A person or a model has to be able to repair a package from the findings alone. That is measured: a model gets each of the 50 packages of
+the [safety codes](#safety) with its findings, changes files, and gets the findings that are left, at most three rounds. The target is 45
+of 50. When it is missed, the sentences of the codes that failed most are to be improved.
+
+```sh
+ANTHROPIC_API_KEY=... bun packages/agent-runtime/src/package-repair/run.ts --model claude-haiku-5-5 --prices 0.10,0.50
+```
+
+It prints a table for each code, the number of answers, the cost and the exact version of the model. `--only KEY_NOT_UNIQUE` takes one code.
+Code decides whether a package is repaired. No finding is not enough: a model that writes `state: approved` itself, writes a policy for
+everybody, or takes out a prohibition or a step has not repaired it. `repairPackage` is the loop, for any `ModelClient` and any package.

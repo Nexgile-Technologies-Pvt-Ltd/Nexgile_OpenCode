@@ -1,4 +1,4 @@
-/** Every broken package. They are for tests, for the page docs/agents/checks.md and for `scripts/repair.ts`; the check itself does not use them. */
+/** Every broken package. They are for tests, for the page docs/agents/checks.md and for `packages/agent-runtime/src/package-repair`; the check itself does not use them. */
 import { EXPRESSION_EXAMPLES } from './expressions.ts'
 import type { Example } from './example.ts'
 import { FILE_EXAMPLES } from './files.ts'

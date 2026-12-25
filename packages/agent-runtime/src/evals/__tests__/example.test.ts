@@ -2,8 +2,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { checkPackage } from '@nexgile/agent-spec/check'
 import { readPackage } from '@nexgile/agent-spec/files'
-import { checkExpressions } from '@nexgile/agent-spec/places'
 import { type FakeBusiness, startFakeBusiness } from '../../../../../infra/dev/fake-business.ts'
 
 const folder = join(import.meta.dir, '../../../examples/refund')
@@ -18,7 +18,7 @@ beforeAll(async () => {
 afterAll(() => business.stop())
 
 test('the example has no finding', () => {
-  expect(checkExpressions(pkg)).toEqual([])
+  expect(checkPackage(read).findings).toEqual([])
 })
 
 test('it has the cases that a refund needs', () => {
