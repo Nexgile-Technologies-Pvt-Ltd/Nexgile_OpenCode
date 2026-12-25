@@ -106,6 +106,19 @@ describe('the results of the checks', () => {
     expect(await m.entry(id, 'object/invoice')).toMatchObject({ state: 'outdated', checks: { results: PASSED.map(({ name }) => ({ name, outcome: 'passed' })) } })
   })
 
+  test('do not make anybody forget whose words an entry outside the package has, and whoever brings them is no author', async () => {
+    const id = await m.project()
+    const customer = { kind: 'object' as const, content: { id: 'customer', title: 'Customer', table: 'public.customers', key: ['id'], fields: { id: { type: 'integer' } }, source: { kind: 'database', ref: 'orders', place: 'public.customers' } } }
+    expect((await m.w.call(m.c.members.A.admin, 'POST', m.url(id, '/drafts'), { from: 'from-sql', entries: [customer] })).status).toBe(200)
+    const writers = async () => ((await m.w.t.admin`select about->'writers' as writers from studio_map_entries where project_id = ${id} and entry_id = 'customer'`) as Array<{ writers: string[] }>)[0]!.writers
+    expect(await writers()).toEqual([m.c.members.A.admin.userId])
+    // news, and then the same again
+    for (const at of [ago(2_000), ago(1_000)]) {
+      await put(id, { 'object/customer': PASSED }, { at })
+      expect([(await m.entry(id, 'object/customer')).checks?.at, await writers()]).toEqual([at, [m.c.members.A.admin.userId]])
+    }
+  })
+
   test('of an entry without a source do not make it tested, and a clock that is ahead writes no time of the future', async () => {
     const id = await m.project([{ path: 'ontology/objects/order.yaml', content: 'id: order\ntitle: Order\ntable: public.orders\nkey: [id]\nfields: { id: { type: integer } }\n' }])
     expect(await put(id, { 'object/order': PASSED }, { at: ago(-3_600_000) })).toMatchObject({ passed: 0, failed: 1 })
