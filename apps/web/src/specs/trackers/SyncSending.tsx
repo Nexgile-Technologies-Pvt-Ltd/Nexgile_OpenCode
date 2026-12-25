@@ -79,7 +79,7 @@ export function SyncSending({ orgId, orgSlug, projectKey, view, client, busy, lo
   const button = (name: string, label: string, press: () => void, danger = false) => (
     <SecondaryButton className={`min-h-9 w-fit ${danger ? '!text-destructive hover:!bg-destructive-tint' : ''}`} disabled={busy} onClick={press} data-sync-sending-action={name}>{label}</SecondaryButton>
   )
-  const itemLink = (item: { key: string; title: string }) => <ShellLink href={workItemPath(orgSlug, projectKey, item.key)} className="underline underline-offset-2 wrap-anywhere">{t('specs.trackers.sync.sending.item', { key: item.key, title: item.title })}</ShellLink>
+  const itemLink = (item: { key: string; title: string }) => <ShellLink href={workItemPath(orgSlug, projectKey, item.key)} className="inline-flex min-h-6 items-center underline underline-offset-2 wrap-anywhere">{t('specs.trackers.sync.sending.item', { key: item.key, title: item.title })}</ShellLink>
 
   return (
     <Section name="sending" title={t('specs.trackers.sync.sending.title')} help={t('specs.trackers.sync.sending.help')}>

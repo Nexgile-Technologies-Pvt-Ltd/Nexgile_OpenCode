@@ -224,6 +224,19 @@ describe('changed on both sides', () => {
     const { comments, status } = cloud.see(keys[0]!)
     expect([comments.length, status]).toEqual([6, 'To Do'])
     expect((await read(items[0]!)).ticket?.problems).toEqual([{ field: 'status', code: 'changed_back', value: 'To Do' }])
+    // a person who mended the rule tries again, on the item or on the page of the project
+    expect((await retryItem(items[0]!)).status).toBe(200)
+    await settle()
+    expect(cloud.see(keys[0]!).status).toBe('In Progress')
+    expect((await read(items[0]!)).ticket?.problems).toEqual([])
+    for (let i = 0; i < 6; i++) {
+      cloud.change(keys[0]!, { status: 'To Do', by: sam })
+      await minutes(id, 5)
+    }
+    expect((await read(items[0]!)).ticket?.problems).toEqual([{ field: 'status', code: 'changed_back', value: 'To Do' }])
+    expect((await retryAll(id)).status).toBe(200)
+    await settle()
+    expect(cloud.see(keys[0]!).status).toBe('In Progress')
     // an hour later it is put right again, and so is a new value of the item at once
     await patch(items[0]!, { status: 'in_review' })
     await settle()

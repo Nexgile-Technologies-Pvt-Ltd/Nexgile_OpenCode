@@ -26,7 +26,7 @@ import { lookAgain, syncOf, type SyncRow } from '../sync/store.ts'
 import { statusChoices } from './compare.ts'
 import { sendSoon } from './queue.ts'
 import { openWriter } from './send.ts'
-import { countToSend, forgetWriter, letSend, setSending, storeWriter, writerOf } from './store.ts'
+import { countAnew, countToSend, forgetWriter, letSend, setSending, storeWriter, writerOf } from './store.ts'
 
 /** A person waits for these calls. */
 const CALL_TIMEOUT_MS = 25_000
@@ -121,6 +121,7 @@ export async function startSending(deps: SendingDeps, caller: ConnectionCaller, 
       if (credential) await storeWriter(tx, deps.connections.encryptForOrg, tracker.connectionId, { credential, expiresAt, by: caller.userId }, new Date(deps.now()))
       else if (!(await writerOf(tx, tracker.connectionId))) throw conflict('changed', 'The token was deleted meanwhile.')
       await setSending(tx, trackerId, true)
+      await countAnew(tx, trackerId)
       await lookAgain(tx, trackerId, 'refused')
       await record(tx, deps, caller, 'specs.tracker.sending_started', trackerId, { project_id: tracker.projectId, set_here: sendsOf(now.sync.owners), new_access: credential !== undefined, expires_at: expiresAt?.toISOString() ?? null })
       await sendSoon(tx, trackerId)
@@ -140,6 +141,7 @@ export async function stopSending(tx: OrgTx, deps: Pick<SendingDeps, 'auditSink'
 
 /** Tries everything again that the tracker did not take, and at once what a problem of the token held up. */
 export async function sendRefusedAgain(tx: OrgTx, deps: Pick<SendingDeps, 'auditSink'>, caller: ConnectionCaller, tracker: TrackerRow): Promise<void> {
+  await countAnew(tx, tracker.id)
   await lookAgain(tx, tracker.id, 'refused')
   await letSend(tx, tracker.id)
   await record(tx, deps, caller, 'specs.tracker.sending_retried', tracker.id, { project_id: tracker.projectId })

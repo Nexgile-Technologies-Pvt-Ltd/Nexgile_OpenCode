@@ -176,11 +176,20 @@ export async function settleSent(tx: OrgTx, pairId: string, to: { version: numbe
     where org_id = ${tx.orgId} and id = ${pairId}`
 }
 
+/** What is known of the fields, without how often each was put right: a person asks for another try, so it is counted anew. */
+const uncounted = (tx: OrgTx) => tx.fragment`(select coalesce(jsonb_object_agg(k.key, k.value - 'back'), '{}'::jsonb) from jsonb_each(known) k)`
+
 /** The pair is looked at again: a person changed something that nobody here can see, such as a rule of the workflow. */
 export async function sendAgain(tx: OrgTx, itemId: string): Promise<string | null> {
   const [row] = await tx.named('trackers.sending.again')<{ trackerId: string }>`
-    update tracker_links set sent_seen = null, seen = case when problems <> '[]'::jsonb then null else seen end where org_id = ${tx.orgId} and item_id = ${itemId} returning tracker_id as "trackerId"`
+    update tracker_links set sent_seen = null, seen = case when problems <> '[]'::jsonb then null else seen end, known = ${uncounted(tx)} where org_id = ${tx.orgId} and item_id = ${itemId} returning tracker_id as "trackerId"`
   return row?.trackerId ?? null
+}
+
+/** A person asks for another try of a whole project: also of what the tracker changed back again and again. */
+export async function countAnew(tx: OrgTx, trackerId: string): Promise<void> {
+  await tx.named('trackers.sending.count_anew')`
+    update tracker_links set known = ${uncounted(tx)} where org_id = ${tx.orgId} and tracker_id = ${trackerId} and send_problems @> '[{"code": "changed_back"}]'::jsonb`
 }
 
 /** Who the accounts of the Jira at `address` are, both ways; of two accounts of one person the one that was said last. */
