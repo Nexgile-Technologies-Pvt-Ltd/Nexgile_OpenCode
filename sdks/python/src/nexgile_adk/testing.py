@@ -19,7 +19,7 @@ from typing import ClassVar, Literal, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.agents import Agent
-from nexgile_adk.entries import Action, Read
+from nexgile_adk.entries import Action, Read, Rule
 from nexgile_adk.expr import StepReference
 from nexgile_adk.part import (
     Condition,
@@ -42,7 +42,7 @@ from nexgile_adk.part import (
 from nexgile_adk.resources import Connection
 from nexgile_adk.workflows import Workflow
 
-__all__ = ["PackageTest", "answer", "expect", "fault", "filled", "happened", "other_change", "package_test", "shows"]
+__all__ = ["PackageTest", "answer", "expect", "fault", "filled", "happened", "made_from", "other_change", "package_test", "shows"]
 
 Values: TypeAlias = Mapping[str, Value]
 
@@ -175,6 +175,17 @@ def expect(
     return Expect(value, tuple(part for group in groups for one in group for part in one.uses))
 
 
+@dataclass(frozen=True, slots=True)
+class MadeFrom:
+    digest: str
+    test: str
+
+
+def made_from(digest: str, test: str) -> MadeFrom:
+    """Stands only in a test that ``nexgile-agents tests make`` made from a rule or an action. Without it, nothing makes the test again."""
+    return MadeFrom(digest, test)
+
+
 class PackageTest(Part):
     __slots__ = ()
     kind: ClassVar[str] = "test"
@@ -184,7 +195,7 @@ class PackageTest(Part):
 
 def package_test(
     id: str,
-    of: Workflow | Agent,
+    of: Workflow | Agent | Rule | Action,
     *,
     title: str | None = None,
     description: str | None = None,
@@ -195,13 +206,16 @@ def package_test(
     answers: Sequence[Answer] | None = None,
     faults: Sequence[Fault] | None = None,
     expect: Expect,
+    made_from: MadeFrom | None = None,
 ) -> PackageTest:
-    """One test, of a workflow or of an agent alone. It has to pass in every run before a release, unless ``must=False``.
+    """One test, of a workflow or of one agent, one rule or one action alone. It has to pass in every run before a release, unless
+    ``must=False``.
 
     ``start`` says what each business system holds at the start, by the name of its connection, and ``at`` what time it is.
     """
     value = written(
-        id=checked_id(id, "a test"), title=title_from(id, title), description=description, **{of.kind: of.id}, must=must,
+        id=checked_id(id, "a test"), title=title_from(id, title), description=description, **{of.kind: of.id},
+        made_from=None if made_from is None else {"entry": f"{of.kind}:{of.id}", "digest": made_from.digest, "test": made_from.test}, must=must,
         at=None if at is None else moment_text(at), start=start, input=input, answers=None if answers is None else [one.value for one in answers],
         faults=None if faults is None else [one.value for one in faults], expect=expect.value,
     )  # fmt: skip

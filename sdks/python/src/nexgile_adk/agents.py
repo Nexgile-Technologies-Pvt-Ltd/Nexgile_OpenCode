@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import ClassVar, Literal
 
+from nexgile_adk._yaml import Json
 from nexgile_adk.data import Fields, maybe_shape, shape_of
 from nexgile_adk.entries import Action, BusinessObject, Read, Rule
 from nexgile_adk.part import Duration, Money, Part, Used, checked_id, maybe_duration, money_fields, place_of_caller, title_from, written
 from nexgile_adk.resources import Model, Skill
 
-__all__ = ["Agent", "agent"]
+__all__ = ["Agent", "Helper", "Team", "agent", "helper", "team"]
 
 
 class Agent(Part):
@@ -18,6 +20,42 @@ class Agent(Part):
     kind: ClassVar[str] = "agent"
     before: ClassVar[str] = "agents/"
     after: ClassVar[str] = ".yaml"
+
+
+@dataclass(frozen=True, slots=True)
+class Helper:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def helper(agent: Agent | str, *, hands_over: Sequence[BusinessObject | str] | None = None) -> Helper:
+    """An agent that another one can ask, and the objects that it may change in that time: ``helper(clerk, hands_over=[customer])``.
+
+    While it works, nobody else in the case may change them.
+    """
+    used = Used()
+    value = written(agent=used.id(agent), hands_over=None if hands_over is None else [used.id(one) for one in hands_over])
+    return Helper(value, tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
+class Team:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def team(*helpers: Helper | Agent | str, tools: Sequence[Read | Action | Rule | str] | None = None, at_once: int | None = None) -> Team:
+    """The agents that an agent can ask: ``team(payments, helper(clerk, hands_over=[customer]), tools=[find_payments, write_note])``.
+
+    A helper may never do more than the agent that asks it, so each tool of a helper stands here or in the ``tools`` of the agent. ``at_once``
+    helpers work side by side, 4 when nothing is written. A helper has no helpers.
+    """
+    used = Used()
+    all = [one if isinstance(one, Helper) else helper(one) for one in helpers]
+    value = written(
+        helpers=[one.value for one in all], tools=None if tools is None else [used.ref(tool) for tool in tools], at_once=at_once
+    )
+    return Team(value, (*(part for one in all for part in one.uses), *used.parts))
 
 
 def agent(
@@ -34,6 +72,7 @@ def agent(
     skills: Sequence[Skill | str] | None = None,
     input: Fields | None = None,
     output: Fields,
+    team: Team | None = None,
     budget: Money,
     budget_tokens: int | None = None,
     max_model_calls: int,
@@ -54,14 +93,14 @@ def agent(
 
     With the ``mode`` ``read`` it can only look, with ``act`` it may also use the actions in its ``tools``. It is told about the objects and
     rules that it ``knows``. An answer of another shape than ``output`` is refused. ``budget``, ``max_model_calls`` and ``timeout`` are for one
-    step; the step ends before the call that would pass the budget.
+    step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask.
     """
     used = Used()
     value = written(
         id=checked_id(id, "an agent"), title=title_from(id, title), description=description, role=role, instructions=instructions, model=used.id(model),
         mode=mode, tools=[used.ref(tool) for tool in tools], knows=None if knows is None else [used.ref(entry) for entry in knows],
         skills=None if skills is None else [used.id(one) for one in skills], input=maybe_shape(input), output=shape_of(output),
-        budget=written(money=money_fields(budget), tokens=budget_tokens), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
+        team=None if team is None else team.value, budget=written(money=money_fields(budget), tokens=budget_tokens), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
         max_tool_calls=max_tool_calls, timeout=maybe_duration(timeout),
     )  # fmt: skip
-    return Agent(id, value, place_of_caller(), tuple(used.parts))
+    return Agent(id, value, place_of_caller(), (*used.parts, *(() if team is None else team.uses)))

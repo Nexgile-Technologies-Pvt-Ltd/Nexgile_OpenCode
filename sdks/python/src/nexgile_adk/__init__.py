@@ -9,7 +9,7 @@ It describes and runs nothing. `build` gives the files of the package, the same 
 """
 
 from nexgile_adk import approval, call, data, decide, expr, form, limit, start, testing
-from nexgile_adk.agents import Agent, agent
+from nexgile_adk.agents import Agent, agent, helper, team
 from nexgile_adk.checking import Finding
 from nexgile_adk.entries import (
     Action,
@@ -38,6 +38,6 @@ from nexgile_adk.workflows import Step, Steps, Workflow, decides_about, retry, w
 __all__ = [
     "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Connection", "Finding", "Link", "Model", "Money", "Place", "Policy", "Read", "Rule", "Skill", "Step",
     "Steps", "Value", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "approval", "approved", "build",
-    "business_object", "call", "check", "connection", "data", "decide", "decides_about", "expr", "form", "found_by", "limit", "link", "model", "money",
-    "person", "policy", "read", "retry", "role", "rule", "sent_in_field", "sent_in_header", "skill", "source", "start", "testing", "workflow",
+    "business_object", "call", "check", "connection", "data", "decide", "decides_about", "expr", "form", "found_by", "helper", "limit", "link", "model", "money",
+    "person", "policy", "read", "retry", "role", "rule", "sent_in_field", "sent_in_header", "skill", "source", "start", "team", "testing", "workflow",
 ]  # fmt: skip

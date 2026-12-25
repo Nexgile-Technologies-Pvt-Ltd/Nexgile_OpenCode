@@ -1,0 +1,77 @@
+/**
+ * The packages of packages/agent-spec/fixtures in Python: the kit for Python (sdks/python, ADK-5) writes every field of the format, with the
+ * bytes that TypeScript writes. It is one of the guards, because a new field of the format, or another form of its files, needs the Python
+ * side too: the field in sdks/python/src/nexgile_adk, and its use in sdks/python/tests/packages/everything.py.
+ *
+ * It needs `uv` (https://docs.astral.sh/uv/). Without it nothing is tested, and the test says so.
+ */
+import { expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { describeChanges } from '@nexgile/agent-spec/changes'
+import { readPackage, writePackage, type PackageModel } from '@nexgile/agent-spec/files'
+import { digestPackage } from '@nexgile/agent-spec/release'
+
+const FOLDER = resolve(import.meta.dir, '../../sdks/python')
+const uv = Bun.which('uv')
+if (!uv) console.warn('python-kit-packages.test.ts: uv is not installed, so nobody looked whether sdks/python can write every field of the format.')
+
+// the first run on a machine may load Python
+setDefaultTimeout(300_000)
+
+/** The files that one description in Python writes into a folder. The kit has no dependencies, so nothing is installed for it. */
+async function write(source: string, folder: string): Promise<string> {
+  const child = Bun.spawn([uv!, 'run', '--quiet', '--frozen', '--isolated', '--no-dev', '--python', '3.11', 'python', '-m', 'nexgile_adk', 'write', source, folder], {
+    cwd: FOLDER,
+    env: { ...process.env, NEXGILE_AGENTS: undefined, PYTHONDONTWRITEBYTECODE: '1', PYTHONUTF8: '1' },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const [out, error, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+  if (exit !== 0) throw new Error(`The kit for Python cannot write ${source}:\n${out}${error}`)
+  return out
+}
+
+const FIXTURES = resolve(import.meta.dir, '../../packages/agent-spec/fixtures/v1')
+const filesIn = async (folder: string) => {
+  const paths = [...new Bun.Glob('**/*').scanSync(folder)].map((path) => path.replaceAll('\\', '/')).sort()
+  return new Map(await Promise.all(paths.map(async (path) => [path, await Bun.file(join(folder, path)).bytes()] as const)))
+}
+const opened = async (folder: string) => {
+  const files = await filesIn(folder)
+  const read = readPackage(files)
+  if (!read.ok) throw new Error(JSON.stringify(read.problems, null, 2))
+  return { files, package: read.package }
+}
+
+// `everything` has every field of the format at least once
+test.skipIf(!uv).each([
+  ['refund', 'examples/refund/refund.py'],
+  ['everything', 'tests/packages/everything.py'],
+  // an agent that asks helpers, and a budget for a whole case
+  ['credit', 'tests/packages/credit.py'],
+])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {
+  const folder = mkdtempSync(join(tmpdir(), 'nexgile-python-'))
+  try {
+    const out = await write(source, folder)
+    const [ours, theirs] = await Promise.all([opened(folder), opened(join(FIXTURES, name))])
+    const { changes, unreadable } = describeChanges(theirs.package, ours.package)
+    expect({ changes, unreadable }).toEqual({ changes: [], unreadable: [] })
+    // field by field, also those that say what holds without them. The YAML has its texts in expressions between other quotes.
+    const quoted = (value: unknown): unknown => JSON.parse(JSON.stringify(value), (_, text: unknown) => (typeof text === 'string' && text.includes('${') ? text.replace(/'([^']*)'/g, '"$1"') : text))
+    expect(ours.package.model as unknown).toEqual(quoted(theirs.package.model))
+
+    // the connections and the models stand in the order of their names, whatever the order of the code
+    const byName = <T>(group: Record<string, T>) => Object.fromEntries(Object.entries(group).sort(([a], [b]) => (a < b ? -1 : 1)))
+    const { connections, models, ...rest } = ours.package.model as Required<PackageModel>
+    const written = writePackage({ ...rest, connections: { connections: byName(connections.connections) }, models: { models: byName(models.models) } })
+    if (!written.ok) throw new Error(JSON.stringify(written.problems, null, 2))
+    const texts = (files: Map<string, Uint8Array>) => Object.fromEntries([...files].map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]))
+    expect(texts(ours.files)).toEqual(texts(written.files))
+    const digest = await digestPackage(written.files)
+    expect(out).toContain(`${ours.files.size} files, digest ${digest.ok && digest.digest}`)
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+})

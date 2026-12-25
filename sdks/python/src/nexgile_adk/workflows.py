@@ -22,6 +22,7 @@ from nexgile_adk.part import (
     Condition,
     Duration,
     Given,
+    Money,
     Part,
     Place,
     Role,
@@ -33,6 +34,7 @@ from nexgile_adk.part import (
     json_of,
     maybe_duration,
     maybe_expression,
+    money_fields,
     place_of_caller,
     title_from,
     written,
@@ -693,6 +695,8 @@ def workflow(
     triggers: Sequence[Trigger] = (),
     input: Fields,
     deadline: Duration,
+    budget: Money | None = None,
+    budget_tokens: int | None = None,
     decides_about: DecidesAbout | None = None,
 ) -> Callable[[Callable[[Steps], Input | None]], Workflow]:
     """How a case is worked on, step by step.
@@ -710,8 +714,11 @@ def workflow(
 
     What the function returns is the output of the workflow. ``case_key`` says what makes two starts the same case, and for ``case_keep`` the
     same key gives the run that is there. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
+    ``budget`` is for all agents of one case together; without it, only the budget of each agent counts.
     """
     place = place_of_caller()
+    if budget is None and budget_tokens is not None:
+        raise WrongPackage('The tokens of a case stand beside its money: budget=money("2.00", "EUR"), budget_tokens=100_000.')
 
     def describe(function: Callable[[Steps], Input | None]) -> Workflow:
         w = Steps()
@@ -725,7 +732,9 @@ def workflow(
             ),
             "steps": w._list,
             **written(
-                output=output, deadline=duration_text(deadline), on_failure=None if w._after_failure is None else {"steps": w._after_failure},
+                output=output, deadline=duration_text(deadline),
+                budget=None if budget is None else written(money=money_fields(budget), tokens=budget_tokens),
+                on_failure=None if w._after_failure is None else {"steps": w._after_failure},
                 decides_about=None if decides_about is None else decides_about.value,
             ),
         }  # fmt: skip

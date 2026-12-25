@@ -76,4 +76,4 @@ uv run mypy          # the types, in strict mode
 uv run ruff check . && uv run ruff format .
 ```
 
-`bun test ./scripts/__tests__/python-kit.test.ts` runs all of it with Python 3.11, 3.12 and 3.13, as the checks on GitHub do, and compares the files with those that TypeScript writes.
+`bun test ./scripts/__tests__/python-kit.test.ts` runs all of it with Python 3.11, 3.12 and 3.13, as the checks on GitHub do. `bun test ./scripts/__tests__/python-kit-packages.test.ts` compares the files with those that TypeScript writes; it is one of `bun run test:guards`, so a new field of the format does not reach `main` without the Python side.

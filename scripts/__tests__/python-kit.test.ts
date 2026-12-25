@@ -1,15 +1,11 @@
 /**
  * The kit for Python (sdks/python, ADK-5) in the same run as everything else: its own tests on each version of Python that it promises,
- * and what only this side can say about it. Without `uv` nothing of it can run, and the tests say so.
+ * and what only this side can say about it. The packages that it writes are in python-kit-packages.test.ts, one of the guards. Without `uv`
+ * nothing of it can run, and the tests say so.
  */
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { describeChanges } from '@nexgile/agent-spec/changes'
 import { parseExpression, type Expr } from '@nexgile/agent-spec/expr'
-import { readPackage, writePackage, type PackageModel } from '@nexgile/agent-spec/files'
-import { digestPackage } from '@nexgile/agent-spec/release'
 import { freshBlock } from '../../packages/agent-spec/src/files/fresh.ts'
 
 const FOLDER = resolve(import.meta.dir, '../../sdks/python')
@@ -59,48 +55,6 @@ test.skipIf(!uv)('what it writes in another way than the shared list means the s
   const pairs = JSON.parse(out) as Array<[theirs: string, ours: string]>
   expect(pairs.length).toBeGreaterThan(0)
   for (const [theirs, ours] of pairs) expect(meaning(ours)).toEqual(meaning(theirs))
-})
-
-const FIXTURES = resolve(import.meta.dir, '../../packages/agent-spec/fixtures/v1')
-const filesIn = async (folder: string) => {
-  const paths = [...new Bun.Glob('**/*').scanSync(folder)].map((path) => path.replaceAll('\\', '/')).sort()
-  return new Map(await Promise.all(paths.map(async (path) => [path, await Bun.file(join(folder, path)).bytes()] as const)))
-}
-const opened = async (folder: string) => {
-  const files = await filesIn(folder)
-  const read = readPackage(files)
-  if (!read.ok) throw new Error(JSON.stringify(read.problems, null, 2))
-  return { files, package: read.package }
-}
-
-// `everything` has every field of the format at least once
-test.skipIf(!uv).each([
-  ['refund', 'examples/refund/refund.py'],
-  ['everything', 'tests/packages/everything.py'],
-])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {
-  const folder = mkdtempSync(join(tmpdir(), 'nexgile-python-'))
-  try {
-    const { exit, out } = await run(VERSIONS[0]!, 'python', '-m', 'nexgile_adk', 'write', source, folder)
-    if (exit !== 0) throw new Error(out)
-    const [ours, theirs] = await Promise.all([opened(folder), opened(join(FIXTURES, name))])
-    const { changes, unreadable } = describeChanges(theirs.package, ours.package)
-    expect({ changes, unreadable }).toEqual({ changes: [], unreadable: [] })
-    // field by field, also those that say what holds without them. The YAML has its texts in expressions between other quotes.
-    const quoted = (value: unknown): unknown => JSON.parse(JSON.stringify(value), (_, text: unknown) => (typeof text === 'string' && text.includes('${') ? text.replace(/'([^']*)'/g, '"$1"') : text))
-    expect(ours.package.model as unknown).toEqual(quoted(theirs.package.model))
-
-    // the connections and the models stand in the order of their names, whatever the order of the code
-    const byName = <T>(group: Record<string, T>) => Object.fromEntries(Object.entries(group).sort(([a], [b]) => (a < b ? -1 : 1)))
-    const { connections, models, ...rest } = ours.package.model as Required<PackageModel>
-    const written = writePackage({ ...rest, connections: { connections: byName(connections.connections) }, models: { models: byName(models.models) } })
-    if (!written.ok) throw new Error(JSON.stringify(written.problems, null, 2))
-    const texts = (files: Map<string, Uint8Array>) => Object.fromEntries([...files].map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]))
-    expect(texts(ours.files)).toEqual(texts(written.files))
-    const digest = await digestPackage(written.files)
-    expect(out).toContain(`${ours.files.size} files, digest ${digest.ok && digest.digest}`)
-  } finally {
-    rmSync(folder, { recursive: true, force: true })
-  }
 })
 
 /** Numbers that look random and are the same in each run. */

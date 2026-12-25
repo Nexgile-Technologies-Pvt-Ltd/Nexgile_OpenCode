@@ -31,6 +31,7 @@ from nexgile_adk.part import (
     expression_text,
     json_of,
     maybe_duration,
+    maybe_expression,
     moment_text,
     place_of_caller,
     title_from,
@@ -302,18 +303,20 @@ def check(
     expect: Condition[Found],
     *,
     with_: Mapping[str, Value] | Callable[[Given], Mapping[str, Value]] | None = None,
+    times: Condition[Found] | None = None,
     late: Duration | None = None,
 ) -> Check:
     """How the program sees afterwards that an action has happened: ``check(get_refund, lambda c: c.output.status == "booked")``.
 
-    ``with_`` is the input of the read, from the input of the action. Without it, fields of the same name are taken. ``late`` says how long
-    the system may need until the read shows the change.
+    ``with_`` is the input of the read, from the input of the action. Without it, fields of the same name are taken. ``times`` says how often
+    the read shows it: ``lambda c: length(c.output.items)``. Above 1 the system did it more than once, and the operators hear of it. ``late``
+    says how long the system may need until the read shows the change.
     """
     used = Used()
     return Check(
         written(
             read=used.id(read), with_=None if with_ is None else value_with(with_, Given()), expect=expression_text(expect, Found()),
-            late=maybe_duration(late),
+            times=maybe_expression(times, Found()), late=maybe_duration(late),
         ),
         tuple(used.parts),
     )  # fmt: skip

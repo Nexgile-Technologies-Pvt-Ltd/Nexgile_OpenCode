@@ -106,3 +106,7 @@ A rule cannot name another rule in this format, so a chain goes through an agent
 - when a field that names another file is missing in `references.ts`.
 
 A new line brings a new key, and the page needs a sentence for it.
+
+Both kits write every field too. `packages/adk/src/kit/__tests__/schema.test.ts` names a field that the TypeScript side cannot write. For Python,
+write the field in `packages/agent-spec/fixtures/v1/everything`: then the guard `scripts/__tests__/python-kit-packages.test.ts` fails until
+`sdks/python/src/nexgile_adk` can write it and `sdks/python/tests/packages/everything.py` uses it.

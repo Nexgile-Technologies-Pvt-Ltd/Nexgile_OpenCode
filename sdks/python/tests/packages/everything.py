@@ -42,7 +42,7 @@ from nexgile_adk import (
     testing,
     workflow,
 )  # fmt: skip
-from nexgile_adk.expr import decimal, is_missing, none_of
+from nexgile_adk.expr import decimal, is_missing, length, none_of
 
 DIGEST = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 LEAD, HEAD, MIA = role("shop-lead"), role("shop-head"), person("mia@acme.test")
@@ -154,12 +154,12 @@ by_search = read(
     input={"question": data.text(optional=True)}, output=data.list(data.text()),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
-by_tool = read(
-    "by-tool", title="By a tool", connection=tools, call=call.tool("find_order", DIGEST), input={}, output=data.text(),
+look_by_tool = read(
+    "look-by-tool", title="By a tool", connection=tools, call=call.tool("find_order", DIGEST), input={}, output=data.text(),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
-by_function = read(
-    "by-function", title="By a function", connection=own, call=call.function("findOrder", "3"), input={}, output=data.text(),
+look_by_function = read(
+    "look-by-function", title="By a function", connection=own, call=call.function("findOrder", "3"), input={}, output=data.text(),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 
@@ -210,7 +210,7 @@ close_order = action(
     undo="open-order",
     key=lambda c: [c.input.orderId],
     key_sent_as=sent_in_field("request_id"),
-    check=check(one_order, lambda c: c.output.status == "closed", with_=lambda c: {"orderId": c.input.orderId}, late=timedelta(minutes=15)),
+    check=check(one_order, lambda c: c.output.status == "closed", with_=lambda c: {"orderId": c.input.orderId}, times=lambda c: length(c.output.lines), late=timedelta(minutes=15)),
     limit=[limit.sum("amount", money("500.00", "EUR"), per="week", for_="area"), limit.count(20, per="hour", for_="person")],
     approval=approval.needed(
         by=LEAD, people=2, deadline="4h", stand_in=HEAD, give_up="24h", own="There are only two people.",
@@ -236,13 +236,13 @@ open_order = action(
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 AMOUNT = {"amount": data.decimal()}
-by_tool_ = action(
+by_tool = action(
     "by-tool", title="By a tool", object=order, connection=tools, call=call.tool("close_order", DIGEST), input=AMOUNT, effect="final",
     key=["${run.caseId}"], key_sent_as=sent_in_header("X-Request-Id"), check=check(one_order, lambda c: True), limit=limit.count(1, per="case", for_="workflow"),
     approval=approval.needed(when=lambda c: c.input.amount == Decimal("1.00"), by=LEAD, deadline="1m", stand_in=HEAD),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
-by_function_ = action(
+by_function = action(
     "by-function", title="By a function", object=order, connection=own, call=call.function("closeOrder", "3"), input=AMOUNT, effect="final",
     key=lambda c: [c.run.case_id], key_sent_as="none", check=check("one-order", "true"),
     limit=limit.sum(lambda c: c.input.amount, money("1.00", "USD"), per="month", for_="agent"), approval=approval.never("Nobody has to."),
@@ -400,7 +400,7 @@ package = agent_package(
     description="Every field of the format at least once.\nIt is no sensible process.\n",
     owner=MIA,
     parts=[
-        everything, about_a_person, order_buyer, by_table, by_query, by_search, by_tool, by_function, by_words, by_person, open_order, by_tool_, by_function_,
+        everything, about_a_person, order_buyer, by_table, by_query, by_search, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
         testing.package_test(
             "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",
@@ -417,5 +417,13 @@ package = agent_package(
             ),
         ),
         testing.package_test("one-agent", helper, title="The agent alone", input={}, expect=testing.expect(state="done")),
+        testing.package_test(
+            "one-rule", may_close, title="The rule alone", input={"country": "DE", "amount": "9.99", "days": 3}, made_from=testing.made_from(DIGEST, DIGEST),
+            expect=testing.expect(output=[lambda c: c.output.yes == True]),  # noqa: E712
+        ),
+        testing.package_test(
+            "one-action", close_order, title="The action alone", input={"amount": "1.00"},
+            expect=testing.expect(state="failed", actions=[testing.happened(close_order, 0)]),
+        ),
     ],
 )  # fmt: skip

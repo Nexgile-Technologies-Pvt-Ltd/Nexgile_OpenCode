@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from nexgile_adk import (
+    Agent,
     AgentPackage,
     Built,
     Place,
@@ -25,10 +26,12 @@ from nexgile_adk import (
     agent,
     agent_package,
     build,
+    business_object,
     call,
     connection,
     data,
     form,
+    helper,
     limit,
     model,
     money,
@@ -39,6 +42,7 @@ from nexgile_adk import (
     role,
     skill,
     source,
+    team,
     workflow,
 )  # fmt: skip
 from nexgile_adk._yaml import block
@@ -485,3 +489,34 @@ def test_a_package_without_parts_is_only_its_head() -> None:
     assert isinstance(empty, AgentPackage)
     assert list(build(empty).files) == ["agent-package.yaml"]
     assert "title: My shop\n" in text(build(empty), "agent-package.yaml")
+
+
+def test_the_tokens_of_a_case_stand_beside_its_money() -> None:
+    def tokens_alone() -> object:
+        return workflow("empty", time_zone="UTC", case_key="${run.id}", input={}, deadline="1d", budget_tokens=5)
+
+    assert "The tokens of a case stand beside its money" in says(tokens_alone)
+
+
+def test_a_team_brings_its_helpers_and_what_they_change() -> None:
+    def one(id: str, **more: Any) -> Agent:
+        return agent(
+            id,
+            role="You help.",
+            instructions="Help.",
+            model="main",
+            mode="read",
+            output={},
+            budget=money("1.00", "EUR"),
+            max_model_calls=1,
+            **more,
+        )
+
+    order = business_object(
+        "order", key=["id"], fields={"id": data.text()}, source=source("person", "Mia"), owner=LEAD, valid_from="2027-01-01"
+    )
+    boss = one("boss", team=team(one("plain"), helper(one("clerk"), hands_over=[order]), "by-its-id"))
+    built = packed(boss)
+    assert {"agents/plain.yaml", "agents/clerk.yaml", "ontology/objects/order.yaml"} <= set(built.files)
+    assert "- agent: clerk\n      hands_over: [order]" in text(built, "agents/boss.yaml")
+    assert "at_once" not in text(built, "agents/boss.yaml")
