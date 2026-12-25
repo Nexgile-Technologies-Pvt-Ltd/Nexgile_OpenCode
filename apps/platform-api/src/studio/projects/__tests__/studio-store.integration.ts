@@ -107,6 +107,21 @@ describe('versions', () => {
     expect(await rows('studio_versions', id)).toBe(2)
   })
 
+  test('the audit row names whose words came in besides, and how many more there were', async () => {
+    const { id } = await project([{ path: 'agents/a.yaml', content: 'id: a\n' }])
+    const people = Array.from({ length: 102 }, () => crypto.randomUUID())
+    const saveOf = (base: number, title: string, writers: string[]) =>
+      inA((tx) => saveVersion(env, tx, as(c.members.A.admin), id, { base, files: [{ path: 'agents/a.yaml', content: `id: a\ntitle: ${title}\n` }], deleted: [], message: '' }, 'review', writers))
+    await saveOf(1, 'One', people)
+    await saveOf(2, 'Two', people.slice(0, 100))
+    await saveOf(3, 'Three', [])
+    const found = (await w.t.admin`select details from audit_events where target_id = ${id} and action = 'studio.version.saved' order by seq, occurred_at, id`) as Array<{ details: Record<string, unknown> }>
+    const of = (version: number) => found.map(({ details }) => details).find((details) => details.version === version)!
+    expect(of(2)).toMatchObject({ madeBy: 'review', writtenBy: people.slice(0, 100), moreWriters: 2 })
+    expect([of(3).writtenBy, of(3).moreWriters]).toEqual([people.slice(0, 100), undefined])
+    expect(Object.keys(of(4)).sort()).toEqual(['basedOn', 'changedFiles', 'joined', 'madeBy', 'version'])
+  })
+
   test('restoring makes a new version with the old bytes, and nothing is overwritten', async () => {
     const first = { 'agents/a.yaml': 'id: a # old\n', 'agents/b.yaml': 'id: b\n', 'agents/same.yaml': 'id: same\n' }
     const { id } = await project(Object.entries(first).map(([path, content]) => ({ path, content })))

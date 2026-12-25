@@ -489,6 +489,8 @@ const GitHost = z.string().max(253).regex(/^([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,
 const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
 /** WEB-17: an organisation AI connection by its slug (never its key, name or address). */
 const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
+/** So many people a row names whose words came in with a version of a Studio project. */
+export const STUDIO_WRITERS_MAX = 100
 const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_MAX).nullable()
 const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'model_details', 'workspace_scope', 'workspaces'] as const
 const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_workspace_connections', 'default_connection_slug'] as const
@@ -5895,9 +5897,9 @@ export const AUDIT_ACTIONS = {
   },
   'studio.version.saved': {
     targetType: 'studio_project',
-    details: z.strictObject({ version: Count, basedOn: Count, joined: z.boolean(), madeBy: z.enum(STUDIO_MADE_BY), changedFiles: Count }),
-    description: "A new version of a project's package was saved: on which version it was based, whether it was joined with what others had saved since, and who wrote it (a person, the assistant for them, the customer's Git, or nobody: `review` when a person only approved an entry of the map).",
-    sample: { version: 8, basedOn: 6, joined: true, madeBy: 'person', changedFiles: 1 },
+    details: z.strictObject({ version: Count, basedOn: Count, joined: z.boolean(), madeBy: z.enum(STUDIO_MADE_BY), changedFiles: Count, writtenBy: z.array(Uuid).max(STUDIO_WRITERS_MAX).optional(), moreWriters: Count.optional() }),
+    description: "A new version of a project's package was saved: on which version it was based, whether it was joined with what others had saved since, and who wrote it (a person, the assistant for them, the customer's Git, or nobody: `review` when a person only approved an entry of the map). `writtenBy`: everybody else whose words came in with it, such as whoever wrote an entry of the map before it was approved; `moreWriters`: how many of them the row does not name.",
+    sample: { version: 8, basedOn: 6, joined: true, madeBy: 'review', changedFiles: 1, writtenBy: ['01934f5e-7a1b-7c3d-8e9f-00000000000c'] },
   },
   'studio.version.restored': {
     targetType: 'studio_project',

@@ -210,3 +210,20 @@ The organisation can say for how many days a report counts, because a vendor can
 
 Each step is in the [audit log](../cloud/audit-log.md) (`studio.release.…`, `studio.test_report.…`, `studio.signing.…`) with the digest and the
 number. What people write about a release is not in it.
+
+### What an auditor finds in the log
+
+Studio's own page shows who wrote something only as long as somebody can still decide about the release. Later the audit log
+is the place for it, and its [export](../cloud/audit-log.md) alone is enough. In every row the project is the target and
+`releaseId` names the release:
+
+| Question | Where it stands |
+| --- | --- |
+| Who asked for it, and for which files? | `studio.release.asked`: the person, `projectVersion` and `digest` |
+| Who wrote what is in it? | the people of `studio.project.created`, `studio.version.saved` and `studio.version.restored` with a `version` after the one of the release before, up to `projectVersion`. In a row with `madeBy` = `review` the person only approved an entry of the map. `writtenBy` names everybody else whose words came in with a version, such as whoever had written that entry |
+| Who approved it, on which tests? | `studio.release.approved`: the person and `reportId`; who added this report and what it said is in `studio.test_report.added`, and an exception in `studio.test_report.exception_given` |
+| Did nobody approve their own changes? | the person of `studio.release.approved` is none of those who wrote. `unknownWriters` above 0: they said that versions from Git that name nobody are not theirs |
+| Who signed it, with which key? | `studio.release.published`: the person, `fingerprint` of the key and `fileDigest`; who gave the key is in `studio.signing.key_set` |
+| Who took it back, refused it or withdrew it? | `studio.release.taken_back`, `studio.release.refused`, `studio.release.withdrawn` |
+| Who approved a rule or an action of the map? | `studio.entry.approved` with the `entry` |
+| Who tried what they may not? | `authz.denied` |

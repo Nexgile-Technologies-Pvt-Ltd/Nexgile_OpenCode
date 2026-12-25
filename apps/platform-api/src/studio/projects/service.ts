@@ -13,7 +13,7 @@
 import type { JobQueue, OrgTx } from '@nexgile/db'
 import type { Conflict, TextFiles } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS as L, type StudioConflict, type StudioFileInput, type StudioMadeBy, type StudioProject, type StudioSaveConflict, type StudioSaved } from '@nexgile/platform-client'
-import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
+import { STUDIO_WRITERS_MAX, type AuditAction, type AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { askGit } from '../git/links.ts'
@@ -177,7 +177,11 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   await writeFiles(tx, projectId, version.version, [...gone, ...write.filter((file) => newest.has(file.path)).map((file) => file.path)], write)
   // what came from Git is written back by the job that read it
   if (madeBy !== 'git') await askGit(env.queue, tx, projectId)
-  await record(env, tx, actor, 'studio.version.saved', projectId, { version: version.version, basedOn: change.base, joined: older, madeBy, changedFiles: version.changedCount })
+  await record(env, tx, actor, 'studio.version.saved', projectId, {
+    version: version.version, basedOn: change.base, joined: older, madeBy, changedFiles: version.changedCount,
+    ...(writtenBy.length > 0 && { writtenBy: writtenBy.slice(0, STUDIO_WRITERS_MAX) }),
+    ...(writtenBy.length > STUDIO_WRITERS_MAX && { moreWriters: writtenBy.length - STUDIO_WRITERS_MAX }),
+  })
   return {
     saved: true,
     version: versionJson(await knownVersion(tx, projectId, version.version)),
