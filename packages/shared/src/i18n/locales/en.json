@@ -10272,6 +10272,7 @@
   "specs.automations.trigger.schedule.monthly": "Every month on day {{day}} at {{time}} ({{timezone}})",
   "specs.automations.trigger.schedule.weekdays": "Every weekday at {{time}} ({{timezone}})",
   "specs.automations.trigger.schedule.weekly": "Every {{days}} at {{time}} ({{timezone}})",
+  "specs.automations.trigger.someRepository": "a repository",
   "specs.automations.trigger.testCaseEdited": "A test case is edited, {{minutes}} quiet minutes later",
   "specs.automations.trigger.workItemCreatedLabels": "A work item is created with a label: {{labels}}",
   "specs.automations.trigger.workItemStatus": "A work item moves to {{to}}",

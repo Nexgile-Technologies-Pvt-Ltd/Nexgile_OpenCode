@@ -449,7 +449,8 @@ export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key
     case 'once':
       return { key: 'specs.automations.trigger.once', values: { when: dateTime(trigger.runAt, locale) } }
     case 'code_push': {
-      const repository = repositoryName?.(trigger.repositoryId) ?? trigger.repositoryId
+      // not read yet, or no longer connected to the project: its id says nothing to anybody
+      const repository = repositoryName?.(trigger.repositoryId) ?? t('specs.automations.trigger.someRepository')
       // SYNC-1.1: a trigger that runs only for pushes that change a linked file says so
       const linked = trigger.linkedFilesOnly === true
       const push = ((): Words => {

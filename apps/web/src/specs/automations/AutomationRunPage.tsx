@@ -51,6 +51,8 @@ export interface RunDetailViewProps {
   automation: Automation
   orgPause: AutomationsPause
   work: RunWork
+  /** The names of the project's repositories, for the words of a push trigger. */
+  repositories?: ReadonlyMap<string, string>
   /** AUTO-1.3: an agent prompt run's calls that waited for a person, and its conversation (null for another run). */
   calls?: PendingCallsProps | null
   conversation?: RunConversationProps | null
@@ -65,7 +67,7 @@ function Line({ label, children, field }: { label: string; children: ReactNode; 
   )
 }
 
-export function RunDetailView({ orgSlug, projectKey, programme = false, run, automation, orgPause, work, calls, conversation }: RunDetailViewProps) {
+export function RunDetailView({ orgSlug, projectKey, programme = false, run, automation, orgPause, work, repositories, calls, conversation }: RunDetailViewProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const deleted = t('specs.automations.person.deleted')
@@ -74,7 +76,7 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
   // AUTO-3: which of several triggers started it, in words
   const triggers = triggersOf(automation)
   const firedNumber = firedTriggerNumber(run, triggers)
-  const firedTrigger = firedNumber ? triggerWords(triggers[firedNumber - 1]!, locale, (k, v) => t(k, v)) : null
+  const firedTrigger = firedNumber ? triggerWords(triggers[firedNumber - 1]!, locale, (k, v) => t(k, v), (id) => repositories?.get(id) ?? null) : null
   const action = actionWords(automation.action, (k) => t(k))
   const duration = runDuration(run)
   const cloudHref = work.cloudRun ? openThreadHref(orgSlug, work.cloudRun) : null
@@ -276,6 +278,20 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
     }
   }
 
+  const pushed = loaded.status === 'ready' && loaded.run.triggerSummary.type === 'code_push'
+  const [repositories, setRepositories] = useState<ReadonlyMap<string, string>>(new Map())
+  useEffect(() => {
+    if (!pushed) return
+    let live = true
+    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100 } }).then(
+      (page) => live && setRepositories(new Map(page.items.map((r) => [r.gitRepositoryId, r.fullName]))),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [client, org.orgId, project.id, pushed])
+
   const going = loaded.status === 'ready' && runIsGoing(loaded.run)
   useEffect(() => {
     if (!going) return
@@ -298,6 +314,7 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
           run={loaded.run}
           automation={loaded.automation}
           orgPause={loaded.orgPause}
+          repositories={repositories}
           work={work}
           calls={
             loaded.automation.action.type === 'agent_prompt' || loaded.pendingCalls.length > 0

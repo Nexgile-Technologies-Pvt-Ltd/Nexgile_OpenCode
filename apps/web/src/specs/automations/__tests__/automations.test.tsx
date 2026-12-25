@@ -149,7 +149,7 @@ describe('a trigger and an action in words', () => {
 
   test('the other triggers name what they wait for', () => {
     expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: [] }, 'en', tr, () => 'acme/api'))).toBe('A push to the default branch of acme/api')
-    expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: ['main', 'release/*'] }, 'en', tr, () => null))).toBe(`A push to main, release/* in ${REPO}`)
+    expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: ['main', 'release/*'] }, 'en', tr, () => null))).toBe('A push to main, release/* in a repository')
     // SYNC-1.1: only pushes that change a linked file
     expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: [], linkedFilesOnly: true }, 'en', tr, () => 'acme/api'))).toBe('A push to the default branch of acme/api that changes a linked file')
     expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: ['main'], linkedFilesOnly: true }, 'en', tr, () => 'acme/api'))).toBe('A push to main in acme/api that changes a linked file')
@@ -876,6 +876,16 @@ describe('the run detail', () => {
     expect(text).toContain('Role of the person it ran as Editor')
     expect(html).toContain('href="/o/acme-dev/specs/NEX/s/dark-mode/design"')
     expect(html).toContain(`href="/o/acme-dev/specs/NEX/automations/${AUTOMATION}"`)
+  })
+
+  test('with several triggers, the push that started it names its repository, never the id of it', () => {
+    const triggers: Automation['triggers'] = [{ type: 'code_push', repositoryId: REPO, branches: ['main'] }, { type: 'bug_reported' }]
+    const of = (repositories?: ReadonlyMap<string, string>) =>
+      render(<RunDetailView orgSlug={ORG_SLUG} projectKey="NEX" run={run({ triggerSummary: { type: 'code_push', commit: 'c'.repeat(40), triggerIndex: 0 } })} automation={automation({ trigger: triggers[0]!, triggers })} orgPause={null} work={NO_WORK} repositories={repositories} />)
+    expect(textOf(of(new Map([[REPO, 'acme/api']])))).toContain('Trigger 1: A push to main in acme/api')
+    // not read yet, or no longer connected
+    expect(textOf(of())).toContain('Trigger 1: A push to main in a repository')
+    expect(of()).not.toContain(REPO)
   })
 
   test("a cloud task links its thread and work item; a webhook shows the endpoint's answer, never its address", () => {
