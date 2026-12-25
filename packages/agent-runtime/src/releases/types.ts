@@ -2,6 +2,7 @@
 import type { ReleaseRefusal, TrustedKey } from '@nexgile/agent-spec/release'
 import type { Clock } from '../contracts/index.ts'
 import type { AreaActor, ReleaseRow, Store } from '../store/index.ts'
+import type { AreaModels, TestsReason } from './tests-of.ts'
 
 /** The bytes of the largest release: a package of 20 MB and a test report of 10 MB, not smaller by the packing, with their names. */
 export const LARGEST_RELEASE = 34 * 1024 * 1024
@@ -41,6 +42,8 @@ export type ChangeRefusal =
   | 'release_revoked'
   | 'missing_connections'
   | 'missing_models'
+  /** Its tests did not pass, or they are no proof in this area. `reasons` says why. */
+  | 'tests_not_passed'
   /** Somebody else was faster. `active` says which release is active now. */
   | 'another_is_active'
   /** It cannot be read any more. */
@@ -54,9 +57,10 @@ export type Refused = {
   message: string
   /** The connections or roles that are missing. */
   names?: string[]
+  reasons?: TestsReason[]
   active?: ReleaseRow | null
 }
-export type ActivateResult = { kind: 'active'; release: ReleaseRow; before: ReleaseRow | null; missing: Missing } | Refused
+export type ActivateResult = { kind: 'active'; release: ReleaseRow; before: ReleaseRow | null; missing: Missing; /** What an operator who steps back should know about its tests. */ warnings: TestsReason[] } | Refused
 export type RetireResult = { kind: 'retired'; release: ReleaseRow; openRuns: number } | Refused
 export type RemoveResult = { kind: 'removed' } | Refused
 
@@ -72,9 +76,9 @@ export interface ReleasesOptions {
   clock: Clock
   /** The keys of the settings, the revoked ones too. */
   keys: readonly TrustedKey[]
-  /** The roles that have a model in the settings of the area. */
-  modelRoles(areaId: string): ReadonlySet<string>
-  /** In an area for tests, a release without a test report is installed too. */
+  /** The exact name of the model that does the work of each role in the area. */
+  models(areaId: string): AreaModels
+  /** In an area for tests, a release without a test report is installed and activated too, and nobody looks at one that is there. */
   isForTests(areaId: string): boolean
   /** Aborted when the program ends: whoever waits for a release is let go. */
   closing?: AbortSignal

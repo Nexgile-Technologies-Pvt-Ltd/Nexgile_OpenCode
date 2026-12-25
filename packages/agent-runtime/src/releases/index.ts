@@ -2,5 +2,6 @@
 export { connectionsOf, modelsOf, problemsOf } from './check.ts'
 export { ReleaseFolder } from './folder.ts'
 export { StoredReleases } from './releases.ts'
+export type { AreaModels, TestsOfRelease, TestsReason } from './tests-of.ts'
 export { LARGEST_RELEASE } from './types.ts'
 export type { ActivateResult, By, ChangeRefusal, InstallRefusal, InstallResult, Missing, Refused, ReleaseProblem, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'

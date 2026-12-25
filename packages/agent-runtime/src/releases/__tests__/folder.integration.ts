@@ -57,7 +57,7 @@ beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'releases-'))
   clock = new ManualClock()
   lines = []
-  releases = new StoredReleases({ store: t.store, clock, keys: [key.trust], modelRoles: () => new Set(['main']), isForTests: () => false })
+  releases = new StoredReleases({ store: t.store, clock, keys: [key.trust], models: () => ({ main: 'made-up' }), isForTests: () => false })
 })
 afterEach(() => rm(folder, { recursive: true, force: true }))
 

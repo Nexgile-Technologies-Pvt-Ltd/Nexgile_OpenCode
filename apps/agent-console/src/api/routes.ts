@@ -330,7 +330,7 @@ export interface ApiRoutes {
       missingReserves: Array<string>
     }
   }
-  /** One release, with what the area does not have for it now. */
+  /** One release, with what the area does not have for it now, and what its tests say here. */
   'releases.get': {
     params: {
       area: string
@@ -368,6 +368,27 @@ export interface ApiRoutes {
       missingModels: Array<string>
       missingReserves: Array<string>
       canBeOpened: boolean
+      tests: {
+        result: "passed" | "failed" | "passed_with_exception" | null
+        testedAt: string | null
+        testedBy: string | null
+        reasons: Array<{
+          code: string
+          message: string
+        }>
+      } | null
+    }
+  }
+  /** The test report of a release in the words of a person who was not there, as Markdown: which package, which models, which cases, what came out, and what the rules say to it. */
+  'releases.report': {
+    params: {
+      area: string
+      release: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      markdown: string
     }
   }
   /** New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes. */
@@ -433,6 +454,10 @@ export interface ApiRoutes {
         } | null
       } | null
       missingReserves: Array<string>
+      warnings: Array<{
+        code: string
+        message: string
+      }>
     }
   }
   /** No new run takes this release. Its open runs go on to their end. */
@@ -2096,6 +2121,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'releases.list': { method: 'GET', path: '/api/v1/areas/{area}/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'releases.install': { method: 'POST', path: '/api/v1/areas/{area}/releases', roles: ['operator'], file: 'application/gzip' },
   'releases.get': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'releases.report': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}/report', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'releases.activate': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/activate', roles: ['operator'] },
   'releases.retire': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/retire', roles: ['operator'] },
   'releases.delete': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/delete', roles: ['operator'] },

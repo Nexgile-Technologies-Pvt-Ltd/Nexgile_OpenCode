@@ -175,6 +175,11 @@ export async function getActiveRelease(tx: AreaTx, packageName: string): Promise
   )
 }
 
+/** Whether this release was active here at any time: the record of the area says so. */
+export async function wasReleaseActive(tx: AreaTx, releaseId: string): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from area_events where area_id = ${tx.area} and type = 'release.activated' and details ->> 'releaseId' = ${releaseId} limit 1`).length > 0
+}
+
 export async function listActiveReleases(tx: AreaTx): Promise<ActiveRelease[]> {
   return all(await sqlOf(tx)<ActiveRelease>`
     select package, release_id as "releaseId", activated_by as "activatedBy", activated_at as "activatedAt", reason from active_releases where area_id = ${tx.area} order by package`)

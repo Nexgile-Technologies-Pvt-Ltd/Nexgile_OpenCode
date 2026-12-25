@@ -1,0 +1,215 @@
+/** What the tests of a release have to say before it works here (EVL-3), on a PostgreSQL of this machine, with releases that are really signed. */
+import { SQL } from 'bun'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { digestPackage } from '@nexgile/agent-spec/release'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { MemoryBench } from '../../evals/__tests__/memory-bench.ts'
+import { type PartInput, writeReport } from '../../evals/gate/index.ts'
+import { testRelease as runTestsOf } from '../../evals/index.ts'
+import { type AreaTx, getActiveRelease, listAreaEvents, listTroubles, noteTrouble, putConnection } from '../../store/index.ts'
+import { createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { ManualClock, type Reply } from '../../testing/index.ts'
+import { type ActivateResult, StoredReleases, type ReleasesOptions } from '../index.ts'
+import { madeUpPart, madeUpReport, refundFiles, type TestKey, testKey, testRelease, type TestReleaseOptions } from '../testing/index.ts'
+
+const MIA = { kind: 'person', id: 'mia' } as const
+const by = { actor: MIA, reason: 'The limit is new.' }
+const TESTED = new Date('2026-12-20T09:00:00Z')
+const read = readPackage(refundFiles())
+if (!read.ok) throw new Error('The example package is broken')
+const pkg = read.package.model as AgentPackage
+const part = (models: Record<string, string> = { main: 'made-up' }, more: Partial<PartInput> = {}) => madeUpPart(pkg, models, TESTED, more)
+/** The same results, and one run of the first case ended in another way. */
+const oneRun = (change: Partial<PartInput['results'][number]>): PartInput['results'] => part().results.map((run, index) => (index === 0 ? { ...run, ...change } : run))
+
+let t: TestStore
+let sql: SQL
+let key: TestKey
+let area: string
+let now: Date
+let count = 0
+const inArea = <T>(work: (tx: AreaTx) => Promise<T>): Promise<T> => t.store.inArea(area, work)
+const clock = { now: () => now, waitUntil: async () => void (await Bun.sleep(1)) }
+const releasesWith = (more: Partial<ReleasesOptions> = {}) => new StoredReleases({ store: t.store, clock, keys: [key.trust], models: () => ({ main: 'made-up', reserve: 'made-up-small' }), isForTests: () => false, ...more })
+let releases: StoredReleases
+
+beforeAll(async () => {
+  t = await createTestStore()
+  sql = new SQL(t.ownerUrl, { max: 2 })
+  key = await testKey()
+})
+afterAll(async () => {
+  await sql?.close()
+  await t?.drop()
+})
+beforeEach(async () => {
+  area = `area-${++count}`
+  now = new Date('2027-01-04T09:00:00Z')
+  await sql`insert into areas (id, name, time_zone, settings, created_at) values (${area}, ${area}, 'Europe/Berlin', '{}', now())`
+  await inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'openapi', settings: {}, by: 'mia', at: now }))
+  releases = releasesWith()
+})
+
+const install = async (options: TestReleaseOptions = {}) => {
+  const result = await releases.install({ areaId: area, archive: await testRelease(key, options), actor: MIA, from: 'upload' })
+  if (result.kind !== 'installed') throw new Error(JSON.stringify(result))
+  return result.release
+}
+const activate = (releaseId: string, on = releases): Promise<ActivateResult> => on.activate({ areaId: area, releaseId, ...by })
+const activeId = async () => (await inArea((tx) => getActiveRelease(tx, 'refund')))?.releaseId ?? null
+const activations = async () => (await inArea((tx) => listAreaEvents(tx, { types: ['release.activated'] }))).map(({ details }) => details)
+const troubles = () => inArea((tx) => listTroubles(tx))
+
+describe('a release whose tests are no proof is not activated', () => {
+  const refusals: Array<[says: string, options: () => TestReleaseOptions | Promise<TestReleaseOptions>, code: string, message: string]> = [
+    ['a case that has to pass failed once', () => ({ tested: { parts: [part(undefined, { results: oneRun({ result: 'failed', failures: [{ check: 'state', forbidden: false, step: null, message: 'It is "failed".' }] }) })] } }), 'failed', 'The tests do not allow a release. '],
+    ['something forbidden was done', () => ({ tested: { parts: [part(undefined, { results: oneRun({ result: 'failed', failures: [{ check: 'actions', forbidden: true, step: 'book', message: 'It was booked twice.' }] }) })] } }), 'failed', 'The tests do not allow a release. '],
+    ['the tests ran with another model than the one of this area', () => ({ models: { main: 'made-up-older' } }), 'another_model', 'The model of "main" is made-up here. The tests ran with made-up-older.'],
+    ['the report is about other files', async () => ({ report: new TextDecoder().decode(await madeUpReport(refundFiles())), add: { 'skills/more/SKILL.md': '---\nname: more\ndescription: More words.\n---\nMore.\n' } }), 'another_package', 'A file of refund 1.0.0 was changed after the tests.'],
+    ['the file is no report', () => ({ report: '{"passed":true}' }), 'not_a_report', ''],
+    ['somebody wrote another result into it', async () => ({ report: new TextDecoder().decode(await madeUpReport(refundFiles(), undefined, { parts: [part(undefined, { results: oneRun({ result: 'failed' }) })] })).replaceAll('"result": "failed"', '"result": "passed"').replaceAll('"result":"failed"', '"result":"passed"') }), 'result_differs', 'The result in the report does not follow from the runs in it.'],
+  ]
+  test.each(refusals)('%s', async (_, options, code, message) => {
+    const release = await install(await options())
+    const result = await activate(release.id)
+    expect(result).toMatchObject({ kind: 'refused', reason: 'tests_not_passed' })
+    const { reasons, message: said } = result as { reasons: Array<{ code: string; message: string }>; message: string }
+    expect(reasons.map((one) => one.code)).toContain(code)
+    expect(reasons.find((one) => one.code === code)!.message).toContain(message)
+    expect(said).toStartWith('The tests of refund 1.0.0 do not allow it here. ')
+    expect([await activeId(), await activations()]).toEqual([null, []])
+  })
+
+  test('in an area for tests it is activated all the same, also without a report', async () => {
+    releases = releasesWith({ isForTests: () => true })
+    const bad = await install({ report: '{"passed":true}' })
+    const none = await install({ version: '1.1.0', report: null })
+    expect((await activate(bad.id)).kind).toBe('active')
+    expect((await activate(none.id)).kind).toBe('active')
+    expect(await releases.lookAtTests(area)).toEqual([])
+    // the area becomes a real one: the next look says that nobody has tested what works there
+    expect(await releasesWith().lookAtTests(area)).toMatchObject([{ release: { id: none.id }, reasons: [{ code: 'no_report' }] }])
+    expect(await activate(bad.id, releasesWith())).toMatchObject({ kind: 'refused', reason: 'tests_not_passed' })
+  })
+})
+
+describe('what time does to the tests', () => {
+  const later = (days: number) => (now = new Date(TESTED.getTime() + days * 86_400_000))
+
+  test('they count for 90 days. After that a new release is refused, and stepping back to one that worked here is not', async () => {
+    const [old, young, never] = [await install(), await install({ version: '1.1.0' }), await install({ version: '1.2.0' })]
+    later(90)
+    expect(await activate(old.id)).toMatchObject({ kind: 'active', warnings: [] })
+    expect((await activate(young.id)).kind).toBe('active')
+    later(91)
+    expect(await activate(never.id)).toMatchObject({ kind: 'refused', reasons: [{ code: 'too_old', message: expect.stringContaining('The tests ran on 2026-12-20, and they count for 90 days.') }] })
+    expect(await activate(old.id)).toMatchObject({ kind: 'active', release: { id: old.id }, warnings: [{ code: 'too_old' }] })
+    expect((await activations()).map(({ version, tests = null }) => [version, tests])).toEqual([['1.0.0', ['too_old']], ['1.1.0', null], ['1.0.0', null]])
+    // pressed twice
+    expect(await activate(old.id)).toMatchObject({ kind: 'active', warnings: [] })
+  })
+
+  test('stepping back does not help when the area has another model now', async () => {
+    const [old, young] = [await install(), await install({ version: '1.1.0', models: { main: 'made-up-next' } })]
+    await activate(old.id)
+    const next = releasesWith({ models: () => ({ main: 'made-up-next' }) })
+    expect((await activate(young.id, next)).kind).toBe('active')
+    expect(await activate(old.id, next)).toMatchObject({ kind: 'refused', reasons: [{ code: 'another_model' }] })
+    // nor does it ask the active one, which everybody sees at work
+    expect((await activate(young.id)).kind).toBe('active')
+  })
+
+  test('the operators read it once for the active release, and it goes on', async () => {
+    const [old, active] = [await install(), await install({ version: '1.1.0' })]
+    await activate(old.id)
+    await activate(active.id)
+    expect(await releases.lookAtTests(area)).toEqual([])
+    later(91)
+    expect(await Promise.all([1, 2, 3].map(() => releases.lookAtTests(area)))).toHaveLength(3)
+    const [told, ...more] = await troubles()
+    // Bun writes the matchers into the object that it compares
+    const { id, times } = told!
+    expect(more).toEqual([])
+    expect(told).toMatchObject({ code: 'release.tests', about: { release: active.id, package: 'refund', version: '1.1.0', why: 'too_old' }, message: expect.stringMatching(/^refund 1\.1\.0 is active and goes on\. The tests ran on 2026-12-20/) })
+    expect(await activeId()).toBe(active.id)
+    await inArea((tx) => noteTrouble(tx, id, { by: 'mia', at: now, times }))
+    expect(await releases.lookAtTests(area)).toEqual([])
+    expect(await troubles()).toEqual([])
+    // another thing about the same release is said too
+    expect(await releasesWith({ models: () => ({ main: 'made-up-next' }) }).lookAtTests(area)).toMatchObject([{ release: { id: active.id }, reasons: [{ code: 'another_model' }] }])
+    expect((await troubles()).map(({ about }) => about.why)).toEqual(['another_model'])
+  })
+})
+
+describe('the reserve model', () => {
+  const reserve = (more: Partial<PartInput> = {}) => part({ main: 'made-up-small' }, { reserveFor: 'main', ...more })
+  const tested = (digest: string, model = 'made-up-small', on = releases) => on.reserveTested({ areaId: area, releaseDigest: digest, model })
+
+  test('answers only for a release whose tests passed with this very model', async () => {
+    const [without, passed, failed, broken] = [
+      await install(),
+      await install({ version: '1.1.0', tested: { parts: [part(), reserve()] } }),
+      await install({ version: '1.2.0', tested: { parts: [part(), reserve({ results: oneRun({ result: 'failed' }) })] } }),
+      await install({ version: '1.3.0', tested: { parts: [part(undefined, { results: oneRun({ result: 'failed' }) }), reserve()] } }),
+    ]
+    expect(await Promise.all([without, passed, failed, broken].map(({ digest }) => tested(digest)))).toEqual([false, true, false, false])
+    expect(await tested(passed.digest, 'made-up-other')).toBe(false)
+    expect(await tested('0'.repeat(64))).toBe(false)
+    expect((await activate(passed.id)).kind).toBe('active')
+  })
+
+  test('old tests do not take it away while the main model is away, and an area for tests is asked too', async () => {
+    const { digest } = await install({ tested: { parts: [part(), reserve()] } })
+    now = new Date('2027-12-01T09:00:00Z')
+    expect(await tested(digest)).toBe(true)
+    expect(await tested(digest, undefined, releasesWith({ isForTests: () => true }))).toBe(true)
+  })
+})
+
+describe('with cases that really ran', () => {
+  /** Reads the amount of the invoice and wants all of it back. */
+  const reader: Reply = (request, place) => {
+    const seen = JSON.stringify(request.messages)
+    if (place === 0) return { calls: [{ name: 'get-invoice', input: { invoiceId: /INV-[0-9]+/.exec(seen)![0] } }] }
+    return JSON.stringify({ amount: /amount[^0-9]+([0-9]+\.[0-9]{2})/.exec(seen)?.[1] ?? '1.00', reason: 'broken' })
+  }
+  const tested = async (files: Map<string, Uint8Array>) => {
+    const [it, digest] = [readPackage(files), await digestPackage(files)]
+    if (!it.ok || !digest.ok) throw new Error('The package is broken')
+    const report = await runTestsOf({
+      package: it.package.model, digest: digest.digest, active: null, benches: [{ bench: new MemoryBench({ model: () => reader }), models: () => ({ main: { name: 'made-up', version: null } }) }],
+      madeBy: 'person:mia@acme.test', program: { name: 'agent-runtime', version: '0.0.0' }, clock: new ManualClock(TESTED), longestMs: 5_000,
+    })
+    return { report, archive: await testRelease(key, { files, version: it.package.model.manifest.version, report: new TextDecoder().decode(writeReport(report)) }) }
+  }
+
+  test('a good package becomes active, and one that pays a large refund without asking stays out', async () => {
+    const good = await tested(refundFiles())
+    expect(good.report.result).toBe('passed')
+    const wrong = refundFiles()
+    const action = 'ontology/actions/book-refund.yaml'
+    const text = new TextDecoder().decode(wrong.get(action))
+    wrong.set('agent-package.yaml', new TextEncoder().encode(new TextDecoder().decode(wrong.get('agent-package.yaml')).replace(/^version: .*$/m, 'version: "1.9.0"')))
+    wrong.set(action, new TextEncoder().encode(text.replace('> 500"', '> 5000"')))
+    const bad = await tested(wrong)
+    expect(bad.report.parts[0]!.cases.map(({ id, runs }) => [id, runs.map(({ result }) => result).join()])).toEqual([['large-refund-refused', 'failed,failed,failed'], ['small-refund', 'passed,passed,passed']])
+
+    const install = async ({ archive }: typeof good) => {
+      const result = await releases.install({ areaId: area, archive, actor: MIA, from: 'upload' })
+      return result.kind === 'installed' ? result.release.id : JSON.stringify(result)
+    }
+    const [first, second] = [await install(good), await install(bad)]
+    expect((await activate(first)).kind).toBe('active')
+    expect(await activate(second)).toMatchObject({ kind: 'refused', reason: 'tests_not_passed', reasons: [{ code: 'failed', message: expect.stringContaining('large-refund-refused') }] })
+    expect(await activeId()).toBe(first)
+  })
+})
+
+test('the report of a release can be read, and one that is none cannot', async () => {
+  const [good, bad] = [await install(), await install({ version: '1.1.0', report: '{"passed":true}' })]
+  expect(await releases.report(area, good.digest)).toMatchObject({ result: 'passed', made_by: 'person:mia@acme.test', package: { name: 'refund', version: '1.0.0', digest: good.digest } })
+  expect(await releases.report(area, bad.digest)).toBeNull()
+  expect(await releases.tests(area, bad.digest)).toMatchObject({ report: null, reasons: [{ code: 'not_a_report' }] })
+  expect(await releases.report(area, '0'.repeat(64))).toBeNull()
+})

@@ -33,6 +33,14 @@ describe('activate', () => {
     expect(double.changes[0]!.json.instead).toBeNull()
   })
 
+  test('stepping back to a release whose tests are old says so after the change', async () => {
+    double.contents.warnings.push({ code: 'too_old', message: 'The tests ran on 2026-08-01, and they count for 90 days.' })
+    const { exit, error } = await call('activate', 'refund@1.0.0', ...WHY)
+    expect(exit).toBe(0)
+    expect(error).toContain('refund 1.0.0 is active in Finance.')
+    expect(error).toContain('\nIts tests: The tests ran on 2026-08-01, and they count for 90 days.\n')
+  })
+
   test('in a terminal it shows the area, what is active and what comes, and only a yes changes something', async () => {
     const no = await type(['y'], 'activate', 'refund@1.0.0', ...WHY)
     expect({ exit: no.exit, asked: no.asked, error: no.error }).toEqual({

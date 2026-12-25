@@ -72,6 +72,8 @@ Who may do this is asked by the program that calls it: only people with the righ
 
 **While a release is active,** nothing stops by itself when an exception ends or the report gets too old. The operator is told.
 
+A Runtime asks all of this [when a release is activated](releases.md#its-tests).
+
 ## A reserve model
 
 A reserve model does the same work with other answers, so it has to pass the same cases. The report has one part for the models of the

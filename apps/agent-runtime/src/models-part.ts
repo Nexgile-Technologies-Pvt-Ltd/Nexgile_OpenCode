@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { NetworkProblem, openNetwork, type Network } from '@nexgile/agent-runtime/http'
 import { createModelClient, localSecrets, SecretMissing, tellOperators, type KeyPlace, type SecretSource } from '@nexgile/agent-runtime/models'
+import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { Log } from './log.ts'
 import { SettingsError, type Settings } from './settings.ts'
@@ -45,16 +46,15 @@ async function warnOfMissing(settings: Settings, secrets: SecretSource, log: Log
   }
 }
 
-export async function createModels(base: { settings: Settings; env: Environment; network: Network; store: Store; stops: Stops; clock: Clock; log: Log }): Promise<ModelClient> {
-  const { settings, env, network, store, stops, clock, log } = base
+export async function createModels(base: { settings: Settings; env: Environment; network: Network; store: Store; stops: Stops; releases: Pick<StoredReleases, 'reserveTested'>; clock: Clock; log: Log }): Promise<ModelClient> {
+  const { settings, env, network, store, stops, releases, clock, log } = base
   const secrets = localSecrets(env, settings.folder)
   await warnOfMissing(settings, secrets, log)
   return createModelClient({
     settings: () => settings.models,
     secrets,
     network,
-    // No release has a passed report with a reserve until the reports are there (EVL-3, #1425)
-    reserveTested: () => Promise.resolve(false),
+    reserveTested: (question) => releases.reserveTested(question),
     stops,
     tell: tellOperators({ store, clock }),
     clock,

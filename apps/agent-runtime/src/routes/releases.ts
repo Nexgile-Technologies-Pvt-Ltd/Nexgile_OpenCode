@@ -1,4 +1,5 @@
 /** Releases of an area: install, activate, step back, retire, delete (RTM-6). docs/agents/releases.md says what each of them means. */
+import { explainReport } from '@nexgile/agent-runtime/evals/gate'
 import { LARGEST_RELEASE, type ChangeRefusal, type InstallRefusal, type Refused, type ReleaseProblem } from '@nexgile/agent-runtime/releases'
 import { countOpenRuns, getRelease, listActiveReleases, listReleases, namesOfIds, releaseSpace, ROLES, type ActiveRelease, type AreaTx, type ReleaseRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -38,6 +39,19 @@ const Missing = {
   missingReserves: z.array(z.string()),
 }
 
+/** Why the tests of a release are no proof in this area: `failed`, `too_old`, `another_model`, `no_report`. `docs/agents/test-report.md` has all of them. */
+const TestsReason = z.object({ code: z.string(), message: z.string() })
+
+const Tests = z.object({
+  /** What the report says of itself. Null: there is none, or it cannot be read. */
+  result: z.enum(['passed', 'failed', 'passed_with_exception']).nullable(),
+  testedAt: Time.nullable(),
+  /** Who let the tests run. */
+  testedBy: z.string().nullable(),
+  /** Empty: the release can be activated here, as far as its tests are asked. */
+  reasons: z.array(TestsReason),
+})
+
 const Installed = z.object({ release: Release, ...Missing })
 
 const Path = z.object({ area: z.string(), release: Id })
@@ -74,6 +88,7 @@ const CODES: Record<InstallRefusal | ChangeRefusal, HttpErrorCode> = {
   release_revoked: 'conflict',
   missing_connections: 'conflict',
   missing_models: 'conflict',
+  tests_not_passed: 'conflict',
   another_is_active: 'conflict',
   release_unusable: 'conflict',
   in_use: 'conflict',
@@ -81,8 +96,8 @@ const CODES: Record<InstallRefusal | ChangeRefusal, HttpErrorCode> = {
 
 const placeOf = ({ file, line, column }: ReleaseProblem): string => [file, line, column].filter((part) => part !== undefined).join(':')
 
-function refused({ reason, message, names = [] }: Pick<Refused, 'message' | 'names'> & { reason: InstallRefusal | ChangeRefusal }, problems: readonly ReleaseProblem[] = []): HttpError {
-  const fields = [...problems.map((problem) => ({ field: placeOf(problem), message: [problem.message, problem.fix].filter(Boolean).join(' ') })), ...names.map((name) => ({ field: name, message: 'is missing in this area' }))]
+function refused({ reason, message, names = [], reasons = [] }: Pick<Refused, 'message' | 'names' | 'reasons'> & { reason: InstallRefusal | ChangeRefusal }, problems: readonly ReleaseProblem[] = []): HttpError {
+  const fields = [...problems.map((problem) => ({ field: placeOf(problem), message: [problem.message, problem.fix].filter(Boolean).join(' ') })), ...names.map((name) => ({ field: name, message: 'is missing in this area' })), ...reasons.map((one) => ({ field: `tests.${one.code}`, message: one.message }))]
   return new HttpError(CODES[reason], message, { reason, ...(fields.length > 0 ? { fields } : {}) })
 }
 
@@ -110,9 +125,9 @@ export const releaseRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/releases/:release',
     who: { kind: 'roles', roles: ROLES },
-    summary: 'One release, with what the area does not have for it now.',
+    summary: 'One release, with what the area does not have for it now, and what its tests say here.',
     params: Path,
-    answer: Release.extend({ openRuns: z.int(), needsConnections: z.array(z.string()), ...Missing, /** False: its files are damaged or gone. */ canBeOpened: z.boolean() }),
+    answer: Release.extend({ openRuns: z.int(), needsConnections: z.array(z.string()), ...Missing, /** False: its files are damaged or gone. */ canBeOpened: z.boolean(), /** Null: nobody asks for tests in this area, because it is one for tests, or the release cannot be opened. */ tests: Tests.nullable() }),
     handle: async ({ runtime, area, params }) => {
       const found = await runtime.store.inArea(area, async (tx) => {
         const release = await getRelease(tx, params.release)
@@ -120,7 +135,25 @@ export const releaseRoutes = [
       }, 'releases.get')
       if (!found) throw refused({ reason: 'not_found', message: 'There is no such release in this area.' })
       const missing = await runtime.releases.missing(area, found.digest)
-      return { ...found, canBeOpened: missing !== null, missingConnections: missing?.connections ?? [], missingModels: missing?.models ?? [], missingReserves: missing?.reserves ?? [] }
+      const tests = missing && (await runtime.releases.tests(area, found.digest))
+      const report = tests?.report ?? null
+      return { ...found, tests: tests && { result: report?.result ?? null, testedAt: report && new Date(report.made_at), testedBy: report?.made_by ?? null, reasons: tests.reasons }, canBeOpened: missing !== null, missingConnections: missing?.connections ?? [], missingModels: missing?.models ?? [], missingReserves: missing?.reserves ?? [] }
+    },
+  }),
+  route({
+    id: 'releases.report',
+    method: 'GET',
+    path: '/api/v1/areas/:area/releases/:release/report',
+    who: { kind: 'roles', roles: ROLES },
+    summary: 'The test report of a release in the words of a person who was not there, as Markdown: which package, which models, which cases, what came out, and what the rules say to it.',
+    params: Path,
+    answer: z.object({ markdown: z.string() }),
+    handle: async ({ runtime, area, params }) => {
+      const found = await runtime.store.inArea(area, (tx) => getRelease(tx, params.release), 'releases.get')
+      if (!found) throw refused({ reason: 'not_found', message: 'There is no such release in this area.' })
+      const report = await runtime.releases.report(area, found.digest)
+      if (!report) throw refused({ reason: 'not_found', message: 'This release has no test report that can be read.' })
+      return { markdown: explainReport(report) }
     },
   }),
   route({
@@ -147,13 +180,13 @@ export const releaseRoutes = [
     path: '/api/v1/areas/:area/releases/:release/activate',
     summary: 'New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes.',
     body: z.strictObject({ reason: Why, instead: Id.nullable().optional() }),
-    answer: z.object({ release: Release, /** The one that was active before. */ before: Release.nullable(), missingReserves: Missing.missingReserves }),
+    answer: z.object({ release: Release, /** The one that was active before. */ before: Release.nullable(), missingReserves: Missing.missingReserves, /** When you step back to a release whose tests have become too old, or whose exception has ended: it works all the same. */ warnings: z.array(TestsReason) }),
     handle: async ({ runtime, area, caller, params, body }) => {
       const result = await runtime.releases.activate({ areaId: area, releaseId: params.release, actor: actorOf(caller), ...body })
       if (result.kind === 'refused') throw refused(result)
       const { before, missing } = result
       const [release, previous] = await runtime.store.inArea(area, (tx) => described(tx, [result.release, ...(before ? [before] : [])]), 'releases.get')
-      return { release: release!, before: previous ?? null, missingReserves: missing.reserves }
+      return { release: release!, before: previous ?? null, missingReserves: missing.reserves, warnings: result.warnings }
     },
   }),
   route({

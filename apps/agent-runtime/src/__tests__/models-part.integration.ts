@@ -1,12 +1,16 @@
 /** The models of the settings in the running program: made-up vendors on this machine, a key that nobody may see, and what operators are told. */
 import type { ModelRequest } from '@nexgile/agent-runtime/contracts'
-import { addStop } from '@nexgile/agent-runtime/store'
+import type { PartInput } from '@nexgile/agent-runtime/evals/gate'
+import { madeUpPart, refundFiles } from '@nexgile/agent-runtime/releases/testing'
+import { addStop, getRelease } from '@nexgile/agent-runtime/store'
 import { startVendors, type MadeUpVendors } from '@nexgile/agent-runtime/testing'
+import { readPackage } from '@nexgile/agent-spec/files'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
+import { installedRelease } from './installed-release.ts'
 import { createInstallation, settingsError, type TestInstallation } from './test-program.ts'
 
 const MARKER = 'MARKER-77c1'
@@ -92,6 +96,28 @@ test('a key that is not there: the program starts and names the field, and the c
   expect(vendors.seen).toEqual([])
   expect((await troubles()).body.troubles).toMatchObject([{ code: 'model.not_set_up', about: { connection: 'gpt', model: 'made-up-judge' } }])
 })
+
+test('the reserve of an area answers while the main model is away, and only for a release whose tests passed with it', async () => {
+  const withReserve = await t.start({ parts: () => [], env: {} }, t.settings((text) => text.replace('      judge: {', `      reserve: { connection: claude, model: made-up-small, ${PRICES} }\n      judge: {`)))
+  const read = readPackage(refundFiles())
+  if (!read.ok) throw new Error('The example package is broken')
+  const pkg = read.package.model
+  const part = (models: Record<string, string>, more = {}) => madeUpPart(pkg, models, new Date(), more)
+  const install = async (parts: PartInput[]) => {
+    const id = await installedRelease(withReserve, { tested: { parts } })
+    return (await withReserve.runtime.store.inArea('finance', (tx) => getRelease(tx, id), 'test'))!.digest
+  }
+  const [main, reserve] = [part({ main: 'made-up/main:1' }), part({ main: 'made-up-small' }, { reserveFor: 'main' })]
+  const answerFor = async (releaseDigest: string) => {
+    vendors.reset()
+    vendors.plan(...Array.from({ length: 3 }, () => ({ kind: 'error', status: 503 }) as const))
+    return withReserve.runtime.models.call({ areaId: 'finance', releaseDigest, role: 'main', instructions: 'You answer in one sentence.', messages: [{ role: 'user', text: 'Say hello.' }], tools: [], maxOutputTokens: 1_000 })
+  }
+  expect(await answerFor(await install([main, reserve]))).toMatchObject({ kind: 'answer', model: { model: 'made-up-small' } })
+  expect(await answerFor(await install([main]))).toMatchObject({ kind: 'failed' })
+  expect(vendors.seen).toHaveLength(3)
+  await withReserve.stop()
+}, 40_000)
 
 test('a person stops the model: nothing is sent, and the reserve would not be asked either', async () => {
   const { store, clock } = program.runtime

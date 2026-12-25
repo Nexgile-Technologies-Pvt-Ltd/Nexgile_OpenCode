@@ -96,7 +96,7 @@ export class World {
     const content = (this.content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: (area) => this.policies.get(area) ?? DEFAULT_CONTENT_POLICY }))
     const stops = (this.stops = new StoredStops({ store, record, clock }))
     this.switches = new StopSwitches({ store, clock })
-    const releases = (this.releases = new StoredReleases({ store, clock, keys: [KEY.trust], modelRoles: () => new Set(['main']), isForTests: () => false }))
+    const releases = (this.releases = new StoredReleases({ store, clock, keys: [KEY.trust], models: () => ({ main: 'made-up' }), isForTests: () => false }))
     const secrets = new AreaSecrets({ store, clock, keys: KEYS, env: { LEDGER: LEDGER_SECRET, NOTES: NOTES_SECRET }, services: {}, log })
     this.connectors = connectorsOf({ store, secretOf: (area, name) => secrets.read(area, name) })
     this.ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })

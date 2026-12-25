@@ -286,6 +286,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getRelease: { call: (tx, ids) => store.getRelease(tx, ids.releaseId), answer: null },
   findRelease: { call: (tx) => store.findRelease(tx, 'refunds', '1.0.0'), answer: null },
   findReleaseByDigest: { call: (tx) => store.findReleaseByDigest(tx, store.sha256('refunds 1.0.0')), answer: null },
+  wasReleaseActive: { call: (tx, ids) => store.wasReleaseActive(tx, ids.releaseId), answer: false },
   releaseForNewRun: { call: (tx) => store.releaseForNewRun(tx, 'refunds'), answer: { kind: 'none' } },
   releaseSpace: { call: (tx) => store.releaseSpace(tx), answer: { releases: 0, bytes: 0 } },
   listReleases: { call: (tx) => store.listReleases(tx), answer: [] },

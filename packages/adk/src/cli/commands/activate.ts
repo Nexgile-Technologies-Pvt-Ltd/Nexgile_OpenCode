@@ -37,12 +37,13 @@ export const activate: Command = {
       const answer = await around.ask(`Activate ${is}? Type yes: `, before)
       if (answer.trim().toLowerCase() !== 'yes') throw new CommandError(EXIT.problem, 'not_wanted', 'Nothing was changed.')
     }
-    const done = await runtime.call<{ release: Release; before: Release | null; missingReserves: string[] }>('/api/v1/areas/:area/releases/:release/activate', { method: 'POST', params: { release: release.id }, body: { reason, instead: active?.id ?? null } })
+    const done = await runtime.call<{ release: Release; before: Release | null; missingReserves: string[]; /** Not there in a Runtime of an older version. */ warnings?: Array<{ code: string; message: string }> }>('/api/v1/areas/:area/releases/:release/activate', { method: 'POST', params: { release: release.id }, body: { reason, instead: active?.id ?? null } })
     return {
       exit: EXIT.ok,
       json: { area, ...done },
       notes: [
         `${is} is active in ${name}.${stay}`,
+        ...(done.warnings ?? []).map(({ message }) => `Its tests: ${message}`),
         ...reserveNote(done.missingReserves, name),
         ...(done.before ? [`To step back: nexgile-agents activate ${nameOf(done.before)} --reason <why>`] : []),
       ],

@@ -1,7 +1,10 @@
 /** Signed releases of the example "refund", for tests: with other files, another version, another key. */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { generateKeys, keySigner, packPackage, prepareRelease, signRelease, STATEMENT_TYPE, type Signer, type TrustedKey, withSignature } from '@nexgile/agent-spec/release'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { digestPackage, generateKeys, keySigner, packPackage, prepareRelease, signRelease, STATEMENT_TYPE, type Signer, type TrustedKey, withSignature } from '@nexgile/agent-spec/release'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { makeReport, type PartInput, type ReportInput, writeReport } from '../../evals/gate/index.ts'
 
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/refund')
 const encoder = new TextEncoder()
@@ -29,12 +32,35 @@ export interface TestReleaseOptions {
   /** Replaces a text that is there exactly once, by the path of its file. */
   change?: Record<string, [from: string, to: string] | null>
   add?: Record<string, string>
-  /** Null: without a test report. */
+  /** Null: without a test report. Without this field, one in which each test passed three times. */
   report?: string | null
+  /** The model of each role in that report. */
+  models?: Record<string, string>
+  /** What else that report says. */
+  tested?: Partial<Omit<ReportInput, 'package' | 'digest'>>
 }
 
+/** A report in which each test of the package passed three times. Nobody has run them. */
+export async function madeUpReport(files: ReadonlyMap<string, Uint8Array>, models: Record<string, string> = { main: 'made-up' }, more: Partial<Omit<ReportInput, 'package' | 'digest'>> = {}): Promise<Uint8Array> {
+  const [read, digest] = [readPackage(files), await digestPackage(files)]
+  if (!read.ok || !digest.ok) throw new Error('A release with mistakes has no made-up report. Give one, or null.')
+  const pkg = read.package.model
+  const at = new Date('2026-12-20T09:00:00Z')
+  return writeReport(await makeReport({ package: pkg, digest: digest.digest, parts: [madeUpPart(pkg, models, at)], madeAt: at, madeBy: 'person:mia@acme.test', program: { name: 'made-up', version: '1' }, ...more }))
+}
+
+/** One part of such a report: `reserveFor` for a run with the reserve model. */
+export const madeUpPart = (pkg: Pick<AgentPackage, 'tests'>, models: Record<string, string>, at: Date, more: Partial<PartInput> = {}): PartInput => ({
+  models: Object.fromEntries(Object.entries(models).map(([role, name]) => [role, { name, version: null }])),
+  firstRunAt: at,
+  lastRunAt: at,
+  results: Object.keys(pkg.tests).flatMap((test) => [1, 2, 3].map(() => ({ test, result: 'passed' as const, failures: [], problem: null, costUsd: '0.01', ms: 900 }))),
+  before: null,
+  ...more,
+})
+
 /** One file, as `nexgile-agents sign` makes it. */
-export async function testRelease(keys: TestKey | TestKey[], { files: of = refundFiles(), version = '1.0.0', change = {}, add = {}, report = '{"passed":true}' }: TestReleaseOptions = {}): Promise<Uint8Array> {
+export async function testRelease(keys: TestKey | TestKey[], { files: of = refundFiles(), version = '1.0.0', change = {}, add = {}, report, models, tested }: TestReleaseOptions = {}): Promise<Uint8Array> {
   const files = new Map(of)
   const replace = (path: string, from: string | RegExp, to: string) => {
     const text = decoder.decode(files.get(path))
@@ -47,7 +73,8 @@ export async function testRelease(keys: TestKey | TestKey[], { files: of = refun
     else replace(path, ...what)
   }
   for (const [path, text] of Object.entries(add)) files.set(path, encoder.encode(text))
-  const signed = await signRelease({ files, ...(report === null ? {} : { report: encoder.encode(report) }), released_by: 'person:mia@acme.test', time: new Date('2026-12-20T10:00:00Z'), signers: [keys].flat().map(({ signer }) => signer) })
+  const tests = report === null ? null : report === undefined ? await madeUpReport(files, models, tested) : encoder.encode(report)
+  const signed = await signRelease({ files, ...(tests && { report: tests }), released_by: 'person:mia@acme.test', time: new Date('2026-12-20T10:00:00Z'), signers: [keys].flat().map(({ signer }) => signer) })
   if (!signed.ok) throw new Error(JSON.stringify(signed.problems))
   return signed.archive
 }

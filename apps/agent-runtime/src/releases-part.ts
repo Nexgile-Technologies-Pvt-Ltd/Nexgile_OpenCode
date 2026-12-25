@@ -1,10 +1,13 @@
-/** The installed releases in the program: whose keys are trusted, and the folders whose releases are installed by themselves. */
+/** The installed releases in the program: whose keys are trusted, what became of their tests, and the folders whose releases are installed by themselves. */
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { ReleaseFolder, StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
-import type { Log } from './log.ts'
+import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
+
+/** An exception ends with a day, and tests get old after some days: an hour later is soon enough. */
+const LOOK_AT_TESTS_MS = 3_600_000
 
 export function createReleases({ settings, store, clock }: { settings: Settings; store: Store; clock: Clock }, closing: AbortSignal): StoredReleases {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
@@ -13,7 +16,7 @@ export function createReleases({ settings, store, clock }: { settings: Settings;
     clock,
     closing,
     keys: settings.releases.keys,
-    modelRoles: (area) => new Set(Object.keys(settings.models.areas[area] ?? {})),
+    models: (area) => Object.fromEntries(Object.entries(settings.models.areas[area] ?? {}).map(([role, { model }]) => [role, model])),
     isForTests: (area) => areas.get(area)?.forTests ?? false,
   })
 }
@@ -22,6 +25,20 @@ export function createReleases({ settings, store, clock }: { settings: Settings;
 export function releasesPart({ settings, releases, clock, log }: { settings: Settings; releases: StoredReleases; clock: Clock; log: Log }): Part {
   const over = new AbortController()
   let watching: Promise<unknown> = Promise.resolve()
+
+  const lookAtTests = async (): Promise<void> => {
+    while (!over.signal.aborted) {
+      for (const { id: area } of settings.areas) {
+        try {
+          for (const { release, reasons } of await releases.lookAtTests(area)) log.warn('release_tests', { area, release: release.id, package: release.package, version: release.version, why: reasons.map(({ code }) => code).join(', ') })
+        } catch (err) {
+          log.error('release_tests_failed', { area, ...errorWords(err) })
+        }
+      }
+      await clock.waitUntil(new Date(clock.now().getTime() + LOOK_AT_TESTS_MS), over.signal).catch(() => {})
+    }
+  }
+
   return {
     name: 'releases',
     async start() {
@@ -31,7 +48,7 @@ export function releasesPart({ settings, releases, clock, log }: { settings: Set
         for (const release of trustedAgain) log.info('release_trusted_again', { area, release: release.id, package: release.package, version: release.version })
       }
       const folders = settings.areas.flatMap(({ id: areaId, releasesFolder: folder }) => (folder === null ? [] : [new ReleaseFolder({ areaId, folder, releases, clock, log })]))
-      watching = Promise.all(folders.map((folder) => folder.run(over.signal)))
+      watching = Promise.all([lookAtTests(), ...folders.map((folder) => folder.run(over.signal))])
     },
     async stop() {
       over.abort()

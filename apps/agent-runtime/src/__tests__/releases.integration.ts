@@ -70,7 +70,7 @@ test('a build server installs a release and does it again; an operator sets the 
   const refused = await activate(id, { reason: 'New limit' })
   expect(refused).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'missing_connections', message: 'This release needs the connection "ledgerly", which this area does not have. Set it up first.', fields: [{ field: 'ledgerly', message: 'is missing in this area' }] } } })
   await inFinance((tx) => putConnection(tx, { name: 'ledgerly', kind: 'openapi', settings: {}, by: 'olga', at: quick.now() }))
-  expect(await activate(id, { reason: 'New limit', instead: null })).toMatchObject({ status: 200, body: { release: { id, isActive: true, activated: { by: { id: operator.id, name: 'Olga' }, reason: 'New limit' } }, before: null, missingReserves: ['reserve'] } })
+  expect(await activate(id, { reason: 'New limit', instead: null })).toMatchObject({ status: 200, body: { release: { id, isActive: true, activated: { by: { id: operator.id, name: 'Olga' }, reason: 'New limit' } }, before: null, missingReserves: ['reserve'], warnings: [] } })
 
   const next = (await call(program, operator, 'POST', at, await newRelease({ version: '2.1.0' }))).body.release.id
   // somebody who still sees the page from before the first one was active
@@ -88,7 +88,7 @@ test('a build server installs a release and does it again; an operator sets the 
   expect(await call(program, operator, 'POST', `${at}/${id}/retire`, { reason: 'It books twice' })).toMatchObject({ status: 200, body: { release: { state: 'retired', stateReason: 'It books twice', isActive: false }, openRuns: 0 } })
   expect((await call(program, operator, 'POST', `${at}/${id}/delete`, { reason: 'Old' })).status).toBe(204)
   expect(await call(program, auditor, 'GET', `${at}/${id}`)).toMatchObject({ status: 404, body: { error: { reason: 'not_found' } } })
-  expect(await call(program, auditor, 'GET', `${at}/${next}`)).toMatchObject({ status: 200, body: { version: '2.1.0', needsConnections: ['ledgerly'], missingConnections: [], canBeOpened: true, openRuns: 0 } })
+  expect(await call(program, auditor, 'GET', `${at}/${next}`)).toMatchObject({ status: 200, body: { version: '2.1.0', needsConnections: ['ledgerly'], missingConnections: [], canBeOpened: true, openRuns: 0, tests: { result: 'passed', testedAt: '2026-12-20T09:00:00.000Z', testedBy: 'person:mia@acme.test', reasons: [] } } })
   expect((await events()).map(({ type, actor }) => [type, actor])).toEqual([
     ['release.installed', { kind: 'access_key', id: server.id }],
     ['release.activated', { kind: 'person', id: operator.id }],
@@ -134,6 +134,25 @@ test('a file that somebody copies into the folder of the area is installed by th
   await until('the release is there', async () => (await found()) !== undefined)
   expect(await found()).toMatchObject({ isActive: false, installedBy: { id: 'folder:refund-4.0.0.release.tar.gz', name: null } })
   await until('the other one is refused', async () => (await call(program, operator, 'GET', '/api/v1/areas/finance/troubles')).body.troubles.some((one: any) => one.code === 'release.refused' && one.about.file === 'strange.tar.gz'))
+})
+
+test('a release whose tests are no proof here stays installed and does not become active, and everybody can read why', async () => {
+  const send = async (options: TestReleaseOptions) => (await call(program, server, 'POST', at, await newRelease(options))).body.release.id as string
+  const activate = (release: string) => call(program, operator, 'POST', `${at}/${release}/activate`, { reason: 'New limit' })
+  const other = await send({ version: '8.0.0', models: { main: 'made-up-older' } })
+  const message = 'The model of "main" is made-up here. The tests ran with made-up-older. Run them with made-up.'
+  expect(await activate(other)).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'tests_not_passed', message: `The tests of refund 8.0.0 do not allow it here. ${message}`, fields: [{ field: 'tests.another_model', message }] } } })
+  expect((await call(program, auditor, 'GET', `${at}/${other}`)).body).toMatchObject({ isActive: false, tests: { result: 'passed', reasons: [{ code: 'another_model', message }] } })
+  const { status, body } = await call(program, auditor, 'GET', `${at}/${other}/report`)
+  expect(status).toBe(200)
+  expect(body.markdown).toStartWith('# refund 8.0.0 passed its tests\n')
+  expect(body.markdown).toContain('made-up-older')
+
+  const strange = await send({ version: '8.1.0', report: '{"passed":true}' })
+  expect((await call(program, auditor, 'GET', `${at}/${strange}`)).body.tests).toMatchObject({ result: null, testedAt: null, testedBy: null, reasons: [{ code: 'not_a_report' }] })
+  expect(await call(program, auditor, 'GET', `${at}/${strange}/report`)).toMatchObject({ status: 404, body: { error: { reason: 'not_found', message: 'This release has no test report that can be read.' } } })
+  expect((await activate(strange)).body.error.reason).toBe('tests_not_passed')
+  expect((await events()).filter(({ type, details }) => type === 'release.activated' && String(details.version).startsWith('8.'))).toEqual([])
 })
 
 const SHORT = `id: short
@@ -215,6 +234,27 @@ test('20 runs that wait on version 1 end with its limit although version 2 with 
   expect(rows.map(({ releaseId }) => releaseId)).toEqual([...Array(20).fill(first), second, second])
   expect(await Promise.all([...old, between, next].map(rowOf))).toEqual([...Array(20).fill('paid'), 'too-much', 'too-much'])
 }, 60_000)
+
+test('tests that have become too old: the program says so once to the operators, and the active release goes on', async () => {
+  const id = await activated({ version: '9.0.0', add: FILES })
+  const DAY = 86_400_000
+  const later = { ...quick, now: () => new Date(quick.now().getTime() + 200 * DAY), waitUntil: (time: Date, signal?: AbortSignal) => quick.waitUntil(new Date(time.getTime() - 200 * DAY), signal) }
+  const startLater = () => t.start({ parts: (base) => [releasesPart(base)], env: {}, clock: later }, t.settings((text) => text.replace('    releasesFolder: ./drop\n', '')))
+  const told = async () => ((await call(program, operator, 'GET', '/api/v1/areas/finance/troubles')).body.troubles as any[]).filter(({ code }) => code === 'release.tests')
+  const second = await startLater()
+  await until('the operators are told', async () => (await told()).length > 0)
+  const [one] = await told()
+  expect(one).toMatchObject({ about: { release: id, package: 'refund', version: '9.0.0', why: 'too_old' }, message: expect.stringMatching(/^refund 9\.0\.0 is active and goes on\. The tests ran on 2026-12-20, and they count for 90 days\./) })
+  expect(t.lines).toContainEqual(expect.objectContaining({ level: 'warn', event: 'release_tests', area: 'finance', release: id, why: 'too_old' }))
+  // every sign-in of today is over by then
+  expect((await call(second, await addPerson(second, 'Lea', { finance: ['auditor'] }), 'GET', `${at}/${id}`)).body).toMatchObject({ isActive: true, tests: { result: 'passed', reasons: [{ code: 'too_old' }] } })
+  expect((await call(program, operator, 'POST', `/api/v1/areas/finance/troubles/${one.id}/note`, { times: one.times })).status).toBe(204)
+  await second.stop()
+  await (await startLater()).stop()
+  expect(await told()).toEqual([])
+  const next = await start(null)
+  await areAll([next], 'done')
+})
 
 test('a key that is revoked in the settings takes its releases along at the next start, and the operators are told', async () => {
   const id = await activated({ version: '6.0.0', add: FILES })

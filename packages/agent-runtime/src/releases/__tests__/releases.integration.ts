@@ -21,7 +21,7 @@ let count = 0
 const by = { actor: MIA, reason: 'The limit is new.' }
 const inArea = <T>(work: (tx: AreaTx) => Promise<T>): Promise<T> => t.store.inArea(area, work)
 const releasesWith = (keys: TrustedKey[], more: Partial<ReleasesOptions> = {}) =>
-  new StoredReleases({ store: t.store, clock, keys, modelRoles: () => new Set(['main', 'reserve']), isForTests: () => false, ...more })
+  new StoredReleases({ store: t.store, clock, keys, models: () => ({ main: 'made-up', reserve: 'made-up-small' }), isForTests: () => false, ...more })
 let releases: StoredReleases
 const install = (archive: Uint8Array, from = 'upload', into = releases): Promise<InstallResult> => into.install({ areaId: area, archive, actor: MIA, from })
 const installed = async (archive: Uint8Array, into = releases) => {
@@ -87,6 +87,7 @@ describe('install', () => {
     ['a key whose time is over', async () => ({ archive: await testRelease(key), keys: [{ ...key.trust, valid_until: '2027-01-01T00:00:00Z' }] }), 'key_expired'],
     ['a wrong signature', async () => ({ archive: tampered(await testRelease(key), 'signature') }), 'bad_signature'],
     ['a changed file', async () => ({ archive: tampered(await testRelease(key), 'file') }), 'digest_differs', { package: 'refund', version: '1.0.0' }],
+    ['another number in the test report', async () => ({ archive: tampered(await testRelease(key), 'report') }), 'digest_differs', { package: 'refund', version: '1.0.0' }],
     ['a newer format of a newer builder', async () => ({ archive: await releaseOfFormat(key, 'nexgile.agents/v2') }), 'format_too_new'],
     ['no test report', async () => ({ archive: await testRelease(key, { report: null }) }), 'test_report_missing', { package: 'refund', version: '1.0.0' }],
     ['no release at all', async () => ({ archive: new TextEncoder().encode('hello') }), 'not_a_release'],
@@ -130,7 +131,7 @@ describe('activate', () => {
   test('needs a model for each role that an agent uses. A missing reserve is only said', async () => {
     await connect()
     const { release } = await installed(await testRelease(key))
-    const withRoles = (...roles: string[]) => releasesWith([key.trust], { modelRoles: () => new Set(roles) }).activate({ areaId: area, releaseId: release.id, ...by })
+    const withRoles = (...roles: string[]) => releasesWith([key.trust], { models: () => Object.fromEntries(roles.map((role) => [role, 'made-up'])) }).activate({ areaId: area, releaseId: release.id, ...by })
     expect(await withRoles('reserve')).toMatchObject({ kind: 'refused', reason: 'missing_models', names: ['main'] })
     expect(await withRoles('main')).toMatchObject({ kind: 'active', missing: { connections: [], models: [], reserves: ['reserve'] } })
   })
@@ -359,10 +360,10 @@ describe('open', () => {
 })
 
 /** Changes one byte in the unpacked archive and packs it again, as somebody would who has no key. */
-function tampered(archive: Uint8Array, what: 'signature' | 'file'): Uint8Array {
+function tampered(archive: Uint8Array, what: 'signature' | 'file' | 'report'): Uint8Array {
   const tar = Bun.gunzipSync(archive as Uint8Array<ArrayBuffer>)
   const text = Buffer.from(tar.buffer, tar.byteOffset, tar.byteLength)
-  const found = (what === 'file' ? /max: "(?=5000\.00")/ : /"sig":\s*"/).exec(text.toString('latin1'))!
+  const found = (what === 'file' ? /max: "(?=5000\.00")/ : what === 'report' ? /"cost_usd":\s*"/ : /"sig":\s*"/).exec(text.toString('latin1'))!
   const at = found.index + found[0].length
   text.write(String.fromCharCode(text[at]!) === '6' ? '7' : '6', at)
   return new Uint8Array(Bun.gzipSync(tar))

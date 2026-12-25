@@ -7,7 +7,7 @@ A package reaches an area as a [signed release](release.md). It is installed, so
 | Step | Who | What it does |
 | --- | --- | --- |
 | Install | `operator`, an access key with this role, or the watched folder | Checks the signature, every file and the package, and keeps the release. **It does not become active** |
-| Activate | `operator` or an access key, with a reason | New runs of the package take this release. Open runs stay with theirs. One release of a package is active in an area |
+| Activate | `operator` or an access key, with a reason | [Asks its tests](#its-tests). New runs of the package take this release. Open runs stay with theirs. One release of a package is active in an area |
 | Step back | the same | Is to activate an older release. There is no other way, so the record is the same |
 | Retire | the same | No new run takes it. Its open runs go on to their end. Activate it to have it back |
 | Delete | the same | Only a release that is not active and of which the record has no run. Its record needs the names of its steps and rules |
@@ -37,7 +37,7 @@ areas:
 | `state` | `active` or `revoked` |
 | `validFrom`, `validUntil` | Optional, with a zone: `"2027-01-31T00:00:00Z"`. Outside of this time nothing new is installed with the key. What is installed stays |
 | `areas.<id>.releasesFolder` | A folder whose releases are installed by themselves |
-| `areas.<id>.forTests` | `true`: the area takes a release without a test report too |
+| `areas.<id>.forTests` | `true`: the area takes a release without a test report too, and activates one whatever its report says |
 
 The settings are read when the program starts.
 
@@ -66,6 +66,7 @@ It answers 201 for a new release, and 200 when exactly this release was there, s
 | `version_taken` | 409 | This version is installed with other files. A version never changes: give the new one a new number |
 | `missing_connections` | 409, when it is activated | The area has no connection of a name in `connections.yaml`. The message says which |
 | `missing_models` | 409, when it is activated | The settings of the area name no model for a role that an agent uses |
+| `tests_not_passed` | 409, when it is activated | [Its tests](#its-tests) are no proof here and now. `fields` has a line `tests.<reason>` for each reason |
 | `another_is_active` | 409, when it is activated | Somebody else was faster. The message says which release is active |
 | `release_revoked` | 409 | Nobody trusts its key any more |
 | `release_unusable` | 409 | Its file in the object store is gone or damaged |
@@ -75,6 +76,17 @@ It answers 201 for a new release, and 200 when exactly this release was there, s
 Of a release that is refused, nothing is kept except the refusal: its digest, its size and the reason, and its name and version when a trusted key has signed it.
 
 Connections and models are asked when a release is **activated**, so it can be installed first and its connections set up after. A role of a model that only stands in for another one (`reserve`) may be missing: the answer names it in `missingReserves`. This also holds for a step back to an old release whose reserve model is gone: it works, and nothing answers when its first model is away.
+
+## Its tests
+
+Every release carries the [report of its tests](test-report.md). When somebody activates it, the Runtime works the decision out again from the runs in the report, and refuses the release when they do not allow it, when a file was changed after the tests, when the tests ran with other models than this area has now, when they are older than 90 days, or when the last day of an exception is over. [All reasons](test-report.md#is-this-report-a-proof-here-and-now) have a word and a sentence. Installing asks only that there is a report.
+
+- **Stepping back is easier.** A release that was active in this area before is activated again although its tests are too old by now or its exception has ended. The answer says so in `warnings`, and the event `release.activated` has the words in `tests`. Every other reason holds for it too: with another model it is another agent.
+- **The active release goes on.** When its tests get too old, its exception ends, or somebody gives the area another model, nothing stops. The Runtime looks once an hour, and the list of problems says so once for each reason (`release.tests`). A person takes note of it, and lets the tests run again.
+- **The reserve model** answers only for a release whose report has a [passed part with exactly this model](test-report.md#a-reserve-model).
+- An area with `forTests` asks none of this, except for the reserve model.
+
+Two things the Runtime cannot see: a case that was added after the release was made, and a new model that the vendor gives out under the old name. The second is why tests count for 90 days only.
 
 ## When a key is revoked
 
@@ -96,9 +108,10 @@ Below `/api/v1/areas/<area>`, described in [runtime-openapi.json](runtime-openap
 | Route | Who | Answers |
 | --- | --- | --- |
 | `GET /releases` | every role | The releases, the newest first, each with `isActive` and `openRuns`, and `space`: how many there are and how many bytes they take. `package` narrows it, `before` takes `next` of the page before |
-| `GET /releases/<release>` | every role | One release, with the connections and models that the area does not have for it now |
+| `GET /releases/<release>` | every role | One release, with the connections and models that the area does not have for it now, and `tests`: what its report says, and the reasons why it is no proof here |
+| `GET /releases/<release>/report` | every role | `{ markdown }`: the test report in the words of a person who was not there |
 | `POST /releases` | `operator` | `{ release, missingConnections, missingModels, missingReserves }` |
-| `POST /releases/<release>/activate` | `operator` | Takes `{ reason, instead? }`, answers `{ release, before, missingReserves }` |
+| `POST /releases/<release>/activate` | `operator` | Takes `{ reason, instead? }`, answers `{ release, before, missingReserves, warnings }` |
 | `POST /releases/<release>/retire` | `operator` | Takes `{ reason }`, answers `{ release, openRuns }` |
 | `POST /releases/<release>/delete` | `operator` | Takes `{ reason }`, answers 204 |
 

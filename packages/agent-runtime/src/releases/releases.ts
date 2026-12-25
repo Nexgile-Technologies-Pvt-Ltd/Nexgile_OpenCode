@@ -11,11 +11,13 @@ import type { JsonObject } from '../contracts/index.ts'
 import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, listConnections, listReleases,
-  type NewRelease, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, StoreError,
+  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, listActiveReleases, listConnections, listReleases,
+  type NewRelease, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, StoreError, wasReleaseActive,
 } from '../store/index.ts'
+import { readReport, type TestReportFile, withDecisions } from '../evals/gate/index.ts'
 import { connectionsOf, modelsOf, problemsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
+import { passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import type { ActivateResult, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
 
 /** Packages that a process keeps ready. */
@@ -30,6 +32,8 @@ type Verified = Extract<VerifyResult, { ok: true }>
 export class StoredReleases implements Releases {
   /** By area and digest. What is behind a digest never changes. */
   private readonly kept = new Map<string, Promise<AgentPackage>>()
+  /** By area, digest and model: whether the tests passed with this model as the reserve. */
+  private readonly keptReserves = new Map<string, Promise<boolean>>()
   /** To know a key again, whatever became of it: a release that was right when it was installed stays readable. */
   private readonly everyKey: TrustedKey[]
 
@@ -123,9 +127,9 @@ export class StoredReleases implements Releases {
     const reason = by.reason.trim()
     const bad = reasonProblem(reason)
     if (bad) return bad
-    const [release, active] = await store.inArea(areaId, async (tx) => {
+    const [release, active, wasActive] = await store.inArea(areaId, async (tx) => {
       const found = await getRelease(tx, releaseId)
-      return [found, found && (await getActiveRelease(tx, found.package))] as const
+      return [found, found && (await getActiveRelease(tx, found.package)), found !== null && (await wasReleaseActive(tx, releaseId))] as const
     }, 'releases.find')
     if (!release) return NOT_FOUND
     if (release.state === 'revoked') return refusedAsRevoked(release)
@@ -137,13 +141,17 @@ export class StoredReleases implements Releases {
       throw error
     }
     const before = instead === undefined ? (active?.releaseId ?? null) : instead
+    // Pressed twice: what is active already is not asked for its tests again
+    const tests = active?.releaseId === releaseId ? null : await this.tests(areaId, release.digest, wasActive)
+    const [refusals, warnings] = [tests?.reasons ?? [], tests?.warnings ?? []]
 
     return store.inArea(areaId, async (tx): Promise<ActivateResult> => {
       const missing = await this.missingOf(tx, pkg)
       if (missing.connections.length > 0) return { kind: 'refused', reason: 'missing_connections', names: missing.connections, message: `This release needs ${listed(missing.connections, 'the connection', 'the connections')}, which this area does not have. Set ${missing.connections.length === 1 ? 'it' : 'them'} up first.` }
       if (missing.models.length > 0) return { kind: 'refused', reason: 'missing_models', names: missing.models, message: `The settings of this area name no model for ${listed(missing.models, 'the role', 'the roles')}, which this release uses.` }
+      if (refusals.length > 0) return { kind: 'refused', reason: 'tests_not_passed', reasons: refusals, message: `The tests of ${release.package} ${release.version} do not allow it here. ${refusals.map(({ message }) => message).join(' ')}` }
       // Pressed twice, or two people wanted the same
-      if ((await getActiveRelease(tx, release.package))?.releaseId === releaseId) return { kind: 'active', release: (await getRelease(tx, releaseId))!, before: release, missing }
+      if ((await getActiveRelease(tx, release.package))?.releaseId === releaseId) return { kind: 'active', release: (await getRelease(tx, releaseId))!, before: release, missing, warnings: [] }
       // One that was retired comes back: in a hurry, nobody has to look for a second button
       const state = (await getRelease(tx, releaseId))?.state
       if (state === 'retired') await setReleaseState(tx, releaseId, 'installed', reason)
@@ -158,9 +166,9 @@ export class StoredReleases implements Releases {
       const previous = before === null ? null : await getRelease(tx, before)
       await addAreaEvent(tx, clock, {
         type: 'release.activated', v: 1, actor: by.actor,
-        details: { releaseId, package: release.package, version: release.version, digest: release.digest, before: previous && { releaseId: previous.id, version: previous.version }, reason },
+        details: { releaseId, package: release.package, version: release.version, digest: release.digest, before: previous && { releaseId: previous.id, version: previous.version }, reason, ...(warnings.length > 0 && { tests: warnings.map(({ code }) => code) }) },
       })
-      return { kind: 'active', release: (await getRelease(tx, releaseId))!, before: previous, missing }
+      return { kind: 'active', release: (await getRelease(tx, releaseId))!, before: previous, missing, warnings }
     }, 'releases.activate')
   }
 
@@ -203,6 +211,69 @@ export class StoredReleases implements Releases {
     }, 'releases.remove')
     if (result.kind === 'removed') await store.objects.deleteUnder(folderOf(areaId, releaseId))
     return result
+  }
+
+  // --- Tests --------------------------------------------------------------------------------------------------------------------------------
+
+  /** What its test report says in this area now. Null: nobody asks for one here, or there is no such release, or it cannot be read any more. */
+  async tests(areaId: string, digest: string, isStepBack = false): Promise<TestsOfRelease | null> {
+    if (this.options.isForTests(areaId)) return null
+    const opened = await this.opened(areaId, digest)
+    return opened && testsOf({ report: opened.report, package: opened.model, digest, models: this.options.models(areaId), now: this.options.clock.now(), isStepBack })
+  }
+
+  /** The report as somebody can read it, also in an area for tests. Null: there is none, or nobody can read it. */
+  async report(areaId: string, digest: string): Promise<TestReportFile | null> {
+    const read = (await this.opened(areaId, digest))?.report
+    const report = read && readReport(read)
+    return report?.ok ? withDecisions(report.report) : null
+  }
+
+  /** Whether this release may use `model` while its main model is away: only when its tests passed with it. */
+  async reserveTested({ areaId, releaseDigest: digest, model }: { areaId: string; releaseDigest: string; model: string }): Promise<boolean> {
+    const name = JSON.stringify([areaId, digest, model])
+    let known = this.keptReserves.get(name)
+    if (!known) {
+      known = this.opened(areaId, digest).then((opened) => opened !== null && passedWith({ report: opened.report, package: opened.model, digest, now: this.options.clock.now() }, model))
+      this.keptReserves.set(name, known)
+      known.catch(() => this.keptReserves.delete(name))
+      if (this.keptReserves.size > MOST_KEPT) this.keptReserves.delete(this.keptReserves.keys().next().value!)
+    }
+    return known
+  }
+
+  /**
+   * Looks at the tests of the active releases. An exception can end, the tests get old, and the settings can name another model than the one
+   * that was tested: then the operators read it once, and nothing stops by itself.
+   */
+  async lookAtTests(areaId: string): Promise<Array<{ release: ReleaseRow; reasons: TestsReason[] }>> {
+    const { store, clock } = this.options
+    const active = await store.inArea(areaId, async (tx) => Promise.all((await listActiveReleases(tx)).map(async ({ releaseId }) => (await getRelease(tx, releaseId))!)), 'releases.active')
+    const told: Array<{ release: ReleaseRow; reasons: TestsReason[] }> = []
+    for (const release of active) {
+      const found = release.state === 'installed' ? await this.tests(areaId, release.digest) : null
+      if (!found || found.reasons.length === 0) continue
+      const reasons = await store.inArea(areaId, async (tx) => {
+        const news: TestsReason[] = []
+        for (const reason of found.reasons) {
+          const trouble = { code: 'release.tests', about: { release: release.id, package: release.package, version: release.version, why: reason.code }, message: `${release.package} ${release.version} is active and goes on. ${reason.message}`, at: clock.now() }
+          if (!(await hasTrouble(tx, trouble)) && (await addTrouble(tx, trouble)).times === 1) news.push(reason)
+        }
+        return news
+      }, 'releases.tests')
+      if (reasons.length > 0) told.push({ release, reasons })
+    }
+    return told
+  }
+
+  /** Read anew from its archive: the report is not kept, because it can be large and is asked for rarely. */
+  private async opened(areaId: string, digest: string): Promise<{ model: AgentPackage; report?: Uint8Array } | null> {
+    try {
+      return await this.openArchive(areaId, digest)
+    } catch (error) {
+      if (error instanceof CannotRun) return null
+      throw error
+    }
   }
 
   // --- Keys ---------------------------------------------------------------------------------------------------------------------------------
@@ -289,7 +360,9 @@ export class StoredReleases implements Releases {
     return made
   }
 
-  private async read(areaId: string, digest: string): Promise<AgentPackage> {
+  private read = async (areaId: string, digest: string): Promise<AgentPackage> => (await this.openArchive(areaId, digest)).model
+
+  private async openArchive(areaId: string, digest: string): Promise<{ model: AgentPackage; report?: Uint8Array }> {
     const { store } = this.options
     const release = await store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'releases.open')
     if (!release) throw new CannotRun('The release of this run is not installed here any more.')
@@ -301,7 +374,7 @@ export class StoredReleases implements Releases {
     if (!opened.ok) throw new CannotRun(`${called} cannot be opened: ${opened.message}`)
     const found = 'statement' in opened ? opened.statement.digest : opened.digest
     if (found !== digest) throw new CannotRun(`The files of ${called} are not the ones that this run was started with.`)
-    return opened.package.model
+    return { model: opened.package.model, ...('report' in opened && opened.report ? { report: opened.report } : {}) }
   }
 
   /** What the area does not have now for this release. Null: it cannot be read any more. */
@@ -316,7 +389,7 @@ export class StoredReleases implements Releases {
 
   private async missingOf(tx: AreaTx, pkg: AgentPackage): Promise<Missing> {
     const there = new Set((await listConnections(tx)).map(({ name }) => name))
-    const roles = this.options.modelRoles(tx.area)
+    const roles = new Set(Object.keys(this.options.models(tx.area)))
     const { needed, reserves } = modelsOf(pkg)
     return { connections: connectionsOf(pkg).filter((name) => !there.has(name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)) }
   }
