@@ -276,6 +276,73 @@ test('an entry that belongs to one person, who then leaves the organisation', as
   await expect(done(page)).toContainText(en('studio.map.done.approve', { title: 'Invoice' }))
 })
 
+test('drafts of a database: the owner and the days are said once for all of them', async ({ page, org, addMember, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  await addMember(org, 'admin@acme.test', 'admin')
+  const project = await makeProject(page.request, org, 'Shop', [])
+  // what a database can say, and one that somebody has completed in the file
+  const found = Array.from({ length: 12 }, (_, index) => objectDraft(`table-${index}`, `Table ${index}`, 3, { owner: undefined, valid: undefined }))
+  const asFile = (entries: Draft[]) => ({ name: 'map.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ entries: entries.map(one => ({ ...one, writtenBy: { kind: 'program', name: 'from-sql' } })) })) })
+  await page.goto(mapPath(org, project))
+  await page.locator('[data-open-page="drafts"]').click()
+  const file = page.locator('input[type="file"]')
+  const standing = page.locator('[data-drafts-standing]')
+  // a file in which every draft says both is not asked about
+  await file.setInputFiles(asFile([objectDraft('whole', 'Whole')]))
+  await expect(page.locator('[data-send-drafts]')).toBeVisible()
+  await expect(standing).toHaveCount(0)
+  await file.setInputFiles(asFile([...found, objectDraft('whole', 'Whole')]))
+  await expect(standing.locator('[data-drafts-without="owner"]')).toHaveText(en('studio.map.drafts.standing.noOwner_other', { number: 12 }))
+  await expect(standing.locator('[data-drafts-without="days"]')).toHaveText(en('studio.map.drafts.standing.noDays_other', { number: 12 }))
+  await expectAccessible(page)
+
+  // half of it is not sent, and the page says what is wrong
+  const [from, until, role] = [standing.locator('[data-drafts-day="from"]'), standing.locator('[data-drafts-day="until"]'), page.getByLabel(en('studio.map.give.roleName'))]
+  await role.fill('Shop Lead')
+  await until.fill('2027-12-31')
+  await page.locator('[data-send-drafts]').click()
+  await expect(page.getByText(en('studio.map.give.roleWrong'))).toBeVisible()
+  await expect(page.getByText(en('studio.map.drafts.standing.firstMissing'))).toBeVisible()
+  await expectAccessible(page)
+  await from.fill('2028-01-01')
+  await role.fill('shop-lead')
+  await page.locator('[data-send-drafts]').click()
+  await expect(page.getByText(en('studio.map.drafts.standing.lastBeforeFirst'))).toBeVisible()
+  expect((await platformClient(page.request).call('studio.map.list', { params: { orgId: org.id, projectId: project.id }, query: {} })).total).toBe(0)
+
+  // a person who lost the right in the meantime: the service refuses, and another choice is another request
+  await page.getByLabel(en('studio.map.give.person')).check()
+  const people = page.getByLabel(en('studio.map.give.personName'), { exact: true })
+  await expect(people.locator('option')).toHaveCount(3)
+  await people.selectOption('admin@acme.test')
+  await from.fill('2026-01-01')
+  await until.fill('')
+  await page.route('**/map/drafts', async route => route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'owner_may_not', requestId: '00000000-0000-4000-8000-000000000000', details: { reason: 'owner_may_not' } } } }), { times: 1 })
+  await page.locator('[data-send-drafts]').click()
+  await expect(page.getByText(en('studio.map.refused.owner_may_not_unnamed'))).toBeVisible()
+  await page.getByLabel(en('studio.map.give.role'), { exact: true }).check()
+  await shot(page, 'drafts-standing')
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: 360, height: 780 })
+  await expectNoSidewaysScroll(page, 'the owner and the days of all drafts')
+  await shot(page, 'drafts-standing-phone')
+  await page.setViewportSize(size)
+  await role.press('Enter')
+  await expect(page.locator('[data-drafts-count="added"]')).toHaveText(en('studio.map.drafts.count.added_other', { number: 13 }))
+  await expectAccessible(page)
+
+  // so all of them can be approved with one click
+  await page.locator('[data-choose-all]').click()
+  await page.locator('[data-look-at-chosen]').click()
+  await expect(page.locator('[data-together-entry]')).toHaveCount(13)
+  await expect(page.locator('[data-together-blocked]')).toHaveCount(0)
+  await page.locator('[data-approve-together]').click()
+  await expect(total(page)).toHaveAttribute('data-map-total', '0')
+  const { owner, content } = await now(page.request, org, project, 'object/table-3')
+  expect([owner, content.valid]).toEqual(['role:shop-lead', { from: '2026-01-01', until: null }])
+  expect((await now(page.request, org, project, 'object/whole')).owner).toBe('role:finance-lead')
+})
+
 test('drafts from a file, several approved with one click, and who was very fast', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/status of 409/)
   const project = await makeProject(page.request, org, 'Shop', [])

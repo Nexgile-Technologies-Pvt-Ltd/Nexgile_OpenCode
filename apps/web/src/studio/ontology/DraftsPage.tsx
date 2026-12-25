@@ -5,7 +5,8 @@ import { createIdempotencyKey, StudioMapDrafts, type StudioMapDrafted } from '@n
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
-import { Problem } from './parts'
+import { NOBODY, OwnerChoice, ownerOf } from './OwnerChoice'
+import { FIELD, LABEL, Problem } from './parts'
 
 const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -30,17 +31,33 @@ export function draftsOf(text: string): StudioMapDrafts | null {
   return success ? data : null
 }
 
-/** The program that writes such a file (docs/agents/ontology-sql.md). */
+/** The program that writes such a file (docs/agents/business-map.md). */
 const COMMAND = 'agent-runtime draft-map --out map.json'
 const COUNTS = ['added', 'updated', 'proposed', 'unchanged', 'stayRemoved', 'withoutSource', 'notReadable'] as const
 
-export function DraftsPage({ client, params, onDone }: { client: StudioClient; params: { orgId: string; projectId: string }; onDone(): void }) {
+/** How many of them do not say who is responsible, and how many do not say when they hold. No program can know either. */
+export function missingIn({ entries }: StudioMapDrafts): { owner: number; days: number } {
+  const without = (field: string) => entries.filter(({ content }) => content[field] === undefined).length
+  return { owner: without('owner'), days: without('valid') }
+}
+
+type Days = { from: string; until: string }
+/** What is wrong with the days that the person typed, as the key of a text. Nothing typed is right. */
+export function daysProblem({ from, until }: Days): 'studio.map.drafts.standing.firstMissing' | 'studio.map.drafts.standing.lastBeforeFirst' | null {
+  if (until !== '' && from === '') return 'studio.map.drafts.standing.firstMissing'
+  return until !== '' && until < from ? 'studio.map.drafts.standing.lastBeforeFirst' : null
+}
+
+export function DraftsPage({ client, params, roles, onDone }: { client: StudioClient; params: { orgId: string; projectId: string }; /** Roles that entries of this map belong to. */ roles: readonly string[]; onDone(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [file, setFile] = useState<{ name: string; drafts: StudioMapDrafts | null; key: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [report, setReport] = useState<StudioMapDrafted | null>(null)
+  const [to, setTo] = useState(NOBODY)
+  const [days, setDays] = useState<Days>({ from: '', until: '' })
+  const [wrong, setWrong] = useState<{ owner: string | null; days: string | null }>({ owner: null, days: null })
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
   const choose = async (chosen: File | undefined) => {
@@ -51,12 +68,26 @@ export function DraftsPage({ client, params, onDone }: { client: StudioClient; p
     const drafts = draftsOf(await chosen.text())
     setFile({ name: chosen.name, drafts, key: createIdempotencyKey() })
   }
+  // other words are another request, also when the one before did not come through
+  const say = (change: () => void) => {
+    change()
+    setWrong({ owner: null, days: null })
+    setFile((now) => now && { ...now, key: createIdempotencyKey() })
+  }
   const send = async () => {
     if (!file?.drafts || busy) return
+    const chosen = ownerOf(to)
+    const problem = daysProblem(days)
+    const problems = {
+      owner: chosen === 'wrong' ? t('studio.map.give.roleWrong') : chosen === 'missing' && to.to === 'person' ? t('studio.map.give.personMissing') : null,
+      days: problem && t(problem),
+    }
+    setWrong(problems)
+    if (problems.owner !== null || problems.days !== null) return
     setBusy(true)
     setError(null)
     try {
-      setReport(await client.call('studio.map.drafts', { params, body: file.drafts }, { idempotencyKey: file.key }))
+      setReport(await client.call('studio.map.drafts', { params, body: { ...file.drafts, ...(typeof chosen === 'object' && chosen), ...(days.from !== '' && { valid: { from: days.from, until: days.until || null } }) } }, { idempotencyKey: file.key }))
       setFile(null)
       onDone()
     } catch (caught) {
@@ -64,6 +95,7 @@ export function DraftsPage({ client, params, onDone }: { client: StudioClient; p
     }
     setBusy(false)
   }
+  const missing = file?.drafts ? missingIn(file.drafts) : { owner: 0, days: 0 }
   return (
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 max-w-2xl flex-col gap-4 p-4 text-label" data-map-drafts="">
       <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.map.drafts.title')}</h2>
@@ -75,10 +107,31 @@ export function DraftsPage({ client, params, onDone }: { client: StudioClient; p
       </div>
       {file && !file.drafts && <Notice>{t('studio.map.drafts.noDrafts', { name: file.name })}</Notice>}
       {file?.drafts && (
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
+        <form onSubmit={(event) => { event.preventDefault(); void send() }} aria-labelledby={`${id}-title`} noValidate className="flex min-w-0 flex-col gap-4">
           <p role="status">{t('studio.map.drafts.found', { count: file.drafts.entries.length, number: formatNumber(file.drafts.entries.length) })}</p>
-          <PrimaryButton onClick={() => void send()} disabled={busy} data-send-drafts="">{t(busy ? 'studio.map.drafts.sending' : 'studio.map.drafts.send')}</PrimaryButton>
-        </div>
+          {(missing.owner > 0 || missing.days > 0) && (
+            <section aria-labelledby={`${id}-standing`} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" data-drafts-standing="">
+              <h3 id={`${id}-standing`} className="text-label font-semibold">{t('studio.map.drafts.standing.title')}</h3>
+              <ul className="flex list-disc flex-col gap-1 ps-5">
+                {missing.owner > 0 && <li data-drafts-without="owner">{t('studio.map.drafts.standing.noOwner', { count: missing.owner, number: formatNumber(missing.owner) })}</li>}
+                {missing.days > 0 && <li data-drafts-without="days">{t('studio.map.drafts.standing.noDays', { count: missing.days, number: formatNumber(missing.days) })}</li>}
+              </ul>
+              <p>{t('studio.map.drafts.standing.about')}</p>
+              <OwnerChoice legend={t('studio.map.drafts.standing.who')} value={to} onChange={(value) => say(() => setTo(value))} problem={wrong.owner} client={client} orgId={params.orgId} roles={roles} busy={busy} />
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                {(['from', 'until'] as const).map((name) => (
+                  <div key={name} className="flex min-w-0 flex-col gap-1">
+                    <label htmlFor={`${id}-${name}`} className={LABEL}>{t(`studio.map.change.${name}`)}</label>
+                    <input id={`${id}-${name}`} type="date" value={days[name]} disabled={busy} aria-invalid={wrong.days !== null || undefined} aria-describedby={[name === 'until' ? `${id}-until-hint` : '', wrong.days ? `${id}-days-problem` : ''].filter(Boolean).join(' ') || undefined} onChange={({ target }) => say(() => setDays({ ...days, [name]: target.value }))} className={`${FIELD} h-9 w-full`} data-drafts-day={name} />
+                    {name === 'until' && <p id={`${id}-until-hint`} className="text-label-sm text-secondary">{t('studio.map.change.untilHint')}</p>}
+                  </div>
+                ))}
+              </div>
+              {wrong.days && <p id={`${id}-days-problem`} role="alert" className="text-label-sm text-destructive">{wrong.days}</p>}
+            </section>
+          )}
+          <div><PrimaryButton type="submit" disabled={busy} data-send-drafts="">{t(busy ? 'studio.map.drafts.sending' : 'studio.map.drafts.send')}</PrimaryButton></div>
+        </form>
       )}
       <Problem error={error} />
       {report && (

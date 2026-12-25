@@ -80,6 +80,67 @@ describe('drafts of a program', () => {
     expect((await m.entry(id, 'object/gone')).revision).toBe(revision)
   })
 
+  describe('the owner and the days, said once for all of them', () => {
+    const bare = (name: string, more: Record<string, unknown> = {}): Draft => { const { owner: _owner, valid: _valid, ...content } = table(name, more).content as Record<string, unknown>; return { kind: 'object', content: { ...content, ...more } as Draft['content'] } }
+    const say = (id: string, entries: Draft[], standing: Record<string, unknown>, who: Person = m.c.members.A.editor) => { m.w.clock.now += 10_000; return m.w.call(who, 'POST', m.url(id, '/drafts'), { from: 'from-sql', entries, ...standing }) }
+    const said = async (...call: Parameters<typeof say>) => { const answer = await say(...call); expect([answer.status, answer.text.slice(0, 400)]).toEqual([200, expect.any(String)]); return StudioMapDrafted.parse(answer.body) }
+    const FROM = { from: '2026-01-01', until: null }
+
+    test('50 drafts of a database are approved with one click, and without them none of the 50', async () => {
+      const id = await m.project([])
+      const entries = Array.from({ length: 50 }, (_, at) => bare(`table-${at}`))
+      const keys = entries.map(({ content }) => `object/${content.id}`)
+      await put(id, entries)
+      const refused = await together(id, await seen(id, keys))
+      expect(refused.status).toBe(409)
+      expect(StudioMapConflict.parse(refused.body.error.details).entries).toHaveLength(50)
+      expect(await said(id, entries, { owner: 'role:shop-lead', valid: FROM })).toMatchObject({ updated: 50, unchanged: 0 })
+      expect(StudioMapApproved.parse((await together(id, await seen(id, keys))).body).approved).toHaveLength(50)
+      expect(parse((await m.file(id, 'ontology/objects/table-7.yaml'))!)).toMatchObject({ state: 'approved', owner: 'role:shop-lead', valid: FROM })
+      // the program looks again in the night, and somebody says another owner: what is approved stays
+      expect(await said(id, entries, { owner: 'role:other' })).toMatchObject({ updated: 0, proposed: 0, unchanged: 50 })
+      expect((await m.entry(id, 'object/table-7'))).toMatchObject({ state: 'approved', owner: 'role:shop-lead' })
+    })
+
+    test('what a person decided about one entry stays, a wrong owner can be said again, and a new find keeps the owner', async () => {
+      const id = await m.project([])
+      const entries = [bare('mine'), bare('other'), bare('own', { owner: 'role:finance-head' })]
+      await said(id, entries, { owner: 'role:shop-laed', valid: FROM })
+      const mine = await m.entry(id, 'object/mine')
+      await m.decide(id, 'object/mine', { decision: 'give', revision: mine.revision, owner: `person:${m.c.members.A.admin.email}` })
+      expect(await said(id, entries, { owner: 'role:shop-lead' })).toMatchObject({ updated: 1, unchanged: 2 })
+      const owners = async () => Promise.all(['mine', 'other', 'own'].map(async (name) => { const { owner, content } = await m.entry(id, `object/${name}`); return [owner, content.valid] }))
+      const now = [[`person:${m.c.members.A.admin.email}`, FROM], ['role:shop-lead', FROM], ['role:finance-head', FROM]]
+      expect(await owners()).toEqual(now)
+
+      const fields = { id: { type: 'integer' }, name: { type: 'string' } }
+      expect(await put(id, [bare('mine', { fields }), bare('other', { fields })])).toMatchObject({ updated: 1, proposed: 1 })
+      expect(await owners()).toEqual(now)
+      // the difference that the page shows is the field alone, and whoever takes it keeps the owner and the days
+      const { proposals, revision } = await m.entry(id, 'object/mine')
+      expect(proposals[0]!.changes.map(({ path }) => path)).toEqual([['fields', 'name']])
+      const { entry } = await m.decide(id, 'object/mine', { decision: 'take', revision, proposal: proposals[0]!.digest })
+      expect(entry).toMatchObject({ owner: `person:${m.c.members.A.admin.email}`, content: { fields, valid: FROM }, blocks: [] })
+    })
+
+    test('an owner who is not here or may not approve, and days that cannot be, are refused, and nothing is taken in', async () => {
+      const id = await m.project([])
+      const why = async (standing: Record<string, unknown>) => { const { status, body } = await say(id, [bare('one')], standing); return [status, body.error.details?.reason ?? body.error.code] }
+      const { editor, admin } = m.c.members.A
+      expect(await why({ owner: 'person:nobody@acme.test' })).toEqual([409, 'no_such_owner'])
+      // a person of another organisation is nobody here
+      expect(await why({ owner: `person:${m.c.members.B.admin.email}` })).toEqual([409, 'no_such_owner'])
+      expect(await why({ owner: `person:${editor.email}` })).toEqual([409, 'owner_may_not'])
+      for (const owner of ['shop-lead', 'role:Shop Lead', 'role:', 'person:', 'program:x']) expect(await why({ owner }), owner).toEqual([409, 'no_such_owner'])
+      for (const standing of [{ owner: '' }, { owner: 5 }, { owner: null }, { valid: null }, { valid: { from: '2026-02-30', until: null } }, { valid: { from: '2026-01-02', until: '2026-01-01' } }, { valid: { from: '2026-01-01' } }, { valid: { until: '2026-01-01' } }, { valid: { ...FROM, state: 'approved' } }]) expect((await why(standing))[0], JSON.stringify(standing)).toBe(400)
+      expect((await m.map(id)).total).toBe(0)
+      // one day is a time too
+      await said(id, [bare('one')], { owner: `person:${admin.email}`, valid: { from: '2026-01-01', until: '2026-01-01' } })
+      expect(await m.entry(id, 'object/one')).toMatchObject({ owner: `person:${admin.email}`, blocks: ['last_day_is_over'] })
+      expect((await say(id, [bare('two')], { owner: 'role:shop-lead' }, m.c.members.A.viewer)).status).toBe(403)
+    })
+  })
+
   test('a new find for an action that cannot be taken back asks both people again', async () => {
     const id = await m.project([])
     const written = parse(DRAFTS.find((file) => file.path === 'ontology/actions/book-refund.yaml')!.content) as Draft['content']

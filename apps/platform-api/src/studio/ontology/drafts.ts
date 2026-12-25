@@ -4,13 +4,13 @@
  * overwritten: another find waits beside it (`mergeDrafts` of `@nexgile/agent-ontology/entry`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { mergeDrafts, originOf, type BusinessMap, type EntryContent, type Find, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
+import { mergeDrafts, originOf, type BusinessMap, type EntryContent, type Find, type MapEntry, type RemovedEntry, type Standing } from '@nexgile/agent-ontology/entry'
 import { idProblem, type Source } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_LIMITS as L, type StudioMapDrafted } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { holdProject, type StudioEnv } from '../projects/service.ts'
 import { fileOf, holdMap } from './catch-up.ts'
-import { record, type MapActor } from './service.ts'
+import { checkOwner, record, type MapActor } from './service.ts'
 import { digestOf, readEntries, writeEntries, type MapRow, type NewRow } from './store.ts'
 
 export interface Drafts {
@@ -19,6 +19,8 @@ export interface Drafts {
   finds: readonly Find[]
   /** Documents that are kept here: from the `ref` of a source to the file in Knowledge. The caller has asked whether the person may read them. */
   documents?: Readonly<Record<string, string>>
+  /** Who answers for them and when they hold, said once by a person. It fills what a find does not say itself. */
+  standing?: Standing
 }
 
 /** What came in with a file of the package has no `origin`, but it may name the same place as its source. */
@@ -55,13 +57,14 @@ async function readable(finds: readonly Find[]): Promise<Find[]> {
   return kept
 }
 
-export async function putDrafts(env: StudioEnv, tx: OrgTx, actor: MapActor, projectId: string, { from, finds, documents }: Drafts): Promise<StudioMapDrafted> {
+export async function putDrafts(env: StudioEnv, tx: OrgTx, actor: MapActor, projectId: string, { from, finds, documents, standing }: Drafts): Promise<StudioMapDrafted> {
   const project = await holdProject(tx, projectId)
   await holdMap(tx, project)
+  if (standing?.owner !== undefined) await checkOwner(tx, standing.owner)
   const rows = await readEntries(tx, projectId)
   const at = new Date(env.now())
   const taken = await readable(finds)
-  const { map, report } = await mergeDrafts(mapOf(rows), taken, { kind: 'program', name: from }, at.toISOString())
+  const { map, report } = await mergeDrafts(mapOf(rows), taken, { kind: 'program', name: from }, at.toISOString(), standing)
   if (map.entries.length + map.removed.length > L.entries) {
     throw new ApiError('limit_reached', `The map of a project can have at most ${L.entries} entries.`, { details: { limit: 'studio_map_entries_per_project', max: L.entries } })
   }

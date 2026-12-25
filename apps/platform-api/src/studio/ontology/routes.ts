@@ -70,7 +70,7 @@ export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROU
       authz: { action: 'studio.package.edit', orgFrom: 'params.orgId' },
       rateLimit: IMPORTS,
       audit: OWN_ROWS,
-      handle: (ctx, { params, body }) => putDrafts(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, { from: body.from, finds: body.entries }),
+      handle: (ctx, { params, body }) => putDrafts(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, { from: body.from, finds: body.entries, standing: { owner: body.owner, valid: body.valid } }),
     },
   }
 }

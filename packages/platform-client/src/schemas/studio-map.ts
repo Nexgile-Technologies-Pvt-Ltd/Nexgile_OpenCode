@@ -303,9 +303,19 @@ const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: 
 /**
  * What a program found, such as `draft-map` in a database of the customer. Only the words of each entry count: whoever sends a file that
  * says "approved" gets a draft. `from`: the name of the program.
+ *
+ * `owner` and `valid` are what the person says once for all of them, because no program can know it. They fill what an entry does not say
+ * itself, also in drafts of a program that are there already. An entry that a person wrote or approved keeps its own.
  */
 export const StudioMapDrafts = z.strictObject({
   from: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+  /** `role:finance-lead` or `person:mia@acme.test`. */
+  owner: z.string().min(1).max(300).optional(),
+  /** The first and the last day on which they hold. Null: there is no last day. */
+  valid: z
+    .strictObject({ from: z.iso.date(), until: z.iso.date().nullable() })
+    .refine(({ from, until }) => until === null || from <= until, { message: 'The last day is before the first day.', path: ['until'] })
+    .optional(),
   entries: z
     .array(z.strictObject({ kind: z.enum(STUDIO_MAP_KINDS), content: DraftContent, open: z.array(DraftPoint).max(L.points).optional() }))
     .min(1)

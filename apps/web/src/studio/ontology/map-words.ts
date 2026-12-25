@@ -18,6 +18,8 @@ export function mapProblem(t: TFunction, error: unknown): StudioProblem | { text
   if (conflict) {
     const { reason, last } = conflict
     if (reason === 'decided' && last) return { text: t('studio.map.refused.decidedBy', { name: last.person?.name ?? t('studio.map.somebody'), decision: t(`studio.map.did.${last.decision}`), time: formatDateTime(last.at) }) }
+    // whose entry it is stands beside the entry; here nobody can be named
+    if (reason === 'other_owner' || reason === 'owner_may_not') return { text: t(`studio.map.refused.${reason}_unnamed`) }
     return { text: t(`studio.map.refused.${reason}`) }
   }
   const { limit, max } = detailsOf(error)

@@ -180,8 +180,7 @@ describe('why a decision was refused', () => {
     for (const reason of STUDIO_MAP_REFUSALS) {
       const problem = mapProblem(t, conflict({ reason })) as { text: string }
       expect(problem.text, reason).toBeTruthy()
-      // these two name a person, whom only the entry knows; the page says them beside the entry
-      if (reason !== 'other_owner' && reason !== 'owner_may_not') expect(problem.text, reason).not.toMatch(RAW)
+      expect(problem.text, reason).not.toMatch(RAW)
     }
     const last = { decision: 'approve', person: { id: '00000000-0000-4000-8000-000000000001', name: 'Olivia' }, at: AT, note: '', digest: null, version: 2 }
     expect((mapProblem(t, conflict({ reason: 'decided', last })) as { text: string }).text).toMatch(/because Olivia was faster \(approved, Dec 20, 2026/)

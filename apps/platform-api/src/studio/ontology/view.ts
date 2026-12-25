@@ -1,7 +1,7 @@
 /** One entry of the map as a person reviews it (ONT-6): what it says, where it comes from, what is open, and why the reader cannot approve it. */
 import type { OrgTx } from '@nexgile/db'
 import type { EntryKind } from '@nexgile/agent-ontology'
-import { REFERENCES, aloneBecause, diffContents, fieldOf, riskOf, type EntryContent, type FieldChange, type MapEntry, type OpenPoint } from '@nexgile/agent-ontology/entry'
+import { REFERENCES, aloneBecause, diffContents, fieldOf, riskOf, withStanding, type EntryContent, type FieldChange, type MapEntry, type OpenPoint } from '@nexgile/agent-ontology/entry'
 import { PACKAGE_PARTS, readPart, type Source } from '@nexgile/agent-spec/schema'
 import {
   STUDIO_MAP_LIMITS as L, roleAllows, type OrgRole, type StudioMapBlock, type StudioMapChange, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource,
@@ -176,7 +176,7 @@ export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey,
       ? { by: approver?.person ?? null, at: inForce.approved.at, tested: inForce.approved.tested, note: inForce.approved.note ?? null, changes: changesJson(diffContents(visible(inForce.content), visible(entry.content))) }
       : null,
     approvalNotKnown: row.saysApproved === true && !row.removed && inForce === undefined,
-    proposals: (entry.proposals ?? []).map(({ content: other, digest, at, open }) => ({ digest, at, changes: changesJson(diffContents(visible(entry.content), visible(other))), open: pointsJson(open) })),
+    proposals: (entry.proposals ?? []).map(({ content: other, digest, at, open }) => ({ digest, at, changes: changesJson(diffContents(visible(entry.content), visible(withStanding(other, entry.content)))), open: pointsJson(open) })),
     approvals: { needed: neededFor(entry, about.peopleForFinal), given: approvals.map(({ personId, name, at }) => ({ person: person(personId, name), at: at.toISOString() })) },
     ownerPerson: owner ? person(owner.id, owner.name) : null,
     blocks: blocksOf(row, caller, { today: earliestToday(about.now), problems, owner, given: approvals }),

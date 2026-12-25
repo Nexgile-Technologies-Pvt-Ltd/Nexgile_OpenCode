@@ -5,10 +5,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_MAP_LIMITS, type StudioMapDecide, type StudioMapEntry } from '@nexgile/platform-client'
-import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
 import { ChangeForm } from './ChangeForm'
 import { waits } from './map-store'
+import { NOBODY, OwnerChoice, ownerOf } from './OwnerChoice'
 import { FIELD, LABEL } from './parts'
 
 type Open = 'reject' | 'change' | 'give' | 'stop' | 'note'
@@ -42,70 +43,22 @@ function Reason({ id, label, hint, value, onChange, isMissing, disabled }: { id:
   )
 }
 
-interface Approver { email: string; name: string | null }
-/** The people who could be the owner: the owners and admins of the organisation. Null while they are read; the error when they cannot be. */
-function useApprovers(client: StudioClient, orgId: string): Approver[] | null | 'failed' {
-  const [people, setPeople] = useState<Approver[] | null | 'failed'>(null)
-  useEffect(() => {
-    let isHere = true
-    const read = async (role: 'owner' | 'admin') => (await client.call('orgs.members.list', { params: { orgId }, query: { role, limit: 100 } })).items
-    Promise.all([read('owner'), read('admin')]).then(
-      (lists) => { if (isHere) setPeople(lists.flat().flatMap(({ email, displayName }) => (email ? [{ email, name: displayName }] : []))) },
-      () => { if (isHere) setPeople('failed') },
-    )
-    return () => { isHere = false }
-  }, [client, orgId])
-  return people
-}
-
 function Give({ entry, client, orgId, roles, busy, onGive, onCancel }: { entry: StudioMapEntry; client: StudioClient; orgId: string; roles: readonly string[]; busy: boolean; onGive(owner: string, note: string): void; onCancel(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const people = useApprovers(client, orgId)
-  const [to, setTo] = useState<'role' | 'person'>('role')
-  const [role, setRole] = useState('')
-  const [person, setPerson] = useState('')
+  const [to, setTo] = useState(NOBODY)
   const [note, setNote] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const first = useRef<HTMLInputElement>(null)
   useEffect(() => first.current?.focus(), [])
-  const others = roles.filter((name) => name !== entry.owner)
   const give = () => {
-    const name = role.trim().replace(/^role:/, '')
-    if (to === 'role' && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) return setProblem(t('studio.map.give.roleWrong'))
-    if (to === 'person' && person === '') return setProblem(t('studio.map.give.personMissing'))
-    onGive(to === 'role' ? `role:${name}` : `person:${person}`, note.trim())
+    const chosen = ownerOf(to)
+    if (typeof chosen === 'object') return onGive(chosen.owner, note.trim())
+    setProblem(t(to.to === 'role' ? 'studio.map.give.roleWrong' : 'studio.map.give.personMissing'))
   }
   return (
     <form onSubmit={(event) => { event.preventDefault(); give() }} aria-label={t('studio.map.give.title')} className="flex min-w-0 flex-col gap-3" data-give-entry="">
-      <fieldset className="flex min-w-0 flex-col gap-2">
-        <legend className={LABEL}>{t('studio.map.give.to')}</legend>
-        {(['role', 'person'] as const).map((one) => (
-          <label key={one} className="flex items-center gap-2 text-label">
-            <input ref={one === 'role' ? first : undefined} type="radio" name={`${id}-to`} checked={to === one} disabled={busy} onChange={() => { setTo(one); setProblem(null) }} className="size-4 accent-[var(--accent-solid)]" />
-            {t(one === 'role' ? 'studio.map.give.role' : 'studio.map.give.person')}
-          </label>
-        ))}
-      </fieldset>
-      {to === 'role' ? (
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={`${id}-role`} className={LABEL}>{t('studio.map.give.roleName')}</label>
-          <input id={`${id}-role`} dir="ltr" autoComplete="off" list={`${id}-roles`} value={role} disabled={busy} aria-invalid={problem !== null || undefined} aria-describedby={`${id}-role-hint${problem ? ` ${id}-problem` : ''}`} onChange={(event) => { setRole(event.target.value); setProblem(null) }} className={`${FIELD} h-9 w-full max-w-96`} />
-          <datalist id={`${id}-roles`}>{others.map((name) => <option key={name} value={name.replace(/^role:/, '')} />)}</datalist>
-          <p id={`${id}-role-hint`} className="text-label-sm text-secondary">{t('studio.map.give.roleHint')}</p>
-        </div>
-      ) : people === 'failed' ? (
-        <Notice>{t('studio.map.give.peopleFailed')}</Notice>
-      ) : (
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={`${id}-person`} className={LABEL}>{t('studio.map.give.personName')}</label>
-          <select id={`${id}-person`} value={person} disabled={busy || people === null} aria-invalid={problem !== null || undefined} aria-describedby={problem ? `${id}-problem` : undefined} onChange={(event) => { setPerson(event.target.value); setProblem(null) }} className={`${FIELD} h-9 w-full max-w-96`}>
-            <option value="">{people === null ? t('studio.map.loading') : t('studio.map.give.choose')}</option>
-            {people?.filter(({ email }) => `person:${email}` !== entry.owner).map(({ email, name }) => <option key={email} value={email}>{name ? t('studio.map.give.personOption', { name, email }) : email}</option>)}
-          </select>
-        </div>
-      )}
-      {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}
+      <OwnerChoice legend={t('studio.map.give.to')} value={to} onChange={(value) => { setTo(value); setProblem(null) }} problem={problem} client={client} orgId={orgId} roles={roles} except={entry.owner} busy={busy} first={first} />
       <div className="flex min-w-0 flex-col gap-1">
         <label htmlFor={`${id}-note`} className={LABEL}>{t('studio.map.decide.note')}</label>
         <textarea id={`${id}-note`} dir="auto" rows={2} maxLength={STUDIO_MAP_LIMITS.note} value={note} disabled={busy} onChange={(event) => setNote(event.target.value)} className={`${FIELD} py-1.5`} />

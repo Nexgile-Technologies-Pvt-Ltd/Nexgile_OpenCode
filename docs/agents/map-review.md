@@ -85,6 +85,11 @@ platform, which can also say which file of Knowledge a document is.
   proposal.
 - What a person took out stays out.
 - A file cannot approve anything: `state` and `approved` in it are not read.
+- **The owner and the days can be said once for the whole file**: `owner` and `valid` beside `entries`. No program can know them, and nobody can
+  approve an entry without them. They fill what an entry does not say itself, in new entries and in drafts of a program that nobody has touched,
+  so a wrong owner is put right by sending the file again. An entry that somebody changed or approved keeps its own. An owner who is not in the
+  organisation or may not approve is refused, as with `give`.
+- A find that waits beside an entry says only what its source says. Whoever takes it keeps the owner and the days of the entry.
 - An entry without a source is not taken, and neither is one with a value that no entry can have, such as a number with a point. The answer
   counts both.
 
@@ -108,6 +113,8 @@ keeps the filters and what is open, so a link leads somebody else to the same en
   now (`EntryStore.was`).
 - **Several at once**: the page reads each chosen entry and shows it whole. It says which ones cannot be approved before anybody presses the
   button.
+- **A file with drafts**: the page counts how many of them do not say who is responsible and from when they hold, and asks for both once. Whoever
+  leaves it empty says it for each entry later.
 - Somebody without the right to approve sees the same entry without a button.
 
 A draft can hold anything in any field. The words of a field give way to the value itself when they do not fit (`entry-words.ts`), so the page

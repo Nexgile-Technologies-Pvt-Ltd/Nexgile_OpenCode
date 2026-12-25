@@ -12,9 +12,10 @@ import { IDS } from '../../../shell/__tests__/fake-fetch'
 import { platform } from '../../../shell/platform'
 import { ChangeForm } from '../ChangeForm'
 import { Decisions } from '../Decisions'
-import { draftsOf } from '../DraftsPage'
+import { daysProblem, draftsOf, missingIn } from '../DraftsPage'
 import { EntryView, type EntryViewProps } from '../EntryView'
 import { MapList, mayGoTogether, type MapListProps } from '../MapList'
+import { NOBODY, ownerOf } from '../OwnerChoice'
 import { keyText, NO_FILTERS } from '../place'
 import { AT, DIGEST, entry, EXAMPLES, item, list } from './made-up'
 
@@ -191,6 +192,21 @@ describe('a file with drafts', () => {
     expect(draftsOf(file([draft], { madeAt: AT, objects: 5 }))).toEqual({ from: 'from-sql', entries: [{ kind: 'object', content: draft.content as never, open: [] }] })
     expect(draftsOf(file([draft, { ...draft, writtenBy: { kind: 'program', name: 'from-openapi' } }]))?.from).toBe('draft-map')
     expect(draftsOf(file([{ ...draft, writtenBy: { kind: 'person', name: 'Mia' }, open: undefined }]))?.from).toBe('draft-map')
+  })
+  test('says how many of them name nobody and no day', () => {
+    const { owner, valid } = { owner: 'role:shop-lead', valid: { from: '2027-01-01', until: null } }
+    const with_ = (more: object) => ({ ...draft, content: { ...draft.content, ...more } })
+    expect(missingIn(draftsOf(file([draft, with_({ owner }), with_({ valid }), with_({ owner, valid }), with_({ owner })]))!)).toEqual({ owner: 2, days: 3 })
+    expect(missingIn(draftsOf(file([with_({ owner, valid })]))!)).toEqual({ owner: 0, days: 0 })
+  })
+  test('the owner and the days that a person says: nothing at all is right, and half of it is not', () => {
+    const role = (name: string) => ownerOf({ ...NOBODY, role: name })
+    expect(['finance-lead', ' role:finance-lead ', 'a1'].map(role)).toEqual([{ owner: 'role:finance-lead' }, { owner: 'role:finance-lead' }, { owner: 'role:a1' }])
+    expect([role(''), role('  '), role('role:'), ownerOf({ ...NOBODY, to: 'person' }), ownerOf({ to: 'person', role: 'finance-lead', person: '' })]).toEqual(Array.from({ length: 5 }, () => 'missing' as const))
+    expect(['Finance', 'finance lead', '-a', 'a--b', 'person:mia@acme.test'].map(role)).toEqual(Array.from({ length: 5 }, () => 'wrong' as const))
+    expect(ownerOf({ to: 'person', role: 'Wrong Role', person: 'mia@acme.test' })).toEqual({ owner: 'person:mia@acme.test' })
+    const days = (from: string, until: string) => daysProblem({ from, until })?.split('.').at(-1) ?? null
+    expect([days('', ''), days('2027-01-01', ''), days('2027-01-01', '2027-01-01'), days('', '2027-01-01'), days('2027-01-02', '2027-01-01')]).toEqual([null, null, null, 'firstMissing', 'lastBeforeFirst'])
   })
   test('any other file is none, and breaks nothing', () => {
     for (const text of ['', 'x', '{', 'null', '[]', '5', '{}', file(null), file({}), file([]), file([null]), file(['x']), file([{ kind: 'dream', content: {} }]), file([{ kind: 'object', content: 5 }]), file([{ ...draft, writtenBy: { kind: 'program', name: 'Not a name!' } }]), '\u0000PNG']) expect(draftsOf(text), text).toBeNull()

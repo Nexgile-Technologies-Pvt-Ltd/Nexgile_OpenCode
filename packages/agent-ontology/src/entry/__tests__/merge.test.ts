@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { addEntry, approve, changeContent, dropProposal, EMPTY_MAP, entryDigest, freeId, idFrom, mergeDrafts, removeEntry, sameNames, takeProposal, withoutOwner, type BusinessMap, type Find, type MapEntry } from '../index.ts'
+import { addEntry, approve, changeContent, dropProposal, EMPTY_MAP, entryDigest, freeId, idFrom, mergeDrafts, removeEntry, sameNames, takeProposal, withoutOwner, withStanding, type BusinessMap, type Find, type MapEntry } from '../index.ts'
 import { approved, AT, content, done, FINDER, LATER, LENA, table, tested, TODAY, TOM } from './helpers.ts'
 
 const find = (name: string, more: Record<string, unknown> = {}, ref = 'stockly'): Find => ({ kind: 'object', content: { title: name, source: table(`public.${name}`, ref), fields: { id: { type: 'integer' } }, ...more } })
@@ -114,6 +114,69 @@ describe('what a person wrote or approved', () => {
     const { map, report } = await merge(added.map, [find('invoice')])
     expect(report).toMatchObject({ added: [], proposed: ['object/bill'] })
     expect(only(map).content.title).toBe('bill')
+  })
+})
+
+describe('the owner and the days that a person says once for all finds', () => {
+  const VALID = { from: '2027-01-01', until: null }
+  const SAID = { owner: 'role:shop-lead', valid: VALID }
+  const say = async (map: BusinessMap, finds: Find[], standing: Parameters<typeof mergeDrafts>[4]) => await mergeDrafts(map, finds, FINDER, LATER, standing)
+
+  test('fill what a find does not say, each for itself, and change nothing else', async () => {
+    const until = { from: '2026-06-01', until: '2026-12-31' }
+    const { map } = await say(EMPTY_MAP, [find('neither'), find('owner', { owner: 'role:finance-head' }), find('days', { valid: until }), find('both', { owner: 'role:finance-head', valid: until })], SAID)
+    expect(map.entries.map(({ content: { owner, valid } }) => [owner, valid])).toEqual([['role:shop-lead', VALID], ['role:finance-head', VALID], ['role:shop-lead', until], ['role:finance-head', until]])
+    const one = find('one').content
+    expect(withStanding(one, {})).toBe(one)
+    expect(withStanding(one, { owner: 'role:a' })).toEqual({ ...one, owner: 'role:a' })
+    expect(withStanding({ ...one, owner: 'role:b' }, { owner: 'role:a', valid: VALID })).toEqual({ ...one, owner: 'role:b', valid: VALID })
+  })
+
+  test('said only the second time, or said again in other words, reach the drafts that nobody touched', async () => {
+    const map = await start(find('invoice'))
+    const first = await say(map, [find('invoice')], SAID)
+    expect([first.report.updated, only(first.map)]).toEqual([['object/invoice'], expect.objectContaining({ state: 'draft', content: { ...only(map).content, ...SAID } })])
+    // the same once more, and a night in which a program looks and nobody says anything
+    for (const standing of [SAID, {}, undefined, { owner: undefined, valid: undefined }]) {
+      const again = await say(first.map, [find('invoice')], standing)
+      expect([again.map, again.report.unchanged]).toEqual([first.map, ['object/invoice']])
+    }
+    const other = await say(first.map, [find('invoice')], { owner: 'role:finance-head' })
+    expect([other.report.updated, only(other.map).content]).toEqual([['object/invoice'], { ...only(map).content, owner: 'role:finance-head', valid: VALID }])
+    // checks were about the content before
+    const checked = put(first.map, await tested(only(first.map)))
+    expect(only((await say(checked, [find('invoice')], { owner: 'role:finance-head' })).map)).toMatchObject({ state: 'draft' })
+    expect(only((await say(checked, [find('invoice')], SAID)).map)).toMatchObject({ state: 'tested' })
+  })
+
+  test('a find that says something new keeps them, and one that names its own owner brings that', async () => {
+    const { map } = await say(EMPTY_MAP, [find('invoice')], SAID)
+    const next = await merge(map, [find('invoice', { note: 'x' })], LATER)
+    expect([next.report.updated, only(next.map).content]).toEqual([['object/invoice'], expect.objectContaining({ note: 'x', ...SAID })])
+    expect(only((await merge(map, [find('invoice', { owner: 'role:finance-head' })], LATER)).map).content).toMatchObject({ owner: 'role:finance-head', valid: VALID })
+    // the find names one, so what is said for all does not count for it, also not the second time
+    const own = await say(EMPTY_MAP, [find('invoice', { owner: 'role:finance-head' })], SAID)
+    expect((await say(own.map, [find('invoice', { owner: 'role:finance-head' })], { owner: 'role:other' })).map).toEqual(own.map)
+  })
+
+  test('an entry that a person wrote or approved keeps its own, and also when it has none', async () => {
+    const map = await start(find('invoice'))
+    const bill = put(map, done(changeContent(only(map), { ...only(map).content, title: 'Bill' }, TOM, LATER)))
+    for (const mine of [bill, put(bill, { ...only(bill), content: { ...only(bill).content, owner: 'person:lena@acme.test' } }), put(map, await approved({ ...only(map), content: { ...only(map).content, owner: 'role:finance-head' } }))]) {
+      expect((await say(mine, [find('invoice')], SAID)).map).toEqual(mine)
+      const next = only((await say(mine, [find('invoice', { note: 'x' })], SAID)).map)
+      expect(next.content).toEqual(only(mine).content)
+      // what waits beside it says only what the source says: whoever takes it does not lose the owner, nor get another one
+      expect([next.proposals![0]!.content.owner, next.proposals![0]!.content.valid]).toEqual([undefined, undefined])
+      expect(takeProposal(next, next.proposals![0]!.digest, TOM, LATER)!.content).toEqual({ ...only(map).content, note: 'x', ...(only(mine).content.owner !== undefined && { owner: only(mine).content.owner }) })
+    }
+  })
+
+  test('a person who only named the owner is not asked about what they have already', async () => {
+    const map = await start(find('invoice'))
+    const given = put(map, done(changeContent(only(map), { ...only(map).content, ...SAID, note: 'x' }, TOM, LATER)))
+    const { map: next, report } = await merge(given, [find('invoice', { note: 'x' })], LATER)
+    expect([report.unchanged, only(next).proposals]).toEqual([['object/invoice'], undefined])
   })
 })
 

@@ -5,7 +5,7 @@
  * tested in their own words or approved is never overwritten: a different find becomes a proposal beside it. The machine remembers what it
  * found last, so the same find again is no news, and a proposal that a person turned down does not come back.
  */
-import type { Source } from '@nexgile/agent-spec/schema'
+import type { Source, Validity } from '@nexgile/agent-spec/schema'
 import type { EntryKind } from '../kinds.ts'
 import { contentText, contentTextOrNull, textDigest } from './canonical.ts'
 import { changeContent, newEntry } from './change.ts'
@@ -23,6 +23,18 @@ export interface Find {
   content: EntryFields & { id?: string }
   /** What the machine guessed, and what only a person can answer. */
   open?: OpenPoint[]
+}
+
+/** What a person says once for everything that a machine found: who answers for it, and when it holds. A machine cannot know either. */
+export interface Standing {
+  owner?: string
+  valid?: Validity
+}
+
+/** The content with the owner and the days of `standing`, where it does not say them itself. The same content when nothing was missing. */
+export function withStanding<Of extends Standing>(content: Of, { owner, valid }: Standing): Of {
+  const fills: Standing = { ...(content.owner === undefined && owner !== undefined && { owner }), ...(content.valid === undefined && valid !== undefined && { valid }) }
+  return Object.keys(fills).length > 0 ? { ...content, ...fills } : content
 }
 
 export interface MergeReport {
@@ -51,7 +63,11 @@ export function originOf(kind: EntryKind, content: { source?: Source | Source[] 
   return JSON.stringify([kind, first.kind, first.ref, first.place ?? '', first.kind === 'document' ? (first.quote ?? '') : ''])
 }
 
-export async function mergeDrafts(existing: BusinessMap, found: readonly Find[], by: Extract<Actor, { kind: 'program' }>, at: string): Promise<{ map: BusinessMap; report: MergeReport }> {
+/**
+ * `standing` fills what the finds do not say: in new entries, and in drafts of the machine that nobody has touched. Said again with another
+ * owner, those get the other one. An entry that a person wrote or approved keeps its own.
+ */
+export async function mergeDrafts(existing: BusinessMap, found: readonly Find[], by: Extract<Actor, { kind: 'program' }>, at: string, standing: Standing = {}): Promise<{ map: BusinessMap; report: MergeReport }> {
   const report: MergeReport = { added: [], updated: [], proposed: [], unchanged: [], stayRemoved: [], twice: [], withoutSource: 0, placed: [], sameNames: [] }
   const entries = [...existing.entries]
   const removed = [...existing.removed]
@@ -93,14 +109,14 @@ export async function mergeDrafts(existing: BusinessMap, found: readonly Find[],
     const content: EntryContent = followIds(find.kind, { ...find.content, id }, idOf)
     const open = followIdsInPoints(find.kind, find.open ?? [], idOf)
     if (!place) {
-      entries.push(withOpen({ ...newEntry(find.kind, content, by, at), origin, lastFound: text }, open))
+      entries.push(withOpen({ ...newEntry(find.kind, withStanding(content, standing), by, at), origin, lastFound: text }, open))
       report.added.push(entryKey(find.kind, id))
     } else if (place.list === 'removed') {
       const gone = removed[place.index]!
       report.stayRemoved.push(entryKey(gone.kind, gone.id))
       if (gone.foundAgain === undefined || gone.lastFound !== text) removed[place.index] = { ...gone, lastFound: text, foundAgain: { at, content } }
     } else {
-      const next = await joined(entries[place.index]!, { content, open, text, origin }, by, at)
+      const next = await joined(entries[place.index]!, { content, open, text, origin }, by, at, standing)
       entries[place.index] = next.entry
       report[next.how].push(keyOf(next.entry))
     }
@@ -135,28 +151,37 @@ function withOpen<Of extends { open?: OpenPoint[] }>(entry: Of, open: OpenPoint[
   return (open.length > 0 ? { ...rest, open } : rest) as Of
 }
 
+const standingText = ({ owner, valid }: Standing): string => JSON.stringify([owner, valid?.from, valid?.until])
+
 /** Its own draft, which no person has touched. An approved version may stand beside it. */
 const isUntouched = (entry: MapEntry): boolean => entry.writtenBy.kind === 'program' && (entry.state === 'draft' || entry.state === 'tested')
 
-async function joined(entry: MapEntry, { content, open, text, origin }: { content: EntryContent; open: OpenPoint[]; text: string; origin: string }, by: Actor, at: string): Promise<{ entry: MapEntry; how: 'unchanged' | 'updated' | 'proposed' }> {
-  // The machine corrects itself, also in what it says about its own draft.
-  if (entry.lastFound === text) return { entry: isUntouched(entry) ? withOpen(entry, open) : entry, how: 'unchanged' }
+async function joined(entry: MapEntry, { content, open, text, origin }: { content: EntryContent; open: OpenPoint[]; text: string; origin: string }, by: Actor, at: string, standing: Standing): Promise<{ entry: MapEntry; how: 'unchanged' | 'updated' | 'proposed' }> {
+  const isNews = entry.lastFound !== text
   const known = { ...entry, origin, lastFound: text }
-  if (contentText(content) === contentTextOrNull(entry.content)) return { entry: isUntouched(entry) ? withOpen(known, open) : known, how: 'unchanged' }
   if (isUntouched(entry)) {
-    const changed = changeContent(known, content, by, at)
-    if (changed.ok) return { entry: withOpen(changed.entry, open), how: 'updated' }
+    const stands = withStanding(withStanding(content, standing), entry.content)
+    // The same find again: only who answers for it can be other than before.
+    if (!isNews && standingText(stands) === standingText(entry.content)) return { entry: withOpen(entry, open), how: 'unchanged' }
+    const changed = changeContent(known, stands, by, at)
+    // The machine corrects itself, also in what it says about its own draft.
+    if (changed.ok) return { entry: withOpen(changed.entry, open), how: changed.entry === known ? 'unchanged' : 'updated' }
   }
+  if (!isNews) return { entry, how: 'unchanged' }
+  if (contentText(withStanding(content, entry.content)) === contentTextOrNull(entry.content)) return { entry: known, how: 'unchanged' }
   const proposal = withOpen<Proposal>({ content, digest: await textDigest(contentText(content)), at }, open)
   const others = (entry.proposals ?? []).filter((one) => one.digest !== proposal.digest)
   return { entry: { ...known, proposals: [...others, proposal] }, how: 'proposed' }
 }
 
-/** Takes a proposal: its content becomes the draft of this person, with what is still open about it. The other proposals stay. */
+/**
+ * Takes a proposal: its content becomes the draft of this person, with what is still open about it. The other proposals stay. The entry
+ * keeps its owner and its days when the proposal does not name others.
+ */
 export function takeProposal(entry: MapEntry, digest: string, by: Actor, at: string): MapEntry | null {
   const proposal = entry.proposals?.find((one) => one.digest === digest)
   if (!proposal) return null
-  const changed = changeContent(dropProposal(entry, digest), proposal.content, by, at)
+  const changed = changeContent(dropProposal(entry, digest), withStanding(proposal.content, entry.content), by, at)
   return changed.ok ? withOpen(changed.entry, proposal.open ?? []) : null
 }
 

@@ -40,6 +40,8 @@ All 16 ways from one state to another, and who may take each. The table in the c
 
 The place is the kind of the source, which one, and where in it; for a document also the quoted words. The name does not count: "customer" in finance and in service are two entries, and `sameNames` shows them side by side. The same find twice changes nothing, and a proposal that somebody turned down comes back only when the source says something new.
 
+No machine knows who answers for an entry and from when it holds. A person says both once for all finds: `mergeDrafts(map, finds, by, at, { owner, valid })`. They fill what a find does not say itself, in new entries and in drafts that nobody touched. A proposal says only what its source says, and `takeProposal` keeps the owner and the days that the entry has.
+
 Within one list, finds name each other by the ids that they wish for: an action its object, its way back and the read that checks it, a link its two ends. When the map gives an entry another id (`customer-2` for the customer of the second system), all of these follow. So a list gives each find of a kind an id of its own.
 
 An id stays when the title changes. An entry that went leaves its id behind, so that an old approval never points to something else.

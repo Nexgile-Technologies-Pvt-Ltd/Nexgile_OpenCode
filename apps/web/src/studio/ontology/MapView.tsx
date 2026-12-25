@@ -201,7 +201,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
             }}
           />
         )}
-        {page === 'drafts' && mayEdit && <DraftsPage client={client} params={params} onDone={() => void list.read(filters)} />}
+        {page === 'drafts' && mayEdit && <DraftsPage client={client} params={params} roles={roles} onDone={() => void list.read(filters)} />}
         {page === 'people' && <PeoplePage client={client} params={params} settings={listed.about?.settings} mayDecide={mayDecide} onSettings={() => void list.read(filters)} />}
         {openKey === null && page === null && listed.about && (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-12 text-center" data-map-start={waiting}>

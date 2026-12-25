@@ -241,15 +241,19 @@ function changedContent(entry: MapEntry, sent: Record<string, unknown>): EntryCo
   return { id: entry.content.id, ...fields, title: typeof fields.title === 'string' ? fields.title : '', ...(source !== undefined && { source }) }
 }
 
+/** Refuses an owner that nobody could be: a person who is not here, or who may not approve. */
+export async function checkOwner(tx: OrgTx, owner: string): Promise<void> {
+  if (!OwnerSchema.safeParse(owner).success) refuse({ reason: 'no_such_owner' })
+  if (!owner.startsWith('person:')) return
+  const person = await ownerPersonOf(tx, owner)
+  if (!person) refuse({ reason: 'no_such_owner' })
+  if (!mayDecide(person)) refuse({ reason: 'owner_may_not' })
+}
+
 async function giveEntry(at: Situation, owner: string): Promise<Outcome> {
   const { tx, row } = at
-  if (!OwnerSchema.safeParse(owner).success) refuse({ reason: 'no_such_owner' })
   if (owner === row.entry.content.owner) refuse({ reason: 'same_owner' })
-  if (owner.startsWith('person:')) {
-    const other = await ownerPersonOf(tx, owner)
-    if (!other) refuse({ reason: 'no_such_owner' })
-    if (!mayDecide(other)) refuse({ reason: 'owner_may_not' })
-  }
+  await checkOwner(tx, owner)
   return rewrite(at, writtenAs(row.entry, { ...row.entry.content, owner }, personOf(at.caller.userId), at.at.toISOString()), `${titled(row.entry)} has another owner`)
 }
 
