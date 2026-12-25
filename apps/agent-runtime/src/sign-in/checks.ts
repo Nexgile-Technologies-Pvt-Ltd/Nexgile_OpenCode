@@ -2,7 +2,7 @@
  * Asks the sign-in service again about people who are signed in, so that a group that somebody lost takes their role along within
  * 15 minutes. When the service does not answer, sessions go on, and it is asked again a minute later.
  */
-import { deleteOldGroupRoles, deleteOldSignIns, endSignIn, renamePerson, setGroupRoles, takeSignInsToCheck, touchSignIn, type Store } from '@nexgile/agent-runtime/store'
+import { endSignIn, renamePerson, setGroupRoles, takeSignInsToCheck, touchSignIn, type Store } from '@nexgile/agent-runtime/store'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { errorWords, type Log } from '../log.ts'
 import type { Part } from '../parts.ts'
@@ -12,7 +12,6 @@ import { open, seal } from './sealed.ts'
 import { ServiceDown, SignInRefused, type Identity, type SignInService } from './service.ts'
 
 const MINUTE = 60_000
-const DAY = 1440 * MINUTE
 /** A session is asked for when the last answer is this old. */
 export const CHECK_AFTER_MS = 10 * MINUTE
 /** From this age on a request waits for the answer: after a pause of the program, nobody works with roles from before it. */
@@ -24,10 +23,6 @@ const HOLD_MS = MINUTE
 const AT_ONCE = 10
 /** A request waits no longer than this for a service that does not answer. */
 const REQUEST_WAITS_MS = 5000
-/** Sessions stay in the database for this long after their end, to say who was here. */
-const KEEP_SESSIONS_MS = 30 * DAY
-/** Roles of the settings end for people who were not here for this long. They come back with the next sign-in. */
-const KEEP_ROLES_MS = 90 * DAY
 
 export const refreshPlace = (signInId: string): string => `refresh token of ${signInId}`
 
@@ -35,7 +30,6 @@ export class SessionChecks implements Part {
   readonly name = 'sign-in'
   private readonly stopped = new AbortController()
   private loop: Promise<void> = Promise.resolve()
-  private cleanedAt = 0
   /** What is being taken from the database now, and what the service is being asked, by the id of the session. */
   private readonly taking = new Set<Promise<unknown>>()
   private readonly asking = new Map<string, Promise<void>>()
@@ -57,7 +51,6 @@ export class SessionChecks implements Part {
     while (!signal.aborted) {
       try {
         while (!signal.aborted && (await this.look()) === AT_ONCE);
-        await this.clean()
       } catch (err) {
         log.error('sign_in_check_failed', errorWords(err))
       }
@@ -119,16 +112,5 @@ export class SessionChecks implements Part {
       await renamePerson(tx, personId, person)
       await setGroupRoles(tx, personId, roles, at)
     }, 'sign_in.checked')
-  }
-
-  private async clean(): Promise<void> {
-    const { store, clock } = this.base
-    const now = clock.now().getTime()
-    if (now - this.cleanedAt < DAY) return
-    this.cleanedAt = now
-    await store.asAdministrator(async (tx) => {
-      await deleteOldSignIns(tx, new Date(now - KEEP_SESSIONS_MS))
-      await deleteOldGroupRoles(tx, new Date(now - KEEP_ROLES_MS))
-    }, 'sign_in.clean')
   }
 }

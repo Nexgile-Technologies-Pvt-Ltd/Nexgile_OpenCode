@@ -182,6 +182,10 @@ At the start the log says `mail_server_does_not_take_emails` when the mail serve
 
 The log is one JSON object a line on the standard output. It has ids, routes, times and codes, and never the text of a request, an answer or an error. An answer with an error has a `requestId`, which the log has too.
 
+## What it deletes by itself
+
+Once a day: sessions 30 days after their end, roles that the settings gave to people who were not here for 90 days (they come back with the next sign-in), and problems 90 days after an operator took note of them. The records of runs have rules of their own.
+
 ## The stop
 
 At SIGTERM the program takes no new work, says so at `/health/ready`, and gives running steps 30 seconds to come to their end. What is not done then goes on in another program on the same database, or at the next start. Give it 40 seconds before you kill it (`stop_grace_period: 40s` in Docker Compose, `terminationGracePeriodSeconds: 40` in Kubernetes). A second SIGTERM ends it at once.

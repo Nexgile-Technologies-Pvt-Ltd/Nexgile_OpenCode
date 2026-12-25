@@ -12,6 +12,7 @@ import { keyCaller } from './http/caller.ts'
 import { requestHandler } from './http/handler.ts'
 import { RouteTable, type Route } from './http/routes.ts'
 import { createInbox } from './inbox-part.ts'
+import { cleaning } from './cleaning.ts'
 import { errorWords, jsonLog, type Log } from './log.ts'
 import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { recordPart } from './record-part.ts'
@@ -42,7 +43,7 @@ export interface ProgramOptions {
 export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'log' | 'clock'> & { inbox: Part; recordKeeper: Part }
 
 /** What works by itself, in the order in which it starts. */
-const partsOf = ({ engine, inbox, recordKeeper, clock }: PartsBase): Part[] => [enginePart(engine, clock), inbox, recordKeeper]
+const partsOf = (base: PartsBase): Part[] => [enginePart(base.engine, base.clock), base.inbox, base.recordKeeper, cleaning(base)]
 
 export interface Program {
   readonly runtime: Runtime

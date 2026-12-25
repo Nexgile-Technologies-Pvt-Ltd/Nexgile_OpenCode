@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT } from 'jose'
 import { deactivatePerson, findPeople, giveRole, takeRole } from '@nexgile/agent-runtime/store'
-import { ManualClock, until } from '@nexgile/agent-runtime/testing'
+import { gate, ManualClock, until } from '@nexgile/agent-runtime/testing'
 import { startFakeSignIn, type FakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import type { Program } from '../program.ts'
 import type { Fetch } from '../sign-in/service.ts'
@@ -387,17 +387,26 @@ describe('while somebody is signed in', () => {
     await fresh.stop()
   }, 60_000)
 
-  test('after a pause of the program the first request waits for the service, and so does a second one at the same time', async () => {
+  test('after a pause of the program each request waits for the service, which is asked once', async () => {
     await t.owner`update sign_ins set ended_at = ${clock.now()} where ended_at is null`
     const lea = new TestBrowser()
     await signIn(lea, 'lea@acme.test')
     groups['lea@acme.test'] = ['everybody']
-    const asked = service.tokenRequests.length
+    const { open, opened } = gate()
+    let asked = 0
+    broken = (to, init) => (to.endsWith('/token') ? (asked++, opened.then(() => fetch(to, init))) : null)
     const woke = clock.jump(new Date(clock.now().getTime() + 8 * HOUR))
+    let answered = 0
     // these come at the moment when the program itself begins to look
-    expect(await Promise.all([role(lea), role(lea), role(lea)])).toEqual([{}, {}, {}])
+    const answers = [role(lea), role(lea), role(lea)].map((answer) => answer.finally(() => answered++))
+    await until('the service is asked', () => asked > 0)
+    // a request that needs no answer of the service has had the time to come back; the others have not come back
+    expect((await fetch(`${address}/api/v1/me`)).status).toBe(401)
+    expect(answered).toBe(0)
+    open()
+    expect(await Promise.all(answers)).toEqual([{}, {}, {}])
+    expect(asked).toBe(1)
     await woke
-    expect(service.tokenRequests.length).toBe(asked + 1)
   })
 
   test('two programs on one database: a session holds in both, and one of them asks for it', async () => {

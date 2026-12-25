@@ -1,0 +1,59 @@
+/**
+ * Deletes once a day what has no use any more. The records of runs are not here: how long those stay is the settings' to say (RTM-8).
+ * Several programs may do it at the same time; what one has deleted, another does not find.
+ */
+import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { deleteOldGroupRoles, deleteOldSignIns, deleteOldTroubles, type Store } from '@nexgile/agent-runtime/store'
+import { errorWords, type Log } from './log.ts'
+import type { Part } from './parts.ts'
+import type { Settings } from './settings.ts'
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+/** After a failure, such as a database that is away. */
+const AGAIN_MS = HOUR
+
+/** Sessions stay for this long after their end, to say who was here. */
+const KEEP_SESSIONS_MS = 30 * DAY
+/** Roles of the settings end for people who were not here for this long. They come back with the next sign-in. */
+const KEEP_GROUP_ROLES_MS = 90 * DAY
+/** Problems that an operator has taken note of. */
+const KEEP_TROUBLES_MS = 90 * DAY
+
+export function cleaning({ settings, store, clock, log }: { settings: Settings; store: Store; clock: Clock; log: Log }): Part {
+  const stopped = new AbortController()
+  let loop = Promise.resolve()
+
+  const clean = async (): Promise<Record<string, number>> => {
+    const before = (ms: number) => new Date(clock.now().getTime() - ms)
+    const done = await store.asAdministrator(async (tx) => ({ sessions: await deleteOldSignIns(tx, before(KEEP_SESSIONS_MS)), roles: await deleteOldGroupRoles(tx, before(KEEP_GROUP_ROLES_MS)) }), 'cleaning')
+    let troubles = 0
+    for (const { id } of settings.areas) troubles += await store.inArea(id, (tx) => deleteOldTroubles(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
+    return { ...done, troubles }
+  }
+
+  const run = async (): Promise<void> => {
+    const { signal } = stopped
+    while (!signal.aborted) {
+      let wait = DAY
+      try {
+        log.info('cleaned', await clean())
+      } catch (err) {
+        wait = AGAIN_MS
+        log.error('cleaning_failed', errorWords(err))
+      }
+      await clock.waitUntil(new Date(clock.now().getTime() + wait), signal).catch(() => {})
+    }
+  }
+
+  return {
+    name: 'cleaning',
+    start: async () => {
+      loop = run()
+    },
+    stop: async () => {
+      stopped.abort()
+      await loop
+    },
+  }
+}
