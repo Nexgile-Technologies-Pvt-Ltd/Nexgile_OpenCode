@@ -16,9 +16,12 @@ import { Findings } from './Findings'
 import { ListView } from './ListView'
 import { nameOfStep, pictureOf, type Finding, type Picture, type PictureStep, type StepMarks } from './picture'
 import { PictureView, type InsertPlace } from './PictureView'
+import type { Pulling } from './pull'
+import { HeldCard, PullContext } from './PullMarks'
 import { StepDetails } from './StepDetails'
 import { findSteps, fitZoom, nextZoom, pixel, startZoom, ZOOMS } from './view-model'
 import { useEnoughRoom } from './use-enough-room'
+import { usePull } from './use-pull'
 
 export type CanvasForm = 'picture' | 'list'
 
@@ -46,6 +49,9 @@ function Tool({ label, onClick, disabled, children, ...rest }: { label: string; 
   return <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className={`${TOOL} min-w-8`} {...rest}>{children}</button>
 }
 
+/** While a step is pulled, nothing else on the canvas offers itself. A long press is for pulling, and selects no text. */
+const PULLED = '[&[data-pulling]_*]:cursor-grabbing [&[data-pulling]_[data-insert]]:invisible [&_[data-step-key]]:select-none [&_[data-step-key]]:[-webkit-touch-callout:none]'
+
 /** What a page that changes the workflow (STU-5) brings along. Without it the canvas only shows. */
 export interface CanvasEditing {
   /** The picture of the page, so that both mean the same steps. */
@@ -61,6 +67,8 @@ export interface CanvasEditing {
   places: readonly InsertPlace[]
   onInsert(key: string): void
   onStart(): void
+  /** Null: nothing can be moved now. */
+  pulling: Pulling | null
   /** Keys and the clipboard, with the step that the person is on. */
   onKeyDown(event: KeyboardEvent, step: PictureStep | null): void
   onCopy(event: ClipboardEvent, step: PictureStep | null): void
@@ -208,6 +216,11 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
     if (box && arrangement) setZoom(fitZoom(arrangement, { width: box.clientWidth / pixel(), height: box.clientHeight / pixel() }))
   }
 
+  // --- Pulling a step to another place -----------------------------------------------------------------------------------------------
+
+  const heldCard = useRef<HTMLDivElement>(null)
+  const { store: pull, hands } = usePull({ stage, card: heldCard, picture, pulling: editing?.pulling ?? null })
+
   const activeStep = picture.steps.find(({ key }) => key === active) ?? null
   /** A dialog that this page opened stands outside of it, and has keys of its own. */
   const isHere = (event: { currentTarget: Element; target: EventTarget }) => event.currentTarget.contains(event.target as Node)
@@ -282,19 +295,22 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
         </p>
       )}
       <Findings findings={findings} picture={picture} onOpen={onFinding} />
-      <div ref={stage} className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row">
-        {arrangement ? (
-          <>
-            <div className="flex h-[70dvh] min-w-0 flex-col min-[50rem]:h-auto min-[50rem]:min-h-0 min-[50rem]:flex-1">
-              <PictureView {...views} active={active} arrangement={arrangement} zoom={shownZoom} onZoom={setZoom} />
-            </div>
-            {open && !aside && <Aside label={t('studio.canvas.details')}>{details(open)}</Aside>}
-          </>
-        ) : (
-          <ListView {...views} renderDetails={(step) => <div className="min-w-0 rounded-lg border border-[color:var(--border-control)] bg-raised p-3">{details(step)}</div>} />
-        )}
-        {aside && <Aside label={t('studio.edit.aside')} isAbove>{aside}</Aside>}
-      </div>
+      <PullContext.Provider value={pull}>
+        <div ref={stage} {...hands} className={`flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row ${hands ? PULLED : ''}`}>
+          {arrangement ? (
+            <>
+              <div className="flex h-[70dvh] min-w-0 flex-col min-[50rem]:h-auto min-[50rem]:min-h-0 min-[50rem]:flex-1">
+                <PictureView {...views} active={active} arrangement={arrangement} zoom={shownZoom} onZoom={setZoom} />
+              </div>
+              {open && !aside && <Aside label={t('studio.canvas.details')}>{details(open)}</Aside>}
+            </>
+          ) : (
+            <ListView {...views} renderDetails={(step) => <div className="min-w-0 rounded-lg border border-[color:var(--border-control)] bg-raised p-3">{details(step)}</div>} />
+          )}
+          {aside && <Aside label={t('studio.edit.aside')} isAbove>{aside}</Aside>}
+        </div>
+        <HeldCard ref={heldCard} />
+      </PullContext.Provider>
     </div>
   )
 })

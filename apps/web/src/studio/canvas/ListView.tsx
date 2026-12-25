@@ -5,6 +5,7 @@ import { TriangleAlert } from 'lucide-react'
 import { factsInWords, kindWord, laneWords, startWords } from './facts'
 import { isWrong, nameOfStep, type PictureLane, type PictureStep } from './picture'
 import { FactIcon, InsertButton, Mark, type StepsViewProps } from './PictureView'
+import { isInHand, PullMark, useHeldKey } from './PullMarks'
 import { iconOf, START_ICON } from './shapes'
 
 interface ListProps extends Omit<StepsViewProps, 'active'> {
@@ -12,23 +13,28 @@ interface ListProps extends Omit<StepsViewProps, 'active'> {
   renderDetails(step: PictureStep): ReactNode
 }
 
-function Step({ step, insert, ...props }: ListProps & { step: PictureStep; insert: ReactNode }) {
+/** In the room between two steps, for the step that is pulled. */
+const PULL_LINE = 'inset-x-0 -bottom-1.5 h-1'
+
+function Step({ step, lane, insert, ...props }: ListProps & { step: PictureStep; lane: string; insert: ReactNode }) {
   const { context, words, open, found, onActive, onOpen, renderDetails } = props
   const word = words.get(step.key)
   const Icon = iconOf(step.known)
   const wrong = isWrong(step)
+  const isHeld = isInHand(useHeldKey(), step.key)
   return (
-    <li className="flex min-w-0 flex-col gap-2">
+    <li className="relative flex min-w-0 flex-col gap-2">
       <button
         type="button"
         aria-expanded={step.key === open}
         onFocus={() => onActive(step.key)}
         onClick={() => onOpen(step.key)}
-        className={`flex w-full min-w-0 flex-col items-start gap-1 rounded-lg border p-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-accent ${wrong ? 'border-destructive' : 'border-[color:var(--border-control)]'} ${found.has(step.key) ? 'bg-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-raised))]' : 'bg-raised hover:bg-sunken'} ${step.key === open ? 'ring-2 ring-accent' : ''}`}
+        className={`flex w-full min-w-0 flex-col items-start gap-1 rounded-lg border p-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-accent ${wrong ? 'border-destructive' : 'border-[color:var(--border-control)]'} ${isHeld ? 'border-dashed bg-sunken' : found.has(step.key) ? 'bg-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-raised))]' : 'bg-raised hover:bg-sunken'} ${step.key === open ? 'ring-2 ring-accent' : ''}`}
         data-step={step.id}
         data-step-key={step.key}
         data-step-kind={step.known ?? 'unknown'}
         data-found={found.has(step.key) || undefined}
+        data-in-hand={isHeld || undefined}
       >
         <span className="flex min-w-0 items-center gap-1.5 text-label-sm font-medium text-secondary">
           <Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(context.t, step)}
@@ -43,6 +49,7 @@ function Step({ step, insert, ...props }: ListProps & { step: PictureStep; inser
       {step.key === open && renderDetails(step)}
       {[...step.lanes, ...(step.failure ? [step.failure] : [])].map((lane) => <Lane key={lane.key} {...props} lane={lane} />)}
       {insert}
+      <PullMark lane={lane} after={step.key} className={PULL_LINE} />
     </li>
   )
 }
@@ -72,12 +79,20 @@ function Steps({ lane, ...props }: ListProps & { lane: PictureLane }) {
   const { places, onInsert, picture } = props
   const { steps, key } = lane
   const isMain = lane === picture.main
-  if (steps.length === 0) return <><p className="text-label-sm text-secondary">{props.context.t('studio.canvas.lane.empty')}</p><Insert places={places} onInsert={onInsert} lane={key} after={null} /></>
+  if (steps.length === 0) {
+    return (
+      <>
+        <p className="relative text-label-sm text-secondary">{props.context.t('studio.canvas.lane.empty')}<PullMark lane={key} after={null} className={PULL_LINE} /></p>
+        <Insert places={places} onInsert={onInsert} lane={key} after={null} />
+      </>
+    )
+  }
   return (
     <>
       {isMain && <Insert places={places} onInsert={onInsert} lane={key} after={null} />}
-      <ol role="list" className="flex min-w-0 flex-col gap-2">
-        {steps.map((step) => <Step key={nameOfStep(picture, step)} {...props} step={step} insert={<Insert places={places} onInsert={onInsert} lane={key} after={step.key} />} />)}
+      <ol role="list" className="relative flex min-w-0 flex-col gap-2">
+        <PullMark lane={key} after={null} className="inset-x-0 -top-1.5 h-1" />
+        {steps.map((step) => <Step key={nameOfStep(picture, step)} {...props} step={step} lane={key} insert={<Insert places={places} onInsert={onInsert} lane={key} after={step.key} />} />)}
       </ol>
     </>
   )

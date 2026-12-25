@@ -25,6 +25,7 @@ import { setField } from './fields.ts'
 import { wholeText, type Change } from './history.ts'
 import { EditError, type EditProblem } from './problem.ts'
 import { isFields, type Fields, type StepAt } from './raw.ts'
+import { alreadyTooEarly } from './references.ts'
 import { withRuleNames } from './rule-names.ts'
 import { addStep, copyStep, find, moveStep, putCopy, removeStep, renameStep, type Where } from './steps.ts'
 import { addThing, removeThing, renameThing, type NewValues } from './things.ts'
@@ -88,6 +89,29 @@ export function edit(files: PackageFiles, command: Command): Edited {
   } catch (caught) {
     if (caught instanceof EditError) return { ok: false, problem: caught.problem }
     throw caught
+  }
+}
+
+/**
+ * What `moveStep` says for each place of a step, or null where it can stand: for a page that shows the places while a person holds the step.
+ * It reads the workflow once and writes nothing, so it says nothing about a file that can only be changed by hand.
+ */
+export function tryMoves(files: PackageFiles, workflow: string, step: StepAt): (where: Where) => EditProblem | null {
+  const file = filePath('workflows', workflow)
+  const problemOf = <Result>(work: () => Result): { problem: EditProblem } | { result: Result } => {
+    try {
+      return { result: work() }
+    } catch (caught) {
+      if (caught instanceof EditError) return { problem: caught.problem }
+      throw caught
+    }
+  }
+  const read = problemOf(() => open(files, file))
+  if ('problem' in read) return () => read.problem
+  const before = alreadyTooEarly(files, file, read.result)
+  return (where) => {
+    const moved = problemOf(() => moveStep(structuredClone(read.result), step, where, { files, file, id: workflow }, before))
+    return 'problem' in moved ? moved.problem : null
   }
 }
 

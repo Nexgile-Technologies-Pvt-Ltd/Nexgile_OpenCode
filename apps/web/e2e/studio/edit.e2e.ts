@@ -338,6 +338,14 @@ test('on a phone the list has the same functions, and a viewer changes nothing',
     await theirs.keyboard.press('Delete')
     await theirs.keyboard.press('Alt+ArrowUp')
     await expect(theirs.locator('[data-step="wait-a-day"]')).toBeVisible()
+    // and pulls nothing (#1506)
+    const { x, y } = (await theirs.locator('[data-step="wait-a-day"]').boundingBox())!
+    await theirs.mouse.move(x + 20, y + 20)
+    await theirs.mouse.down()
+    await theirs.mouse.move(x + 20, y + 200, { steps: 6 })
+    await theirs.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    for (const what of ['[data-held-step]', '[data-pull-mark]', '[data-pulling]']) await expect(theirs.locator(what)).toHaveCount(0)
+    await theirs.mouse.up()
   } finally {
     await context.close()
   }

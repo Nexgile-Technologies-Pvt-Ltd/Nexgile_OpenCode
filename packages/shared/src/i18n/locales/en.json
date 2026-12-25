@@ -30926,6 +30926,7 @@
   "studio.edit.place.firstIn": "First in “{{lane}}” of “{{title}}”",
   "studio.edit.place.firstInside": "First inside “{{title}}”",
   "studio.edit.place.firstOf": "First in “{{lane}}”",
+  "studio.edit.pull.hint": "Let go at a line to move it there.",
   "studio.edit.questions.actionFirst": "Choose or make the action first.",
   "studio.edit.questions.ask.approval": "Who has to say yes before?",
   "studio.edit.questions.ask.failure": "What happens when it fails?",

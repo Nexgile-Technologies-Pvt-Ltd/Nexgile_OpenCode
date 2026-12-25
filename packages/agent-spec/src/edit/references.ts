@@ -81,13 +81,15 @@ function tooEarlyIn(files: PackageFiles, file: string, workflow: Fields): PlaceO
     [...usedIn(text)].filter((id) => (id === ITEM ? !hasItem : known.has(id) && !finished.has(id))).map((id) => placeOf(file, workflow, path, id)))
 }
 
-/** What a change of the order would break: the uses that were right before and are too early now. */
-export function newlyTooEarly(files: PackageFiles, file: string, before: Fields, after: Fields): PlaceOfUse[] {
-  // The place in the file is another one now, and the place in the step is the same
-  const nameOfPlace = ({ path, step, uses }: PlaceOfUse) => JSON.stringify([step?.id ?? null, path.slice(stepAround(path)?.length ?? 0), uses])
-  const had = new Set(tooEarlyIn(files, file, before).map(nameOfPlace))
-  return tooEarlyIn(files, file, after).filter((place) => !had.has(nameOfPlace(place)))
-}
+/** The place in the file is another one after a move, and the place in the step is the same. */
+const nameOfPlace = ({ path, step, uses }: PlaceOfUse) => JSON.stringify([step?.id ?? null, path.slice(stepAround(path)?.length ?? 0), uses])
+
+/** The uses that are too early already, by their names: a move does not have to answer for them. */
+export const alreadyTooEarly = (files: PackageFiles, file: string, workflow: Fields): ReadonlySet<string> => new Set(tooEarlyIn(files, file, workflow).map(nameOfPlace))
+
+/** What a change of the order would break: the uses that were right `before` (`alreadyTooEarly`) and are too early now. */
+export const newlyTooEarly = (files: PackageFiles, file: string, before: ReadonlySet<string>, after: Fields): PlaceOfUse[] =>
+  tooEarlyIn(files, file, after).filter((place) => !before.has(nameOfPlace(place)))
 
 /** The sentence for a move that would break something. */
 export function sayTooEarly(workflow: Fields, places: readonly PlaceOfUse[]): string {

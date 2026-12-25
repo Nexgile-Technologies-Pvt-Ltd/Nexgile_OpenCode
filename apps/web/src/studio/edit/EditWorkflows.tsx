@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Boxes, Plus, X } from 'lucide-react'
-import { clipOf, readClip, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
+import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
 import { lookAt } from '@nexgile/agent-spec/files'
 import { filePath, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_KINDS } from '@nexgile/platform-client'
@@ -21,6 +21,7 @@ import { contextOf } from '../canvas/facts'
 import { Findings } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
 import { nameOfStep, pictureOf, workflowsOf, type PictureStep } from '../canvas/picture'
+import type { Pulling } from '../canvas/pull'
 import { Aside, WorkflowCanvas, type CanvasEditing, type CanvasHandle } from '../canvas/WorkflowCanvas'
 import { FOCUS, LINK } from '../changes/parts'
 import type { DraftKeeper } from '../code/kept-drafts'
@@ -36,7 +37,7 @@ import { NewStepPanel } from './NewStepPanel'
 import { NewThingDialog } from './NewThingDialog'
 import { PANEL_BUTTON } from './panel'
 import { PartsPanel } from './PartsPanel'
-import { neighbourOf, oneUpOrDown, placesIn, placeWords, stepAt, type StepPlace } from './places'
+import { neighbourOf, oneUpOrDown, placesAround, placesIn, placeWords, stepAt, type StepPlace } from './places'
 import { RemoveDialog } from './RemoveDialog'
 import { StepPanel } from './StepPanel'
 import { ThingPanel } from './ThingPanel'
@@ -171,13 +172,14 @@ export default function EditWorkflows({ project, version, files: saved, findings
     else if (name) requestAnimationFrame(() => canvas.current?.show(name))
     if (name && wantedStep === nameOfStep(picture, one)) go({ workflow: shownId, step: name })
   }
-  const moveTo = (one: PictureStep, place: StepPlace) => {
+  /** "Move to…" and pulling it there are the same command. */
+  const moveTo = (one: PictureStep, place: StepPlace, onRefused: (problem: EditProblem) => void) => {
     const done = attempt({ do: 'moveStep', workflow, step: stepAt(picture, one), where: place.where }, t('studio.edit.did.moved', { title: titleOf(one), place: placeWords(context, picture, place) }))
-    if (!done.ok) return setMoving({ step: nameOfStep(picture, one), problem: done.problem.message })
+    if (!done.ok) return onRefused(done.problem)
     setMoving(null)
     const name = nameAt(done.step)
     if (name) requestAnimationFrame(() => canvas.current?.show(name))
-    if (name && wantedStep !== null) go({ workflow: shownId, step: name })
+    if (name && one === step) go({ workflow: shownId, step: name })
   }
   const copy = (one: PictureStep) => {
     const done = run({ do: 'copyStep', workflow, step: stepAt(picture, one) }, t('studio.edit.did.copied', { title: titleOf(one) }))
@@ -293,6 +295,26 @@ export default function EditWorkflows({ project, version, files: saved, findings
   // --- The page --------------------------------------------------------------------------------------------------------------------------
 
   const places = useMemo(() => placesIn(picture).map((place) => ({ key: place.key, label: t('studio.edit.insert', { place: placeWords(context, picture, place) }), after: place.after?.key ?? null, lane: place.lane.key })), [picture, context, t])
+  /** Drawing asks for the places, and letting go comes later: by then the page may be another one. */
+  const pulled = useRef<Pick<Pulling, 'onDrop' | 'onGone'>>(null!)
+  pulled.current = {
+    onDrop(name, key) {
+      const one = picture.steps.find((other) => nameOfStep(picture, other) === name)
+      const place = one && placesAround(picture, one).find((other) => other.key === key)
+      if (place) moveTo(one, place, editing.setRefusal)
+    },
+    onGone: setGone,
+  }
+  const pulling = useMemo<Pulling | null>(() => (isLocked ? null : {
+    placesOf: (one) => placesAround(picture, one).map((place) => ({ key: place.key, lane: place.lane.key, after: place.after?.key ?? null, words: placeWords(context, picture, place) })),
+    checkOf(one) {
+      const check = tryMoves(files, workflow, stepAt(picture, one))
+      const places = new Map(placesAround(picture, one).map(({ key, where }) => [key, where]))
+      return (key) => check(places.get(key)!)?.message ?? null
+    },
+    onDrop: (name, key) => pulled.current.onDrop(name, key),
+    onGone: (title) => pulled.current.onGone(title),
+  }), [isLocked, picture, context, files, workflow])
   const mapHrefOf = ({ part, id }: Thing) => {
     const kind = STUDIO_MAP_KINDS.find((one) => `${one}s` === part)
     return kind ? studioProjectPath(org.slug, project.id, 'map', { entry: `${kind}/${id}` }) : null
@@ -340,7 +362,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
     return (one ? all.find(({ after }) => after === one) : all.findLast(({ depth }) => depth === 0))?.key ?? ''
   }
   const canvasEditing: CanvasEditing = {
-    picture, tools, notes, aside, places: isLocked ? [] : places, onKeyDown, onCopy, onPaste,
+    picture, tools, notes, aside, places: isLocked ? [] : places, pulling, onKeyDown, onCopy, onPaste,
     onInsert: (key) => openPanel({ kind: 'step', at: key }),
     onStart: () => openThing({ part: 'workflows', id: workflow }),
     renderStep: (one, ref: Ref<HTMLHeadingElement>, onClose) => (
@@ -387,7 +409,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
               </div>
             </div>
           )}
-      {movingStep && <MoveToDialog context={context} picture={picture} step={movingStep} problem={moving.problem} onMove={(place) => moveTo(movingStep, place)} onClose={() => setMoving(null)} />}
+      {movingStep && <MoveToDialog context={context} picture={picture} step={movingStep} problem={moving.problem} onMove={(place) => moveTo(movingStep, place, ({ message }) => setMoving({ step: nameOfStep(picture, movingStep), problem: message }))} onClose={() => setMoving(null)} />}
       {question && (
         <RemoveDialog title={question.title} problem={question.problem} onClose={() => setQuestion(null)} onRemove={() => {
           setQuestion(null)

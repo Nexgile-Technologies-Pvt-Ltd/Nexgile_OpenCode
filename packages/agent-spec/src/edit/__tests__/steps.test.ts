@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { bytes, good } from '../../check/__tests__/helpers.ts'
 import { largePackage } from '../../check/__tests__/large.ts'
 import { PACKAGE_LIMITS } from '../../schema/index.ts'
-import { edit, type Command, type NewStep } from '../index.ts'
+import { edit, tryMoves, type Command, type NewStep } from '../index.ts'
 import { stepsIn } from '../raw.ts'
 import { after, difference, done, everything, findings, refund, refused, REFUND, shapeOf, textIn, valueIn } from './helpers.ts'
 
@@ -165,6 +165,22 @@ describe('moving a step', () => {
     expect(shapeOf(files)).toBe('read-letter invoice decide allowed | book booked | refused ask-finance')
     expect(textIn(files, REFUND)).toContain('on_failure: stop')
     expect(refused(edit(files, { do: 'moveStep', workflow: 'refund', step: 'ask-finance', where: { endOf: { step: 'booked', path: ['on_failure', 'steps'] } } })).code).toBe('not_there')
+  })
+})
+
+describe('asking a place before a step is moved', () => {
+  test('says what the command says, writes nothing, and can be asked again', () => {
+    const check = tryMoves(refund, 'refund', 'decide')
+    for (const where of [{ before: 'invoice' }, { after: 'allowed' }, { startOf: { step: 'read-letter', path: ['on_failure', 'steps'] } }, { before: 'invoice' }, { after: 'gone' }, { after: 'decide' }]) {
+      const moved = edit(refund, { do: 'moveStep', workflow: 'refund', step: 'decide', where })
+      expect(check(where)).toEqual(moved.ok ? null : moved.problem)
+    }
+    expect(tryMoves(refund, 'refund', 'invoice')({ after: 'read-letter' })).toBeNull()
+  })
+  test('of a workflow that is gone, or that cannot be read, says why at every place', () => {
+    expect(tryMoves(refund, 'gone', 'decide')({ after: 'invoice' })).toMatchObject({ code: 'not_there' })
+    expect(tryMoves(refund, 'refund', 'gone')({ after: 'invoice' })).toMatchObject({ code: 'not_there', message: 'There is no step "gone" in this workflow any more.' })
+    expect(tryMoves(new Map([...refund, [REFUND, bytes('steps: [')]]), 'refund', 'decide')({ after: 'invoice' })).toMatchObject({ code: 'unreadable' })
   })
 })
 

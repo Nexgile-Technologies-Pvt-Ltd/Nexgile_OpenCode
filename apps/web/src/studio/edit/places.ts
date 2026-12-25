@@ -57,12 +57,17 @@ export function placeWords(context: Context, picture: Picture, { after, lane, ow
   return name && lane.kind !== 'body' ? t('studio.edit.place.firstIn', { lane: name, title: titleOf(t, owner) }) : t('studio.edit.place.firstInside', { title: titleOf(t, owner) })
 }
 
-/** Where else a step can go: not into itself, and not where it already stands. */
-export function placesFor(picture: Picture, step: PictureStep): StepPlace[] {
+/** Every place where a step does not stand already, for who pulls it over them: also inside itself, where it is told why not. */
+export function placesAround(picture: Picture, step: PictureStep): StepPlace[] {
   const lane = laneOf(picture, step)
   const before = lane?.steps[lane.steps.indexOf(step) - 1] ?? null
+  return placesIn(picture).filter((place) => place.after !== step && !(place.lane === lane && place.after === before))
+}
+
+/** Where else a step can go: not into itself, and not where it already stands. */
+export function placesFor(picture: Picture, step: PictureStep): StepPlace[] {
   const isInside = (one: PictureStep | null) => one !== null && (one === step || one.key.startsWith(`${step.key}.`))
-  return placesIn(picture).filter((place) => !isInside(place.after) && !isInside(place.owner) && !(place.lane === lane && place.after === before))
+  return placesAround(picture, step).filter((place) => !isInside(place.after) && !isInside(place.owner))
 }
 
 /** The lane in which a step stands. */

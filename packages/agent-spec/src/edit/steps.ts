@@ -6,7 +6,7 @@ import { STEP_KINDS, type StepPath } from '../schema/workflows.ts'
 import { putIn, takeOut } from './order.ts'
 import { EditError } from './problem.ts'
 import { at, isFields, listsIn, nameOf, stepsIn, textOf, withInside, type Fields, type Standing, type StepAt } from './raw.ts'
-import { newlyTooEarly, renameInStep, renameInWorkflow, sayTooEarly, testsThatAnswer, usesOfSteps } from './references.ts'
+import { alreadyTooEarly, newlyTooEarly, renameInStep, renameInWorkflow, sayTooEarly, testsThatAnswer, usesOfSteps } from './references.ts'
 
 /**
  * A list of steps: `{ path: ['steps'] }` or `{ path: ['on_failure', 'steps'] }` of the workflow, and with `step` one that stands in this
@@ -154,9 +154,8 @@ export function putCopy(workflow: Fields, copy: Fields, where: Where): StepPath 
   return placeOf(workflow, copy)
 }
 
-/** Another place for a step with everything in it. What would use a result too early is refused. */
-export function moveStep(workflow: Fields, from: StepAt, where: Where, { files, file }: Around): StepPath {
-  const before = structuredClone(workflow)
+/** Another place for a step with everything in it. What would use a result too early is refused, unless it did so `before`. */
+export function moveStep(workflow: Fields, from: StepAt, where: Where, { files, file }: Around, before = alreadyTooEarly(files, file, workflow)): StepPath {
   const { step, list } = find(workflow, from)
   const target = targetOf(workflow, where)
   if (typeof target.where === 'object' && Object.values(target.where)[0] === step) return placeOf(workflow, step)
@@ -165,7 +164,7 @@ export function moveStep(workflow: Fields, from: StepAt, where: Where, { files, 
   putIn(target.list, step, target.where)
   withoutEmptyWays(workflow)
   const places = newlyTooEarly(files, file, before, workflow)
-  if (places.length > 0) throw new EditError('too_early', sayTooEarly(before, places), places)
+  if (places.length > 0) throw new EditError('too_early', sayTooEarly(workflow, places), places)
   return placeOf(workflow, step)
 }
 

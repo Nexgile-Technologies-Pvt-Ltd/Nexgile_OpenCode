@@ -8,7 +8,9 @@ import { useTranslation } from 'react-i18next'
 import { Plus, TriangleAlert } from 'lucide-react'
 import type { Arrangement, Box, PlacedLane, PlacedStep, Point } from './arrange'
 import { factsInWords, kindWord, laneWords, startWords, type Context } from './facts'
-import { isWrong, nameOfStep, type Picture } from './picture'
+import { isWrong, nameOfStep, type Picture, type PictureLane } from './picture'
+import { markOf } from './pull'
+import { isInHand, PullMark, useHeldKey } from './PullMarks'
 import { CARD, LANE, type FactName } from './size'
 import { FACT_ICONS, iconOf, linePath, shapeOf, START_ICON } from './shapes'
 import { around, clampZoom, MOVES, moveFrom, nextZoom, pixel, rem } from './view-model'
@@ -40,6 +42,8 @@ export interface StepsViewProps {
 }
 
 const INSERT = 24
+/** The line at a place for the step that somebody pulls. It is as thick in a small picture as in a large one. */
+const PULL = { part: 0.8, height: 4, above: 9 } as const
 /** In a smaller picture there is no room for them between the steps. The bar has a button that does the same. */
 const INSERT_ZOOM = 0.6
 /** From a box down to the middle of its "+": on the line, and above its point. */
@@ -67,8 +71,8 @@ export function FactIcon({ name }: { name: FactName }) {
 /** The word of `StepMarks`. */
 export const Mark = ({ word }: { word: string }) => <span className="shrink-0 rounded border border-accent bg-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-raised))] px-1.5 font-semibold text-foreground" data-mark="">{word}</span>
 
-const StepCard = memo(function StepCard({ placed, context, word, isActive, isOpen, isFound, place, onActive, onOpen }: {
-  placed: PlacedStep; context: Context; word: string | undefined; isActive: boolean; isOpen: boolean; isFound: boolean; place: string; onActive(key: string): void; onOpen(key: string): void
+const StepCard = memo(function StepCard({ placed, context, word, isActive, isOpen, isFound, isHeld, place, onActive, onOpen }: {
+  placed: PlacedStep; context: Context; word: string | undefined; isActive: boolean; isOpen: boolean; isFound: boolean; isHeld: boolean; place: string; onActive(key: string): void; onOpen(key: string): void
 }) {
   const { step, titleLines, width, height } = placed
   const Icon = iconOf(step.known)
@@ -88,11 +92,13 @@ const StepCard = memo(function StepCard({ placed, context, word, isActive, isOpe
       data-step-key={step.key}
       data-step-kind={step.known ?? 'unknown'}
       data-found={isFound || undefined}
+      data-in-hand={isHeld || undefined}
     >
       <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`} className={`pointer-events-none absolute inset-0 size-full overflow-visible ${stroke}`} strokeWidth={wrong || (step.known && STROKE[step.known]) ? 2 : 1.25}>
         <path d={outline} fill="none" stroke="var(--focus-ring)" strokeWidth={8} className={`opacity-0 group-focus-visible:opacity-100 ${isOpen ? 'opacity-60' : ''}`} />
         {behind && <path d={behind} className="fill-[var(--surface-raised)]" />}
-        <path d={outline} strokeDasharray={step.known ? undefined : '6 4'} className={isFound ? 'fill-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-raised))]' : 'fill-[var(--surface-raised)] group-hover:fill-[var(--surface-sunken)]'} />
+        {/* In the hand it leaves a hole behind: its words stay readable, so nothing is faded. */}
+        <path d={outline} strokeDasharray={isHeld ? '1 5' : step.known ? undefined : '6 4'} strokeLinecap={isHeld ? 'round' : undefined} className={isHeld ? 'fill-[var(--surface-sunken)]' : isFound ? 'fill-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-raised))]' : 'fill-[var(--surface-raised)] group-hover:fill-[var(--surface-sunken)]'} />
         {more && <path d={more} fill="none" />}
       </svg>
       <span className="relative flex w-full min-w-0 items-center gap-1.5 text-[0.75rem] font-medium text-secondary" style={{ height: rem(CARD.head) }}>
@@ -138,6 +144,7 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
   const room = useRef<HTMLDivElement>(null)
   const { width, height, start, steps, lanes, lines } = arrangement
   const current = active ?? picture.steps[0]?.key ?? null
+  const held = useHeldKey()
 
   // What was under the pointer stays there when the size changes. Without a pointer it is the step that the person is on, as far as it was in
   // view, or the middle.
@@ -231,13 +238,26 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
     return lane ? t('studio.canvas.inLane', { lane: [owner?.title, lane.title, lane.when].filter(Boolean).join(', ') }) : ''
   }
   const starts = startWords(t, picture.value)
+  /** The step or the start above a place, with everything inside it. */
+  const boxAbove = (lane: string, after: string | null): Box | undefined => {
+    const placed = after === null ? undefined : steps.find(({ step }) => step.key === after)
+    return placed ? (placed.frame ?? placed) : after === null && lane === picture.main.key ? start : undefined
+  }
   /** On the line below a step, below the start, or on the edge of a lane without a step. The first place of any other lane is chosen by words. */
   const pointOf = ({ after, lane }: InsertPlace): Point | null => {
-    const placed = steps.find(({ step }) => step.key === after)
-    const box: Box | undefined = placed ? (placed.frame ?? placed) : after === null && lane === picture.main.key ? start : undefined
+    const box = boxAbove(lane, after)
     if (box) return { x: box.x + box.width / 2, y: box.y + box.height + ABOVE_ARROW }
     const empty = lanes.find((one) => one.lane.key === lane && one.lane.steps.length === 0)
     return empty ? { x: empty.x + empty.width / 2, y: empty.y + empty.height } : null
+  }
+  /** The line for a step that is pulled, at every place: also above the first step of a lane. */
+  const pullMark = (lane: PictureLane, after: string | null) => {
+    const first = lane.steps[0] && steps.find(({ step }) => step === lane.steps[0])
+    const point = pointOf({ key: '', label: '', lane: lane.key, after }) ?? (first ? { x: first.x + first.width / 2, y: first.y - PULL.above } : null)
+    const width = Math.min(boxAbove(lane.key, after)?.width ?? CARD.width, CARD.width * 3) * PULL.part
+    return point && (
+      <PullMark key={markOf(lane.key, after)} lane={lane.key} after={after} style={{ left: rem(point.x - width / 2), top: rem(point.y - PULL.height / 2 / zoom), width: rem(width), height: rem(PULL.height / zoom) }} />
+    )
   }
 
   return (
@@ -285,13 +305,15 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
           {steps.map((placed) => (
             <StepCard
               key={nameOfStep(picture, placed.step)} placed={placed} context={context} word={words.get(placed.step.key)} place={placeOf(placed.step.key)}
-              isActive={placed.step.key === current} isOpen={placed.step.key === open} isFound={found.has(placed.step.key)} onActive={onActive} onOpen={onOpen}
+              isActive={placed.step.key === current} isOpen={placed.step.key === open} isFound={found.has(placed.step.key)}
+              isHeld={isInHand(held, placed.step.key)} onActive={onActive} onOpen={onOpen}
             />
           ))}
           {onInsert && zoom >= INSERT_ZOOM && inserts?.map((place) => {
             const point = pointOf(place)
             return point && <InsertButton key={place.key} place={place} onInsert={onInsert} tabIndex={place.after === current || (current === null && place.after === null) ? 0 : -1} className="absolute" style={{ left: rem(point.x - INSERT / 2), top: rem(point.y - INSERT / 2), transform: zoom < 1 ? `scale(${1 / zoom})` : undefined }} />
           })}
+          {held !== null && [picture.main, ...lanes.map(({ lane }) => lane)].flatMap((lane) => [null, ...lane.steps.map(({ key }) => key)].map((after) => pullMark(lane, after)))}
         </div>
       </div>
     </div>

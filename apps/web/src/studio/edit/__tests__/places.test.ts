@@ -1,12 +1,12 @@
 /** The places of a workflow (STU-5): each "+" of the picture means the place in the file where a step then stands. */
 import { describe, expect, test } from 'bun:test'
-import { edit } from '@nexgile/agent-spec/edit'
+import { edit, tryMoves } from '@nexgile/agent-spec/edit'
 import { lookAt, readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { titlesOf } from '../../canvas/facts'
 import { nameOfStep, pictureOf, type Picture } from '../../canvas/picture'
 import { newStep } from '../new-things'
-import { laneOf, neighbourOf, oneUpOrDown, placesFor, placesIn, placeWords, stepAt } from '../places'
+import { laneOf, neighbourOf, oneUpOrDown, placesAround, placesFor, placesIn, placeWords, stepAt } from '../places'
 import { example } from './examples'
 
 setupI18n()
@@ -37,6 +37,19 @@ describe.each(EXAMPLES)('the places of "$name"', ({ workflow, files, picture }) 
       const its = laneOf(now, added)!
       const at = its.steps.indexOf(added)
       expect({ key, length: its.steps.length, at, before: its.steps[at - 1]?.id ?? '' }).toEqual({ key, length: lane.steps.length + 1, at: after ? lane.steps.indexOf(after) + 1 : 0, before: after?.id ?? '' })
+    }
+  })
+  test('over which a step can be pulled are the ones of "Move to…" and those inside itself, and each says what the command says', () => {
+    for (const step of picture.steps) {
+      const around = placesAround(picture, step)
+      const others = placesFor(picture, step)
+      expect(around.filter((place) => others.some(({ key }) => key === place.key))).toEqual(others)
+      const check = tryMoves(files, workflow, stepAt(picture, step))
+      for (const place of around.filter((_, at) => at % 6 === step.path.length % 6 || !others.some(({ key }) => key === around[at]!.key))) {
+        const done = edit(files, { do: 'moveStep', workflow, step: stepAt(picture, step), where: place.where })
+        expect({ step: step.key, place: place.key, said: check(place.where) }).toEqual({ step: step.key, place: place.key, said: done.ok ? null : done.problem })
+        if (!others.some(({ key }) => key === place.key)) expect(done).toMatchObject({ ok: false, problem: { code: 'into_itself' } })
+      }
     }
   })
   test('of a step leave out where it stands, and what is inside of it', () => {
