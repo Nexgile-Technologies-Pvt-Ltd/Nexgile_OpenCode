@@ -316,9 +316,34 @@ function foldersOfChannel(channel: string, deps: HandlerDeps, workspaceId: strin
   return getWorkbenchAllowedDirs(deps, workspaceId)
 }
 
+/** The channels of the Toolkit whose folder is optional: the open chat's, for what that folder adds to the workspace's own. */
+const OPEN_CHATS_FOLDER = /^(skills|specs|steering|customAgents|modes|hooks):|^plugins:(listInvocations|resolveInvocation|commands)/
+
+/**
+ * A chat keeps its folder when the folder goes: a finished thread's worktree is removed, a repository's checkout failed.
+ * For the Toolkit's channels such a folder counts as none, as when no chat is open: a refusal left Skills, Modes and the
+ * others empty for as long as that chat was open.
+ */
+async function withoutGoneFolder(args: unknown[], paths: unknown[], folders: string[]): Promise<unknown[]> {
+  const gone = new Set<unknown>()
+  for (const path of paths) {
+    if (typeof path === 'string' && folders.includes(path) && !(await realOrNull(path))) gone.add(path)
+  }
+  if (gone.size === 0) return args
+  const isGone = (value: unknown) => gone.has(value)
+  return args.map(value => {
+    if (isGone(value)) return undefined
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+    return Object.fromEntries(Object.entries(value).filter(([, field]) => !isGone(field)))
+  })
+}
+
 export function confinedPathOverride(channel: string, deps: HandlerDeps, pathsOf: PathsOf): ChannelOverride {
   const at: PathContext = { sessionFolders: sessionFoldersOf(deps) }
-  return core => async (ctx, ...args: unknown[]) => {
+  return core => async (ctx, ...given: unknown[]) => {
+    const args = OPEN_CHATS_FOLDER.test(channel)
+      ? await withoutGoneFolder(given, pathsOf(given, at), getWorkbenchAllowedDirs(deps, ctx.workspaceId))
+      : given
     if (!(await insideWorkspaceFolders(pathsOf(args, at), foldersOfChannel(channel, deps, ctx.workspaceId)))) {
       pathRefused(ctx, channel)
       throw new Error(OUTSIDE_WORKSPACE_REFUSED)

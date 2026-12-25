@@ -1134,7 +1134,7 @@ export default function SkillsSettingsPage() {
 
       {!view ? (
         <SettingsCard divided={false}>
-          <div className="px-3.5 py-3 text-label-sm text-tertiary">{t('settings.skills.noWorkspace')}</div>
+          <div className="px-3.5 py-3 text-label-sm text-tertiary">{t(activeWorkspaceId ? 'settings.skills.loadFailed' : 'settings.skills.noWorkspace')}</div>
         </SettingsCard>
       ) : (
         <>

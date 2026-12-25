@@ -254,6 +254,24 @@ describe.skipIf(!posix)('confined path channels', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('lists the Toolkit without the folder of an open chat whose folder is gone, a finished thread\'s', async () => {
+    const gone = join(base, 'worktrees', 'thread-finished')
+    const withThread = { sessionManager: { getSessions: () => [repo, gone].map(workingDirectory => ({ workingDirectory, additionalDirectories: [], sessionFolderPath: undefined })) } } as unknown as HandlerDeps
+    const call = async (channel: string, ...args: unknown[]) => {
+      const { core, calls } = recorder()
+      await confinedPathOverride(channel, withThread, CONFINED_PATH_CHANNELS[channel]!)(core)(ctx('ws-unknown-to-config'), ...args)
+      return calls[0]
+    }
+    expect(await call(RPC_CHANNELS.skills.GET_SETTINGS, 'ws', gone)).toEqual(['ws', undefined])
+    expect(await call(RPC_CHANNELS.modes.LIST, 'ws', gone)).toEqual(['ws', undefined])
+    expect(await call(RPC_CHANNELS.plugins.COMMANDS_LIST, 'ws', gone)).toEqual(['ws', undefined])
+    expect(await call(RPC_CHANNELS.skills.CREATE, 'ws', { name: 'x', location: 'workspace', workingDirectory: gone })).toEqual(['ws', { name: 'x', location: 'workspace' }])
+    // A folder that is there is passed on; one that no chat works in, and a file in the one that is gone, stay refused
+    expect(await call(RPC_CHANNELS.skills.GET_SETTINGS, 'ws', repo)).toEqual(['ws', repo])
+    await expect(call(RPC_CHANNELS.skills.GET_SETTINGS, 'ws', join(base, 'worktrees', 'thread-other'))).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
+    await expect(call(RPC_CHANNELS.workbench.READ_TEXT_FILE, join(gone, 'README.md'))).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
+  })
+
   it('opens the global skills, commands and agents and the organisation\'s skills that Settings lists, in the editor alone (#1113)', async () => {
     const configDir = process.env.NEXGILE_CONFIG_DIR
     const config = join(base, 'config')
