@@ -1,7 +1,7 @@
 /**
  * WEB-12 step 3: growing text boxes without `field-sizing: content`. Both paths with `CSS.supports` stubbed: where the
  * property works (every desktop build) nothing is listened to and no style is set; where it does not, the box takes its
- * content's height on start, on each input and up to its computed `max-height`. The project chat's box in a real
+ * content's height on start, on each input, at another width and up to its computed `max-height`. The project chat's box in a real
  * browser with the property stubbed off: apps/web/e2e/browsers.e2e.ts (M4).
  */
 import { describe, expect, test } from 'bun:test'
@@ -79,6 +79,22 @@ describe('installFieldSizingFallback without field-sizing', () => {
     expect(listeners.size).toBe(0)
     type(8)
     expect(element.style.height).toBe('76px')
+  })
+
+  test('fits the box again when it gets another width, until it is gone', () => {
+    // a page that opens is narrow for a moment: the placeholder breaks into three lines there
+    const { element, computed } = box(3)
+    const watching = new Set<() => void>()
+    const cleanup = installFieldSizingFallback(element, false, computed, (_box, changed) => {
+      watching.add(changed)
+      return () => void watching.delete(changed)
+    })
+    expect(element.style.height).toBe('100px')
+    element.lines = 1
+    for (const changed of watching) changed()
+    expect(element.style.height).toBe('52px')
+    cleanup()
+    expect(watching.size).toBe(0)
   })
 
   test('sets auto before measuring, so a box that got shorter shrinks', () => {

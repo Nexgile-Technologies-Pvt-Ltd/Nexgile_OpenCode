@@ -3,8 +3,9 @@
  *
  * The composer, the shared `Textarea` and the task board's boxes grow with what is typed through the CSS property
  * `field-sizing: content` (Chromium 123, Firefox 152, Safari 26.2). In an older browser that property does nothing, so
- * the box would stay one line high. There this hook sets the box's height to its content after each input and
- * whenever `value` changes, never above its computed `max-height` (above it the box scrolls, as with the property).
+ * the box would stay one line high. There this hook sets the box's height to its content after each input, whenever
+ * `value` changes and when the box gets another width, never above its computed `max-height` (above it the box scrolls,
+ * as with the property).
  *
  * Where the property works, which includes every desktop build (Chromium), the hook does nothing: no listener and no
  * inline style.
@@ -56,20 +57,48 @@ export function fitBoxToContent(box: SizedBox, computed: (box: SizedBox) => BoxS
 
 const computedStyleOf = (box: SizedBox) => getComputedStyle(box as unknown as Element)
 
+/** Calls `changed` each time the box has another width. Returns the cleanup. */
+export type WatchWidth = (box: SizedBox, changed: () => void) => () => void
+
+const watchWidthOf: WatchWidth = (box, changed) => {
+  if (typeof ResizeObserver === 'undefined') return () => {}
+  const element = box as unknown as HTMLElement
+  let width = element.offsetWidth
+  let frame = 0
+  const observer = new ResizeObserver(() => {
+    if (element.offsetWidth === width) return
+    width = element.offsetWidth
+    // in the next frame: a box that changes its own size in here makes the browser report a "ResizeObserver loop"
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(changed)
+  })
+  observer.observe(element)
+  return () => {
+    observer.disconnect()
+    cancelAnimationFrame(frame)
+  }
+}
+
 /**
- * Keeps `box` sized to its content when the browser cannot. Returns the cleanup; where `field-sizing` works it
- * changes nothing and returns a no-op.
+ * Keeps `box` sized to its content when the browser cannot: at once, when somebody types, and when the box gets
+ * another width, as its lines (the placeholder's too) break elsewhere then. A page that opens is often narrow for its
+ * first moment. Returns the cleanup; where `field-sizing` works it changes nothing and returns a no-op.
  */
 export function installFieldSizingFallback(
   box: SizedBox,
   supported: boolean = fieldSizingSupported(),
   computed: (box: SizedBox) => BoxStyle = computedStyleOf,
+  watchWidth: WatchWidth = watchWidthOf,
 ): () => void {
   if (supported) return () => {}
   const fit = () => fitBoxToContent(box, computed)
   fit()
   box.addEventListener('input', fit)
-  return () => box.removeEventListener('input', fit)
+  const stopWatching = watchWidth(box, fit)
+  return () => {
+    box.removeEventListener('input', fit)
+    stopWatching()
+  }
 }
 
 let supportedOnce: boolean | undefined
