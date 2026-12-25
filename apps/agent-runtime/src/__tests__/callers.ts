@@ -19,7 +19,7 @@ export async function addPerson(program: Program, name: string, roles: Record<st
   const id = `person-${name}-${crypto.randomUUID().slice(0, 8)}`
   const token = newSessionToken()
   await store.asAdministrator(async (tx) => {
-    await putPerson(tx, { id, issuer: settings.signIn.issuer, subject: id, email: `${id}@acme.test`, name, at })
+    await putPerson(tx, { id, issuer: settings.signIn?.issuer ?? 'development', subject: id, email: `${id}@acme.test`, name, at })
     const startedAt = session.endsAt && session.endsAt <= at ? new Date(session.endsAt.getTime() - DAY) : at
     await addSignIn(tx, { id: `sign-in-${id}`, personId: id, tokenHash: sha256(token), groups: [], refreshToken: null, at: startedAt, endsAt: session.endsAt ?? new Date(at.getTime() + DAY) })
     if (session.ended) await endSignIn(tx, `sign-in-${id}`, at)

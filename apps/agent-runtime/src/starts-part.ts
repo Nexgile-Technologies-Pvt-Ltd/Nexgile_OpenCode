@@ -6,8 +6,10 @@ import { StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
+import type { Settings } from './settings.ts'
 
 export interface StartsBase {
+  settings: Pick<Settings, 'development'>
   store: Store
   releases: StartsOptions['releases']
   content: ContentChecks
@@ -17,7 +19,7 @@ export interface StartsBase {
   log: Log
 }
 
-export function createStarts({ store, releases, content, engine, workflows, clock, log }: StartsBase): { part: Part; starts: Starts } {
+export function createStarts({ settings, store, releases, content, engine, workflows, clock, log }: StartsBase): { part: Part; starts: Starts } {
   const keeper = new StartKeeper({ store, engine, clock, log, cancel: (run) => workflows.cancel(run) })
   const stopped = new AbortController()
   let loop = Promise.resolve()
@@ -30,6 +32,7 @@ export function createStarts({ store, releases, content, engine, workflows, cloc
       // While the program stops, the engine takes nothing. The next program finds what was written down
       onReady: (start) => void (stopped.signal.aborted || keeper.give(start)),
       onWaits: () => keeper.wake(),
+      isTest: settings.development !== null,
     }),
     part: {
       name: 'starts',

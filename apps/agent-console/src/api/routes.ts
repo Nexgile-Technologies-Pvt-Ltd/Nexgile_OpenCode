@@ -73,6 +73,7 @@ export interface ApiRoutes {
         roles: Array<string>
       }>
       version: string
+      development: boolean
     }
   }
   /** The name and the time zone of an area, and what is looked for in its texts. */

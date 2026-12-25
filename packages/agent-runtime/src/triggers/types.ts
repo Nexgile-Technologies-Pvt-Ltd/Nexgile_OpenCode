@@ -66,4 +66,6 @@ export interface StartsOptions {
   onReady(start: RunStart): void
   /** A start waits in line. */
   onWaits(): void
+  /** Every run that begins here counts as a test: a Runtime in development. */
+  isTest?: boolean
 }

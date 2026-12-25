@@ -1,7 +1,7 @@
 /** The few pages that the Runtime itself shows: when a sign-in does not work. The console is an app of its own. */
 import { createHash } from 'node:crypto'
 
-const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:CanvasText;background:Canvas;color-scheme:light dark}h1{font-size:1.375rem}a{color:LinkText}'
+export const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:CanvasText;background:Canvas;color-scheme:light dark}h1{font-size:1.375rem}a{color:LinkText}'
 const POLICY = `default-src 'none'; style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`
 
 const TEXTS = {
@@ -28,7 +28,7 @@ export type PageKind = 'down' | 'denied' | 'ended' | 'wrong' | 'off'
 
 const STATUS: Record<PageKind, number> = { down: 503, denied: 403, ended: 400, wrong: 502, off: 403 }
 
-const escape = (text: string): string => text.replace(/[&<>"']/g, (sign) => `&#${sign.charCodeAt(0)};`)
+export const escape = (text: string): string => text.replace(/[&<>"']/g, (sign) => `&#${sign.charCodeAt(0)};`)
 
 /** German for a browser that asks for it before English. */
 export function languageOf(header: string | null): 'en' | 'de' {

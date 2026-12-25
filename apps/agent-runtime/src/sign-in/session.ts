@@ -14,8 +14,11 @@ const TOUCH_MS = 60_000
 
 type Address = Settings['address']
 
-/** `__Secure-`: a browser takes a cookie of this name only over https and with `Secure`. */
-export const cookieName = ({ secure }: Address): string => (secure ? '__Secure-nexgile-agents' : 'nexgile-agents')
+/**
+ * `__Secure-`: a browser takes a cookie of this name only over https and with `Secure`. On a developer's machine, two Runtimes have the same
+ * host and two ports, and a browser gives both the same cookies: so the port is in the name.
+ */
+export const cookieName = ({ secure, origin }: Pick<Address, 'secure' | 'origin'>): string => (secure ? '__Secure-nexgile-agents' : `nexgile-agents-${new URL(origin).port || 80}`)
 
 /**
  * `HttpOnly`: no script reads it. `SameSite=Lax`: another site cannot send it with a request that changes something, and a link in an email
@@ -45,7 +48,7 @@ export const newSessionToken = (): string => randomBytes(32).toString('base64url
 export async function sessionCaller(runtime: Runtime, request: Request): Promise<PersonCaller | null> {
   const token = readCookie(request, cookieName(runtime.settings.address))
   if (!token || token.length > 200) return null
-  const { store, clock, signIn: { checks } } = runtime
+  const { store, clock, signIn } = runtime
   const now = clock.now()
   const read = async (): Promise<{ caller: PersonCaller; checkedAt: Date; canBeAsked: boolean } | null> =>
     store.asAdministrator(async (tx) => {
@@ -60,7 +63,7 @@ export async function sessionCaller(runtime: Runtime, request: Request): Promise
   const session = await read()
   if (!session) return null
   // usually the program has asked long before; after a pause of the program it has not
-  if (!session.canBeAsked || now.getTime() - session.checkedAt.getTime() <= TOO_OLD_MS) return session.caller
-  await checks.lookNow(session.caller.signInId)
+  if (!signIn || !session.canBeAsked || now.getTime() - session.checkedAt.getTime() <= TOO_OLD_MS) return session.caller
+  await signIn.checks.lookNow(session.caller.signInId)
   return (await read())?.caller ?? null
 }

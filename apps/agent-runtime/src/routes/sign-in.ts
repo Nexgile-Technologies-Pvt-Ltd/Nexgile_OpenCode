@@ -66,16 +66,15 @@ function pageForError(err: unknown, ctx: Context, to: string, cookies: string[] 
   return page(kind, ctx, to, cookies)
 }
 
-/** Makes the person, their roles and their session. Null: the person was turned off here. */
-async function begin({ runtime, request }: Context, person: Identity): Promise<string | null> {
+/** Makes the person, their roles and their session, and gives its cookie. `issuer` is who knows them. Null: the person was turned off here. */
+export async function beginSession({ runtime, request }: Context, issuer: string, person: Identity, lasts: number): Promise<string | null> {
   const { settings, store, clock, log } = runtime
   const at = clock.now()
   const id = Bun.randomUUIDv7()
   const token = newSessionToken()
   const before = readCookie(request, cookieName(settings.address))
-  const lasts = person.refreshToken === null ? SHORT_SESSION_MS : settings.signIn.sessionHours * 3_600_000
   const found = await store.asAdministrator(async (tx) => {
-    const row = await putPerson(tx, { id: Bun.randomUUIDv7(), issuer: settings.signIn.issuer, subject: person.subject, email: person.email, name: person.name, at })
+    const row = await putPerson(tx, { id: Bun.randomUUIDv7(), issuer, subject: person.subject, email: person.email, name: person.name, at })
     if (row.deactivatedAt) return null
     // the browser forgets its old session now, so that one ends
     const old = before === null ? null : await findSignIn(tx, sha256(before), at)
@@ -103,6 +102,7 @@ export const signInRoutes = [
     handle: async (ctx) => {
       const { settings, clock, signIn } = ctx.runtime
       const { address, encryptionKeys } = settings
+      if (!signIn) return redirect(`${address.path}/sign-in/development${ctx.query.to === undefined ? '' : `?to=${encodeURIComponent(ctx.query.to)}`}`, [])
       const attempt: Attempt = { state: random(), nonce: random(), verifier: random(), to: pathAfterSignIn(address, ctx.query.to), at: clock.now().getTime() }
       let url: string
       try {
@@ -134,7 +134,7 @@ export const signInRoutes = [
       const text = kept === null ? null : open(encryptionKeys, PLACE, Buffer.from(kept, 'base64url'))
       const attempt = text === null ? null : Attempt.parse(JSON.parse(text))
       const over = [cookie(address, name, '', 0)]
-      if (!attempt || attempt.state !== state || clock.now().getTime() - attempt.at > ATTEMPT_MS) return page('ended', ctx, attempt?.to ?? home, kept === null ? [] : over)
+      if (!signIn || !settings.signIn || !attempt || attempt.state !== state || clock.now().getTime() - attempt.at > ATTEMPT_MS) return page('ended', ctx, attempt?.to ?? home, kept === null ? [] : over)
       try {
         if (error !== undefined || code === undefined) {
           if (error === 'temporarily_unavailable' || error === 'server_error') throw new ServiceDown('The sign-in service sent the browser back and says that it cannot answer now.')
@@ -143,7 +143,8 @@ export const signInRoutes = [
             ? new SignInRefused('wrong_client', `The sign-in service refuses the request of this Runtime (${error}).`)
             : new SignInRefused('denied', 'The sign-in service sent the browser back without a sign-in.')
         }
-        const session = await begin(ctx, await signIn.service.complete({ code, verifier: attempt.verifier, nonce: attempt.nonce }))
+        const person = await signIn.service.complete({ code, verifier: attempt.verifier, nonce: attempt.nonce })
+        const session = await beginSession(ctx, settings.signIn.issuer, person, person.refreshToken === null ? SHORT_SESSION_MS : settings.signIn.sessionHours * 3_600_000)
         return session === null ? page('off', ctx, attempt.to, over) : redirect(attempt.to, [session, ...over])
       } catch (err) {
         return pageForError(err, ctx, attempt.to, over)

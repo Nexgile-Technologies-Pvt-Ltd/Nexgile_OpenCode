@@ -14,7 +14,7 @@ const HERE = { origin: 'http://localhost:4150', path: '', secure: false }
 test('the cookie: no script reads it, it goes over https alone, not with a request that another site makes, and to no other tool of the host', () => {
   expect(cookie(HTTPS, cookieName(HTTPS), 'x', 60)).toBe('__Secure-nexgile-agents=x; Path=/agents; Max-Age=60; HttpOnly; SameSite=Lax; Secure')
   // on this machine alone, where the settings allow http
-  expect(cookie(HERE, cookieName(HERE), 'x', 60)).toBe('nexgile-agents=x; Path=/; Max-Age=60; HttpOnly; SameSite=Lax')
+  expect(cookie(HERE, cookieName(HERE), 'x', 60)).toBe('nexgile-agents-4150=x; Path=/; Max-Age=60; HttpOnly; SameSite=Lax')
 })
 
 test('reads its cookie among others, and not one with a longer name', () => {

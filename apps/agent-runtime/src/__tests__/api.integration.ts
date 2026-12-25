@@ -41,7 +41,7 @@ describe('access keys', () => {
     const { id, key } = made.body as { id: string; key: string }
     expect(key).toMatch(/^nxr_[A-Za-z0-9_-]{43}$/)
     const program2: TestCaller = { id, headers: { authorization: `Bearer ${key}` } }
-    expect((await call(program, program2, 'GET', '/api/v1/me')).body).toEqual({ kind: 'access_key', id, name: 'Nächtlicher Import 夜', email: null, areas: [{ id: 'finance', name: 'Finance', roles: ['auditor'] }], version: '0.0.0' })
+    expect((await call(program, program2, 'GET', '/api/v1/me')).body).toEqual({ kind: 'access_key', id, name: 'Nächtlicher Import 夜', email: null, areas: [{ id: 'finance', name: 'Finance', roles: ['auditor'] }], version: '0.0.0', development: false })
 
     const listed = (await call(program, admin, 'GET', path)).body.keys.find((k: { id: string }) => k.id === id)
     expect(listed).toMatchObject({ name: 'Nächtlicher Import 夜', start: key.slice(0, 10), role: 'auditor', createdBy: admin.id, createdByName: 'Ada', revokedAt: null, lastUsedAt: expect.any(String) })

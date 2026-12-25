@@ -55,9 +55,13 @@ function pathBelow(pathname: string, base: string): string {
  * A browser sends the session with requests that another site has made, too. So a request that changes something with a session
  * has to come from a page of this Runtime. Programs with an access key are no browser.
  */
-function assertOwnPage(request: Request, runtime: Runtime): void {
+export function isOwnPage(request: Request, runtime: Runtime): boolean {
   const origin = request.headers.get('origin')
-  if (origin === null ? request.headers.get('sec-fetch-site') !== 'same-origin' : origin !== runtime.settings.address.origin) {
+  return origin === null ? request.headers.get('sec-fetch-site') === 'same-origin' : origin === runtime.settings.address.origin
+}
+
+function assertOwnPage(request: Request, runtime: Runtime): void {
+  if (!isOwnPage(request, runtime)) {
     throw new HttpError('forbidden', 'This request came from another site, or the address in the settings is not the one that the browser shows.')
   }
 }

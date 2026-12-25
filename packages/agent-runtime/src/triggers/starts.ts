@@ -144,7 +144,7 @@ export class Starts {
     tx: AreaTx, { by, forPerson, accessKey }: Asked,
     { row, start, runId, caseId, at, input, content, waits }: { row: ReadyTrigger; start: CheckedStart; runId: string; caseId: string; at: Date; input: Kept; content: ContentNote | null; waits: boolean },
   ): Promise<void> {
-    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, input, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
+    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
     await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits })
   }
 

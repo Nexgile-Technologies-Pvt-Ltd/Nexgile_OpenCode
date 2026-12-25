@@ -11,7 +11,7 @@ import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import { ToolWatch } from '@nexgile/agent-runtime/watch'
-import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { createConnectors, createSecrets, putConnections } from './connectors-part.ts'
 import { createEngine, enginePart } from './engine-part.ts'
@@ -27,6 +27,7 @@ import { createModels, openOutside, type Environment } from './models-part.ts'
 import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { recordPart } from './record-part.ts'
 import { createReleases, releasesPart } from './releases-part.ts'
+import { DEVELOPMENT_ROUTES } from './routes/development.ts'
 import { readiness } from './routes/health.ts'
 import { ROUTES } from './routes/index.ts'
 import type { Runtime } from './runtime.ts'
@@ -100,6 +101,17 @@ function asSettingsProblem(err: unknown, field: string): unknown {
   return err instanceof StoreError && (err.code === 'wrong_login' || err.code === 'unreachable') ? new SettingsError([{ field, message: err.message }]) : err
 }
 
+/** In development the Runtime takes only a database of its own: it changes the tables, and closes every area that its settings do not name. */
+async function assertOwnDatabase(ownerUrl: string): Promise<void> {
+  const { others, areas } = await usedBy(ownerUrl)
+  const refuse = (why: string) => new SettingsError([{ field: 'database', message: `${why}. In development the Runtime takes an empty database, or one that it made itself` }])
+  if (others) throw refuse('has tables of another program')
+  const foreign = areas.find((area) => !isDevelopment(area.settings))
+  if (foreign) throw refuse(`belongs to a Runtime that people work with (its area ${JSON.stringify(foreign.id)})`)
+}
+/** What `putAreas` writes into an area in development. */
+const isDevelopment = (settings: unknown): boolean => (settings as { development?: unknown } | null)?.development === true
+
 async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: number, log: Log, clock: Clock, signal?: AbortSignal): Promise<Store> {
   const { url, ownerUrl, connections } = settings.database
   const end = clock.now().getTime() + waitMs
@@ -108,6 +120,7 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
     try {
       if (ownerUrl) {
         field = 'database.ownerUrl'
+        if (settings.development) await assertOwnDatabase(ownerUrl)
         const applied = await migrateStore({ url: ownerUrl, programUrl: url, version: VERSION })
         await migrateEngine({ databaseUrl: ownerUrl })
         if (applied.length > 0) log.info('database_migrated', { migrations: applied.join(', ') })
@@ -125,8 +138,10 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
 /** The areas as the settings name them. One that they no longer name is closed: nothing new starts there, and its record stays. */
 async function putAreas(settings: Settings, store: Store, log: Log, at: Date): Promise<void> {
   const closed = await store.asAdministrator(async (tx) => {
-    for (const { id, name, timeZone, recordDays } of settings.areas) await putArea(tx, { id, name, timeZone, settings: recordDays === null ? {} : { recordDays }, at })
-    const gone = (await listAreas(tx)).filter((area) => area.closedAt === null && !settings.areas.some(({ id }) => id === area.id))
+    const there = await listAreas(tx)
+    if (!settings.development && there.some((area) => isDevelopment(area.settings))) throw new SettingsError([{ field: 'database', message: 'belongs to a Runtime in development, with made-up people and runs. Take another one' }])
+    for (const { id, name, timeZone, recordDays } of settings.areas) await putArea(tx, { id, name, timeZone, settings: { ...(recordDays === null ? {} : { recordDays }), ...(settings.development ? { development: true } : {}) }, at })
+    const gone = there.filter((area) => area.closedAt === null && !settings.areas.some(({ id }) => id === area.id))
     for (const { id } of gone) await closeArea(tx, id, at)
     return gone.map(({ id }) => id)
   }, 'areas')
@@ -139,7 +154,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   const { openTelemetry } = settings.telemetry
   const logSender = openTelemetry?.logs ? new LogSender({ target: openTelemetry.target, service: { version: VERSION, instance: programId }, clock }) : null
   const log = logSender ? alsoTo(ownLog, (line) => logSender.add({ at: clock.now(), ...line })) : ownLog
-  const table = new RouteTable(options.routes ?? ROUTES)
+  const table = new RouteTable(options.routes ?? (settings.development ? [...ROUTES, ...DEVELOPMENT_ROUTES] : ROUTES))
   const network = await openOutside(settings, env)
   const objects = objectsOf(settings.objects)
   await objects.check().catch((err: unknown) => {
@@ -165,7 +180,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: actions, gateway, ledger } = createGateway({ store, releases, record, approvals, content, stops, connectors, log, clock })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, clock })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
-    const { part: startKeeper, starts } = createStarts({ store, releases, content, engine, workflows, clock, log })
+    const { part: startKeeper, starts } = createStarts({ settings, store, releases, content, engine, workflows, clock, log })
     const studio = createStudio({
       settings, store, network, clock, log,
       async health() {
@@ -175,13 +190,13 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     })
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address
-    const service = new SignInService(settings.signIn, { clock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })
-    const checks = new SessionChecks({ settings, store, clock, log, service })
+    const service = settings.signIn && new SignInService(settings.signIn, { clock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })
+    const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
     const copies = settings.record.copies && objectsOf(settings.record.copies)
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, actions, stopKeeper, startKeeper, watch: watchPart({ settings, identities, tools, clock, log }), programId, log, clock }), checks]
-    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, connectors, gateway, ledger, approvals, questions, content, stops, switches, identities, releases, network, models, starts, workflows, studio, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, actions, stopKeeper, startKeeper, watch: watchPart({ settings, identities, tools, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, connectors, gateway, ledger, approvals, questions, content, stops, switches, identities, releases, network, models, starts, workflows, studio, signIn, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

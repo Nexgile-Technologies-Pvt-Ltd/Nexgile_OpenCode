@@ -59,6 +59,14 @@ export interface SignInSettings {
   parameters: Record<string, string>
 }
 
+/** For one person on their own machine: `nexgile-agents dev` writes them. The Runtime then has no sign-in service, and everything is a test. */
+export interface DevelopmentSettings {
+  /** Who has it comes in as any of the people. */
+  key: string
+  /** The made-up people who work here, by their addresses, which the roles of an area name. */
+  people: Array<{ email: string; name: string }>
+}
+
 export type ObjectSettings =
   | { kind: 'folder'; folder: string }
   | { kind: 's3'; bucket: string; region?: string; endpoint?: string; prefix?: string; accessKeyId: string; secretAccessKey: string }
@@ -93,7 +101,10 @@ export interface Settings {
   encryptionKeys: RuntimeKeys
   /** Where the signed lists of the record are copied to: a place that the administrator of the database cannot change. */
   record: { copies: ObjectSettings | null }
-  signIn: SignInSettings
+  /** Null in every installation in which others work: also what a run does there counts. */
+  development: DevelopmentSettings | null
+  /** Null in development alone. */
+  signIn: SignInSettings | null
   /** Null: nobody gets an email. The inbox shows everything all the same. */
   mail: MailSettings | null
   /** Nexgile Studio, and what it may order here: the list of releases, one try of a draft, the tests of a draft. Null: the Runtime calls nobody. */
@@ -149,6 +160,9 @@ const Web = z.string().max(500).refine((value) => webAddress(value) !== null, NO
 export const ROLE = /^[a-z0-9][a-z0-9-]{0,63}$/
 const LISTEN = /^(\[[0-9a-f:.]+\]|[a-z0-9][a-z0-9.-]*):(\d{1,5})$/i
 const EMAIL = /^[^\s@]+@[^\s@]+$/
+
+/** Three, because who starts a run may not approve what it does, and an action can need the yes of two. */
+const DEVELOPERS = { 'developer@localhost': 'Developer', 'colleague@localhost': 'Colleague', 'second-colleague@localhost': 'Second colleague' }
 
 /** `agents@example.com`, or `Agents <agents@example.com>`. */
 const SENDER = /^(?:[^<>"\r\n]*[^<>"\s] <[^\s@<>"]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*>|[^\s@<>"]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*)$/i
@@ -316,6 +330,13 @@ function schemas({ folder, env }: SettingsSource) {
       .refine((keys) => keys.length > 0, 'needs at least one key')
       .refine((keys) => new Set(keys.map(({ id }) => id)).size === keys.length, 'has two keys with the same id')
       .transform((keys) => readRuntimeKeys(keys)),
+    development: z
+      .strictObject({
+        key: secret((key) => (/^[A-Za-z0-9_-]{32,200}$/.test(key) ? null : 'is not 32 to 200 random letters, digits, "-" and "_"')),
+        people: z.record(z.string().max(320).regex(EMAIL, 'is not an email address'), text(200)).refine((people) => Object.keys(people).length > 0, 'names nobody').default(DEVELOPERS),
+      })
+      .nullish()
+      .transform((v): DevelopmentSettings | null => (v ? { key: v.key, people: Object.entries(v.people).map(([email, name]) => ({ email, name })) } : null)),
     signIn: z
       .strictObject({
         issuer: Web.transform((v) => v.replace(/\/+$/, '')),
@@ -421,6 +442,16 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
   }
 }
 
+/** In development nobody but the person at this machine reaches the Runtime. So it starts with no setting that lets others in. */
+function checkDevelopment(given: Record<string, unknown>, found: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  if (given.development === undefined || given.development === null) return
+  const { listen, address, database } = found
+  if (listen && !isLoopback(listen.host.includes(':') ? `[${listen.host}]` : listen.host)) problem(['listen'], 'is not an address of this machine alone. In development the Runtime listens on 127.0.0.1 and nowhere else')
+  if (address && !isLoopback(new URL(address.origin).hostname)) problem(['address'], 'is not an address of this machine alone. In development it begins with http://127.0.0.1 or http://localhost')
+  if (given.signIn !== undefined && given.signIn !== null) problem(['signIn'], 'does not go together with "development", in which people come in with its key')
+  if (database && database.ownerUrl === null) problem(['database', 'ownerUrl'], 'is missing: in development each start brings the tables up to date')
+}
+
 /** Reads the text of a settings file. Throws a `SettingsError` with everything that is wrong. */
 export function parseSettings(text: string, source: SettingsSource): Settings {
   const lines = new LineCounter()
@@ -447,6 +478,10 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   // each part for itself, so that a mistake in one does not hide those in another
   const found: Record<string, unknown> = {}
   for (const [name, schema] of Object.entries(known)) {
+    if (name === 'signIn' && (given.development ?? null) !== null) {
+      found.signIn = null
+      continue
+    }
     const read = schema.safeParse(given[name], { error: (issue) => (issue.code === 'invalid_type' && issue.input === undefined ? MISSING : undefined) })
     if (read.success) found[name] = read.data
     else {
@@ -459,11 +494,12 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   }
   checkNames(given, problem)
   const settings = { folder: source.folder, ...found } as unknown as Settings
+  checkDevelopment(given, settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }
   if (problems.length > 0) throw new SettingsError(problems)
-  return settings
+  return settings.development ? { ...settings, areas: settings.areas.map((area) => ({ ...area, forTests: true })) } : settings
 }
 
 export function readSettings(path: string, env: Record<string, string | undefined>): Settings {

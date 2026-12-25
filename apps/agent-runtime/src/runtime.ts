@@ -60,8 +60,8 @@ export interface Runtime {
   readonly workflows: Workflows
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
-  /** The company's sign-in service, and the part that asks it again about people who are signed in. */
-  readonly signIn: { readonly service: SignInService; readonly checks: SessionChecks }
+  /** The company's sign-in service, and the part that asks it again about people who are signed in. Null in development, which has none. */
+  readonly signIn: { readonly service: SignInService; readonly checks: SessionChecks } | null
   readonly clock: Clock
   readonly log: Log
   readonly version: string

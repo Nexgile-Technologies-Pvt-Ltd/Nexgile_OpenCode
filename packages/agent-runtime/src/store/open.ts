@@ -104,6 +104,32 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
   return result.applied
 }
 
+/** What is in a database before anything is changed there: other tables than those of a Runtime, and the areas of the one that used it, of any version. */
+export interface UsedBy {
+  others: boolean
+  areas: Array<{ id: string; settings: Json }>
+}
+
+/** For whoever must not touch a database that somebody works with. It asks and changes nothing. */
+export async function usedBy(ownerUrl: string): Promise<UsedBy> {
+  const sql = new SQL(ownerUrl, { max: 1, connectionTimeout: 5 })
+  try {
+    return await sql.begin('read only', async (tx) => {
+      const [there] = (await tx`
+        select to_regclass('public.areas') is not null and to_regclass('public.program_versions') is not null as ours,
+          exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r', 'p') and n.nspname !~ '^pg_' and n.nspname <> 'information_schema') as any`) as Array<{ ours: boolean; any: boolean }>
+      if (!there!.ours) return { others: there!.any, areas: [] }
+      await tx`select set_config('agent_runtime.area_id', '*', true)`
+      const rows = (await tx`select id, settings::text as settings from public.areas order by id`) as Array<{ id: string; settings: string }>
+      return { others: false, areas: rows.map(({ id, settings }) => ({ id, settings: JSON.parse(settings) as Json })) }
+    })
+  } catch (err) {
+    throw storeError(err, 'used by')
+  } finally {
+    await sql.close().catch(() => {})
+  }
+}
+
 export interface OpenStoreOptions {
   /** The program's address of the database. A secret. */
   url: string

@@ -118,6 +118,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `signIn.trustAddresses` | no | `true`: an email address counts although the service does not say that it is verified. Only for a service in which nobody can choose their own address |
 | `signIn.sessionHours` | no | How long a session lasts, up to a week (12) |
 | `signIn.parameters` | no | More parameters for the address of the sign-in page, such as `access_type: offline` for Google |
+| `development` | no | For one person on their own machine, in place of `signIn` ([below](#development)). Never for an installation in which people work |
 | `mail.smtp.url` | no, secret | The mail server with its login: `smtps://name:password@mail.example.com`. In the password, `#`, `/` and `@` are written `%23`, `%2F` and `%40`. Without `mail` nobody gets an email, and the inbox shows everything all the same |
 | `mail.smtp.from` | with a server | The sender: `agents@example.com` or `Agents <agents@example.com>` |
 | `mail.smtp.requireTls` | no | `true`: a server that cannot encrypt gets nothing. `false` only for a server on the same machine or in the same closed network |
@@ -181,6 +182,28 @@ A session is a random text in a cookie, which no script can read, which goes ove
 While somebody is signed in, the program asks the sign-in service every ten minutes who they are, with the refresh token of their session. It keeps that token encrypted with the first of the `encryptionKeys`. So a group that somebody lost, or an account that was turned off, counts here within 15 minutes. Without a refresh token nobody can be asked for again: a session then ends after 14 minutes, and the log says `"canBeAskedAgain": false` at each sign-in.
 
 When the sign-in service does not answer, whoever is signed in goes on with the roles of before, until their session ends. New people get a page that says so. Access keys do not need the service.
+
+### Development
+
+`nexgile-agents dev` starts the Runtime on a laptop with `development` in its settings. It is the same program with the same checks. What is different:
+
+```yaml
+address: http://127.0.0.1:4170
+listen: 127.0.0.1:4170
+development:
+  # 32 to 200 random letters, digits, "-" and "_"
+  key: { env: DEVELOPMENT_KEY }
+  # without it: developer@localhost, colleague@localhost and second-colleague@localhost
+  people: { kim@localhost: Kim, lee@localhost: Lee }
+```
+
+- **It is reached from this machine alone.** With any other address in `listen` or `address` it does not start.
+- **There is no sign-in service**, and `signIn` is refused. Who opens `<address>/sign-in/development?key=<key>` picks which of the `people` they are. The roles of an area name them by address, as everybody else. A program sends `person` and `key` as a form to the same address and gets the cookie of a session. Without the key, nobody is told who there is.
+- **Everything is a test.** Every area takes a release without a test report, as with `forTests`. `GET /api/v1/me` says `"development": true`.
+- **The rules for people hold.** Who starts a run may not approve what it does. That is why there are three people.
+- **It takes only a database of its own:** an empty one, or one that it made itself. The database of a Runtime in which people work, and one with the tables of another program, are refused before anything in them changes. `database.ownerUrl` is needed. A Runtime without `development` refuses the database of one with it.
+
+In every other installation the address `/sign-in/development` does not exist.
 
 ### Behind a proxy
 

@@ -28,12 +28,13 @@ export const meRoutes = [
     path: '/api/v1/me',
     who: { kind: 'signed_in' },
     summary: 'Who is signed in or whose access key this is, with the areas and the roles there.',
-    answer: z.object({ kind: z.enum(['person', 'access_key']), id: Id, name: z.string(), email: z.string().nullable(), areas: z.array(Area), version: z.string() }),
+    answer: z.object({ kind: z.enum(['person', 'access_key']), id: Id, name: z.string(), email: z.string().nullable(), areas: z.array(Area), version: z.string(), /** It runs on the machine of a developer, with made-up people, and every run is a test. */ development: z.boolean() }),
     handle: async ({ runtime, caller }) => {
-      const { store, version } = runtime
+      const { store, version, settings } = runtime
+      const development = settings.development !== null
       if (caller.kind === 'access_key') {
         const area = await store.inArea(caller.area, (tx) => getArea(tx))
-        return { kind: 'access_key' as const, id: caller.id, name: caller.name, email: null, areas: area ? [{ id: area.id, name: area.name, roles: [caller.role] }] : [], version }
+        return { kind: 'access_key' as const, id: caller.id, name: caller.name, email: null, areas: area ? [{ id: area.id, name: area.name, roles: [caller.role] }] : [], version, development }
       }
       if (caller.kind !== 'person') throw new HttpError('not_signed_in', 'Sign in first.')
       const areas = new Map<string, { id: string; name: string; roles: string[] }>()
@@ -42,7 +43,7 @@ export const meRoutes = [
         entry.roles.push(role)
         areas.set(area, entry)
       }
-      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: [...areas.values()], version }
+      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: [...areas.values()], version, development }
     },
   }),
   route({

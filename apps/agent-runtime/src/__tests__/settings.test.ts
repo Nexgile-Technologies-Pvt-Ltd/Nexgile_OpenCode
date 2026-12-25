@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseSettings, SettingsError, type SettingsProblem } from '../settings.ts'
-import { ENV, SOUND } from './sound-settings.ts'
+import { DEVELOPMENT, ENV, SOUND } from './sound-settings.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'agent-runtime-settings-'))
 const read = (text: string, env: Record<string, string | undefined> = ENV) => parseSettings(text, { folder, env })
@@ -50,7 +50,7 @@ describe('settings without a mistake', () => {
     expect(settings.studio).toBeNull()
     expect(settings.mail).toBeNull()
     expect(settings.database.ownerUrl).toBeNull()
-    expect(settings.signIn.clientSecret).toBeNull()
+    expect(settings.signIn!.clientSecret).toBeNull()
   })
 
   test('an address of this machine may be http, and has no path with a slash at its end', () => {
@@ -61,8 +61,8 @@ describe('settings without a mistake', () => {
 
   test('a secret can be in a file, beside the settings or elsewhere, and its last line break is no part of it', () => {
     writeFileSync(join(folder, 'client-secret'), 'from a file\n')
-    expect(read(but('{ env: CLIENT_SECRET }', '{ file: client-secret }')).signIn.clientSecret).toBe('from a file')
-    expect(read(but('{ env: CLIENT_SECRET }', `{ file: ${JSON.stringify(join(folder, 'client-secret'))} }`)).signIn.clientSecret).toBe('from a file')
+    expect(read(but('{ env: CLIENT_SECRET }', '{ file: client-secret }')).signIn!.clientSecret).toBe('from a file')
+    expect(read(but('{ env: CLIENT_SECRET }', `{ file: ${JSON.stringify(join(folder, 'client-secret'))} }`)).signIn!.clientSecret).toBe('from a file')
   })
 
   test('a bucket in place of a folder', () => {
@@ -389,6 +389,59 @@ describe('the key services of the company', () => {
       'secrets.gcp is not a setting',
       'areas.finance.connections.ledger.secret.vault use a path and a field, such as secret/data/finance/ledger#key',
     ])
+  })
+})
+
+describe('development', () => {
+  const dev = (from: string, to: string): string => {
+    expect(DEVELOPMENT).toContain(from)
+    return DEVELOPMENT.replace(from, to)
+  }
+
+  test('is read: without a sign-in service, with three people, and every area is one for tests, whatever it says', () => {
+    const settings = read(dev('    name: Development', '    name: Development\n    forTests: false'))
+    expect(settings.signIn).toBeNull()
+    expect(settings.development).toEqual({
+      key: ENV.DEVELOPMENT_KEY!,
+      people: [
+        { email: 'developer@localhost', name: 'Developer' },
+        { email: 'colleague@localhost', name: 'Colleague' },
+        { email: 'second-colleague@localhost', name: 'Second colleague' },
+      ],
+    })
+    expect(settings.areas.map(({ forTests }) => forTests)).toEqual([true])
+    expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  people: { kim@localhost: Kim }')).development!.people).toEqual([{ email: 'kim@localhost', name: 'Kim' }])
+    // every other installation
+    expect(read(SOUND)).toMatchObject({ development: null, areas: [{ forTests: false }, { forTests: false }] })
+  })
+
+  test.each(['127.0.0.1:4170', 'localhost:4170', "'[::1]:4170'", '127.9.9.9:4170'])('listens on %s', (listen) => {
+    expect(problems(dev('listen: 127.0.0.1:0', `listen: ${listen}`))).toEqual([])
+  })
+
+  const cases: Array<[what: string, from: string, to: string, field: string, says: string]> = [
+    ['every address of the machine', 'listen: 127.0.0.1:0', 'listen: 0.0.0.0:4170', 'listen', 'In development the Runtime listens on 127.0.0.1 and nowhere else'],
+    ['the same with IPv6', 'listen: 127.0.0.1:0', "listen: '[::]:4170'", 'listen', 'is not an address of this machine alone'],
+    ['an address in the network', 'listen: 127.0.0.1:0', 'listen: 192.168.1.5:4170', 'listen', 'is not an address of this machine alone'],
+    ['a name that only begins like this machine', 'listen: 127.0.0.1:0', 'listen: 127.0.0.1.example.com:4170', 'listen', 'is not an address of this machine alone'],
+    ['another spelling of an address', 'listen: 127.0.0.1:0', 'listen: 0x7f000001:4170', 'listen', 'is not an address of this machine alone'],
+    ['a name that people open from elsewhere', 'http://127.0.0.1:4170', 'https://tools.example.com', 'address', 'is not an address of this machine alone'],
+    ['a sign-in service beside it', 'areas:', 'signIn: { issuer: "https://sign-in.example.com", clientId: agents }\nareas:', 'signIn', 'does not go together with "development"'],
+    ['no login of the owner', '  ownerUrl: { env: DB_OWNER_URL }\n', '', 'database.ownerUrl', 'is missing'],
+    ['a key that others could guess', '{ env: DEVELOPMENT_KEY }', '{ env: CLIENT_SECRET }', 'development.key', 'is not 32 to 200 random letters'],
+    ['a key in the file', '{ env: DEVELOPMENT_KEY }', 'hidden-word', 'development.key', 'is a secret'],
+    ['no key', '  key: { env: DEVELOPMENT_KEY }', '  {}', 'development.key', 'is missing'],
+    ['nobody', '  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  people: {}', 'development.people', 'names nobody'],
+    ['a person without an address', '  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  people: { kim: Kim }', 'development.people.kim', 'is not a name that can stand here'],
+  ]
+  test.each(cases)('is refused with %s', (_, from, to, field, says) => {
+    const found = problems(dev(from, to))
+    expect(found.map((p) => p.field)).toEqual([field])
+    expect(found[0]!.message).toContain(says)
+  })
+
+  test('"development:" with nothing behind it is not development: the sign-in service is missing then', () => {
+    expect(problems(dev('development:\n  key: { env: DEVELOPMENT_KEY }', 'development:')).map((p) => p.field)).toEqual(['signIn'])
   })
 })
 

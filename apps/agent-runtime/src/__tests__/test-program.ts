@@ -49,8 +49,8 @@ export const quietSignInService: Fetch = (address) => {
   return Promise.resolve(Response.json({ issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/keys` }))
 }
 
-/** An empty database with a login of its own for the program, which has no right yet: the program's first start gives it. */
-export async function createInstallation(change: (text: string) => string = (text) => text): Promise<TestInstallation> {
+/** An empty database with a login of its own for the program, which has no right yet: the program's first start gives it. `sound`: the settings that `change` begins with. */
+export async function createInstallation(change: (text: string) => string = (text) => text, sound = SOUND): Promise<TestInstallation> {
   const database = await createTestDatabase({ migrate: false, report: false })
   const folder = await mkdtemp(join(tmpdir(), 'agent-runtime-'))
   await writeFile(join(folder, 'release-key.pem'), RELEASE_KEY.trust.public_key)
@@ -62,7 +62,7 @@ export async function createInstallation(change: (text: string) => string = (tex
   const log: Log = jsonLog((line) => lines.push(JSON.parse(line) as LogLine))
   const programs: Program[] = []
   const settings: TestInstallation['settings'] = (more = (text) => text) => {
-    const text = more(change(SOUND))
+    const text = more(change(sound))
     return parseSettings(/^releases:/m.test(text) ? text : text + RELEASES, { folder, env })
   }
   return {

@@ -6,7 +6,7 @@
 export { StoreError, type StoreProblem } from './errors.ts'
 export type { AdminTx, AreaTx } from './internal.ts'
 export { FolderObjects, S3Objects, sha256, type ObjectStore, type S3ObjectsOptions } from './objects.ts'
-export { ACQUIRE_TIMEOUT_MS, assertAreaId, migrateStore, openStore, PROGRAM_ROLE, STORE_MIGRATIONS_DIR, type MigrateStoreOptions, type OpenStoreOptions, type Store } from './open.ts'
+export { ACQUIRE_TIMEOUT_MS, assertAreaId, migrateStore, openStore, PROGRAM_ROLE, STORE_MIGRATIONS_DIR, usedBy, type MigrateStoreOptions, type OpenStoreOptions, type Store, type UsedBy } from './open.ts'
 export { INLINE_BYTES, type Kept, type Owner } from './values.ts'
 export { getArea, getTraceContent, setTraceContent, type AreaRow, type TraceContent } from './areas.ts'
 export * from './admin.ts'
