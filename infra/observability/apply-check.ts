@@ -16,7 +16,7 @@
  *    AWS), so `kubectl rollout status` is answered by a stand-in that checks the DaemonSet put a pod on the node and the
  *    pod waits for nothing but that driver;
  * 3. checks that each ruler holds exactly the groups rules.ts loads (Mimir and Loki parse each expression when it is
- *    written), that Alertmanager holds the rendered routing, that the folder holds the six dashboards, the deploy marker
+ *    written), that Alertmanager holds the rendered routing, that the folder holds the dashboards, the deploy marker
  *    is there, the API server holds the collector's four objects and Synthetic Monitoring the five checks, each k6
  *    script one k6 parses with the environment's origin written in, and the two certificate checks HTTP checks. Synthetic Monitoring is a Grafana Cloud service with
  *    nothing to run here (#580 D): `fakeSyntheticMonitoring` below stands in for its API;

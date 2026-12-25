@@ -40,6 +40,7 @@ import {
   SCRIPTED_MODEL,
   SIGN_IN_SECRET_VARIABLE,
   signInClient,
+  telemetryPorts,
 } from '../agents-dev.ts'
 import { clusterOwner, clusterUrl, lockOf, lockPid, type LockProbe, otherOwner, ownerFromPasswd, postgresEnv, releaseStaleLock, ROOT_WITHOUT_POSTGRES } from '../agents-dev/cluster.ts'
 import { alive, type Probe, processMark, readStat, stillOurs } from '../agents-dev/processes.ts'
@@ -121,20 +122,22 @@ async function until(holds: () => boolean, ms = 10_000): Promise<boolean> {
 
 describe('the arguments', () => {
   test('no word is a start, and each command is read with its switch', () => {
-    expect(parseAgentsDevArgs([])).toEqual({ command: 'start', detach: false, yes: false })
-    expect(parseAgentsDevArgs(['--detach'])).toEqual({ command: 'start', detach: true, yes: false })
-    expect(parseAgentsDevArgs(['start', '--detach'])).toEqual({ command: 'start', detach: true, yes: false })
-    expect(parseAgentsDevArgs(['stop'])).toEqual({ command: 'stop', detach: false, yes: false })
-    expect(parseAgentsDevArgs(['status'])).toEqual({ command: 'status', detach: false, yes: false })
-    expect(parseAgentsDevArgs(['reset'])).toEqual({ command: 'reset', detach: false, yes: false })
-    expect(parseAgentsDevArgs(['reset', '--yes'])).toEqual({ command: 'reset', detach: false, yes: true })
-    expect(parseAgentsDevArgs(['--yes', 'reset'])).toEqual({ command: 'reset', detach: false, yes: true })
+    expect(parseAgentsDevArgs([])).toEqual({ command: 'start', detach: false, yes: false, telemetry: false })
+    expect(parseAgentsDevArgs(['--detach'])).toEqual({ command: 'start', detach: true, yes: false, telemetry: false })
+    expect(parseAgentsDevArgs(['start', '--detach'])).toEqual({ command: 'start', detach: true, yes: false, telemetry: false })
+    expect(parseAgentsDevArgs(['stop'])).toEqual({ command: 'stop', detach: false, yes: false, telemetry: false })
+    expect(parseAgentsDevArgs(['status'])).toEqual({ command: 'status', detach: false, yes: false, telemetry: false })
+    expect(parseAgentsDevArgs(['reset'])).toEqual({ command: 'reset', detach: false, yes: false, telemetry: false })
+    expect(parseAgentsDevArgs(['reset', '--yes'])).toEqual({ command: 'reset', detach: false, yes: true, telemetry: false })
+    expect(parseAgentsDevArgs(['--yes', 'reset'])).toEqual({ command: 'reset', detach: false, yes: true, telemetry: false })
+    expect(parseAgentsDevArgs(['--telemetry', '--detach'])).toEqual({ command: 'start', detach: true, yes: false, telemetry: true })
     for (const help of ['help', '--help', '-h']) expect(parseAgentsDevArgs([help]).command).toBe('help')
   })
 
   test('a switch that belongs to another command is refused, so that a slip of the hand deletes nothing', () => {
     expect(() => parseAgentsDevArgs(['stop', '--detach'])).toThrow('--detach goes with a start')
     expect(() => parseAgentsDevArgs(['status', '--detach'])).toThrow('--detach goes with a start')
+    expect(() => parseAgentsDevArgs(['stop', '--telemetry'])).toThrow('--telemetry goes with a start')
     expect(() => parseAgentsDevArgs(['--yes'])).toThrow('--yes goes with reset')
     expect(() => parseAgentsDevArgs(['stop', '--yes'])).toThrow('--yes goes with reset')
   })
@@ -772,6 +775,14 @@ describe('the settings that the Runtime gets', () => {
     expect(support!.connections).toEqual([])
     // Each secret that they name is one that the command gives to the Runtime
     expect(finance!.connections.map(({ secret }) => (secret as { env: string }).env).sort()).toEqual(Object.keys(CONNECTION_SECRETS).sort())
+  })
+
+  test('with --telemetry the Runtime sends to the collector of this machine, and without it nothing goes out', () => {
+    expect(read(runtimeSettings(ports, 'a-client')).telemetry).toEqual({ record: null, openTelemetry: null })
+    const { telemetry } = read(runtimeSettings(ports, 'a-client', telemetryPorts({}, 'NEXGILE_DEV_OTLP_PORT=4418\n').otlp))
+    expect(telemetry).toMatchObject({ record: null, openTelemetry: { target: { url: 'http://127.0.0.1:4418' }, traces: true, metrics: true, logs: true } })
+    expect(telemetryPorts({})).toEqual({ otlp: 4318, grafana: 3300 })
+    expect(telemetryPorts({ NEXGILE_DEV_OTLP_PORT: '4518' }, 'NEXGILE_DEV_OTLP_PORT=4418\nNEXGILE_DEV_GRAFANA_PORT=3400\n')).toEqual({ otlp: 4518, grafana: 3400 })
   })
 
   test('nothing secret stands in the file: no address of a database, no key and no secret of the sign-in', () => {

@@ -10,7 +10,7 @@ bun run agents:dev stop         # stops what the start left running, and nothing
 bun run agents:dev reset --yes  # stops it, and deletes its database, its key and its logs
 ```
 
-Without `--detach` the command stays in the foreground until Ctrl+C. A second start says that it runs already and starts nothing.
+With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafana on this machine ([telemetry.md](telemetry.md#charts-and-alerts)). Without `--detach` the command stays in the foreground until Ctrl+C. A second start says that it runs already and starts nothing.
 
 | Part | Address | What it is |
 | --- | --- | --- |

@@ -1,0 +1,180 @@
+# promtool unit tests of ../agents.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../agents.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # An action is unknown from minute 3 on: the ticket when it is so for more than ten minutes, for its area alone. The
+  # Runtime is updated at minute 20, and for some minutes the old version stands beside the new one: still one alert.
+  - interval: 1m
+    input_series:
+      - series: 'nexgile_actions_unknown_oldest_age_seconds{job="nexgile-agent-runtime",nexgile_area="finance",service_version="1"}'
+        values: '0x2 60+60x17 stale'
+      - series: 'nexgile_actions_unknown_oldest_age_seconds{job="nexgile-agent-runtime",nexgile_area="finance",service_version="2"}'
+        values: '_x18 1020+60x5 0x10'
+      - series: 'nexgile_actions_unknown_oldest_age_seconds{job="nexgile-agent-runtime",nexgile_area="sales",service_version="1"}'
+        values: '0x40'
+    alert_rule_test:
+      - { eval_time: 12m, alertname: AgentActionUnknown, exp_alerts: [] }
+      - eval_time: 14m
+        alertname: AgentActionUnknown
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: CNS-5, service: nexgile-agent-runtime, nexgile_area: finance }
+            exp_annotations:
+              title: Action with an unknown result
+              summary: 'An agent sent an action to a business system, and nobody can say whether it happened.'
+              description: 'In the area finance, for 12m 0s. It is not sent again by itself: a person looks in the business system and answers in the inbox.'
+              runbook_url: docs/runbooks/agent-action-unknown.md
+      - { eval_time: 30m, alertname: AgentActionUnknown, exp_alerts: [] }
+
+  # Finance: from minute 40 on no policy lets anything through, a call a minute. The last good one was at minute 39, so
+  # the half hour without one is over at minute 69, and the page comes five minutes later. Sales: some are refused and
+  # others go through. Service: a person has set a stop. Letters: an approver says no each time. All three stay quiet.
+  - interval: 1m
+    input_series:
+      - series: 'nexgile_tool_calls_total{job="nexgile-agent-runtime",nexgile_area="finance",nexgile_result="done",gen_ai_tool_name="invoice",service_version="1"}'
+        values: '1+1x39 40x60'
+      - series: 'nexgile_tool_calls_total{job="nexgile-agent-runtime",nexgile_area="finance",nexgile_result="refused",gen_ai_tool_name="invoice",service_version="1"}'
+        values: '_x39 1+1x59'
+      - series: 'nexgile_tool_refusals_total{job="nexgile-agent-runtime",nexgile_area="finance",nexgile_code="not_allowed",gen_ai_tool_name="invoice",service_version="1"}'
+        values: '_x39 1+1x59'
+      - series: 'nexgile_tool_calls_total{job="nexgile-agent-runtime",nexgile_area="sales",nexgile_result="done",gen_ai_tool_name="invoice",service_version="1"}'
+        values: '0+0.1x100'
+      - series: 'nexgile_tool_refusals_total{job="nexgile-agent-runtime",nexgile_area="sales",nexgile_code="over_limit",gen_ai_tool_name="book",service_version="1"}'
+        values: '0+1x100'
+      - series: 'nexgile_tool_refusals_total{job="nexgile-agent-runtime",nexgile_area="service",nexgile_code="stopped",gen_ai_tool_name="book",service_version="1"}'
+        values: '0+1x100'
+      - series: 'nexgile_tool_refusals_total{job="nexgile-agent-runtime",nexgile_area="letters",nexgile_code="approval_refused",gen_ai_tool_name="book",service_version="1"}'
+        values: '0+1x100'
+    alert_rule_test:
+      - { eval_time: 73m, alertname: AgentGatewayRefusesAll, exp_alerts: [] }
+      - eval_time: 74m
+        alertname: AgentGatewayRefusesAll
+        exp_alerts:
+          - exp_labels: { severity: page, owner: CNS-5, service: nexgile-agent-runtime, nexgile_area: finance }
+            exp_annotations:
+              title: The gateway refuses everything
+              summary: 'For half an hour no read and no action of an agent went through, so its runs fail or stand still.'
+              description: 'In the area finance, 30 calls were refused and none was let through. The code says why.'
+              runbook_url: docs/runbooks/agent-gateway-refuses-all.md
+
+  # A new area where nothing ever went through: the numbers of its refusals begin in the middle, and it pages all the
+  # same. Four refusals are too few to say "everything". One call that is let through, the first ever, ends it.
+  - interval: 1m
+    input_series:
+      - series: 'nexgile_tool_refusals_total{nexgile_area="new",nexgile_code="not_approved"}'
+        values: '_x9 8x60'
+      - series: 'nexgile_tool_refusals_total{nexgile_area="few",nexgile_code="not_approved"}'
+        values: '_x9 4x60'
+      - series: 'nexgile_tool_calls_total{nexgile_area="new",nexgile_result="failed"}'
+        values: '_x29 1x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AgentGatewayRefusesAll
+        exp_alerts:
+          - exp_labels: { severity: page, owner: CNS-5, service: nexgile-agent-runtime, nexgile_area: new }
+            exp_annotations:
+              title: The gateway refuses everything
+              summary: 'For half an hour no read and no action of an agent went through, so its runs fail or stand still.'
+              description: 'In the area new, 8 calls were refused and none was let through. The code says why.'
+              runbook_url: docs/runbooks/agent-gateway-refuses-all.md
+      - { eval_time: 32m, alertname: AgentGatewayRefusesAll, exp_alerts: [] }
+
+  # An update of the Runtime at minute 50: the counts go on under another version, and nothing is counted twice.
+  - interval: 1m
+    input_series:
+      - series: 'nexgile_tool_refusals_total{nexgile_area="finance",nexgile_code="over_limit",service_version="1"}'
+        values: '900x50'
+      - series: 'nexgile_tool_refusals_total{nexgile_area="finance",nexgile_code="over_limit",service_version="2"}'
+        values: '_x49 901x50'
+    promql_expr_test:
+      - expr: nexgile:agent_calls_refused:increase30m
+        eval_time: 53m
+        exp_samples: [{ labels: 'nexgile:agent_calls_refused:increase30m{nexgile_area="finance"}', value: 1 }]
+      - expr: nexgile:agent_calls_refused:increase30m
+        eval_time: 95m
+        exp_samples: [{ labels: 'nexgile:agent_calls_refused:increase30m{nexgile_area="finance"}', value: 0 }]
+
+  # The watch looks once an hour. In finance it stands still. A schedule in sales should have begun at minute 0.
+  - interval: 1m
+    input_series:
+      - series: 'nexgile_watch_last_look_age_seconds{nexgile_area="finance"}'
+        values: '0+60x300'
+      - series: 'nexgile_watch_last_look_age_seconds{nexgile_area="sales"}'
+        values: '0+60x60 0+60x60 0+60x60 0+60x60'
+      - series: 'nexgile_schedules_late_seconds{nexgile_area="sales"}'
+        values: '0+60x300'
+      - series: 'nexgile_schedules_late_seconds{nexgile_area="finance"}'
+        values: '0x300'
+    alert_rule_test:
+      - { eval_time: 180m, alertname: AgentWatchStopped, exp_alerts: [] }
+      - eval_time: 181m
+        alertname: AgentWatchStopped
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: CNS-5, service: nexgile-agent-runtime, nexgile_area: finance }
+            exp_annotations:
+              title: The watch over the tools stands still
+              summary: 'Nobody looked for three hours whether the tools of the connected systems are still those that were approved.'
+              description: 'In the area finance, the last look was 3h 1m 0s ago. It should come once an hour.'
+              runbook_url: docs/runbooks/agent-watch-stopped.md
+      - { eval_time: 15m, alertname: AgentScheduleLate, exp_alerts: [] }
+      - eval_time: 16m
+        alertname: AgentScheduleLate
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: CNS-5, service: nexgile-agent-runtime, nexgile_area: sales }
+            exp_annotations:
+              title: A schedule did not start
+              summary: 'A run that a schedule should have started is more than 15 minutes late.'
+              description: 'In the area sales, it is late by 16m 0s.'
+              runbook_url: docs/runbooks/agent-watch-stopped.md#a-schedule-is-late
+
+  # The Runtime ends at minute 30. Prometheus takes a number to be there for five minutes more, then five minutes pass.
+  # It pages once and not for each area, and a day after the last number it is quiet: then somebody took it away.
+  - interval: 1m
+    input_series:
+      - series: 'nexgile_runs_open{nexgile_area="finance",nexgile_state="running"}'
+        values: '3x30'
+      - series: 'nexgile_runs_open{nexgile_area="sales",nexgile_state="running"}'
+        values: '0x30'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: AgentRuntimeSilent, exp_alerts: [] }
+      - { eval_time: 38m, alertname: AgentRuntimeSilent, exp_alerts: [] }
+      - eval_time: 42m
+        alertname: AgentRuntimeSilent
+        exp_alerts:
+          - exp_labels: { severity: page, owner: CNS-5, service: nexgile-agent-runtime }
+            exp_annotations:
+              title: The agent runtime is silent
+              summary: 'The agent runtime sends no numbers any more, so no agent may be working, and the other alerts about agents cannot fire.'
+              description: 'Ask /health/ready of the Runtime. When it answers, the way from the Runtime to the collector is broken.'
+              runbook_url: docs/runbooks/agent-runtime-silent.md
+      - { eval_time: 1475m, alertname: AgentRuntimeSilent, exp_alerts: [] }
+
+  # Nothing ever came: there is no Runtime here, and nobody is told that it is gone.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="nexgile-platform-api"}'
+        values: '1x60'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: AgentRuntimeSilent, exp_alerts: [] }
+
+  # The security team's receiver is away, and the collector is there.
+  - interval: 1m
+    input_series:
+      - series: 'nexgile_telemetry_oldest_age_seconds{nexgile_receiver="record"}'
+        values: '0+60x30'
+      - series: 'nexgile_telemetry_oldest_age_seconds{nexgile_receiver="traces"}'
+        values: '1x30'
+    alert_rule_test:
+      - { eval_time: 15m, alertname: AgentTelemetryWaiting, exp_alerts: [] }
+      - eval_time: 16m
+        alertname: AgentTelemetryWaiting
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: CNS-5, service: nexgile-agent-runtime, nexgile_receiver: record }
+            exp_annotations:
+              title: A system does not take the record of the agents
+              summary: 'One of your own systems does not take what the agent runtime sends it, such as the record for the security team.'
+              description: 'Receiver record: the oldest event waits for 16m 0s. Nothing is lost, and runs go on.'
+              runbook_url: docs/runbooks/agent-telemetry-waiting.md

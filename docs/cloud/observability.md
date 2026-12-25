@@ -373,7 +373,7 @@ refusals are not, and no token or webhook address is ever printed. `bun run infr
 against the open-source services Grafana Cloud runs (Mimir's ruler, Alertmanager and query API, Loki's ruler, Grafana)
 and a Kubernetes 1.37 API server (k3s, holding what the otel-collector module makes), all pinned images on loopback
 ports. It reads back that each ruler holds exactly the loaded groups, that both evaluate every rule without an error,
-that Alertmanager runs the routing, that the six dashboards and the marker are there, that the API server took the
+that Alertmanager runs the routing, that the dashboards and the marker are there, that the API server took the
 collector's four objects, that Synthetic Monitoring holds the five checks (a stand-in of its API in the check: Grafana
 runs it as a service only) and k6 parses each script as uploaded, that a second run changes nothing (no rule group,
 routing, Kubernetes object or check), and that `runner-alerts` answers. k3s's node cannot start the collector's pod (the Secrets Store CSI driver and AWS), so the

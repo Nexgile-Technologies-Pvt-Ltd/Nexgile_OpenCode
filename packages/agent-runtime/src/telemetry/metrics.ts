@@ -5,7 +5,7 @@
 import type { Clock } from '../contracts/index.ts'
 import { addEventCounts, countUnsent, listAreas, listEventCounts, listRunEventsBefore, readAreaStanding, type AreaStanding, type EventCount, type Store } from '../store/index.ts'
 import { Away, type Follower, type FollowerOptions, type Receiver } from './follow.ts'
-import { AI, ERROR_TYPE, LABELS, NUMBERS, OUR } from './names.ts'
+import { AI, ERROR_TYPE, isInSeconds, LABELS, NUMBERS, OUR } from './names.ts'
 import { attributesOf, nanos, postOtlp, resourceOf, SCOPE, type Attributes, type Service, type Span } from './otlp.ts'
 import { byRun, StoredPast } from './past.ts'
 import { NotSent, type Post, type Target } from './post.ts'
@@ -196,7 +196,7 @@ class Numbers {
 
   private add(name: string, kind: 'sum' | 'histogram' | 'gauge', point: object): void {
     const CUMULATIVE = 2
-    const known = this.metrics.get(name) ?? { name, ...(/(?:_age|\.late|\.duration)$/.test(name) ? { unit: 's' } : {}), [kind]: kind === 'gauge' ? {} : { aggregationTemporality: CUMULATIVE, ...(kind === 'sum' ? { isMonotonic: true } : {}) }, points: [] }
+    const known = this.metrics.get(name) ?? { name, ...(isInSeconds(name) ? { unit: 's' } : {}), [kind]: kind === 'gauge' ? {} : { aggregationTemporality: CUMULATIVE, ...(kind === 'sum' ? { isMonotonic: true } : {}) }, points: [] }
     known.points.push(point)
     this.metrics.set(name, known)
   }

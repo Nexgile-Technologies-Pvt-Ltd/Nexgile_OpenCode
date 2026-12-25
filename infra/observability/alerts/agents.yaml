@@ -1,0 +1,90 @@
+# Alerts as code for the agent runtime (CNS-5, docs/agents/telemetry.md). Prometheus rule format, as platform.yaml;
+# checked by scripts/__tests__/runbook-links.test.ts and, with Docker, by promtool and tests/agents.test.yaml.
+#
+# The numbers come over OpenTelemetry once a minute, from one program for all of them, with the names that Prometheus
+# gives them (`nexgile.tool.calls` is `nexgile_tool_calls_total`). What is counted is kept in the database, so a count
+# does not begin at 0 when a program starts again. When the Runtime is updated, the numbers of the old version stay for
+# up to five minutes beside those of the new one: `max by` takes one of them. No label but `nexgile_area` is needed, so
+# the rules also work at a customer whose collector adds others.
+
+groups:
+  - name: agents
+    rules:
+      - alert: AgentActionUnknown
+        expr: max by (nexgile_area) (nexgile_actions_unknown_oldest_age_seconds) > 600
+        labels: { severity: ticket, owner: CNS-5, service: nexgile-agent-runtime }
+        annotations:
+          title: Action with an unknown result
+          summary: 'An agent sent an action to a business system, and nobody can say whether it happened.'
+          description: 'In the area {{ $labels.nexgile_area }}, for {{ $value | humanizeDuration }}. It is not sent again by itself: a person looks in the business system and answers in the inbox.'
+          runbook_url: docs/runbooks/agent-action-unknown.md
+
+      # What went through and what did not, over all versions and packages of an area. Differences and not `increase()`:
+      # the first call that is ever let through makes a new series, and `increase()` does not see its first value. When no
+      # numbers came half an hour ago, the last ones of the hour before that count.
+      - record: nexgile:agent_calls_refused:increase30m
+        expr: |
+          sum by (nexgile_area) (max without (service_version) (nexgile_tool_refusals_total{nexgile_code!~"stopped|approval_refused"}))
+          - (
+            sum by (nexgile_area) (max without (service_version) (last_over_time(nexgile_tool_refusals_total{nexgile_code!~"stopped|approval_refused"}[1h] offset 30m)))
+            or 0 * sum by (nexgile_area) (nexgile_tool_refusals_total{nexgile_code!~"stopped|approval_refused"})
+          )
+      - record: nexgile:agent_calls_let_through:increase30m
+        expr: |
+          sum by (nexgile_area) (max without (service_version) (nexgile_tool_calls_total{nexgile_result!="refused"}))
+          - (
+            sum by (nexgile_area) (max without (service_version) (last_over_time(nexgile_tool_calls_total{nexgile_result!="refused"}[1h] offset 30m)))
+            or 0 * sum by (nexgile_area) (nexgile_tool_calls_total{nexgile_result!="refused"})
+          )
+
+      # A stop that a person set, and the no of an approver, are meant to refuse: they do not count here.
+      - alert: AgentGatewayRefusesAll
+        expr: |
+          nexgile:agent_calls_refused:increase30m >= 5
+          unless on (nexgile_area) (nexgile:agent_calls_let_through:increase30m != 0)
+        for: 5m
+        labels: { severity: page, owner: CNS-5, service: nexgile-agent-runtime }
+        annotations:
+          title: The gateway refuses everything
+          summary: 'For half an hour no read and no action of an agent went through, so its runs fail or stand still.'
+          description: 'In the area {{ $labels.nexgile_area }}, {{ $value }} calls were refused and none was let through. The code says why.'
+          runbook_url: docs/runbooks/agent-gateway-refuses-all.md
+
+      # The hourly look at the tools of the connected systems. An area whose packages need no system has no such number.
+      - alert: AgentWatchStopped
+        expr: max by (nexgile_area) (nexgile_watch_last_look_age_seconds) > 3 * 3600
+        labels: { severity: ticket, owner: CNS-5, service: nexgile-agent-runtime }
+        annotations:
+          title: The watch over the tools stands still
+          summary: 'Nobody looked for three hours whether the tools of the connected systems are still those that were approved.'
+          description: 'In the area {{ $labels.nexgile_area }}, the last look was {{ $value | humanizeDuration }} ago. It should come once an hour.'
+          runbook_url: docs/runbooks/agent-watch-stopped.md
+
+      - alert: AgentScheduleLate
+        expr: max by (nexgile_area) (nexgile_schedules_late_seconds) > 900
+        labels: { severity: ticket, owner: CNS-5, service: nexgile-agent-runtime }
+        annotations:
+          title: A schedule did not start
+          summary: 'A run that a schedule should have started is more than 15 minutes late.'
+          description: 'In the area {{ $labels.nexgile_area }}, it is late by {{ $value | humanizeDuration }}.'
+          runbook_url: docs/runbooks/agent-watch-stopped.md#a-schedule-is-late
+
+      # Every rule above is silent when no numbers come. This one is not: they came within the last day, and stopped.
+      - alert: AgentRuntimeSilent
+        expr: absent(nexgile_runs_open) and on () count(last_over_time(nexgile_runs_open[1d])) > 0
+        for: 5m
+        labels: { severity: page, owner: CNS-5, service: nexgile-agent-runtime }
+        annotations:
+          title: The agent runtime is silent
+          summary: 'The agent runtime sends no numbers any more, so no agent may be working, and the other alerts about agents cannot fire.'
+          description: 'Ask /health/ready of the Runtime. When it answers, the way from the Runtime to the collector is broken.'
+          runbook_url: docs/runbooks/agent-runtime-silent.md
+
+      - alert: AgentTelemetryWaiting
+        expr: max by (nexgile_receiver) (nexgile_telemetry_oldest_age_seconds) > 900
+        labels: { severity: ticket, owner: CNS-5, service: nexgile-agent-runtime }
+        annotations:
+          title: A system does not take the record of the agents
+          summary: 'One of your own systems does not take what the agent runtime sends it, such as the record for the security team.'
+          description: 'Receiver {{ $labels.nexgile_receiver }}: the oldest event waits for {{ $value | humanizeDuration }}. Nothing is lost, and runs go on.'
+          runbook_url: docs/runbooks/agent-telemetry-waiting.md

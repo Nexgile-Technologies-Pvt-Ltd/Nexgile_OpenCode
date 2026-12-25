@@ -1113,7 +1113,8 @@ container stops with the rest and its volume goes with `--yes`.
 
 `bun run cloud:dev --profile=otel` adds the `otel` container: `grafana/otel-lgtm` (pinned by
 digest), one container with the OpenTelemetry Collector (contrib), Prometheus, Tempo, Loki and
-Grafana. The ready table shows `otel  http://127.0.0.1:3300, OTLP http://127.0.0.1:4318`.
+Grafana. The ready table shows `otel  http://127.0.0.1:3300, OTLP http://127.0.0.1:4318`. The dashboards of
+`infra/observability/dashboards` are in its folder "Nexgile".
 
 | What | Where it comes from | Where to look in Grafana (`http://127.0.0.1:3300`, no sign-in) |
 |---|---|---|

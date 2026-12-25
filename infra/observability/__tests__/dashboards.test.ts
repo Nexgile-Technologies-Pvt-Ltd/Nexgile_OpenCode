@@ -1,8 +1,8 @@
 /**
  * OPS-04 step 5: the dashboards of infra/observability/dashboards/. The JSON files are what build.ts writes; there are
- * the six step 5 names; every dashboard shows the deploy markers and uses the data source variables; the SLO overview
- * has every SLI of docs/cloud/slo.md with its beta target; every series a panel reads is one platform-api, the runner
- * or the collector registers (or a recording rule of the alert files, or a synthetic check of M3), with labels that
+ * the six step 5 names and that of the agent runtime; every dashboard shows the deploy markers and uses the data source variables; the SLO overview
+ * has every SLI of docs/cloud/slo.md with its beta target; every series a panel reads is one platform-api, the runner,
+ * the agent runtime or the collector registers (or a recording rule of the alert files, or a synthetic check of M3), with labels that
  * series has. With Docker and the otel profile's image present, promtool parses every PromQL expression.
  */
 import { describe, expect, test } from 'bun:test'
@@ -11,6 +11,7 @@ import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { METRICS } from '../../../apps/cloud-runner/src/telemetry/metrics.ts'
+import { ATTRIBUTES_OF, inPrometheus } from '../../../packages/agent-runtime/src/telemetry/names.ts'
 import { nameRegexRangeProblem } from '../check-alerts.ts'
 import { AVAILABILITY_SLOS, DASHBOARDS, DASHBOARDS_DIR, dashboardJson, expressions, fileOf, LATENCY_SLOS, render, SYNTHETIC_SLOS } from '../dashboards/build.ts'
 
@@ -38,6 +39,7 @@ function platformMetrics(): Map<string, string[] | null> {
 
 const platform = platformMetrics()
 const runner = new Map(Object.entries(METRICS).map(([name, def]) => [name, Object.keys((def as { labels?: Record<string, unknown> }).labels ?? {})]))
+const agents = new Map(Object.entries(ATTRIBUTES_OF).map(([name, attributes]) => [inPrometheus(name), attributes.map(inPrometheus)]))
 const recorded = new Set(
   readdirSync(join(ROOT, 'infra', 'observability', 'alerts'))
     .filter((f) => f.endsWith('.yaml'))
@@ -53,6 +55,7 @@ function labelsOf(name: string): string[] | null | undefined {
   const base = baseName(name)
   if (platform.has(base)) return platform.get(base)
   if (runner.has(base)) return runner.get(base)!
+  if (agents.has(base)) return agents.get(base)!
   if (recorded.has(name) || synthetic.has(name)) return null
   return undefined
 }
@@ -64,8 +67,8 @@ describe('dashboards', () => {
     for (const def of DASHBOARDS) expect(readFileSync(join(DASHBOARDS_DIR, fileOf(def)), 'utf8')).toBe(render(def))
   })
 
-  test('the six dashboards of step 5', () => {
-    expect(DASHBOARDS.map((d) => d.uid)).toEqual(['nexgile-service-overview', 'nexgile-slo-overview', 'nexgile-runners', 'nexgile-gateway', 'nexgile-database', 'nexgile-specs'])
+  test('the six dashboards of step 5, and that of the agent runtime', () => {
+    expect(DASHBOARDS.map((d) => d.uid)).toEqual(['nexgile-service-overview', 'nexgile-slo-overview', 'nexgile-runners', 'nexgile-gateway', 'nexgile-database', 'nexgile-specs', 'nexgile-agents'])
     expect(new Set(DASHBOARDS.map((d) => d.title)).size).toBe(DASHBOARDS.length)
   })
 
@@ -76,7 +79,7 @@ describe('dashboards', () => {
       expect(json.annotations.list.find((a) => a.name === 'Load tests')?.target?.tags).toEqual(['load'])
       expect(json.templating.list.slice(0, 2).map((v) => [v.name, v.type])).toEqual([['prometheus', 'datasource'], ['loki', 'datasource']])
       for (const panel of json.panels.filter((p) => p.type !== 'row')) {
-        expect(['${prometheus}', '${loki}']).toContain(panel.datasource!.uid)
+        expect(['${prometheus}', '${loki}', '${tempo}']).toContain(panel.datasource!.uid)
         expect(panel.gridPos.x + panel.gridPos.w).toBeLessThanOrEqual(24)
       }
       // ids are unique within a dashboard

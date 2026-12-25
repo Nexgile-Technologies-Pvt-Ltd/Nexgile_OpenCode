@@ -16,10 +16,13 @@ export interface DrillSeries {
   value: number
   /** The page rules this series is there for. */
   pages: string[]
+  /** The series is gone so many seconds after the drill began. */
+  goneAfter?: number
 }
 
 const API = { job: 'nexgile-platform-api', instance: 'drill-api-1' }
 const RUNNER = { job: 'nexgile-runner', instance: 'drill-runner-1', nexgile_workspace_id: 'drill-workspace-1' }
+const AGENTS = { job: 'nexgile-agent-runtime', nexgile_area: 'drill-area' }
 const BACKUP = { job: 'nexgile-backup', instance: 'drill-backup-1' }
 const SYNTHETIC = { job: 'nexgile-web', instance: 'https://app.drill.invalid/' }
 
@@ -101,6 +104,10 @@ export const DRILL_SERIES: DrillSeries[] = [
   counter('runner_egress_decisions_total', { ...RUNNER, allowed: 'false', reason: 'metadata' }, 1, ['RunnerMetadataAddress']),
   counter('runner_sandbox_launch_total', { ...RUNNER, purpose: 'hook', result: 'unavailable' }, 1, ['RunnerSandboxUnavailable']),
 
+  // CNS-5's agent runtime: no policy lets a call through, and after three minutes it ends and sends nothing more
+  counter('nexgile_tool_refusals_total', { ...AGENTS, nexgile_code: 'not_allowed' }, 10, ['AgentGatewayRefusesAll']),
+  { ...gauge('nexgile_runs_open', { ...AGENTS, nexgile_state: 'running' }, 3, ['AgentRuntimeSilent']), goneAfter: 180 },
+
   // OPS-06's dump job: the last good dump 51 hours before the drill began, and its bucket's protection off
   gauge('backup_last_success_timestamp', { ...BACKUP, kind: 'dump' }, Math.floor(Date.now() / 1000) - 51 * 3600, ['BackupDumpMissing']),
   gauge('backup_bucket_protected', { ...BACKUP, kind: 'dump' }, 0, ['BackupBucketUnprotected']),
@@ -136,6 +143,7 @@ export function exposition(elapsedSeconds: number): string {
   const lines: string[] = []
   const typed = new Set<string>()
   for (const s of DRILL_SERIES) {
+    if (s.goneAfter !== undefined && elapsedSeconds >= s.goneAfter) continue
     // A histogram's buckets and count are one family; `_count` and `_bucket` series of a family need no TYPE line
     const family = s.name.replace(/_(bucket|count)$/, '')
     if (!typed.has(s.name) && family === s.name) {

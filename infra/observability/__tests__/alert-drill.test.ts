@@ -199,6 +199,10 @@ describe('drill/scenario.ts: one outage that trips every page rule', () => {
         expect(twoMinutes.get(key!)).toBe(s.value)
       }
     }
+    const gone = DRILL_SERIES.filter((s) => s.goneAfter !== undefined).map((s) => s.name)
+    expect(gone).toEqual(['nexgile_runs_open'])
+    expect([...at(180).keys()].some((key) => key.startsWith('nexgile_runs_open'))).toBe(false)
+    expect(at(180).size).toBe(DRILL_SERIES.length - 1)
     const types = exposition(60).split('\n').filter((l) => l.startsWith('# TYPE '))
     expect(new Set(types).size).toBe(types.length)
     expect(types.some((l) => /_(bucket|count) /.test(l))).toBe(false)

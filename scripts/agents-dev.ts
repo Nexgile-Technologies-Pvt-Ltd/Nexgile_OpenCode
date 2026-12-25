@@ -35,6 +35,7 @@ import { STACK_PORTS } from './cloud-dev/ports.ts'
 
 export const AGENTS_DEV_USAGE = `Usage:
   bun run agents:dev [--detach]   start PostgreSQL with the made-up database Stockly, the made-up business systems, the scripted model, the sign-in, the Runtime and the console
+  bun run agents:dev --telemetry  the same, and the Runtime sends traces, numbers and its log to the Grafana of this machine (docs/agents/telemetry.md)
   bun run agents:dev status       what answers now
   bun run agents:dev stop         stop what a start left running
   bun run agents:dev reset --yes  stop it, and delete its database and its logs
@@ -48,23 +49,28 @@ export interface AgentsDevArgs {
   command: AgentsDevCommand
   detach: boolean
   yes: boolean
+  /** The Runtime sends what it does to the collector on this machine. */
+  telemetry: boolean
 }
 
 export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
   let command: AgentsDevCommand | null = null
   let detach = false
   let yes = false
+  let telemetry = false
   for (const arg of argv) {
     if (arg === '--detach') detach = true
     else if (arg === '--yes') yes = true
+    else if (arg === '--telemetry') telemetry = true
     else if (arg === '--help' || arg === '-h') command = 'help'
     else if ((COMMANDS as readonly string[]).includes(arg) && command === null) command = arg as AgentsDevCommand
     else throw new Error(`unknown argument "${arg.slice(0, 40)}"`)
   }
   command ??= 'start'
   if (detach && command !== 'start') throw new Error('--detach goes with a start')
+  if (telemetry && command !== 'start') throw new Error('--telemetry goes with a start')
   if (yes && command !== 'reset') throw new Error('--yes goes with reset')
-  return { command, detach, yes }
+  return { command, detach, yes, telemetry }
 }
 
 /** The address of Stockly for a program that reads it, in the cluster of this command. */
@@ -168,6 +174,13 @@ export function runtimeDatabase(env: Env, postgresPort: number): RuntimeDatabase
 
 /** The file with the key that encrypts what the Runtime keeps hidden in its database. Made at the first start, never in the repository. */
 export const RUNTIME_KEY_FILE = 'agents-runtime.key'
+/** The ports of the collector and of Grafana: the container `otel` of infra/compose.yaml has both. */
+export function telemetryPorts(env: Env, envLocal: string | null = null): { otlp: number; grafana: number } {
+  const local = new Map((envLocal === null ? [] : parseEnvFile(envLocal)).map(e => [e.key, e.value]))
+  const port = (variable: string) => portOf({ [variable]: env[variable] || local.get(variable) || '' }, variable, STACK_PORTS.find(p => p.env === variable)!.default)
+  return { otlp: port('NEXGILE_DEV_OTLP_PORT'), grafana: port('NEXGILE_DEV_GRAFANA_PORT') }
+}
+
 export const RUNTIME_SETTINGS_FILE = 'agents-runtime.yaml'
 /**
  * The key that signs releases for this Runtime, made at the first start: `nexgile-agents sign <package> --key-file` takes it. The public one
@@ -204,8 +217,10 @@ export const SCRIPTED_MODEL = 'scripted'
  *
  * Two areas, with the people of infra/dev/seed/users.json: `finance` for the people of acme.test, `support` for the
  * people of globex.test, so that the wall between areas can be tried.
+ *
+ * With `otlpPort` the Runtime sends traces, numbers and its log to the collector there.
  */
-export function runtimeSettings(ports: AgentsPorts, signInClientId: string): string {
+export function runtimeSettings(ports: AgentsPorts, signInClientId: string, otlpPort: number | null = null): string {
   return `# Written by \`bun run agents:dev\` at each start: change scripts/agents-dev.ts, not this file.
 # The settings of the Runtime on this machine. docs/agents/runtime.md explains each field.
 # People open the console, which passes on what it does not have itself, so sign-ins and links in emails lead there
@@ -228,7 +243,10 @@ mail:
 network:
   # Calls to this machine never go to a proxy, whatever the shell says
   noProxy: [127.0.0.1, localhost]
-models:
+${otlpPort === null ? '' : `telemetry:
+  # The collector of this machine, which has no certificate
+  openTelemetry: { url: http://127.0.0.1:${otlpPort}, requireTls: false }
+`}models:
   # The scripted model that agents:dev starts: it answers every question with one fixed sentence, needs no key and costs nothing
   connections:
     scripted: { kind: openai-compatible, address: http://127.0.0.1:${ports.model}/v1, key: none }
@@ -462,9 +480,12 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   }
 
   let ports: AgentsPorts
+  let telemetry: ReturnType<typeof telemetryPorts> | null
   try {
-    const envLocal = join(repoRoot, 'infra', '.env.local')
-    ports = agentsPorts(env, existsSync(envLocal) ? readFileSync(envLocal, 'utf8') : null)
+    const envFile = join(repoRoot, 'infra', '.env.local')
+    const envLocal = existsSync(envFile) ? readFileSync(envFile, 'utf8') : null
+    ports = agentsPorts(env, envLocal)
+    telemetry = args.telemetry ? telemetryPorts(env, envLocal) : null
   } catch (e) {
     return fail(e instanceof Error ? e.message : String(e))
   }
@@ -687,7 +708,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       let client = signInClient(readFileSync(logOf('signin'), 'utf8'))
       for (const until = Date.now() + 10_000; client === null && Date.now() < until; client = signInClient(readFileSync(logOf('signin'), 'utf8'))) await Bun.sleep(50)
       if (client === null) return giveUp(`the development sign-in did not say which client it takes (see ${logOf('signin')})`)
-      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id))
+      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp))
       more[SIGN_IN_SECRET_VARIABLE] = client.secret
     }
     const logFile = logOf(part.name)
@@ -717,6 +738,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   io.out(`${'Stockly'.padEnd(18)}${stocklyReader(ports.postgres)}   (a made-up database of a company's stock, set back at each start; this login only reads)`)
   io.out(`${'Settings'.padEnd(18)}${join(dataDir, RUNTIME_SETTINGS_FILE)}   (the Runtime's, written at each start)`)
   io.out(`${'Logs'.padEnd(18)}${logOf('*')}`)
+  if (telemetry) io.out(`${'Telemetry'.padEnd(18)}http://127.0.0.1:${telemetry.otlp}   (to look at it in http://127.0.0.1:${telemetry.grafana}, start Grafana: docker compose -f infra/compose.yaml --profile otel up -d otel)`)
   io.out('')
   if (args.detach) {
     io.out('Running in the background: `bun run agents:dev status` shows it, `bun run agents:dev stop` stops it.')

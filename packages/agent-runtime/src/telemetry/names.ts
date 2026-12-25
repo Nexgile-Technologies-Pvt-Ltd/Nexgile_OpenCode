@@ -92,3 +92,44 @@ export const NUMBERS = {
 
 /** Labels that only numbers have. */
 export const LABELS = { state: 'nexgile.state', code: 'nexgile.code', receiver: 'nexgile.receiver', tokenType: 'gen_ai.token.type' } as const
+
+const [ofWork, ofTool, ofModel] = [
+  [OUR.package, OUR.workflow],
+  [OUR.package, AI.tool, OUR.toolKind],
+  [OUR.package, AI.provider, AI.requestModel],
+]
+
+/** Which attributes a number may have. Charts and alerts of `infra/observability` are checked against this. */
+export const ATTRIBUTES_OF: Readonly<Record<(typeof NUMBERS)[keyof typeof NUMBERS], readonly string[]>> = {
+  [NUMBERS.runsFinished]: [OUR.area, ...ofWork, OUR.result],
+  [NUMBERS.runDuration]: [OUR.area, ...ofWork],
+  [NUMBERS.stepsFinished]: [OUR.area, ...ofWork, OUR.stepKind, OUR.result],
+  [NUMBERS.toolCalls]: [OUR.area, ...ofTool, OUR.result],
+  [NUMBERS.toolDuration]: [OUR.area, ...ofTool],
+  [NUMBERS.refusals]: [OUR.area, ...ofTool, LABELS.code],
+  [NUMBERS.approvals]: [OUR.area, OUR.package, OUR.result],
+  [NUMBERS.approvalDuration]: [OUR.area, OUR.package],
+  [NUMBERS.modelCalls]: [OUR.area, ...ofModel, ERROR_TYPE],
+  [NUMBERS.modelDuration]: [OUR.area, ...ofModel],
+  [NUMBERS.modelTokens]: [OUR.area, ...ofModel, LABELS.tokenType],
+  [NUMBERS.modelCost]: [OUR.area, ...ofModel, OUR.workflow],
+  [NUMBERS.runsOpen]: [OUR.area, LABELS.state],
+  [NUMBERS.approvalsWaiting]: [OUR.area],
+  [NUMBERS.approvalsAge]: [OUR.area],
+  [NUMBERS.questionsWaiting]: [OUR.area],
+  [NUMBERS.questionsAge]: [OUR.area],
+  [NUMBERS.unknownOpen]: [OUR.area],
+  [NUMBERS.unknownAge]: [OUR.area],
+  [NUMBERS.troubles]: [OUR.area, LABELS.code],
+  [NUMBERS.scheduleLate]: [OUR.area],
+  [NUMBERS.watchAge]: [OUR.area],
+  [NUMBERS.unsent]: [LABELS.receiver],
+  [NUMBERS.unsentAge]: [LABELS.receiver],
+}
+
+const COUNTED: ReadonlySet<string> = new Set([NUMBERS.runsFinished, NUMBERS.stepsFinished, NUMBERS.toolCalls, NUMBERS.refusals, NUMBERS.approvals, NUMBERS.modelCalls, NUMBERS.modelTokens, NUMBERS.modelCost])
+
+/** The name that Prometheus gives a number or an attribute that comes to it over OpenTelemetry. A duration has `_bucket`, `_count` and `_sum` behind it. */
+export const inPrometheus = (name: string): string => `${name.replaceAll('.', '_')}${isInSeconds(name) ? '_seconds' : ''}${COUNTED.has(name) ? '_total' : ''}`
+
+export const isInSeconds = (name: string): boolean => /(?:_age|\.late|\.duration)$/.test(name)

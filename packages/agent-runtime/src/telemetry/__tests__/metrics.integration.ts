@@ -131,6 +131,7 @@ describe('how things stand', () => {
     await w.sql`insert into triggers (area_id, id, package, workflow, kind, next_at, paused_at, created_at) values ('sales', 'paused', 'refunds', 'refund', 'schedule', ${before(9999)}, ${now}, ${now})`
     const [{ id: releaseId }] = await w.sql`select id from releases where area_id = 'finance'`
     await w.sql`insert into active_releases (area_id, package, release_id, activated_by, activated_at, reason) values ('finance', 'refunds', ${releaseId}, 'p', ${now}, 'x')`
+    await w.sql`insert into connections (area_id, name, kind, changed_by, changed_at) values ('finance', 'service-desk', 'mcp', 'x', ${now}), ('finance', 'gone', 'mcp', 'x', ${now}), ('finance', 'ledgerly', 'http', 'x', ${now})`
     await w.sql`insert into tool_looks (area_id, connection, started_at) values ('finance', 'service-desk', ${before(7200)}), ('finance', 'gone', ${before(5)}), ('sales', 'service-desk', ${before(5)})`
     await w.t.store.inArea('finance', (tx) => addTrouble(tx, { code: 'model.gone', about: { model: 'm' }, message: 'x', at: now }))
 
@@ -145,6 +146,13 @@ describe('how things stand', () => {
     // a connection that no active package needs is not watched
     expect([only('nexgile.watch.last_look_age'), only('nexgile.watch.last_look_age', 'sales')]).toEqual([[7200], []])
     expect(values('nexgile.troubles.open')).toEqual([[{ area: 'finance', code: 'model.gone' }, 1]])
+
+    // of two systems the one that waits longest counts, and without any look the time since the package is active
+    await w.sql`insert into connections (area_id, name, kind, changed_by, changed_at) values ('finance', 'letters', 'mcp', 'x', ${now})`
+    await w.sql`update releases set needs_connections = '{service-desk, ledgerly, letters}' where area_id = 'finance'`
+    await w.sql`update active_releases set activated_at = ${before(9000)} where area_id = 'finance'`
+    await sender().sendOnce()
+    expect(only('nexgile.watch.last_look_age')).toEqual([9000])
     expect(values('nexgile.telemetry.waiting')).toEqual([[{ receiver: 'metrics' }, 0]])
   })
 

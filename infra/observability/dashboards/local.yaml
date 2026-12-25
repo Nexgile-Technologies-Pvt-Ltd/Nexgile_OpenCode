@@ -1,0 +1,9 @@
+# The dashboards of this folder in the Grafana of the local stack (infra/compose.yaml, the container `otel`). Staging and
+# production get them from `apply.ts dashboards`.
+apiVersion: 1
+providers:
+  - name: nexgile
+    folder: Nexgile
+    type: file
+    options:
+      path: /otel-lgtm/nexgile-dashboards

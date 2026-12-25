@@ -119,6 +119,8 @@ services:
     volumes:
       - oteldata:/data
       - ./observability/collector/local.yaml:/otel-lgtm/otelcol-config.yaml:ro
+      - ./observability/dashboards:/otel-lgtm/nexgile-dashboards:ro
+      - ./observability/dashboards/local.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/nexgile.yaml:ro
       - ./.data/logs:/var/log/nexgile:ro
     healthcheck:
       # run-all.sh writes /tmp/ready once Grafana, the collector and the stores answer

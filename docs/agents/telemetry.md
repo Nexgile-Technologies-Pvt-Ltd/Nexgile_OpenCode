@@ -60,6 +60,7 @@ All of them have `nexgile.area`, `nexgile.package`, `nexgile.workflow`, `nexgile
 - **When a span comes.** At its end. The span of a run that is still open is missing, and its steps are there already.
 - **To find the slow step of a case**, open its trace and look at the steps by their length. A step whose time went into an `approval` or a `question` waited for a person.
 - **At most 10,000 spans for one case.** Then comes one with the name `more is left out`, and the span of each later run says in `nexgile.trace.left_out` how many are missing.
+- **After a break**, spans come late. Grafana's Tempo leaves out of its lists what comes more than two minutes after its end (its setting `ingestion_time_range_slack`). Such a trace still opens by its number.
 - **What waits for more than a week** because the collector is away is given up (`events_given_up` in the log). A span that the collector refuses is not sent again (`spans_refused`).
 - **The names for AI** (`gen_ai.*`) are not final in the standard. They stand in one file, [`names.ts`](../../packages/agent-runtime/src/telemetry/names.ts), and each span carries the version of that file as the version of its scope.
 
@@ -97,10 +98,36 @@ Once a minute all numbers go out, those of all areas together. The attribute `ne
 | `nexgile.actions.unknown`, `nexgile.actions.unknown_oldest_age` | Actions of which nobody can say whether they happened |
 | `nexgile.troubles.open` | Problems that no operator took note of, by `nexgile.code` |
 | `nexgile.schedules.late` | How late the start of a schedule is that should have begun |
-| `nexgile.watch.last_look_age` | How long ago the Runtime looked whether the tools of a connected system are still the same. Missing when no active package needs a system |
+| `nexgile.watch.last_look_age` | How long ago the Runtime looked whether the tools of a connected MCP server are still the same: of several servers, the one that waits longest. Missing when no active package needs such a server |
 | `nexgile.telemetry.waiting`, `nexgile.telemetry.oldest_age` | What a receiver has not got yet, by `nexgile.receiver`. Not for each area |
 
 When the collector is away, the numbers of that time are missing in your charts. The counts are right again with the next ones.
+
+## Charts and alerts
+
+Both are files of this repository, for Grafana and Prometheus. Prometheus writes the names above with `_`, a duration with `_seconds` and a count with `_total`: `nexgile.tool.calls` is `nexgile_tool_calls_total`.
+
+- **The dashboard "Nexgile: agents"**, [`agents.json`](../../infra/observability/dashboards/agents.json). In Grafana: Dashboards, New, Import. It begins with the runs that are over. Sort them by their duration and open the trace of the slowest: each step is a bar on a line of time, and the longest bar is the slow step.
+- **The alerts**, [`agents.yaml`](../../infra/observability/alerts/agents.yaml), as rules of Prometheus. Each names a page that says what it means and what to do:
+
+| Alert | When | Who is called |
+| --- | --- | --- |
+| [`AgentActionUnknown`](../runbooks/agent-action-unknown.md) | For ten minutes nobody can say whether an action happened | Somebody in the day |
+| [`AgentGatewayRefusesAll`](../runbooks/agent-gateway-refuses-all.md) | In half an hour at least five reads and actions of an area were refused, and none was let through. A stop that a person set, and the no of an approver, do not count | At once |
+| [`AgentWatchStopped`](../runbooks/agent-watch-stopped.md), [`AgentScheduleLate`](../runbooks/agent-watch-stopped.md#a-schedule-is-late) | Nobody looked at the tools of a connected server for three hours, or a schedule is 15 minutes late | Somebody in the day |
+| [`AgentRuntimeSilent`](../runbooks/agent-runtime-silent.md) | No numbers come any more. Then no other alert can come either | At once |
+| [`AgentTelemetryWaiting`](../runbooks/agent-telemetry-waiting.md) | A receiver has not taken anything for 15 minutes | Somebody in the day |
+
+When you use another tool than Prometheus, take the conditions from the same file.
+
+**To try it on your machine** you need Docker, for Grafana only:
+
+```sh
+docker compose -f infra/compose.yaml --profile otel up -d otel   # Grafana with a collector, at http://127.0.0.1:3300
+bun run agents:dev --telemetry --detach                          # the Runtime sends to it
+```
+
+The dashboard is there already, in the folder "Nexgile".
 
 ## The log
 

@@ -1,5 +1,5 @@
 /**
- * Dashboards as code (OPS-04 step 5): the six Grafana dashboards of `infra/observability/dashboards/*.json`, written
+ * Dashboards as code (OPS-04 step 5): the Grafana dashboards of `infra/observability/dashboards/*.json`, written
  * from the definitions below so every dashboard has the same data sources, time settings and deploy markers.
  *
  *   bun run infra/observability/dashboards/build.ts          # write the JSON files
@@ -13,11 +13,13 @@
  *   (from its start to its end, with the scenario and environment).
  * - The SLO overview reads the rules' recording rules (`nexgile:*:ratio_rate5m`) and the same expressions as the
  *   latency alerts, with each SLO's beta target from docs/cloud/slo.md (OPS-10 moves them to GA with the alerts).
- * - Panels name only series platform-api, the runner or the collector register; the test checks every expression's
- *   names against their catalogues and parses each with promtool.
+ * - Panels name only series platform-api, the runner, the agent runtime or the collector register; the test checks every
+ *   expression's names against their catalogues and parses each with promtool.
+ * - A list of traces (`traces: true`, TraceQL) reads the variable `tempo`, which its dashboard brings.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { AGENTS_DASHBOARD } from './agents.ts'
 
 export const DASHBOARDS_DIR = import.meta.dir
 
@@ -26,15 +28,19 @@ const RUNNER = 'job="nexgile-runner"'
 const NOT_SCRAPES = 'route!~"metrics\\\\.scrape|health\\\\..*|git\\\\.relay"'
 const LATENCY_ROUTES = 'route!~"metrics\\\\.scrape|health\\\\..*|git\\\\.relay|workspaces\\\\.rpc"'
 
-type Unit = 'percentunit' | 's' | 'ms' | 'short' | 'reqps' | 'bytes' | 'none' | 'ops'
+type Unit = 'currencyUSD' | 'percentunit' | 's' | 'ms' | 'short' | 'reqps' | 'bytes' | 'none' | 'ops'
 
 export interface PanelDef {
   title: string
-  /** PromQL (or LogQL with `logs: true`); `legend` per target. */
+  /** PromQL (or LogQL with `logs: true`, or TraceQL with `traces: true`); `legend` per target. */
   targets: Array<{ expr: string; legend?: string }>
   unit?: Unit
   kind?: 'timeseries' | 'stat'
   logs?: boolean
+  /** A table with a line for each span that was found. Its number opens the trace. */
+  traces?: boolean
+  /** The columns of a list of traces in their order, by the names that Grafana gives them, and what stands above them here. */
+  columns?: Array<[name: string, title?: string]>
   description?: string
   /** A horizontal line at this value (the SLO's target or an alert's threshold). */
   threshold?: number
@@ -318,12 +324,39 @@ export const DASHBOARDS: DashboardDef[] = [
       },
     ],
   },
+  AGENTS_DASHBOARD,
 ]
 
 const PROMETHEUS = { type: 'prometheus', uid: '${prometheus}' }
 const LOKI = { type: 'loki', uid: '${loki}' }
+const TEMPO = { type: 'tempo', uid: '${tempo}' }
+
+/** A line for each span, the newest first, with the time that it took. */
+const traceTable = (panel: PanelDef, id: number, gridPos: object): Record<string, unknown> => ({
+  id,
+  type: 'table',
+  title: panel.title,
+  ...(panel.description ? { description: panel.description } : {}),
+  datasource: TEMPO,
+  gridPos,
+  fieldConfig: { defaults: { custom: { filterable: true } }, overrides: [] },
+  options: { showHeader: true, cellHeight: 'sm' },
+  transformations: [
+    {
+      id: 'organize',
+      options: {
+        excludeByName: { 'Trace Service': true, 'Trace Name': true, 'service.name': true },
+        includeByName: {},
+        indexByName: Object.fromEntries((panel.columns ?? []).map(([name], i) => [name, i])),
+        renameByName: Object.fromEntries((panel.columns ?? []).filter(([, title]) => title !== undefined)),
+      },
+    },
+  ],
+  targets: panel.targets.map((t, i) => ({ refId: String.fromCharCode(65 + i), datasource: TEMPO, queryType: 'traceql', query: t.expr, tableType: 'spans', limit: 100, spss: 20 })),
+})
 
 function panelJson(panel: PanelDef, id: number, gridPos: { x: number; y: number; w: number; h: number }): Record<string, unknown> {
+  if (panel.traces) return traceTable(panel, id, gridPos)
   const kind = panel.kind ?? 'timeseries'
   const steps: Array<{ color: string; value: number | null }> = [{ color: 'green', value: null }]
   if (panel.threshold !== undefined) steps.push({ color: 'red', value: panel.threshold })
@@ -440,7 +473,7 @@ export const render = (def: DashboardDef) => `${JSON.stringify(dashboardJson(def
 
 /** Every PromQL or LogQL expression of a dashboard, with what it is. */
 export function expressions(def: DashboardDef): Array<{ panel: string; expr: string; logs: boolean }> {
-  return def.rows.flatMap((r) => r.panels.flatMap((p) => p.targets.map((t) => ({ panel: p.title, expr: t.expr, logs: p.logs === true }))))
+  return def.rows.flatMap((r) => r.panels.filter((p) => !p.traces).flatMap((p) => p.targets.map((t) => ({ panel: p.title, expr: t.expr, logs: p.logs === true }))))
 }
 
 if (import.meta.main) {

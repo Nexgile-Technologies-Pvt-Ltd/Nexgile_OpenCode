@@ -14,7 +14,7 @@ import { workflowFile } from '../../interpreter/__tests__/made-up.ts'
 import { addObservation, getObservations, putReceivers, sha256, type Store } from '../../store/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
 import { ScriptedModel, type ScriptedAnswer } from '../../testing/index.ts'
-import { DecisionReader, decisionPage, type DecisionRecord, eventCounter, Follower, LogSender, MetricsSender, traces, type Receiver } from '../index.ts'
+import { ATTRIBUTES_OF, DecisionReader, decisionPage, type DecisionRecord, eventCounter, Follower, LogSender, MetricsSender, traces, type Receiver } from '../index.ts'
 import { startReceiver, type TestReceiver } from '../testing/index.ts'
 
 const FIXTURES = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1')
@@ -254,6 +254,14 @@ describe('the example packages', () => {
     expect(Object.entries(MARKS).filter(([, mark]) => sent.includes(mark) || sent.includes(mark.slice(0, 12)))).toEqual([])
     expect(sent).not.toMatch(/zoe|customer\.example/i)
     expect(sent).not.toMatch(/\bmia\b|\blea\b|\bhugo\b/)
+
+    // what charts and alerts may ask for is what the numbers have
+    const numbers = collector.lines().flatMap((body) => (body.resourceMetrics?.[0].scopeMetrics[0].metrics ?? []) as Array<{ name: string } & Record<string, { dataPoints: Array<{ attributes: Array<{ key: string }> }> }>>)
+    expect(numbers.length).toBeGreaterThan(20)
+    for (const { name, sum, gauge, histogram } of numbers) {
+      const had = (sum ?? gauge ?? histogram)!.dataPoints.flatMap(({ attributes }) => attributes.map(({ key }) => key))
+      expect([name, ...new Set(had)].sort()).toEqual([name, ...(ATTRIBUTES_OF as Record<string, readonly string[]>)[name]!].filter((key) => key === name || had.includes(key)).sort())
+    }
 
     // and it is not empty: each kind of step of the examples has its span
     const spans = collector.lines().flatMap((body) => (body.resourceSpans?.[0].scopeSpans[0].spans ?? []) as Array<{ name: string; attributes: Array<{ key: string; value: { stringValue?: string } }> }>)

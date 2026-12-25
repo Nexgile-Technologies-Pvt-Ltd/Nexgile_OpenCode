@@ -47,6 +47,11 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 |---|---|---|---|---|
 | [abuse.md](abuse.md) | OPS-13 | `AbuseMining` (page), `AbuseSignal`, `AbuseDetectorStale`, `AbuseSourceFailing` (ticket) (OPS-13); also suspending and unsuspending, started from abuse reports and security incidents | page, ticket | 2026-12-10 |
 | [account-recovery.md](account-recovery.md) | PLT-03 | started by people: a person cannot sign in; both paths of D4, single sign-on and the break-glass (PLT-03) | by the case | 2026-12-03 |
+| [agent-action-unknown.md](agent-action-unknown.md) | CNS-5 | `AgentActionUnknown` (CNS-5): an agent sent an action, and nobody can say whether it happened | ticket | 2026-12-25 |
+| [agent-gateway-refuses-all.md](agent-gateway-refuses-all.md) | CNS-5 | `AgentGatewayRefusesAll` (CNS-5): in one area no read and no action of an agent goes through | page | 2026-12-25 |
+| [agent-runtime-silent.md](agent-runtime-silent.md) | CNS-5 | `AgentRuntimeSilent` (CNS-5): the agent runtime sends no numbers any more | page | 2026-12-25 |
+| [agent-telemetry-waiting.md](agent-telemetry-waiting.md) | CNS-5 | `AgentTelemetryWaiting` (CNS-5): the security team's system or the collector does not take what the agent runtime sends | ticket | 2026-12-25 |
+| [agent-watch-stopped.md](agent-watch-stopped.md) | CNS-5 | `AgentWatchStopped`, `AgentScheduleLate` (CNS-5): what the agent runtime does by the clock was not done | ticket | 2026-12-25 |
 | [ai-provider-outage.md](ai-provider-outage.md) | OPS-09 | started by people: tasks fail with an AI provider's errors; telling a provider's outage from ours, one person's key | by the case | 2026-12-03 |
 | [api-availability.md](api-availability.md) | OPS-04 | `ApiAvailabilityBudgetBurnFast`, `ApiAvailabilityBudgetBurnSlow` (page), `ApiAvailabilityBudgetBurnTicket`, `ApiServerErrors` (ticket) | page, ticket | 2026-11-30 |
 | [api-latency.md](api-latency.md) | OPS-04 | `ApiLatencyP95` (page), `ApiLatencyP99` (ticket) | page, ticket | 2026-11-30 |
