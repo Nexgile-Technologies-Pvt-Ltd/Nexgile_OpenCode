@@ -62,7 +62,7 @@ const NAMED_PASSWORD_LINE = new RegExp(
     // which one of several, such as `password_1`, `DB_PASSWORD_PROD` and "Password 2"; not what is said about passwords (`password_policy`)
     /(?:[ _.-]?\d{1,3}(?![\p{L}\d])|[_.-](?!(?:policy|rules?|length|min|max|age|days|ttl|lifetime|expiry|expires|expiration|algorithm|hash|pattern|file|path|url|uri|id|type|version|label|hint)(?![\p{L}\d]))[\p{L}\d]{1,30}){0,4}/u,
     /(?:\s*[(（][^)）]{1,60}[)）]|\s(?:of|for|to|für|von|vom|der|des|du|de|pour|para)\s[^:=|]{1,60})?/u, // whose it is
-    /["'`*_]{0,3}\s*(?:[:=|：＝]|(?<=[密码碼令牌钥鑰]\s{0,3})[是为為])["'`*_\s“”]*/u,
+    /["'`*_]{0,3}(?:\s{1,3}(?:is|now|ist|lautet|est|es|è))?\s*(?:[:=|：＝]|(?<=[密码碼令牌钥鑰]\s{0,3})[是为為])["'`*_\s“”]*/u,
     /(?=[^\s|]*\p{L})(?=[^\s|]*\d)([^\s|"'`“”（，。；\p{Script=Han}]{8,128})/u, // a rule about passwords goes on in Chinese
     /["'`*_“”]{0,3}[.,;。，；]?(?:\s*[(（][^)）]{0,80}[)）])?[\s|]*$/u,
   ].map((part) => part.source).join(''),
