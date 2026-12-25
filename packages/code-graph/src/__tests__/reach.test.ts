@@ -36,6 +36,8 @@ health.get('/refunds/:id/alive', alive)
 `,
   'old/Limits.java': 'package old;\npublic class Limits {\n  public static final int MAX = 5;\n  public static final int MIN = 1;\n  boolean fits(int n) { return n <= MAX; }\n}\n',
   'old/Order.java': 'package old;\npublic class Order {\n  boolean ok(int n) { return n <= Limits.MAX; }\n  boolean some(int n) { return n >= Limits.MIN; }\n}\n',
+  'old/Sender.java': 'package old;\npublic class Sender {\n  private final int port;\n  public Sender() { this(1); }\n  public Sender(int port) { this.port = port; }\n  void send() { }\n}\n',
+  'old/Mailer.java': 'package old;\npublic class Mailer {\n  void run() { new Sender(25).send(); }\n}\n',
   'shop/refund.test.ts': "import { mayRefund } from './refund'\ntest('limit', () => { expect(mayRefund(500)).toBe(true) })\n",
 }
 
@@ -72,6 +74,12 @@ describe.skipIf(!hasNode)('what a change reaches', () => {
     expect(answer.rows[1]).toMatchObject({ through: null, test: false, start: 2, end: 7, from: [0] })
     // Names, files and lines: nothing of what the code says
     for (const source of ['SELECT', 'UPDATE', 'VARCHAR2', ':new']) expect(JSON.stringify(answer)).not.toContain(source)
+  }, 60_000)
+
+  it('a class is one thing with its constructors, and whoever makes one uses it', async () => {
+    const { starts, rows } = await reach({ starts: [{ symbol: 'Sender' }, { symbol: 'Sender.Sender' }], steps: 1 })
+    expect(starts.map(start => [start.state, ...start.things.map(thing => `${thing.what} ${thing.name} ${thing.line}`)])).toEqual([['found', 'class Sender 2'], ['found', 'method Sender 4']])
+    expect(rows.map(row => `${row.in}.${row.name} ${row.file}:${row.line}`)).toEqual(['Mailer.run old/Mailer.java:3'])
   }, 60_000)
 
   it('lines stand for the routine they are in, for what they declare, or for one column; a file for all of it', async () => {

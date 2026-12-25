@@ -279,6 +279,9 @@ function reader({ graph, db }, view, hiddenFiles) {
     if (found.some(node => node.language === 'protobuf')) {
       for (const [key, nodes] of [...groups]) if (nodes.every(node => node.language === 'go' && protobuf.isMadeOfAny(node.filePath))) groups.delete(key)
     }
+    // The constructor of a class has its name too, and is a part of it: nobody has to say which of the two is meant
+    const classes = new Set(found.filter(node => node.kind === 'class' || node.kind === 'struct').map(node => `${node.filePath}\0${plain(node.qualifiedName)}`))
+    for (const [key, nodes] of [...groups]) if (nodes.every(node => node.kind === 'method' && classes.has(`${node.filePath}\0${plain(node.qualifiedName).slice(0, -node.name.length - 1)}`))) groups.delete(key)
     const declared = [...groups.values()].map(thingOf)
     // What the code names and no file here declares: a table of the database, a program of another repository
     const refs = new Map()
