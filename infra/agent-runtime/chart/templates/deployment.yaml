@@ -4,14 +4,19 @@ metadata:
   name: {{ include "agents.name" . }}
   labels: {{- include "agents.labels" . | nindent 4 }}
 spec:
-  replicas: {{ .Values.replicas }}
+  replicas: {{ .Values.maintenance | ternary 1 .Values.replicas }}
   selector:
     matchLabels:
       {{- include "agents.selector" . | nindent 6 }}
       app.kubernetes.io/component: runtime
   strategy:
+    {{- if .Values.maintenance }}
+    # nothing works any more before the first command
+    type: Recreate
+    {{- else }}
     # the new one works before an old one ends, also when there is only one
     rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+    {{- end }}
   template:
     metadata:
       labels:
@@ -26,7 +31,7 @@ spec:
       {{- include "agents.pod" . | nindent 6 }}
       serviceAccountName: {{ include "agents.serviceAccount" . }}
       # 5 seconds until nothing new comes to it, 30 for the steps that run, and the end
-      terminationGracePeriodSeconds: 45
+      terminationGracePeriodSeconds: {{ .Values.maintenance | ternary 1 45 }}
       {{- with .Values.affinity }}
       affinity: {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -43,10 +48,15 @@ spec:
       containers:
         - name: runtime
           {{- include "agents.container" . | nindent 10 }}
+          {{- if .Values.maintenance }}
+          command: [sleep, infinity]
+          {{- else }}
           args: [run]
+          {{- end }}
           {{- with include "agents.authorities" . }}
           env: {{- . | nindent 12 }}
           {{- end }}
+          {{- if not .Values.maintenance }}
           ports: [{ name: http, containerPort: 4150 }]
           # it waits up to a minute for the database
           startupProbe:
@@ -66,6 +76,7 @@ spec:
           lifecycle:
             preStop:
               exec: { command: [sleep, "5"] }
+          {{- end }}
           resources: {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts: {{- include "agents.mounts" . | nindent 12 }}
       volumes:

@@ -6,8 +6,8 @@ import { afterAll, describe, expect, it } from 'bun:test'
 import { tryRate } from './capacity.ts'
 import { compare, wrong } from './compare.ts'
 import { Approver, giveCases, untilQuiet } from './drive.ts'
-import { Installation } from './installation.ts'
-import { databaseBytes, finishedCases, gatewayCalls, gatewayTimes, toldCases } from './measure.ts'
+import { Installation, until } from './installation.ts'
+import { databaseBytes, finishedCases, gatewayCalls, gatewayTimes, openRuns, toldCases } from './measure.ts'
 import { compared, speedBetween } from './scenario.ts'
 
 const MINUTE = 60_000
@@ -77,4 +77,42 @@ describe('the load installation', () => {
     expect(wrong(result)).toBe(0)
     expect(result).toMatchObject({ cases: 60, right: 60 })
   }, 5 * MINUTE)
+
+  // upgrade.test.ts in infra/agent-runtime does the same with images and more cases
+  it('the database comes back from a backup: what was paid since is not paid again, and the rest waits for an operator', async () => {
+    await installation?.close()
+    const all = (installation = await Installation.open({ programs: 2, company: { ledgerMs: 5, modelMs: 20 } }))
+    const waiting = () => all.owner<Array<{ id: string }>>`select id from approvals where state = 'open' order by created_at`
+    const sayYes = async (count: number): Promise<void> => {
+      for (const { id } of (await waiting()).slice(0, count)) expect(await all.call('lead', 'POST', `/approvals/${id}/decide`, { answer: 'yes' })).toMatchObject({ status: 200 })
+    }
+    const paid = async (): Promise<number> => Object.keys((await all.books()).booked).length
+    const given = await giveCases(all, { ratePerSecond: 20, count: 6, run: 'b-', workflow: 'waits' })
+    await until('6 approvals', async () => (await waiting()).length === 6)
+    const copy = all.backUp()
+    await all.nextMark()
+    await sayYes(4)
+    await until('4 payments', async () => (await paid()) === 4)
+    let looked: ReturnType<Installation['command']> | undefined
+    await all.bringBack(copy, () => {
+      // as the guide says: first the tables and the rights of the login, and then the look
+      expect(all.command(['migrate'])).toMatchObject({ status: 0 })
+      looked = all.command(['recovery', 'check'])
+    })
+    expect(looked).toMatchObject({ status: 0 })
+
+    await sayYes(6)
+    const held = () => all.owner<Array<{ saw: string }>>`select saw from recovery_questions`
+    await until('what waits for an operator', async () => (await held()).length === 2 && (await openRuns(all.owner)) === 2)
+    expect(await held()).toEqual([{ saw: 'not_there' }, { saw: 'not_there' }] as never)
+    expect(await all.books()).toMatchObject({ repeated: 0 })
+    expect(await paid()).toBe(4)
+
+    await until('the look whether the other Runtime still works', async () => (await all.call('operator', 'POST', '/recovery/open', { reason: 'Compared with the list of payments.' })).status === 200)
+    // the runs hear it at once, and not in the next round
+    await until('the end', async () => (await openRuns(all.owner)) === 0, 5_000)
+    const { booked, repeated } = await all.books()
+    expect(compare(given.accepted, await toldCases(all.owner), booked)).toMatchObject({ cases: 6, right: 6, examples: [] })
+    expect(repeated).toBe(0)
+  }, 3 * MINUTE)
 })

@@ -1,0 +1,180 @@
+/** What a restore from a backup means for an area (SHP-2): until an operator has opened it again, no action leaves. */
+import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+
+/**
+ * How the Runtime came to know it. `older`: the mark in the object store is ahead of this database. `other`: the mark is of another life of
+ * the installation. `missing`: there was a mark, and it is gone. `by_hand`: somebody said so on the server.
+ */
+export type RecoveryReason = 'older' | 'other' | 'missing' | 'by_hand'
+
+export interface RecoveryRow {
+  id: string
+  why: RecoveryReason
+  beganAt: Date
+  /** The time of the backup, as far as it is known. */
+  backTo: Date | null
+  openedAt: Date | null
+  openedBy: string | null
+  reason: string | null
+  /** Until then, an action is looked for before it is done. */
+  lookUntil: Date | null
+}
+
+/** The restore that still matters for what the area does now, or null. */
+export async function getRecovery(tx: AreaTx): Promise<{ id: string; isOpened: boolean } | null> {
+  return one(
+    await sqlOf(tx)<{ id: string; isOpened: boolean }>`
+      select id, opened_at is not null as "isOpened" from recoveries
+      where area_id = ${tx.area} and (opened_at is null or look_until > now()) order by opened_at is not null, began_at desc limit 1`,
+  )
+}
+
+/** The newest first. */
+export async function listRecoveries(tx: AreaTx, limit?: number): Promise<RecoveryRow[]> {
+  return all(
+    await sqlOf(tx)<RecoveryRow>`
+      select id, why, began_at as "beganAt", back_to as "backTo", opened_at as "openedAt", opened_by as "openedBy", reason, look_until as "lookUntil"
+      from recoveries where area_id = ${tx.area} order by opened_at is not null, began_at desc, id limit ${pageSize(limit)}`,
+  )
+}
+
+/** Null: it is told already, or there is no recovery that is open. `lists`: the numbers of the signed lists that the database has lost. */
+export async function markRecoveryTold(tx: AreaTx, { at, lists }: { at: Date; lists: LostLists | null }): Promise<Pick<RecoveryRow, 'why' | 'backTo'> | null> {
+  return one(
+    await sqlOf(tx)<Pick<RecoveryRow, 'why' | 'backTo'>>`
+      update recoveries set told_at = ${at}, lists_from = ${lists?.from ?? null}, lists_to = ${lists?.to ?? null}
+      where area_id = ${tx.area} and opened_at is null and told_at is null returning why, back_to as "backTo"`,
+  )
+}
+
+export interface LostLists {
+  from: number
+  to: number
+}
+
+/** The signed lists that restores have lost, the first numbers first. `isKnown` false: there was a restore, and nobody has looked for them yet. */
+export async function listLostLists(tx: AreaTx): Promise<{ isKnown: boolean; lost: Array<LostLists & { at: Date }> }> {
+  const rows = await sqlOf(tx)<{ from: number | null; to: number | null; at: Date; told: boolean }>`
+    select lists_from as "from", lists_to as "to", began_at as at, told_at is not null as told from recoveries where area_id = ${tx.area} order by lists_from`
+  return { isKnown: rows.every(({ told }) => told), lost: rows.flatMap(({ from, to, at }) => (from === null || to === null ? [] : [{ from, to, at }])) }
+}
+
+/** Actions may leave again. False: somebody was faster, or there is no such recovery. */
+export async function openAfterRestore(tx: AreaTx, id: string, set: { by: string; reason: string; at: Date; lookUntil: Date }): Promise<boolean> {
+  return (
+    (await sqlOf(tx)`
+      update recoveries set opened_at = ${set.at}, opened_by = ${set.by}, reason = ${set.reason}, look_until = ${set.lookUntil}
+      where area_id = ${tx.area} and id = ${id} and opened_at is null returning id`).length > 0
+  )
+}
+
+/** What the look at the business system showed when the run was held: that the action is not there, or nothing that can be used. */
+export type LookedFor = 'not_there' | 'unclear'
+
+export interface RecoveryQuestion {
+  questionId: string
+  recoveryId: string
+  saw: LookedFor
+  action: string
+}
+
+export async function addRecoveryQuestion(tx: AreaTx, question: RecoveryQuestion): Promise<void> {
+  await sqlOf(tx)`
+    insert into recovery_questions (area_id, question_id, recovery_id, saw, action)
+    values (${tx.area}, ${question.questionId}, ${question.recoveryId}, ${question.saw}, ${question.action}) on conflict do nothing`
+}
+
+export interface WaitingAction extends RecoveryQuestion {
+  runId: string
+  title: string
+  askedAt: Date
+}
+
+/** The actions that wait for an operator now, the oldest first. */
+export async function listWaitingActions(tx: AreaTx, which: { saw?: LookedFor; ofOpened?: boolean } = {}, limit?: number): Promise<WaitingAction[]> {
+  return all(
+    await sqlOf(tx)<WaitingAction>`
+      select r.question_id as "questionId", r.recovery_id as "recoveryId", r.saw, r.action, q.run_id as "runId", q.title, q.created_at as "askedAt"
+      from recovery_questions r join questions q on q.area_id = r.area_id and q.id = r.question_id join recoveries x on x.area_id = r.area_id and x.id = r.recovery_id
+      where r.area_id = ${tx.area} and q.state = 'open' and r.saw = coalesce(${which.saw ?? null}::text, r.saw) and (${which.ofOpened ?? false} = false or x.opened_at is not null)
+      order by q.created_at, q.id limit ${pageSize(limit)}`,
+  )
+}
+
+export async function countWaitingActions(tx: AreaTx): Promise<Record<LookedFor, number>> {
+  const rows = await sqlOf(tx)<{ saw: LookedFor; n: number }>`
+    select r.saw, count(*)::int as n from recovery_questions r join questions q on q.area_id = r.area_id and q.id = r.question_id
+    where r.area_id = ${tx.area} and q.state = 'open' group by r.saw`
+  return { not_there: 0, unclear: 0, ...Object.fromEntries(rows.map(({ saw, n }) => [saw, n])) }
+}
+
+// ---- a look at a restored database, before anything works on it
+
+export interface OpenWork {
+  /** Runs that are not over, and those of them that wait for a person, an event or a time. */
+  runs: number
+  waiting: number
+  /** Actions that were on their way, and those of which nobody could tell whether they happened. */
+  onTheirWay: number
+  unknown: number
+}
+
+export async function countOpenWork(tx: AreaTx): Promise<OpenWork> {
+  const [work] = await sqlOf(tx)<OpenWork>`
+    select r.*, a.* from
+      (select count(*)::int as runs, count(*) filter (where state = 'waiting')::int as waiting from runs where area_id = ${tx.area} and ended_at is null) r,
+      (select count(*) filter (where state <> 'unknown')::int as "onTheirWay", count(*) filter (where state = 'unknown')::int as unknown
+       from action_attempts where area_id = ${tx.area} and state in ('claimed', 'sent', 'unknown')) a`
+  return work!
+}
+
+/** The open runs that the engine has, in the order of their ids. */
+export async function listRunsOfEngine(tx: AreaTx, { after, limit }: { after: string; limit: number }): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select r.id from runs r where r.area_id = ${tx.area} and r.ended_at is null and r.id > ${after}
+      and not exists (select 1 from starts s where s.area_id = r.area_id and s.run_id = r.id and s.given_at is null)
+    order by r.id limit ${pageSize(limit, 1000)}`
+  return all(rows).map(({ id }) => id)
+}
+
+export interface NamedObject {
+  /** The name in the object store. */
+  object: string
+  digest: string
+  /** Null: the row does not say it. */
+  size: number | null
+}
+
+/** What rows name in the object store, in the order of the names. What the events of the record name, its own check reads. */
+export async function listNamedObjects(tx: AreaTx, { after, limit }: { after: string; limit: number }): Promise<NamedObject[]> {
+  const rows = await sqlOf(tx)<{ object: string; digest: string; size: string | null }>`
+    select distinct object collate "C" as object, digest, size::text as size from (
+      select ${tx.area} || '/runs/' || id || '/' || input_digest as object, input_digest as digest, input_size as size from runs where area_id = ${tx.area} and input is null and input_digest is not null
+      union all select ${tx.area} || '/runs/' || id || '/' || output_digest, output_digest, output_size from runs where area_id = ${tx.area} and output is null and output_digest is not null
+      union all select ${tx.area} || '/runs/' || run_id || '/' || input_digest, input_digest, input_size from run_steps where area_id = ${tx.area} and input is null and input_digest is not null
+      union all select ${tx.area} || '/runs/' || run_id || '/' || output_digest, output_digest, output_size from run_steps where area_id = ${tx.area} and output is null and output_digest is not null
+      union all select ${tx.area} || '/runs/' || run_id || '/' || input_digest, input_digest, input_size from action_attempts where area_id = ${tx.area} and input is null and input_size is not null
+      union all select ${tx.area} || '/runs/' || run_id || '/' || output_digest, output_digest, output_size from action_attempts where area_id = ${tx.area} and output is null and output_digest is not null
+      union all select ${tx.area} || '/runs/' || run_id || '/' || request_digest, request_digest, request_size from approvals where area_id = ${tx.area} and request is null and request_digest is not null
+      union all select ${tx.area} || '/runs/' || run_id || '/' || request_digest, request_digest, request_size from questions where area_id = ${tx.area} and request is null and request_digest is not null
+      union all select ${tx.area} || '/runs/' || run_id || '/' || answer_digest, answer_digest, answer_size from questions where area_id = ${tx.area} and answer is null and answer_digest is not null
+      union all select ${tx.area} || '/runs/' || q.run_id || '/' || f.digest, f.digest, f.size from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id where f.area_id = ${tx.area}
+      union all select ${tx.area} || '/runs/' || run_id || '/observations/' || id || '/' || kept_digest, kept_digest, kept_size from observations where area_id = ${tx.area} and kept_digest is not null and deleted_at is null
+      union all select ${tx.area} || '/releases/' || id || '/' || archive_digest, archive_digest, archive_size from releases where area_id = ${tx.area}
+    ) named where object collate "C" > ${after} order by 1 limit ${pageSize(limit, 1000)}`
+  return rows.map(({ size, ...row }) => ({ ...row, size: size === null ? null : Number(size) }))
+}
+
+/** The keys with which something in the database is encrypted, and how much of it. */
+export async function countByKey(tx: AreaTx): Promise<Array<{ keyId: string; count: number }>> {
+  return all(
+    await sqlOf(tx)<{ keyId: string; count: number }>`
+      select key_id as "keyId", count(*)::int as count from (
+        select key_id from secrets where area_id = ${tx.area} and key_id is not null
+        union all select key_id from hidden_values where area_id = ${tx.area}
+        union all select key_id from person_access where area_id = ${tx.area} and key_id is not null
+        union all select key_id from observations where area_id = ${tx.area} and key_id is not null and deleted_at is null
+        union all select convert_from(substring(data_key from 1 for position('\\x00'::bytea in data_key) - 1), 'UTF8') from cases where area_id = ${tx.area} and data_key is not null
+      ) encrypted group by 1 order by 1`,
+  )
+}

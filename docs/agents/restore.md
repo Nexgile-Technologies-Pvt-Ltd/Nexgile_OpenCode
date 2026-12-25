@@ -1,0 +1,148 @@
+# Backup, and what happens after a restore
+
+A backup brings the database back to an older moment. The business systems do not go back with it: a refund that was booked after the backup is still booked, and the Runtime no longer knows. This page says what to keep a copy of, how to bring it back, and why no action leaves the Runtime until an operator has compared the two.
+
+- [What to keep](#what-to-keep)
+- [Bring it back](#bring-it-back)
+  - [When something is missing](#when-something-is-missing)
+- [What the Runtime does](#what-the-runtime-does)
+- [What an operator does](#what-an-operator-does)
+- [What else is older now](#what-else-is-older-now)
+- [What it does not notice](#what-it-does-not-notice)
+- [Try it before you need it](#try-it-before-you-need-it)
+
+## What to keep
+
+These belong together. One without the others is not enough:
+
+| What | How | Without it |
+| --- | --- | --- |
+| The database | The copies of your database service, best with a way back to any moment (point in time). With `pg_dump`, take the whole database: the schemas `agent_engine` and `agent_engine_dbos` hold where each run is | Nothing comes back |
+| The object store (`objects`) | Keep every version of an object, for as long as you keep copies of the database. Do not take the bucket back when you bring the database back | Large values, files and what agents read are gone (`value_lost`) |
+| `encryptionKeys`, all of them | In the place where your company keeps its keys, **apart from the copies of the database** | Nobody can read secrets, hidden values and personal data. Whoever has both can read everything |
+| The settings file and the Secrets of the cluster | With your other configuration | The Runtime does not start |
+| The place of `record.copies` | It is a copy already. Never take it back | The lists signed after the backup are lost, and with them the proof of what happened since |
+
+Make the copy of the object store after that of the database, so that no row names bytes which the copy lacks. With versions of objects this is always so.
+
+A new key goes first in `encryptionKeys`, and the old ones stay behind it as long as there is a copy of the database from their time.
+
+## Bring it back
+
+The commands are those of [the guide for a cluster](install.md), with the installation `agents` and its files `my-values.yaml` and `runtime.yaml`.
+
+1. **Stop the Runtime.** Two of them on two copies would do the same work twice.
+
+   ```sh
+   kubectl scale deployment/agents --replicas 0
+   ```
+
+2. **Bring back the database**, under a new name beside the old one when your service can do that. Leave the object store and `record.copies` as they are.
+3. **Name the new database** in the two Secrets with its address, `agents-env` and `agents-owner`. Everything else stays.
+4. **Look at it before anything works on it.** With `maintenance`, the tables are brought up to date, and one pod waits for commands:
+
+   ```sh
+   helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --set maintenance=true --wait
+   kubectl exec deployment/agents -- nexgile-agent-runtime recovery check
+   ```
+
+   Take the version of the Runtime that worked at the time of the copy, or a newer one. The command reads the whole record and every object that the database names, so it can take some minutes. It says for each area what is open, and names [what is missing](#when-something-is-missing).
+5. Only when **the object store came back too**, or is a new one: say so, because the Runtime may not see it by itself.
+
+   ```sh
+   kubectl exec deployment/agents -- nexgile-agent-runtime recovery restored --back-to 2027-01-31T08:00:00Z
+   ```
+
+6. **Start the Runtime.** The log says `database_came_back` with the time of the copy.
+
+   ```sh
+   helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --wait
+   ```
+
+7. From now on it is the operators' turn: [What an operator does](#what-an-operator-does).
+
+Without a cluster, the commands are `bun run apps/agent-runtime/src/main.ts recovery …`, or `docker run … nexgile/agent-runtime:<version> recovery …` with the settings of the Runtime, as for [`migrate`](runtime.md#the-image).
+
+### When something is missing
+
+| `recovery check` says | What it means, and what to do |
+| --- | --- |
+| "the object store has no bytes, or other ones, for …" | An object that a row names is gone or was changed. Bring back its version from before. Without it, the run that needs the value fails with `value_lost`, and everything else goes on. For `…/observations/…` it is no fault when the `observationDays` of the area have passed since the copy: the Runtime has deleted these bytes in time |
+| "… encrypted with the key …, which is not in `encryptionKeys`" | Put the old key back into the settings, behind the new one. Without it, secrets have to be stored again, people have to connect their accounts again, and the personal data of old cases cannot be read |
+| "the engine does not know … open runs" | The copy lacks the schemas of the engine. Take one of the whole database. Without them, these runs never go on: end them, and start the work again |
+| "Run …, event …: …" and other faults of the record | The copy was changed, or is not of one moment. [What the check finds](record.md#check-it) explains each |
+| "the signed lists … are only in the other place" | No fault: they were signed after the copy was made |
+
+## What the Runtime does
+
+Every ten seconds the Runtime counts one further, in its database and in a small object `installation/mark.json` of the object store. When it starts, and every ten seconds, it compares the two before anything can act:
+
+| It finds | Means | `why` |
+| --- | --- | --- |
+| The object is ahead of the database | The database is an older copy | `older` |
+| The object is of another database | This one was replaced, or it is a copy beside the first | `other` |
+| The object is gone | The object store is another one, or was emptied | `missing` |
+| Somebody said so with `recovery restored` | | `by_hand` |
+
+In each case **no action leaves any area** until an operator has opened the area. Runs go on, agents read and think, people can answer. Only actions wait:
+
+- Before an action, the Runtime looks for it in its business system, with the `check` that the package names for it. **Is it there already, the Runtime writes it down as done** and the run goes on with it. Nothing is called a second time, and the amount counts in its limits.
+- Is it not there, or can nobody tell, the run waits, and the operators find a question in their inbox.
+- An action that waited for one of [your own workers](workers.md) when the copy was made goes to no worker any more. The Runtime looks for it as for the others. One that a worker had begun is not given to another worker, as always.
+- Everybody has to sign in again, because the copy may know sessions that were ended since.
+
+After the area was opened, each action is still looked for first, for 60 days: an approval from before the restore can come late.
+
+The look is as good as the `check` of the action. When the read of the check fails, nobody can tell, and the action waits for an answer of its own. When a check overlooks what was done, the action looks as if it had not happened: that is why an operator compares before anything leaves. This can be so for a system in which the work is found only by [the number of its attempt](gateway.md#the-same-work-is-done-once), because the numbers since the copy are gone.
+
+## What an operator does
+
+The Console says it over every page of the area. So does `GET /api/v1/areas/<area>/recovery`, or on the server:
+
+```sh
+kubectl exec deployment/agents -- nexgile-agent-runtime recovery status
+```
+
+1. **Look at the business systems** for the time from `backTo` until the restore. What was done then and by whom is in their own lists. Runs that began after the copy are gone from the Runtime: the letters, orders or events that started them have to be sent again. The Runtime finds what they did already, when the action has the same key.
+2. **Look at what else is older** ([below](#what-else-is-older-now)), before anything is done again.
+3. **Answer for single actions** where that is needed: the question of each says for what it is. *It did not happen, do it now*, *It happened, do not do it again*, or *Do not do it at all*. Each needs a sentence on where you looked, and it goes into the record of the run.
+4. **Open the area** with the button in the Console, with `POST /api/v1/areas/<area>/recovery/open` and `{ "reason": "…" }`, or:
+
+   ```sh
+   kubectl exec deployment/agents -- nexgile-agent-runtime recovery open --area finance --reason "Compared with the list of refunds of 31 January."
+   ```
+
+Then every action that its business system does not show is done. Those of which nobody can tell go on to wait for an answer of their own, however long ago the area was opened.
+
+Only a person with the role `operator` can open an area, or somebody who may use the server. An access key cannot.
+
+The area cannot be opened while the Runtime from which the database was copied still works (`other_runs`), and for the first half minute, in which the new one watches whether it does (`not_known_yet`). Once an area was opened, the other one notices it within ten seconds, and then its own actions wait.
+
+In the record of the area: `area.recovering` with the reason and the time of the copy, and `area.opened` with who, why, and how many actions waited.
+
+## What else is older now
+
+The Runtime cannot know what people changed after the copy was made. Look at each of these before you open an area:
+
+| Look at | Because |
+| --- | --- |
+| [Access keys](runtime.md#access-keys) | One that was taken back since works again |
+| [Stops](stops.md) | One that was set since is gone, one that was lifted holds again |
+| Roles given by hand | Somebody may have one again that was taken away. Roles from groups come right with the next sign-in |
+| [Releases](releases.md) | An older version may be active again. Install and activate the newer one |
+| [Accounts of people](person-access.md) | Their tokens may be used up. The gateway then asks them to connect again |
+| Deleted personal data | A case that was deleted since is back. The Runtime does not know that any more: take the list from where the requests came in, and do [`record forget`](record.md#delete-the-personal-data-of-one-case) again for each |
+| [Studio](connect-studio.md) | The key of the connection may be older than the one that Studio knows. The log says `studio_refused`; pair again |
+
+The [record](record.md) keeps its proof. Lists signed after the copy are still in `record.copies`. The new ones take the numbers after them, and `record check` names the gap with the day of the restore instead of calling it a loss.
+
+## What it does not notice
+
+- **The database and the object store came back together, to the same moment.** Then the two agree. Say it with `recovery restored`. After a pause of more than 15 minutes the log reminds you at the start (`last_at_work`).
+- **Less than ten seconds are missing**, such as after a switch to a standby database that was not quite up to date. For actions in that moment the key of the action protects only where the business system takes our key (`key_sent_as`). Run your standby in synchronous mode, or say `recovery restored`.
+- **A copy with another object store**, for example for a test. It counts for itself and knows nothing of the first. Give a copy never the access to real business systems.
+- `runtime dev` and settings with `development` do not compare: there the database and the folder belong to one person.
+
+## Try it before you need it
+
+Do it once with a copy, before the first real case, and once a year after that. Give the copy a namespace of its own, a copy of the bucket, and settings in which the addresses of the business systems are those of their test systems.

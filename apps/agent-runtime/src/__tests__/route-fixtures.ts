@@ -5,7 +5,7 @@
  * A new route: `request` makes what the route acts on in the area `finance` and returns the call. It runs before every call, so each has
  * fresh things. `status` is what somebody gets who may.
  */
-import { activateRelease, addTrouble, getActiveRelease, listPeopleFor, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
+import { activateRelease, addTrouble, beginRecoveries, getActiveRelease, listPeopleFor, markRecoveryTold, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
@@ -185,6 +185,19 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       const about = { connection: 'claude', model: crypto.randomUUID() }
       const { id, times } = await runtime.store.inArea('finance', (tx) => addTrouble(tx, { code: 'model.model_gone', about, message: 'It is gone.', at: runtime.clock.now() }))
       return { path: `/api/v1/areas/finance/troubles/${id}/note`, body: { times } }
+    },
+  },
+  'recovery.get': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/recovery') },
+  'recovery.open': {
+    who: ['operator'],
+    keys: false,
+    status: 200,
+    request: async ({ runtime: { store, clock } }) => {
+      const at = clock.now()
+      const areas = await store.asAdministrator((tx) => beginRecoveries(tx, { id: crypto.randomUUID(), why: 'by_hand', at, backTo: null }))
+      // otherwise the program tells the operators by itself, in the middle of whatever a test looks at
+      for (const area of areas) await store.inArea(area, (tx) => markRecoveryTold(tx, { at, lists: null }))
+      return { path: '/api/v1/areas/finance/recovery/open', body: { reason: 'Compared the list of refunds' } }
     },
   },
   'stops.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/stops') },

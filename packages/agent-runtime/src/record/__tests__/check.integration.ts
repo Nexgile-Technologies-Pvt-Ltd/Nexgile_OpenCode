@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RunScope } from '../../contracts/index.ts'
-import { type AreaEventRow, destroyCaseKey, FolderObjects, followAreaEvents, listRecordLists, listRunEvents, type RunEventRow, startStep } from '../../store/index.ts'
+import { type AreaEventRow, beginRecoveries, destroyCaseKey, FolderObjects, followAreaEvents, listRecordLists, listRunEvents, markRecoveryTold, openAfterRestore, type RunEventRow, startStep } from '../../store/index.ts'
 import { addAreaEvent } from '../area-record.ts'
 import { areaEventDigest, digestOf, jsonDigest, runEventDigest } from '../digest.ts'
 import { RecordLists } from '../lists.ts'
@@ -72,7 +72,7 @@ describe('the check', () => {
     expect(await verifyRecord(options, scope)).toEqual({ events: 7, notListed: 1, isDeleted: false, problem: null })
     await w.newRun()
     await w.t.store.inArea('finance', (tx) => addAreaEvent(tx, w.clock, { type: 'stop.set', v: 1, actor: { kind: 'person', id: 'p' }, details: { apiKey: 'abc', reason: 'x' } }))
-    expect(await verifyArea(options, 'finance')).toEqual({ runs: 2, deletedRuns: 0, events: 7, areaEvents: 1, lists: 1, notListed: 1, problems: [] })
+    expect(await verifyArea(options, 'finance')).toEqual({ runs: 2, deletedRuns: 0, events: 7, areaEvents: 1, lists: 1, lostLists: [], notListed: 1, problems: [] })
     expect((await w.sql`select details from area_events`)[0].details).toEqual({ apiKey: '[REDACTED]', reason: 'x' })
   })
 
@@ -328,6 +328,61 @@ describe('the signed lists', () => {
     expect((await verifyArea(options, 'finance')).problems.map((p) => [p.code, p.number])).toEqual([['copy_missing', 2], ['copy_missing', 3]])
     expect(await lists.copy('finance')).toBe(2)
     expect((await verifyArea(options, 'finance')).problems).toEqual([])
+  })
+
+  test('after a restore, the lists that only the other place has keep their numbers, and the check names them', async () => {
+    const scope = await runWithEvents(2)
+    await sign()
+    // what a backup does not have: two more lists, of which the other place has the copies
+    await w.record.append(step(scope, 'lost-1'))
+    await sign()
+    await w.record.append(step(scope, 'lost-2'))
+    await sign()
+    const lost = [2, 3].map((number) => join(folder, 'finance', 'record-lists', `${String(number).padStart(8, '0')}.json`))
+    const before = await Promise.all(lost.map((path) => Bun.file(path).text()))
+    await w.sql`delete from run_events where run_id = ${scope.runId} and number > 2`
+    await w.sql`update runs set event_count = 2, listed_count = 2, event_digest = (select digest from run_events where run_id = ${scope.runId} and number = 2) where id = ${scope.runId}`
+    await w.sql`delete from record_list_runs where list_number > 1`
+    await w.sql`delete from record_lists where number > 1`
+    expect((await verifyArea(options, 'finance')).problems).toMatchObject([{ code: 'list_missing', number: 2 }])
+    expect(await lists.lost('finance')).toEqual({ from: 2, to: 3 })
+    expect(await new RecordLists({ store: w.t.store, clock: w.clock, signer }).lost('finance')).toBeNull()
+
+    const { t: { store }, clock } = w
+    await store.asAdministrator((tx) => beginRecoveries(tx, { id: 'restore', why: 'older', at: clock.now(), backTo: null }))
+    await w.record.append(step(scope, 'after'))
+    // the numbers that are taken are not known yet: nothing is signed with one of them
+    expect(await sign()).toEqual({ lists: [], problems: [] })
+    await store.inArea('finance', async (tx) => markRecoveryTold(tx, { at: clock.now(), lists: { from: 2, to: 3 } }))
+    expect(await verifyArea(options, 'finance')).toMatchObject({ lists: 1, lostLists: [{ from: 2, to: 3 }], problems: [] })
+    expect((await verifyRecord(options, scope)).problem).toBeNull()
+    expect(await sign()).toEqual({ lists: [4], problems: [] })
+    await w.record.append(step(scope, 'later'))
+    expect(await sign()).toEqual({ lists: [5], problems: [] })
+    expect(await verifyArea(options, 'finance')).toMatchObject({ lists: 3, lostLists: [{ from: 2, to: 3, at: clock.now() }], problems: [] })
+    expect(await Promise.all(lost.map((path) => Bun.file(path).text()))).toEqual(before)
+    expect((await verifyRecord(options, scope)).problem).toBeNull()
+    // a list that somebody takes away beside them is still found
+    const [taken, ...itsRuns] = [...(await w.sql`select to_jsonb(l)::text as row from record_lists l where number = 4`), ...(await w.sql`select to_jsonb(l)::text as row from record_list_runs l where list_number = 4`)] as Array<{ row: string }>
+    await w.sql`delete from record_list_runs where list_number = 4`
+    await w.sql`delete from record_lists where number = 4`
+    expect((await verifyArea(options, 'finance')).problems).toMatchObject([{ code: 'list_missing', number: 4 }])
+    expect((await verifyRecord(options, scope)).problem).toMatchObject({ code: 'list_missing', number: 4 })
+    await w.sql`insert into record_lists select * from jsonb_populate_record(null::record_lists, ${taken!.row}::text::jsonb)`
+    for (const { row } of itsRuns) await w.sql`insert into record_list_runs select * from jsonb_populate_record(null::record_list_runs, ${row}::text::jsonb)`
+
+    // a second restore, to a moment before all of these lists
+    await store.inArea('finance', (tx) => openAfterRestore(tx, 'restore', { by: 'person-1', reason: 'Compared.', at: clock.now(), lookUntil: clock.now() }))
+    await w.sql`delete from record_list_runs where list_number > 1`
+    await w.sql`delete from record_lists where number > 1`
+    await w.sql`update runs set listed_count = 2 where id = ${scope.runId}`
+    const more = await lists.lost('finance')
+    expect(more).toEqual({ from: 2, to: 5 })
+    await store.asAdministrator((tx) => beginRecoveries(tx, { id: 'restore-2', why: 'older', at: clock.now(), backTo: null }))
+    await store.inArea('finance', async (tx) => markRecoveryTold(tx, { at: clock.now(), lists: more }))
+    expect(await sign()).toEqual({ lists: [6], problems: [] })
+    expect((await verifyArea(options, 'finance')).problems).toEqual([])
+    expect((await verifyRecord(options, scope)).problem).toBeNull()
   })
 
   test('the copy can be checked with the public key alone', async () => {

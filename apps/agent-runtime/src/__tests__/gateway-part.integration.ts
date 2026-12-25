@@ -55,6 +55,22 @@ test('at its start the program ends the claim of a process that stopped, with it
   expect(events.map(({ event }) => event.type)).toEqual(['action.failed'])
 })
 
+test('after a restore, such a claim may have left: it is looked for, and does not count as never sent', async () => {
+  const { runtime } = await start()
+  const old = new PostgresLedger({ store: runtime.store, now: () => new Date(Date.now() - 11 * 60_000) })
+  const claimed = await old.claim({ scope: await newRun(runtime.store), requestKey: 'book', actionId: 'book-refund', key: ['inv-2'], input: { invoiceId: 'inv-2' }, keyIsSent: false, limits: [] })
+  if (claimed.kind !== 'claimed') throw new Error(claimed.kind)
+  await running!.stop()
+  await t.owner`insert into recoveries (area_id, id, why, began_at) values ('finance', 'restore', 'older', now())`
+  t.lines.length = 0
+
+  const again = await start()
+  await until('the sweep', () => t.lines.some(({ event }) => event === 'actions_looked_after'))
+  // nobody can look for this one, because its release is only a row here
+  expect((await again.runtime.ledger.get('finance', claimed.attempt.attemptId))!.state).not.toBe('failed')
+  await t.owner`delete from recoveries`
+})
+
 const MINUTE = 60_000
 for (const [words, ahead] of [['ahead of', 10], ['behind', -10]] as const)
   test(`the clock of this machine is ten minutes ${words} the database: what another Runtime sent is left alone until its time is over, and the log says it once`, async () => {

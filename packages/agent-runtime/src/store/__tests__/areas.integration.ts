@@ -57,6 +57,12 @@ const OVER_ALL_AREAS: Record<string, string> = {
   noteStudioAnswer: 'as getStudioLink',
   putStudioReleases: 'the releases of the organisation, which every area may install',
   getStudioReleases: 'as putStudioReleases',
+  holdInstallation: 'a backup brings back the whole database',
+  putInstallation: 'as holdInstallation',
+  beginRecoveries: 'as holdInstallation',
+  endAllSessions: 'as holdInstallation',
+  endActionsOfWorkers: 'as holdInstallation',
+  areasToTellOfRecovery: 'as areasWithStarts',
   listUntoldDays: 'the numbers of all areas go to Studio in one request',
   markDaysTold: 'as listUntoldDays',
   deleteOldStudioDays: 'cleaning up',
@@ -87,6 +93,7 @@ const AGENT = { kind: 'agent', package: 'refunds', id: 'refund-agent' } as const
 const GONE = 'person-who-left'
 const ACCESS = { connection: 'service-desk', personId: PERSON }
 const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
+const WAITS_AFTER_RESTORE: store.RecoveryQuestion = { questionId: 'question', recoveryId: 'recovery', saw: 'not_there', action: 'book-refund' }
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
 const ERP: store.SourceName = { kind: 'database', source: 'erp' }
 const INVOICE: store.EntryName = { package: 'refunds', entry: 'object/invoice' }
@@ -240,6 +247,20 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addAccessQuestion: { call: (tx) => store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' }), answer: 'refused' },
   listAccessQuestions: { call: (tx) => store.listAccessQuestions(tx, ACCESS), answer: [] },
   listAccessQuestionsOfGone: { call: (tx) => store.listAccessQuestionsOfGone(tx), answer: [] },
+  // recovery.ts
+  getRecovery: { call: (tx) => store.getRecovery(tx), answer: null },
+  listRecoveries: { call: (tx) => store.listRecoveries(tx), answer: [] },
+  markRecoveryTold: { call: (tx) => store.markRecoveryTold(tx, { at, lists: null }), answer: null },
+  listLostLists: { call: (tx) => store.listLostLists(tx), answer: { isKnown: true, lost: [] } },
+  openAfterRestore: { call: (tx) => store.openAfterRestore(tx, 'recovery', { by: 'p', reason: 'r', at, lookUntil: at }), answer: false },
+  addRecoveryQuestion: { call: (tx) => store.addRecoveryQuestion(tx, WAITS_AFTER_RESTORE), answer: 'refused' },
+  listWaitingActions: { call: (tx) => store.listWaitingActions(tx), answer: [] },
+  countWaitingActions: { call: (tx) => store.countWaitingActions(tx), answer: { not_there: 0, unclear: 0 } },
+  countOpenWork: { call: (tx) => store.countOpenWork(tx), answer: { runs: 0, waiting: 0, onTheirWay: 0, unknown: 0 } },
+  listRunsOfEngine: { call: (tx) => store.listRunsOfEngine(tx, { after: '', limit: 10 }), answer: [] },
+  // the release of finance itself
+  listNamedObjects: { call: (tx) => store.listNamedObjects(tx, { after: '', limit: 10 }).then((all) => all.filter(({ object }) => !object.startsWith('finance/'))), answer: [] },
+  countByKey: { call: (tx) => store.countByKey(tx), answer: [] },
   // sources.ts: the same source is another one in another area, and so is the same entry
   holdEntryStates: { call: (tx) => store.holdEntryStates(tx), answer: undefined },
   claimSourceLook: { call: (tx) => store.claimSourceLook(tx, { ...ERP, entries: 'one', at, leaseUntil: at }), answer: true },
@@ -484,6 +505,7 @@ beforeAll(async () => {
     await store.noteTrouble(tx, old.id, { by: 'p', at, times: 1 })
     return (await store.addTrouble(tx, TROUBLE)).id
   })
+  await owner`insert into recoveries (area_id, id, why, began_at) values ('sales', 'recovery', 'older', ${at})`
   const caseId = await t.store.inArea('sales', async (tx) => {
     await store.startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', at })
     await store.activateRelease(tx, { releaseId, instead: null, by: 'p', reason: 'the first one', at })
@@ -535,6 +557,7 @@ beforeAll(async () => {
     await store.putPersonAccess(tx, { connection: 'service-desk', personId: GONE, sealed: SEALED, at })
     await store.putPersonAccess(tx, { ...ACCESS, sealed: SEALED, at })
     await store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' })
+    await store.addRecoveryQuestion(tx, WAITS_AFTER_RESTORE)
     await store.addNotices(tx, { about: 'approval', id: 'approval' }, 'asked', [PERSON], at)
     await store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') })
     await store.addAccessKey(tx, { id: WORKER_KEY, name: 'w', hash: 'hash-w', start: 'nxa_', role: 'worker', worker: { connection: 'prices', functions: ['computeTax'] }, by: 'p', at, endsAt: new Date('2027-01-01') })
@@ -610,7 +633,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.findAttempt(tx, 'book-refund', 'key of sales'))?.id).toBe(ids.attemptId)
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
-      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS)]
+      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx)]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
       expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(2)
@@ -619,6 +642,8 @@ describe('no function reaches a row of another area', () => {
         runs: { running: 1 }, approvals: { waiting: 1, oldest: 60 }, questions: { waiting: 1, oldest: 60 }, unknownActions: { open: 0, oldest: null }, troubles: { 'model.gone': 1 }, scheduleLate: 60, sinceWatch: 60,
       })
       expect(await store.findReleasesOf(tx, [store.sha256('refunds 1.0.0'), store.sha256('refunds 2.0.0'), 'x'])).toHaveLength(2)
+      expect(await store.countOpenWork(tx)).toEqual({ runs: 1, waiting: 0, onTheirWay: 1, unknown: 0 })
+      expect([(await store.listNamedObjects(tx, { after: '', limit: 10 })).length, await store.countByKey(tx)]).toEqual([4, [{ keyId: 'k1', count: 5 }]])
       expect(await store.readStudioArea(tx)).toEqual({ open: 1, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })

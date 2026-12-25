@@ -81,6 +81,18 @@ const start = async (consoleFolder = CONSOLE_FOLDER) => {
 await start()
 
 const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
+  /** `{ area, otherRuns, notThere, unclear }`: the database came back from a backup, and so many actions of the area wait for an operator. */
+  async restored({ area, otherRuns = false, notThere = 0, unclear = 0 }) {
+    const { recoveries } = program!.runtime
+    const recoveryId = crypto.randomUUID()
+    await installation.owner`insert into recoveries (area_id, id, why, began_at, back_to, told_at) values (${area}, ${recoveryId}, 'older', now(), '2026-12-24T08:15:00Z', now())`
+    if (otherRuns) await installation.owner`update installation set waits = true, other_life = 'another', other_beat = 7, other_since = now() - interval '1 hour', other_moved_at = now(), other_looked_at = now()`
+    for (let n = 0; n < notThere + unclear; n++) {
+      const scope = await scopeOf(program!, await openRun(program!, { area }), area)
+      await recoveries.ask({ scope, requestKey: 'book/1', recoveryId, action: 'book-refund', key: [`INV-${n}`], saw: n < notThere ? 'not_there' : 'unclear', why: 'The read "get-refund" does not show it.' })
+    }
+    return {}
+  },
   /** `{ name, roles: { finance: ['auditor'] }, minutes }`: a person with a session, and its cookie. */
   async person({ name, roles, minutes }) {
     const { id, headers } = await addPerson(program!, name, roles, minutes === undefined ? {} : { endsAt: new Date(Date.now() + minutes * 60_000) })

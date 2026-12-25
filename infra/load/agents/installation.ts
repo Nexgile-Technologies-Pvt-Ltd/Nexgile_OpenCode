@@ -2,6 +2,8 @@
  * The Runtime as the load scenarios A1 to A3 meet it (SHP-5): the real program, one or several, each in a process of its own, on a new
  * database of a PostgreSQL on this machine, with a signed release and people who have roles. Nothing in it is a double.
  *
+ * The test of an upgrade (`infra/agent-runtime/__tests__`) uses it too, with the programs of two versions from their images.
+ *
  * `AGENTS_LOAD_DATABASE_URL`, or else `TEST_DATABASE_URL`, is the login of an administrator of that PostgreSQL. One on another machine is
  * refused before anything is sent.
  */
@@ -9,7 +11,7 @@ import { SQL } from 'bun'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
 import { addAccessKey, addSignIn, FolderObjects, giveRole, openStore, putPerson, sha256, type Store } from '@nexgile/agent-runtime/store'
 import { openConnections } from '@nexgile/agent-runtime/store/testing'
@@ -66,6 +68,17 @@ export interface InstallationOptions {
   databaseAt?: string
   /** How often a new program that ends in its start is started again, as Kubernetes does it. Without it, that is a mistake at once. */
   startsAgain?: number
+  /** The login of an administrator, in place of the one in the environment. */
+  database?: string
+  /** What the first programs run from. Without it, the sources of this folder. */
+  from?: Version
+}
+
+/** A program from an image, with no more rights than the guide for administrators gives it. Only on Linux: it uses the network of the machine. */
+export interface Version {
+  image: string
+  /** The folder with the migrations of this version. */
+  migrations: string
 }
 
 export interface Program {
@@ -117,6 +130,7 @@ interface Place {
   port: number
   processors: string | undefined
   env: Record<string, string>
+  from: Version | undefined
   child: Bun.Subprocess | null
 }
 
@@ -178,7 +192,7 @@ export class Installation {
   }
 
   static async open(options: InstallationOptions = {}): Promise<Installation> {
-    const admin = ownDatabase()
+    const admin = options.database ? onThisMachine(options.database) : ownDatabase()
     const installation = new Installation(options)
     try {
       await installation.begin(admin)
@@ -219,15 +233,15 @@ export class Installation {
 
   private async connect(): Promise<void> {
     this.owner = new SQL(this.database.urls.owner, { max: 3 })
-    this.store = await openStore({ url: this.database.urls.owner, objects: new FolderObjects(join(this.folder, 'objects')), allowOwner: true, connections: 2 } as Parameters<typeof openStore>[0])
+    this.store = await openStore({ url: this.database.urls.owner, objects: new FolderObjects(join(this.folder, 'objects')), allowOwner: true, connections: 2, ...(this.options.from && { migrationsDir: this.options.from.migrations }) } as Parameters<typeof openStore>[0])
   }
 
-  /** One more program on the same database. `env`: for this one alone. */
-  async addProgram(env: Record<string, string> = {}): Promise<Program> {
+  /** One more program on the same database. `env` and `from`: for this one alone. */
+  async addProgram(env: Record<string, string> = {}, from = this.options.from): Promise<Program> {
     const { folder, options, places } = this
     const [number, port] = [places.size + 1, await freePort()]
     this.address ||= `http://127.0.0.1:${port}`
-    const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], env, child: null }
+    const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], env, from, child: null }
     writeFileSync(place.settings, settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event }))
     const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`) }
     places.set(program, place)
@@ -249,14 +263,20 @@ export class Installation {
     }
   }
 
+  private environment(place: Place): Record<string, string> {
+    const { around, databaseAt } = this.options
+    const { urls } = this.database
+    return { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), LOAD_DATABASE: at(urls.program, databaseAt), LOAD_DATABASE_OWNER: at(urls.owner, databaseAt), ...this.secrets, ...around?.env, ...place.env }
+  }
+
   private async start(program: Program): Promise<void> {
     const place = this.places.get(program)!
-    const { around, main, databaseAt } = this.options
-    const { urls } = this.database
+    const { main } = this.options
     const pin = place.processors === undefined || process.platform !== 'linux' ? [] : ['taskset', '-c', place.processors]
     const out = openSync(program.logFile, 'a')
-    const env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), LOAD_DATABASE: at(urls.program, databaseAt), LOAD_DATABASE_OWNER: at(urls.owner, databaseAt), ...this.secrets, ...around?.env, ...place.env }
-    const child = (place.child = Bun.spawn([...pin, 'bun', '--no-env-file', ...(main ? [main] : [join(REPO, 'apps/agent-runtime/src/main.ts'), 'run']), '--settings', place.settings], { cwd: place.folder, stdin: 'ignore', stdout: out, stderr: out, env }))
+    const env = this.environment(place)
+    const command = place.from ? inContainer(place, env, 'run') : [...pin, 'bun', '--no-env-file', ...(main ? [main] : [join(REPO, 'apps/agent-runtime/src/main.ts'), 'run'])]
+    const child = (place.child = Bun.spawn([...command, '--settings', place.settings], { cwd: place.folder, stdin: 'ignore', stdout: out, stderr: out, env }))
     program.pid = child.pid
     await until(`the program (${program.logFile})`, async () => {
       if (child.exitCode !== null) throw new Error(`The program ended with ${child.exitCode}: ${lastWords(readFileSync(program.logFile, 'utf8'))}`)
@@ -265,10 +285,14 @@ export class Installation {
   }
 
   private async stop(program: Program, signal: 'SIGTERM' | 'SIGKILL'): Promise<void> {
-    const { child } = this.places.get(program)!
+    const place = this.places.get(program)!
+    const { child } = place
     if (!child) return
-    child.kill(signal)
-    const late = setTimeout(() => child.kill('SIGKILL'), 40_000)
+    // the client of Docker gives a SIGTERM on, and dies of a SIGKILL alone
+    const kill = () => (place.from ? spawnSync('docker', ['kill', nameOf(place)]) : child.kill('SIGKILL'))
+    if (signal === 'SIGKILL') kill()
+    else child.kill(signal)
+    const late = setTimeout(kill, 40_000)
     await child.exited
     clearTimeout(late)
   }
@@ -276,6 +300,11 @@ export class Installation {
   /** Ends one program at once, as a machine does that loses its power. The others go on. */
   async kill(at: number): Promise<void> {
     await this.stop(this.programs.splice(at, 1)[0]!, 'SIGKILL')
+  }
+
+  /** Stops one program in good order, for good. The others go on. */
+  async leave(at: number): Promise<void> {
+    await this.stop(this.programs.splice(at, 1)[0]!, 'SIGTERM')
   }
 
   /** Stops one program in good order and starts it again. Answers how many seconds it took from the start until it was ready. */
@@ -293,18 +322,9 @@ export class Installation {
    */
   async moveTo(admin: string): Promise<number> {
     const from = performance.now()
-    await Promise.all(this.programs.map((program) => this.stop(program, 'SIGTERM')))
-    await this.store.close()
-    await this.owner.close()
-    const [old, file] = [this.database, join(this.folder, 'copy.dump')]
-    const next = await OwnDatabase.make(admin, this.databaseName, this.password)
-    this.databases.push(next)
-    const server = new SQL(next.urls.owner, { max: 1 })
-    // the role without a login, to which the rights in the copy belong
-    await server.unsafe(`do $$ begin create role nexgile_agents nologin; exception when duplicate_object then null; end $$`).finally(() => server.close())
-    copyTool('pg_dump', old.urls.owner, ['--format=custom', '--no-owner', `--file=${file}`])
-    copyTool('pg_restore', next.urls.owner, ['--no-owner', '--exit-on-error', `--dbname=${this.databaseName}`, file])
-    rmSync(file)
+    await this.stopAll()
+    const old = this.database
+    await this.readBack(admin, this.backUp())
     await old.remove()
     this.databases.shift()
     for (const program of this.programs) await this.start(program)
@@ -312,24 +332,74 @@ export class Installation {
     return (performance.now() - from) / 1000
   }
 
+  /** Makes a copy of the database and answers its file. The programs go on. */
+  backUp(): string {
+    const file = join(this.folder, `copy-${crypto.randomUUID()}.dump`)
+    copyTool('pg_dump', this.database.urls.owner, ['--format=custom', '--no-owner', `--file=${file}`])
+    return file
+  }
+
+  /** Waits until the programs have left a mark after this moment. Only then they notice a copy that was made before it. */
+  async nextMark(): Promise<void> {
+    const beat = async () => Number((await this.owner<Array<{ beat: string }>>`select beat::text as beat from installation`)[0]?.beat ?? 0)
+    const before = await beat()
+    await until('the next mark', async () => (await beat()) > before)
+  }
+
+  /** Takes the database back to a copy, on the same server. `look` runs before the programs start. */
+  async bringBack(file: string, look: () => void = () => {}): Promise<void> {
+    await this.stopAll()
+    await this.databases.pop()!.remove()
+    await this.readBack(this.options.database ?? ownDatabase(), file)
+    look()
+    for (const program of this.programs) await this.start(program)
+    await this.connect()
+    // after a restore nobody is signed in any more
+    Object.assign(this.headers, { operator: await this.signIn('otto'), lead: await this.signIn('lea') })
+  }
+
+  private async stopAll(): Promise<void> {
+    await Promise.all(this.programs.map((program) => this.stop(program, 'SIGTERM')))
+    await this.store.close()
+    await this.owner.close()
+  }
+
+  private async readBack(admin: string, file: string): Promise<void> {
+    const next = await OwnDatabase.make(admin, this.databaseName, this.password)
+    this.databases.push(next)
+    const server = new SQL(next.urls.owner, { max: 1 })
+    // the role without a login, to which the rights in the copy belong
+    await server.unsafe(`do $$ begin create role nexgile_agents nologin; exception when duplicate_object then null; end $$`).finally(() => server.close())
+    copyTool('pg_restore', next.urls.owner, ['--no-owner', '--exit-on-error', `--dbname=${this.databaseName}`, file])
+    rmSync(file)
+  }
+
+  /** Runs one command of the program with the settings of the installation, such as `record check`. */
+  command(args: string[], from = this.options.from): { status: number | null; said: string } {
+    const place = [...this.places.values()].at(-1)!
+    const env = this.environment(place)
+    const [first, ...rest] = [...(from ? inContainer({ ...place, port: 0, from }, env, ...args) : ['bun', '--no-env-file', join(REPO, 'apps/agent-runtime/src/main.ts'), ...args]), '--settings', place.settings]
+    const { status, stdout, stderr } = spawnSync(first!, rest, { cwd: place.folder, encoding: 'utf8', env })
+    return { status, said: stdout + stderr }
+  }
+
+  /** Two people with their roles, and a key for the program that starts the runs. */
   private async people(): Promise<void> {
     const { store } = this
     const at = new Date()
-    const person = async (id: string, roles: string[]): Promise<Record<string, string>> => {
-      const token = newSessionToken()
-      await store.asAdministrator(async (tx) => {
-        await putPerson(tx, { id, issuer: 'https://id.example.com', subject: id, email: `${id}@acme.test`, name: id, at })
-        await addSignIn(tx, { id: `sign-in-${id}`, personId: id, tokenHash: sha256(token), groups: [], refreshToken: null, at, endsAt: new Date(at.getTime() + 30 * DAY) })
-      })
-      await store.inArea(AREA, async (tx) => {
-        for (const role of roles) await giveRole(tx, { personId: id, role, by: 'load', at })
-      })
-      return { cookie: `${cookieName({ secure: false, origin: this.address })}=${token}`, origin: this.address }
-    }
-    const [operator, lead] = [await person('otto', ['operator', 'administrator']), await person('lea', ['finance-lead'])]
+    for (const id of ['otto', 'lea']) await store.asAdministrator((tx) => putPerson(tx, { id, issuer: 'https://id.example.com', subject: id, email: `${id}@acme.test`, name: id, at }))
     const key = `${KEY_START}${newSessionToken()}`
-    await store.inArea(AREA, (tx) => addAccessKey(tx, { id: 'load', name: 'load', hash: sha256(key), start: key.slice(0, 10), role: 'operator', by: 'otto', at, endsAt: new Date(at.getTime() + 30 * DAY) }))
-    this.headers = { operator, lead, program: { authorization: `Bearer ${key}` } }
+    await store.inArea(AREA, async (tx) => {
+      for (const [personId, role] of [['otto', 'operator'], ['otto', 'administrator'], ['lea', 'finance-lead']] as const) await giveRole(tx, { personId, role, by: 'load', at })
+      await addAccessKey(tx, { id: 'load', name: 'load', hash: sha256(key), start: key.slice(0, 10), role: 'operator', by: 'otto', at, endsAt: new Date(at.getTime() + 30 * DAY) })
+    })
+    this.headers = { operator: await this.signIn('otto'), lead: await this.signIn('lea'), program: { authorization: `Bearer ${key}` } }
+  }
+
+  private async signIn(personId: string): Promise<Record<string, string>> {
+    const [token, at] = [newSessionToken(), new Date()]
+    await this.store.asAdministrator((tx) => addSignIn(tx, { id: `sign-in-${crypto.randomUUID()}`, personId, tokenHash: sha256(token), groups: [], refreshToken: null, at, endsAt: new Date(at.getTime() + 30 * DAY) }))
+    return { cookie: `${cookieName({ secure: false, origin: this.address })}=${token}`, origin: this.address }
   }
 
   private async release(archive: Uint8Array, files: ReadonlyMap<string, Uint8Array>): Promise<void> {
@@ -366,6 +436,17 @@ export class Installation {
     await Promise.all([...this.places.keys()].map((program) => this.stop(program, 'SIGTERM')))
     for (const one of this.after.splice(0)) await one()
   }
+}
+
+const nameOf = ({ folder, port }: Place): string => `${basename(folder).toLowerCase()}-${port}`
+
+/** The command that runs the program of a version in a container. Docker reads the values from `env`, so that no secret is in the arguments. */
+function inContainer(place: Place, env: Record<string, string>, ...args: string[]): string[] {
+  const own = Object.keys(env).filter((name) => !['PATH', 'HOME', 'TMPDIR'].includes(name))
+  return [
+    'docker', 'run', '--rm', ...(place.port === 0 ? [] : ['--name', nameOf(place)]), '--network', 'host', '--user', `${process.getuid!()}:${process.getgid!()}`, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+    '--volume', `${place.folder}:${place.folder}`, '--env', `NEXGILE_AGENTS_LISTEN=127.0.0.1:${place.port}`, ...own.flatMap((name) => ['--env', name]), place.from!.image, ...args,
+  ]
 }
 
 /** `url` with another host and port. */

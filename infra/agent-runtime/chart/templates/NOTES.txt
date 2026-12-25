@@ -1,3 +1,10 @@
+{{- if .Values.maintenance }}
+The Runtime "{{ include "agents.name" . }}" does not work now: one pod waits for commands, such as
+
+     kubectl -n {{ .Release.Namespace }} exec deployment/{{ include "agents.name" . }} -- nexgile-agent-runtime recovery check
+
+It works again with the next "helm upgrade" without maintenance.
+{{- else }}
 The Runtime is installed as "{{ include "agents.name" . }}" with {{ .Values.replicas }} {{ eq (int .Values.replicas) 1 | ternary "replica" "replicas" }}.
 
 1. Wait until it works, and look whether it can reach everything:
@@ -12,3 +19,4 @@ When a pod does not start, its last words say why:
      kubectl -n {{ .Release.Namespace }} describe pod -l app.kubernetes.io/instance={{ .Release.Name }}
 
 The guide: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/install.md
+{{- end }}

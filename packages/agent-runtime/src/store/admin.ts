@@ -471,3 +471,89 @@ export async function deleteOldWorkerRows(tx: AdminTx, before: { calls: Date; wo
       and not exists (select 1 from action_attempts a where c.kind = 'action' and a.area_id = c.area_id and a.id = c.question and a.ended_at is null)`
   await sql`delete from workers where seen_at < ${before.workers}`
 }
+
+/** Which life of the installation this database holds (SHP-2). Every few seconds it counts a beat up, and leaves it in the object store. */
+export interface InstallationRow {
+  life: string
+  /** Lives that are no longer, or that are not this one, the newest first. */
+  known: string[]
+  beat: number
+  beatAt: Date
+  /** This life has left its mark once. */
+  isMarked: boolean
+  /** It began after a restore, and leaves no mark before somebody has opened an area. */
+  waits: boolean
+  /** While it waits: the mark of the other life. `movedAt`: when that one was seen to go on. */
+  other: { life: string; beat: number; since: Date; movedAt: Date | null; lookedAt: Date } | null
+}
+
+interface RawInstallation extends Omit<InstallationRow, 'known' | 'other' | 'beat'> {
+  known: string
+  beat: string
+  otherLife: string | null
+  otherBeat: string | null
+  otherSince: Date | null
+  otherMovedAt: Date | null
+  otherLookedAt: Date | null
+}
+
+function toInstallation({ known, beat, otherLife, otherBeat, otherSince, otherMovedAt, otherLookedAt, ...row }: RawInstallation): InstallationRow {
+  const other = otherLife === null ? null : { life: otherLife, beat: Number(otherBeat), since: otherSince!, movedAt: otherMovedAt, lookedAt: otherLookedAt! }
+  return { ...row, known: JSON.parse(known) as string[], beat: Number(beat), other }
+}
+
+/** Reads the installation, and holds it until the end of the transaction. A new database gets the life `life`. */
+export async function holdInstallation(tx: AdminTx, { life, at }: { life: string; at: Date }): Promise<InstallationRow> {
+  const sql = sqlOf(tx)
+  await sql`insert into installation (life, beat_at) values (${life}, ${at}) on conflict do nothing`
+  const [row] = await sql<RawInstallation>`
+    select life, known::text as known, beat::text as beat, beat_at as "beatAt", is_marked as "isMarked", waits,
+      other_life as "otherLife", other_beat::text as "otherBeat", other_since as "otherSince", other_moved_at as "otherMovedAt", other_looked_at as "otherLookedAt"
+    from installation for update`
+  return toInstallation(row!)
+}
+
+/** Writes what `holdInstallation` gave, with its changes. */
+export async function putInstallation(tx: AdminTx, { life, known, beat, beatAt, isMarked, waits, other }: InstallationRow): Promise<void> {
+  await sqlOf(tx)`
+    update installation set life = ${life}, known = ${JSON.stringify(known)}::text::jsonb, beat = ${beat}, beat_at = ${beatAt}, is_marked = ${isMarked}, waits = ${waits},
+      other_life = ${other?.life ?? null}, other_beat = ${other?.beat ?? null}, other_since = ${other?.since ?? null}, other_moved_at = ${other?.movedAt ?? null}, other_looked_at = ${other?.lookedAt ?? null}`
+}
+
+/** After a restore, the actions of every area wait, also in one that is closed. Gives the areas in which they did not wait already. */
+export async function beginRecoveries(tx: AdminTx, recovery: { id: string; why: 'older' | 'other' | 'missing' | 'by_hand'; at: Date; backTo: Date | null }): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ area: string }>`
+    insert into recoveries (area_id, id, why, began_at, back_to)
+    select id, ${recovery.id}, ${recovery.why}, ${recovery.at}, ${recovery.backTo} from areas on conflict (area_id) where opened_at is null do nothing returning area_id as area`
+  return rows.map(({ area }) => area).sort()
+}
+
+/** Everybody signs in again. After a restore, a session that was ended since the backup would be there again. */
+export async function endAllSessions(tx: AdminTx, at: Date): Promise<number> {
+  return (await sqlOf(tx)`update sign_ins set ended_at = ${at} where ended_at is null returning 1 as ok`).length
+}
+
+/**
+ * No worker gets an action any more that waited for one when the backup was made: it may have been done since. Whoever asked for it hears
+ * that nobody knows, and the ledger looks. One that a worker had begun stays, because it is never given to another one, and its worker may
+ * still say how it ended.
+ */
+export async function endActionsOfWorkers(tx: AdminTx, at: Date): Promise<number> {
+  const error: CallError = { code: 'restored', message: 'The database came back from a backup, and nobody knows whether a worker has done this since then.', again: true, nothingHappened: false }
+  return (
+    await sqlOf(tx)`
+      update worker_calls set state = 'unknown', ended_at = ${at}, error = ${JSON.stringify(error)}::text::jsonb
+      where ended_at is null and kind = 'action' and state in ('waiting', 'given') returning 1 as ok`
+  ).length
+}
+
+/** The areas with something to do after a restore: the operators are not told yet, or runs wait in an area that is open again. */
+export async function areasToTellOfRecovery(tx: AdminTx): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ area: string }>`
+    select distinct r.area_id as area from recoveries r
+    where (r.opened_at is null and r.told_at is null) or (r.opened_at is not null and exists (
+      select 1 from recovery_questions w join questions q on q.area_id = w.area_id and q.id = w.question_id
+      where w.area_id = r.area_id and w.recovery_id = r.id and w.saw = 'not_there' and q.state = 'open'))
+    order by 1`
+  return rows.map(({ area }) => area)
+}

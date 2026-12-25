@@ -111,6 +111,7 @@ export class WorkersWorld {
   async run(area = 'finance'): Promise<string> {
     const id = Bun.randomUUIDv7()
     const at = this.clock.now()
+    this.releaseId ||= await addTestRelease(this.store, 'finance')
     await this.store.inArea(area, async (tx) => {
       const { caseId } = await takeCase(tx, { package: 'refunds', workflow: 'refund', key: `case ${++this.runs}`, caseId: Bun.randomUUIDv7(), runId: id, until: new Date(at.getTime() + 30 * DAY), at })
       await addRun(tx, { id, caseId, releaseId: area === 'finance' ? this.releaseId : 'sales-refunds-1.0.0', package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'person', id: 'person-1' }, input: { inline: {} }, at })

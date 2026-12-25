@@ -44,7 +44,7 @@ An upgrade may skip versions: the migrations run in their order. The tables are 
 
 ## Areas
 
-An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `receivers`, `studio_link`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
+An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `receivers`, `studio_link`, `installation`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
 
 1. Every function of the store works in a transaction of one area and names the area in its query. The functions over all areas are in one file, `admin.ts`.
 2. PostgreSQL shows a transaction only the rows of its area (row-level security on the setting `agent_runtime.area_id`). A query that forgets the area finds nothing. A row cannot point to a row of another area, because each foreign key holds the area too.
@@ -103,6 +103,9 @@ An area is a part of the company with its own agents, people, connections and li
 | `worker_calls` | The calls of functions: who asked, which worker has it, since when, and how it ended. Input and result are encrypted, because they can hold what the record hides | Program | An hour after the end. One of an action until the ledger knows its end. One that waits goes with its run |
 | `stops` | [Stop switches](stops.md): what they cover, who set and who ended them. A stop of the whole Runtime has no area and is seen in all | Operators | Always |
 | `stopped_runs` | The places at which runs wait while a stop holds, and whether they have heard that it is over | Program | Until the run goes on there, or is over |
+| `installation` | Which life of the installation this database holds, and how far it has counted. The object store has the same count, and so a copy from a backup is [noticed](restore.md) | Program, every ten seconds | One row, always |
+| `recoveries` | Each time that the database came back from a backup: why, of when it is, which signed lists only the other place has, and who opened the area again | Program, operators | Always |
+| `recovery_questions` | Which open questions ask an operator whether an action was done before the restore | The gateway, **only added** | With the question |
 | `troubles` | What an operator has to repair and no run says alone, such as a model that its vendor took away: one row for each, with how often it happened | Model client | Until 90 days after an operator took note |
 | `schema_migrations`, `program_versions` | What ran, and which version brought it | Migrations | Always |
 
@@ -131,6 +134,7 @@ The names of the objects say with what they are deleted:
 | `<area>/runs/<run>/…` | The values of a run, files in answers, and large personal data of its events | When the personal data of the case is deleted, or with the record |
 | `<area>/runs/<run>/observations/…` | What was read, encrypted | As above, and at the latest after the `observationDays` of the area |
 | `<area>/records/<run>/…` | Large details of events that are not personal | With the record |
+| `installation/mark.json` | How far the database has counted ([restore.md](restore.md#what-the-runtime-does)) | Never. When it is gone, the actions of all areas wait |
 
 Bytes are written before the row that names them. When the row then fails, they stay until their run is deleted. Copy the object store after the database, so that no row of the copy names bytes that the copy lacks.
 

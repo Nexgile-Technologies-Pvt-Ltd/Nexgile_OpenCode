@@ -273,15 +273,19 @@ export class PostgresLedger implements Ledger {
     return this.store.inArea(areaId, (tx) => noteAttempt(tx, attemptId, person, this.now()), 'ledger.noted')
   }
 
-  /** Ends the claims of processes that stopped before the call: the call never left. Returns how many. One that cannot be ended does not hold up the others. */
-  async endStaleClaims(areaId: string, olderThanMs: number, options: { limit?: number; onFailure?: (attemptId: string, err: unknown) => void } = {}): Promise<number> {
-    const { limit = 100, onFailure = () => {} } = options
+  /**
+   * Ends the claims of processes that stopped before the call: the call never left. Returns how many. One that cannot be ended does not hold up
+   * the others. `mayHaveLeft`: the database came back from a backup, so nobody knows that. Then they become `sent`, and are looked for.
+   */
+  async endStaleClaims(areaId: string, olderThanMs: number, options: { limit?: number; mayHaveLeft?: boolean; onFailure?: (attemptId: string, err: unknown) => void } = {}): Promise<number> {
+    const { limit = 100, mayHaveLeft = false, onFailure = () => {} } = options
     const stale = await this.store.inArea(areaId, (tx) => listAttempts(tx, { list: 'never_sent', at: later(this.now(), -olderThanMs) }, limit), 'ledger.stale')
     let ended = 0
     for (const { id } of stale) {
       const isEnded = await this.change(areaId, id, 'ledger.stale', async (tx, a, now) => {
         if (a.state !== 'claimed') return false
-        await this.end(tx, a, now, { state: 'failed', settledBy: 'answer', problem: { code: 'never_sent', message: 'The Runtime stopped before the call.' } })
+        if (mayHaveLeft) await markAttemptSent(tx, a.id, { at: now, answerBy: now, lateMs: LATE_ANSWER_MS })
+        else await this.end(tx, a, now, { state: 'failed', settledBy: 'answer', problem: { code: 'never_sent', message: 'The Runtime stopped before the call.' } })
         return true
       }).catch((err: unknown) => {
         onFailure(id, err)

@@ -11,7 +11,7 @@ import { PostgresLedger, sweepArea } from '@nexgile/agent-runtime/ledger'
 import type { PostgresApprovals } from '@nexgile/agent-runtime/people'
 import { createPolicyDecider } from '@nexgile/agent-runtime/policy'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
-import { listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { getRecovery, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { StoredRights } from '@nexgile/agent-runtime/teams'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -37,13 +37,14 @@ interface Base {
   connectors: GatewayParts['connectors']
   aroundCalls?: GatewayParts['aroundCalls']
   personAccess: GatewayParts['personAccess']
+  operators: GatewayParts['operators']
   log: Log
   clock: Clock
   /** The time that all Runtimes of this database share. Null: `clock` is it already. */
   sharedTime: (() => Promise<Date>) | null
 }
 
-export async function createGateway({ settings, store, releases, record, approvals, content, stops, observations, connectors, aroundCalls, personAccess, log, clock: ownClock, sharedTime }: Base): Promise<GatewayInProgram> {
+export async function createGateway({ settings, store, releases, record, approvals, content, stops, observations, connectors, aroundCalls, personAccess, operators, log, clock: ownClock, sharedTime }: Base): Promise<GatewayInProgram> {
   const closing = new AbortController()
   const shared = sharedTime && new SharedClock({ clock: ownClock, timeOf: sharedTime, onChange: (aheadMs) => log.warn(aheadMs === 0 ? 'clock_is_right_again' : 'clock_differs_from_database', { seconds: Math.round(aheadMs / 1000) }) })
   const clock = shared ?? ownClock
@@ -51,7 +52,7 @@ export async function createGateway({ settings, store, releases, record, approva
   await measure()
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
-  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, aroundCalls, personAccess, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, aroundCalls, personAccess, operators, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), clock, log }, { closing: closing.signal })
   return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, clock, ownClock, measure }, closing) }
 }
 
@@ -76,8 +77,10 @@ function gatewayPart({ gateway, ledger, store, log, clock, ownClock, measure }: 
       if (stopped.signal.aborted) return
       // what goes wrong in one area does not stop the others
       try {
+        const isRestored = (await store.inArea(id, (tx) => getRecovery(tx), 'ledger.recovery')) !== null
         const done = await sweepArea(ledger, id, (attempt) => gateway.toolsOf(attempt), {
           clock,
+          isRestored,
           signal: stopped.signal,
           answerWithinMs: WRITE_WITHIN_MS,
           onFailure: (attempt, err) => log.warn('action_not_looked_after', { area: id, attempt, ...errorWords(err) }),

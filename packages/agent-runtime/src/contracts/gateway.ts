@@ -39,8 +39,8 @@ export type ActionResult =
   /** A person has to approve it first. The answer comes as the signal `approvalSignal(approvalId)`; then ask again with `approvalId`. */
   | { kind: 'waiting'; approvalId: string }
   /**
-   * The system is used with the person's own account, and the person has to connect it first. They were asked: when the signal
-   * `questionSignal(questionId)` came, ask again with the same request.
+   * A person has to do something first, and was asked: to connect their own account of the system, or, after a restore from a backup, to say
+   * whether this was done already. When the signal `questionSignal(questionId)` came, ask again with the same request.
    */
   | { kind: 'needs_access'; questionId: string }
   /** Proven: nothing happened. */

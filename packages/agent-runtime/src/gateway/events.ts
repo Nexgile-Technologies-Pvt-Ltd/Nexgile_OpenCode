@@ -21,6 +21,8 @@ export type AttemptNote = {
   asked: string
   /** The connections of the area that stood behind those of the package. A later look asks the same account, whatever became of the identity. */
   accounts: Record<string, string>
+  /** The restore after which it was found that this was done already. Nothing was called for this attempt. */
+  foundAfter?: string
 }
 
 /** Why a call never left although its key was taken: the gateway writes the refusal itself. */
@@ -30,6 +32,8 @@ export const BY_SYSTEM = { by: 'system' } as const
 /** The call was not proven, and a stop kept it from being sent again. Then a look showed that nothing had happened. */
 export const BY_STOP = { by: 'stop' } as const
 export const saidBy = (problem: Problem | null): Json => (typeof problem?.details === 'object' && problem.details !== null && !Array.isArray(problem.details) ? (problem.details.by ?? null) : null)
+
+const FOUND = 'The database came back from a backup, and the business system shows that this was done before.'
 
 /** Names the event of a request within its run. */
 export const askedKey = (requestKey: string): string => `${requestKey}/asked`
@@ -54,7 +58,7 @@ export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | '
   const problem = a.problem ?? { code: 'not_known', message: 'Nobody knows why.' }
   switch (a.state) {
     case 'done':
-      return { type: 'action.done', v: 2, requestKey, receipt: a.attemptId, output: a.output, allowedBy: a.note.allowedBy ?? [], saw: a.settledBy?.saw ?? null, notes: a.notes }
+      return { type: 'action.done', v: 2, requestKey, receipt: a.attemptId, output: a.output, allowedBy: a.note.allowedBy ?? [], saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes }
     case 'unknown':
       return { type: 'action.unknown', v: 1, requestKey, attemptId: a.attemptId, problem }
     case 'failed':

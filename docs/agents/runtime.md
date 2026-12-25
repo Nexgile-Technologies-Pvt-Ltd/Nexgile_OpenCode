@@ -20,6 +20,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | `migrate` | Brings the tables up to date, with the login of the database's owner |
 | `record` | Checks and exports the record of the runs, and deletes the personal data of a case: [record.md](record.md) |
 | `stops` | Stops a run, an agent, a tool or everything, lists what is stopped, and lets it go on, also when the sign-in service or the Runtime is down: [stops.md](stops.md#how-to-stop-something) |
+| `recovery` | After the database came back from a backup: says what waits, and opens an area again, also without the Console: [restore.md](restore.md#what-an-operator-does) |
 | `studio` | Connects this Runtime with Nexgile Studio, says how the connection is, and ends it ([connect-studio.md](connect-studio.md#pair-a-runtime)) |
 | `draft-map` | Drafts the business map from a SQL database ([business-map.md](business-map.md#drafts-from-a-database)), from the OpenAPI file of a service ([drafts-from-openapi.md](drafts-from-openapi.md)), or from written procedures ([drafts-from-documents.md](drafts-from-documents.md)). It needs no settings and no running Runtime |
 | `try-read` | Checks a connection to a database ([databases.md](databases.md#try-a-connection-and-a-read)) or names the tools of an MCP server ([mcp.md](mcp.md#find-a-tool-and-its-digest)), and tries a read of a package with it, also from an HTTP service ([http.md](http.md#try-a-connection-and-a-read)), from ServiceNow ([servicenow.md](servicenow.md#try-it)) or from SharePoint ([sharepoint.md](sharepoint.md#try-it)). It needs no settings and no running Runtime |
@@ -304,6 +305,8 @@ The log is one JSON object a line on the standard output. It has ids, routes, ti
 The part `watch` looks once an hour at the tools of the MCP servers ([mcp.md](mcp.md)) and at who answers for each agent ([identities.md](identities.md)). It also deletes the [access of people](person-access.md) who were turned off or have no role in the area any more. Once a day it looks at each database, service and document that entries of the business map rest on ([map-watch.md](map-watch.md)). In the log, `tools_changed` says how many entries of packages are not used any more, `entry_confirmed` who said that an entry is still right, and `identities_not_looked_at`, `tools_not_looked_at` and `sources_not_looked_at` that a look failed. The next one comes an hour later, for the sources a minute later.
 
 The part `stops` carries out what an operator has stopped: [stops.md](stops.md). In the log, `stops.run_not_ended` and `stops.run_not_told` name a run that could not be ended or told, and `stops.round_failed` says that the database was away. Each is tried again after two seconds. Nothing new begins in the meantime, because each step asks by itself.
+
+The part `recovery` compares the database with the object store every ten seconds, and holds the actions of all areas when the database came back from a backup: [restore.md](restore.md). In the log, `database_came_back` says why and since when, `actions_wait_after_restore` at each start that an area still waits, `area_opened` who opened one, and `installation_not_compared` that the database or the object store was away.
 
 ## What it deletes by itself
 

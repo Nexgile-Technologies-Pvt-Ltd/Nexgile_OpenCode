@@ -1103,6 +1103,51 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** After the database came back from a backup: whether the actions of the area still wait, and for what. */
+  'recovery.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      recovery: {
+        why: "older" | "other" | "missing" | "by_hand"
+        beganAt: string
+        backTo: string | null
+        openedAt: string | null
+        openedBy: string | null
+        openedByName: string | null
+        reason: string | null
+        lookUntil: string | null
+      } | null
+      otherRuns: "yes" | "no" | "unknown"
+      waiting: {
+        notThere: number
+        unclear: number
+      }
+      actions: Array<{
+        questionId: string
+        runId: string
+        action: string
+        saw: "not_there" | "unclear"
+        askedAt: string
+      }>
+    }
+  }
+  /** Lets the actions of the area leave again after a restore. Those that their business system does not show are done now. */
+  'recovery.open': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      opened: true
+    }
+  }
   /** The releases that Studio has for this Runtime, as it said last, and which of them this area has. `connection` is null while the two are not connected. */
   'studio.releases': {
     params: {
@@ -3177,6 +3222,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'stops.list': { method: 'GET', path: '/api/v1/areas/{area}/stops', roles: ['*'] },
   'stops.set': { method: 'POST', path: '/api/v1/areas/{area}/stops', roles: ['operator'] },
   'stops.lift': { method: 'DELETE', path: '/api/v1/areas/{area}/stops/{stop}', roles: ['operator'] },
+  'recovery.get': { method: 'GET', path: '/api/v1/areas/{area}/recovery', roles: ['*'] },
+  'recovery.open': { method: 'POST', path: '/api/v1/areas/{area}/recovery/open', roles: ['operator'] },
   'studio.releases': { method: 'GET', path: '/api/v1/areas/{area}/studio/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'studio.install': { method: 'POST', path: '/api/v1/areas/{area}/studio/releases/{digest}/install', roles: ['operator'] },
   'sources.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/source-changes', roles: ['*'] },

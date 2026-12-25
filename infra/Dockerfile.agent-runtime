@@ -107,6 +107,7 @@ COPY --from=deps /app/packages /app/packages
 COPY --from=deps /app/apps/agent-runtime /app/apps/agent-runtime
 # Sources only; .dockerignore drops tests. Every workspace package that the program loads, and those the root package.json's `overrides`
 # install in place of an npm package (infra/tests/image-rules.test.ts checks it).
+COPY packages/adk/src /app/packages/adk/src
 COPY packages/agent-ontology/src /app/packages/agent-ontology/src
 COPY packages/agent-runtime/src /app/packages/agent-runtime/src
 COPY packages/agent-runtime/migrations /app/packages/agent-runtime/migrations

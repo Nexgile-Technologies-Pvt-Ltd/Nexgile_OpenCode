@@ -3,3 +3,4 @@ export { migrateEngine, PostgresEngine, type RunResult } from './postgres-engine
 export { stepAtWork } from './execution.ts'
 export type { EngineNotice, EngineSettings } from './settings.ts'
 export type { FailedRun, OpenRun, RunTrouble } from './operator.ts'
+export { checkEngine, type EngineCheck } from './restored.ts'

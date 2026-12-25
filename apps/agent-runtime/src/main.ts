@@ -7,6 +7,7 @@
  *     bun run src/main.ts migrate    brings the tables of the database up to date, with the login of its owner
  *     bun run src/main.ts record     checks and exports the record, and deletes the personal data of a case (record-command.ts)
  *     bun run src/main.ts stops      stops runs, agents or everything, and lets them go on, also when the sign-in service or the Runtime is down (stops-command.ts)
+ *     bun run src/main.ts recovery   after the database came back from a backup: what waits, and the areas that are opened again (recovery-command.ts)
  *     bun run src/main.ts studio     connects this Runtime with Nexgile Studio, says how that is, and ends it (studio-command.ts)
  *     bun run src/main.ts draft-map  drafts the business map from a SQL database, the OpenAPI file of a service or written procedures (draft-map.ts). It needs no settings and no Runtime
  *     bun run src/main.ts try-read   checks a connection to a database, an HTTP service or an MCP server, and tries a read of a package with it (try-read.ts). It needs no settings either
@@ -21,6 +22,7 @@ import { StoreError } from '@nexgile/agent-runtime/store'
 import { draftMap } from './draft-map.ts'
 import { migrateDatabase, startProgram, type Program } from './program.ts'
 import { readRecordCommand, RECORD_USAGE, recordCommand } from './record-command.ts'
+import { readRecoveryCommand, RECOVERY_USAGE, recoveryCommand } from './recovery-command.ts'
 import { DEFAULT_SETTINGS, readSettings, SettingsError } from './settings.ts'
 import { readStopsCommand, STOPS_USAGE, stopsCommand } from './stops-command.ts'
 import { readStudioCommand, STUDIO_USAGE, studioCommand } from './studio-command.ts'
@@ -33,7 +35,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, stops, studio, draft-map, check-map, try-read, try-models, version'
+const COMMANDS = 'run, check, migrate, record, stops, recovery, studio, draft-map, check-map, try-read, try-models, version'
 
 /** In development nobody waits for the end of long work: an open run goes on at the next start. */
 const DEVELOPMENT_STOP_MS = 5_000
@@ -73,12 +75,17 @@ export async function main(args: string[], output: Output, env: Record<string, s
     output.err(STOPS_USAGE)
     return 2
   }
+  const recovery = command === 'recovery' ? readRecoveryCommand(rest) : null
+  if (command === 'recovery' && !recovery) {
+    output.err(RECOVERY_USAGE)
+    return 2
+  }
   const studio = command === 'studio' ? readStudioCommand(rest) : null
   if (command === 'studio' && !studio) {
     output.err(STUDIO_USAGE)
     return 2
   }
-  const own = record ?? stops ?? studio
+  const own = record ?? stops ?? recovery ?? studio
   if (!own && command !== 'run' && command !== 'check' && command !== 'migrate' && command !== 'try-models') {
     output.err(command === undefined ? `Name a command: ${COMMANDS}` : `Unknown command ${JSON.stringify(command)}. There are: ${COMMANDS}`)
     return 2
@@ -92,6 +99,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
     const settings = readSettings(path, env)
     if (record) return await recordCommand(record, settings, output, env)
     if (stops) return await stopsCommand(stops, settings, output, env)
+    if (recovery) return await recoveryCommand(recovery, settings, output, env)
     if (studio) return await studioCommand(studio, settings, output, env)
     if (command === 'check') {
       output.out(`${path}: every setting can be read. ${settings.areas.length} ${settings.areas.length === 1 ? 'area' : 'areas'}: ${settings.areas.map((area) => area.id).join(', ')}.`)

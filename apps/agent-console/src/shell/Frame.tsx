@@ -7,6 +7,7 @@ import { useConsole, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Link } from '../ui/Link.tsx'
 import { PRODUCT } from '../ui/product.ts'
+import { AfterRestore } from './AfterRestore.tsx'
 import { Notices } from './Notices.tsx'
 
 const SELECT = 'min-h-8 pointer-coarse:min-h-11 max-w-full min-w-0 truncate rounded-md border border-control bg-paper px-2 text-label'
@@ -85,6 +86,7 @@ export function Frame({ me, area, page, children }: FrameProps) {
       <div className="print:hidden">
         <Notices />
       </div>
+      {area && <AfterRestore key={area.id} area={area} />}
       <div className="flex flex-1 flex-col md:flex-row">
         {area && (
           <nav aria-label={t('shell.pages')} className="px-2 py-2 print:hidden md:w-52 md:shrink-0 md:py-4">

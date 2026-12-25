@@ -124,7 +124,7 @@ export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAtte
 }
 
 export interface SweepResult {
-  /** Claims of stopped processes that were ended: the call never left. */
+  /** Claims of stopped processes that were ended: the call never left. After a restore: that are looked for from now on. */
   neverSent: number
   /** Attempts that were looked at. */
   looked: number
@@ -138,6 +138,8 @@ export interface SweepResult {
 
 export interface SweepOptions extends ResolveOptions {
   limit?: number
+  /** The database came back from a backup: what it knows as claimed may have been sent since. */
+  isRestored?: boolean
   onFailure?: (attemptId: string, err: unknown) => void
 }
 
@@ -180,7 +182,7 @@ export async function sweepArea(ledger: PostgresLedger, areaId: string, toolsOf:
     if (after.kind === 'contradiction') result.contradicted++
   }
 
-  result.neverSent = await ledger.endStaleClaims(areaId, STALE_CLAIM_MS, { onFailure })
+  result.neverSent = await ledger.endStaleClaims(areaId, STALE_CLAIM_MS, { onFailure, mayHaveLeft: options.isRestored ?? false })
   const due = await ledger.due(areaId, options.limit)
   await Promise.all(
     Array.from({ length: LOOKS_AT_ONCE }, async () => {

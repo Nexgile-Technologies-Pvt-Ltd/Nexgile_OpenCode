@@ -87,7 +87,8 @@ export async function listRecordLists(tx: AreaTx, page: { after?: number; limit?
 
 /**
  * The first list that is not as it was made: it is gone (`missing`), the list after it names another one (`replaced`), or it has more or
- * fewer runs than it was signed with (`runs`). Null: none. One query over all lists; the digests are not made again.
+ * fewer runs than it was signed with (`runs`). Null: none. A list that a restore has lost is not missing. One query over all lists; the digests
+ * are not made again.
  */
 export async function findBrokenList(tx: AreaTx): Promise<{ number: number; how: 'missing' | 'replaced' | 'runs'; signed: number; there: number } | null> {
   return one(
@@ -98,10 +99,15 @@ export async function findBrokenList(tx: AreaTx): Promise<{ number: number; how:
         select l.number, l.run_count as signed, coalesce(there.runs, 0) as there, l.previous_digest,
           coalesce(lag(l.number) over (order by l.number), 0) as before, lag(l.digest) over (order by l.number) as digest_before
         from record_lists l left join there on there.list_number = l.number where l.area_id = ${tx.area}
+      ), lost as (
+        select lists_from as "from", lists_to as "to" from recoveries where area_id = ${tx.area} and lists_from is not null
       )
-      select case when before + 1 <> number then before + 1 when previous_digest is distinct from digest_before then before else number end as number,
-        case when before + 1 <> number then 'missing' when previous_digest is distinct from digest_before then 'replaced' else 'runs' end as how, signed, there
-      from lists where before + 1 <> number or previous_digest is distinct from digest_before or signed <> there order by lists.number limit 1`,
+      select case when gap.first is not null then gap.first when previous_digest is distinct from digest_before then before else number end as number,
+        case when gap.first is not null then 'missing' when previous_digest is distinct from digest_before then 'replaced' else 'runs' end as how, signed, there
+      from lists cross join lateral (
+        select min(n) as first from (select before + 1 as n union select "to" + 1 from lost) numbers where n > before and n < number and not exists (select 1 from lost where n between "from" and "to")
+      ) gap
+      where gap.first is not null or previous_digest is distinct from digest_before or signed <> there order by lists.number limit 1`,
   )
 }
 

@@ -22,6 +22,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 - One area does not see the runs, approvals and systems of another.
 - A package that was changed, or that nobody signed whom you trust, does not start.
 - An operator can stop one tool, one agent or everything, and it holds from the next step on ([stops](stops.md)).
+- After the database came back from a backup, no action leaves until an operator has compared the business systems with what waits ([restore](restore.md)).
 - Every step is in a [record](record.md) that shows when somebody changed it afterwards.
 
 ## What stays, and what you can do about it

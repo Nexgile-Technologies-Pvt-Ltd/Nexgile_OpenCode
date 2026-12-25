@@ -76,7 +76,7 @@ Two schemas in the [Runtime's database](database.md), beside the tables of the a
 - Results and signals up to 64 KB stand in these tables, larger ones in the object store under `_engine/<run>/<sha256>`. So the tables hold what the run read and wrote, also personal data. Whoever deletes a run calls `forget(runId)`.
 - These tables have no area. The engine knows a run by its id only, and no page and no interface reads them without checking the area of the run first.
 - The owner's login runs `migrateStore` first and `migrateEngine` second. Two programs may do it at the same moment.
-- A copy of the database holds the open runs too. Restore the database and the object store to the same moment, and expect the steps after that moment to be done again.
+- A copy of the database holds the open runs too. After a restore the steps since that moment are done again, and the actions among them wait for an operator: [restore.md](restore.md).
 
 ## Limits
 

@@ -87,6 +87,16 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     expect(spec.template.spec.terminationGracePeriodSeconds).toBeGreaterThanOrEqual(45)
   })
 
+  test('in maintenance, one pod waits for commands and nothing of the Runtime works beside it', () => {
+    const { spec } = find(render({ ...LEAST, maintenance: true }).resources, 'Deployment')
+    const [container] = spec.template.spec.containers
+    // "Recreate": the pods that worked are gone before this one comes
+    expect(spec).toMatchObject({ replicas: 1, strategy: { type: 'Recreate' } })
+    expect(spec.strategy.rollingUpdate).toBeUndefined()
+    expect(container).toMatchObject({ command: ['sleep', 'infinity'], volumeMounts: expect.arrayContaining([expect.objectContaining({ mountPath: '/etc/nexgile-agents' })]) })
+    for (const name of ['args', 'ports', 'livenessProbe', 'readinessProbe', 'startupProbe', 'lifecycle']) expect(container[name]).toBeUndefined()
+  })
+
   test('only the task of the migration gets the login of the owner', () => {
     const { resources } = render(LEAST)
     const holders = resources.filter((one) => JSON.stringify(one).includes('agents-owner')).map(({ kind, metadata }) => `${kind} ${metadata.name}`)

@@ -153,6 +153,7 @@ const TABLES: Record<string, string> = {
   record_list_runs: 'x.run_id = $run',
   question_files: 'x.question_id in (select id from questions where run_id = $run)',
   access_questions: 'x.question_id in (select id from questions where run_id = $run)',
+  recovery_questions: 'x.question_id in (select id from questions where run_id = $run)',
   decisions: 'x.approval_id in (select id from approvals where run_id = $run) or x.question_id in (select id from questions where run_id = $run)',
   notices: "x.about_id in ('approval-' || $run, 'question-' || $run)",
   write_rights: 'x.run_id = $run',
@@ -228,6 +229,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'questions.to_people': 'employees who were asked',
   'questions.last_step': 'a word of ours',
   'access_questions.*': 'which employee was asked to connect which system',
+  'recovery_questions.*': 'names of a restore, of a question and of an action, and a word of ours',
   'decisions.answer': 'a word of ours',
   'decisions.role': 'of the installation',
   'trigger_events.state': 'a word of ours',
@@ -420,7 +422,7 @@ describe('the time that records stay', () => {
 
     const [, event] = (await w.sql`select type, actor_kind, details from area_events order by number`) as Array<{ type: string; details: object }>
     expect(event).toMatchObject({ type: 'records.deleted', actor_kind: 'system', details: { days: 30, runs: 1, events: 5 } })
-    expect(await verifyArea(check, 'finance')).toEqual({ runs: 3, deletedRuns: 1, events: 6, areaEvents: 2, lists: 2, notListed: 0, problems: [] })
+    expect(await verifyArea(check, 'finance')).toEqual({ runs: 3, deletedRuns: 1, events: 6, areaEvents: 2, lists: 2, lostLists: [], notListed: 0, problems: [] })
     expect(await verifyRecord(check, old)).toEqual({ events: 0, notListed: 0, isDeleted: true, problem: null })
     expect(await w.record.read({ ...old, after: 0, limit: 10 })).toEqual([])
     // nothing more to do, until the key of the case holds back no second start any more

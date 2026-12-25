@@ -39,6 +39,10 @@ migration:
 # With one, the Runtime is away for some seconds while its place is taken by a new one. No run is lost
 replicas: 2
 
+# The Runtime does not work, and one pod waits for commands: kubectl exec deployment/agents -- nexgile-agent-runtime recovery check.
+# For work on a database that came back from a backup (docs/agents/restore.md)
+maintenance: false
+
 # The certificate authorities of your company, beside the public ones: a ConfigMap with a file in the PEM format
 extraAuthorities:
   configMap: ""

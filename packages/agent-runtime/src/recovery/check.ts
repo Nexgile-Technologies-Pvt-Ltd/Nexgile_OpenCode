@@ -1,0 +1,80 @@
+/**
+ * A look at a restored database before the Runtime starts on it (SHP-2, #1438): is the record whole, does the engine know the open runs, are
+ * the bytes there that rows name, and are the keys in the settings. It changes nothing.
+ */
+import { checkEngine } from '../engine/index.ts'
+import { type AreaCheck, type CheckOptions, verifyArea } from '../record/index.ts'
+import { countByKey, countOpenWork, listNamedObjects, listRunsOfEngine, type NamedObject, type OpenWork, sha256 } from '../store/index.ts'
+
+export interface RestoredArea {
+  record: AreaCheck
+  work: OpenWork
+  /** Open runs that never go on, because the engine does not know them. */
+  notInEngine: string[]
+  objects: {
+    named: number
+    /** Names of objects whose bytes are gone or were changed, `most` at the most. */
+    lost: string[]
+    lostCount: number
+  }
+  /** Keys that `encryptionKeys` of the settings lacks, and how much was encrypted with each. */
+  missingKeys: Array<{ keyId: string; count: number }>
+}
+
+export interface RestoredOptions extends CheckOptions {
+  databaseUrl: string
+  /** The names of the keys of the settings. */
+  keyIds: readonly string[]
+  /** How many names of lost objects are given. */
+  most?: number
+}
+
+const PAGE = 500
+const READ_AT_ONCE = 8
+
+/** Whether something is missing without which the area cannot go on as before. */
+export const isWhole = ({ record, notInEngine, objects, missingKeys }: RestoredArea): boolean => record.problems.length === 0 && notInEngine.length === 0 && objects.lostCount === 0 && missingKeys.length === 0
+
+export async function checkRestored(options: RestoredOptions, areaId: string): Promise<RestoredArea> {
+  const { store, databaseUrl, keyIds, most = 20 } = options
+  const inArea = store.inArea.bind(store)
+  const objects = { named: 0, lost: [] as string[], lostCount: 0 }
+  const lose = (object: string) => {
+    if (++objects.lostCount <= most) objects.lost.push(object)
+  }
+
+  const notInEngine: string[] = []
+  for (let after = ''; ; ) {
+    const runIds = await inArea(areaId, (tx) => listRunsOfEngine(tx, { after, limit: PAGE }), 'recovery.check')
+    const engine = await checkEngine({ databaseUrl, objects: store.objects }, runIds)
+    notInEngine.push(...engine.notKnown)
+    for (const { object } of engine.lost) lose(object)
+    if (runIds.length < PAGE) break
+    after = runIds.at(-1)!
+  }
+
+  for (let after = ''; ; ) {
+    const page = await inArea(areaId, (tx) => listNamedObjects(tx, { after, limit: PAGE }), 'recovery.check')
+    objects.named += page.length
+    after = page.at(-1)?.object ?? ''
+    const left = [...page]
+    await Promise.all(Array.from({ length: READ_AT_ONCE }, async () => {
+      for (let one = left.shift(); one !== undefined; one = left.shift()) if (!(await isThere(options, one))) lose(one.object)
+    }))
+    if (page.length < PAGE) break
+  }
+
+  const keys = await inArea(areaId, (tx) => countByKey(tx), 'recovery.check')
+  return {
+    record: await verifyArea(options, areaId, { most }),
+    work: await inArea(areaId, (tx) => countOpenWork(tx), 'recovery.check'),
+    notInEngine,
+    objects,
+    missingKeys: keys.filter(({ keyId }) => !keyIds.includes(keyId)),
+  }
+}
+
+async function isThere({ store }: RestoredOptions, { object, digest, size }: NamedObject): Promise<boolean> {
+  const bytes = await store.objects.get(object)
+  return bytes !== null && (size === null || bytes.length === size) && sha256(bytes) === digest
+}

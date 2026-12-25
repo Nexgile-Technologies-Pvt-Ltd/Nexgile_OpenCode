@@ -39,7 +39,7 @@ This is for a look, not for work: the company is made up, and there is one repli
 | --- | --- | --- |
 | Kubernetes 1.31 or later, with 1 processor and 2 GB of memory free on two machines | Two replicas of the Runtime | The people of your cluster |
 | `kubectl`, `helm` (the newest of version 3 or 4), `docker` and [`cosign`](https://docs.sigstore.dev/cosign/system_config/installation/) on your machine | The steps below | You |
-| PostgreSQL 16 or later: Amazon RDS, Azure Database for PostgreSQL, or your own | Runs, decisions, people. With copies, as for every database that matters | The people of your databases |
+| PostgreSQL 16 or later: Amazon RDS, Azure Database for PostgreSQL, or your own | Runs, decisions, people. With [copies](restore.md#what-to-keep), as for every database that matters | The people of your databases |
 | A bucket of S3, or a container of Azure Blob Storage | Large values and files | The people of your cloud |
 | A sign-in service that speaks OpenID Connect, such as Microsoft Entra ID, Okta or Keycloak | People sign in with their account of the company | The people of your accounts |
 | An address with a certificate, such as `https://agents.example.com`, and an ingress controller or a load balancer | The way in | The people of your network |
@@ -274,12 +274,12 @@ With one replica, nobody is there until a new one has started, and the runs go o
 ## Updates
 
 1. Read what changed, and check the images as in step 1.
-2. **Copy the database.** A newer version may add to the tables. The older program works with what was added, but a copy is the only way back from anything else that goes wrong.
+2. **Copy the database.** A newer version may add to the tables. The older program works with what was added, but a copy is the only way back from anything else that goes wrong. What to copy, and what happens after a restore, is in [restore.md](restore.md).
 3. `helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --wait`
 
 The task brings the tables up to date, and then one replica after the other is replaced. A changed file with settings is put in place by the same command. When the task fails, the old version works on.
 
-To go back, `helm rollback agents`: the older program starts on the tables of the newer one and writes `database_is_newer` into its log. When it stops with `newer_database` instead, that version asked for more, and what changed says so: stop the Runtime (`kubectl scale deployment/agents --replicas 0`), bring back the copy of the database, and install the older version ([which versions work with which tables](database.md#versions)).
+To go back, `helm rollback agents`: the older program starts on the tables of the newer one and writes `database_is_newer` into its log. When it stops with `newer_database` instead, that version asked for more, and what changed says so: stop the Runtime (`kubectl scale deployment/agents --replicas 0`), [bring back the copy of the database](restore.md#bring-it-back), and install the older version ([which versions work with which tables](database.md#versions)).
 
 ## Take it away
 

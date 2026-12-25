@@ -19,6 +19,8 @@ export interface RunFacts {
   isMarked: boolean
   /** It has its end. What it asked for may still be on its way. */
   isOver: boolean
+  /** The database came back from a backup, so an action may be done already. `isOpened`: an operator has let actions leave again. */
+  afterRestore: { id: string; isOpened: boolean } | null
 }
 
 export interface PersonFacts {
@@ -69,6 +71,14 @@ export interface PeopleAccess {
   ask(request: { scope: ActionRequest['scope']; requestKey: string; connection: string; personId: string }): Promise<{ kind: 'ready' } | { kind: 'needs_access'; questionId: string } | { kind: 'no'; message: string }>
 }
 
+/** The operators, after a restore from a backup: `Recoveries` of `../recovery`. */
+export interface Operators {
+  /** What an operator says about an action of which nobody knows whether it was done already. The same request gives the same question, until it is answered. */
+  ask(what: { scope: ActionRequest['scope']; requestKey: string; recoveryId: string; action: string; key: readonly string[]; saw: 'not_there' | 'unclear'; why: string }): Promise<
+    { kind: 'waits'; questionId: string } | { kind: 'do_it' } | { kind: 'leave_it' } | { kind: 'it_happened'; person: string; where: string }
+  >
+}
+
 /** For what the answer to the agent does not say. Never holds an input, an answer of a system or a secret. */
 export interface GatewayLog {
   warn(event: string, details: Record<string, string | number | null>): void
@@ -94,6 +104,8 @@ export interface GatewayParts {
   aroundCalls?: AroundCalls
   /** Without it, no system is used with the account of a person. */
   personAccess?: PeopleAccess
+  /** Without them, what cannot be told after a restore is refused. */
+  operators?: Operators
   clock: Clock
   log: GatewayLog
 }

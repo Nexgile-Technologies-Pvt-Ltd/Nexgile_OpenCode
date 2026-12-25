@@ -103,6 +103,7 @@ async function check(store: Store, copies: ObjectStore | null, { area: areaId, r
   const found = await verifyArea(options, areaId)
   output.out(`Runs: ${number(found.runs)}. Records deleted after their time: ${number(found.deletedRuns)}.`)
   output.out(`Events: ${number(found.events)} of runs, ${number(found.areaEvents)} of the area. Signed lists: ${number(found.lists)}. On no list yet: ${number(found.notListed)}.`)
+  for (const { from, to, at } of found.lostLists) output.out(`${from === to ? `List ${number(from)} is` : `The lists ${number(from)} to ${number(to)} are`} not here: the database came back from a backup, which was found on ${at.toISOString()}. The other place has ${from === to ? 'its copy' : 'their copies'}.`)
   if (!copies) output.out('There are no copies of the lists in another place, so a list that was taken away with everything after it is not found.')
   return say(found.problems)
 }

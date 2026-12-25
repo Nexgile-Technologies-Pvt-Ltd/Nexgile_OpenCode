@@ -9,7 +9,8 @@
  *    5. Input     it does not fit the schema, or a check of the content refuses it
  *    6. Policy    no policy allows it, or another agent has the right to change this object in the case. For a system that is used with the
  *                 person's own account, the person is asked for it here
- *    7. Key       it was done before: the first result comes back
+ *    7. Key       it was done before: the first result comes back. After a restore from a backup the key alone does not tell:
+ *                 it is looked for in the business system, and what cannot be told waits for an operator
  *    8. Approval  a person has to say yes: it waits, and begins again at 1 with the approval
  *    9. Data      what the decision rests on has changed since it was read
  *   10. Limit     the amount is not left. The amount and the key are taken in one transaction
@@ -51,6 +52,8 @@ const NAMED_CHANGES = 20
 const SAYS_NOTHING_ABOUT_A_YES: ReadonlySet<string> = new Set(['stopped', 'unavailable', 'approval_refused'])
 /** An approval that a check of the content asks for, when the package names nobody for the action. */
 const CONTENT_APPROVAL = { deadlineMs: 24 * 3_600_000, endMs: 48 * 3_600_000 }
+/** What happened already counts in its limits, also when it is more than they allow. */
+const NO_MAXIMUM = '999999999999999'
 /** What the ledger may need on top of the call, to write down the answer. */
 const ANSWER_WITHIN_MS = WRITE_WITHIN_MS + 10_000
 
@@ -328,7 +331,8 @@ export class Gateway implements ActionGateway {
     const claim = this.claimOf(p, tool, input, who.timeZone) // the key of 7 and the amounts of 10
     const isAsked = this.needsApproval(p, tool, input, who.timeZone)
     // with nothing between them, the key and the limit are one question to the ledger, which then writes the event too
-    let looksFirst = isAsked || input.raisesApproval || request.observationIds.length > 0
+    const { afterRestore } = p.run
+    let looksFirst = isAsked || input.raisesApproval || request.observationIds.length > 0 || afterRestore !== null
     if (looksFirst) await this.noteAsked(p)
 
     for (;; looksFirst = true) {
@@ -344,13 +348,15 @@ export class Gateway implements ActionGateway {
           return this.answer(p, end)
         }
       }
+      const ended = afterRestore && (await this.beforeRestore(p, tool, input, claim, policies, afterRestore))
+      if (ended) return ended
+
       const approval = isAsked || input.raisesApproval ? await this.approval(p, tool, input, claim, isAsked) : null // 8
       if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
       const seen = await this.data(p, tool, input.value) // 9
       p.signal?.throwIfAborted()
 
-      const note: AttemptNote = { by: p.by, forPerson: request.forPerson, allowedBy: approval ? [...policies, approval.approvalId] : policies, ...seen, asked: inputDigest(request.input), accounts: Object.fromEntries(connectionsOf(tool).map((name) => [name, p.accounts.get(name)!])) }
-      const taken = await this.parts.ledger.claim(claim, { shown: { input: input.shown, key: this.shownKey(p, tool, input, who.timeZone) }, note, ...(p.undoes === null ? {} : { undoes: p.undoes }) }) // 10
+      const taken = await this.parts.ledger.claim(claim, this.beside(p, tool, input, who.timeZone, { allowedBy: approval ? [...policies, approval.approvalId] : policies, ...seen })) // 10
       if (taken.kind === 'over_limit') throw new Refused('over_limit', this.overLimit(p, tool, claim, taken), { counter: taken.counter, left: taken.left })
       if (taken.kind === 'refused') throw new Refused('bad_input', taken.message)
       if (taken.kind === 'key_reused' || (taken.kind === 'exists' && !(isOwn(p, taken.attempt) && taken.attempt.state === 'claimed'))) continue
@@ -618,6 +624,58 @@ export class Gateway implements ActionGateway {
     })
   }
 
+  /**
+   * The database came back from a backup, and does not know what was done since: the business system is asked before anything leaves. Null:
+   * it was not done, and may be done now.
+   */
+  private async beforeRestore(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, allowedBy: string[], { id, isOpened }: NonNullable<RunFacts['afterRestore']>): Promise<ActionResult | null> {
+    const { scope, requestKey, forPerson } = p.request
+    const timeZone = p.release.workflow(p.run.workflowId)?.timeZone ?? p.run.timeZone
+    const seen = await this.systems.look(this.asking(p), tool, input.value, forPerson, runOf(p.request, p.run, timeZone))
+    p.signal?.throwIfAborted()
+    const beside = this.beside(p, tool, input, timeZone, { allowedBy, version: null, foundAfter: id })
+    if (seen.saw === 'happened') return this.answer(p, await this.wasDone(p, claim, beside, async ({ attemptId }) => (await this.parts.ledger.saw(scope.areaId, attemptId, seen, 'check', scope.runId)).attempt))
+    const saw = seen.saw === 'not_happened' ? 'not_there' : 'unclear'
+    if (saw === 'not_there' && (isOpened || p.undoes !== null)) return null
+    const why = seen.saw === 'said_done' ? '' : seen.message
+    // a person does this with their own hand, and looks for themselves
+    if (p.undoes !== null) throw new Refused('unavailable', `The database came back from a backup, and nobody can tell now whether this was taken back since then. ${why}`)
+
+    if (!this.parts.operators) throw new Error('gateway: nobody can be asked')
+    const word = await this.parts.operators.ask({ scope, requestKey, recoveryId: id, action: tool.id, key: beside.shown.key, saw, why })
+    switch (word.kind) {
+      case 'waits':
+        return { kind: 'needs_access', questionId: word.questionId }
+      case 'do_it':
+        return null
+      case 'leave_it':
+        throw new Refused('approval_refused', 'The database came back from a backup, and an operator said that this is not to be done.', { recovery: id })
+      case 'it_happened': {
+        const by = { actor: { kind: 'person', id: word.person } as const, saw: word.where }
+        return this.answer(p, await this.wasDone(p, claim, beside, ({ attemptId }) => this.parts.ledger.settle(scope.areaId, attemptId, { state: 'done', output: null }, by)))
+      }
+    }
+  }
+
+  /** Writes down what was done without this ledger. `end` says so for the attempt. */
+  private async wasDone({ request: { scope } }: Passage, claim: Claim, beside: ReturnType<Gateway['beside']>, end: (attempt: LedgerAttempt) => Promise<LedgerAttempt>): Promise<LedgerAttempt> {
+    const { ledger } = this.parts
+    const taken = await ledger.claim({ ...claim, limits: claim.limits.map((limit) => ({ ...limit, max: NO_MAXIMUM })) }, beside)
+    if (taken.kind === 'key_reused') throw new Refused('key_reused', 'This was done before with another input. If it is other work, it needs another key.', { attemptId: taken.attempt.attemptId })
+    if (taken.kind === 'over_limit' || taken.kind === 'refused') throw new Refused('bad_input', taken.kind === 'refused' ? taken.message : 'The amount of this action cannot be counted.')
+    const attempt = taken.attempt as LedgerAttempt
+    if (attempt.state === 'claimed') await ledger.send(scope.areaId, attempt.attemptId, { answerWithinMs: 0, seen: 0 })
+    else if (attempt.state !== 'sent') return attempt
+    return end(attempt)
+  }
+
+  /** What is kept beside a claim. */
+  private beside(p: Passage, tool: PreparedAction, input: CheckedInput, timeZone: string, more: Pick<AttemptNote, 'allowedBy' | 'version' | 'versionOf' | 'foundAfter'>) {
+    const accounts = Object.fromEntries(connectionsOf(tool).map((name) => [name, p.accounts.get(name)!]))
+    const note: AttemptNote = { by: p.by, forPerson: p.request.forPerson, ...more, asked: inputDigest(p.request.input), accounts }
+    return { shown: { input: input.shown, key: this.shownKey(p, tool, input, timeZone) }, note, ...(p.undoes === null ? {} : { undoes: p.undoes }) }
+  }
+
   private claimOf(p: Passage, tool: PreparedAction, checked: CheckedInput, timeZone: string): Claim {
     const { request, run } = p
     const value = plainAmounts(tool.input, checked.value) as JsonObject
@@ -745,8 +803,10 @@ export class Gateway implements ActionGateway {
       heldBack: async () => {
         const stop = await this.stopFor({ scope, requestKey, toolId: actionId, agentIds: by?.kind === 'agent' ? [by.id, ...(by.calledBy === undefined ? [] : [by.calledBy])] : [], workflowId: run.workflowId, accounts: known }, tool)
         if (stop) return { code: 'stopped', message: 'A person stopped this before the call could be repeated, and the business system shows that nothing happened.', details: { ...BY_STOP, stopId: stop.stopId } }
+        const now = await this.parts.facts.run(scope.areaId, scope.runId)
+        if (now?.afterRestore?.isOpened === false) return { code: 'unavailable', message: 'The database came back from a backup, and no action leaves until an operator has opened the area again. The business system shows that nothing happened.', details: BY_STOP }
         // A stop that ends one run is over with it, and nobody waits for the result of a run that was canceled
-        if (isUndoKey(requestKey) || !(await this.parts.facts.run(scope.areaId, scope.runId))?.isOver) return null
+        if (isUndoKey(requestKey) || !now?.isOver) return null
         return { code: 'canceled', message: 'The run was over before the call could be repeated, and the business system shows that nothing happened.', details: BY_STOP }
       },
     }

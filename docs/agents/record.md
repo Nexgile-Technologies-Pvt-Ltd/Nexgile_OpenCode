@@ -48,6 +48,8 @@ Run 0193…, event 17: it was changed after it was written.
 
 **The check of one run** (`--run`, and the check of a run in the console) reads the events of this run and the newest list that names it. Of all other lists it looks at whether one is missing or was replaced, and whether each still has as many runs as it was signed with: somebody can take a run from a list and then write its events again. When a list is not as it was, the check says so for every run, because nobody can say which one was on it. It does not compute the digests of the other lists again. Only the check of the whole area does that, so let it run once a day.
 
+After the database [came back from a backup](restore.md), the lists that were signed since are in `record.copies` only. The new lists take the numbers after them, and the check names the gap with the day on which it was found. That is no fault of the record.
+
 **What it does not find:** an event that somebody with every right in the database adds or changes before the next list is signed, so within the last hour. The check says how many events are on no list yet.
 
 An auditor who may not see the settings takes the public key once from an administrator (`record key`) and gives it to the check: `--public-key <key>`. The copies can be checked without the Runtime: each is a file of JSON with `list`, `digest` (SHA-256 of `list` as JSON with sorted names and without spaces), `key` and `signature` (Ed25519, over the text `nexgile.record-list/1 <digest>`).

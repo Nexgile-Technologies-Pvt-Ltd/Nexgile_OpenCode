@@ -17,7 +17,7 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 6. [Policy](policies.md) | No policy allows it, or one of them has an error. For an agent that works for a person both are asked, so it can never do more than that person | `not_allowed` |
 | 6. Person | For a connection with the [account of the person](person-access.md): they have taken back their access. When they have not connected it, the result is `needs_access`, and nothing is refused | `no_access` |
 | 6. Writer | In this case, another agent changes this object, or the agent that asked a helper has not handed the right over to it ([teams](teams.md#one-writer)) | `not_the_writer` |
-| 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused | `key_reused` |
+| 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused. [After a restore](restore.md) the business system is asked too, and what it does not show waits for an operator with the result `needs_access` | `key_reused` |
 | 8. Approval | The package wants one, or a check of the content does: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
 | 9. Data | [What the decision rests on](observations.md) is read again and has changed, or cannot be read any more | `data_changed` |
 | 9. Data | The read, or the connection it goes through, is stopped, so nobody can look | `stopped` |
@@ -38,7 +38,7 @@ When a check could not be made, the code is `unavailable`. An agent reads one se
 | `done` | It happened, and the look showed it. `receipt` is the number of the attempt. `notes` says what the reader has to know about the answer ([below](#notes)) | |
 | `refused` | Nothing happened | An agent can try something else |
 | `waiting` | A person has to say yes | Ask again with the `approvalId` after the signal |
-| `needs_access` | The person for whom it happens has to [connect their account](person-access.md) first. They are asked with the question `questionId`. Nothing left, and nothing counts against a limit | Ask again with the same request after the signal of the question |
+| `needs_access` | The person for whom it happens has to [connect their account](person-access.md) first, or an operator has to say after [a restore](restore.md) whether it was done already. They are asked with the question `questionId`. Nothing left, and nothing counts against a limit | Ask again with the same request after the signal of the question |
 | `failed` | Proven: nothing happened | It can be asked again |
 | `unknown` | Nobody can say whether it happened | A person looks. It is never sent again by itself |
 

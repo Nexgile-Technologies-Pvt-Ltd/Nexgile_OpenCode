@@ -14,6 +14,7 @@ import {
   getAreaRecordEnd,
   lastListOfRun,
   lastRecordList,
+  listLostLists,
   listRecordLists,
   listRunRecordEnds,
   listRunsOfList,
@@ -107,7 +108,9 @@ export class RecordLists {
   private async signRuns(areaId: string, runs: RecordListRun[], problems: RecordProblem[]): Promise<number | null> {
     const { store, clock, signer } = this.options
     for (;;) {
-      const { last, areaEnd } = await store.inArea(areaId, async (tx) => ({ last: await lastRecordList(tx), areaEnd: await getAreaRecordEnd(tx) }), 'record.sign')
+      const { last, areaEnd, lists } = await store.inArea(areaId, async (tx) => ({ last: await lastRecordList(tx), areaEnd: await getAreaRecordEnd(tx), lists: await listLostLists(tx) }), 'record.sign')
+      // after a restore, the numbers that the other place knows are not used again. Until they are known, the next hour signs
+      if (!lists.isKnown) return null
       if (!areaEnd) throw new TypeError(`There is no area ${JSON.stringify(areaId)}`)
       const signedEnd: ChainPlace = last ? { number: last.areaEventNumber, digest: last.areaEventDigest } : BEFORE_THE_FIRST
       let areaPlace: ChainPlace = areaEnd
@@ -120,7 +123,7 @@ export class RecordLists {
       }
       if (runs.length === 0 && areaPlace.number === signedEnd.number) return null
       const list: Unsigned = {
-        number: (last?.number ?? 0) + 1,
+        number: Math.max(last?.number ?? 0, ...lists.lost.map(({ to }) => to)) + 1,
         at: clock.now(),
         areaEventNumber: areaPlace.number,
         areaEventDigest: areaPlace.digest,
@@ -131,6 +134,16 @@ export class RecordLists {
       if (await store.inArea(areaId, (tx) => addRecordList(tx, row, runs), 'record.sign')) return row.number
       // Another program made this number at the same moment. Its list may hold the same runs; that does no harm.
     }
+  }
+
+  /** The lists that the other place has and the database has not: it came back from a backup. */
+  async lost(areaId: string): Promise<{ from: number; to: number } | null> {
+    const { store, copies } = this.options
+    if (!copies) return null
+    const from = ((await store.inArea(areaId, (tx) => lastRecordList(tx), 'record.lost'))?.number ?? 0) + 1
+    let to = from - 1
+    while ((await copies.get(listObject(areaId, to + 1))) !== null) to++
+    return to < from ? null : { from, to }
   }
 
   /** Copies the lists that the other place lacks, the oldest first. Returns how many. After a failure the next call goes on. */

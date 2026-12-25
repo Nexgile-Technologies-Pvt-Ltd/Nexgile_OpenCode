@@ -9,6 +9,7 @@ import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
@@ -54,6 +55,9 @@ export interface Runtime {
   readonly stops: StoredStops
   /** Sets a stop and takes it away. */
   readonly switches: StopSwitches
+  /** Whether this database is an older copy of another one, and what waits for an operator then. */
+  readonly installation: Installation
+  readonly recoveries: Recoveries
   /** Who acts in each area, who answers for them, and which connections they may use. */
   readonly identities: Identities
   /** What is installed: for people who install and activate, and for everything that needs the package of a run. */

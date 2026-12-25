@@ -1,0 +1,149 @@
+/** The look at a restored database: everything that a row names is asked for, and what is missing has its name in the answer (SHP-2, #1438). */
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { cp, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { Json, RunScope } from '../../contracts/index.ts'
+import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
+import { PostgresLedger } from '../../ledger/index.ts'
+import { finished, type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
+import {
+  addApproval, addObservation, addQuestion, addQuestionFile, addStart, endQuestion, endStep, hideValues, type InboxTimes, type Kept, moveRun, putPerson, putPersonAccess, putConnection, putSecret, putTrigger, sha256, startStep,
+} from '../../store/index.ts'
+import { until } from '../../testing/cases.ts'
+import { checkRestored, isWhole } from '../index.ts'
+
+let w: RecordWorld
+let engine: PostgresEngine
+/** Waits for the word "go", after a step with a large answer. */
+let open: RunScope
+const long = (what: string): Json => `${what} ${'that is too long for a row. '.repeat(3000)}`
+const look = (keyIds = ['test'], more: { most?: number } = {}) => checkRestored({ store: w.t.store, databaseUrl: w.t.ownerUrl, keyIds, ...more }, 'finance')
+const objects = () => [...new Bun.Glob('{finance,_engine}/**').scanSync(w.t.folder)].sort()
+
+beforeAll(async () => {
+  w = await recordWorld()
+  const { t, clock } = w
+  const { store } = t
+  await migrateEngine({ databaseUrl: t.ownerUrl })
+  engine = new PostgresEngine({ databaseUrl: t.ownerUrl, objects: store.objects, workerId: 'one' })
+  engine.register('waits@1', async (ctx) => {
+    await ctx.step('big', async () => long('an answer'), { timeoutMs: 5000, attempts: 1, backoffMs: 1, retryOn: 'never' })
+    return (await ctx.waitFor<Json>('go', {})) as Json
+  })
+  await engine.open()
+  open = await w.newRun()
+  await engine.start({ runId: open.runId, program: 'waits@1', input: long('an input') })
+  await until('the run waits', async () => (await engine.openRuns()).some(({ waits }) => waits.length > 0))
+  await engine.signal({ runId: open.runId, name: 'another', signalId: 's', value: long('a signal') })
+  // nobody gave this one to the engine yet, and another one is over
+  const [inLine, over] = [await w.newRun(), await w.newRun()]
+  const at = clock.now()
+  const keep = (value: string): Promise<Kept> => store.keep('finance', `runs/${over.runId}`, long(value))
+  const times: InboxTimes = { askedAt: at, remindAt: at, deadlineAt: at, remindStandInAt: null, endsAt: at, lastStep: null, standInAskedAt: null }
+  const ledger = new PostgresLedger({ store, now: clock.now })
+  const claim = async (requestKey: string, input: Json) => {
+    const taken = await ledger.claim({ scope: over, requestKey, actionId: 'book-refund', key: [requestKey], input: { to: input }, keyIsSent: true, limits: [] })
+    if (taken.kind !== 'claimed') throw new Error(taken.kind)
+    await ledger.send('finance', taken.attempt.attemptId)
+    return taken.attempt.attemptId
+  }
+  await ledger.settle('finance', await claim('done', long('the input of an action')), { state: 'done', output: long('the output of an action') })
+  await ledger.settle('finance', await claim('unclear', 'x'), { state: 'unknown', problem: { code: 'no_answer', message: 'No answer.' } })
+  await claim('on its way', 'x')
+  const file = new TextEncoder().encode('a letter')
+  await store.objects.put(`finance/runs/${over.runId}/${sha256(file)}`, file)
+  const seen = new TextEncoder().encode('what was read')
+  await store.objects.put(`finance/runs/${over.runId}/observations/seen/${sha256(seen)}`, seen)
+  const [release] = await w.sql`select id from releases where area_id = 'finance'`
+  await store.objects.put(`finance/releases/${release.id}/${sha256(seen)}`, seen)
+  await w.sql`update releases set archive_digest = ${sha256(seen)}, archive_size = ${seen.length} where area_id = 'finance'`
+  await store.asAdministrator((tx) => putPerson(tx, { id: 'sam', issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', at }))
+  const kept = Object.fromEntries(await Promise.all(['input', 'output', 'approval', 'question', 'answer', 'result'].map(async (name) => [name, await keep(name)]))) as Record<string, Kept>
+  await store.inArea('finance', async (tx) => {
+    await putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
+    await addStart(tx, { runId: inLine.runId, triggerId: 'form', forPerson: null, accessKey: 'key', content: null, at, waits: true })
+    await startStep(tx, { runId: over.runId, key: 'read', step: 'read', kind: 'agent', input: kept.input!, at })
+    await endStep(tx, { runId: over.runId, key: 'read', state: 'done', output: kept.output!, at })
+    await addObservation(tx, { id: 'seen', runId: over.runId, tool: { kind: 'read', id: 'get-customer' }, input: {}, forPerson: null, at, version: null, digest: 'd', kept: { digest: sha256(seen), size: seen.length, keyId: 'old', until: at } })
+    await hideValues(tx, { caseId: over.caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'older' }], at })
+    await addApproval(tx, { ...times, id: 'approval', runId: over.runId, requestKey: 'a', digest: 'd', rule: 'r', title: 't', effect: 'final', amount: null, request: kept.approval!, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [] })
+    await addQuestion(tx, { ...times, id: 'question', runId: over.runId, requestKey: 'q', title: 't', request: kept.question!, role: 'operator', toPeople: null, standIn: null, about: null })
+    await addQuestionFile(tx, { id: 'file', questionId: 'question', personId: 'sam', field: 'photo', name: 'a.txt', type: 'text/plain', digest: sha256(file), size: file.length, addedAt: at })
+    await endQuestion(tx, { id: 'question', runId: over.runId, about: null }, { state: 'answered', answer: kept.answer!, reason: null, at })
+    await putSecret(tx, { name: 'desk-key', source: 'stored', ciphertext: new Uint8Array([1]), keyId: 'old', by: 'p', at })
+    await putConnection(tx, { name: 'desk', kind: 'mcp', settings: {}, secret: 'desk-key', by: 'p', at })
+    await putPersonAccess(tx, { connection: 'desk', personId: 'sam', sealed: { ciphertext: new Uint8Array([1]), keyId: 'older' }, at })
+    await moveRun(tx, over.runId, { from: ['running'], to: 'done', output: kept.result!, at })
+  })
+  await w.sql`update runs r set (input, input_digest, input_size) = (select null::jsonb, input_digest, input_size from run_steps s where s.run_id = r.id and s.input is null) where r.id = ${over.runId}`
+  await w.record.append(finished(open, 'read', 'x'))
+  await engine.close()
+}, 60_000)
+afterEach(async () => {
+  await cp(`${w.t.folder}.whole`, w.t.folder, { recursive: true }).catch(() => {})
+})
+afterAll(async () => {
+  await rm(`${w.t.folder}.whole`, { recursive: true, force: true })
+  await w.drop()
+})
+
+const lose = async (names: string[]): Promise<void> => {
+  await cp(w.t.folder, `${w.t.folder}.whole`, { recursive: true })
+  for (const name of names) await rm(join(w.t.folder, name))
+}
+
+test('a whole one: what is open, and nothing is missing', async () => {
+  const found = await look(['test', 'old', 'older'])
+  expect(found).toMatchObject({ work: { runs: 2, waiting: 0, onTheirWay: 1, unknown: 1 }, notInEngine: [], objects: { lost: [], lostCount: 0 }, missingKeys: [], record: { runs: 3, events: 1, problems: [] } })
+  expect(isWhole(found)).toBe(true)
+})
+
+test('every object that somebody deletes is named, and one with other bytes too', async () => {
+  const all = objects()
+  // the input, the answer of a step and a signal that nobody took are with the engine
+  expect(all.filter((name) => name.startsWith('_engine/'))).toHaveLength(3)
+  expect(all).toHaveLength(3 + 11)
+  await lose(all)
+  const found = await look()
+  expect(found.objects.lost.toSorted()).toEqual(all)
+  expect(found.objects).toMatchObject({ lostCount: all.length, named: 11 })
+  // of many, only the first are named
+  expect((await look(undefined, { most: 2 })).objects).toMatchObject({ lost: [expect.any(String), expect.any(String)], lostCount: all.length })
+  expect(isWhole(found)).toBe(false)
+  await cp(`${w.t.folder}.whole`, w.t.folder, { recursive: true })
+  expect((await look()).objects.lost).toEqual([])
+  for (const name of [all[0]!, all.at(-1)!]) await writeFile(join(w.t.folder, name), 'other bytes')
+  expect((await look()).objects.lost.toSorted()).toEqual([all[0]!, all.at(-1)!].toSorted())
+})
+
+test('every column that can name an object is asked for', async () => {
+  const pairs = await w.sql`
+    select d.table_name || '.' || d.column_name as name from information_schema.columns d
+    join information_schema.columns s on s.table_schema = d.table_schema and s.table_name = d.table_name and s.column_name = regexp_replace(d.column_name, 'digest$', 'size')
+    where d.table_schema = 'public' and d.column_name like '%digest' order by 1`
+  expect(pairs.map(({ name }: { name: string }) => name)).toEqual([
+    'action_attempts.input_digest', 'action_attempts.output_digest', 'approvals.request_digest', 'observations.kept_digest', 'question_files.digest', 'questions.answer_digest', 'questions.request_digest', 'releases.archive_digest',
+    // the check of the record reads this one
+    'run_events.details_digest',
+    'run_steps.input_digest', 'run_steps.output_digest', 'runs.input_digest', 'runs.output_digest',
+    // only says whether an event came before
+    'trigger_events.body_digest',
+  ])
+})
+
+test('keys that the settings lack, with how much each has encrypted', async () => {
+  await w.record.append({ ...finished(open, 'write', 'a letter to Ada'), event: { type: 'step.finished', v: 1, step: 'write', result: 'done', output: 'a letter to Ada', problem: null, observationIds: [] } })
+  const [{ n }] = await w.sql`select count(*)::int as n from cases where area_id = 'finance' and data_key is not null`
+  expect(n).toBeGreaterThan(0)
+  expect((await look(['new'])).missingKeys).toEqual([{ keyId: 'old', count: 2 }, { keyId: 'older', count: 2 }, { keyId: 'test', count: n }])
+  expect((await look(['new', 'old', 'test'])).missingKeys).toEqual([{ keyId: 'older', count: 2 }])
+})
+
+test('open runs that the engine does not know, and a copy without the schemas of the engine', async () => {
+  await w.sql`update agent_engine_dbos.workflow_status set status = 'SUCCESS' where workflow_uuid = ${open.runId}`
+  expect(await look()).toMatchObject({ notInEngine: [open.runId], objects: { lostCount: 0 } })
+  await w.sql`drop schema agent_engine_dbos cascade`
+  const found = await look(['test', 'old', 'older'])
+  expect(found.notInEngine).toEqual([open.runId])
+  expect(isWhole(found)).toBe(false)
+})
