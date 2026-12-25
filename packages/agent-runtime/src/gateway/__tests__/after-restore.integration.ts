@@ -57,7 +57,7 @@ async function asked(request: ActionRequest): Promise<string> {
   return result.questionId
 }
 const answer = (questionId: string, said: 'do_it' | 'it_happened' | 'leave_it', person = 'otto') => w.people.questions.answer({ areaId: 'finance', questionId, person, answer: { answer: said, where: 'The list of refunds in Ledgerly' } })
-const used = async () => (await w.ledger.used('finance', { counter: 'refund/agent:refund-agent', per: 'day', timeZone: 'Europe/Berlin' })).spent
+const used = async () => (await w.ledger.used('finance', { counter: 'refunds/book-refund/sum-EUR/day/agent:refund-agent', per: 'day', timeZone: 'Europe/Berlin' })).spent
 
 describe('while the area waits', () => {
   test('what was done before is written down as done, and nothing is called', async () => {
@@ -82,9 +82,7 @@ describe('while the area waits', () => {
     booked(first)
     expect((await act(small)).kind).toBe('done')
     expect((await act(first)).kind).toBe('done')
-    const counters = (await w.people.sql`select trim_scale(spent)::text as spent from limit_counters where area_id = 'finance' and spent > 0 order by window_ends_at desc nulls last limit 1`) as Array<{ spent: string }>
-    expect(counters[0]!.spent).toBe('1800')
-    expect(await used()).toBeString()
+    expect(await used()).toBe('1800')
     await open()
     expect(codeOf(await act(book(scope, { amount: '10.00' })))).toBe('refused over_limit')
   })

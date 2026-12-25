@@ -1,23 +1,26 @@
 /**
  * What happens at the gateway in any order. Agents ask, people say yes or no, take things back and say what they saw, answers get lost, reads
- * fail, the program stops, days pass, and the database comes back from a backup. The order is random, and some of it is at the same time.
+ * fail, the program stops, days pass, cases end and are forgotten, somebody stops the area, and the database comes back from a backup. The order is random, and some of it is at the same time.
  *
  * `Books` is the business system and knows what was really done. After each step it is compared with what always holds:
  *   - nothing is booked while it stands there already;
  *   - what a person took back is booked again only with a yes of its own that came after that;
  *   - from 500 euros on, each booking has a yes of its own;
  *   - the bookings of a day stay within the limit;
- *   - "done" is told only of what stands there, and an attempt that is over is what the books say.
+ *   - while a stop holds, nothing is booked;
+ *   - "done" is told only of what stands there, and an attempt that is over is what the books say;
+ *   - in the end the limit has counted what was booked, no more and no less, and what is not booked yet can still be booked.
  *
  * Each run has a number. To repeat one: `ANY_ORDER=17 bun run test:platform any-order`; to try more: `ANY_ORDER=1000-2000`.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { ActionRequest, ActionResult, JsonObject, RunScope, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { sweepArea } from '../../ledger/index.ts'
+import { CaseIsOpen, deletePersonalData, verifyRecord } from '../../record/index.ts'
 import { Installation, openArea, Recoveries, recoveryOf } from '../../recovery/index.ts'
 import { getRecovery } from '../../store/index.ts'
 import { refundsPackage } from './package.ts'
-import { book, type GatewayWorld, gatewayWorld } from './world.ts'
+import { book, type GatewayWorld, gatewayWorld, STOP } from './world.ts'
 
 const DAY = 24 * 3_600_000
 const LIMIT = 1_000
@@ -57,7 +60,7 @@ class Books implements ToolConnector {
   readonly wrong: string[] = []
   next: Next[] = []
   readsFail = false
-  private readonly later: Array<{ at: number; act: () => void }> = []
+  private readonly later: Array<{ at: number; act: (at: number) => void }> = []
   constructor(
     private readonly now: () => number,
     private readonly stop: () => void,
@@ -65,7 +68,7 @@ class Books implements ToolConnector {
   ) {}
 
   get bookings(): readonly Booking[] {
-    for (const one of this.later.splice(0)) if (one.at <= this.now()) one.act(); else this.later.push(one)
+    for (const one of this.later.splice(0)) if (one.at <= this.now()) one.act(one.at); else this.later.push(one)
     return this.all
   }
   of(invoiceId: string): Booking[] {
@@ -84,13 +87,13 @@ class Books implements ToolConnector {
   async write(call: ToolCall): Promise<ToolOutcome> {
     const { invoiceId, refundId, amount } = call.input as Record<string, string>
     const id = refundId ?? `rf-${this.bookings.length + 1}-${invoiceId}`
-    const act = (): void => {
+    const act = (at = this.now()): void => {
       if (refundId !== undefined) {
         const booking = this.all.find((one) => one.id === refundId)
-        if (booking && !booking.canceled) booking.canceled = { at: this.now(), attemptId: call.attemptId! }
+        if (booking && !booking.canceled) booking.canceled = { at, attemptId: call.attemptId! }
         return
       }
-      const booking: Booking = { id, invoiceId: invoiceId!, amount: Number(amount), attemptId: call.attemptId!, at: this.now(), canceled: null }
+      const booking: Booking = { id, invoiceId: invoiceId!, amount: Number(amount), attemptId: call.attemptId!, at, canceled: null }
       const before = this.all.filter((one) => one.invoiceId === invoiceId)
       const problem = this.mayBook(booking, before)
       if (problem) this.wrong.push(`${id} of ${amount}: ${problem}`)
@@ -172,6 +175,12 @@ class Story {
   private follow = { invoiceId: '', steps: 0 }
   private readonly following: Array<() => Promise<unknown>>
   private steps = 0
+  /** Everything of this order came after it. */
+  private readonly since = w.people.clock.now()
+  private readonly allRuns: RunScope[] = []
+  private isStopped = false
+  private toForget: RunScope[] = []
+  private readonly needsTwo: boolean
 
   constructor(
     private readonly random: Random,
@@ -188,8 +197,11 @@ class Story {
       ...some(() => Promise.all([ask(), ask()]), 0, 1), ...some(() => Promise.all([ask(), this.undo()]), 0, 1), ...some(() => Promise.all([ask(), this.sweep()]), 0, 1),
       ...some(() => this.sweep(), 1, 2), ...some(() => this.look(), 1, 2), ...some(() => this.comesBack(), 0, 0, 1, 3), ...some(() => this.operate(), 3, 5),
       ...some(async () => void w.people.clock.forward(random.one([5_000, 60_000, 11 * 60_000])), 0, 1), ...some(async () => void w.people.clock.forward(DAY), 0, 0, 1),
-      ...some(async () => void this.runs.push(await w.newRun()), 0, 1),
+      ...some(() => this.newRun(), 0, 1), ...some(() => this.forget(), 0, 0, 1, 2), ...some(() => this.halt(), 0, 0, 0, 2),
     ]
+    this.needsTwo = random.chance(0.3)
+    const { approval } = w.package.actions['book-refund']! as { approval: { people?: number } }
+    if (this.needsTwo) approval.people = 2
     this.books = new Books(
       () => this.now(),
       () => this.closing.abort(new Error('the program ends')),
@@ -202,6 +214,7 @@ class Story {
 
   /** What always holds for a booking, by what people said and what the books show. */
   private mayBook(booking: Booking, before: Booking[]): string | null {
+    if (this.isStopped) return 'the area is stopped'
     if (before.some(({ canceled }) => canceled === null)) return 'it stands there already'
     const since = Math.max(-Infinity, ...before.map(({ canceled }) => canceled!.at))
     const needs = { again: before.length > 0, amount: booking.amount >= 500 }
@@ -230,7 +243,43 @@ class Story {
   async start(): Promise<void> {
     w.parts.connectors = { of: async (_, name) => (name === 'ledgerly' ? this.books : null) }
     this.begin()
-    this.runs = [await w.newRun(), await w.newRun()]
+    await this.newRun()
+    await this.newRun()
+  }
+
+  private async newRun(): Promise<void> {
+    const run = await w.newRun()
+    this.runs.push(run)
+    this.allRuns.push(run)
+  }
+
+  /** A run ends, and sometimes somebody has its personal data deleted. What it did is asked for by other runs, and nobody asks for it any more. */
+  private async forget(): Promise<void> {
+    const { sql, t, clock, approvals } = w.people
+    const run = this.random.one(this.runs)
+    this.runs = this.runs.filter((one) => one !== run)
+    this.asked = this.asked.filter(({ request }) => request.scope !== run)
+    await sql`update runs set state = 'done', ended_at = ${clock.now()} where id = ${run.runId}`
+    await approvals.withdraw('finance', run.runId, 'The run is over.')
+    if (this.random.chance(0.8)) this.toForget.push(run)
+    this.say(`the run ${run.runId.slice(-4)} ends`)
+    // also one of before, of which an action was not over then
+    for (const one of this.toForget.splice(0)) {
+      try {
+        await deletePersonalData({ store: t.store, clock, keys: w.keys }, 'finance', one.caseId, { actor: { kind: 'person', id: 'otto' }, reason: 'The customer asked for it.' })
+        this.say(`the case of ${one.runId.slice(-4)} is forgotten`)
+      } catch (err) {
+        if (!(err instanceof CaseIsOpen)) throw err
+        this.toForget.push(one)
+      }
+    }
+    if (this.runs.length < 2) await this.newRun()
+  }
+
+  private async halt(): Promise<void> {
+    this.isStopped = !this.isStopped
+    w.stop = () => (this.isStopped ? STOP : null)
+    this.say(this.isStopped ? 'Otto stops the area' : 'Otto lifts the stop')
   }
 
   private async ask(one: Asked): Promise<void> {
@@ -293,9 +342,15 @@ class Story {
     if (waiting.length === 0) return
     const { approvalId, request } = this.random.one(waiting)
     const answer = this.random.chance(0.8) ? 'yes' : 'no'
-    const said = await w.people.approvals.decide({ areaId: 'finance', approvalId: approvalId!, person: 'ada', answer, reason: answer === 'no' ? 'Not this one.' : null }).catch(() => ({ kind: 'gone' }))
-    this.say(`Ada says ${answer} to ${request.requestKey}: ${said.kind}`)
-    if (said.kind === 'taken' && answer === 'yes') this.yes.push({ invoiceId: String(request.input.invoiceId), at: this.now(), forAmount: true })
+    await this.said({ approvalId, request }, answer, this.random.chance(0.5) ? 'ada' : 'ben')
+  }
+
+  private async said({ approvalId, request }: Asked, answer: 'yes' | 'no', person: string): Promise<void> {
+    const said = await w.people.approvals.decide({ areaId: 'finance', approvalId: approvalId!, person, answer, reason: answer === 'no' ? 'Not this one.' : null }).catch(() => ({ kind: 'gone' as const }))
+    const given = said.kind === 'taken' && said.approval.state === 'given'
+    this.say(`${person} says ${answer} to ${request.requestKey}: ${said.kind}${given ? ', given' : ''}`)
+    if (given && this.needsTwo && new Set(said.approval.decisions.map((one) => one.person)).size < 2) this.books.wrong.push(`${request.requestKey}: one person gave what needs two`)
+    if (given) this.yes.push({ invoiceId: String(request.input.invoiceId), at: this.now(), forAmount: true })
   }
 
   /** A person looks into the books and says what became of an attempt that nobody knows. */
@@ -355,9 +410,17 @@ class Story {
     }
     if (actions.length === 0) return
     const { questionId } = this.random.one(actions)
+    const invoiceId = await this.invoiceOf(questionId)
+    await this.answer(questionId, this.books.stands(invoiceId) ? 'it_happened' : this.random.chance(0.5) ? 'do_it' : 'leave_it')
+  }
+
+  private async invoiceOf(questionId: string): Promise<string> {
     const { text } = (await w.people.questions.get('finance', questionId))!.request as unknown as { text: string }
-    const invoiceId = this.invoices.find((id) => text.includes(id))!
-    const said = this.books.stands(invoiceId) ? 'it_happened' : this.random.chance(0.5) ? 'do_it' : 'leave_it'
+    return this.invoices.find((id) => text.includes(id))!
+  }
+
+  private async answer(questionId: string, said: 'do_it' | 'it_happened' | 'leave_it'): Promise<void> {
+    const invoiceId = await this.invoiceOf(questionId)
     const { kind } = await w.people.questions.answer({ areaId: 'finance', questionId, person: 'otto', answer: { answer: said, where: 'The books' } })
     this.say(`Otto says ${said} for ${invoiceId}: ${kind}`)
     if (kind === 'taken' && said === 'do_it') this.yes.push({ invoiceId, at: this.now(), forAmount: false })
@@ -385,12 +448,45 @@ class Story {
     }
     await this.look()
     if (this.books.wrong.length > 0) throw new Error(this.books.wrong.join('\n'))
-    const attempts = (await w.people.sql`select id, state, contradiction is not null as "isLoud", undoes from action_attempts where key_fields::text like ${`%${this.invoices[0]!.slice(0, -1)}%`}`) as Array<{ id: string; state: string; isLoud: boolean; undoes: string | null }>
+    const attempts = (await w.people.sql`select id, state, contradiction is not null as "isLoud", undoes from action_attempts where claimed_at >= ${this.since}`) as Array<{ id: string; state: string; isLoud: boolean; undoes: string | null }>
     for (const { id, state, isLoud, undoes } of attempts) {
       // what was taken back in the time that a restore made forgotten looks as if it had not happened
       const happened = this.books.bookings.some((one) => (undoes ? one.canceled?.attemptId === id : one.attemptId === id && !(one.canceled && this.isForgotten(one.canceled.at))))
       if (!['done', 'failed'].includes(state)) throw new Error(`Attempt ${id} is still ${state}`)
       if (state === 'failed' && happened && !isLoud) throw new Error(`Attempt ${id} counts as failed, and it happened`)
+    }
+    for (const { areaId, runId } of this.allRuns) {
+      const isThere = ((await w.people.sql`select id from runs where id = ${runId}`) as unknown[]).length > 0
+      const { problem } = isThere ? await verifyRecord({ store: w.people.t.store }, { areaId, runId }) : { problem: null }
+      if (problem) throw new Error(`The record of ${runId.slice(-4)}: ${problem.message}`)
+    }
+    if (this.forgotten.to < 0) await this.countLimit()
+    await this.finish()
+  }
+
+  /** Each booking of the day counts, also one that was taken back. */
+  private async countLimit(): Promise<void> {
+    const { spent, reserved } = await w.ledger.used('finance', { counter: 'refunds/book-refund/sum-EUR/day/agent:refund-agent', per: 'day', timeZone: 'Europe/Berlin' })
+    const booked = this.books.bookings.filter(({ at }) => Math.floor(at / DAY) === Math.floor(this.now() / DAY)).reduce((sum, { amount }) => sum + amount, 0)
+    if (Number(spent) !== booked || Number(reserved) !== 0) throw new Error(`The limit has counted ${spent} and holds ${reserved}, and ${booked} were booked today`)
+  }
+
+  /** On a new day, people say yes to everything: each invoice is booked in a few steps. */
+  private async finish(): Promise<void> {
+    if (this.isStopped) await this.halt()
+    for (const invoiceId of this.invoices) {
+      // what was done before a backup and taken back after it counts as done: the guide says what an operator does then
+      if (this.books.of(invoiceId).some(({ canceled }) => canceled && this.isForgotten(canceled.at))) continue
+      w.people.clock.forward(DAY)
+      // in a run of its own: a no holds for the whole run that asked
+      await this.newRun()
+      const one: Asked = { request: book(this.runs.at(-1)!, { invoiceId, amount: this.amounts[0]!, requestKey: `last/${invoiceId}` }), approvalId: null }
+      for (let n = 0; !this.books.stands(invoiceId); n++) {
+        if (n === 8) throw new Error(`${invoiceId} cannot be booked any more`)
+        await this.ask(one)
+        for (const person of one.approvalId === null ? [] : ['ada', 'ben']) await this.said(one, 'yes', person)
+        for (const { questionId } of (await recoveryOf({ store: w.people.t.store, installation }, 'finance')).actions) await this.answer(questionId, 'do_it')
+      }
     }
   }
 }
@@ -401,6 +497,7 @@ for (let seed = FIRST; seed <= LAST; seed++)
     w.package = refundsPackage()
     await w.people.sql`delete from recovery_questions`
     await w.people.sql`delete from recoveries`
+    w.stop = () => null
     w.people.clock.at = (Math.floor(w.people.clock.at / DAY) + 3) * DAY + 9 * 3_600_000
     const story = new Story(random, seed)
     await story.start()
