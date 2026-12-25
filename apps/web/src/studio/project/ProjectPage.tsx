@@ -44,7 +44,8 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload }: { op
         {PROJECT_VIEWS.length > 1 && (
           <nav aria-label={t('studio.project.views.label')} className="flex min-w-0 flex-wrap gap-1">
             {PROJECT_VIEWS.map((name) => {
-              const { label, icon: Icon } = VIEWS[name]
+              const { label, icon: Icon, forEditors } = VIEWS[name]
+              if (forEditors && !mayEdit) return null
               return (
                 <ShellLink key={name} href={studioProjectPath(orgSlug, project.id, name)} aria-current={name === view ? 'page' : undefined} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-label-sm font-medium hover:bg-fill-hover ${name === view ? 'bg-fill-selected' : ''}`} data-project-view={name}>
                   <Icon aria-hidden="true" className="size-4" />{t(label)}

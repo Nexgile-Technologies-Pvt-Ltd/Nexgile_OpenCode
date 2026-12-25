@@ -248,3 +248,6 @@ export const EXPRESSION_CODES = {
   unexpected: 'A sign or a word stands where it has no meaning.',
   too_deep: 'Too many brackets stand in each other.',
 } as const
+
+/** What only a person can repair: the owner of the entry approves it. Whoever writes a package cannot. */
+export const WAITS_FOR_A_PERSON: ReadonlySet<string> = new Set<CheckCode>(['WRITE_NOT_APPROVED', 'READ_NOT_APPROVED'])

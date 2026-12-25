@@ -4,15 +4,17 @@
  */
 import { useCallback, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PRIMARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { ShellLink } from '../../shell/ShellLink'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { workflowsOf } from './picture'
 import { Findings } from './Findings'
 import { WorkflowCanvas } from './WorkflowCanvas'
 
-export default function WorkflowsView({ project, files, read, findings }: ProjectViewProps) {
+export default function WorkflowsView({ project, files, read, findings, mayEdit }: ProjectViewProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const choice = useId()
@@ -31,6 +33,7 @@ export default function WorkflowsView({ project, files, read, findings }: Projec
       <div className="flex flex-1 flex-col items-center gap-2 px-4 py-12 text-center" data-no-workflow="">
         <h2 className="text-label-lg font-semibold">{t('studio.canvas.noWorkflowTitle')}</h2>
         <p className="max-w-md text-label text-secondary">{t('studio.canvas.noWorkflow')}</p>
+        {mayEdit && <ShellLink href={studioProjectPath(org.slug, project.id, 'assistant')} className={`${PRIMARY_BUTTON_CLASS} my-1 no-underline`} data-to-assistant="">{t('studio.canvas.toAssistant')}</ShellLink>}
         <Findings findings={findings} />
       </div>
     )

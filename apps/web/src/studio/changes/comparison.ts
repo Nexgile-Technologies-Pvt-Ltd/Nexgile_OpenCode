@@ -89,7 +89,7 @@ export const entryOf = (change: StudioChange, t: TFunction, titles: TitlesOf): E
   ({ change, sentence: sentenceOf(change, t, titles(change.part === 'workflows' ? change.id : undefined)), inside: placesOf(change, t).slice(1) })
 
 /** In the order of the answer: what may do most stands first, and the changes of one file stand together. */
-export function sectionsOf({ changes, total }: StudioComparison, t: TFunction, titles: TitlesOf): Section[] {
+export function sectionsOf({ changes, total }: Pick<StudioComparison, 'changes' | 'total'>, t: TFunction, titles: TitlesOf): Section[] {
   const sections = SECTIONS.map((name) => ({ name, total: name === 'riskier' ? total.riskier + total.unclear : total[name], groups: new Map<string, Group>() }))
   for (const change of changes) {
     const { groups } = sections.find(({ name }) => name === (change.risk === 'unclear' ? 'riskier' : change.risk))!

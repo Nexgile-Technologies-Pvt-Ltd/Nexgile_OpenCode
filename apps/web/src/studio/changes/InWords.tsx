@@ -18,7 +18,7 @@ export interface Talk {
   pathOf(place: Partial<Omit<Place, 'from' | 'to'>>): string
 }
 
-export const talkOf = ({ versions, touched }: StudioComparison, pathOf: Talk['pathOf']): Talk => ({ versions: new Map(versions.map((version) => [version.version, version])), touched, pathOf })
+export const talkOf = ({ versions, touched }: Pick<StudioComparison, 'versions' | 'touched'>, pathOf: Talk['pathOf']): Talk => ({ versions: new Map(versions.map((version) => [version.version, version])), touched, pathOf })
 
 /** The words that came and went are marked with a line and for a screen reader, and not only with a colour. */
 function Came({ children }: { children: ReactNode }) {
@@ -202,25 +202,21 @@ function Notes({ comparison: { from, to, changes, total, unreadable, format }, t
   )
 }
 
-export function InWords({ comparison, talk, titles }: { comparison: StudioComparison; talk: Talk; titles: TitlesOf }) {
+/** The sentences, which can be searched, and below them the files in which only the form changed. */
+export function Sentences({ of, talk, titles }: { of: Pick<StudioComparison, 'changes' | 'total' | 'form'>; talk: Talk; titles: TitlesOf }) {
   const { t } = useTranslation()
   const searchId = useId()
   const [query, setQuery] = useState('')
   const wanted = useDeferredValue(query)
-  const sections = useMemo(() => sectionsOf(comparison, t, titles), [comparison, t, titles])
+  const { changes, form } = of
+  const sections = useMemo(() => sectionsOf(of, t, titles), [of, t, titles])
   const shown = useMemo(() => {
     const makers = (change: StudioChange) => change.by.map((number) => (talk.versions.has(number) ? makerWords(t, talk.versions.get(number)!) : '')).join(' ')
     return filterSections(sections, wanted, makers)
   }, [sections, wanted, talk, t])
-  const { from, form, changes, unreadable } = comparison
   const isSearching = wanted.trim() !== ''
-  const isEqual = changes.length === 0 && form.length === 0 && unreadable.length === 0
   return (
-    <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-5" data-in-words={changes.length}>
-      <Notes comparison={comparison} talk={talk} />
-      {from === null && !isEqual && <p className="text-label">{t('studio.changes.note.allNew')}</p>}
-      {isEqual && <p className="text-label" data-equal="">{from === comparison.to ? t('studio.changes.note.sameVersion') : from === null ? t('studio.changes.note.empty') : t('studio.changes.note.equal')}</p>}
-      {changes.length === 0 && form.length > 0 && <p className="text-label" data-same-meaning="">{t('studio.changes.note.sameMeaning')}</p>}
+    <>
       {changes.length > 5 && (
         <div role="search" className="flex min-w-0 flex-wrap items-center gap-2">
           <label htmlFor={searchId} className="text-label-sm font-medium">{t('studio.changes.find')}</label>
@@ -236,6 +232,21 @@ export function InWords({ comparison, talk, titles }: { comparison: StudioCompar
           <ul role="list" className="mt-2 flex min-w-0 flex-col gap-1">{form.map((file) => <li key={file} className="min-w-0"><ShellLink href={talk.pathOf({ form: 'files', file })} className={`${LINK} wrap-anywhere`}>{file}</ShellLink></li>)}</ul>
         </details>
       )}
+    </>
+  )
+}
+
+export function InWords({ comparison, talk, titles }: { comparison: StudioComparison; talk: Talk; titles: TitlesOf }) {
+  const { t } = useTranslation()
+  const { from, form, changes, unreadable } = comparison
+  const isEqual = changes.length === 0 && form.length === 0 && unreadable.length === 0
+  return (
+    <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-5" data-in-words={changes.length}>
+      <Notes comparison={comparison} talk={talk} />
+      {from === null && !isEqual && <p className="text-label">{t('studio.changes.note.allNew')}</p>}
+      {isEqual && <p className="text-label" data-equal="">{from === comparison.to ? t('studio.changes.note.sameVersion') : from === null ? t('studio.changes.note.empty') : t('studio.changes.note.equal')}</p>}
+      {changes.length === 0 && form.length > 0 && <p className="text-label" data-same-meaning="">{t('studio.changes.note.sameMeaning')}</p>}
+      <Sentences of={comparison} talk={talk} titles={titles} />
     </div>
   )
 }

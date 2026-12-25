@@ -9,6 +9,6 @@
  */
 export { checkPackage, MOST_FINDINGS } from './check.ts'
 export type { PackageCheck } from './check.ts'
-export { CODE_GROUPS, CODES, EXPRESSION_CODES, FILE_CODES } from './codes.ts'
+export { CODE_GROUPS, CODES, EXPRESSION_CODES, FILE_CODES, WAITS_FOR_A_PERSON } from './codes.ts'
 export type { CheckCode, CodeGroup, CodeInfo, Severity } from './codes.ts'
 export type { Finding } from './finding.ts'

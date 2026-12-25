@@ -1,5 +1,5 @@
 /** A comparison as code (STU-7): the files that are different, and the lines of one of them. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DiffLine } from '@nexgile/shared/artifacts/version-diff'
 import { formatNumber } from '../../format'
@@ -107,11 +107,21 @@ export function InFiles({ client, orgId, projectId, pair, file, wanted, pathOf }
     return filePairs(before, after)
   }, [client, orgId, projectId, from, to])
   const { value: files, error, again } = useRead(read)
-  const [query, setQuery] = useState('')
-  const shown = useMemo(() => files?.filter(({ path }) => path.toLowerCase().includes(query.trim().toLowerCase())) ?? [], [files, query])
   if (error !== null) return <Problem error={error} onRetry={again} />
   if (!files) return <Reading text={t('studio.changes.files.reading')} />
   if (files.length === 0) return <p className="text-label" data-equal="">{t('studio.changes.note.equal')}</p>
+  return (
+    <FileChooser files={files} file={file} pathOf={pathOf}>
+      {(open) => <OneFile key={open.path} client={client} orgId={orgId} projectId={projectId} pair={pair} file={open} wanted={file === null ? null : wanted} />}
+    </FileChooser>
+  )
+}
+
+/** The names of the files, and what `children` make of the open one: the one that the address names, or the first. */
+export function FileChooser({ files, file, pathOf, children }: Pick<FilesProps, 'file' | 'pathOf'> & { files: readonly FilePair[]; children(open: FilePair): ReactNode }) {
+  const { t } = useTranslation()
+  const [query, setQuery] = useState('')
+  const shown = useMemo(() => files.filter(({ path }) => path.toLowerCase().includes(query.trim().toLowerCase())), [files, query])
   const open = files.find(({ path }) => path === file) ?? (file === null ? files[0]! : null)
   return (
     <div className="flex min-w-0 flex-col gap-4 min-[60rem]:flex-row min-[60rem]:items-start" data-changed-files={files.length}>
@@ -133,7 +143,7 @@ export function InFiles({ client, orgId, projectId, pair, file, wanted, pathOf }
         {open ? (
           <>
             <h3 dir="ltr" className="font-mono text-label-sm font-semibold wrap-anywhere">{open.path}</h3>
-            <OneFile key={open.path} client={client} orgId={orgId} projectId={projectId} pair={pair} file={open} wanted={file === null ? null : wanted} />
+            {children(open)}
           </>
         ) : <p className="text-label" data-same-file="">{t('studio.changes.files.sameFile', { file })}</p>}
       </section>

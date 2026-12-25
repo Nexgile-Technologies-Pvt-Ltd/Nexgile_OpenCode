@@ -1,7 +1,7 @@
 /** A comparison in the picture (STU-7): one of the two versions, with a word on each step that is new, changed, moved or deleted. */
 import { useCallback, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { StudioComparison } from '@nexgile/platform-client'
+import type { StudioChange, StudioComparison } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import type { PictureStep, StepMarks } from '../canvas/picture'
 import { WorkflowCanvas } from '../canvas/WorkflowCanvas'
@@ -18,43 +18,53 @@ const WORDS: Readonly<Record<Mark, string>> = {
   movedChanged: 'studio.changes.mark.movedChanged', uses: 'studio.changes.mark.uses',
 }
 
-interface OneSide extends CheckedFiles {
+export interface OneSide extends CheckedFiles {
   files: PackageFiles
 }
+export type BothSides = Readonly<Record<Side, OneSide>>
 const NOTHING: PackageFiles = new Map()
+export const sideOf = (files: PackageFiles): OneSide => ({ files, ...checkFiles(files) })
 
-export interface PictureProps {
-  client: StudioClient
-  orgId: string
-  projectId: string
-  comparison: StudioComparison
-  /** The newest version, which the page has already. */
-  newest: { version: number; files: PackageFiles }
+interface SharedProps {
   talk: Talk
   titles: TitlesOf
   place: { workflow: string | null; step: string | null; side: Side }
   pathOf(place: Partial<Place>): string
 }
 
-export function InPicture({ client, orgId, projectId, comparison, newest, talk, titles, place, pathOf }: PictureProps) {
+export interface PictureProps extends SharedProps {
+  client: StudioClient
+  orgId: string
+  projectId: string
+  comparison: StudioComparison
+  /** The newest version, which the page has already. */
+  newest: { version: number; files: PackageFiles }
+}
+
+export function InPicture({ client, orgId, projectId, comparison: { from, to, changes }, newest, ...shared }: PictureProps) {
   const { t } = useTranslation()
-  const choice = useId()
-  const { from, to, changes } = comparison
-  const read = useCallback(async (signal: AbortSignal): Promise<Record<Side, OneSide>> => {
-    const sideOf = async (version: number | null): Promise<OneSide> => {
-      let files = NOTHING
-      if (version === newest.version) files = newest.files
-      else if (version !== null) {
-        const encoder = new TextEncoder()
-        files = new Map((await client.call('studio.versions.package', { params: { orgId, projectId, version } }, { signal })).files.map(({ path, content }) => [path, encoder.encode(content)]))
-      }
-      return { files, ...checkFiles(files) }
+  const read = useCallback(async (signal: AbortSignal): Promise<BothSides> => {
+    const filesOf = async (version: number | null): Promise<PackageFiles> => {
+      if (version === null) return NOTHING
+      if (version === newest.version) return newest.files
+      const encoder = new TextEncoder()
+      return new Map((await client.call('studio.versions.package', { params: { orgId, projectId, version } }, { signal })).files.map(({ path, content }) => [path, encoder.encode(content)]))
     }
-    const [before, after] = await Promise.all([sideOf(from), sideOf(to)])
-    return { before, after }
+    const [before, after] = await Promise.all([filesOf(from), filesOf(to)])
+    return { before: sideOf(before), after: sideOf(after) }
   }, [client, orgId, projectId, from, to, newest])
   const { value: sides, error, again } = useRead(read)
-  const pairs = useMemo(() => (sides ? workflowPairs(sides.before.files, sides.after.files, changes) : []), [sides, changes])
+  const names = useMemo(() => ({ before: t('studio.changes.version', { version: from }), after: t('studio.changes.version', { version: to }) }), [t, from, to])
+  if (error !== null) return <div className="p-4"><Problem error={error} onRetry={again} /></div>
+  if (!sides) return <div className="p-4"><Reading text={t('studio.project.loading')} /></div>
+  return <PictureOfBoth sides={sides} changes={changes} before={from} names={names} {...shared} />
+}
+
+/** The picture of one side with the words of the comparison. `before`: the version of the older side, or null when there is none. */
+export function PictureOfBoth({ sides, changes, before, names, talk, titles, place, pathOf }: SharedProps & { sides: BothSides; changes: readonly StudioChange[]; before: number | null; names: Readonly<Record<Side, string>> }) {
+  const { t } = useTranslation()
+  const choice = useId()
+  const pairs = useMemo(() => workflowPairs(sides.before.files, sides.after.files, changes), [sides, changes])
   // The workflow of the change that stands first, unless the address names one
   const first = changes.find(({ part, id }) => part === 'workflows' && pairs.some((pair) => pair.id === id))?.id
   const pair = pairs.find(({ id, before }) => id === place.workflow || before === place.workflow) ?? pairs.find(({ id }) => id === first) ?? pairs[0]
@@ -64,10 +74,9 @@ export function InPicture({ client, orgId, projectId, comparison, newest, talk, 
   const pairId = pair?.id
   const onStep = useCallback((step: string | null) => go({ workflow: pairId ?? null, side: side === 'before' ? 'before' : null, step }), [go, pairId, side])
 
-  const file = pair && `workflows/${pair[side]}.yaml`
-  // The picture of the newer version cannot show them, so it says how many the older one has
-  const deleted = useMemo(() => (sides && pair ? deletedSteps(pair, sides.before.read.package.model, sides.after.read.package.model, changes) : 0), [sides, pair, changes])
-  const markOf = useMemo(() => (sides && pair ? stepMarks(pair, sides.before.read.package.model, sides.after.read.package.model, changes, side) : null), [sides, pair, changes, side])
+  // The picture of the newer side cannot show them, so it says how many the older one has
+  const deleted = useMemo(() => (pair ? deletedSteps(pair, sides.before.read.package.model, sides.after.read.package.model, changes) : 0), [sides, pair, changes])
+  const markOf = useMemo(() => (pair ? stepMarks(pair, sides.before.read.package.model, sides.after.read.package.model, changes, side) : null), [sides, pair, changes, side])
   const marks = useMemo<StepMarks | undefined>(() => markOf ? {
     wordOf: (step) => {
       const mark = markOf(step)?.mark
@@ -76,13 +85,10 @@ export function InPicture({ client, orgId, projectId, comparison, newest, talk, 
     about: (step) => <WhatChanged step={step} found={markOf(step)} titles={titles} talk={talk} />,
   } : undefined, [markOf, t, titles, talk])
 
-  if (error !== null) return <div className="p-4"><Problem error={error} onRetry={again} /></div>
-  if (!sides) return <div className="p-4"><Reading text={t('studio.project.loading')} /></div>
-  if (!pair || !file) return <p className="p-4 text-label">{t('studio.changes.picture.noWorkflow')}</p>
+  if (!pair) return <p className="p-4 text-label">{t('studio.changes.picture.noWorkflow')}</p>
   const { files, read: { package: { model } }, findings } = sides[side]
-  const versionOf = { before: from, after: to }
   return (
-    <WorkflowCanvas key={`${pair.id} ${side}`} files={files} model={model} path={file} findings={findings} step={place.step} onStep={onStep} {...(marks && { marks })}>
+    <WorkflowCanvas key={`${pair.id} ${side}`} files={files} model={model} path={`workflows/${pair[side]}.yaml`} findings={findings} step={place.step} onStep={onStep} {...(marks && { marks })}>
       <div className="flex min-w-0 items-center gap-2">
         <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>
         <select id={choice} value={pair.id} onChange={(event) => go({ workflow: event.target.value })} className={`h-8 max-w-64 min-w-0 truncate rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS}`} data-choose-workflow="">
@@ -94,12 +100,12 @@ export function InPicture({ client, orgId, projectId, comparison, newest, talk, 
       {pair.before !== null && pair.after !== null && (
         <div role="group" aria-label={t('studio.changes.picture.side')} className="flex shrink-0 rounded-md border border-border p-0.5">
           {(['before', 'after'] as const).map((one) => (
-            <button key={one} type="button" aria-pressed={side === one} onClick={() => go({ workflow: pair.id, side: one === 'before' ? 'before' : null })} className={`h-7 rounded-md px-2 text-label-sm font-medium hover:bg-fill-hover ${FOCUS} ${side === one ? 'bg-fill-selected' : ''}`} data-choose-side={one}>{t('studio.changes.version', { version: versionOf[one] })}</button>
+            <button key={one} type="button" aria-pressed={side === one} onClick={() => go({ workflow: pair.id, side: one === 'before' ? 'before' : null })} className={`h-7 rounded-md px-2 text-label-sm font-medium hover:bg-fill-hover ${FOCUS} ${side === one ? 'bg-fill-selected' : ''}`} data-choose-side={one}>{names[one]}</button>
           ))}
         </div>
       )}
       <p role="status" className="text-label-sm text-secondary" data-picture-note="">
-        {!markOf ? t('studio.changes.picture.noMarks') : side === 'after' && deleted > 0 ? t('studio.changes.picture.deletedSteps', { count: deleted, version: from }) : ''}
+        {!markOf ? t('studio.changes.picture.noMarks') : side === 'after' && deleted > 0 ? t('studio.changes.picture.deletedSteps', { count: deleted, version: before }) : ''}
       </p>
     </WorkflowCanvas>
   )

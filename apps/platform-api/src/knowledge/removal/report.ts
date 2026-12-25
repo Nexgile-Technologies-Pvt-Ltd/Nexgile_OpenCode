@@ -116,7 +116,7 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   chat: (tx, ids, viewerId) => tx.named('knowledge.removals.chats')<Named>`
     select c.id::text as id, case when c.user_id = ${viewerId} then c.title end as title, case when c.user_id = ${viewerId} then 'ask?chat=' || c.id end as path, c.deleted_at is not null as gone, u.display_name as person
     from spec_agent_chats c left join users u on u.id = c.user_id where c.org_id = ${tx.orgId} and c.id = any(${uuids(ids)}::uuid[])
-    union all select c.id::text, case when c.user_id = ${viewerId} then c.title end, case when c.user_id = ${viewerId} then '/studio/' || c.project_id end, c.deleted_at is not null, u.display_name
+    union all select c.id::text, case when c.user_id = ${viewerId} then c.title end, case when c.user_id = ${viewerId} then '/studio/projects/' || c.project_id || '/assistant?chat=' || c.id end, c.deleted_at is not null, u.display_name
     from studio_chats c left join users u on u.id = c.user_id where c.org_id = ${tx.orgId} and c.id = any(${uuids(ids)}::uuid[])`,
   work_item: (tx, ids) => tx.named('knowledge.removals.items')<Named>`
     select w.id::text as id, w.title, 'items/' || p.key || '-' || w.number as path from work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id where w.org_id = ${tx.orgId} and w.id = any(${uuids(ids)}::uuid[])`,
@@ -155,7 +155,7 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   // its page opens for the people on its list only
   finding: (tx, ids) => tx.named('knowledge.removals.findings')<Named>`select id::text as id, null as title, 'security/' || id as path from restricted_findings where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   skill: (tx, ids) => tx.named('knowledge.removals.skills')<Named>`select id::text as id, name as title, '/specs/skills-library/' || id as path from library_skills where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
-  studio_project: (tx, ids) => tx.named('knowledge.removals.studio')<Named>`select id::text as id, title, '/studio/' || id as path, deleted_at is not null as gone from studio_projects where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  studio_project: (tx, ids) => tx.named('knowledge.removals.studio')<Named>`select id::text as id, title, '/studio/projects/' || id as path, deleted_at is not null as gone from studio_projects where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   quality_question: (tx, ids) => tx.named('knowledge.removals.quality')<Named>`select entry_id as id, null as title, '/specs/quality-questions' as path from quality_entries where org_id = ${tx.orgId} and entry_id in (select jsonb_array_elements_text((${{ ids }}::jsonb) -> 'ids'))`,
   // SRC-6, SCP-2: that a copy is there is said to everyone here, and what it is called and where it opens to those who may read it
   topic: (tx, ids) => tx.named('knowledge.removals.topics')<Named>`select id::text as id, content ->> 'name' as title, '/specs/topics' as path from organization_topics where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,

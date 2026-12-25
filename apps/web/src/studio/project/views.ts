@@ -3,7 +3,7 @@
  * here with its word, its icon and its page. A view loads when it is first opened.
  */
 import { lazy, type ComponentType } from 'react'
-import { GitBranch, History, MapPinned, Workflow, type LucideIcon } from 'lucide-react'
+import { GitBranch, History, MapPinned, MessageSquareText, Workflow, type LucideIcon } from 'lucide-react'
 import type { StudioProject } from '@nexgile/platform-client'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { PackageFiles, ReadResult } from '@nexgile/agent-spec/files'
@@ -24,9 +24,18 @@ export interface ProjectViewProps {
   onReload(): Promise<void>
 }
 
-export const VIEWS: Readonly<Record<ProjectView, { label: string; icon: LucideIcon; View: ComponentType<ProjectViewProps> }>> = {
+interface ViewOfProject {
+  label: string
+  icon: LucideIcon
+  View: ComponentType<ProjectViewProps>
+  /** Only for who may change the package: nobody else is shown the way to it. */
+  forEditors?: true
+}
+
+export const VIEWS: Readonly<Record<ProjectView, ViewOfProject>> = {
   picture: { label: 'studio.project.views.picture', icon: Workflow, View: lazy(() => import('../canvas/WorkflowsView')) },
   map: { label: 'studio.project.views.map', icon: MapPinned, View: lazy(() => import('../ontology/MapView')) },
+  assistant: { label: 'studio.project.views.assistant', icon: MessageSquareText, View: lazy(() => import('../assistant/AssistantView')), forEditors: true },
   versions: { label: 'studio.project.views.versions', icon: History, View: lazy(() => import('../changes/VersionsView')) },
   git: { label: 'studio.project.views.git', icon: GitBranch, View: lazy(() => import('../git/GitView')) },
 }

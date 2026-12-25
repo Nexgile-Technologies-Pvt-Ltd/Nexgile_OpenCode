@@ -8,7 +8,7 @@
  * - **The approval of an entry of the map.** What the assistant changes is a draft again, and an approval that it wrote is taken out.
  */
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
-import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
+import { checkPackage, WAITS_FOR_A_PERSON, type Finding } from '@nexgile/agent-spec/check'
 import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
 import { partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import { STUDIO_ASSISTANT_LIMITS as L, type StudioFinding } from '@nexgile/platform-client'
@@ -53,8 +53,6 @@ const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 
 const ENTRIES: ReadonlySet<PartName> = new Set(['objects', 'links', 'reads', 'rules', 'actions'])
-/** The check asks for these approvals, and only a person can give them. */
-const WAITS_FOR_A_PERSON: ReadonlySet<string> = new Set(['WRITE_NOT_APPROVED', 'READ_NOT_APPROVED'])
 
 type Fields = Record<string, unknown>
 const fieldsOf = (value: unknown): Fields | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null)

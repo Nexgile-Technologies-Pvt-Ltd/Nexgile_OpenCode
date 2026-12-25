@@ -18,7 +18,7 @@ import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { answeredLine, checkDraft, initialDraft, isPreselected, OTHER, pickOf, skippedAnswers, submittedAnswers, type CardAnswers, type CardDraft, type CardStanding, type QuestionPick } from './questions'
 
 export interface QuestionsCardProps {
-  message: AgentChatMessage
+  message: Pick<AgentChatMessage, 'id'>
   questions: readonly AgentChatQuestion[]
   standing: CardStanding
   /** A request of a button of the chat is on its way. */

@@ -15,7 +15,10 @@ export type CardAnswers = Pick<AgentChatAnswers, 'messageId'> & Partial<Pick<Age
  */
 export type CardStanding = { kind: 'open' } | { kind: 'answered'; answers: AgentChatAnswers } | { kind: 'closed' }
 
-export function cardStanding(messages: readonly AgentChatMessage[], card: AgentChatMessage): CardStanding {
+/** What the card needs to know of a message. The chat with Studio's assistant has cards too, in messages of its own. */
+export type CardMessage = { id: string; role: string; status: string; answers?: AgentChatAnswers | null | undefined }
+
+export function cardStanding(messages: readonly CardMessage[], card: Pick<CardMessage, 'id' | 'status'>): CardStanding {
   const at = messages.findIndex((m) => m.id === card.id)
   // a card that is not in the chat read (another chat open meanwhile) takes nothing
   if (at === -1) return { kind: 'closed' }

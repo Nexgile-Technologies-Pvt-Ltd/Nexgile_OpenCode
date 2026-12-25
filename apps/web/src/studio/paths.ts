@@ -5,13 +5,13 @@
  *   ''                             the start page with the projects
  *   runtimes                       the connected Runtimes (STU-12)
  *   projects/:projectId            a project, seen as a picture (STU-4)
- *   projects/:projectId/:view      the same project in another view, one of `PROJECT_VIEWS`, such as its business map (ONT-6)
+ *   projects/:projectId/:view      the same project in another view, one of `PROJECT_VIEWS`, such as its business map (ONT-6) or the assistant (STU-3)
  *
  * Any other address is the not-found page, without a request.
  */
 
 /** The ways to look at a project, in the order of the page. The first one has the short address. A new one also goes into `project/views.ts`. */
-export const PROJECT_VIEWS = ['picture', 'map', 'versions', 'git'] as const
+export const PROJECT_VIEWS = ['picture', 'map', 'assistant', 'versions', 'git'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
 export type StudioRoute = { page: 'home' } | { page: 'runtimes' } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }

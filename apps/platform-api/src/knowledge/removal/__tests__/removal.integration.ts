@@ -576,6 +576,24 @@ describe('the report', () => {
     }
   })
 
+  // STU-3: the addresses are those of apps/web/src/studio/paths.ts
+  test('a project of Studio opens from there, and a chat with its assistant opens for its own person only', async () => {
+    const f = await twoFiles()
+    const [agent, chat] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await w.t.admin`insert into studio_projects (id, org_id, title, description, version, file_count, size_bytes, stored_bytes, created_by) values (${agent}, ${A}, 'Refund a customer', ${TERMS}, 1, 0, 0, 0, ${P.editor.userId})`
+    await w.t.admin`insert into studio_chats (id, org_id, project_id, user_id, title) values (${chat}, ${A}, ${agent}, ${P.owner.userId}, 'My private agent')`
+    await w.t.admin`insert into studio_chat_messages (id, org_id, chat_id, role, text) values (gen_random_uuid(), ${A}, ${chat}, 'person', ${`Do what the rule says: ${TERMS}`})`
+    const done = KnowledgeRemovalResult.parse((await legal(P.admin, f.a)).body)
+    await work()
+    const seenBy = async (who: Person) => Object.fromEntries((await report(done.removals[0]!.id, who)).places.map((p) => [p.objectId, p]))
+    const [own, others] = [await seenBy(P.owner), await seenBy(P.admin)]
+    // The tests after this one count every place that has these words
+    await w.t.admin`delete from studio_projects where id = ${agent}`
+    expect(own[agent]).toMatchObject({ kind: 'studio_project', title: 'Refund a customer', gone: false, url: expect.stringMatching(new RegExp(`/o/[^/]+/studio/projects/${agent}$`)) })
+    expect(own[chat]).toMatchObject({ kind: 'chat', title: 'My private agent', url: expect.stringMatching(new RegExp(`/o/[^/]+/studio/projects/${agent}/assistant\\?chat=${chat}$`)) })
+    expect(others[chat]).toMatchObject({ kind: 'chat', title: null, url: null, person: expect.any(String) })
+  })
+
   // #1322: only files whose whole text was nearly the same were looked at
   test('names every other knowledge file that has a paragraph of it, once each: a long one, one whose earlier version had it, and one of the organisation; a note is named as the document it is', async () => {
     // more passages than one page of the look has
