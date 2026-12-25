@@ -50,7 +50,10 @@ import { watchPart } from './watch-part.ts'
 
 export interface ProgramOptions {
   log?: Log
+  /** The clock of this machine. A test that brings its own means the time of everybody with it: then the database is not asked for its time. */
   clock?: Clock
+  /** The time that all Runtimes of this database share: that of the database. */
+  sharedTime?: () => Promise<Date>
   /** How long the start waits for a database that does not answer yet: with containers, everything starts at once. */
   waitForDatabaseMs?: number
   /** How the sign-in service is reached: the way of all other calls, with the proxy of the settings. */
@@ -197,7 +200,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       lookAtDatabase: (area, connection, questions, signal) => connectors.lookAtDatabase(area, connection, questions, signal),
       descriptionOf: (area, connection, signal) => connectors.descriptionOf(area, connection, signal),
     })
-    const { part: actions, gateway, ledger } = createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, aroundCalls: tape?.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, log, clock })
+    const { part: actions, gateway, ledger } = await createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, aroundCalls: tape?.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, log, clock, sharedTime: options.clock || replayClock ? null : options.sharedTime ?? (() => store.time()) })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, clock, ...(tape ? { around: (functions) => tape.functions(functions) } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)

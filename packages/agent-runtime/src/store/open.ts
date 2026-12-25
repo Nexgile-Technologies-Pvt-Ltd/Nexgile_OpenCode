@@ -179,6 +179,8 @@ export interface Store {
   load(area: string, kept: Kept): Promise<Json>
   /** One question to the database on a connection of its own, for the health check. */
   ping(): Promise<void>
+  /** The time of the database's machine, on the same connection. */
+  time(): Promise<Date>
   close(): Promise<void>
 }
 
@@ -283,6 +285,15 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
         await pingSql`select 1`
       } catch (err) {
         throw storeError(err, 'ping')
+      }
+    },
+    async time() {
+      if (closed) throw new StoreError('closed', 'The store is closed.')
+      try {
+        const [row] = (await pingSql`select (extract(epoch from clock_timestamp()) * 1000)::float8 as at`) as [{ at: number }]
+        return new Date(row.at)
+      } catch (err) {
+        throw storeError(err, 'time')
       }
     },
     async close() {

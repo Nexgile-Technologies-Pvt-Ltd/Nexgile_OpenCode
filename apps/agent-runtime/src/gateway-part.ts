@@ -1,7 +1,10 @@
 /**
  * The gateway in the program: the only way to a business system, with its ledger, and the part that looks after calls whose
  * process stopped. It goes on with them at the start of the program and every minute.
+ *
+ * Several Runtimes decide about the same calls and limits, so they take the time from their database (#1459).
  */
+import { SharedClock } from '@nexgile/agent-runtime/clock'
 import type { Clock, ContentChecks, Observations, Stops } from '@nexgile/agent-runtime/contracts'
 import { attemptEvents, Gateway, StoredFacts, WRITE_WITHIN_MS, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { PostgresLedger, sweepArea } from '@nexgile/agent-runtime/ledger'
@@ -36,17 +39,34 @@ interface Base {
   personAccess: GatewayParts['personAccess']
   log: Log
   clock: Clock
+  /** The time that all Runtimes of this database share. Null: `clock` is it already. */
+  sharedTime: (() => Promise<Date>) | null
 }
 
-export function createGateway({ settings, store, releases, record, approvals, content, stops, observations, connectors, aroundCalls, personAccess, log, clock }: Base): GatewayInProgram {
+export async function createGateway({ settings, store, releases, record, approvals, content, stops, observations, connectors, aroundCalls, personAccess, log, clock: ownClock, sharedTime }: Base): Promise<GatewayInProgram> {
   const closing = new AbortController()
+  const shared = sharedTime && new SharedClock({ clock: ownClock, timeOf: sharedTime, onChange: (aheadMs) => log.warn(aheadMs === 0 ? 'clock_is_right_again' : 'clock_differs_from_database', { seconds: Math.round(aheadMs / 1000) }) })
+  const clock = shared ?? ownClock
+  const measure = async () => await shared?.measure().catch((err: unknown) => log.warn('clock_not_compared', errorWords(err)))
+  await measure()
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
   const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, aroundCalls, personAccess, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), clock, log }, { closing: closing.signal })
-  return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, clock }, closing) }
+  return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, clock, ownClock, measure }, closing) }
 }
 
-function gatewayPart({ gateway, ledger, store, log, clock }: { gateway: Gateway; ledger: PostgresLedger; store: Store; log: Log; clock: Clock }, closing: AbortController): Part {
+interface Sweeping {
+  gateway: Gateway
+  ledger: PostgresLedger
+  store: Store
+  log: Log
+  clock: Clock
+  /** That of the machine: the deadline of a stop is a time of it. */
+  ownClock: Clock
+  measure: () => Promise<void>
+}
+
+function gatewayPart({ gateway, ledger, store, log, clock, ownClock, measure }: Sweeping, closing: AbortController): Part {
   const stopped = new AbortController()
   let loop = Promise.resolve()
 
@@ -74,6 +94,7 @@ function gatewayPart({ gateway, ledger, store, log, clock }: { gateway: Gateway;
     while (!stopped.signal.aborted) {
       await sweep().catch((err: unknown) => log.warn('actions_not_looked_after', errorWords(err)))
       await clock.waitUntil(new Date(clock.now().getTime() + SWEEP_EVERY_MS), stopped.signal).catch(() => {})
+      if (!stopped.signal.aborted) await measure()
     }
   }
 
@@ -86,7 +107,7 @@ function gatewayPart({ gateway, ledger, store, log, clock }: { gateway: Gateway;
       stopped.abort()
       // steps that are at work may still need it, and a call that is out gets its answer
       const over = new AbortController()
-      await Promise.race([Promise.all([loop, gateway.idle()]), clock.waitUntil(deadline, over.signal).catch(() => {})])
+      await Promise.race([Promise.all([loop, gateway.idle()]), ownClock.waitUntil(deadline, over.signal).catch(() => {})])
       over.abort()
       closing.abort(new Error('the program ends'))
     },
