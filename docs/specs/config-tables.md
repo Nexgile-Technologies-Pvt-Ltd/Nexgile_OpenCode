@@ -81,7 +81,8 @@ holds settings.
 - A column of passwords, tokens or keys is always left out.
 - A single such value in another column, such as a phone number in a note, is stored as a mark.
 - In a table of names and values, the value beside a name such as `SMTP_PASSWORD` is stored as a mark, also when the value
-  sounds like such a name itself (`password`, `my-secret-1`). A number, a day and a yes or no stay.
+  sounds like such a name itself (`password`, `my-secret-1`). A number, a day and a yes or no stay. So does what says where the
+  setting holds, such as a region that other settings of the table have too.
 
 The page of the table names the columns that were left out, without their values.
 

@@ -127,6 +127,19 @@ describe('what may not be stored', () => {
     expect([scoped.cell(0, 0), scoped.cell(0, 1), scoped.cell(0, 2), scoped.hidden([0, 1, 2])]).toEqual(['SMTP_PASSWORD', '*', '[REDACTED]', 1])
   })
 
+  test('beside a password the region and the account of the row stay, so that two regions are two rows', () => {
+    const stored = (rows: string[][]) => { const judged = judgeFile(read(rows), null); return rows.slice(1).map((row, at) => row.map((_, column) => judged.cell(at, column)).join(' ')) }
+    const settings = [['REGION', 'ACCOUNT', 'SETTING', 'VALUE'], ['us', 'prod', 'MAX_SIZE', '500'], ['us', 'prod', 'MAIL_FROM', 'release'], ['us', 'prod', 'SMTP_PASSWORD', 'Tr0ub4dor-and-3'], ['eu', 'prod', 'MAX_SIZE', '300'], ['eu', 'prod', 'MAIL_FROM', 'release'], ['eu', 'prod', 'SMTP_PASSWORD', 'release'], ['eu', 'test', 'SMTP_PASSWORD', '']]
+    // `release` is a password here, and stands for a sender elsewhere: a column of values holds no regions. Nobody else has said what `test` is
+    expect(stored(settings)).toEqual(['us prod MAX_SIZE 500', 'us prod MAIL_FROM release', 'us prod SMTP_PASSWORD [REDACTED]', 'eu prod MAX_SIZE 300', 'eu prod MAIL_FROM release', 'eu prod SMTP_PASSWORD [REDACTED]', 'eu [REDACTED] SMTP_PASSWORD '])
+    // a user of the mail server is not a region: most of these words stand in one row
+    expect(stored([['SETTING', 'VALUE', 'USER'], ['SMTP_HOST', 'mail.intern', 'mailer'], ['DB_HOST', 'db.intern', 'app'], ['QUEUE', 'q.intern', 'app'], ['SMTP_PASSWORD', 'Tr0ub4dor-and-3', 'mailer']]).at(-1)).toBe('SMTP_PASSWORD [REDACTED] [REDACTED]')
+    // without a heading that says so, a row of nothing but such words has its password among them
+    const plain = [['SETTING', 'WHERE', 'IS'], ['SMTP_USER', 'eu', 'admin'], ['DB_USER', 'eu', 'admin'], ['SMTP_PASSWORD', 'eu', 'admin']]
+    expect(stored(plain).at(-1)).toBe('SMTP_PASSWORD [REDACTED] [REDACTED]')
+    expect(stored([...plain.slice(0, 3), ['SMTP_PASSWORD', 'eu', 'Tr0ub4dor-and-3']]).at(-1)).toBe('SMTP_PASSWORD eu [REDACTED]')
+  })
+
   test('names that say so, and names that only look like it', () => {
     for (const name of ['PASSWORD', 'smtpPassword', 'api-key', 'ACCESS_TOKEN', 'client_secret', 'DB_PWD_PROD', 'Passwort', '数据库密码', '密钥']) expect([name, namesSecret(name)]).toEqual([name, true])
     for (const name of ['KEY', 'SETTING_KEY', 'TOKENS_PER_DAY', 'PASSWORD_MIN_LENGTH', 'AUTH_METHOD', 'MAX_AMOUNT', '密码最小长度', 'the password is kept somewhere']) expect([name, namesSecret(name)]).toEqual([name, false])

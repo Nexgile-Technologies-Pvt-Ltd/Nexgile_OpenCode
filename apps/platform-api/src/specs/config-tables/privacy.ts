@@ -7,7 +7,8 @@
  *   `mask` and `refuse` it goes; `allow` is not looked for. A column with secrets always goes.
  * - A single value in another column is hidden, whatever the rule but `allow`: a table of settings is no list of people.
  * - In a table of names and values, the value beside a name such as `SMTP_PASSWORD` is hidden, unless it is a number, a day
- *   or a yes or no. Also a value that sounds like such a name itself (`password`).
+ *   or a yes or no. Also a value that sounds like such a name itself (`password`). What says where the setting holds, such as
+ *   a region, stays: without it the rows of two regions would be the same.
  */
 import type { ConfigColumnFind, PersonalDataPolicy } from '@nexgile/platform-client'
 import { findPersonalData, judgeTable, maskPersonalData, PERSONAL_DATA_KINDS, type PersonalDataKind } from '@nexgile/shared/personal-data'
@@ -44,6 +45,9 @@ export const namesSecret = (name: string): boolean => name.length <= 200 && !/\s
 const PLAIN = /^(?:[-+]?[\d.,]+\s?%?|\d{4}-\d\d-\d\d(?:[T ][\d:.]+Z?)?|\d{1,2}[./]\d{1,2}[./]\d{2,4}|true|false|yes|no|y|n|on|off|null|none|n\/a|-)$/i
 /** What can open something: one word that is no number, no day and no yes or no, and has a letter or a digit (`*` and `…` stand for all or for nothing). */
 const opens = (value: string) => value !== '' && value !== REDACTED_VALUE && !PLAIN.test(value) && !/\s/.test(value) && /[\p{L}\p{N}]/u.test(value)
+
+/** A heading that says that the values stand below it: `VALUE`, `default_value`, `Wert`. */
+const HOLDS_VALUES = /(?:^|_)(?:values?|val|defaults?|contents?|wert|werte|inhalt|valeurs?|valor|waarde)(?:_|$)|(?:值|内容)$/
 
 /**
  * DBR-5: a list of flags, each of its columns by itself: a flag called `reset-password` is no password, and its state no
@@ -84,6 +88,24 @@ export function judgeFile(table: Pick<ReadTable, 'columns' | 'rows'>, policy: Pe
     if (at >= 0) secretRows.set(index, at)
   })
 
+  /**
+   * The words of a column that say what a row is about, such as its region: few words, each in many rows. One that stands beside a
+   * setting that is no secret too is no password. A column of values has none, whatever stands in it.
+   */
+  const scopes = columns.map((name, column) => {
+    const words = rows.filter((_, index) => !secretRows.has(index)).map((row) => row.cells[column]!).filter(opens)
+    const distinct = new Set(words)
+    return HOLDS_VALUES.test(wordsOf(name)) || distinct.size * 2 > words.length ? new Set<string>() : distinct
+  })
+  /** Whether this cell is what the name of its row opens, or may be. */
+  const isSecret = (row: number, column: number): boolean => {
+    const at = secretRows.get(row)
+    const cells = rows[row]!.cells
+    if (at === undefined || at === column || !opens(cells[column]!)) return false
+    // a row of nothing but such words has its password among them
+    return !scopes[column]!.has(cells[column]!) || cells.every((cell, other) => other === at || scopes[other]!.has(cell))
+  }
+
   const hiddenCells = columns.map((_, column) => {
     const found = new Map<number, string>()
     const text = rows.map((row) => row.cells[column]!).join('\n')
@@ -95,7 +117,7 @@ export function judgeFile(table: Pick<ReadTable, 'columns' | 'rows'>, policy: Pe
       let shown = cell
       if (mayHold.secrets) shown = redactSecretsInText(shown)
       if (mayHold.personal) shown = maskPersonalData(shown, { kinds: looked }).text
-      if (secretRows.has(index) && secretRows.get(index) !== column && opens(shown)) shown = REDACTED_VALUE
+      if (isSecret(index, column) && opens(shown)) shown = REDACTED_VALUE
       if (shown !== cell) found.set(index, shown)
     })
     return found
@@ -116,7 +138,7 @@ export function judgeFile(table: Pick<ReadTable, 'columns' | 'rows'>, policy: Pe
       const shown = hiddenCells[column]!.get(row)
       if (shown === undefined) return cell
       if (!personal.has(column)) return shown
-      return secretRows.has(row) && secretRows.get(row) !== column && opens(cell) ? REDACTED_VALUE : redactSecretsInText(cell)
+      return isSecret(row, column) ? REDACTED_VALUE : redactSecretsInText(cell)
     },
     hidden: (of) => of.reduce((n, column) => n + (personal.has(column) ? 0 : hiddenCells[column]!.size), 0),
   }
