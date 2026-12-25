@@ -58,6 +58,7 @@ export interface ActionGateway {
    *   back, or `waiting` or `unknown` as long as that is how it stands. The same key with another input is refused as `key_reused`. A read
    *   is read again.
    * - Restart: send the same request again. If it was at the business system when the process stopped, the ledger decides what is known.
+   *   The refusal `unavailable` only says that nothing was done now, and not what an earlier try of the same request did: ask again.
    * - Cancel: before the call to the system it stops, and nothing happens. After the call it is not cut off: it ends as `done`, `failed`
    *   or `unknown`, and only then the promise rejects with the reason of `signal`.
    */

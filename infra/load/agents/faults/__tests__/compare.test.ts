@@ -26,7 +26,8 @@ describe('three lists for one order', () => {
     ['late, and the ledger says it', { books: [paid('a')], ledger: [{ order: 'a', state: 'failed', contradiction: 'happened_after_all' }], told: [{ order: 'a', said: 'failed' }] }, 'loud', []],
 
     ['twice', { books: [paid('a'), paid('a')], ledger: [{ order: 'a' }], told: [{ order: 'a' }] }, 'silentDuplicates', ['silentDuplicates: 1']],
-    ['twice, and the ledger has two that it did', { books: [paid('a'), paid('a')], ledger: [{ order: 'a' }, { order: 'a' }], told: [{ order: 'a' }, { order: 'a' }] }, 'silentDuplicates', ['silentDuplicates: 1']],
+    ['twice, because the Runtime did it twice', { books: [paid('a'), paid('a')], ledger: [{ order: 'a' }, { order: 'a' }], told: [{ order: 'a' }, { order: 'a' }] }, 'silentDuplicates', ['silentDuplicates: 1', 'doneAgain: 1']],
+    ['the Runtime did it twice, and says so', { books: [paid('a'), paid('a')], ledger: [{ order: 'a' }, { order: 'a', contradiction: 'more_than_once' }], told: [{ order: 'a' }, { order: 'a' }] }, 'loud', ['doneAgain: 1']],
     ['twice, and the ledger says that it failed', { books: [paid('a'), paid('a')], ledger: [{ order: 'a', state: 'failed' }] }, 'silentDuplicates', ['silentDuplicates: 1']],
     ['not there, and the ledger says done', { ledger: [{ order: 'a' }], told: [{ order: 'a' }] }, 'silentLosses', ['silentLosses: 1']],
     ['not there, and only the agent heard that it is done', { ledger: [{ order: 'a', state: 'failed' }], told: [{ order: 'a' }] }, 'silentLosses', ['silentLosses: 1']],

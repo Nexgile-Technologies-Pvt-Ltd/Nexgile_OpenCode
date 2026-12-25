@@ -398,9 +398,9 @@ export class PostgresLedger implements Ledger {
     return { kind: 'contradiction', attempt }
   }
 
-  /** Nothing new. After a look, the next one comes later. */
+  /** Nothing new. After a look, the next one comes later. A look that was not due went on beside another one, and counts as the same. */
   private async lookedAgain(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom): Promise<RowResult> {
-    if (from === 'answer' || a.lookAt === null) return { kind: 'same', attempt: a }
+    if (from === 'answer' || a.lookAt === null || a.lookAt > now) return { kind: 'same', attempt: a }
     const looks = a.looks + 1
     // whatever the reason for the first look was, the later ones belong to it
     const wait = nextLookIn(a.state, a.settledBy, looks, true)

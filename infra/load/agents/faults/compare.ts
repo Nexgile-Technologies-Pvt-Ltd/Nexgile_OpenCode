@@ -52,6 +52,8 @@ export interface Comparison {
   /** The ledger is right, and the agents heard something else. */
   wrongReports: number
 
+  /** The Runtime itself did an order again, although the first time had not failed. It is wrong even when somebody was told. */
+  doneAgain: number
   /** In the books, and nobody ordered it, or not this amount. */
   strange: number
   /** Limits of a case that the calls of the Runtime passed. */
@@ -73,8 +75,8 @@ export interface Comparison {
   examples: string[]
 }
 
-/** What must be 0. Two of the numbers stand in no line of an order: they are about a case or about nobody's order. */
-export const MISTAKES = ['silentDuplicates', 'silentLosses', 'wrongStates', 'wrongReports', 'strange', 'limitsPassed'] as const
+/** What must be 0. The last three are no line of an order: it stands in one of the lines too, or it is about a case or about nobody's order. */
+export const MISTAKES = ['silentDuplicates', 'silentLosses', 'wrongStates', 'wrongReports', 'doneAgain', 'strange', 'limitsPassed'] as const
 export const mistakesOf = (result: Comparison): string[] => MISTAKES.filter((name) => result[name] > 0).map((name) => `${name}: ${result[name]}`)
 
 const groupBy = <T extends { order: string }>(lines: Iterable<T>): Map<string, T[]> => {
@@ -97,7 +99,7 @@ export function compare(plan: Pick<Plan, 'orders'>, lists: { books: Iterable<Boo
   const [books, ledger, told] = [groupBy(lists.books), groupBy(lists.ledger), groupBy(lists.told)]
   const result: Comparison = {
     orders: plan.orders.size, right: 0, notDone: 0, unknown: 0, loud: 0, notAsked: 0, silentDuplicates: 0, silentLosses: 0, wrongStates: 0, wrongReports: 0,
-    strange: 0, limitsPassed: 0, limitsPassedLoudly: 0, unknownBecause: {}, onceUnknownBecause: {}, loudBecause: {}, refusedRightly: {}, notDoneBecause: {}, examples: [],
+    doneAgain: 0, strange: 0, limitsPassed: 0, limitsPassedLoudly: 0, unknownBecause: {}, onceUnknownBecause: {}, loudBecause: {}, refusedRightly: {}, notDoneBecause: {}, examples: [],
   }
   const wrong = (kind: (typeof MISTAKES)[number], what: string) => {
     result[kind]++
@@ -138,6 +140,7 @@ export function compare(plan: Pick<Plan, 'orders'>, lists: { books: Iterable<Boo
     const saysDone = lines.some(({ state }) => state === 'done')
     const heardDone = heard.some(({ said }) => said === 'done')
     const what = `${order.id} ${order.action}: ${times} times in the books, the ledger says ${lines.map(({ state, contradiction }) => (contradiction ? `${state} (${contradiction})` : state)).join(' and ') || 'nothing'}, the agent heard ${heard.map(({ said, code }) => (code ? `${said} (${code})` : said)).join(' and ') || 'nothing'}`
+    if (lines.filter(({ state }) => state !== 'failed').length > 1) wrong('doneAgain', what)
     for (const { state, contradiction, code, wasUnknown } of lines) {
       if (wasUnknown !== null) count(result.onceUnknownBecause, wasUnknown)
       if (state === 'unknown') count(result.unknownBecause, code)

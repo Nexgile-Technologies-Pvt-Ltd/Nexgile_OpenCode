@@ -238,6 +238,39 @@ describe('the sweep', () => {
     expect(await lookAt('error_500', 30 * HOUR)).toBeNull()
   })
 
+  test('several Runtimes look at the same time: that is one look, and the later ones still come', async () => {
+    await quiet()
+    const bank = new Bank(clock, false)
+    bank.faults = ['late']
+    bank.lateBy = 20 * MINUTE
+    const { attemptId } = await claimed(refund())
+    await bank.tools.call(await w.ledger.send('finance', attemptId, { answerWithinMs: 30_000 }), new AbortController().signal)
+    // each looks before one of them has written what it saw
+    const together = async () => {
+      let looking = 0
+      const all = Promise.withResolvers<void>()
+      const slow = { ...bank.tools, async look(...args: Parameters<typeof bank.tools.look>) {
+        const seen = await bank.tools.look(...args)
+        if (++looking === 3) all.resolve()
+        await all.promise
+        return seen
+      } }
+      const rounds = await Promise.all([1, 2, 3].map(() => sweepArea(w.ledger, 'finance', async () => slow, options({ patienceMs: 0 }))))
+      expect(rounds.map(({ looked }) => looked)).toEqual([1, 1, 1])
+    }
+    const nextIn = async () => (await w.ledger.get('finance', attemptId))!.lookAt!.getTime() - w.clock.at
+
+    w.clock.forward(30_000 + LATE_ANSWER_MS)
+    await together()
+    expect(await w.ledger.get('finance', attemptId)).toMatchObject({ state: 'failed', endedBy: 'check' })
+    expect(await nextIn()).toBe(30 * MINUTE)
+
+    bank.isBlind = true
+    w.clock.forward(30 * MINUTE)
+    await together()
+    expect(await nextIn()).toBe(24 * HOUR)
+  })
+
   test('an unknown result settles by itself once the system can be read again', async () => {
     await quiet()
     const bank = new Bank(clock, false)

@@ -2,13 +2,14 @@
  * The run with faults (GTW-8): agents give orders through real Runtimes on a real PostgreSQL, while calls get lost, Runtimes lose their power and
  * the database is away. Afterwards the clock goes on for days, until nothing is due any more, and then the three lists are compared.
  */
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AREA, Installation, ownDatabase, until } from '../installation.ts'
 import { fastClock } from './clock.ts'
 import { type Booking, compare, type Comparison, type LedgerLine } from './compare.ts'
 import { Door } from './door.ts'
 import { filesOf } from './package.ts'
-import { chance, isTicket, type Plan, planOf } from './plan.ts'
+import { isTicket, type Plan, planOf } from './plan.ts'
 import type { Protection } from './protections.ts'
 import { World } from './world.ts'
 
@@ -32,8 +33,8 @@ export interface RunOptions {
   off?: Protection
   /** Restarts PostgreSQL while the door before it is shut. */
   restartDatabase?: () => Promise<unknown>
-  /** Orders that somebody books a second time by hand. The run has to find each of them. */
-  planted?: number
+  /** After the comparison somebody books one order a second time by hand, and the lists are compared again: does the run find a single silent duplicate? */
+  plant?: boolean
   /** Called at the end, before everything is taken away: to find out how something went wrong. */
   look?: (installation: Installation, world: World) => Promise<unknown>
   log?: (line: string) => void
@@ -52,13 +53,18 @@ export interface RunResult {
   /** How long the clock went on after the last agent was done, in hours. */
   hoursAfter: number
   comparison: Comparison
+  /** Of the tried orders: those that were unknown for a time, and those that were not done although nothing was against it. */
+  shares: { onceUnknown: number; notDoneForNothing: number }
+  /** What the second comparison found, after `plant`. */
+  planted?: Pick<Comparison, 'silentDuplicates' | 'examples'>
 }
 
 const HOUR = 3_600_000
+const share3 = (part: number): number => Math.round(part * 1000) / 1000
 const FINAL = ['done', 'failed', 'canceled']
 
 export async function runWithFaults(options: RunOptions): Promise<RunResult> {
-  const { seed, actions, share = 0.25, stops = 0, databaseStops = 0, systemStops = 0, runtimes = 2, casesAtOnce = 5, agentsAtOnce = 4, speed = 30, off, restartDatabase, planted = 0, log = () => {} } = options
+  const { seed, actions, share = 0.25, stops = 0, databaseStops = 0, systemStops = 0, runtimes = 2, casesAtOnce = 5, agentsAtOnce = 4, speed = 30, off, restartDatabase, plant = false, log = () => {} } = options
   const began = performance.now()
   const plan = planOf({ seed, actions, stops, databaseStops, systemStops })
   const time = { from: Date.now(), speed }
@@ -91,25 +97,38 @@ export async function runWithFaults(options: RunOptions): Promise<RunResult> {
     const end = clock.now().getTime()
     const lastly = await letTimePass(installation, () => clock.now().getTime(), envOf, log)
 
-    for (const order of [...plan.orders.values()].filter(({ action }) => !isTicket(action)).sort((a, b) => chance(seed, 'planted', a.id) - chance(seed, 'planted', b.id)).slice(0, planted)) await world.bookByHand(order.id, order.cents)
     const { owner } = installation
-    const ledger = await asked(() => owner<Array<LedgerLine>>`
-      select a.input ->> 'order' as "order", a.state, a.contradiction ->> 'kind' as contradiction, a.error ->> 'code' as code,
+    const notWritten = resultsNotWritten(installation.folder)
+    const ledger = (await asked(() => owner<Array<LedgerLine & { id: string }>>`
+      select a.id, a.input ->> 'order' as "order", a.state, a.contradiction ->> 'kind' as contradiction, a.error ->> 'code' as code,
         (select e.details -> 'problem' ->> 'code' from run_events e where e.area_id = a.area_id and e.type = 'action.unknown' and e.details ->> 'attemptId' = a.id limit 1) as "wasUnknown"
-      from action_attempts a where a.area_id = ${AREA} order by a.claimed_at`)
+      from action_attempts a where a.area_id = ${AREA} order by a.claimed_at`)).map(({ id, ...line }): LedgerLine => ({ ...line, wasUnknown: line.wasUnknown ?? (notWritten.has(id) ? 'not_written' : null) }))
     const books: Booking[] = world.books()
+    const told = world.told(await stoppedWorks(installation))
+    const comparison = compare(plan, { books, ledger, told })
+    const tried = new Set([...ledger, ...books].map(({ order }) => order)).size
+    const sum = (all: Record<string, number>) => Object.values(all).reduce((so, one) => so + one, 0)
     await options.look?.(installation, world)
+    let planted: RunResult['planted']
+    if (plant) {
+      const once = ledger.find(({ order, state, contradiction }) => state === 'done' && contradiction === null && !isTicket(plan.orders.get(order)!.action))!
+      await world.bookByHand(once.order, plan.orders.get(once.order)!.cents)
+      const { silentDuplicates, examples } = compare(plan, { books: world.books(), ledger, told })
+      planted = { silentDuplicates, examples }
+    }
     return {
-      options: { seed, actions, share, stops, databaseStops, systemStops, runtimes, casesAtOnce, agentsAtOnce, speed, planted, ...(off && { off }) },
+      options: { seed, actions, share, stops, databaseStops, systemStops, runtimes, casesAtOnce, agentsAtOnce, speed, ...(off && { off }) },
       seconds: Math.round((performance.now() - began) / 1000),
-      tried: new Set([...ledger, ...books].map(({ order }) => order)).size,
+      tried,
       calls: world.calls,
       faults: world.faults,
       hardStops: upsets.hardStops,
       databaseStops: upsets.databaseStops,
       systemStops: upsets.systemStops,
       hoursAfter: Math.round((lastly - end) / HOUR),
-      comparison: compare(plan, { books, ledger, told: world.told(await stoppedWorks(installation)) }),
+      comparison,
+      shares: { onceUnknown: share3(sum(comparison.onceUnknownBecause) / tried), notDoneForNothing: share3(sum(comparison.notDoneBecause) / tried) },
+      ...(planted && { planted }),
     }
   } finally {
     for (const one of after) await one()
@@ -154,12 +173,16 @@ async function giveCases(plan: Plan, installation: Installation, atOnce: number,
   }
 }
 
-/** Stops the programs, and starts one whose clock is ahead, just after the next look is due, until there is none. Returns its last time. */
+/** What is due within this time is looked at together. A look may be late, as after a night in which the machine was off. */
+const TOGETHER = HOUR
+
+/** Stops the programs, and starts one whose clock is ahead, just after the next looks are due, until there are none. Returns its last time. */
 async function letTimePass(installation: Installation, now: () => number, envOf: (ahead: number) => Record<string, string>, log: (line: string) => void): Promise<number> {
   const nextDue = async () => {
-    const [{ due, open }] = (await asked(() => installation.owner<Array<{ due: Date | null; open: number }>>`
-      select min(coalesce(look_at, claimed_at + interval '11 minutes')) as due, count(*)::int as open from action_attempts where area_id = ${AREA} and (look_at is not null or state in ('claimed', 'sent'))`)) as [{ due: Date | null; open: number }]
-    return due && { due: due.getTime(), open }
+    const all = await asked(() => installation.owner<Array<{ due: Date }>>`
+      select coalesce(look_at, claimed_at + interval '11 minutes') as due from action_attempts where area_id = ${AREA} and (look_at is not null or state in ('claimed', 'sent')) order by 1`)
+    const times = all.map(({ due }) => due.getTime())
+    return times.length === 0 ? null : { due: times.findLast((one) => one <= times[0]! + TOGETHER)!, open: times.length }
   }
   let ahead = 0
   for (let next = await nextDue(); next; next = await nextDue()) {
@@ -173,6 +196,12 @@ async function letTimePass(installation: Installation, now: () => number, envOf:
     await Bun.sleep(100)
   }
   return now() + ahead
+}
+
+/** While the database is away the record cannot say that nobody knows. The agent hears it, and the log of the program says for which attempt. */
+function resultsNotWritten(folder: string): Set<string> {
+  const logs = readdirSync(folder).filter((name) => name.endsWith('.log'))
+  return new Set(logs.flatMap((name) => [...readFileSync(join(folder, name), 'utf8').matchAll(/"action_result_not_written".*?"attempt":"([\w-]+)"/g)].map(([, id]) => id!)))
 }
 
 /** Which agents were stopped before the end of their work, and why. */

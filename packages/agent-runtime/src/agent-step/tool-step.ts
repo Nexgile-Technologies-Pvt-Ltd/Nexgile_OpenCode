@@ -78,12 +78,14 @@ async function act({ ctx, gateway, stops, workflowId }: ToolStepInput, request: 
   const holding = () => stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...(agentId !== null && { agentId }) }, { scope, step: requestKey, again })
   const saved = await ctx.step(
     key,
-    async (_attempt, signal): Promise<Json> => {
+    async (attempt, signal): Promise<Json> => {
       const before = again ? await holding() : null
       if (before) return { kind: 'stopped', stopId: before.stopId, ms: 0 }
       const started = performance.now()
       const result = await gateway.act(request, signal)
       const ms = Math.round(performance.now() - started)
+      // An earlier try of this call may have sent it, and a gateway that can check nothing does not know that. "Nothing happened" could be wrong
+      if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new Error(`[${result.code}] ${result.message}`)
       const stop = result.kind === 'refused' && result.code === 'stopped' ? await holding() : null
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
       if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access') return { ...result, ms }

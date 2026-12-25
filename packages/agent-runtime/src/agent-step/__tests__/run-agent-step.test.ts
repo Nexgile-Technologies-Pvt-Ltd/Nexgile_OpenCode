@@ -624,6 +624,34 @@ describe('a provider that fails', () => {
   })
 })
 
+describe('the gateway can check nothing', () => {
+  const away = () => ({ kind: 'refused' as const, code: 'unavailable', message: 'A check could not be made, so nothing was done now.' })
+  const ended = (): never => {
+    throw new Error('The process ended after the call had left')
+  }
+  const booked = () => ({ kind: 'done' as const, output: 'booked', receipt: 'attempt-9' })
+  async function heard(tool: 'book-refund' | 'get-invoice', answers: Array<() => ReturnType<typeof away> | ReturnType<typeof booked>>) {
+    const gateway = new PlayedGateway({ [tool]: () => answers.shift()!() })
+    const model = new PlayedModel([says('', calls([tool, tool === 'book-refund' ? { number: 'R-1', amount: '90.00' } : { number: 'A' }])), says(GOOD)])
+    const result = await runAgentStep(stepRequest(), services(model, gateway)).catch((error: Error) => error.message)
+    const last = model.requests[1]?.messages.at(-1)
+    return [typeof result === 'string' ? result : result.kind, last?.role === 'tool' ? last.text : null, new Set(gateway.requests.map(({ requestKey }) => requestKey)).size, answers.length]
+  }
+
+  test('at the first try nothing had left, and the model may ask later', async () => {
+    expect(await heard('book-refund', [away])).toEqual(['done', expect.stringMatching(/^Refused \(unavailable\).*\nNothing happened\.$/s), 1, 0])
+  })
+
+  test('after a try that may have sent it, the model does not hear that nothing happened: the same request is asked again', async () => {
+    expect(await heard('book-refund', [ended, away, booked])).toEqual(['done', expect.stringContaining('booked'), 1, 0])
+    expect(await heard('book-refund', [ended, away, away, booked])).toEqual([expect.stringContaining('[unavailable]'), null, 1, 1])
+  })
+
+  test('a read has done nothing in any case', async () => {
+    expect(await heard('get-invoice', [ended, away])).toEqual(['done', expect.stringContaining('Refused (unavailable)'), 1, 0])
+  })
+})
+
 describe('a stop and a cancel', () => {
   const stop = { stopId: 's-1', covers: 'agent' as const, id: 'refund-agent', form: 'pause' as const, allowsReserve: false, reason: 'r', by: 'p', at: '' }
 
