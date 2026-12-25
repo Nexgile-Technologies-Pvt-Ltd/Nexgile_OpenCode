@@ -1,0 +1,54 @@
+/**
+ * The digest of a package: one short text that stands for every byte of every file, however the files travel.
+ *
+ * It is the SHA-256 of a list with one line for each file, in the order of the bytes of the paths:
+ *
+ *   <SHA-256 of the file> <number of bytes> <path>\n
+ */
+import { pathProblem, samePaths, type FileProblem, type PackageFiles } from '../files/index.ts'
+import { idProblem, PACKAGE_LIMITS, partOfPath } from '../schema/index.ts'
+import { bytesOf, compareBytes, sha256 } from './bytes.ts'
+
+/**
+ * What is wrong with the path of a file in a release, or null. An id has only small letters a to z, digits and hyphens, so no path has
+ * an umlaut, which macOS and Linux write with different bytes.
+ */
+export function releasePathProblem(path: string): string | null {
+  const problem = pathProblem(path)
+  if (problem) return problem
+  const id = partOfPath(path)?.id
+  return id === undefined ? null : idProblem(id)
+}
+
+/** What makes these files no package that can be packed: too many, too large, or a path that is not the same everywhere. */
+export function releaseProblems(files: PackageFiles): FileProblem[] {
+  const problem = (file: string, code: FileProblem['code'], message: string): FileProblem => ({ file, path: [], code, message })
+  if (files.size === 0) return [problem('', 'missing', 'There are no files here.')]
+  if (files.size > PACKAGE_LIMITS.files) return [problem('', 'too_large', `A package has at most ${PACKAGE_LIMITS.files} files. Here are ${files.size}.`)]
+  const problems: FileProblem[] = []
+  let bytes = 0
+  for (const [path, { length }] of files) {
+    bytes += length
+    const wrong = releasePathProblem(path)
+    if (wrong) problems.push(problem(path, 'wrong_value', wrong))
+    if (length > PACKAGE_LIMITS.fileBytes) problems.push(problem(path, 'too_large', `A file has at most ${PACKAGE_LIMITS.fileBytes} bytes (1 MB). This one has ${length}.`))
+  }
+  if (bytes > PACKAGE_LIMITS.packageBytes) problems.push(problem('', 'too_large', `A package has at most ${PACKAGE_LIMITS.packageBytes} bytes (20 MB). Here are ${bytes}.`))
+  for (const { path, other } of samePaths(files.keys())) problems.push(problem(path, 'wrong_value', `"${other}" is there as well. The two are one file on Windows and macOS.`))
+  return problems
+}
+
+/** The files in the one order that a release has: by the bytes of their paths. */
+export const inOrder = (files: PackageFiles): [string, Uint8Array][] =>
+  [...files].map((entry) => ({ entry, key: bytesOf(entry[0]) })).sort((a, b) => compareBytes(a.key, b.key)).map(({ entry }) => entry)
+
+export type DigestResult = { ok: true; digest: string; list: string } | { ok: false; problems: FileProblem[] }
+
+/** The digest, and the list that was hashed for it. It does not look into the files: a package with a mistake has a digest too. */
+export async function digestPackage(files: PackageFiles): Promise<DigestResult> {
+  const problems = releaseProblems(files)
+  if (problems.length > 0) return { ok: false, problems }
+  const lines = await Promise.all(inOrder(files).map(async ([path, bytes]) => `${await sha256(bytes)} ${bytes.length} ${path}\n`))
+  const list = lines.join('')
+  return { ok: true, digest: await sha256(bytesOf(list)), list }
+}
