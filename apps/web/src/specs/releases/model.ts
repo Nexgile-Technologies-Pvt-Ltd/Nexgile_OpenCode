@@ -242,6 +242,9 @@ export function releaseBody(v: ReleaseValues): Omit<CreateReleaseBody, 'freeze'>
   }
 }
 
+/** Whether the repository has no branch of this name, by the first branches whose names start with it: unknown while there are more. */
+export const branchMissing = (page: { items: ReadonlyArray<{ name: string }>; nextCursor: string | null }, name: string): boolean => page.nextCursor === null && !page.items.some((branch) => branch.name === name)
+
 /** The warnings a freeze has, each with its count and whether it stops the freeze. */
 export function warningsOf(check: ReleaseCheck): Array<{ warning: ReleaseWarning; count: number; stops: boolean }> {
   return RELEASE_WARNINGS.filter((w) => check[w] > 0).map((w) => ({ warning: w, count: check[w], stops: check.blockedBy.includes(w) }))

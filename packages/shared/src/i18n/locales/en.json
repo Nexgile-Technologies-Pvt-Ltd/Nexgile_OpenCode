@@ -23019,6 +23019,7 @@
   "specs.releases.errors.versionConflict": "Somebody changed this release since you opened it. Close this and look at it again.",
   "specs.releases.form.baselineHint": "A state everybody agreed on, such as after a review",
   "specs.releases.form.branch": "Branch",
+  "specs.releases.form.branchMissing": "No branch with this name was found. Check it: what a frozen release names cannot be changed.",
   "specs.releases.form.changeTitle": "Change the planned release",
   "specs.releases.form.chosen_one": "{{count}} chosen",
   "specs.releases.form.chosen_other": "{{count}} chosen",

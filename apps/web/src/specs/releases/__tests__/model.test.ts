@@ -2,11 +2,19 @@
 import { describe, expect, test } from 'bun:test'
 import { CreateReleaseBody, PlatformApiError, RELEASE_LIMITS, RELEASE_WARNINGS, Release, ReleaseCompare, ReleaseContents } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { changeKeys, documentGroups, emptyRelease, filterGroups, refFault, releaseBody, releaseFaults, releaseProblem, releaseValues, requirementGroups, retryUnlessGone, sameEverywhere, scopeOf, WARNING_KEYS, warningsOf, type ReleaseValues } from '../model'
+import { branchMissing, changeKeys, documentGroups, emptyRelease, filterGroups, refFault, releaseBody, releaseFaults, releaseProblem, releaseValues, requirementGroups, retryUnlessGone, sameEverywhere, scopeOf, WARNING_KEYS, warningsOf, type ReleaseValues } from '../model'
 import { check, compare, contents, documentChange, documents, held, release, requirementChange, specs, uid } from './fixtures'
 
 const failed = (status: number, code: string, details?: Record<string, unknown>) => new PlatformApiError({ status, code, message: 'no', ...(details ? { details } : {}) } as ConstructorParameters<typeof PlatformApiError>[0])
 const values = (over: Partial<ReleaseValues> = {}): ReleaseValues => ({ ...emptyRelease(), name: 'June', ...over })
+
+test('a branch is missing when no name is the same, and unknown while more names start with it', () => {
+  const page = (names: string[], nextCursor: string | null = null) => ({ items: names.map((name) => ({ name })), nextCursor })
+  expect(branchMissing(page([]), 'release/5')).toBe(true)
+  expect(branchMissing(page(['Release/5', 'release/50']), 'release/5')).toBe(true)
+  expect(branchMissing(page(['release/5', 'release/50']), 'release/5')).toBe(false)
+  expect(branchMissing(page(['release/50'], 'more'), 'release/5')).toBe(false)
+})
 
 test('the test data is what the API answers', () => {
   expect(Release.safeParse(release()).error).toBeUndefined()

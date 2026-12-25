@@ -19,12 +19,16 @@ import { SpecsProblemNotice } from '../components/parts'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { VersionChoice } from '../uploads/VersionChoice'
-import { emptyRelease, releaseBody, releaseFaults, releaseProblem, releaseValues, scopeOf, warningsOf, WARNING_KEYS, type ReleaseFault, type ReleaseProblem, type ReleaseValues } from './model'
+import { branchMissing, emptyRelease, releaseBody, releaseFaults, releaseProblem, releaseValues, scopeOf, warningsOf, WARNING_KEYS, type ReleaseFault, type ReleaseProblem, type ReleaseValues } from './model'
 
 const LABEL = 'text-label-sm font-medium'
 const FIELD = 'rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
 /** The check runs this long after the last change of what the release holds. */
 const CHECK_SETTLE_MS = 300
+/** The name of a branch is looked up this long after the last letter. */
+const BRANCH_SETTLE_MS = 500
+/** The longest start of a name that the list of branches takes. */
+const BRANCH_QUERY_CHARS = 100
 /** Choices from which the list has a filter. */
 const FILTER_FROM = 8
 
@@ -122,6 +126,35 @@ function codeChoices(repositories: readonly SpecProjectRepository[], imports: re
   })
 }
 
+/**
+ * Says that the repository has no branch of this name, since a frozen release keeps a typing mistake for good. It stops nothing:
+ * the branch may be made later, and nothing is said when the Git host does not answer.
+ */
+function BranchMissing({ orgId, repositoryId, name, client }: { orgId: string; repositoryId: string; name: string; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const [missing, setMissing] = useState<string | null>(null)
+  const wanted = name.trim()
+  useEffect(() => {
+    if (wanted === '' || wanted.length > BRANCH_QUERY_CHARS) return undefined
+    let alive = true
+    const timer = setTimeout(() => {
+      client.call('repositories.branches.list', { params: { orgId, repositoryId }, query: { query: wanted, limit: 100 } }).then(
+        (page) => alive && setMissing(branchMissing(page, wanted) ? wanted : null),
+        () => alive && setMissing(null),
+      )
+    }, BRANCH_SETTLE_MS)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [client, orgId, repositoryId, wanted])
+  return (
+    <p role="status" className="basis-full text-label-sm text-foreground/70 empty:hidden" data-release-branch-missing="">
+      {missing === wanted && wanted !== '' ? t('specs.releases.form.branchMissing') : ''}
+    </p>
+  )
+}
+
 function Repositories({ orgId, projectId, client, repositories, values, busy, faults, onChange }: { orgId: string; projectId: string; client: SpecsClient; repositories: readonly CodeChoice[]; values: ReleaseValues; busy: boolean; faults: readonly ReleaseFault[]; onChange(next: ReleaseValues['repositories']): void }) {
   const { t } = useTranslation()
   const id = useId()
@@ -164,6 +197,7 @@ function Repositories({ orgId, projectId, client, repositories, values, busy, fa
                   data-release-ref=""
                 />
                 {fault && <p id={`${id}-${r.id}`} className="basis-full text-label-sm text-destructive">{t(fault.key)}</p>}
+                {value.refType === 'branch' && !fault && <BranchMissing orgId={orgId} repositoryId={r.gitRepositoryId} name={value.ref} client={client} />}
               </div>
             )}
           </div>

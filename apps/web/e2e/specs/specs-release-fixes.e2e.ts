@@ -167,6 +167,24 @@ async function fitsAt320(page: Page) {
 
 test.use({ actionTimeout: 30_000 })
 
+test('a new release says that the repository has no branch of the name before it is frozen', async ({ page, browser, specsTeam, fakeGithub }) => {
+  const team = await specsTeam(browser, [])
+  const repo = await onGitHub(team, fakeGithub)
+  await projectOf(team, repo, 'REL')
+  await openShown(page, team, releasesPage(team, 'REL'), page.locator('[data-release-new]'))
+  await page.locator('[data-release-new]').click()
+  const [name, missing] = [page.locator('[data-release-ref]'), page.locator('[data-release-branch-missing]')]
+  await page.locator('[data-release-repository]').getByRole('checkbox').check()
+  await name.fill('release/no-such-branch')
+  await expect(missing).toHaveText(en('specs.releases.form.branchMissing'))
+  await expectNoSeriousViolations(page)
+  await name.fill(repo.main)
+  await expect(missing).toBeHidden()
+  await page.locator('[data-release-ref-type]').selectOption('tag')
+  await name.fill('v1.0')
+  await expect(missing).toHaveCount(0)
+})
+
 test('RPO-14: a fix on a release branch is listed once until main has it; the box in the automation form; a work item; not needed and open again; the branch deleted', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(420_000)
   const team = await specsTeam(browser, [
