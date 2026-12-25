@@ -2427,13 +2427,14 @@ the same as a chat that is not there, to project members, admins and other organ
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
   watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
   on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which
-  in `workflow_caps`). It stores the question and a
+  in `workflow_caps`). A turn whose agent reads such a skill by itself gets them while it runs (`raiseTurnCaps`, and
+  `specs:agentChatLimits` on its runner; #1346), and so do the questions after it. It stores the question and a
   `streaming` answer and the answer's watchdog job, titles the chat with its first question, then hands the turn to the
   runner (`startTurn`). Without a runner the answer ends `failed` / `runner_unavailable` at once.
 - **The turn** (turns.ts, the instance that stored it holds it): the prompt is made here (`agent-chat-prompt.ts`: the
   project, the chat's document with its text, the other documents the person reads with text within 120,000
   characters, the repositories, the conversation); with OPS-16's `specs.mcp` on, the person's internal agent token
-  (the turn's timeout plus a minute, at most 15 minutes). PLT-15's `subscribeRunner('specs:agentChatEvent')` is opened
+  (the longest the turn may get plus a minute, at most 15 minutes). PLT-15's `subscribeRunner('specs:agentChatEvent')` is opened
   before `callRunner('specs:agentChatSend', [runnerWorkspaceId, request])` (`service: 'specs-agent'`, acting for the
   person) on the project's agent workspace (made on its first job or chat). Text is appended at most every 250 ms;
   each write bumps `seq` and sends `pg_notify('agent_chat', '<chatId>:<messageId>:<seq>')` in its transaction. The

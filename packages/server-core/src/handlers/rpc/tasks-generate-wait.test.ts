@@ -53,6 +53,21 @@ describe('waitForTurnReply', () => {
     }
   })
 
+  it('waits on for a turn that got more time meanwhile, and fails it once that is over too', async () => {
+    const until = Date.now() + 700
+    const leftMs = () => until - Date.now()
+    const fake = fakeSessions()
+    const reply = waitForTurnReply(fake.sessions, 's', () => {}, { idleMs: 200, maxMs: 200, leftMs })
+    await sleep(450)
+    fake.complete({ finalText: 'the first area' })
+    expect(await reply).toBe('the first area')
+
+    const slow = fakeSessions()
+    await expect(waitForTurnReply(slow.sessions, 's', () => {}, { idleMs: 200, maxMs: 200, leftMs })).rejects.toThrow(/stalled|timed out/)
+    expect(Date.now()).toBeGreaterThanOrEqual(until - 5)
+    expect(slow.listeners()).toBe(0)
+  })
+
   it('fails at once on a stopped or failed turn, and on a failed send', async () => {
     const stopped = fakeSessions()
     const a = waitForTurnReply(stopped.sessions, 's', () => {}, { idleMs: 1_000 })

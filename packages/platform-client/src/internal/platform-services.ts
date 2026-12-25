@@ -39,10 +39,10 @@ export const PLATFORM_SERVICES = {
    * hidden Explore turn per job and stops it on cancel; the answer comes back as `specs:agentJobFinished`. SAG-08 and
    * SAG-09 extend this entry, TST-4's test agent runs a run's executions through it (one turn each, its evidence
    * read in parts, then released), AGT-8 adds `specs:agentWebOpen` (one web page for the agent's web tools), and AGT-9
-   * `specs:agentChatSteer` (a message the person sent while the answer streams, into its turn). RPO-5.1 opens the
+   * `specs:agentChatSteer` (a message the person sent while the answer streams, into its turn). #1346 adds
+   * `specs:agentChatLimits` (more time and cost for a turn whose agent took a skill that needs them). RPO-5.1 opens the
    * project's repositories that are read on demand (`codeReading:*`), RPO-10 the code of its releases (`codeRelease:*`).
-   * DBR-3.2 asks which commits changed the lines a rule
-   * rests on (`codeHistory:lines`).
+   * DBR-3.2 asks which commits changed the lines a rule rests on (`codeHistory:lines`).
    */
   'specs-agent': {
     channels: [
@@ -52,6 +52,7 @@ export const PLATFORM_SERVICES = {
       'specs:agentChatSend',
       'specs:agentChatCancel',
       'specs:agentChatSteer',
+      'specs:agentChatLimits',
       'specs:runTestExecution',
       'specs:cancelTestExecution',
       'specs:testExecutionEvidence',

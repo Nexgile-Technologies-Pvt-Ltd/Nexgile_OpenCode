@@ -17,6 +17,8 @@
  *   `pg_notify('agent_chat', '<chatId>:<messageId>:<seq>')` in its transaction, for the event streams (events.ts).
  * - Every 2 s the answer's status is read (cancel and delete end it in the database; the runner is then told to
  *   stop), every 10 s the kill switch `specs.agent_chat` (off: the answer ends `canceled` with `feature_disabled`).
+ *   With the same read it sees the skills that the agent took by itself: when one runs a workflow, the turn gets that
+ *   workflow's time and cost from then on (`extendTurn`, `specs:agentChatLimits`, #1346).
  *   The instance's own deadline is the turn's timeout plus 30 s (`timeout`); a lost runner connection ends the answer
  *   `runner_unavailable`, or `running_limit` / `runner_time_limit` / `plan_limit` when a limit of the organisation's plan
  *   refused its start.
@@ -63,7 +65,7 @@ import {
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
-import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { keptAmong, keptNotes, noteFiles } from '../../knowledge/labels/kept.ts'
@@ -94,7 +96,7 @@ import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { choiceOfChat, connectionOfTurn, type TurnConnection } from './models.ts'
-import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type TurnUsage } from './service.ts'
+import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, lowerTurnCaps, mayRaiseTurnCaps, raiseTurnCaps, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type TurnUsage } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
 import { afterRunLines } from '../recovery/prompt.ts'
 import { LEASE_RENEW_MS, recoveryTurnOf, renewLease, runDocumentsOfChat } from '../recovery/work-store.ts'
@@ -137,6 +139,8 @@ const SEND_BUSY_TRIES = 8
 const SEND_BUSY = /turn of this chat is still running/i
 /** AGT-9: how long `specs:agentChatSteer` may take (the engine answers once it took the message). */
 const STEER_CALL_TIMEOUT_MS = 15_000
+/** How long `specs:agentChatLimits` may take: the runner only sets its timers. */
+const LIMITS_CALL_TIMEOUT_MS = 5_000
 const SERVICE = 'specs-agent'
 const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 
@@ -901,6 +905,33 @@ async function cancelOnRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, targe
 /** BRN-1.1: the turn's wall time: a workflow skill's turn has its own (workflow-caps.ts), any other the chat's. */
 const turnTimeoutMs = (env: AgentChatEnv, turn: Pick<AgentChatTurnStart, 'timeoutMs'>): number => turn.timeoutMs ?? env.config.chatTimeoutMs
 
+/** The longest the turn may get while it runs (#1346): its token lives as long, and is revoked when the turn ends. */
+const longestTimeoutMs = (env: AgentChatEnv, turn: AgentChatTurnStart): number => (mayRaiseTurnCaps(turn) ? Math.max(turnTimeoutMs(env, turn), env.config.chatWorkflowTimeoutMs) : turnTimeoutMs(env, turn))
+
+/**
+ * #1346: the agent took skills by itself: when one runs a workflow, the turn gets its time and cost, on its answer and on
+ * its runner. How much more time that is; 0 when it stays as it is.
+ */
+async function extendTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, turn: AgentChatTurnStart): Promise<number> {
+  const caps = await raiseTurnCaps(env, turn)
+  if (!caps) return 0
+  const ids = { org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, workflow_caps: caps.workflow }
+  const limits: SpecAgentChatLimits = { chatId: turn.chatId, messageId: turn.messageId, maxCostUsd: caps.maxCostUsd, timeoutMs: caps.timeoutMs }
+  let reason = 'ending'
+  try {
+    const out = await deps.runnerCalls.callRunner<SpecAgentChatLimitsSet>(target, 'specs:agentChatLimits', [runnerWsId, limits], { service: SERVICE, actingFor: actingForOf(turn), wake: false, timeoutMs: LIMITS_CALL_TIMEOUT_MS })
+    if (out?.set === true) {
+      env.logger.info('Ask the agent turn has the time and cost of the skill it took', { event: 'specs.agent_chat.caps_raised', ...ids, max_cost_usd: caps.maxCostUsd })
+      return caps.timeoutMs - turnTimeoutMs(env, turn)
+    }
+  } catch (err) {
+    // an older runner does not know the channel
+    reason = detailOf(err)
+  }
+  env.logger.info('Ask the agent: the runner did not take more time for a turn', { event: 'specs.agent_chat.caps_not_raised', ...ids, reason })
+  await lowerTurnCaps(env, turn)
+  return 0
+}
 
 async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<void> {
   let deadline = Date.now() + turnTimeoutMs(env, turn) + (deps.graceMs ?? TURN_GRACE_MS)
@@ -997,7 +1028,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     const requestNow = async (): Promise<SpecAgentChatRequest> => {
       if (!p.tools) return p.request
       const before = token
-      const ttlSeconds = Math.min(INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, Math.ceil(turnTimeoutMs(env, turn) / 1000) + 60)
+      const ttlSeconds = Math.min(INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, Math.ceil(longestTimeoutMs(env, turn) / 1000) + 60)
       // AGT-2: with specs.agent_writes on, the token may also suggest, comment and propose, bound to this turn
       const scopes = p.writes ? ['specs:read', 'specs:write'] : ['specs:read']
       // bound to the turn in every case: the turn's own tools (AGT-2.2's proposals, GRN-2's questions) are listed only
@@ -1059,7 +1090,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       abort.abort()
       return void (await cancel())
     }
-    await hold(env, deps, turn, self, { it, first, abort, deadline }, workspaceId, cancel)
+    await hold(env, deps, turn, self, { it, first, abort, deadline }, workspaceId, cancel, () => extendTurn(env, deps, target, runnerWsId, turn))
   } catch (err) {
     env.logger.error('Ask the agent turn failed', { event: 'specs.agent_chat.turn_error', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' })
     // the agent does not work on for nobody, and what it used counts
@@ -1192,12 +1223,13 @@ async function keepCost(env: AgentChatEnv, turn: AgentChatTurnStart, costUsd: nu
   )
 }
 
-async function stillStreaming(env: AgentChatEnv, turn: AgentChatTurnStart): Promise<boolean> {
+/** How many skills the answer has recorded so far, or null when it is no longer streaming. */
+async function stillStreaming(env: AgentChatEnv, turn: AgentChatTurnStart): Promise<number | null> {
   return env.db.withOrg(
     turn.orgId,
     async (tx) => {
-      const rows = await tx.named('specs.agent_chat.status')<{ status: string }>`select status from spec_agent_chat_messages where id = ${turn.messageId} and org_id = ${tx.orgId}`
-      return rows[0]?.status === 'streaming'
+      const rows = await tx.named('specs.agent_chat.status')<{ status: string; skills: number }>`select status, cardinality(skill_ids) as skills from spec_agent_chat_messages where id = ${turn.messageId} and org_id = ${tx.orgId}`
+      return rows[0]?.status === 'streaming' ? rows[0].skills : null
     },
     { name: 'specs.agent_chat.status' },
   )
@@ -1249,7 +1281,7 @@ async function goneCode(env: AgentChatEnv, orgId: string, workspaceId: string): 
   return rows[0] === undefined ? 'runner_unavailable' : rows[0].time ? 'runner_time_limit' : 'plan_limit'
 }
 
-async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart, self: HeldTurn, sub: Held, workspaceId: string, cancel: () => Promise<TurnUsage | null>): Promise<void> {
+async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart, self: HeldTurn, sub: Held, workspaceId: string, cancel: () => Promise<TurnUsage | null>, extend: () => Promise<number>): Promise<void> {
   const flushMs = deps.flushMs ?? 250
   const statusPollMs = deps.statusPollMs ?? 2_000
   const flagPollMs = deps.flagPollMs ?? 10_000
@@ -1263,13 +1295,16 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
   let lastFlag = Date.now()
   let lastSeq = 0
   let firstText = false
+  // #1346: the skills looked at, while the turn may still get a workflow's time
+  let mayExtend = mayRaiseTurnCaps(turn)
+  let skillsSeen = 0
   let next = sub.first
   const finish = async (input: Omit<FinishTurnInput, 'orgId' | 'messageId'>) => {
     sub.abort.abort()
     await whenDbAnswers(env, () => finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, ...input }))
   }
   /** A database that does not answer for a moment ends no answer: the agent works on, and what was read or written is tried again. */
-  const dbAway = (err: unknown, what: 'status' | 'text' | 'cost') => {
+  const dbAway = (err: unknown, what: 'status' | 'text' | 'cost' | 'caps') => {
     if (!isDbUnavailable(err)) throw err
     log.warn('Ask the agent: the database did not answer during a turn; it is asked again', { event: 'specs.agent_chat.db_away', ...ids, what, reason: err.reason })
   }
@@ -1290,12 +1325,27 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
     }
   }
   const streams = async (): Promise<boolean> => {
+    let skills: number | null
     try {
-      return await stillStreaming(env, turn)
+      skills = await stillStreaming(env, turn)
     } catch (err) {
       dbAway(err, 'status')
       return true
     }
+    if (skills === null) return false
+    if (mayExtend && skills > skillsSeen) {
+      try {
+        const more = await extend()
+        skillsSeen = skills
+        if (more > 0) {
+          mayExtend = false
+          sub.deadline += more
+        }
+      } catch (err) {
+        dbAway(err, 'caps')
+      }
+    }
+    return true
   }
   const endedElsewhere = async () => {
     sub.abort.abort()
@@ -1381,7 +1431,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * The worker's `agent_chat.watchdog`: an answer still streaming at its time is ended `failed` / `lost` (and AGT-9's
- * message that waited for it starts); one that waited for the project's code gets its time from when that ended; and queue.ts's `agent_chat.start_queued`.
+ * message that waited for it starts); one that waited for the project's code gets its time from when that ended, and one that
+ * got a workflow's caps while it ran the time of those; and queue.ts's `agent_chat.start_queued`.
  */
 export function registerAgentChatTurnJobs(registry: JobRegistry): void {
   registerAgentChatQueueJob(registry, agentChatTurnsShuttingDown)
@@ -1399,8 +1450,12 @@ export function registerAgentChatTurnJobs(registry: JobRegistry): void {
         async (tx) => {
           const message = await lockMessageAndChat(tx, messageId)
           if (message?.status !== 'streaming') return null
-          const from = waitedUntil(message.codeRead, env.now(), MAX_STARTING_MS)
-          const again = from === null ? null : watchdogOf(messageId, from, typeof payload.timeoutMs === 'number' ? payload.timeoutMs : env.config.chatTimeoutMs, `:${from}`)
+          const maxCostUsd = typeof payload.maxCostUsd === 'number' ? payload.maxCostUsd : undefined
+          // #1346: the turn got a workflow's caps while it ran: a job of its longer time looks after it
+          const raised = maxCostUsd !== undefined && (message.maxCostUsd ?? 0) > maxCostUsd
+          const from = waitedUntil(message.codeRead, env.now(), MAX_STARTING_MS) ?? (raised ? message.createdAt.getTime() : null)
+          const timeoutMs = raised ? env.config.chatWorkflowTimeoutMs : typeof payload.timeoutMs === 'number' ? payload.timeoutMs : env.config.chatTimeoutMs
+          const again = from === null ? null : watchdogOf(messageId, from, timeoutMs, `:${from}${raised ? ':raised' : ''}`, raised ? undefined : maxCostUsd)
           if (again && again.runAt.getTime() > env.now()) {
             await ctx.queue.enqueue(again, tx)
             return null

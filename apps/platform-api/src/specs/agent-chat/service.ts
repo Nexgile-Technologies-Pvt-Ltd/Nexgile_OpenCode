@@ -99,7 +99,7 @@ import { readableContext, requireReadableContext, storedChatContext, type ChatCo
 import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachments } from './attachments.ts'
 import { checkedReferences } from './references.ts'
 import { requireReadableSkill } from './skills.ts'
-import { decideTurnCaps, workflowOfTurn, type TurnCaps } from './workflow-caps.ts'
+import { decideTurnCaps, longRunRead, workflowOfTurn, type TurnCaps } from './workflow-caps.ts'
 import { guestAgentUse, type GuestAgentUse } from './guest-limit.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
@@ -149,9 +149,12 @@ export interface AgentChatMetrics {
 export const AGENT_CHAT_WATCHDOG_JOB = 'agent_chat.watchdog'
 /** The watchdog runs this long after the turn's timeout (the holding instance ends it 30 s after the timeout itself). */
 export const WATCHDOG_GRACE_MS = 120_000
-/** Such a job for an answer whose turn started, or goes on, at `fromMs` and may take `timeoutMs`. */
-export function watchdogOf(messageId: string, fromMs: number, timeoutMs: number, again = '') {
-  return { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId, timeoutMs }, dedupeKey: `agent-chat-watchdog:${messageId}${again}`, maxAttempts: 3, runAt: new Date(fromMs + timeoutMs + WATCHDOG_GRACE_MS) }
+/**
+ * Such a job for an answer whose turn started, or goes on, at `fromMs` and may take `timeoutMs`. `maxCostUsd`: the cost cap it
+ * started with, of a turn that may get a workflow's caps while it runs (`raiseTurnCaps`): with a higher one the job waits on.
+ */
+export function watchdogOf(messageId: string, fromMs: number, timeoutMs: number, again = '', maxCostUsd?: number) {
+  return { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId, timeoutMs, ...(maxCostUsd !== undefined ? { maxCostUsd } : {}) }, dedupeKey: `agent-chat-watchdog:${messageId}${again}`, maxAttempts: 3, runAt: new Date(fromMs + timeoutMs + WATCHDOG_GRACE_MS) }
 }
 
 /** The watchdog is enqueued only in the transaction that stores the answer, so this queue never connects itself. */
@@ -430,8 +433,7 @@ export async function turnRoom(
   await lockOrgAgentJobs(tx)
   await refuseDailyTurns(env, tx, userId, nowMs)
   // BRN-1.1: a turn that runs a workflow skill has the workflow's raised caps while the day's cost leaves room
-  const workflowsOn = env.flagEnabled('specs.agent_chat_skills', { orgId: tx.orgId, userId }) && env.flagEnabled('specs.agent_workflows', { orgId: tx.orgId, userId })
-  const workflow = workflowsOn ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId, carriesOutPlan) : null
+  const workflow = workflowSkillsOn(env, tx.orgId, userId) ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId, carriesOutPlan) : null
   const limits = { ...env.config, orgDailyCostUsd: dailyCostLimitUsd(env, hosted) }
   const { caps, spend, fellBack } = decideTurnCaps(limits, workflow, await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted }), nowMs)
   if (!spend.allowed) {
@@ -444,6 +446,53 @@ export async function turnRoom(
   return { caps, fellBack }
 }
 
+const workflowSkillsOn = (env: AgentChatEnv, orgId: string, userId: string): boolean => env.flagEnabled('specs.agent_chat_skills', { orgId, userId }) && env.flagEnabled('specs.agent_workflows', { orgId, userId })
+
+/** Whether a turn has a turn's own caps, and may get a workflow's while it runs. */
+export const mayRaiseTurnCaps = (turn: AgentChatTurnStart): boolean => turn.timeoutMs === undefined && !turn.recovery
+
+/**
+ * #1346: a workflow's raised caps for a running turn whose agent took such a skill by itself (`read_skill`), kept on its
+ * answer from now on (the day's cost reserves them); null when it took none, the day or the plan has no room, or it ended.
+ */
+export async function raiseTurnCaps(env: AgentChatEnv, turn: AgentChatTurnStart): Promise<TurnCaps | null> {
+  if (!mayRaiseTurnCaps(turn) || !workflowSkillsOn(env, turn.orgId, turn.userId)) return null
+  try {
+    return await env.db.withOrg(
+      turn.orgId,
+      async (tx) => {
+        const message = await lockMessageAndChat(tx, turn.messageId)
+        const workflow = message?.status === 'streaming' ? await longRunRead(tx, turn) : null
+        const chat = workflow === null ? null : await readChat(tx, turn.chatId)
+        if (!chat) return null
+        const hosted = await turnOnHostedModel(env, tx, chat, turn.userId, (await refuseWhenNotReady(tx, chat.projectId, env.hostedModel)).hostedModel)
+        const nowMs = env.now()
+        await lockOrgAgentJobs(tx)
+        // what this answer holds already is part of what it gets
+        const spent = Math.max(0, (await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted })) - turn.maxCostUsd)
+        const { caps } = decideTurnCaps({ ...env.config, orgDailyCostUsd: dailyCostLimitUsd(env, hosted) }, workflow, spent, nowMs)
+        if (caps.workflow === null) return null
+        if (hosted) await refusePastHostedPlanCap(env, tx, caps.maxCostUsd, null)
+        await keepMaxCost(tx, turn.messageId, caps.maxCostUsd)
+        return caps
+      },
+      { name: 'specs.agent_chat.raise_caps' },
+    )
+  } catch (err) {
+    // the agent is not ready any more, or the plan has no room: the turn goes on as it is
+    if (err instanceof ApiError) return null
+    throw err
+  }
+}
+
+/** The runner did not take a turn's raised caps: its answer reserves its own again. */
+export async function lowerTurnCaps(env: AgentChatEnv, turn: AgentChatTurnStart): Promise<void> {
+  await env.db.withOrg(turn.orgId, (tx) => keepMaxCost(tx, turn.messageId, turn.maxCostUsd), { name: 'specs.agent_chat.lower_caps' })
+}
+
+const keepMaxCost = (tx: OrgTx, messageId: string, maxCostUsd: number) => tx.named('specs.agent_chat.max_cost')`
+  update spec_agent_chat_messages set max_cost_usd = ${maxCostUsd} where id = ${messageId} and org_id = ${tx.orgId} and status = 'streaming'`
+
 /** Stores a turn's answer `streaming` and, with a runner, its watchdog (in the transaction of `turnRoom`). */
 export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, answerId: string, caps: TurnCaps, nowMs: number, planOnly = false): Promise<void> {
   // AGT-3: the answer records skills as they reach the agent (the chosen one when the turn starts, turns.ts); GRN-7:
@@ -454,7 +503,7 @@ export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, 
   if (env.startTurn) {
     // ends the answer `lost` if the instance that holds the turn goes away before it ends it
     await IN_TX.enqueue(
-      watchdogOf(answerId, nowMs, caps.timeoutMs),
+      watchdogOf(answerId, nowMs, caps.timeoutMs, '', caps.maxCostUsd),
       tx,
     )
   }

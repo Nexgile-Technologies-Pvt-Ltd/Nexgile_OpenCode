@@ -42,7 +42,8 @@ An answer ends `done`, `canceled` (the person pressed Stop, deleted the chat, or
   `SPECS_AGENT_CHAT_TIMEOUT_MS` (3 minutes). These two are counted as their own outcomes, not as failures. An answer
   that runs a workflow skill (Get started, Reverse engineering) or Demand list (SCP-1) or Parity (RPL-1) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD` (5 USD)
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` (15 minutes) instead (BRN-1.1); an automation's answer has the same time and
-  the cost limit of its run. The log line
+  the cost limit of its run. A turn whose agent takes such a skill by itself (`read_skill`) gets both while it runs, through
+  the runner's channel `specs:agentChatLimits` (#1346): `specs.agent_chat.caps_raised`. The log line
   `specs.agent_chat.turn_started` has `max_cost_usd` and `workflow_caps` (the workflow, `none`, or `daily_cost` when
   the day's agent cost had no room for the workflow's cap, so the answer had the turn's own). The workflow's saved
   state keeps its last finished step, so the next chat carries on from there.
@@ -83,9 +84,11 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   `org_id`, `chat_id` and `message_id`, never a question, an answer, a citation or a token:
   `specs.agent_chat.turn_started`, `specs.agent_chat.turn_running` (`session_id`, `continued`, `tools_reachable`),
   `specs.agent_chat.turn_finished` (`status`, `error_code`, `duration_ms`, `cost_usd`, `tool_calls`,
-  `tools_unreachable`), `specs.agent_chat.tools_unreachable`, `specs.agent_chat.purged`; and when something went
+  `tools_unreachable`), `specs.agent_chat.caps_raised` (`workflow_caps`, `max_cost_usd`),
+  `specs.agent_chat.tools_unreachable`, `specs.agent_chat.purged`; and when something went
   wrong: `specs.agent_chat.runner_unavailable` and `specs.agent_chat.runner_lost` (`detail`: the runner call's
-  reason), `specs.agent_chat.turn_refused` (the runner answered an error), `specs.agent_chat.deadline` (the holding
+  reason), `specs.agent_chat.caps_not_raised` (`reason`: `ending`, or why the
+  runner's call failed; a runner from before the channel does not know it), `specs.agent_chat.turn_refused` (the runner answered an error), `specs.agent_chat.deadline` (the holding
   instance ended the turn 30 s after its timeout), `specs.agent_chat.kill_switch`, `specs.agent_chat.ended_elsewhere`,
   `specs.agent_chat.lost` (the watchdog, or an instance that shut down, ended it), `specs.agent_chat.cancel_unsent`
   and `specs.agent_chat.token_not_revoked` (the token then expires by itself, at most 15 minutes).

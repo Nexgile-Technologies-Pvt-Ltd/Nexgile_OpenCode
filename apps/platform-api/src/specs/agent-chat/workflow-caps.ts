@@ -6,8 +6,10 @@
  *
  * - **Which turns.** A turn runs a workflow skill when its question chose a project's copy of one with "/" (AGT-3), or,
  *   for a question that chose none (a typed follow-up, or the answers of a Questions card, which cannot choose one), when
- *   the chat's last question that chose a skill chose one: a run goes on in its chat until a question chooses another
- *   skill. A workflow skill is known by the source of the project's copy (`spec_documents.skill_source`, set by the
+ *   the chat's last question that chose a skill chose one, or an answer since then read one: a run goes on in its chat
+ *   until a question chooses another skill. And a turn whose agent takes one by itself, because of what the person wrote
+ *   ("continue reverse engineering"), has the caps from then on (`longRunRead`, service.ts `raiseTurnCaps`, #1346): it
+ *   used to be cut after 3 minutes with nothing written, however often it was asked. A workflow skill is known by the source of the project's copy (`spec_documents.skill_source`, set by the
  *   server; an edit of the copy's text cannot make another skill one): `WORKFLOW_SKILL_SOURCES`. The copy must still be
  *   there and readable by the person, the person one who may follow a workflow (who may suggest in the project:
  *   Commenters and above, as GRN-1.1's workflow tools ask), and the kill switches `specs.agent_chat_skills` and
@@ -92,23 +94,49 @@ async function workflowOfSkill(tx: OrgTx, who: { userId: string; projectId: stri
   return source !== null && Object.hasOwn(WORKFLOW_SKILL_SOURCES, source) ? WORKFLOW_SKILL_SOURCES[source]! : null
 }
 
+/** Only people who may follow a workflow (GRN-1.1: those who may suggest in the project) run one. */
+async function mayRunWorkflow(tx: OrgTx, who: { userId: string; projectId: string }): Promise<boolean> {
+  const project = await findLiveProject(tx, who.projectId)
+  return project !== null && (await allowedSpecsActions(tx, { userId: who.userId }, project)).allowed.includes('document.suggest')
+}
+
+const LONG_RUNS = JSON.stringify(Object.keys(WORKFLOW_SKILL_SOURCES))
+
 /**
  * The workflow a question's turn runs: the chosen skill's when it chose one, else that of the chat's last question that
- * chose a skill (in the chat's transaction, before the question is stored), or null. `carriesOutPlan`: the question is
- * the pick of a Plan first answer's card.
+ * chose a skill or of an answer after it that read one of a workflow (in the chat's transaction, before the question is
+ * stored), or null. `carriesOutPlan`: the question is the pick of a Plan first answer's card.
  */
 export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null, carriesOutPlan = false): Promise<LongRun | null> {
-  // only people who may follow a workflow (GRN-1.1: those who may suggest in the project) run one
-  const project = await findLiveProject(tx, who.projectId)
-  if (!project || !(await allowedSpecsActions(tx, { userId: who.userId }, project)).allowed.includes('document.suggest')) return null
+  if (!(await mayRunWorkflow(tx, who))) return null
   if (carriesOutPlan) return 'plan'
   if (chosenSkillId !== null) return workflowOfSkill(tx, who, chosenSkillId)
-  const [last] = await tx.named('specs.agent_chat.last_chosen_skill')<{ skillId: string }>`
-    select skill_ids[1]::text as "skillId" from spec_agent_chat_messages
-    where org_id = ${tx.orgId} and chat_id = ${who.chatId} and role = 'person' and cardinality(skill_ids) > 0
-    order by created_at desc, id desc
+  const [last] = await tx.named('specs.agent_chat.last_skill')<{ skillId: string }>`
+    select s.id::text as "skillId" from spec_agent_chat_messages m
+    cross join lateral unnest(m.skill_ids) with ordinality s(id, n)
+    where m.org_id = ${tx.orgId} and m.chat_id = ${who.chatId}
+      and (m.role = 'person' and s.n = 1
+        or m.role = 'agent' and exists (
+          select 1 from spec_documents d
+          where d.org_id = m.org_id and d.id = s.id and d.skill_source in (select jsonb_array_elements_text(${LONG_RUNS}::text::jsonb))))
+    order by m.created_at desc, m.id desc, s.n
     limit 1`
   return last ? workflowOfSkill(tx, who, last.skillId) : null
+}
+
+/** #1346: the workflow whose skill the agent of a streaming answer has read, or null. */
+export async function longRunRead(tx: OrgTx, who: { userId: string; projectId: string; messageId: string }): Promise<LongRun | null> {
+  if (!(await mayRunWorkflow(tx, who))) return null
+  const read = await tx.named('specs.agent_chat.long_skill_read')<{ skillId: string }>`
+    select d.id::text as "skillId" from spec_agent_chat_messages m
+    join spec_documents d on d.org_id = m.org_id and d.id = any(m.skill_ids)
+    where m.org_id = ${tx.orgId} and m.id = ${who.messageId} and m.status = 'streaming'
+      and d.skill_source in (select jsonb_array_elements_text(${LONG_RUNS}::text::jsonb))`
+  for (const { skillId } of read) {
+    const workflow = await workflowOfSkill(tx, who, skillId)
+    if (workflow !== null) return workflow
+  }
+  return null
 }
 
 /**

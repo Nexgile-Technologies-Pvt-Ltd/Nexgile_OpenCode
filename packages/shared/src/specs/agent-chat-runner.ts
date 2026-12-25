@@ -164,6 +164,22 @@ export interface SpecAgentChatSteer {
   text: string;
 }
 
+/**
+ * #1346: a running turn may take longer and cost more: its agent took a skill that needs it (platform-api's
+ * workflow-caps.ts), which the question had not chosen. Both count from the turn's start.
+ */
+export interface SpecAgentChatLimits {
+  chatId: string;
+  messageId: string;
+  maxCostUsd: number;
+  timeoutMs: number;
+}
+
+/** False: no turn of that answer runs here, or it is ending already. */
+export interface SpecAgentChatLimitsSet {
+  set: boolean;
+}
+
 export interface SpecAgentChatStopped {
   stopped: boolean;
   /** What the turn used: of the one that was stopped, or of the named answer when its turn had ended already. */
@@ -200,6 +216,17 @@ export function checkSpecAgentChatSteer(value: unknown): SpecAgentChatSteer {
   return { chatId: v.chatId.toLowerCase(), messageId: v.messageId.toLowerCase(), text: text(v.text, 'text', SPEC_AGENT_CHAT_STEER_MAX_CHARS) };
 }
 
+/** Checks the new limits of a running turn: the same bounds as a request's. */
+export function checkSpecAgentChatLimits(value: unknown): SpecAgentChatLimits {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('agent chat limits must be an object');
+  const v = value as Record<string, unknown>;
+  const extra = Object.keys(v).find((k) => k !== 'chatId' && k !== 'messageId' && k !== 'maxCostUsd' && k !== 'timeoutMs');
+  if (extra) throw new TypeError(`agent chat limits have an unknown field: ${extra.slice(0, 40)}`);
+  if (typeof v.chatId !== 'string' || !UUID.test(v.chatId)) throw new TypeError('chatId must be a UUID');
+  if (typeof v.messageId !== 'string' || !UUID.test(v.messageId)) throw new TypeError('messageId must be a UUID');
+  return { chatId: v.chatId.toLowerCase(), messageId: v.messageId.toLowerCase(), ...checkLimits(v) };
+}
+
 /** A place inside a repository: never one that leads out of it. */
 const placeProblem = (p: unknown): boolean =>
   typeof p !== 'string' || !p || p.length > SPEC_AGENT_CHAT_PLACE_MAX_CHARS || p.includes('\0') || (p !== '/' && p.startsWith('/')) || p.split('/').some((part) => part === '..' || part === '.');
@@ -213,6 +240,17 @@ function checkReads(value: unknown, repositories: readonly string[]): SpecAgentC
   if (v.repository !== undefined && !repositories.includes(v.repository as string)) throw new TypeError('reads.repository must be one of repositories');
   if (v.repository === undefined && v.places.length > 0) throw new TypeError('reads.places need a repository');
   return { ...(v.repository !== undefined ? { repository: v.repository as string } : {}), places: v.places as string[] };
+}
+
+/** What a turn may cost and take. */
+function checkLimits(v: Record<string, unknown>): Pick<SpecAgentChatRequest, 'maxCostUsd' | 'timeoutMs'> {
+  if (typeof v.maxCostUsd !== 'number' || !Number.isFinite(v.maxCostUsd) || v.maxCostUsd <= 0 || v.maxCostUsd > SPEC_AGENT_CHAT_MAX_COST_USD_LIMIT) {
+    throw new TypeError('maxCostUsd must be above 0 and at most 100');
+  }
+  if (typeof v.timeoutMs !== 'number' || !Number.isInteger(v.timeoutMs) || v.timeoutMs < SPEC_AGENT_CHAT_TIMEOUT_MS_MIN || v.timeoutMs > SPEC_AGENT_CHAT_TIMEOUT_MS_MAX) {
+    throw new TypeError('timeoutMs must be a whole number from 1,000 to 3,600,000');
+  }
+  return { maxCostUsd: v.maxCostUsd, timeoutMs: v.timeoutMs };
 }
 
 /** The request after checking each field; throws a `TypeError` naming the first bad one (never its value). */
@@ -242,12 +280,7 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
     if (typeof m.token !== 'string' || !/^[\x21-\x7e]{16,512}$/.test(m.token)) throw new TypeError('mcp.token must be a token');
     mcp = { url: String(m.url), token: m.token };
   }
-  if (typeof v.maxCostUsd !== 'number' || !Number.isFinite(v.maxCostUsd) || v.maxCostUsd <= 0 || v.maxCostUsd > SPEC_AGENT_CHAT_MAX_COST_USD_LIMIT) {
-    throw new TypeError('maxCostUsd must be above 0 and at most 100');
-  }
-  if (typeof v.timeoutMs !== 'number' || !Number.isInteger(v.timeoutMs) || v.timeoutMs < SPEC_AGENT_CHAT_TIMEOUT_MS_MIN || v.timeoutMs > SPEC_AGENT_CHAT_TIMEOUT_MS_MAX) {
-    throw new TypeError('timeoutMs must be a whole number from 1,000 to 3,600,000');
-  }
+  const limits = checkLimits(v);
   if (v.workingDirectory !== undefined && (typeof v.workingDirectory !== 'string' || !v.workingDirectory.startsWith('/') || v.workingDirectory.length > 1000 || v.workingDirectory.includes('\0'))) {
     throw new TypeError('workingDirectory must be an absolute path');
   }
@@ -276,8 +309,7 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
     promptWithoutTools,
     followUp,
     ...(mcp ? { mcp } : {}),
-    maxCostUsd: v.maxCostUsd,
-    timeoutMs: v.timeoutMs,
+    ...limits,
     ...(v.workingDirectory !== undefined ? { workingDirectory: v.workingDirectory as string } : {}),
     ...(repositories ? { repositories } : {}),
     ...(reads ? { reads } : {}),

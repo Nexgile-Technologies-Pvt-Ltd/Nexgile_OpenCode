@@ -149,6 +149,15 @@ describe('the Ask the agent steer channel (AGT-9)', () => {
   })
 })
 
+describe('the Ask the agent limits channel (#1346)', () => {
+  // platform-api gives a running turn more time through PLT-15's callRunner
+  test('it has the name platform-api calls, is remote-eligible and not local-only', () => {
+    expect(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS).toBe('specs:agentChatLimits')
+    expect(isRemoteEligible(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS)).toBe(true)
+    expect(isLocalOnly(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS)).toBe(false)
+  })
+})
+
 describe('the Specs agent web channel (AGT-8)', () => {
   // platform-api's search_web and read_web_page reach it on the project's agent runner through PLT-15's callRunner
   test('it has the name platform-api calls, is remote-eligible and not local-only', () => {

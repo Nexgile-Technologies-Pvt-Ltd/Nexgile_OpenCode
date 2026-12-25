@@ -117,12 +117,15 @@ export const GO_ON_MESSAGE = {
  * Nobody watches such a turn, so nobody could ask for the rest of an answer that ended at the
  * model's output limit (`output_limit`): the session is asked to go on, up to `GO_ON_AT_MOST`
  * times in the same `maxMs` and while `mayGoOn` says so, and the reply is all of its parts.
+ *
+ * `leftMs`: a turn that got more time while it ran says how much of it is left when a wait ends; above 0 the turn is
+ * waited for that much longer.
  */
 export function waitForTurnReply(
   sessions: Pick<ISessionManager, 'onSessionComplete' | 'onSessionActivity' | 'sendMessage'>,
   sessionId: string,
   send: () => Promise<void> | void,
-  opts: { idleMs?: number; maxMs?: number; mayGoOn?: () => boolean } = {},
+  opts: { idleMs?: number; maxMs?: number; mayGoOn?: () => boolean; leftMs?: () => number } = {},
 ): Promise<string> {
   const idleMs = opts.idleMs ?? GENERATE_IDLE_TIMEOUT_MS
   const maxMs = opts.maxMs ?? GENERATE_ATTEMPT_MAX_MS
@@ -132,17 +135,27 @@ export function waitForTurnReply(
   return new Promise<string>((resolve, reject) => {
     let settled = false
     let idleTimer: ReturnType<typeof setTimeout> | undefined
+    let capTimer: ReturnType<typeof setTimeout> | undefined
     const cleanups: Array<() => void> = []
     const finish = (fn: () => void) => {
       if (settled) return
       settled = true
       for (const cleanup of cleanups) cleanup()
       clearTimeout(idleTimer)
+      clearTimeout(capTimer)
       fn()
+    }
+    /** Runs `then` after `ms`, or later while the turn says that it has time left. */
+    const after = (ms: number, keep: (timer: ReturnType<typeof setTimeout>) => void, then: () => void) => {
+      keep(setTimeout(() => {
+        const left = opts.leftMs?.() ?? 0
+        if (left > 0) after(left, keep, then)
+        else then()
+      }, ms))
     }
     const armIdleTimer = () => {
       clearTimeout(idleTimer)
-      idleTimer = setTimeout(() => finish(() => reject(new Error(`Task generation stalled (no progress for ${Math.round(idleMs / 1000)} s)`))), idleMs)
+      after(idleMs, (timer) => { idleTimer = timer }, () => finish(() => reject(new Error(`Task generation stalled (no progress for ${Math.round(idleMs / 1000)} s)`))))
     }
     const run = (turn: () => Promise<void> | void) => {
       void Promise.resolve()
@@ -174,8 +187,7 @@ export function waitForTurnReply(
       finish(() => resolve(said + (evt.finalText ?? '')))
     }))
     armIdleTimer()
-    const capTimer = setTimeout(() => finish(() => reject(new Error('Task generation timed out'))), maxMs)
-    cleanups.push(() => clearTimeout(capTimer))
+    after(maxMs, (timer) => { capTimer = timer }, () => finish(() => reject(new Error('Task generation timed out'))))
     run(send)
   })
 }

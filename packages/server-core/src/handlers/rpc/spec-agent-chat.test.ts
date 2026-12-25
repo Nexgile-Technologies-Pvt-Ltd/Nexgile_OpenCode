@@ -244,7 +244,7 @@ const posixIt = it.skipIf(process.platform === 'win32')
 const missingFolder = () => process.platform === 'win32' ? '/sag09-no-such-folder' : join(checkouts, 'nope')
 
 describe('specs:agentChatSend', () => {
-  it('registers exactly its three channels', () => {
+  it('registers exactly its channels', () => {
     const h = harness(() => {})
     expect([...h.handlers.keys()].sort()).toEqual([...HANDLED_CHANNELS].sort())
     expect(AGENT_CHAT_COST_POLL_MS).toBe(2000)
@@ -987,6 +987,77 @@ describe('specs:agentChatCancel naming its answer (AGT-9)', () => {
     expect(await h.ended(id.messageId)).toMatchObject({ kind: 'error', error: 'canceled' })
     await expect(h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, 42)).rejects.toThrow('messageId must be a string')
     await Bun.sleep(SHORT_IDLE + 200)
+  })
+})
+
+// #1346: "continue reverse engineering" typed in a new chat: the skill the agent takes needs 15 minutes, the question had 3
+describe('specs:agentChatLimits', () => {
+  const limits = (id: { chatId: string; messageId: string }, extra: Record<string, unknown> = {}) => ({ chatId: id.chatId, messageId: id.messageId, maxCostUsd: 5, timeoutMs: 30_000, ...extra })
+
+  it('gives the running turn more time and cost, counted from its start: it is neither stopped nor asked for its last words at the first ones', async () => {
+    const id = ids()
+    const h = harness((t) => {
+      t.activity({ type: 'tool_start', toolName: 'mcp__specs-chat__read_skill' })
+      setTimeout(() => t.setUsage({ costUsd: 1.2 }), 300)
+      setTimeout(() => t.finish('The first area is written.'), 1500)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { timeoutMs: 1000, idleMs: SHORT_IDLE }))
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, WORKSPACE_ID, limits(id, { chatId: id.chatId.toUpperCase() }))).toEqual({ set: true })
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', text: 'The first area is written.', usage: { costUsd: 1.2 } })
+    expect(h.sent.map((m) => m.message)).toEqual([PROMPT])
+    expect(h.canceled).toEqual([])
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('the new limits stop it as the first ones would, and smaller ones take nothing away', async () => {
+    const id = ids()
+    const h = harness(() => {
+      // never ends by itself
+    })
+    const started = Date.now()
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { prompt: 'slow', timeoutMs: 1000, idleMs: SHORT_IDLE }))
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, WORKSPACE_ID, limits(id, { timeoutMs: 1800 }))).toEqual({ set: true })
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, WORKSPACE_ID, limits(id, { timeoutMs: 1000, maxCostUsd: 0.1 }))).toEqual({ set: true })
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'error', error: 'timeout' })
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1700)
+
+    const costly = ids()
+    const c = harness((t) => void setTimeout(() => t.setUsage({ costUsd: 5.2 }), 100))
+    await c.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(costly, { idleMs: SHORT_IDLE }))
+    await c.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, WORKSPACE_ID, limits(costly))
+    expect(await c.ended(costly.messageId)).toMatchObject({ kind: 'error', error: 'cost_limit' })
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('is not taken without a running turn of that answer, or once the turn was asked for its last words', async () => {
+    const id = ids()
+    const h = harness((t) => {
+      if (t.message === PROMPT) return void setTimeout(() => t.activity({ type: 'tool_start', toolName: 'Bash' }), 5)
+      setTimeout(() => t.finish('What I found so far.'), 100)
+    })
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, WORKSPACE_ID, limits(id))).toEqual({ set: false })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { timeoutMs: 1000, idleMs: SHORT_IDLE }))
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, WORKSPACE_ID, limits({ chatId: id.chatId, messageId: id.messageId2 }))).toEqual({ set: false })
+    const until = Date.now() + 3000
+    while (h.sent.length < 2 && Date.now() < until) await Bun.sleep(5)
+    expect(h.sent[1]?.message).toBe(SPEC_AGENT_CHAT_LAST_WORDS)
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, WORKSPACE_ID, limits(id))).toEqual({ set: false })
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', text: 'What I found so far.' })
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, WORKSPACE_ID, limits(id))).toEqual({ set: false })
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('refuses bad limits naming the field, and an unknown workspace', async () => {
+    const h = harness(() => {})
+    const id = ids()
+    const bad = (value: unknown) => Promise.resolve(h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, WORKSPACE_ID, value)).then(() => 'accepted', (err: Error) => err.message)
+    expect(await bad(null)).toBe('agent chat limits must be an object')
+    expect(await bad(limits({ ...id, chatId: 'SECRET-ID' }))).toBe('chatId must be a UUID')
+    expect(await bad(limits({ ...id, messageId: 'SECRET-ID' }))).toBe('messageId must be a UUID')
+    expect(await bad(limits(id, { maxCostUsd: 0 }))).toBe('maxCostUsd must be above 0 and at most 100')
+    expect(await bad(limits(id, { timeoutMs: 3_600_001 }))).toBe('timeoutMs must be a whole number from 1,000 to 3,600,000')
+    expect(await bad(limits(id, { extra: 1 }))).toBe('agent chat limits have an unknown field: extra')
+    await expect(h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, 'no-such-workspace', limits(id))).rejects.toThrow('Workspace not found')
   })
 })
 

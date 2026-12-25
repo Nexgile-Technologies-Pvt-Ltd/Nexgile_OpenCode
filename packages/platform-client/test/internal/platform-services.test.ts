@@ -49,6 +49,7 @@ describe('PLATFORM_SERVICES', () => {
           'specs:agentChatSend',
           'specs:agentChatCancel',
           'specs:agentChatSteer',
+          'specs:agentChatLimits',
           'specs:runTestExecution',
           'specs:cancelTestExecution',
           'specs:testExecutionEvidence',

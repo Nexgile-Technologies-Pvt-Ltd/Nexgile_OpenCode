@@ -54,7 +54,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatCodeRead, type AgentChatMessage } from '@nexgile/platform-client'
 import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_KEPT_ANSWER_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_RETIRED_NOTE, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
-import { checkSpecAgentChatRequest, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { checkSpecAgentChatLimits, checkSpecAgentChatRequest, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { forgetRunnerWorkspace } from '../../agent-jobs/runner-workspace.ts'
 import { whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
@@ -126,6 +126,9 @@ interface RunnerTurn {
 type Script = (t: RunnerTurn) => void
 const requests: SpecAgentChatRequest[] = []
 const cancels: string[] = []
+/** #1346: the calls that give a running turn more time and cost, and what the runner answers. */
+const limitCalls: SpecAgentChatLimits[] = []
+let limitsAnswer: () => SpecAgentChatLimitsSet = () => ({ set: true })
 let script: Script = defaultScript
 const turnsByChat = new Map<string, RunnerTurn>()
 
@@ -209,6 +212,10 @@ beforeAll(async () => {
   runner.onCall('workspaces:get', () => [{ id: ENGINE_WS, rootPath: '/data/config/workspaces/cloud' }])
   runner.onCall('specs:agentChatSend', runnerSendHandler())
   runner.onCall('specs:agentChatCancel', runnerCancelHandler)
+  runner.onCall('specs:agentChatLimits', (args) => {
+    limitCalls.push(checkSpecAgentChatLimits(args[1]))
+    return limitsAnswer()
+  })
 
   api = w.app()
   apps.push(api)
@@ -333,6 +340,7 @@ beforeEach(() => {
   api = w.app()
   apps.push(api)
   script = defaultScript
+  limitsAnswer = () => ({ set: true })
   flags.chat = true
   flags.mcp = true
   flags.knowledge = false
@@ -3581,6 +3589,111 @@ describe("BRN-1.1: a turn that runs a workflow skill has the workflow's caps", (
     cfg.orgDailyCostUsd = Math.round((spent + 0.1) * 100) / 100
     const refused = await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, { text: 'Once more.' })
     expect([refused.status, refused.body.error.code]).toEqual([402, 'quota_exceeded'])
+  })
+
+  /** A turn whose agent takes the skill `name` by itself, and then does `then`. */
+  const readsSkill = (chatId: string, name: string, then: (t: RunnerTurn) => void): Script => (t) => {
+    if (t.req.chatId !== chatId) return defaultScript(t)
+    void (async () => {
+      const client = await mcpClient(t.req.mcp!.token)
+      try {
+        const read = (await client.callTool({ name: 'read_skill', arguments: { project: 'AGT', skill: name } })) as { isError?: boolean }
+        expect(read.isError).toBeFalsy()
+      } finally {
+        await client.close()
+      }
+      then(t)
+    })()
+  }
+  const done = (t: RunnerTurn) => t.push({ kind: 'done', text: 'The first area is written.', usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.9, toolCalls: 3 }, toolsUnreachable: false })
+  const reserved = async (messageId: string) => ((await w.t.admin`select max_cost_usd::float8 as cap from spec_agent_chat_messages where id = ${messageId}`) as Array<{ cap: number }>)[0]!.cap
+  const limitsOf = (messageId: string) => limitCalls.filter((l) => l.messageId === messageId)
+
+  test("#1346: a typed question whose agent takes such a skill by itself has the workflow's time and cost from then on, and so have the questions after it", async () => {
+    cfg.chatTimeoutMs = 1000
+    cfg.chatWorkflowTimeoutMs = 20_000
+    turnDeps.graceMs = 200
+    const chatId = await newChat(P.editor)
+    script = readsSkill(chatId, 'reverse-engineering', (t) => void setTimeout(() => done(t), 2500))
+    const s = await sent(P.editor, chatId, 'Continue reverse engineering')
+    const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+    // the question chose nothing: it starts as any other
+    expect(capsOf(req!)).toEqual([0.5, 1000])
+    await until(() => limitsOf(s.messageId).length, (n) => n > 0, 5000, 'the new limits')
+    expect(limitsOf(s.messageId)).toEqual([{ chatId, messageId: s.messageId, maxCostUsd: 5, timeoutMs: 20_000 }])
+    // the day's cost reserves them
+    expect(await reserved(s.messageId)).toBe(5)
+    // the instance used to end it 1.2 s after its start
+    expect(await ended(s.messageId)).toMatchObject({ status: 'done', text: 'The first area is written.' })
+    expect(limitsOf(s.messageId)).toHaveLength(1)
+    const lines = apps.flatMap((a) => a.lines).filter((l) => l.includes(s.messageId))
+    expect(lines.some((l) => l.includes('specs.agent_chat.caps_raised') && l.includes('"workflow_caps":"reverse_engineering"'))).toBe(true)
+
+    script = defaultScript
+    expect(capsOf(await asked(P.editor, chatId, 'Go on with the next area.'))).toEqual([5, 20_000])
+    // choosing another skill ends it, as it ends a run that was chosen
+    expect(capsOf(await asked(P.editor, chatId, 'Summarise it', { skillId: R.otherId }))).toEqual([0.5, 1000])
+    expect(capsOf(await asked(P.editor, chatId, 'And now?'))).toEqual([0.5, 1000])
+  })
+
+  test('#1346: the watchdog of an answer that got more time waits as long; with no instance to hold it, it ends then', async () => {
+    const chatId = await newChat(P.editor)
+    script = readsSkill(chatId, 'reverse-engineering', () => {})
+    const s = await sent(P.editor, chatId, 'Continue reverse engineering')
+    await until(() => limitsOf(s.messageId).length, (n) => n > 0, 5000, 'the new limits')
+    const registry = new JobRegistry()
+    registerAgentChatTurnJobs(registry)
+    const kind = registry.get(AGENT_CHAT_WATCHDOG_JOB)!
+    const jobs = async () => (await w.t.admin`select payload, run_at as "runAt" from jobs where kind = ${AGENT_CHAT_WATCHDOG_JOB} and payload->>'messageId' = ${s.messageId}`) as Array<{ payload: Record<string, unknown>; runAt: Date }>
+    const [first] = await jobs()
+    const queued: Array<{ payload: Record<string, unknown>; runAt?: Date }> = []
+    const ctx = { jobId: 'j', kind: AGENT_CHAT_WATCHDOG_JOB, orgId: A, attempt: 1, maxAttempts: 3, log: w.deps.logger, signal: new AbortController().signal, db: w.t.db, queue: { enqueue: async (j: (typeof queued)[number]) => void queued.push(j) } as never, now: () => new Date() }
+    await kind.handler(first!.payload, ctx)
+    expect((await message(s.messageId)).status).toBe('streaming')
+    expect(queued).toHaveLength(1)
+    expect(queued[0]!.runAt!.getTime() - first!.runAt.getTime()).toBe(840_000)
+    // the second one does not wait again
+    const later = Date.now() + 900_000 + 130_000
+    const now = env.now
+    env.now = () => later
+    try {
+      await kind.handler(queued[0]!.payload, ctx)
+    } finally {
+      env.now = now
+    }
+    expect(queued).toHaveLength(1)
+    expect(await message(s.messageId)).toMatchObject({ status: 'failed', errorCode: 'lost' })
+  })
+
+  test("#1346: the turn stays as it is for another skill, for a Viewer, with the kill switch off, without room in the day's cost, and on a runner that does not take it", async () => {
+    const stays = async (who: Person, skill: string, called: number) => {
+      const chatId = await newChat(who)
+      script = readsSkill(chatId, skill, (t) => void setTimeout(() => done(t), 700))
+      const s = await sent(who, chatId, 'Continue reverse engineering')
+      if (called) await until(() => limitsOf(s.messageId).length, (n) => n > 0, 5000, 'the new limits')
+      expect((await ended(s.messageId)).status).toBe('done')
+      expect(limitsOf(s.messageId)).toHaveLength(called)
+      expect(await reserved(s.messageId)).toBe(0.5)
+      return s.messageId
+    }
+    await stays(P.editor, 'summarise-code', 0)
+    await stays(P.editor, 'reverse-engineering-too', 0)
+    await stays(P.viewer, 'reverse-engineering', 0)
+    flags.workflows = false
+    await stays(P.editor, 'reverse-engineering', 0)
+    flags.workflows = true
+    const spent = await env.db.withOrg(A, (tx) => agentSpendToday(tx, A, Date.now()))
+    cfg.orgDailyCostUsd = Math.round((spent + 2) * 100) / 100
+    await stays(P.editor, 'reverse-engineering', 0)
+    cfg.orgDailyCostUsd = 1000
+    // it is ending already; and an older runner, which does not know the call
+    limitsAnswer = () => ({ set: false })
+    const ending = await stays(P.editor, 'reverse-engineering', 1)
+    limitsAnswer = () => {
+      throw new Error('No handler for channel specs:agentChatLimits')
+    }
+    const older = await stays(P.editor, 'reverse-engineering', 1)
+    for (const id of [ending, older]) expect(apps.flatMap((a) => a.lines).some((l) => l.includes(id) && l.includes('specs.agent_chat.caps_not_raised'))).toBe(true)
   })
 
   test('criterion 6: a turn of the run that passes its cost cap ends cost_limit, one that passes its time ends timeout, and the saved progress keeps the last finished step', async () => {

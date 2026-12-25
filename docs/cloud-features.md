@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-949 channels.
+950 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 739 | 0 |
+| Served by runner | 740 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
@@ -836,7 +836,7 @@ Works in the cloud:
 
 ### specs
 
-30 channels: 28 work, 2 not offered.
+31 channels: 29 work, 2 not offered.
 
 Works in the cloud:
 
@@ -861,6 +861,7 @@ Works in the cloud:
 | `specs:agentChatSend` | Served by runner | platform services only | SAG-09: one Ask the agent turn in a hidden Explore session kept for the chat, read tools only, from platform-api's specs-agent service on the project's agent workspace. Its working folder only inside the checkouts folder (runner override). |
 | `specs:agentChatCancel` | Served by runner | platform services only | SAG-09: stops a chat's running turn, from platform-api's specs-agent service (runner only). |
 | `specs:agentChatSteer` | Served by runner | platform services only | AGT-9: a message the person sent while an Ask the agent answer streams, given to that turn's session (the engine's steer), from platform-api's specs-agent service (runner only). |
+| `specs:agentChatLimits` | Served by runner | platform services only | More time and cost for a running Ask the agent turn whose agent took a skill that needs them, from platform-api's specs-agent service (runner only). |
 | `specs:agentChatEvent` | Served by runner | sent to clients | SAG-09: an Ask the agent turn's text, then its end, pushed only to the specs-agent connection that started it (runner only). |
 | `specs:runTestExecution` | Served by runner | platform services only | TST-4: one execution of a test run in a hidden safe session kept for the run, in its browser (recorded, a final screenshot), with the run's Specs source (get_test_case and record_test_result only), from platform-api's specs-agent service on the project's agent workspace. Its working folder only inside the checkouts folder (runner override). |
 | `specs:cancelTestExecution` | Served by runner | platform services only | TST-4: stops a test run's running execution, from platform-api's specs-agent service (runner only). |

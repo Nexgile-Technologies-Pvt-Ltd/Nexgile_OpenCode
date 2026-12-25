@@ -448,6 +448,10 @@ Get started) has its own caps instead: **5 USD and 15 minutes** by default (sett
 
 - They apply to the question that chooses the skill and to the questions after it in the same chat, until you choose
   another skill.
+- You need not choose the skill with "/". When you write "continue reverse engineering", the agent takes the skill by
+  itself, and from then on that answer and the questions after it have the higher caps too. Both count from the start of
+  the answer. An agent machine that was started before this came (December 2026) keeps the usual limits for such a
+  question until it starts again.
 - Only the built-in skills count, not a copy with the same name: the skill is known by its source
   (`builtin/reverse-engineering`, `builtin/get-started`).
 - Only for people who may suggest in the project (Commenters and above), and only while both kill switches

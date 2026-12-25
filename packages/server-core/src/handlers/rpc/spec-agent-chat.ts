@@ -44,6 +44,9 @@
  *   when the session is idle, and when it read one that way, the answer is the final text of each part. `steered` is
  *   false (nothing sent) when no turn of that answer runs here, it is ending, it asked its questions, or the session
  *   was idle by the time the message reached it (that turn is stopped at once: the platform keeps the message waiting).
+ * - #1346: `specs:agentChatLimits` (workspaceId, SpecAgentChatLimits) → `{ set }` gives the running turn more time and cost,
+ *   counted from its start: its agent took a skill that needs them. Never less than it has; `set` is false when no turn of
+ *   that answer runs here, or when it is ending already (it was asked for its last words, say).
  *
  * Logs carry the chat id, session id, outcome, duration and cost; never a prompt, a token or an answer.
  */
@@ -55,6 +58,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getSessionPath } from '@nexgile/shared/sessions'
 import {
+  checkSpecAgentChatLimits,
   checkSpecAgentChatRequest,
   checkSpecAgentChatSteer,
   isSpecAgentChatAskTool,
@@ -68,6 +72,8 @@ import {
   specAgentChatSourceSlug,
   type SpecAgentChatError,
   type SpecAgentChatEvent,
+  type SpecAgentChatLimits,
+  type SpecAgentChatLimitsSet,
   type SpecAgentChatRequest,
   type SpecAgentChatStart,
   type SpecAgentChatSteered,
@@ -86,6 +92,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.AGENT_CHAT_SEND,
   RPC_CHANNELS.specs.AGENT_CHAT_CANCEL,
   RPC_CHANNELS.specs.AGENT_CHAT_STEER,
+  RPC_CHANNELS.specs.AGENT_CHAT_LIMITS,
 ] as const
 
 /** How often the running session's cost is read. */
@@ -127,6 +134,8 @@ interface RunningTurn {
   usageNow(): SpecAgentChatUsage
   /** AGT-9: gives a message to the turn's session; false when the turn can no longer take it (nothing stays sent). */
   steer(text: string): Promise<boolean>
+  /** #1346: more time and cost for the turn; false when it is ending already. */
+  extend(limits: Pick<SpecAgentChatLimits, 'maxCostUsd' | 'timeoutMs'>): boolean
 }
 
 interface KeptChat {
@@ -515,7 +524,30 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} steer ${took === 'steered' ? 'delivered into the turn' : took === 'queued' ? 'read after this part' : 'not taken'}`)
       return took === 'steered' || took === 'queued'
     }
-    kept.running = { messageId: req.messageId, start, stop, steer, ended: end.promise, usageNow }
+    // what the turn may take: the request's, or more once its agent took a skill that needs it
+    let { maxCostUsd, timeoutMs } = req
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    let lastWordsTimer: ReturnType<typeof setTimeout> | undefined
+    const armTimers = () => {
+      clearTimeout(deadline)
+      clearTimeout(lastWordsTimer)
+      const left = timeoutMs - (now() - started)
+      deadline = setTimeout(() => void stop('timeout'), left)
+      lastWordsTimer = setTimeout(() => {
+        timeIsShort = true
+        void askForLastWords()
+      }, left - specAgentChatLastWordsMs(timeoutMs))
+    }
+    const extend = (limits: Pick<SpecAgentChatLimits, 'maxCostUsd' | 'timeoutMs'>): boolean => {
+      if (ended || stopReason || asked || lastWords) return false
+      maxCostUsd = Math.max(maxCostUsd, limits.maxCostUsd)
+      timeoutMs = Math.max(timeoutMs, limits.timeoutMs)
+      timeIsShort = false
+      armTimers()
+      log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} may take ${Math.round(timeoutMs / 1000)} s and ${maxCostUsd} USD`)
+      return true
+    }
+    kept.running = { messageId: req.messageId, start, stop, steer, extend, ended: end.promise, usageNow }
     log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} turn started in session ${sessionId} (${how.continued ? 'follow-up' : 'new session'}, ${how.reachable ? 'with' : 'without'} the Specs tools)`)
 
     let costSaid = -1
@@ -525,20 +557,17 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         costSaid = cost
         push({ kind: 'usage', usage: usageNow() })
       }
-      if (cost >= req.maxCostUsd) void stop('cost_limit')
+      if (cost >= maxCostUsd) void stop('cost_limit')
     }, pollMs)
-    const deadline = setTimeout(() => void stop('timeout'), req.timeoutMs)
-    const lastWordsTimer = setTimeout(() => {
-      timeIsShort = true
-      void askForLastWords()
-    }, req.timeoutMs - specAgentChatLastWordsMs(req.timeoutMs))
+    armTimers()
 
     void (async () => {
       let reply: string | undefined
       let failure: unknown
+      const leftMs = () => timeoutMs + WAIT_GRACE_MS - (now() - started)
       const replyTo = (text: string) => {
-        const waitMs = req.timeoutMs + WAIT_GRACE_MS - (now() - started)
-        return waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, text), { idleMs: waitMs, maxMs: waitMs, mayGoOn: () => !stopReason && !asked })
+        const waitMs = leftMs()
+        return waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, text), { idleMs: waitMs, maxMs: waitMs, leftMs, mayGoOn: () => !stopReason && !asked })
       }
       try {
         reply = await replyTo(message).catch((err: unknown) => {
@@ -557,7 +586,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       }
       flush()
       const usage = usageNow()
-      if (!stopReason && usage.costUsd >= req.maxCostUsd) stopReason = 'cost_limit'
+      if (!stopReason && usage.costUsd >= maxCostUsd) stopReason = 'cost_limit'
       let failed = false
       // GRN-2: an answer that asked is the text written before its card, however the session ended after it; AGT-9: one
       // whose session read a steer after a part of it is each part's final text; BRN-1: one whose final text is blank
@@ -600,6 +629,13 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     const running = chats.get(req.chatId)?.running
     if (!running || running.messageId !== req.messageId) return { steered: false }
     return { steered: await running.steer(req.text) }
+  })
+
+  server.handle(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, async (_ctx, workspaceId: string, raw: unknown): Promise<SpecAgentChatLimitsSet> => {
+    if (!getWorkspaceByNameOrId(workspaceId)) throw new Error(`Workspace not found: ${workspaceId}`)
+    const req = checkSpecAgentChatLimits(raw)
+    const running = chats.get(req.chatId)?.running
+    return { set: running?.messageId === req.messageId && running.extend(req) }
   })
 
   server.handle(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, async (_ctx, workspaceId: string, chatId: unknown, messageId?: unknown): Promise<SpecAgentChatStopped> => {
