@@ -283,3 +283,54 @@ test('the engine closes and opens: what was put aside is not taken into the memo
     await second.close()
   }
 }, 30_000)
+
+test('the database comes back from a backup: what was put aside then waits on, also when it had gone on since, and what was at work in a program that is gone is taken over', async () => {
+  await engine.close()
+  const atWork = Promise.withResolvers<string>()
+  const third = world.engine({ workerId: 'third', putAsideAfterMs: AFTER_MS })
+  const fourth = world.engine({ workerId: 'fourth', putAsideAfterMs: AFTER_MS })
+  for (const each of [third, fourth]) {
+    each.register('waits@1', async (ctx) => {
+      const said = await ctx.waitFor<Json>('go', {})
+      return ctx.step('after', async () => (said.kind === 'signal' ? said.value : said.kind), ONCE)
+    })
+    each.register('works@1', (ctx) => ctx.step('work', async () => (each === third ? atWork.promise : 'taken over'), ONCE))
+  }
+  await third.open()
+  await third.start({ runId: 'before the backup', program: 'waits@1', input: null })
+  await until(() => isAside('before the backup'))
+  await third.start({ runId: 'at work', program: 'works@1', input: null })
+  await until(async () => (await third.activity('at work'))?.steps.length)
+  const restore = await backup()
+  atWork.resolve('ended before the restore')
+  expect(await until(() => third.result('at work'))).toEqual({ status: 'done', output: 'ended before the restore' })
+  await third.signal({ runId: 'before the backup', name: 'go', signalId: 's', value: 'the first time' })
+  expect(await until(() => third.result('before the backup'))).toEqual({ status: 'done', output: 'the first time' })
+  await third.close()
+  await restore()
+  await fourth.open()
+  try {
+    expect(await fourth.status('before the backup')).toBe('waiting')
+    expect(await isAside('before the backup')).toBe(true)
+    await fourth.signal({ runId: 'before the backup', name: 'go', signalId: 's', value: 'after the backup' })
+    expect(await until(() => fourth.result('before the backup'))).toEqual({ status: 'done', output: 'after the backup' })
+    expect(await until(() => fourth.result('at work'))).toEqual({ status: 'done', output: 'taken over' })
+  } finally {
+    await fourth.close()
+  }
+}, 30_000)
+
+/** Every table of the engine and of the library as it is now, in one moment, to put it back later. */
+async function backup(): Promise<() => Promise<void>> {
+  const names = ((await world.sql`select format('%I.%I', schemaname, tablename) as name from pg_tables where schemaname like 'agent_engine%' order by 1`) as Array<{ name: string }>).map(({ name }) => name)
+  await world.sql.begin('isolation level repeatable read', async (tx) => {
+    await tx`create schema kept`
+    for (const [index, name] of names.entries()) await tx.unsafe(`create table kept.t${index} as table ${name}`)
+  })
+  return () =>
+    world.sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`
+      await tx.unsafe(`truncate ${names.join(', ')} cascade`)
+      for (const [index, name] of names.entries()) await tx.unsafe(`insert into ${name} overriding system value table kept.t${index}`)
+    })
+}

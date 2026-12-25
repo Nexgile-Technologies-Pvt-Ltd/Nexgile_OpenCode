@@ -71,6 +71,7 @@ export class RunsWorld {
   private constructor(
     readonly t: TestStore,
     readonly sql: SQL,
+    private readonly putAsideAfterMs: number | undefined,
   ) {
     this.record = new StoredRunRecord({ store: t.store, clock: this.clock, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) } })
     this.journal = new StoredJournal({ store: t.store, record: this.record, clock: this.clock })
@@ -78,7 +79,8 @@ export class RunsWorld {
     this.switches = new StopSwitches({ store: t.store, clock: this.clock })
   }
 
-  static async open(): Promise<RunsWorld> {
+  /** `putAsideAfterMs`: a run that has waited for so long leaves the memory. Without it none does in the time of a test. */
+  static async open({ putAsideAfterMs }: { putAsideAfterMs?: number } = {}): Promise<RunsWorld> {
     const t = await createTestStore({ connections: 10, acquireTimeoutMs: 60_000 })
     await migrateEngine({ databaseUrl: t.ownerUrl })
     const sql = new SQL(t.ownerUrl, { max: 2 })
@@ -86,7 +88,7 @@ export class RunsWorld {
       await sql`insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${id!}, 'https://id.example.com', ${id!}, ${`${id}@acme.test`}, ${id!}, now(), now())`
       await sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values ('finance', ${id!}, ${role!}, 'hand', 'test', now())`
     }
-    const world = new RunsWorld(t, sql)
+    const world = new RunsWorld(t, sql, putAsideAfterMs)
     await world.startProgram()
     return world
   }
@@ -96,6 +98,7 @@ export class RunsWorld {
     const { clock, record, journal } = this
     const engine = new PostgresEngine({
       databaseUrl: this.t.ownerUrl, objects: store.objects, clock, beatEveryMs: 50, deadAfterMs: 1_000, lookEveryMs: 20, maxInterruptions: 1_000, onRetry: retry => recordRetry({ store, record, clock }, retry),
+      ...(this.putAsideAfterMs !== undefined && { putAsideAfterMs: this.putAsideAfterMs }),
     })
     const people = { store, record, engine, clock, log: { warn: () => {} } }
     this.engine = engine
